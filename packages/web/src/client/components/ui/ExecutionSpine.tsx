@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-export type ExecutionSpineStatus = 'streaming' | 'completed' | 'failed' | 'blocked';
+export type ExecutionSpineStatus = 'streaming' | 'completed' | 'stopped' | 'failed' | 'blocked';
 
 export interface ExecutionSubtaskStats {
   readonly completed: number;
@@ -24,6 +24,7 @@ export interface ExecutionSpineProps {
 const STATUS_LABELS: Readonly<Record<ExecutionSpineStatus, string>> = {
   streaming: '进行中',
   completed: '已完成',
+  stopped: '已停止',
   failed: '失败',
   blocked: '待裁决',
 };

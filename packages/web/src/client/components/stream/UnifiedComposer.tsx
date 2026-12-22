@@ -1433,6 +1433,33 @@ export function UnifiedComposer({
       : (activeEngineProbe?.defaultEffort ?? null));
   const shortModel = shortModelLabel(effectiveModel);
   const modEnterLabel = formatModShortcut('Enter');
+  const contextKindPrefix =
+    channel.isolationMode === 'worktree'
+      ? '工作树'
+      : vocab.isVirtual
+        ? '自由空间'
+        : vocab.isFolder
+          ? '本地目录'
+          : '工作区';
+  const effortText = effortDisplayLabel(effectiveEffort);
+  const boundaryChipLabel =
+    channel.type === 'group'
+      ? vocab.isVirtual
+        ? '纯讨论 · 无文件工具'
+        : '群聊只读 · 禁改文件'
+      : vocab.isVirtual
+        ? '纯对话 · 无本地目录'
+        : vocab.isFolder
+          ? '本地目录 · 变更可对比'
+          : channel.isolationMode === 'worktree'
+            ? '工作树隔离'
+            : '当前工作区';
+  const summaryEngineLabel =
+    activeAdapterId !== null
+      ? adapterDisplayName(activeAdapterId)
+      : activeRole !== undefined
+        ? adapterDisplayName(activeRole.adapterId)
+        : '未绑定引擎';
 
   const placeholder =
     channel.type === 'group'
@@ -1551,6 +1578,32 @@ export function UnifiedComposer({
           items[next]?.focus();
         }}
       >
+        <div
+          className="composer-context-summary"
+          data-composer-readonly="true"
+          aria-label="当前会话上下文详情"
+        >
+          <div className="composer-context-summary__row">
+            <span className="composer-context-summary__label">位置</span>
+            <span className="composer-context-summary__value">
+              {workspace !== null ? `${workspace.name} · ` : ''}
+              {contextKindPrefix} · {resolvedBranchLabel}
+            </span>
+          </div>
+          <div className="composer-context-summary__row">
+            <span className="composer-context-summary__label">边界</span>
+            <span className="composer-context-summary__value">{boundaryChipLabel}</span>
+          </div>
+          <div className="composer-context-summary__row">
+            <span className="composer-context-summary__label">引擎</span>
+            <span className="composer-context-summary__value">
+              {summaryEngineLabel}
+              {shortModel ? ` · ${shortModel}` : ''}
+              {effortText ? ` · ${effortText}` : ''}
+            </span>
+          </div>
+        </div>
+        <div className="pop-divider" />
         <div className="pop-section-title">执行引擎（仅影响当前对话）</div>
         <div role="group" aria-label="选择执行引擎" className="engine-choice-list">
           {(driversModels?.engines ?? []).map((engine) => {
@@ -1843,21 +1896,7 @@ export function UnifiedComposer({
     const roleLabel =
       activeRole?.displayName ??
       (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体');
-    const engineLabel =
-      activeAdapterId !== null
-        ? adapterDisplayName(activeAdapterId)
-        : activeRole !== undefined
-          ? adapterDisplayName(activeRole.adapterId)
-          : '未绑定引擎';
-    const contextKindPrefix =
-      channel.isolationMode === 'worktree'
-        ? '工作树'
-        : vocab.isVirtual
-          ? '自由空间'
-          : vocab.isFolder
-            ? '本地目录'
-            : '工作区';
-    const effortText = effortDisplayLabel(effectiveEffort);
+    const engineLabel = summaryEngineLabel;
     const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${roleLabel} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
     footerActions.push({
       id: 'role-model',
@@ -1913,6 +1952,7 @@ export function UnifiedComposer({
       renderInline: () => (
         <div
           className="composer-pill-wrap"
+          title={`${workspace !== null ? `${workspace.name} · ` : ''}${resolvedBranchLabel} · ${boundaryChipLabel}`}
           onMouseDown={() => {
             setRolePopOpen(false);
             setRunActionsOpen(false);
@@ -1979,6 +2019,37 @@ export function UnifiedComposer({
     overflowActions.push(attachImageAction);
   } else {
     footerActions.push(attachImageAction);
+  }
+
+  // Show read-only workspace/branch/boundary summary inside "更多" popover for group rooms
+  if (channel.type === 'group') {
+    overflowActions.push({
+      id: 'group-context-info',
+      label: '会话上下文',
+      priority: 'overflow',
+      renderOverflow: () => (
+        <div
+          className="composer-context-summary composer-context-summary--overflow"
+          data-composer-readonly="true"
+          aria-label="当前圆桌上下文详情"
+        >
+          {workspace !== null ? (
+            <div className="composer-context-summary__row">
+              <span className="composer-context-summary__label">工作区</span>
+              <span className="composer-context-summary__value">{workspace.name}</span>
+            </div>
+          ) : null}
+          <div className="composer-context-summary__row">
+            <span className="composer-context-summary__label">环境</span>
+            <span className="composer-context-summary__value">{resolvedBranchLabel}</span>
+          </div>
+          <div className="composer-context-summary__row">
+            <span className="composer-context-summary__label">边界</span>
+            <span className="composer-context-summary__value">{boundaryChipLabel}</span>
+          </div>
+        </div>
+      ),
+    });
   }
 
   // Always keep / skill and @ mention triggers reachable without exceeding the 4-action budget
@@ -2168,6 +2239,9 @@ export function UnifiedComposer({
   );
 
   const latestQueuedPreview = queuedItems[queuedItems.length - 1]?.preview;
+  const hasKnownPendingUnknown =
+    resolvedQueueKnowledge.kind === 'unknown' &&
+    ((resolvedQueueKnowledge.minCount ?? 0) > 0 || queuedItems.length > 0);
   const queueStripText =
     resolvedQueueKnowledge.kind === 'known_count'
       ? `已排队指令 (${resolvedQueueKnowledge.count})${latestQueuedPreview ? `：${latestQueuedPreview}` : ''}`
@@ -2175,22 +2249,9 @@ export function UnifiedComposer({
         ? `正在同步排队指令${resolvedQueueKnowledge.minCount ? `（已确认 ${resolvedQueueKnowledge.minCount} 条）` : ''}…`
         : resolvedQueueKnowledge.kind === 'unknown' && resolvedQueueKnowledge.reason === 'reconnected'
           ? `连接已恢复，正在同步待发队列状态${resolvedQueueKnowledge.minCount ? `（断线前 ${resolvedQueueKnowledge.minCount} 条）` : ''}…`
-          : resolvedQueueKnowledge.kind === 'unknown'
-            ? `待发队列状态未确认${resolvedQueueKnowledge.minCount ? `（本地可见 ${resolvedQueueKnowledge.minCount} 条）` : ''}，停止前将确认`
+          : hasKnownPendingUnknown
+            ? `待发队列状态未确认（本地可见 ${resolvedQueueKnowledge.minCount ?? queuedItems.length} 条），停止前将确认`
             : null;
-
-  const boundaryChipLabel =
-    channel.type === 'group'
-      ? vocab.isVirtual
-        ? '纯讨论 · 无文件工具'
-        : '群聊只读 · 禁改文件'
-      : vocab.isVirtual
-        ? '纯对话 · 无本地目录'
-        : vocab.isFolder
-          ? '本地目录 · 变更可对比'
-          : channel.isolationMode === 'worktree'
-            ? '工作树隔离'
-            : '当前工作区';
 
   return (
     <div id="composer-mount" className="composer-wrap">
@@ -2235,7 +2296,7 @@ export function UnifiedComposer({
           className="composer-shell-main"
         >
           <div
-            className="composer-context-chips"
+            className="composer-context-chips visually-hidden"
             data-composer-readonly="true"
             aria-label="当前会话上下文"
           >

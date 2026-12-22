@@ -1,0 +1,183 @@
+{
+  "ok": true,
+  "results": {
+    "before": {
+      "mcpSessions": 0,
+      "sessionTokens": 0,
+      "runs": 0,
+      "driverPool": 0,
+      "abortCalls": 0
+    },
+    "extract1": {
+      "card": {
+        "title": "R4 结构化成功",
+        "agreedDecisions": [
+          "Proceed with agreed architecture and tests"
+        ],
+        "excludedScope": [
+          "Unrelated refactoring outside agreed scope"
+        ],
+        "relatedCodePaths": [
+          "src/engine/parser.ts",
+          "packages/daemon/src/index.ts"
+        ]
+      },
+      "afterImmediate": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 0
+      },
+      "after250ms": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 0
+      }
+    },
+    "extract2": {
+      "card": {
+        "backgroundGoal": "@Bob 普通回显消息",
+        "agreedDecisions": [],
+        "excludedScope": []
+      },
+      "afterImmediate": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 0
+      },
+      "after250ms": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 0
+      }
+    },
+    "extract3": {
+      "elapsedMs": 1547,
+      "card": {
+        "agreedDecisions": [],
+        "excludedScope": []
+      },
+      "afterImmediate": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 1
+      },
+      "after300ms": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 1
+      }
+    },
+    "extract4": {
+      "card": {
+        "agreedDecisions": [],
+        "excludedScope": []
+      },
+      "afterImmediate": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 1
+      },
+      "after300ms": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 1
+      }
+    },
+    "extract5": {
+      "disposedIds": [
+        "req_card_extract_36b8b519-6d75-4303-8ead-fe5f523b10ab"
+      ],
+      "afterImmediate": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 1
+      }
+    },
+    "extract6": {
+      "disposedIds": [
+        "req_card_extract_2f353b8a-d938-4c45-98c5-300d47f866f8"
+      ],
+      "afterImmediate": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 2
+      },
+      "after500ms": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 2
+      }
+    },
+    "fkServiceError": {
+      "isDaemonServiceError": true,
+      "statusCode": 404,
+      "code": "CHANNEL_NOT_FOUND",
+      "message": "Channel \"ch_08134d4f-ad74-45d0-8946-702778e5fcd4\" not found."
+    },
+    "fkRouteOutcome": {
+      "threw": {
+        "name": "HttpRequestError",
+        "statusCode": 404,
+        "code": "CHANNEL_NOT_FOUND",
+        "message": "Channel \"ch_08134d4f-ad74-45d0-8946-702778e5fcd4\" not found.",
+        "isHttpRequestError": true
+      },
+      "sent": []
+    },
+    "deleteRaceOutcome": {
+      "threw": {
+        "name": "HttpRequestError",
+        "statusCode": 404,
+        "code": "CHANNEL_NOT_FOUND",
+        "message": "Channel \"ch_db2320f3-e2a8-45a9-8fe2-41e270f89d9a\" not found.",
+        "isHttpRequestError": true
+      }
+    },
+    "shutdownBeforeDispose": {
+      "mcpSessions": 1,
+      "sessionTokens": 1,
+      "runs": 1,
+      "driverPool": 1,
+      "abortCalls": 2
+    },
+    "shutdownAfterDispose": {
+      "elapsedMs": 478,
+      "card": {
+        "agreedDecisions": [],
+        "excludedScope": []
+      },
+      "snapshot": {
+        "mcpSessions": 0,
+        "sessionTokens": 0,
+        "runs": 0,
+        "driverPool": 0,
+        "abortCalls": 3
+      },
+      "abortCallsDuringDispose": 1
+    },
+    "unhandled": [],
+    "uncaught": []
+  }
+}

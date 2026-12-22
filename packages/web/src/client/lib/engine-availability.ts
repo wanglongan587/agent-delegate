@@ -176,6 +176,24 @@ function failureEngineName(adapterId: AdapterId | string | undefined): string {
   return adapterId;
 }
 
+export function isUserStoppedReason(
+  failureReason: string | null | undefined,
+  errorMessage?: string | null,
+): boolean {
+  const reason = (failureReason ?? '').trim().toLowerCase();
+  if (
+    reason === 'aborted' ||
+    reason === 'stopped' ||
+    reason === 'user_aborted' ||
+    reason === 'cancelled' ||
+    reason === 'canceled'
+  ) {
+    return true;
+  }
+  const msg = (errorMessage ?? '').trim();
+  return /^(?:turn\s+)?aborted\s+by\s+user\.?$/i.test(msg);
+}
+
 export function presentExecutionFailure(
   content: string,
   adapterId: AdapterId | string | undefined,

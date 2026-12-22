@@ -308,7 +308,15 @@ export function FirstRunView(): ReactElement {
 
   return (
     <div id="first-run" className="firstrun">
-      <div className="firstrun-card">
+      <svg className="firstrun-grid-bg" aria-hidden="true">
+        <defs>
+          <pattern id="firstrun-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#firstrun-grid)" />
+      </svg>
+      <div className="firstrun-card" data-stage={effectiveStage}>
         <div className="brand-mark">
           <span className="brand-square">AD</span>
         </div>
@@ -333,20 +341,26 @@ export function FirstRunView(): ReactElement {
             <Inbox size={16} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <b>只在这些时候叫你</b>
-              <span className="muted">
-                （{INBOX_BLOCKING_PROMISES.length} 类阻塞需你裁决，{INBOX_LATER_PROMISES.length} 类非阻塞仅稍后提醒）
+              <span className="firstrun-promise-summary">
+                {INBOX_BLOCKING_PROMISES.map((p) => INBOX_KIND_SPECS[p.kind].cardTitle).join('、')}
+                等 {INBOX_BLOCKING_PROMISES.length} 类阻塞需你裁决；
+                {INBOX_LATER_PROMISES.map((p) => INBOX_KIND_SPECS[p.kind].cardTitle).join('、')}
+                等 {INBOX_LATER_PROMISES.length} 类仅稍后提醒。
               </span>
-              <ul className="firstrun-promise-kinds">
-                {INBOX_PROMISES.map((promise) => (
-                  <li
-                    key={promise.kind}
-                    data-promise-kind={promise.kind}
-                    data-blocking={INBOX_KIND_SPECS[promise.kind].blocking ? 'true' : 'false'}
-                  >
-                    {promise.text}
-                  </li>
-                ))}
-              </ul>
+              <details className="firstrun-promise-details">
+                <summary>查看全部 {INBOX_PROMISES.length} 类详情</summary>
+                <ul className="firstrun-promise-kinds">
+                  {INBOX_PROMISES.map((promise) => (
+                    <li
+                      key={promise.kind}
+                      data-promise-kind={promise.kind}
+                      data-blocking={INBOX_KIND_SPECS[promise.kind].blocking ? 'true' : 'false'}
+                    >
+                      {promise.text}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </div>
           </li>
         </ul>

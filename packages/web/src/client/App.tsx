@@ -75,6 +75,10 @@ export function App(): ReactElement {
   const lastAttemptedWorkspaceRef = useRef<string | null>(null);
   const lastChannelIdRef = useRef<string | null>(null);
   const autoExpandedDeliveryRef = useRef<Set<string>>(new Set());
+  const lastAutoExpandEvalRef = useRef<{ channelId: string | null; activeView: string }>({
+    channelId: null,
+    activeView: 'workspaces',
+  });
   const [wsEverConnected, setWsEverConnected] = useState(false);
   const [browserOffline, setBrowserOffline] = useState<boolean>(
     () => typeof globalThis.navigator !== 'undefined' && globalThis.navigator.onLine === false,
@@ -372,6 +376,10 @@ export function App(): ReactElement {
     const channels = channelsByWorkspace[selectedWorkspaceId] ?? [];
     const activeChannel = channels.find((c) => c.id === selectedChannelId);
     if (activeChannel === undefined) {
+      if (lastAutoExpandEvalRef.current.channelId !== null) {
+        autoExpandedDeliveryRef.current.delete(lastAutoExpandEvalRef.current.channelId);
+      }
+      lastAutoExpandEvalRef.current = { channelId: null, activeView };
       lastChannelIdRef.current = null;
       if (pendingIntentMatches) {
         return;
@@ -446,8 +454,21 @@ export function App(): ReactElement {
       });
     }
 
-    // 宽屏 (>=1660px) 待验收交付线程：未手动折叠过证据台时自动展开到计划变更（07 §2 / D3-A）
+    // 宽屏 (>=1660px) 待验收交付线程：离开频道/视图后重新评估，未手动折叠过证据台时自动展开到计划变更（07 §2 / D3-A / D-49）
+    const prevEval = lastAutoExpandEvalRef.current;
+    if (prevEval.channelId !== null && prevEval.channelId !== activeChannel.id) {
+      autoExpandedDeliveryRef.current.delete(prevEval.channelId);
+    }
+    if (activeView !== 'workspaces') {
+      if (prevEval.channelId !== null) {
+        autoExpandedDeliveryRef.current.delete(prevEval.channelId);
+      }
+      autoExpandedDeliveryRef.current.delete(activeChannel.id);
+    }
+    lastAutoExpandEvalRef.current = { channelId: activeChannel.id, activeView };
+
     if (
+      activeView === 'workspaces' &&
       !isNarrowViewport &&
       activeChannel.type === 'planner' &&
       typeof globalThis.window !== 'undefined' &&
@@ -462,8 +483,7 @@ export function App(): ReactElement {
       if (
         resolved.plan?.status === 'ready_to_merge' &&
         !explicitlyCollapsed &&
-        !userFullReviewActive &&
-        wb.channels[activeChannel.id] === undefined
+        !userFullReviewActive
       ) {
         autoExpandedDeliveryRef.current.add(activeChannel.id);
         useAppStore.getState().setActiveDiffScope('all_plan');
@@ -472,6 +492,7 @@ export function App(): ReactElement {
     }
   }, [
     authStatus,
+    activeView,
     selectedWorkspaceId,
     channelsByWorkspace,
     plansByWorkspace,

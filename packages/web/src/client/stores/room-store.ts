@@ -35,6 +35,14 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message.trim().length > 0 ? err.message : fallback;
 }
 
+export function formatHandoffChannelTitle(rawTitle: string): string {
+  const trimmed = rawTitle.trim();
+  if (trimmed.length === 0) {
+    return '需求：未命名规划';
+  }
+  return /^需求[:：]/.test(trimmed) ? trimmed : `需求：${trimmed}`;
+}
+
 export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
   cardsByChannelId: {},
   loadingByChannelId: {},
@@ -158,7 +166,28 @@ export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
       if (res?.card === undefined || res?.channel === undefined) {
         throw new Error('转交响应格式不正确。');
       }
-      useChatStore.getState().upsertChannelRecord(res.channel);
+      const targetTitle = formatHandoffChannelTitle(res.card.title || res.channel.title);
+      let finalChannel: Channel = res.channel;
+      if (res.channel.title !== targetTitle) {
+        try {
+          const renamed = await getSharedApiClient().updateChannel(res.channel.id, {
+            title: targetTitle,
+          });
+          if (gen !== storeGeneration) {
+            return null;
+          }
+          finalChannel =
+            renamed?.channel?.id !== undefined
+              ? renamed.channel
+              : { ...res.channel, title: targetTitle };
+        } catch {
+          if (gen !== storeGeneration) {
+            return null;
+          }
+          finalChannel = { ...res.channel, title: targetTitle };
+        }
+      }
+      useChatStore.getState().upsertChannelRecord(finalChannel);
       set((state) => {
         const next: Record<string, readonly RequirementCard[]> = { ...state.cardsByChannelId };
         for (const [channelId, cards] of Object.entries(next)) {
@@ -166,14 +195,14 @@ export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
             next[channelId] = cards.map((c) => (c.id === cardId ? res.card : c));
           }
         }
-        next[res.channel.id] = [res.card];
-        const nextErrors = { ...state.errorByChannelId, [res.channel.id]: null };
+        next[finalChannel.id] = [res.card];
+        const nextErrors = { ...state.errorByChannelId, [finalChannel.id]: null };
         if (sourceChannelId !== null) {
           nextErrors[sourceChannelId] = null;
         }
         return { cardsByChannelId: next, errorByChannelId: nextErrors, handingOffCardId: null };
       });
-      return { card: res.card, channel: res.channel };
+      return { card: res.card, channel: finalChannel };
     } catch (err) {
       if (gen !== storeGeneration) {
         return null;

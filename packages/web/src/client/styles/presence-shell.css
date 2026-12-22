@@ -23,7 +23,7 @@
 :root[data-theme='light'] {
   --bg-canvas: #f9fafb;
   --bg-sidebar: #f2f4f6;
-  --bg-sunken: #f2f4f7;
+  --bg-sunken: #f2f4f6;
   --bg-surface: #ffffff;
   --bg-intent-hover: #e8ebef;
   --bg-hover: #e8ebef;
@@ -78,8 +78,8 @@
   --v6-paper-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 14px rgba(0, 0, 0, 0.16);
   --v6-composer-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
   --bg-canvas: #111317;
-  --bg-sidebar: #0c0e12;
-  --bg-sunken: #090a0c;
+  --bg-sidebar: #17191e;
+  --bg-sunken: #17191e;
   --bg-surface: #1e2127;
   --bg-intent-hover: #2a2e35;
   --bg-hover: #2a2e35;
@@ -128,6 +128,14 @@
   --tok-type: var(--text-secondary);
   --tok-fn: var(--text-secondary);
   --tok-attr: var(--text-secondary);
+}
+
+/* Prototype v6 root typography baseline (14px / 1.5); reading surfaces opt into 15.5px / 1.78 explicitly */
+html,
+body,
+#root {
+  font-size: var(--fs-ui);
+  line-height: 1.5;
 }
 
 /* Native <dialog> scroll containment */
@@ -201,7 +209,7 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 24px 16px 22px;
+  padding: 24px 16px 25px;
   flex-shrink: 0;
 }
 

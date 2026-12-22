@@ -1177,6 +1177,14 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     messagesRepo: ctx.store.repos.messages,
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
     groups,
+    driverRunService: runs,
+    doctorService: doctor,
+    ...(l1EnvConfig.extractionTimeoutMs !== undefined
+      ? { extractionTimeoutMs: l1EnvConfig.extractionTimeoutMs }
+      : {}),
+    ...(l1EnvConfig.l1Model !== undefined
+      ? { extractionModel: l1EnvConfig.l1Model }
+      : {}),
     isStoreOpen: () => ctx.store.isOpen,
   });
   for (const route of createM4Routes({ groups, requirementCards, channelAttachments })) {
@@ -1294,6 +1302,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       channelQueue.dispose();
       groups.abortAll();
       orchestrator.abortAll();
+      // runs.disposeAll() aborts and finalizes every active run (including one-shot extraction
+      // runs), whose finally block then disposes its session; calling requirementCards.abortAll()
+      // here as well would issue a second concurrent handle.abort() on the same run.
       await runs.disposeAll();
       await Promise.allSettled([groups.whenIdle(), orchestrator.whenIdle(), presets.whenIdle()]);
       mcpServer.close();

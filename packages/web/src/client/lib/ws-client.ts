@@ -60,9 +60,11 @@ const DEFAULT_BASE_BACKOFF_MS = 500;
 const DEFAULT_MAX_BACKOFF_MS = 30_000;
 const DEFAULT_CATCHUP_PAGE_SIZE = 500;
 
+const UNBOUND_DEFAULT_WS_URL = 'ws://127.0.0.1:0/ws';
+
 function resolveDefaultWsUrl(): string {
   if (typeof globalThis.location === 'undefined') {
-    return 'ws://127.0.0.1:0/ws';
+    return UNBOUND_DEFAULT_WS_URL;
   }
   const proto = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${globalThis.location.host}/ws`;
@@ -232,6 +234,17 @@ export class DaemonWsClient {
   private openSocket(): void {
     if (this.manuallyClosed || this.token === null) {
       return;
+    }
+    if (
+      this.webSocketFactory === defaultWebSocketFactory &&
+      this.wsUrl === UNBOUND_DEFAULT_WS_URL
+    ) {
+      const refreshed = resolveDefaultWsUrl();
+      if (refreshed === UNBOUND_DEFAULT_WS_URL) {
+        this.setStatus('DISCONNECTED');
+        return;
+      }
+      this.wsUrl = refreshed;
     }
     const generation = ++this.connectionGeneration;
     this.catchupPromise = null;

@@ -62,9 +62,11 @@ export function SettingsView(): ReactElement {
                 onClick={() => handleSelectCategory(id)}
                 onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
                   let nextIdx: number | null = null;
-                  if (ev.key === 'ArrowRight') nextIdx = (idx + 1) % CATEGORY_TABS.length;
-                  else if (ev.key === 'ArrowLeft') nextIdx = (idx - 1 + CATEGORY_TABS.length) % CATEGORY_TABS.length;
-                  else if (ev.key === 'Home') nextIdx = 0;
+                  if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
+                    nextIdx = (idx + 1) % CATEGORY_TABS.length;
+                  } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+                    nextIdx = (idx - 1 + CATEGORY_TABS.length) % CATEGORY_TABS.length;
+                  } else if (ev.key === 'Home') nextIdx = 0;
                   else if (ev.key === 'End') nextIdx = CATEGORY_TABS.length - 1;
                   if (nextIdx === null) return;
                   ev.preventDefault();

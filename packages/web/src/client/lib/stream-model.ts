@@ -11,6 +11,7 @@ import {
   type TurnToolItem,
 } from '../components/stream/TurnToolGroup.js';
 import type { RunStreamBuffer } from '../stores/types.js';
+import { isUserStoppedReason } from './engine-availability.js';
 import { planStatusWord, subtaskStatusWord } from './status-dict.js';
 
 export function splitThinkingBlocks(content: string): {
@@ -406,6 +407,16 @@ export function deriveLiveTurnSpine(
 
   const failedTool = [...stream.toolCalls].reverse().find((tc) => tc.isError);
   const runningTool = [...stream.toolCalls].reverse().find((tc) => tc.status === 'running');
+
+  if (stream.status === 'failed' && isUserStoppedReason(stream.failureReason, stream.errorMessage)) {
+    return {
+      hasProcess,
+      status: 'stopped',
+      headline: '已停止',
+      elapsedSeconds,
+      toolCallCount,
+    };
+  }
 
   if (stream.status === 'failed') {
     const reason =

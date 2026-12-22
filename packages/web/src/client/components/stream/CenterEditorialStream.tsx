@@ -22,10 +22,12 @@ import {
   Gauge,
   KeyRound,
   Lock,
+  MoreHorizontal,
   PanelLeft,
   PanelRight,
   RotateCcw,
   ShieldAlert,
+  Square,
   SquareTerminal,
   Timer,
   Users,
@@ -40,6 +42,7 @@ import {
   adapterDisplayName,
   defaultModelForEngine,
   formatEngineDisplayName,
+  isUserStoppedReason,
   presentExecutionFailure,
   selectAlternativeEngine,
   selectAvailableEngine,
@@ -101,6 +104,31 @@ function FailureDiagnosticCard({
     </div>
   );
 }
+
+function TurnStoppedNotice({
+  toolCallCount,
+  editedFileCount,
+}: {
+  readonly toolCallCount: number;
+  readonly editedFileCount: number;
+}): ReactElement {
+  const parts: string[] = [];
+  if (toolCallCount > 0) {
+    parts.push(`已执行 ${toolCallCount} 次工具调用`);
+  }
+  if (editedFileCount > 0) {
+    parts.push(`已记录改动 ${editedFileCount} 个文件`);
+  } else {
+    parts.push('已保留当前输出，可在右侧「变更」核对文件改动');
+  }
+  return (
+    <div className="turn-stopped-notice" role="status" data-turn-stopped="true">
+      <Square size={12} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+      <strong>已停止</strong>
+      <span className="turn-stopped-notice__summary">{parts.join(' · ')}</span>
+    </div>
+  );
+}
 import {
   derivePermissionImpact,
   derivePermissionPathCheck,
@@ -118,7 +146,11 @@ import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-store.js';
 import type { RunStreamBuffer } from '../../stores/types.js';
-import { consumePendingScrollRestore, rememberNavigationOrigin } from '../../stores/ui-actions.js';
+import {
+  consumePendingScrollRestore,
+  rememberNavigationOrigin,
+  returnToNavigationOrigin,
+} from '../../stores/ui-actions.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { resolveChannelPlan } from '../../lib/plan-selector.js';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
@@ -256,6 +288,9 @@ function isSafeHttpUrl(rawUrl: string): boolean {
 }
 
 function isSystemFailureMessage(msg: Message): boolean {
+  if (isUserStoppedReason(msg.metadata.failureReason, msg.content)) {
+    return false;
+  }
   const meta = msg.metadata as Readonly<Record<string, unknown>>;
   if (
     msg.metadata.failureReason !== undefined ||
@@ -444,6 +479,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const targetStreamCard = useInboxStore((s) => s.targetStreamCard);
   const focusStreamCard = useInboxStore((s) => s.focusStreamCard);
   const inboxModel = useInboxStore((s) => s.model);
+  const inboxBrief = useInboxStore((s) => s.brief);
+  const openTodoDrawer = useInboxStore((s) => s.openTodoDrawer);
+  const navigationOrigin = useAppStore((s) => s.navigationOrigin);
   const permissionLifecycleById = useInboxStore((s) => s.permissionLifecycleById);
   const resolveInboxPermission = useInboxStore((s) => s.resolvePermission);
 
@@ -505,6 +543,53 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const [groupMenuOpen, setGroupMenuOpen] = useState(false);
   const groupMenuAnchorRef = useRef<HTMLDivElement | null>(null);
   const groupMenuRef = useRef<HTMLDivElement | null>(null);
+  const [mobileHeaderMenuOpen, setMobileHeaderMenuOpen] = useState(false);
+  const mobileHeaderMenuAnchorRef = useRef<HTMLDivElement | null>(null);
+  const mobileHeaderMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileHeaderMenuOpen || typeof globalThis.document === 'undefined') {
+      return;
+    }
+    const doc = mobileHeaderMenuRef.current?.ownerDocument ?? globalThis.document;
+    const layer = registerOverlayLayer(doc, {
+      kind: 'popover',
+      getRootElement: () => mobileHeaderMenuRef.current,
+      baseZIndex: 45,
+    });
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      if (!layer.isTopmost()) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        setMobileHeaderMenuOpen(false);
+        doc.getElementById('btn-header-mobile-more')?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent | MouseEvent): void => {
+      if (!layer.isTopmost()) {
+        return;
+      }
+      const target = isNodeLike(event.target) ? event.target : null;
+      if (target === null || mobileHeaderMenuAnchorRef.current?.contains(target)) {
+        return;
+      }
+      setMobileHeaderMenuOpen(false);
+    };
+    doc.addEventListener('keydown', onKeyDown, true);
+    doc.addEventListener('mousedown', onPointerDown);
+    return () => {
+      doc.removeEventListener('keydown', onKeyDown, true);
+      doc.removeEventListener('mousedown', onPointerDown);
+      layer.dispose();
+    };
+  }, [mobileHeaderMenuOpen]);
 
   useEffect(() => {
     if (!groupMenuOpen || typeof globalThis.document === 'undefined') {
@@ -790,6 +875,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const autoPickedTokenRef = useRef<string | null>(null);
   useEffect(() => {
     setPickOpen(false);
+    setMobileHeaderMenuOpen(false);
     autoPickedTokenRef.current = null;
   }, [activeChannel?.id]);
 
@@ -996,7 +1082,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               m.createdAt > stream.startedAt) ||
             (m.senderType === 'system' &&
               m.createdAt >= stream.startedAt &&
-              isSystemFailureMessage(m)),
+              (isSystemFailureMessage(m) ||
+                isUserStoppedReason(m.metadata.failureReason, m.content))),
         );
         if (!superseded) {
           candidateStreams.push(stream);
@@ -2445,11 +2532,127 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               ) : null}
             </button>
           ) : null}
+          <div ref={mobileHeaderMenuAnchorRef} className="center-header-mobile-more">
+            <button
+              id="btn-header-mobile-more"
+              type="button"
+              className="btn btn--sm btn--icon btn--ghost center-header-mobile-more-btn"
+              aria-label="更多频道操作"
+              aria-haspopup="menu"
+              aria-expanded={mobileHeaderMenuOpen}
+              aria-controls={mobileHeaderMenuOpen ? 'center-header-mobile-menu' : undefined}
+              title="更多频道操作"
+              onClick={() => setMobileHeaderMenuOpen((v) => !v)}
+            >
+              <MoreHorizontal size={16} strokeWidth={1.6} aria-hidden="true" />
+              {inboxModel.attentionCount > 0 ? (
+                <span className="mark mark--attend center-header-mobile-dot" aria-hidden="true" />
+              ) : null}
+            </button>
+            {mobileHeaderMenuOpen ? (
+              <div
+                ref={mobileHeaderMenuRef}
+                id="center-header-mobile-menu"
+                className="studio-popover center-header-mobile-menu"
+                role="menu"
+                aria-label="更多频道操作"
+              >
+                {inboxModel.attentionCount > 0 ||
+                inboxModel.running.length > 0 ||
+                inboxModel.later.length > 0 ||
+                inboxBrief !== null ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pop-item"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      openTodoDrawer(null);
+                    }}
+                  >
+                    <span>
+                      待办与运行（待处理 {inboxModel.attentionCount} · 运行 {inboxModel.running.length}
+                      {inboxModel.later.length > 0 ? ` · 稍后 ${inboxModel.later.length}` : ''}）
+                    </span>
+                  </button>
+                ) : null}
+                {navigationOrigin !== null &&
+                !(
+                  activeView === navigationOrigin.activeView &&
+                  (navigationOrigin.activeView === 'inbox' ||
+                    selectedChannelId === navigationOrigin.channelId)
+                ) ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pop-item"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      returnToNavigationOrigin();
+                    }}
+                  >
+                    <span>{navigationOrigin.activeView === 'inbox' ? '返回收件箱' : '回原会话'}</span>
+                  </button>
+                ) : null}
+                {activeChannel.type === 'group' ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pop-item"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      setMembersModalOpen(true);
+                    }}
+                  >
+                    <Users size={14} strokeWidth={1.5} />
+                    <span>群成员与默认回复 ({members.length})</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pop-item"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      toggleSystemLogDock();
+                    }}
+                  >
+                    <SquareTerminal size={14} strokeWidth={1.5} />
+                    <span>{dockOpen ? '收起系统日志' : '系统日志'}</span>
+                  </button>
+                )}
+                {isTauriDesktop() &&
+                channelWorkspace?.kind !== 'virtual' &&
+                channelEffectiveRoot !== null ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pop-item"
+                    onClick={() => {
+                      setMobileHeaderMenuOpen(false);
+                      void openExternalEditor('cursor', channelEffectiveRoot).catch((err) => {
+                        pushNotification(
+                          'error',
+                          '打开外部编辑器失败',
+                          err instanceof Error ? err.message : '无法唤起外部编辑器。',
+                        );
+                      });
+                    }}
+                  >
+                    <FileCode2 size={14} strokeWidth={1.5} />
+                    <span>在编辑器打开工作目录</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
       </header>
 
       {isGroupChannel ? (
         <RoomRoutingSpine
+          key={activeChannel.id}
+          channelId={activeChannel.id}
           lastRealRouting={lastRealRouting}
           next={nextSpeaker}
           membersLoading={channelMembers[activeChannel.id] === undefined || (!initialDataLoaded && rosterAgents.length === 0)}
@@ -2550,6 +2753,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               <RoomRequirementCard
                 card={latestHandoffCard}
                 variant="handoff"
+                onContinueDiscussion={() => {
+                  composerRef.current?.focus();
+                }}
                 onBackToRoom={() => {
                   navigateToChannelSafely(
                     latestHandoffCard.sourceGroupRoomId,
@@ -2636,7 +2842,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   roleCode: f.roleCode,
                 }),
               );
-              const isFailureCard = isSystemFailureMessage(msg);
+              const isStoppedMessage = isUserStoppedReason(
+                msg.metadata.failureReason,
+                msg.content,
+              );
+              const isFailureCard = !isStoppedMessage && isSystemFailureMessage(msg);
 
               let prevUserMessage: Message | null = null;
               const failurePresentation = isFailureCard
@@ -2649,7 +2859,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               const recoveryEngine = isFailureCard && driversModels !== null
                 ? selectAlternativeEngine(driversModels.engines, msg.metadata.adapterId ?? null)
                 : null;
-              if (isFailureCard) {
+              if (isFailureCard || isStoppedMessage) {
                 for (let idx = msgIndex - 1; idx >= 0; idx -= 1) {
                   const candidate = messages[idx];
                   if (candidate?.senderType === 'user') {
@@ -2690,8 +2900,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               const remainingTimelineChunks =
                 leadingTimelineToolsChunk !== null ? timelineChunks.slice(1) : timelineChunks;
 
-              return (
-                <article key={msg.id} className={resolveSenderClass(msg.senderType)}>
+              const isGroupSpeech = isGroupChannel && msg.senderType === 'agent';
+              const groupSpeechMono = isGroupSpeech
+                ? (agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()
+                : '';
+
+              const turnContent = (
+                <>
                   {msg.senderType === 'system' ? (
                     <div className="turn-header">
                       <span className="turn-author">
@@ -2709,9 +2924,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ) : isGroupChannel ? (
                     <div className="turn-header turn-header--group">
                       <span className="turn-author">
-                        <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
-                          {(agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()}
-                        </span>
                         <span>{agent?.displayName ?? msg.senderAgentId ?? '智能体'}</span>
                         {agent?.defaultStance !== undefined ? (
                           <span
@@ -2881,9 +3093,19 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       ) : null}
                       {msg.metadata.toolOnlyTurn !== true &&
                       (bodyMarkdown.trim().length > 0 ||
+                        isStoppedMessage ||
                         (isFailureCard && failurePresentation !== null)) ? (
                         <div className="turn-body">
-                          {isFailureCard && failurePresentation !== null ? (
+                          {isStoppedMessage ? (
+                            <TurnStoppedNotice
+                              toolCallCount={
+                                hasTimeline
+                                  ? timeline.filter((t) => t.kind === 'tool_call').length
+                                  : traceSteps.length
+                              }
+                              editedFileCount={changedFiles.length}
+                            />
+                          ) : isFailureCard && failurePresentation !== null ? (
                             <FailureDiagnosticCard
                               presentation={failurePresentation}
                               rawError={msg.content}
@@ -2906,9 +3128,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     </>
                   )}
 
-                  {isFailureCard && prevUserMessage !== null ? (
+                  {(isFailureCard || isStoppedMessage) && prevUserMessage !== null ? (
                     <div className="row-end">
-                      {recoveryEngine !== null ? (
+                      {isFailureCard && recoveryEngine !== null ? (
                         <Button
                           size="sm"
                           variant="primary"
@@ -2974,41 +3196,67 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       {formatRelativeTime(msg.createdAt)}
                     </time>
                   </div>
+                </>
+              );
+
+              return (
+                <article key={msg.id} className={resolveSenderClass(msg.senderType)}>
+                  {isGroupSpeech ? (
+                    <div className="v6-speech-layout">
+                      <span
+                        className="desk-mono-badge v6-byline-mono v6-speech-mono"
+                        aria-hidden="true"
+                      >
+                        {groupSpeechMono}
+                      </span>
+                      <div className="v6-speech-body">{turnContent}</div>
+                    </div>
+                  ) : (
+                    turnContent
+                  )}
                 </article>
               );
             })}
 
             {channelLiveStreams.map((stream) => {
-              const streamPhase =
-                stream.status === 'failed'
+              const isStreamStopped =
+                stream.status === 'failed' &&
+                isUserStoppedReason(stream.failureReason, stream.errorMessage);
+              const isStreamFailure = stream.status === 'failed' && !isStreamStopped;
+              const streamPhase = isStreamStopped
+                ? 'stopped'
+                : isStreamFailure
                   ? 'failed'
                   : stream.status === 'completed_pending_persist'
                     ? 'settling'
                     : 'running';
               const phaseLabel =
-                streamPhase === 'failed'
-                  ? '执行失败'
-                  : streamPhase === 'settling'
-                    ? '正在保存'
-                    : '生成中';
+                streamPhase === 'stopped'
+                  ? '已停止'
+                  : streamPhase === 'failed'
+                    ? '执行失败'
+                    : streamPhase === 'settling'
+                      ? '正在保存'
+                      : '生成中';
               const dotClass =
-                streamPhase === 'failed'
-                  ? 'status-dot--err'
-                  : streamPhase === 'settling'
-                    ? 'status-dot--idle'
-                    : 'status-dot--run status-dot--pulse';
+                streamPhase === 'stopped'
+                  ? 'status-dot--idle'
+                  : streamPhase === 'failed'
+                    ? 'status-dot--err'
+                    : streamPhase === 'settling'
+                      ? 'status-dot--idle'
+                      : 'status-dot--run status-dot--pulse';
 
               const segments = buildLiveStreamSegments(stream, messageById);
-              const streamFailurePresentation =
-                stream.status === 'failed'
-                  ? presentExecutionFailure(
-                      stream.errorMessage ?? '',
-                      stream.adapterId,
-                      stream.failureReason,
-                    )
-                  : null;
+              const streamFailurePresentation = isStreamFailure
+                ? presentExecutionFailure(
+                    stream.errorMessage ?? '',
+                    stream.adapterId,
+                    stream.failureReason,
+                  )
+                : null;
               const showSettleWarning =
-                stream.status === 'failed' &&
+                isStreamFailure &&
                 (stream.failureReason === 'not_persisted' || stream.text.length > 0) &&
                 Boolean(stream.errorMessage);
               const finishedMs =
@@ -3017,7 +3265,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   : undefined;
 
               let latestUserMsg: Message | null = null;
-              if (stream.status === 'failed') {
+              if (isStreamFailure || isStreamStopped) {
                 for (let idx = messages.length - 1; idx >= 0; idx -= 1) {
                   const candidate = messages[idx];
                   if (candidate?.senderType === 'user') {
@@ -3048,7 +3296,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 ? (liveGroupSpeaker.monogram ?? liveGroupSpeaker.displayName.slice(0, 2)).toUpperCase()
                 : '??';
               const streamRecoveryEngine =
-                stream.status === 'failed' && driversModels !== null
+                isStreamFailure && driversModels !== null
                   ? selectAlternativeEngine(driversModels.engines, toKnownAdapterId(stream.adapterId))
                   : null;
 
@@ -3071,30 +3319,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   {segments.map((seg, segIdx) => {
                     const isFirst = segIdx === 0;
                     const isLast = segIdx === segments.length - 1;
-                    return (
-                      <Fragment key={`${stream.runId}-seg-${segIdx}`}>
-                        {seg.steeredMessage !== undefined
-                          ? renderUserBubble(seg.steeredMessage)
-                          : null}
-
-                        <article
-                          className="turn-entry"
-                          data-stream-phase={streamPhase}
-                          aria-label={
-                            isFirst
-                              ? `实时输出流 ${stream.runId}`
-                              : `实时输出流 ${stream.runId} 续段 ${segIdx}`
-                          }
-                        >
+                    const segContent = (
+                      <>
                           {isFirst ? (
                             <>
                               {isGroupChannel ? (
                                 <>
                                   <div className="turn-header turn-header--group">
                                     <span className="turn-author">
-                                      <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
-                                        {liveGroupSpeakerMono}
-                                      </span>
                                       <span>{liveGroupSpeakerName}</span>
                                       <span className={`status-dot ${dotClass}`} aria-hidden="true" />
                                       <span className="muted">{phaseLabel}</span>
@@ -3196,7 +3428,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                             ),
                           )}
 
-                          {isLast && stream.status === 'failed' && streamFailurePresentation !== null && seg.chunks.length > 0 ? (
+                          {isLast && isStreamStopped ? (
+                            <div className="turn-body">
+                              <TurnStoppedNotice
+                                toolCallCount={stream.toolCalls.length}
+                                editedFileCount={stream.editedFiles?.length ?? 0}
+                              />
+                            </div>
+                          ) : isLast && isStreamFailure && streamFailurePresentation !== null && seg.chunks.length > 0 ? (
                             <div className="turn-body">
                               <FailureDiagnosticCard
                                 presentation={streamFailurePresentation}
@@ -3206,7 +3445,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           ) : null}
 
                           {isLast && seg.chunks.length === 0 ? (
-                            stream.status === 'failed' && streamFailurePresentation !== null ? (
+                            isStreamFailure && streamFailurePresentation !== null ? (
                               <div className="turn-body">
                                 <FailureDiagnosticCard
                                   presentation={streamFailurePresentation}
@@ -3222,12 +3461,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                             ) : null
                           ) : null}
 
-                          {isLast && stream.status === 'failed' ? (
+                          {isLast && (isStreamFailure || isStreamStopped) ? (
                             <div className="row-end">
                               {stream.text.trim().length > 0 && !internalStreamRunIds.has(stream.runId) ? (
                                 <TurnCopyButton text={stream.text} />
                               ) : null}
-                              {latestUserMsg !== null && streamRecoveryEngine !== null ? (
+                              {isStreamFailure && latestUserMsg !== null && streamRecoveryEngine !== null ? (
                                 <Button
                                   size="sm"
                                   variant="primary"
@@ -3275,6 +3514,41 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                               ) : null}
                             </div>
                           ) : null}
+                      </>
+                    );
+
+                    return (
+                      <Fragment key={`${stream.runId}-seg-${segIdx}`}>
+                        {seg.steeredMessage !== undefined
+                          ? renderUserBubble(seg.steeredMessage)
+                          : null}
+
+                        <article
+                          className="turn-entry"
+                          data-stream-phase={streamPhase}
+                          aria-label={
+                            isFirst
+                              ? `实时输出流 ${stream.runId}`
+                              : `实时输出流 ${stream.runId} 续段 ${segIdx}`
+                          }
+                        >
+                          {isGroupChannel ? (
+                            <div className="v6-speech-layout">
+                              {isFirst ? (
+                                <span
+                                  className="desk-mono-badge v6-byline-mono v6-speech-mono"
+                                  aria-hidden="true"
+                                >
+                                  {liveGroupSpeakerMono}
+                                </span>
+                              ) : (
+                                <span aria-hidden="true" />
+                              )}
+                              <div className="v6-speech-body">{segContent}</div>
+                            </div>
+                          ) : (
+                            segContent
+                          )}
                         </article>
                       </Fragment>
                     );
@@ -3661,6 +3935,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       card={latestRoomCard}
                       variant="room"
                       busy={handingOffCardId === latestRoomCard.id}
+                      reextracting={creatingCard}
+                      onReextract={() => {
+                        isNearBottomRef.current = true;
+                        void createRoomCard(activeChannel.id);
+                      }}
+                      onContinueDiscussion={() => {
+                        composerRef.current?.focus();
+                      }}
                       onHandoff={() => {
                         void handleHandoffRoomCard(latestRoomCard.id);
                       }}

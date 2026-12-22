@@ -16,8 +16,11 @@ export interface RoomRequirementCardProps {
   readonly card: RequirementCard;
   readonly variant: 'room' | 'handoff';
   readonly busy?: boolean;
+  readonly reextracting?: boolean;
   readonly error?: string | null;
   readonly onHandoff?: () => void;
+  readonly onReextract?: () => void;
+  readonly onContinueDiscussion?: () => void;
   readonly onOpenTargetChannel?: (channelId: string) => void;
   readonly onBackToRoom?: () => void;
   readonly onDismissError?: () => void;
@@ -31,14 +34,26 @@ export function RoomRequirementCard({
   card,
   variant,
   busy = false,
+  reextracting = false,
   error = null,
   onHandoff,
+  onReextract,
+  onContinueDiscussion,
   onOpenTargetChannel,
   onBackToRoom,
   onDismissError,
 }: RoomRequirementCardProps): ReactElement {
   const handedOff = card.status === 'handed_off';
-  const canHandoff = !handedOff && !busy;
+  const canHandoff = !handedOff && !busy && !reextracting;
+  const missingFields: string[] = [];
+  if (card.agreedDecisions.length === 0) {
+    missingFields.push('已敲定决策');
+  }
+  if (card.excludedScope.length === 0) {
+    missingFields.push('排除范围');
+  }
+  const hasIncompleteFields = missingFields.length > 0;
+  const missingFieldLabel = missingFields.map((field) => `「${field}」`).join('、');
   const hasTargetChannel =
     handedOff && card.targetPlannerChannelId !== null && card.targetPlannerChannelId.trim().length > 0;
   const hasSourceRoom = card.sourceGroupRoomId.trim().length > 0;
@@ -79,6 +94,44 @@ export function RoomRequirementCard({
           <dd className="mono">{listOrFallback(card.relatedCodePaths, '本轮没有记录到相关路径')}</dd>
         </div>
       </dl>
+
+      {hasIncompleteFields ? (
+        <div className="room-card-incomplete" id="room-card-incomplete" role="status">
+          <span className="room-card-incomplete__copy">
+            {variant === 'room'
+              ? `${missingFieldLabel}尚未从本轮讨论中提取出可靠结论（未拿到有效结构化提炼结果时，服务端仅按确定性规则保底，不会编造内容）。可继续讨论明确结论，或重新提炼更新。`
+              : `${missingFieldLabel}未能在圆桌中确定，可在下方输入框补充决策与边界，或回到圆桌继续讨论。`}
+          </span>
+          {(variant === 'room' && !handedOff && onReextract !== undefined) ||
+          onContinueDiscussion !== undefined ? (
+            <div className="room-card-incomplete__actions">
+              {variant === 'room' && !handedOff && onReextract !== undefined ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  id="room-req-reextract"
+                  disabled={reextracting || busy}
+                  loading={reextracting}
+                  onClick={onReextract}
+                >
+                  <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+                  <span>{reextracting ? '正在重新提炼…' : '重新提炼'}</span>
+                </Button>
+              ) : null}
+              {onContinueDiscussion !== undefined ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  id="room-req-continue"
+                  onClick={onContinueDiscussion}
+                >
+                  继续讨论
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {error !== null ? (
         <div className="room-card-error" role="alert" id="room-card-inline-error">
@@ -263,7 +316,7 @@ export function RoomUnresolvedBlock({ lines }: RoomUnresolvedBlockProps): ReactE
     return null;
   }
   return (
-    <div className="room-unresolved" id="room-unresolved">
+    <div className="room-unresolved unresolved" id="room-unresolved">
       <AlertTriangle size={14} strokeWidth={1.5} />
       <div>
         <b>未决：</b>

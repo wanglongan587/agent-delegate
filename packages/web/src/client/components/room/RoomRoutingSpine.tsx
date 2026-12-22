@@ -1,6 +1,6 @@
 import type { GroupRoutingReasonCode } from '@agent-delegate/shared';
 import { Sparkles, UserCheck } from 'lucide-react';
-import { type ReactElement, useEffect, useRef } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {
   isSpeakableMember,
   memberDisplayName,
@@ -18,6 +18,7 @@ export interface LastRealRoutingSummary {
 }
 
 export interface RoomRoutingSpineProps {
+  readonly channelId?: string;
   readonly lastRealRouting: LastRealRoutingSummary | null;
   readonly next: NextSpeaker | null;
   readonly membersLoading?: boolean;
@@ -48,11 +49,13 @@ function monogramOf(agentId: string, members: readonly RoomMemberLike[]): string
 }
 
 /**
- * 队列条理由：未回应的点名只写派生出的事实短句（「被点名，尚未发言」），
- * 完整句子（谁点名了谁）已经由未决区块与需求卡「未决」栏承担，同屏不重复四遍；
- * 完整原句保留在 `title` 里，可悬停查看。
+ * 队列条理由：折叠态下未回应的点名只写派生出的事实短句（「被点名，尚未发言」），
+ * 点击或键盘展开后直接渲染完整 `next.reasonText`（触屏无需依赖 `title` 悬停）。
  */
-function queueReasonText(next: NextSpeaker): string {
+function queueReasonText(next: NextSpeaker, expanded: boolean): string {
+  if (expanded) {
+    return next.reasonText;
+  }
   return next.reasonCode === 'unanswered_mention' ? '被点名，尚未发言' : next.reasonText;
 }
 
@@ -61,6 +64,7 @@ function queueReasonText(next: NextSpeaker): string {
  * next-speaker prediction (`#room-queue`, honestly labeled as prediction), and on-demand @点名 picker.
  */
 export function RoomRoutingSpine({
+  channelId,
   lastRealRouting,
   next,
   membersLoading = false,
@@ -78,6 +82,11 @@ export function RoomRoutingSpine({
   const pickBarRef = useRef<HTMLDivElement | null>(null);
   const closePickRef = useRef<() => void>(() => {});
   closePickRef.current = onClosePick ?? onTogglePick;
+  const [reasonExpanded, setReasonExpanded] = useState(false);
+
+  useEffect(() => {
+    setReasonExpanded(false);
+  }, [channelId, next?.agentId, next?.reasonText]);
 
   useEffect(() => {
     if (!pickOpen || typeof globalThis.document === 'undefined') {
@@ -114,8 +123,9 @@ export function RoomRoutingSpine({
   const reasonLabel = membersLoading
     ? '正在读取房间成员…'
     : next !== null
-      ? queueReasonText(next)
+      ? queueReasonText(next, reasonExpanded)
       : '房间里没有可以轮到的下一位（只有一位成员，或没有可用成员）';
+  const canExpandReason = !membersLoading && next !== null;
 
   return (
     <div className="room-routing-spine">
@@ -133,6 +143,29 @@ export function RoomRoutingSpine({
               </span>
             </>
           ) : null}
+        </div>
+
+        <div
+          className="room-queue__why"
+          id="room-next-reason"
+          title={next?.reasonText}
+          data-expanded={canExpandReason ? (reasonExpanded ? 'true' : 'false') : undefined}
+          role={canExpandReason ? 'button' : undefined}
+          tabIndex={canExpandReason ? 0 : undefined}
+          aria-expanded={canExpandReason ? reasonExpanded : undefined}
+          onClick={canExpandReason ? () => setReasonExpanded((prev) => !prev) : undefined}
+          onKeyDown={
+            canExpandReason
+              ? (event) => {
+                  if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+                    event.preventDefault();
+                    setReasonExpanded((prev) => !prev);
+                  }
+                }
+              : undefined
+          }
+        >
+          理由：{reasonLabel}
         </div>
 
         <div className="room-queue__actions">
@@ -164,14 +197,6 @@ export function RoomRoutingSpine({
             <UserCheck size={14} strokeWidth={1.5} />
             <span>点名</span>
           </Button>
-        </div>
-
-        <div
-          className="room-queue__why"
-          id="room-next-reason"
-          title={next?.reasonText}
-        >
-          理由：{reasonLabel}
         </div>
 
         {lastRealRouting !== null ? (

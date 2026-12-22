@@ -1,0 +1,4746 @@
+{
+  "generatedAt": "2026-12-21T11:28:43.749Z",
+  "maxOverflow": 0,
+  "measurementCount": 59,
+  "shotCount": 29,
+  "pageErrors": [],
+  "consoleErrors": [],
+  "assertions": {
+    "composerPopoverSummary": "位置Aurora Notes · 工作区 · main边界当前工作区引擎Claude Code · sonnet-4-5",
+    "roomReasonExpandToggle": {
+      "beforeExp": "false",
+      "afterExp": "true"
+    },
+    "afterStop": {
+      "failureCards": 0,
+      "stoppedNotices": 1,
+      "settleWarnings": 0
+    },
+    "reqCardIncompletePresent": true,
+    "reqCardReextractPresent": true,
+    "reqCardContinuePresent": true,
+    "handoff": {
+      "header": "回原会话 Aurora Notes / 需求：架构红蓝评审：归一化归属 已完成 证据台 Ctrl+\\",
+      "persistedTitle": "需求：架构红蓝评审：归一化归属",
+      "backBtnPresent": true
+    }
+  },
+  "shots": [
+    "inbox__1440x900__light.png",
+    "thread-markdown__1440x900__light.png",
+    "composer-popover__1440x900__light.png",
+    "empty-thread__1440x900__light.png",
+    "roundtable__1440x900__light.png",
+    "settings-engines__1440x900__light.png",
+    "full-review__1440x900__light.png",
+    "error-state__1440x900__light.png",
+    "thread-markdown__390x844__light.png",
+    "roundtable__390x844__light.png",
+    "settings-engines__390x844__light.png",
+    "inbox__1440x900__dark.png",
+    "thread-markdown__1440x900__dark.png",
+    "empty-thread__1440x900__dark.png",
+    "roundtable__1440x900__dark.png",
+    "settings-engines__1440x900__dark.png",
+    "full-review__1440x900__dark.png",
+    "error-state__1440x900__dark.png",
+    "thread-markdown__390x844__dark.png",
+    "roundtable__390x844__dark.png",
+    "settings-engines__390x844__dark.png",
+    "running-before-stop__1440x900__light.png",
+    "after-stop__1440x900__light.png",
+    "roundtable-reqcard__1440x900__light.png",
+    "roundtable-handoff__1440x900__light.png",
+    "first-run__1440x900__light.png",
+    "first-run__390x844__light.png",
+    "first-run__1440x900__dark.png",
+    "first-run__390x844__dark.png"
+  ],
+  "measurements": [
+    {
+      "scene": "inbox",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "thread-markdown",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 860.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "composer-popover",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 860.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "empty-thread",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 628,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "roundtable",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": {
+          "x": 260,
+          "y": 64,
+          "w": 1180,
+          "h": 54,
+          "display": "grid",
+          "visibility": "visible"
+        },
+        "roomTopCombinedH": 118,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 155,
+          "w": 810,
+          "h": 583.2,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "settings-engines",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": {
+          "x": 0,
+          "y": 64,
+          "w": 1440,
+          "h": 54,
+          "display": "grid",
+          "visibility": "hidden"
+        },
+        "roomTopCombinedH": 118,
+        "composerMount": {
+          "x": 0,
+          "y": 782,
+          "w": 1440,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 315,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 315,
+          "y": 155,
+          "w": 810,
+          "h": 583.2,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 448,
+          "y": 88,
+          "w": 772,
+          "h": 780.6,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 381,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 381,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "full-review",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 782,
+          "w": 1440,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 315,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 315,
+          "y": 3,
+          "w": 810,
+          "h": 706.4,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 151,
+          "w": 1440,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "error-state",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 292,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 1,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "thread-markdown",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 52,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 78,
+          "w": 346,
+          "h": 1038.4,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 43,
+          "w": 390,
+          "h": 801,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "roundtable",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 48,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": {
+          "x": 0,
+          "y": 48,
+          "w": 390,
+          "h": 55.5,
+          "display": "grid",
+          "visibility": "visible"
+        },
+        "roomTopCombinedH": 103.5,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 130.5,
+          "w": 346,
+          "h": 644.7,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 43,
+          "w": 390,
+          "h": 801,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "settings-engines",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 48,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": {
+          "x": 0,
+          "y": 48,
+          "w": 390,
+          "h": 55.5,
+          "display": "grid",
+          "visibility": "hidden"
+        },
+        "roomTopCombinedH": 103.5,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 130.5,
+          "w": 346,
+          "h": 644.7,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 16,
+          "y": 164,
+          "w": 358,
+          "h": 644,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 358,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 358,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 358,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 358,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "inbox",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "thread-markdown",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 860.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "empty-thread",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 628,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "roundtable",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": {
+          "x": 260,
+          "y": 64,
+          "w": 1180,
+          "h": 54,
+          "display": "grid",
+          "visibility": "visible"
+        },
+        "roomTopCombinedH": 118,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 155,
+          "w": 810,
+          "h": 583.2,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "settings-engines",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": {
+          "x": 0,
+          "y": 64,
+          "w": 1440,
+          "h": 54,
+          "display": "grid",
+          "visibility": "hidden"
+        },
+        "roomTopCombinedH": 118,
+        "composerMount": {
+          "x": 0,
+          "y": 782,
+          "w": 1440,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 315,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 315,
+          "y": 155,
+          "w": 810,
+          "h": 583.2,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 448,
+          "y": 88,
+          "w": 772,
+          "h": 780.6,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 381,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 381,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "full-review",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 782,
+          "w": 1440,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 315,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 315,
+          "y": 3,
+          "w": 810,
+          "h": 706.4,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 151,
+          "w": 1440,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "error-state",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 292,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 1,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "thread-markdown",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 52,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 78,
+          "w": 346,
+          "h": 1038.4,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 43,
+          "w": 390,
+          "h": 801,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "roundtable",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 48,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": {
+          "x": 0,
+          "y": 48,
+          "w": 390,
+          "h": 55.5,
+          "display": "grid",
+          "visibility": "visible"
+        },
+        "roomTopCombinedH": 103.5,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 130.5,
+          "w": 346,
+          "h": 644.7,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 43,
+          "w": 390,
+          "h": 801,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "settings-engines",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 48,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": {
+          "x": 0,
+          "y": 48,
+          "w": 390,
+          "h": 55.5,
+          "display": "grid",
+          "visibility": "hidden"
+        },
+        "roomTopCombinedH": 103.5,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 130.5,
+          "w": 346,
+          "h": 644.7,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 16,
+          "y": 164,
+          "w": 358,
+          "h": 644,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 358,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 358,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 358,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 358,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "running-before-stop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 165.9,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "after-stop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 713,
+          "w": 1180,
+          "h": 187,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 721,
+          "w": 810,
+          "h": 167,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 251.4,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 1,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "roundtable-reqcard",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": {
+          "x": 260,
+          "y": 64,
+          "w": 1180,
+          "h": 54,
+          "display": "grid",
+          "visibility": "visible"
+        },
+        "roomTopCombinedH": 118,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": -293,
+          "w": 810,
+          "h": 1020.7,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "roundtable-handoff",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-inbox",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1920,
+        "docClientW": 1920,
+        "bodyScrollW": 1920,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-thread",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1920,
+        "docClientW": 1920,
+        "bodyScrollW": 1920,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1660,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 962,
+          "w": 1660,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 685,
+          "y": 970,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 685,
+          "y": 970,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 685,
+          "y": 970,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 685,
+          "y": 48,
+          "w": 810,
+          "h": 860.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1660,
+          "h": 929,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-roundtable",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1920,
+        "docClientW": 1920,
+        "bodyScrollW": 1920,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1660,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 962,
+          "w": 1660,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 685,
+          "y": 970,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 685,
+          "y": 970,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 685,
+          "y": 970,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 685,
+          "y": 100,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1660,
+          "h": 929,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-settings",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1920,
+        "docClientW": 1920,
+        "bodyScrollW": 1920,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 962,
+          "w": 1920,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 555,
+          "y": 970,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 555,
+          "y": 970,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 555,
+          "y": 970,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 555,
+          "y": 100,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 688,
+          "y": 88,
+          "w": 772,
+          "h": 780.6,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 381,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 381,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-inbox",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-thread",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": -132,
+          "w": 810,
+          "h": 860.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-roundtable",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 445,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 445,
+          "y": 100,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 260,
+          "y": 151,
+          "w": 1180,
+          "h": 749,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-settings",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 782,
+          "w": 1440,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 315,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 315,
+          "y": 790,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 315,
+          "y": 100,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 448,
+          "y": 88,
+          "w": 772,
+          "h": 780.6,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 381,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 381,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-inbox",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1280,
+        "docClientW": 1280,
+        "bodyScrollW": 1280,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-thread",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1280,
+        "docClientW": 1280,
+        "bodyScrollW": 1280,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 232,
+          "y": 0,
+          "w": 1048,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 232,
+          "y": 682,
+          "w": 1048,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 351,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 351,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 351,
+          "y": 690,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 351,
+          "y": -225,
+          "w": 810,
+          "h": 853.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 232,
+          "y": 151,
+          "w": 1048,
+          "h": 649,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-roundtable",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1280,
+        "docClientW": 1280,
+        "bodyScrollW": 1280,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 232,
+          "y": 0,
+          "w": 1048,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 232,
+          "y": 682,
+          "w": 1048,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 351,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 351,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 351,
+          "y": 690,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 351,
+          "y": 88,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 232,
+          "y": 151,
+          "w": 1048,
+          "h": 649,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-settings",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1280,
+        "docClientW": 1280,
+        "bodyScrollW": 1280,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1280,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 682,
+          "w": 1280,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 235,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 235,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 235,
+          "y": 690,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 235,
+          "y": 88,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 368,
+          "y": 88,
+          "w": 772,
+          "h": 780.6,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 381,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 381,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 381,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-inbox",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1024,
+        "docClientW": 1024,
+        "bodyScrollW": 1024,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-thread",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1024,
+        "docClientW": 1024,
+        "bodyScrollW": 1024,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 232,
+          "y": 0,
+          "w": 792,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 232,
+          "y": 650,
+          "w": 792,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 273,
+          "y": 658,
+          "w": 710.1,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 273,
+          "y": 658,
+          "w": 710.1,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 273,
+          "y": 658,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 273,
+          "y": -257,
+          "w": 710.1,
+          "h": 853.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 232,
+          "y": 151,
+          "w": 792,
+          "h": 617,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-roundtable",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1024,
+        "docClientW": 1024,
+        "bodyScrollW": 1024,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 232,
+          "y": 0,
+          "w": 792,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 232,
+          "y": 650,
+          "w": 792,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 273,
+          "y": 658,
+          "w": 710.1,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 273,
+          "y": 658,
+          "w": 710.1,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 273,
+          "y": 658,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 273,
+          "y": 88,
+          "w": 710.1,
+          "h": 384,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 232,
+          "y": 151,
+          "w": 792,
+          "h": 617,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-settings",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1024,
+        "docClientW": 1024,
+        "bodyScrollW": 1024,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 1024,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 650,
+          "w": 1024,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 107,
+          "y": 658,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 107,
+          "y": 658,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 107,
+          "y": 658,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 107,
+          "y": 88,
+          "w": 810,
+          "h": 384,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 258.7,
+          "y": 88,
+          "w": 734.6,
+          "h": 780.6,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 362.3,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 362.3,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 362.3,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 362.3,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-inbox",
+      "viewport": {
+        "width": 900,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 900,
+        "docClientW": 900,
+        "bodyScrollW": 900,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-thread",
+      "viewport": {
+        "width": 900,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 900,
+        "docClientW": 900,
+        "bodyScrollW": 900,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 900,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 682,
+          "w": 900,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 45,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 45,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 45,
+          "y": 690,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 45,
+          "y": -225,
+          "w": 810,
+          "h": 853.3,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 151,
+          "w": 900,
+          "h": 649,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-roundtable",
+      "viewport": {
+        "width": 900,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 900,
+        "docClientW": 900,
+        "bodyScrollW": 900,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 900,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 682,
+          "w": 900,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 45,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 45,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 45,
+          "y": 690,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 45,
+          "y": 88,
+          "w": 810,
+          "h": 529,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 151,
+          "w": 900,
+          "h": 649,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-settings",
+      "viewport": {
+        "width": 900,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 900,
+        "docClientW": 900,
+        "bodyScrollW": 900,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 900,
+          "h": 64,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 682,
+          "w": 900,
+          "h": 118,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 45,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 45,
+          "y": 690,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 45,
+          "y": 690,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 45,
+          "y": 88,
+          "w": 810,
+          "h": 529,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 255,
+          "y": 88,
+          "w": 618,
+          "h": 880.8,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 304,
+            "h": 226.4,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 304,
+            "h": 235.4,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 304,
+            "h": 226.4,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 304,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-inbox",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-thread",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 52,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": -346,
+          "w": 346,
+          "h": 1038.4,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 43,
+          "w": 390,
+          "h": 801,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-roundtable",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 52,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 53,
+          "w": 346,
+          "h": 639,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "visible"
+        },
+        "settingsPanelEngines": {
+          "x": 0,
+          "y": 43,
+          "w": 390,
+          "h": 801,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-settings",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 52,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": {
+          "x": 0,
+          "y": 734,
+          "w": 390,
+          "h": 110,
+          "display": "block",
+          "visibility": "hidden"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerShellMain": {
+          "x": 16,
+          "y": 740,
+          "w": 358,
+          "h": 92,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "composerContextChips": {
+          "x": 16,
+          "y": 740,
+          "w": 1,
+          "h": 1,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "queueStripCount": 0,
+        "streamInner": {
+          "x": 22,
+          "y": 53,
+          "w": 346,
+          "h": 639,
+          "display": "flex",
+          "visibility": "hidden"
+        },
+        "firstRunCard": null,
+        "firstRunActionRows": null,
+        "diffPane": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "display": "none",
+          "visibility": "hidden"
+        },
+        "settingsPanelEngines": {
+          "x": 16,
+          "y": 164,
+          "w": 358,
+          "h": 644,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "engineCards": [
+          {
+            "adapterId": "claude-code",
+            "w": 358,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "codex",
+            "w": 358,
+            "h": 203.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "opencode",
+            "w": 358,
+            "h": 194.2,
+            "detailsOpen": false
+          },
+          {
+            "adapterId": "pi",
+            "w": 358,
+            "h": 226.4,
+            "detailsOpen": false
+          }
+        ],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "first-run",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 400,
+          "y": 236,
+          "w": 640,
+          "h": 428.1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 1,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "first-run",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "light",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 24,
+          "y": 165.7,
+          "w": 342,
+          "h": 512.7,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 2,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "first-run",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 400,
+          "y": 236,
+          "w": 640,
+          "h": 428.1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 1,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "first-run",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 24,
+          "y": 165.7,
+          "w": 342,
+          "h": 512.7,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 2,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-first-run",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "theme": "light",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1920,
+        "docClientW": 1920,
+        "bodyScrollW": 1920,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 640,
+          "y": 326,
+          "w": 640,
+          "h": 428.1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 2,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-first-run",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1440,
+        "docClientW": 1440,
+        "bodyScrollW": 1440,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 400,
+          "y": 236,
+          "w": 640,
+          "h": 428.1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 1,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-first-run",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1280,
+        "docClientW": 1280,
+        "bodyScrollW": 1280,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 320,
+          "y": 186,
+          "w": 640,
+          "h": 428.1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 1,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-first-run",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 1024,
+        "docClientW": 1024,
+        "bodyScrollW": 1024,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 192,
+          "y": 170,
+          "w": 640,
+          "h": 428.1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 1,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-first-run",
+      "viewport": {
+        "width": 900,
+        "height": 800
+      },
+      "theme": "light",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 900,
+        "docClientW": 900,
+        "bodyScrollW": 900,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 130,
+          "y": 186,
+          "w": 640,
+          "h": 428.1,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 1,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    },
+    {
+      "scene": "matrix-first-run",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "dataTheme": "dark",
+      "overflow": {
+        "docScrollW": 390,
+        "docClientW": 390,
+        "bodyScrollW": 390,
+        "delta": 0
+      },
+      "boxes": {
+        "centerHeader": null,
+        "roomQueue": null,
+        "roomTopCombinedH": null,
+        "composerMount": null,
+        "composerFrame": null,
+        "composerShellMain": null,
+        "composerContextChips": null,
+        "queueStripCount": 0,
+        "streamInner": null,
+        "firstRunCard": {
+          "x": 24,
+          "y": 165.7,
+          "w": 342,
+          "h": 512.7,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "firstRunActionRows": 2,
+        "diffPane": null,
+        "settingsPanelEngines": null,
+        "engineCards": [],
+        "failureCards": 0,
+        "stoppedNotices": 0,
+        "settleWarnings": 0
+      }
+    }
+  ]
+}

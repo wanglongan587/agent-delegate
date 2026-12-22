@@ -380,7 +380,7 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
           maxBytes: defaultMaxBytes,
           allowEmpty: true,
         });
-        const card = requireRequirementCards(deps).createFromRoom(
+        const card = await requireRequirementCards(deps).extractFromRoom(
           requireParam(ctx, 'id'),
           body ?? {},
         );

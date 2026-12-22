@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "out": {
+    "bothPresent": {
+      "incomplete": false,
+      "handoffDisabled": false
+    },
+    "onlyExcludedMissing": {
+      "text": "「排除范围」尚未从本轮讨论中提取出可靠结论（未拿到有效结构化提炼结果时，服务端仅按确定性规则保底，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论",
+      "hasExcluded": true,
+      "hasAgreed": false,
+      "handoffDisabled": false
+    },
+    "onlyAgreedMissing": {
+      "text": "「已敲定决策」尚未从本轮讨论中提取出可靠结论（未拿到有效结构化提炼结果时，服务端仅按确定性规则保底，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论",
+      "hasExcluded": false,
+      "hasAgreed": true
+    },
+    "bothMissing": {
+      "text": "「已敲定决策」、「排除范围」尚未从本轮讨论中提取出可靠结论（未拿到有效结构化提炼结果时，服务端仅按确定性规则保底，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论",
+      "startsWithBoth": true,
+      "hasExcluded": true,
+      "hasAgreed": true
+    },
+    "handoffVariant": {
+      "text": "「排除范围」未能在圆桌中确定，可在下方输入框补充决策与边界，或回到圆桌继续讨论。",
+      "hasExcluded": true,
+      "hasAgreed": false
+    },
+    "reextractingIncomplete": {
+      "handoffDisabled": true,
+      "handoffClicks": 0,
+      "reextractText": "正在重新提炼…",
+      "reextractDisabled": true
+    },
+    "reextractingComplete": {
+      "handoffDisabled": true,
+      "handoffClicks": 0
+    },
+    "controlEnabled": {
+      "handoffDisabled": false,
+      "handoffClicks": 1
+    }
+  }
+}

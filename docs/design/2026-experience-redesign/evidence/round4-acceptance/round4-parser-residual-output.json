@@ -1,0 +1,4 @@
+{
+  "multiFenceSentinel": null,
+  "note": "Multiple fences where one fence contains a sentinel item => surrounding of the other fence contains sentinel => fail-closed null"
+}

@@ -60,7 +60,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px 0;
+  padding: 8px 18px 0;
 }
 
 .composer-context-chip {
@@ -114,15 +114,97 @@
   }
 }
 
-/* 4. Persistent shortcut hint (never vanishes on typing or narrow viewport) */
+/* On-demand context summary inside role popover and group overflow menu */
+.composer-context-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 10px;
+  font-size: var(--fs-code);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.composer-context-summary--overflow {
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+}
+
+.composer-context-summary__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.composer-context-summary__label {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.composer-context-summary__value {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* 4. Persistent shortcut hint when running; hide idle hint on narrow viewports for single-row footer */
 .center-stream .ui-composer-shell__readonly-meta {
   max-width: none;
 }
 
 @container reading (max-width: 580px) {
-  .center-stream .composer-key-hint {
+  .center-stream .composer-textarea {
+    padding: 12px 14px 4px;
+    min-height: 44px;
+  }
+
+  .center-stream .ui-composer-shell__footer {
+    padding: 4px 10px 8px 12px;
+    gap: 6px;
+  }
+
+  .center-stream .composer-shell-main[data-streaming='false'] .ui-composer-shell__anchors-left {
+    flex-wrap: nowrap;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .center-stream .composer-shell-main[data-streaming='false'] .composer-key-hint {
+    display: none;
+  }
+
+  .center-stream .composer-shell-main[data-streaming='true'] .composer-key-hint {
     display: inline-flex;
     white-space: normal;
+  }
+
+  .center-stream .composer-role-trigger {
+    max-width: min(196px, 100%);
+    min-width: 0;
+  }
+
+  .center-stream .composer-role-trigger .capsule-model-label {
+    display: none;
+  }
+
+  .center-stream .composer-role-trigger .composer-context-branch,
+  .center-stream .composer-role-trigger .capsule-role-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .center-stream .ui-composer-shell__more-trigger {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .center-stream .ui-composer-shell__more-trigger > span {
+    display: none;
   }
 }
 

@@ -1,0 +1,1215 @@
+{
+  "generatedAt": "2026-12-21T15:57:50.885Z",
+  "checks": {
+    "seed": {
+      "roomA": "ch_ee64673d-9345-41f1-a07a-54c1d2972e26",
+      "roomB": "ch_29351617-68ea-44b4-b002-3d3561fb9b5f",
+      "roomLong": "ch_3145d380-ab95-4c1b-9668-5780785b899b",
+      "mp": "agent_1219d805-5eaf-41e6-a1f5-b7d1064ea3ea",
+      "ar": "agent_c74d1fd1-7fd4-4996-8792-5d35c23db3d2",
+      "sr": "agent_13d9029a-7453-4418-835a-3a2fedc940f0",
+      "lng": "agent_fc8b76e6-3ce0-413c-b632-cd5a69368233",
+      "longMsgMentions": [
+        "agent_fc8b76e6-3ce0-413c-b632-cd5a69368233"
+      ],
+      "wsId": "ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238"
+    },
+    "desktop1440.collapsed.combined<=110?desktop": {
+      "ok": true,
+      "detail": 118
+    },
+    "desktop1440.collapsed.reasonShort": {
+      "ok": true,
+      "detail": "理由：被点名，尚未发言"
+    },
+    "desktop1440.expanded.fullText": {
+      "ok": true,
+      "detail": "理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言"
+    },
+    "desktop1440.expanded.noOverlap": {
+      "ok": true,
+      "detail": "{\"overlap\":{\"leadWhy\":0,\"whyActions\":0,\"whyRouting\":0},\"doc\":{\"scrollW\":1440,\"clientW\":1440,\"delta\":0,\"bodyScrollW\":1440,\"bodyClientW\":1440},\"lead\":{\"x\":316,\"y\":80,\"w\":230.58,\"h\":22,\"top\":80,\"bottom\":102,\"right\":546.58,\"left\":316,\"display\":\"flex\",\"visibility\":\"visible\",\"whiteSpace\":\"normal\",\"overflow\":\"visible\",\"textOverflow\":\"clip\",\"overflowWrap\":\"normal\",\"fontSize\":\"14px\",\"lineHeight\":\"21px\",\"gridColumn\":\"auto\",\"gridTemplateColumns\":\"none\",\"color\":\"rgb(27, 32, 41)\",\"background\":\"rgba(0, 0, 0, 0)\",\"cursor\":\"auto\"},\"why\":{\"x\":558.58,\"y\":81.25,\"w\":711.42,\"h\":19.5,\"top\":81.25,\"bottom\":100.75,\"right\":1270,\"left\":558.58,\"display\":\"block\",\"visibility\":\"visible\",\"whiteSpace\":\"normal\",\"overflow\":\"visible\",\"textOverflow\":\"clip\",\"overflowWrap\":\"anywhere\",\"fontSize\":\"13px\",\"lineHeight\":\"19.5px\",\"gridColumn\":\"auto\",\"gridTemplateColumns\":\"none\",\"color\":\"rgb(104, 113, 127)\",\"background\":\"rgba(0, 0, 0, 0)\",\"cursor\":\"pointer\"},\"actions\":{\"x\":1282,\"y\":76,\"w\":102,\"h\":30,\"top\":76,\"bottom\":106,\"right\":1384,\"left\":1282,\"display\":\"flex\",\"visibility\":\"visible\",\"whiteSpace\":\"nowrap\",\"overflow\":\"visible\",\"textOverflow\":\"clip\",\"overflowWrap\":\"normal\",\"fontSize\":\"14px\",\"lineHeight\":\"21px\",\"gridColumn\":\"auto\",\"gridTemplateColumns\":\"none\",\"color\":\"rgb(27, 32, 41)\",\"background\":\"rgba(0, 0, 0, 0)\",\"cursor\":\"auto\"},\"grid\":\"auto\"}"
+    },
+    "desktop1440.expanded.gridSingleRow": {
+      "ok": true,
+      "detail": "{\"lead\":{\"x\":316,\"y\":80,\"w\":230.58,\"h\":22,\"top\":80,\"bottom\":102,\"right\":546.58,\"left\":316,\"display\":\"flex\",\"visibility\":\"visible\",\"whiteSpace\":\"normal\",\"overflow\":\"visible\",\"textOverflow\":\"clip\",\"overflowWrap\":\"normal\",\"fontSize\":\"14px\",\"lineHeight\":\"21px\",\"gridColumn\":\"auto\",\"gridTemplateColumns\":\"none\",\"color\":\"rgb(27, 32, 41)\",\"background\":\"rgba(0, 0, 0, 0)\",\"cursor\":\"auto\"},\"why\":{\"x\":558.58,\"y\":81.25,\"w\":711.42,\"h\":19.5,\"top\":81.25,\"bottom\":100.75,\"right\":1270,\"left\":558.58,\"display\":\"block\",\"visibility\":\"visible\",\"whiteSpace\":\"normal\",\"overflow\":\"visible\",\"textOverflow\":\"clip\",\"overflowWrap\":\"anywhere\",\"fontSize\":\"13px\",\"lineHeight\":\"19.5px\",\"gridColumn\":\"auto\",\"gridTemplateColumns\":\"none\",\"color\":\"rgb(104, 113, 127)\",\"background\":\"rgba(0, 0, 0, 0)\",\"cursor\":\"pointer\"},\"actions\":{\"x\":1282,\"y\":76,\"w\":102,\"h\":30,\"top\":76,\"bottom\":106,\"right\":1384,\"left\":1282,\"display\":\"flex\",\"visibility\":\"visible\",\"whiteSpace\":\"nowrap\",\"overflow\":\"visible\",\"textOverflow\":\"clip\",\"overflowWrap\":\"normal\",\"fontSize\":\"14px\",\"lineHeight\":\"21px\",\"gridColumn\":\"auto\",\"gridTemplateColumns\":\"none\",\"color\":\"rgb(27, 32, 41)\",\"background\":\"rgba(0, 0, 0, 0)\",\"cursor\":\"auto\"}}"
+    },
+    "desktop1440.recollapsed.short": {
+      "ok": true,
+      "detail": "理由：被点名，尚未发言"
+    },
+    "reqCardCreate": {
+      "text": "需求卡：架构红蓝评审：归一化归属交接单背景目标@Security Reviewer 这条你怎么看？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径「已敲定决策」「排除范围」尚未从本轮讨论中提取出可靠结论（未拿到有效结构化提炼结果时，服务端仅按确定性规则保底，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。",
+      "fields": [
+        "背景目标@Security Reviewer 这条你怎么看？",
+        "已敲定决策本轮未能从对话中确定",
+        "排除范围本轮未能从对话中确定",
+        "未决你点名了Security Reviewer，Security Reviewer此后还没有发言",
+        "相关路径本轮没有记录到相关路径"
+      ],
+      "incompletePresent": true,
+      "incompleteText": "「已敲定决策」「排除范围」尚未从本轮讨论中提取出可靠结论（未拿到有效结构化提炼结果时，服务端仅按确定性规则保底，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论",
+      "reextractPresent": true,
+      "reextractDisabled": false,
+      "continuePresent": true
+    },
+    "reqCard.incompleteAndActions": {
+      "ok": true,
+      "detail": "{\"text\":\"需求卡：架构红蓝评审：归一化归属交接单背景目标@Security Reviewer 这条你怎么看？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径「已敲定决策」「排除范围」尚未从本轮讨论中提取出可靠结论（未拿到有效结构化提炼结果时，服务端仅按确定性规则保底，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。\",\"fields\":[\"背景目标@Security Reviewer 这条你怎么看？\",\"已敲定决策本轮未能从对话中确定\",\"排除范围本轮未能从对话中确定\",\"未决你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"相关路径本轮没有记录到相关路径\"],\"incompletePresent\":true,\"incompleteText\":\"「已敲定决策」「排除范围」尚未从本轮讨论中提取出可靠结论"
+    },
+    "reqCard.apiCount1": {
+      "ok": true,
+      "detail": 1
+    },
+    "reextract": {
+      "duringRe": {
+        "text": "正在重新提炼…",
+        "disabled": true
+      },
+      "status": 201,
+      "countAfter": 2,
+      "afterRe": {
+        "incomplete": true,
+        "error": null,
+        "btn": "重新提炼"
+      }
+    },
+    "reqCard.reextract": {
+      "ok": true,
+      "detail": "{\"duringRe\":{\"text\":\"正在重新提炼…\",\"disabled\":true},\"status\":201,\"countAfter\":2,\"afterRe\":{\"incomplete\":true,\"error\":null,\"btn\":\"重新提炼\"}}"
+    },
+    "reqCard.continueFocusesComposer": {
+      "ok": true,
+      "detail": {
+        "id": "composer-input",
+        "tag": "TEXTAREA"
+      }
+    },
+    "handoff": {
+      "h1": "需求：架构红蓝评审：归一化归属",
+      "cardText": "需求卡（来自圆桌「架构红蓝评审：归一化归属」）交接单背景目标@Security Reviewer 这条你怎么看？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径部分字段未能在圆桌中确定，可在下方输入框补充决策与边界，或回到圆桌继续讨论。继续讨论回到圆桌原发言这是一条干净的规划频道：只有这张卡，没有历史消息。",
+      "sidebarHasPrefix": true,
+      "incomplete": true,
+      "continueBtn": true,
+      "canvasVar": "#f9fafb",
+      "apiTargetTitle": "需求：架构红蓝评审：归一化归属",
+      "apiTargetId": "ch_d1c9d54f-1438-435f-b73d-bbfc2e077712"
+    },
+    "handoff.titlePrefix": {
+      "ok": true,
+      "detail": "{\"h1\":\"需求：架构红蓝评审：归一化归属\",\"cardText\":\"需求卡（来自圆桌「架构红蓝评审：归一化归属」）交接单背景目标@Security Reviewer 这条你怎么看？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径部分字段未能在圆桌中确定，可在下方输入框补充决策与边界，或回到圆桌继续讨论。继续讨论回到圆桌原发言这是一条干净的规划频道：只有这张卡，没有历史消息。\",\"sidebarHasPrefix\":true,\"incomplete\":true,\"continueBtn\":true,\"canvasVar\":\"#f9fafb\",\"apiTargetTitle\":\"需求：架构红蓝评审：归一化归属\",\"apiTargetId\":\"ch_d1c9d54f-1438-435f-b73d-bbfc2e077712\"}"
+    },
+    "thread1440.composerFrame<=120": {
+      "ok": true,
+      "detail": {
+        "label": "1440-light-thread",
+        "theme": "light",
+        "vp": "1440x900",
+        "header": {
+          "x": 260,
+          "y": 0,
+          "w": 1180,
+          "h": 64,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerMount": {
+          "x": 260,
+          "y": 782,
+          "w": 1180,
+          "h": 118,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 445,
+          "y": 790,
+          "w": 810,
+          "h": 98,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "h1": "需求：架构红蓝评审：归一化归属",
+        "datasetTheme": "light",
+        "docOverflow": {
+          "scrollW": 1440,
+          "clientW": 1440,
+          "delta": 0
+        }
+      }
+    },
+    "thread1440.noOverflow": {
+      "ok": true,
+      "detail": {
+        "scrollW": 1440,
+        "clientW": 1440,
+        "delta": 0
+      }
+    },
+    "handoff.backToRoom": {
+      "ok": true,
+      "detail": {
+        "h1": "架构红蓝评审：归一化归属",
+        "openTarget": true
+      }
+    },
+    "settings": {
+      "settings1440": {
+        "sidebarW": "260px",
+        "nav": {
+          "x": 220,
+          "w": 200,
+          "h": 151,
+          "display": "flex"
+        },
+        "body": {
+          "x": 448,
+          "w": 772,
+          "h": 741.6,
+          "display": "flex"
+        },
+        "shell": {
+          "x": 0,
+          "w": 1440,
+          "h": 840,
+          "display": "grid"
+        },
+        "sidebar": null,
+        "docOverflow": 0,
+        "settingsCategoryBarDir": "column"
+      },
+      "settings900": {
+        "shellDisplay": "grid",
+        "shellDir": "column",
+        "nav": {
+          "x": 27,
+          "y": 88,
+          "w": 200,
+          "h": 151
+        },
+        "body": {
+          "x": 255,
+          "y": 88,
+          "w": 618,
+          "h": 880.8
+        },
+        "sidebarW": "232px"
+      },
+      "settings860": {
+        "shellDisplay": "flex",
+        "shellDir": "column",
+        "nav": {
+          "x": 16,
+          "y": 78,
+          "w": 417,
+          "h": 43
+        },
+        "navFlexDir": "row"
+      }
+    },
+    "settingsP3.structure": {
+      "ok": true,
+      "detail": "{\"s1440\":{\"nav\":{\"x\":220,\"w\":200,\"h\":151,\"display\":\"flex\"},\"body\":{\"x\":448,\"w\":772,\"h\":741.6,\"display\":\"flex\"},\"sidebarW\":\"260px\"},\"s900\":{\"display\":\"grid\",\"nav\":{\"x\":27,\"y\":88,\"w\":200,\"h\":151}},\"s860\":{\"display\":\"flex\",\"nav\":{\"x\":16,\"y\":78,\"w\":417,\"h\":43},\"dir\":\"row\"}}"
+    },
+    "themeToggle": {
+      "themeDark": {
+        "theme": "dark",
+        "ls": "dark",
+        "bgCanvas": "#111317"
+      },
+      "themeDarkAfterReload": {
+        "theme": "dark",
+        "ls": "dark",
+        "bgCanvas": "#111317"
+      },
+      "light": {
+        "themeLight": {
+          "theme": "light",
+          "ls": "light",
+          "bgCanvas": "#f9fafb"
+        },
+        "lightAfterReload": {
+          "theme": "light",
+          "ls": "light"
+        }
+      }
+    },
+    "theme.uiToggleAndPersistDark": {
+      "ok": true,
+      "detail": {
+        "themeDark": {
+          "theme": "dark",
+          "ls": "dark",
+          "bgCanvas": "#111317"
+        },
+        "themeDarkAfterReload": {
+          "theme": "dark",
+          "ls": "dark",
+          "bgCanvas": "#111317"
+        },
+        "light": {
+          "themeLight": {
+            "theme": "light",
+            "ls": "light",
+            "bgCanvas": "#f9fafb"
+          },
+          "lightAfterReload": {
+            "theme": "light",
+            "ls": "light"
+          }
+        }
+      }
+    },
+    "dark390.collapsed": {
+      "ok": true,
+      "detail": "{\"h\":48,\"q\":55.55,\"combined\":103.55,\"reason\":\"理由：被点名，尚未发言\",\"doc\":{\"scrollW\":390,\"clientW\":390,\"delta\":0,\"bodyScrollW\":390,\"bodyClientW\":390}}"
+    },
+    "dark390.expanded": {
+      "ok": true,
+      "detail": "{\"text\":\"理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言\",\"h\":37.09,\"scroll\":{\"scrollWidth\":366,\"clientWidth\":366},\"doc\":{\"scrollW\":390,\"clientW\":390,\"delta\":0,\"bodyScrollW\":390,\"bodyClientW\":390},\"data\":\"true\",\"aria\":\"true\"}"
+    },
+    "dark390.thread": {
+      "ok": true,
+      "detail": {
+        "label": "390-dark-thread",
+        "theme": "dark",
+        "vp": "390x844",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 52,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerMount": {
+          "x": 0,
+          "y": 730,
+          "w": 390,
+          "h": 114,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 736,
+          "w": 358,
+          "h": 96,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "h1": "需求：架构红蓝评审：归一化归属",
+        "datasetTheme": "dark",
+        "docOverflow": {
+          "scrollW": 390,
+          "clientW": 390,
+          "delta": 0
+        }
+      }
+    },
+    "theme.uiToggleAndPersistLight": {
+      "ok": true,
+      "detail": {
+        "themeLight": {
+          "theme": "light",
+          "ls": "light",
+          "bgCanvas": "#f9fafb"
+        },
+        "lightAfterReload": {
+          "theme": "light",
+          "ls": "light"
+        }
+      }
+    },
+    "light390": {
+      "collapsed": {
+        "label": "390-light-collapsed",
+        "theme": "light",
+        "vp": "390x844",
+        "datasetTheme": "light",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 48,
+          "top": 0,
+          "bottom": 48,
+          "right": 390,
+          "left": 0,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "queue": {
+          "x": 0,
+          "y": 48,
+          "w": 390,
+          "h": 55.55,
+          "top": 48,
+          "bottom": 103.55,
+          "right": 390,
+          "left": 0,
+          "display": "grid",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "266px 92px",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "reason": {
+          "x": 12,
+          "y": 79,
+          "w": 366,
+          "h": 19.55,
+          "top": 79,
+          "bottom": 98.55,
+          "right": 378,
+          "left": 12,
+          "display": "block",
+          "visibility": "visible",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "textOverflow": "ellipsis",
+          "overflowWrap": "anywhere",
+          "fontSize": "13px",
+          "lineHeight": "17.55px",
+          "gridColumn": "1 / -1",
+          "gridTemplateColumns": "none",
+          "color": "rgb(104, 113, 127)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "pointer"
+        },
+        "lead": {
+          "x": 12,
+          "y": 54,
+          "w": 266,
+          "h": 22,
+          "top": 54,
+          "bottom": 76,
+          "right": 278,
+          "left": 12,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "hidden",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "1",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "auto"
+        },
+        "actions": {
+          "x": 286,
+          "y": 53,
+          "w": 92,
+          "h": 24,
+          "top": 53,
+          "bottom": 77,
+          "right": 378,
+          "left": 286,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "nowrap",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "2",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "auto"
+        },
+        "routing": null,
+        "composerFrame": {
+          "x": 16,
+          "y": 736,
+          "w": 358,
+          "h": 96,
+          "top": 736,
+          "bottom": 832,
+          "right": 374,
+          "left": 16,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "composerMount": {
+          "x": 0,
+          "y": 730,
+          "w": 390,
+          "h": 114,
+          "top": 730,
+          "bottom": 844,
+          "right": 390,
+          "left": 0,
+          "display": "block",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "combinedH": 103.55,
+        "reasonText": "理由：被点名，尚未发言",
+        "reasonTitle": "你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+        "dataExpanded": "false",
+        "ariaExpanded": "false",
+        "reasonScroll": {
+          "scrollWidth": 366,
+          "clientWidth": 366
+        },
+        "reasonRole": "button",
+        "overlap": {
+          "leadWhy": 0,
+          "whyActions": 0,
+          "whyRouting": 0
+        },
+        "docOverflow": {
+          "scrollW": 390,
+          "clientW": 390,
+          "delta": 0,
+          "bodyScrollW": 390,
+          "bodyClientW": 390
+        },
+        "queueText": "下一位：SRSecurity Reviewer理由：被点名，尚未发言预测 · 实际由默认回复策略或路由模型决定点名",
+        "nextWho": "Security Reviewer",
+        "h1": "架构红蓝评审：归一化归属"
+      },
+      "expanded": {
+        "label": "390-light-expanded",
+        "theme": "light",
+        "vp": "390x844",
+        "datasetTheme": "light",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 48,
+          "top": 0,
+          "bottom": 48,
+          "right": 390,
+          "left": 0,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "queue": {
+          "x": 0,
+          "y": 48,
+          "w": 390,
+          "h": 73.09,
+          "top": 48,
+          "bottom": 121.09,
+          "right": 390,
+          "left": 0,
+          "display": "grid",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "266px 92px",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "reason": {
+          "x": 12,
+          "y": 79,
+          "w": 366,
+          "h": 37.09,
+          "top": 79,
+          "bottom": 116.09,
+          "right": 378,
+          "left": 12,
+          "display": "block",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "anywhere",
+          "fontSize": "13px",
+          "lineHeight": "17.55px",
+          "gridColumn": "1 / -1",
+          "gridTemplateColumns": "none",
+          "color": "rgb(104, 113, 127)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "pointer"
+        },
+        "lead": {
+          "x": 12,
+          "y": 54,
+          "w": 266,
+          "h": 22,
+          "top": 54,
+          "bottom": 76,
+          "right": 278,
+          "left": 12,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "hidden",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "1",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "auto"
+        },
+        "actions": {
+          "x": 286,
+          "y": 53,
+          "w": 92,
+          "h": 24,
+          "top": 53,
+          "bottom": 77,
+          "right": 378,
+          "left": 286,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "nowrap",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "2",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "auto"
+        },
+        "routing": null,
+        "composerFrame": {
+          "x": 16,
+          "y": 736,
+          "w": 358,
+          "h": 96,
+          "top": 736,
+          "bottom": 832,
+          "right": 374,
+          "left": 16,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "composerMount": {
+          "x": 0,
+          "y": 730,
+          "w": 390,
+          "h": 114,
+          "top": 730,
+          "bottom": 844,
+          "right": 390,
+          "left": 0,
+          "display": "block",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "combinedH": 121.09,
+        "reasonText": "理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+        "reasonTitle": "你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+        "dataExpanded": "true",
+        "ariaExpanded": "true",
+        "reasonScroll": {
+          "scrollWidth": 366,
+          "clientWidth": 366
+        },
+        "reasonRole": "button",
+        "overlap": {
+          "leadWhy": 0,
+          "whyActions": 0,
+          "whyRouting": 0
+        },
+        "docOverflow": {
+          "scrollW": 390,
+          "clientW": 390,
+          "delta": 0,
+          "bodyScrollW": 390,
+          "bodyClientW": 390
+        },
+        "queueText": "下一位：SRSecurity Reviewer理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言预测 · 实际由默认回复策略或路由模型决定点名",
+        "nextWho": "Security Reviewer",
+        "h1": "架构红蓝评审：归一化归属"
+      },
+      "recollapsed": {
+        "label": "390-light-recollapsed",
+        "theme": "light",
+        "vp": "390x844",
+        "datasetTheme": "light",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 48,
+          "top": 0,
+          "bottom": 48,
+          "right": 390,
+          "left": 0,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "queue": {
+          "x": 0,
+          "y": 48,
+          "w": 390,
+          "h": 55.55,
+          "top": 48,
+          "bottom": 103.55,
+          "right": 390,
+          "left": 0,
+          "display": "grid",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "266px 92px",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "reason": {
+          "x": 12,
+          "y": 79,
+          "w": 366,
+          "h": 19.55,
+          "top": 79,
+          "bottom": 98.55,
+          "right": 378,
+          "left": 12,
+          "display": "block",
+          "visibility": "visible",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "textOverflow": "ellipsis",
+          "overflowWrap": "anywhere",
+          "fontSize": "13px",
+          "lineHeight": "17.55px",
+          "gridColumn": "1 / -1",
+          "gridTemplateColumns": "none",
+          "color": "rgb(104, 113, 127)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "pointer"
+        },
+        "lead": {
+          "x": 12,
+          "y": 54,
+          "w": 266,
+          "h": 22,
+          "top": 54,
+          "bottom": 76,
+          "right": 278,
+          "left": 12,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "hidden",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "1",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "auto"
+        },
+        "actions": {
+          "x": 286,
+          "y": 53,
+          "w": 92,
+          "h": 24,
+          "top": 53,
+          "bottom": 77,
+          "right": 378,
+          "left": 286,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "nowrap",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "2",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgba(0, 0, 0, 0)",
+          "cursor": "auto"
+        },
+        "routing": null,
+        "composerFrame": {
+          "x": 16,
+          "y": 736,
+          "w": 358,
+          "h": 96,
+          "top": 736,
+          "bottom": 832,
+          "right": 374,
+          "left": 16,
+          "display": "flex",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "composerMount": {
+          "x": 0,
+          "y": 730,
+          "w": 390,
+          "h": 114,
+          "top": 730,
+          "bottom": 844,
+          "right": 390,
+          "left": 0,
+          "display": "block",
+          "visibility": "visible",
+          "whiteSpace": "normal",
+          "overflow": "visible",
+          "textOverflow": "clip",
+          "overflowWrap": "normal",
+          "fontSize": "14px",
+          "lineHeight": "21px",
+          "gridColumn": "auto",
+          "gridTemplateColumns": "none",
+          "color": "rgb(27, 32, 41)",
+          "background": "rgb(255, 255, 255)",
+          "cursor": "auto"
+        },
+        "combinedH": 103.55,
+        "reasonText": "理由：被点名，尚未发言",
+        "reasonTitle": "你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+        "dataExpanded": "false",
+        "ariaExpanded": "false",
+        "reasonScroll": {
+          "scrollWidth": 366,
+          "clientWidth": 366
+        },
+        "reasonRole": "button",
+        "overlap": {
+          "leadWhy": 0,
+          "whyActions": 0,
+          "whyRouting": 0
+        },
+        "docOverflow": {
+          "scrollW": 390,
+          "clientW": 390,
+          "delta": 0,
+          "bodyScrollW": 390,
+          "bodyClientW": 390
+        },
+        "queueText": "下一位：SRSecurity Reviewer理由：被点名，尚未发言预测 · 实际由默认回复策略或路由模型决定点名",
+        "nextWho": "Security Reviewer",
+        "h1": "架构红蓝评审：归一化归属"
+      }
+    },
+    "light390.collapsed<=110": {
+      "ok": true,
+      "detail": "{\"h\":48,\"q\":55.55,\"combined\":103.55,\"reason\":\"理由：被点名，尚未发言\",\"title\":\"你点名了 Security Reviewer，Security Reviewer 此后还没有发言\",\"doc\":{\"scrollW\":390,\"clientW\":390,\"delta\":0,\"bodyScrollW\":390,\"bodyClientW\":390}}"
+    },
+    "light390.expandedFullText": {
+      "ok": true,
+      "detail": "{\"text\":\"理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言\",\"data\":\"true\",\"aria\":\"true\"}"
+    },
+    "light390.expandedGrowsNoOverflow": {
+      "ok": true,
+      "detail": "{\"collapsedH\":19.55,\"expandedH\":37.09,\"qCollapsed\":55.55,\"qExpanded\":73.09,\"scroll\":{\"scrollWidth\":366,\"clientWidth\":366},\"ws\":\"normal\",\"ow\":\"anywhere\",\"doc\":{\"scrollW\":390,\"clientW\":390,\"delta\":0,\"bodyScrollW\":390,\"bodyClientW\":390}}"
+    },
+    "light390.recollapsed<=110": {
+      "ok": true,
+      "detail": "{\"combined\":103.55,\"text\":\"理由：被点名，尚未发言\",\"data\":\"false\",\"aria\":\"false\"}"
+    },
+    "keyboard": {
+      "scrollBefore": {
+        "winY": 0,
+        "els": [
+          {
+            "id": "center-stream",
+            "cls": "stream-scroll scroller",
+            "top": 131
+          },
+          {
+            "id": "",
+            "cls": "turn-entry turn-entry--user",
+            "top": 0
+          }
+        ]
+      },
+      "scrollAfterEnter": {
+        "winY": 0,
+        "els": [
+          {
+            "id": "center-stream",
+            "cls": "stream-scroll scroller",
+            "top": 131
+          },
+          {
+            "id": "",
+            "cls": "turn-entry turn-entry--user",
+            "top": 0
+          }
+        ]
+      },
+      "scrollAfterSpace": {
+        "winY": 0,
+        "els": [
+          {
+            "id": "center-stream",
+            "cls": "stream-scroll scroller",
+            "top": 131
+          },
+          {
+            "id": "",
+            "cls": "turn-entry turn-entry--user",
+            "top": 0
+          }
+        ]
+      },
+      "kbExpandedText": "理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+      "kbCollapsedText": "理由：被点名，尚未发言",
+      "kbExpandedData": "true",
+      "kbCollapsedData": "false",
+      "kbExpandedAria": "true",
+      "kbCollapsedAria": "false"
+    },
+    "keyboard.enterExpandSpaceCollapseNoScroll": {
+      "ok": true,
+      "detail": "{\"scrollBefore\":{\"winY\":0,\"els\":[{\"id\":\"center-stream\",\"cls\":\"stream-scroll scroller\",\"top\":131},{\"id\":\"\",\"cls\":\"turn-entry turn-entry--user\",\"top\":0}]},\"scrollAfterEnter\":{\"winY\":0,\"els\":[{\"id\":\"center-stream\",\"cls\":\"stream-scroll scroller\",\"top\":131},{\"id\":\"\",\"cls\":\"turn-entry turn-entry--user\",\"top\":0}]},\"scrollAfterSpace\":{\"winY\":0,\"els\":[{\"id\":\"center-stream\",\"cls\":\"stream-scroll scroller\",\"top\":131},{\"id\":\"\",\"cls\":\"turn-entry turn-entry--user\",\"top\":0}]},\"kbExpandedText\":\"理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言\",\"kbCollapsedText\":\"理由：被点名，尚未发言\",\"kbExpandedData\":\"true\",\"kbCollapsedData\":\"false\",\"kbExpandedAria\":\"true\",\"kbCollapsedAria\":\"false\"}"
+    },
+    "moreMenu390Group": {
+      "items": [
+        "群成员与默认回复 (3)"
+      ],
+      "groupMenuVisible": false,
+      "syslogBtn": {
+        "present": false
+      },
+      "reqCreateVisible": true,
+      "menuBox": {
+        "x": 164,
+        "y": 44.5,
+        "w": 216,
+        "h": 49
+      }
+    },
+    "moreMenu390.groupMemberReachable": {
+      "ok": true,
+      "detail": "{\"items\":[\"群成员与默认回复 (3)\"],\"groupMenuVisible\":false,\"syslogBtn\":{\"present\":false},\"reqCreateVisible\":true,\"menuBox\":{\"x\":164,\"y\":44.5,\"w\":216,\"h\":49}}"
+    },
+    "moreMenu390.membersModalOpens": {
+      "ok": true,
+      "detail": {
+        "dialogText": "群成员与默认回复 · 架构红蓝评审：归一化归属管理群成员、默认回复策略与成员职责分工（第 1 位成员为自动路由兜底主责人 Lead）。默认回复策略（未 @ 提及成员时）当前 Lead：Main PlannerAuto 智能路由自动匹配最合适成员，不确定时由 Lead 兜底作答指定成员回复Main PlannerArch",
+        "hasOpenDialog": true
+      }
+    },
+    "longName390": {
+      "collapsed": {
+        "text": "理由：被点名，尚未发言",
+        "doc": {
+          "scrollW": 390,
+          "clientW": 390,
+          "delta": 0,
+          "bodyScrollW": 390,
+          "bodyClientW": 390
+        },
+        "queueH": 55.55,
+        "who": "SecurityReviewerWithAnExtremelyLongUnbrokenCamelCaseIdentifierNameUsedForOverflowTestingAt390"
+      },
+      "expanded": {
+        "text": "理由：你点名了 SecurityReviewerWithAnExtremelyLongUnbrokenCamelCaseIdentifierNameUsedForOverflowTestingAt390，SecurityReviewerWithAnExtremelyLongUnbrokenCamelCaseIdentifierNameUsedForOverflowTestingAt390 此后还没有发言",
+        "h": 89.73,
+        "scroll": {
+          "scrollWidth": 366,
+          "clientWidth": 366
+        },
+        "doc": {
+          "scrollW": 390,
+          "clientW": 390,
+          "delta": 0,
+          "bodyScrollW": 390,
+          "bodyClientW": 390
+        },
+        "ws": "normal",
+        "ow": "anywhere"
+      }
+    },
+    "longName390.expandedNoOverflow": {
+      "ok": true,
+      "detail": "{\"collapsed\":{\"text\":\"理由：被点名，尚未发言\",\"doc\":{\"scrollW\":390,\"clientW\":390,\"delta\":0,\"bodyScrollW\":390,\"bodyClientW\":390},\"queueH\":55.55,\"who\":\"SecurityReviewerWithAnExtremelyLongUnbrokenCamelCaseIdentifierNameUsedForOverflowTestingAt390\"},\"expanded\":{\"text\":\"理由：你点名了 SecurityReviewerWithAnExtremelyLongUnbrokenCamelCaseIdentifierNameUsedForOverflowTestingAt390，SecurityReviewerWithAnExtremelyLongUnbrokenCamelCaseIdentifierNameUsedForOverflowTestingAt390 此后还没有发言\",\"h\":89.73,\"scroll\":{\"scrollWidth\":366,\"clientWidth\":366},\"doc\":{\"scrollW\":390,\"clientW\":390,\"delta\":0,\"bodyScrollW\":390,\"bodyClientW\":390},\""
+    },
+    "channelSwitch": {
+      "beforeSwitch": {
+        "h1": "架构红蓝评审：归一化归属",
+        "expanded": "true"
+      },
+      "afterSwitchIdenticalNext": {
+        "h1": "架构红蓝评审：同构房间",
+        "reason": "理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+        "expanded": "true",
+        "dataExpanded": "true",
+        "ariaExpanded": "true",
+        "reasonText": "理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言"
+      },
+      "afterSwitchDifferentNext": {
+        "h1": "超长角色名测试",
+        "dataExpanded": "false",
+        "ariaExpanded": "false",
+        "reasonText": "理由：被点名，尚未发言"
+      }
+    },
+    "channelSwitch.differentNextResets": {
+      "ok": true,
+      "detail": {
+        "h1": "超长角色名测试",
+        "dataExpanded": "false",
+        "ariaExpanded": "false",
+        "reasonText": "理由：被点名，尚未发言"
+      }
+    },
+    "channelSwitch.identicalNextResets": {
+      "ok": false,
+      "detail": {
+        "h1": "架构红蓝评审：同构房间",
+        "reason": "理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+        "expanded": "true",
+        "dataExpanded": "true",
+        "ariaExpanded": "true",
+        "reasonText": "理由：你点名了 Security Reviewer，Security Reviewer 此后还没有发言"
+      }
+    },
+    "thread390Light": {
+      "label": "390-light-thread",
+      "theme": "light",
+      "vp": "390x844",
+      "header": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 52,
+        "display": "flex",
+        "visibility": "visible"
+      },
+      "composerMount": {
+        "x": 0,
+        "y": 730,
+        "w": 390,
+        "h": 114,
+        "display": "block",
+        "visibility": "visible"
+      },
+      "composerFrame": {
+        "x": 16,
+        "y": 736,
+        "w": 358,
+        "h": 96,
+        "display": "flex",
+        "visibility": "visible"
+      },
+      "h1": "需求：架构红蓝评审：归一化归属",
+      "datasetTheme": "light",
+      "docOverflow": {
+        "scrollW": 390,
+        "clientW": 390,
+        "delta": 0
+      }
+    },
+    "light390.thread": {
+      "ok": true,
+      "detail": {
+        "label": "390-light-thread",
+        "theme": "light",
+        "vp": "390x844",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 52,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "composerMount": {
+          "x": 0,
+          "y": 730,
+          "w": 390,
+          "h": 114,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "composerFrame": {
+          "x": 16,
+          "y": 736,
+          "w": 358,
+          "h": 96,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "h1": "需求：架构红蓝评审：归一化归属",
+        "datasetTheme": "light",
+        "docOverflow": {
+          "scrollW": 390,
+          "clientW": 390,
+          "delta": 0
+        }
+      }
+    },
+    "moreMenu390Thread": [
+      "系统日志"
+    ],
+    "moreMenu390.threadSyslogReachable": {
+      "ok": true,
+      "detail": [
+        "系统日志"
+      ]
+    },
+    "responsesSample": [
+      "GET /api/events 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26/messages 200",
+      "GET /api/channels/ch_3145d380-ab95-4c1b-9668-5780785b899b 200",
+      "GET /api/channels/ch_3145d380-ab95-4c1b-9668-5780785b899b/messages 200",
+      "GET /api/channels/ch_3145d380-ab95-4c1b-9668-5780785b899b/requirement-cards 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/worktrees 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/channels/ch_29351617-68ea-44b4-b002-3d3561fb9b5f 200",
+      "GET /api/channels/ch_29351617-68ea-44b4-b002-3d3561fb9b5f/messages 200",
+      "GET /api/channels/ch_29351617-68ea-44b4-b002-3d3561fb9b5f/requirement-cards 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/worktrees 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26/messages 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26/requirement-cards 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/worktrees 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/channels/ch_29351617-68ea-44b4-b002-3d3561fb9b5f 200",
+      "GET /api/channels/ch_29351617-68ea-44b4-b002-3d3561fb9b5f/messages 200",
+      "GET /api/channels/ch_29351617-68ea-44b4-b002-3d3561fb9b5f/requirement-cards 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/worktrees 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26/messages 200",
+      "GET /api/channels/ch_ee64673d-9345-41f1-a07a-54c1d2972e26/requirement-cards 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/worktrees 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/channels/ch_3145d380-ab95-4c1b-9668-5780785b899b 200",
+      "GET /api/channels/ch_3145d380-ab95-4c1b-9668-5780785b899b/messages 200",
+      "GET /api/channels/ch_3145d380-ab95-4c1b-9668-5780785b899b/requirement-cards 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/worktrees 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200",
+      "GET /api/channels/ch_d1c9d54f-1438-435f-b73d-bbfc2e077712 200",
+      "GET /api/channels/ch_d1c9d54f-1438-435f-b73d-bbfc2e077712/messages 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/worktrees 200",
+      "GET /api/channels/ch_d1c9d54f-1438-435f-b73d-bbfc2e077712/requirement-cards 200",
+      "GET /api/workspaces/ws_ed7d4e5b-f817-4a52-bcec-8b086e04e238/diff 200"
+    ]
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failures": [
+    {
+      "name": "channelSwitch.identicalNextResets",
+      "detail": "[object Object]"
+    }
+  ]
+}

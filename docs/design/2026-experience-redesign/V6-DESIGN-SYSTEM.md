@@ -73,8 +73,8 @@
 | 语义 | Token | 浅色 / 深色 | 严格用途 |
 | --- | --- | --- | --- |
 | 主要操作 | `.btn--primary`（墨色实心） | `#1b2029` on `#ffffff` / `#f3f5f8` on `#111317` | 深色实心主按钮（如「仅允许本次」「批准执行」「新对话」） |
-| 审阅与验收 | `--sig-verify` / `--sig-verify-solid` / `--sig-verify-soft` | `#2f6bff` / `#2f6bff` / `rgba(47,107,255,.1)`；深色 `#6e9bff` / `#2f6bff` / `rgba(110,155,255,.16)` | 全宽审阅、验证、合入、文件路径链接（`--link-file`） |
-| 需要你介入 | `--sig-attend` / `--sig-attend-soft`（同时映射 `--semantic-warn-*`） | `#a5570c` / `#fff0d7`；深色 `#f0a34b` / `rgba(240,163,75,.16)` | 收件箱待处理标记、权限/计划审批卡、路径警告、未解决项、合入门禁原因 |
+| 审阅与验收 | `--sig-verify` / `--sig-verify-solid` / `--sig-verify-soft` | `#2f6bff` / `#2B63F2` / `rgba(47,107,255,.1)`；深色 `#6e9bff` / `#2B63F2` / `rgba(110,155,255,.16)` | 全宽审阅、验证、合入、文件路径链接（`--link-file`）。实心按钮底色 `#2B63F2` 满足白字 AA 5.04:1 裁决 |
+| 需要你介入 | `--sig-attend` / `--sig-attend-ink` / `--sig-attend-soft`（同时映射 `--semantic-warn-*`） | `#9A4A06` / `#9A4A06` / `#fff0d7`；深色 `#f0a34b` / `#f0a34b` / `rgba(240,163,75,.16)` | 收件箱待处理标记、权限/计划审批卡、路径警告、未解决项、合入门禁原因。浅色文字统一使用 `#9A4A06`（`--sig-attend-ink`）满足 AA ≥ 4.5:1 裁决 |
 | 成功与新增 | `--sig-add` / `--sig-add-soft`（映射 `--semantic-success-*`、`--diff-add-bg`） | `#15803d` / `rgba(21,128,61,.1)`；深色 `#4ade80` / `rgba(74,222,128,.14)` | 验证通过、已合入、引擎就绪、Diff 新增行 |
 | 失败与危险 | `--sig-del` / `--sig-del-soft`（映射 `--semantic-danger-*`、`--diff-del-bg`） | `#b42318` / `rgba(180,35,24,.08)`；深色 `#f87171` / `rgba(248,113,113,.14)` | 执行失败、危险操作确认、Diff 删除行 |
 | 运行中 | 中性前景色 + 轻微呼吸动效（`presence-pulse` / `dot-pulse`） | 继承 `--text-primary` | 正在执行的智能体与子任务（不滥用彩色） |
@@ -85,13 +85,14 @@
 - **界面无衬线字体 (`--font-sans`)**：`"Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif`
 - **标题字体 (`--font-display`)**：`"Segoe UI Variable Display", ...`
 - **等宽代码字体 (`--font-mono`)**：`"Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace`
+- **根字号基线（v6 生效层 `presence-shell.css`）**：`html, body, #root` 采用 `14px / 1.5`（对齐原型 `styles.css:166-167`）；`tokens.css` 保留 `--fs-body: 15px; --lh-body: 1.7;` 兼容旧组件与契约测试。
 - **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`
 - **Agent 输出阅读基准（`presence-output.css`）**：
-  - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(24px, 4vw, 56px)`）
+  - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(28px, 4vw, 56px)`）
   - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`
   - 段落间距：`16px`
-  - 章节标题：`h1 22px`、`h2 20px`（`margin-top: 32px; margin-bottom: 12px`）、`h3 19px`（`margin-top: 28px; margin-bottom: 12px`）
-  - 消息回合间距：`32px`（窄容器降至 `24px`）
+  - 章节标题：`h1 22px`（`margin: 34px 0 12px`）、`h2 20px`（`margin: 32px 0 12px`）、`h3 20px`（`margin: 32px 0 12px`）、`h4 16.5px`（`margin: 22px 0 8px`）
+  - 消息回合间距：`34px`（窄容器降至 `27px`）
   - Codex 无竖线表格：`14.5px / 1.65`，`td` 纵向内边距 `11px`，透明表头与极轻横线分隔，宽表在自身容器内横向滚动（支持 `tabIndex={0}` 键盘滚动）
 
 ### 3.5 间距、同心圆角、阴影与层级
@@ -122,7 +123,7 @@
 | **Agent 对话区** | 长文阅读舒适 | `810px` 居中阅读画布，无外层卡片，Agent 署名与折叠过程摘要合一为单行轻量头（`.v6-agent-turn-head`），用户消息右对齐浅气泡 |
 | **圆桌讨论** | 讨论连贯性 | 与对话区共用 `810px` 排版基准，通过字母徽标、名称、未回应标记和下一位路由条区隔发言，不做聊天气泡卡片堆砌 |
 | **代码审阅区** | 代码信息完整 | 全宽独立审阅工作区，代码不强制折行（容器内横向滚动），保留文件列表、范围切换、统一/双栏 Diff、逐块/逐文件审阅与合入门禁 |
-| **设置与记忆/规则** | 可理解与可维护 | 分类顶栏 + 清晰的块级表单分组与即时校验提示 |
+| **设置与记忆/规则** | 可理解与可维护 | 设置页隐藏应用侧栏，顶部保留 `#stage-header` 快捷入口（待办/运行胶囊、搜索、`Esc 返回`）；正文采用 200px 竖排分类导航 + 772px 正文（总宽 1000px，≤860px 自动切横排）。记忆与规则保留应用侧栏 + 清晰的块级表单分组与即时校验提示 |
 
 ---
 
@@ -130,10 +131,10 @@
 
 | 断点 / 容器 | 规则 |
 | --- | --- |
-| 桌面宽屏 `≥ 1660px` | 侧栏 `260px`；进入待验收（`ready_to_merge`）线程自动展开证据台并切到 `all_plan` |
+| 桌面宽屏 `≥ 1660px` | 侧栏 `260px`；进入待验收（`ready_to_merge`）线程按当前宽度自动展开证据台并切到 `all_plan`（本次停留期内手动折叠或 Esc 退出全宽审阅后不反复弹开） |
 | 标准桌面 `1320px – 1659px` | `--sidebar-w: 260px`、`--diffpane-w: 460px`；普通阅读默认折叠证据台 |
 | 紧凑桌面 `1024px – 1319px` | `--sidebar-w: 232px`、`--diffpane-w: 390px`；侧栏收起按钮位于 `.v6-brand` 右端，`#sidebar-top` 在有待处理/运行胶囊时自动隐藏 `.kbd` 避免截断 |
-| 平板 / 窄屏 `< 1024px` | 侧栏收为抽屉；`@container desk (max-width: 760px)` 收件箱左栏自动切为 `#mobile-items` 下拉选择器 |
+| 平板 / 窄屏 `< 1024px` | 侧栏收为抽屉（宽度与停靠态 `--sidebar-w` 统一）；`@container desk (max-width: 760px)` 收件箱左栏自动切为 `#mobile-items` 下拉选择器 |
 | 移动竖屏 `390 × 844` | `@container desk (max-width: 600px)` 与 `@container reading (max-width: 560px)` 收敛内边距、折叠次要元信息、保持零横向溢出 |
 
 ---

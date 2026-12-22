@@ -26,10 +26,34 @@
   font-weight: 600;
 }
 
+/* Neutral user-stopped notice (replaces red FailureDiagnosticCard on explicit abort) */
+.turn-stopped-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+  line-height: 1.5;
+}
+
+.turn-stopped-notice strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.turn-stopped-notice__summary {
+  color: var(--text-secondary);
+}
+
 /* M08-011 / M08-034: Speaker byline, thinking chevron rotation, tabular-nums */
 .v6-byline-mono {
-  width: 22px;
-  height: 22px;
+  width: 25px;
+  height: 25px;
   font-size: 13px;
 }
 

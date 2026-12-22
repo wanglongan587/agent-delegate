@@ -405,6 +405,8 @@ export function EnginesView(): ReactElement {
                       ? '本地引擎探测失败，请展开下方「详情」查看诊断信息或重新探测'
                       : engineAvailabilityDetail(engine);
 
+                  const activeRunCount = activeRunsByAdapter[engine.adapterId] ?? 0;
+
                   return (
                     <div
                       key={engine.adapterId}
@@ -443,27 +445,17 @@ export function EnginesView(): ReactElement {
                         </span>
                         <span className="muted"> · </span>
                         <span>{authLabel(engine.authStatus)}</span>
-                      </div>
-
-                      <div className="engine-row__meta secondary text-xs mono tabular-nums">
-                        <span>{engine.version ?? (engine.installed ? '已安装' : '未安装')}</span>
-                        <span data-engine-concurrency={engine.adapterId}>
-                          当前并发 {activeRunsByAdapter[engine.adapterId] ?? 0} 个回合
-                        </span>
-                        {engine.defaultModel ? <span>{engine.defaultModel}</span> : null}
+                        {activeRunCount > 0 ? (
+                          <>
+                            <span className="muted"> · </span>
+                            <span>运行中 {activeRunCount}</span>
+                          </>
+                        ) : null}
                       </div>
 
                       {effectiveQuota?.primary ? (
                         <div className="engine-quota-group">
                           {renderQuotaWindowRow(effectiveQuota.primary, 'primary', '主额度窗口')}
-                          {effectiveQuota.secondary
-                            ? renderQuotaWindowRow(effectiveQuota.secondary, 'secondary', '次额度窗口')
-                            : null}
-                          {quotaResolution.stale ? (
-                            <div className="muted text-xs" data-quota-stale="true">
-                              最近一次刷新失败，当前显示 {formatRelativeTime(effectiveQuota.fetchedAt)} 的有效读数
-                            </div>
-                          ) : null}
                         </div>
                       ) : (
                         <div className="muted text-xs">
@@ -474,32 +466,25 @@ export function EnginesView(): ReactElement {
                       )}
 
                       {capabilities !== null ? (
-                        <div className="stack-xs">
-                          <div className="engine-consequence-list engine-chips v6-cap-chips" id={`engine-chips-${engine.adapterId}`}>
-                            {/* 卡面只放短 chip：完整诚实句子在 title 与下方「详情」里，避免四条卡面各重复一遍长句。 */}
-                            <span
-                              className={`chip engine-consequence-item${isNoSuspend ? ' engine-consequence-item--warn-neutral' : ''}`}
-                              data-chip="can-suspend"
-                              title={chips!.canSuspend}
-                            >
-                              {isNoSuspend ? (
-                                <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
-                              ) : null}
-                              <span>{shortChips!.canSuspend}</span>
-                            </span>
-                            <span
-                              className="chip engine-consequence-item"
-                              data-chip="on-escape"
-                              title={chips!.onEscape}
-                            >
-                              {shortChips!.onEscape}
-                            </span>
-                          </div>
-                          {isNoSuspend ? (
-                            <div className="engine-nosuspend-note text-xs" data-nosuspend-warning={engine.adapterId}>
-                              风险提示：该引擎无执行前裁决，无法在运行前挂起等你批准高危操作。
-                            </div>
-                          ) : null}
+                        <div className="engine-consequence-list engine-chips v6-cap-chips" id={`engine-chips-${engine.adapterId}`}>
+                          {/* 卡面只放短 chip：完整诚实句子与长风险说明在 title 与下方「详情」里。 */}
+                          <span
+                            className={`chip engine-consequence-item${isNoSuspend ? ' engine-consequence-item--warn-neutral' : ''}`}
+                            data-chip="can-suspend"
+                            title={chips!.canSuspend}
+                          >
+                            {isNoSuspend ? (
+                              <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
+                            ) : null}
+                            <span>{shortChips!.canSuspend}</span>
+                          </span>
+                          <span
+                            className="chip engine-consequence-item"
+                            data-chip="on-escape"
+                            title={chips!.onEscape}
+                          >
+                            {shortChips!.onEscape}
+                          </span>
                         </div>
                       ) : (
                         <div className="muted text-xs" data-chip="unknown">
@@ -525,9 +510,30 @@ export function EnginesView(): ReactElement {
 
                       <details className="engine-details">
                         <summary>详情</summary>
+                        {effectiveQuota?.secondary || quotaResolution.stale ? (
+                          <div className="engine-details__quota">
+                            {effectiveQuota?.secondary
+                              ? renderQuotaWindowRow(effectiveQuota.secondary, 'secondary', '次额度窗口')
+                              : null}
+                            {quotaResolution.stale && effectiveQuota?.primary ? (
+                              <div className="muted text-xs" data-quota-stale="true">
+                                最近一次刷新失败，当前显示 {formatRelativeTime(effectiveQuota.fetchedAt)} 的有效读数
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {isNoSuspend ? (
+                          <div className="engine-nosuspend-note text-xs" data-nosuspend-warning={engine.adapterId}>
+                            风险提示：该引擎无执行前裁决，无法在运行前挂起等你批准高危操作。
+                          </div>
+                        ) : null}
                         <dl className="engine-details__list">
                           <dt>版本</dt>
                           <dd className="mono">{engine.version ?? '未检测到'}</dd>
+                          <dt>当前并发</dt>
+                          <dd className="mono" data-engine-concurrency={engine.adapterId}>
+                            当前并发 {activeRunCount} 个回合
+                          </dd>
                           <dt>模型</dt>
                           <dd className="mono">
                             已探测 {engine.models.length} 个

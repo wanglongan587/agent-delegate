@@ -18,8 +18,8 @@
 }
 
 .desk-head {
-  min-height: 60px;
-  padding: 10px 24px;
+  min-height: 64px;
+  padding: 12px 26px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -60,7 +60,7 @@
 .desk-head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
@@ -124,7 +124,7 @@
 .desk-groups {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .desk-group-btn {
@@ -242,13 +242,14 @@
 
 .desk-ticket-text {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
 .desk-ticket-text strong {
   font-size: var(--fs-body);
   font-weight: 600;
+  line-height: 1.5;
   color: var(--text-primary);
   letter-spacing: -0.01em;
   overflow: hidden;
@@ -258,6 +259,7 @@
 
 .desk-ticket-text > span {
   font-size: var(--fs-code);
+  line-height: 1.5;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -266,7 +268,7 @@
 
 .desk-ticket-time {
   align-self: start;
-  margin-top: 3px;
+  margin-top: 4px;
   font-size: var(--fs-code);
   color: var(--text-muted);
   white-space: nowrap;
@@ -388,5 +390,18 @@
   .desk-halt {
     min-height: 44px;
     min-width: 44px;
+  }
+}
+
+@media (max-height: 830px) and (min-width: 768px) {
+  .desk-scroll {
+    padding-top: 20px;
+  }
+  .desk-bar {
+    margin-bottom: 16px;
+  }
+  .desk-ticket {
+    min-height: 72px;
+    padding-block: 11px;
   }
 }
