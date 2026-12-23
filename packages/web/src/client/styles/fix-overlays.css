@@ -29,11 +29,20 @@
 
 .ui-command-input:focus-visible,
 .palette-input:focus-visible {
-  outline: 1.5px solid var(--border-focus);
-  outline-offset: -2px;
-  border-bottom-color: transparent;
-  border-top-left-radius: var(--r-4xl);
-  border-top-right-radius: var(--r-4xl);
+  outline: none;
+  border-bottom-color: var(--border-subtle-emphasis);
+}
+
+.ui-command-list,
+.palette-list {
+  padding: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.ui-command-item,
+.palette-item {
+  border-radius: var(--r-sm);
 }
 
 /* M17-017 / M17-027: AA >= 4.5:1 contrast for disabled palette items, shortcuts & visible disable reason */

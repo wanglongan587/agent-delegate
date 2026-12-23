@@ -74,6 +74,41 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       fs.writeFileSync(path.join(legacy, 'credentials.json'), '{}', 'utf8');
       const authed2 = await driver.probe({ env: { ...h.env, CLAUDE_CONFIG_DIR: legacy }, userHomeDir: path.join(h.tmp, 'home') });
       assert.equal(authed2.authStatus, 'authenticated');
+
+      // Custom default model configured in settings.json or ANTHROPIC_MODEL must be prepended
+      // ahead of CLAUDE_CODE_KNOWN_MODELS so builtin presets bind to a runnable model.
+      const customDir = path.join(h.tmp, 'claude-custom-model');
+      fs.mkdirSync(customDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(customDir, 'settings.json'),
+        JSON.stringify({
+          model: 'MiniMax-M4',
+          env: { ANTHROPIC_MODEL: 'MiniMax-M4-Fast' },
+          modelPicker: {
+            options: [
+              { model: 'MiniMax-M4', label: 'MiniMax M4' },
+              { model: 'volcengine/deepseek-v4.1-flash', label: 'DeepSeek Flash' },
+            ],
+          },
+        }),
+        'utf8',
+      );
+      const customSettingsStatus = await driver.probe({
+        env: { ...h.env, CLAUDE_CONFIG_DIR: customDir },
+        userHomeDir: path.join(h.tmp, 'home'),
+      });
+      assert.deepEqual(customSettingsStatus.availableModels.slice(0, 4), [
+        'MiniMax-M4',
+        'MiniMax-M4-Fast',
+        'volcengine/deepseek-v4.1-flash',
+        'claude-sonnet-4-5',
+      ]);
+
+      const customEnvStatus = await driver.probe({
+        env: { ...h.env, CLAUDE_CONFIG_DIR: customDir, ANTHROPIC_MODEL: 'custom-env-model' },
+        userHomeDir: path.join(h.tmp, 'home'),
+      });
+      assert.deepEqual(customEnvStatus.availableModels.slice(0, 2), ['custom-env-model', 'MiniMax-M4']);
     } finally {
       await h.cleanup();
     }

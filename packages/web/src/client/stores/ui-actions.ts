@@ -328,7 +328,7 @@ export function switchSurface(index: 1 | 2 | 3 | 4): void {
 
   if (targetRoom === undefined) {
     app.pushNotification(
-      'warning',
+      'info',
       '这个工作区还没有圆桌',
       '用命令面板的「新圆桌」或待办面板入口开一个。',
     );

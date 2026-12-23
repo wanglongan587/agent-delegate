@@ -16,6 +16,10 @@
   --v6-reading-fs: 15.5px;
   --v6-reading-lh: 1.78;
   --sidebar-w: 260px;
+  --sig-attend-dot: #c2610c;
+  /* Prototype presence.css:10 platform-native sans ramp (includes Windows Segoe UI fallback) */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-display: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
 }
 
 @media (max-width: 1319px) {
@@ -29,15 +33,20 @@
   --bg-sidebar: #f2f4f6;
   --bg-sunken: #f2f4f6;
   --bg-surface: #ffffff;
+  --bg-subtle: #ffffff;
+  --code-pill-bg: #f2f4f6;
   --bg-intent-hover: #e8ebef;
   --bg-hover: #e8ebef;
   --text-primary: #1b2029;
   --text-secondary: #48505d;
   --text-muted: #68717f;
   --border-hairline: #e4e7eb;
+  --border-subtle: #e4e7eb;
   --border-subtle-emphasis: #d7dbe1;
+  --border-strong: #d7dbe1;
   --sig-attend: #9A4A06;
   --sig-attend-ink: #9A4A06;
+  --sig-attend-dot: #c2610c;
   --sig-attend-soft: #fff0d7;
   --sig-verify: #2f6bff;
   --sig-verify-solid: #2B63F2;
@@ -85,13 +94,17 @@
   --bg-sidebar: #17191e;
   --bg-sunken: #17191e;
   --bg-surface: #1e2127;
+  --bg-subtle: #1e2127;
+  --code-pill-bg: #17191e;
   --bg-intent-hover: #2a2e35;
   --bg-hover: #2a2e35;
   --text-primary: #f3f5f8;
   --text-secondary: #a6aebc;
   --text-muted: #a0a8b5;
   --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.08);
   --border-subtle-emphasis: rgba(255, 255, 255, 0.18);
+  --border-strong: rgba(255, 255, 255, 0.18);
   --sig-verify: #6e9bff;
   --sig-verify-solid: #2B63F2;
   --sig-verify-solid-fg: #FFFFFF;
@@ -99,6 +112,7 @@
   --sig-verify-soft: rgba(110, 155, 255, 0.16);
   --sig-attend: #f0a34b;
   --sig-attend-ink: #f0a34b;
+  --sig-attend-dot: #f0a34b;
   --sig-attend-soft: rgba(240, 163, 75, 0.16);
   --sig-add: #4ade80;
   --sig-add-soft: rgba(74, 222, 128, 0.14);
@@ -138,8 +152,42 @@
 html,
 body,
 #root {
+  font-family: var(--font-sans);
   font-size: var(--fs-ui);
   line-height: 1.5;
+}
+
+/* Quiet thin scrollbars on Windows WebView2 matching prototype visual calm */
+.turn-thinking-body,
+.v6-ev-body,
+.v6-term-out,
+.diff-body,
+.settings-shell,
+.settings-body,
+.settings-main,
+.left-sidebar,
+.left-sidebar-scroll,
+.composer-textarea,
+.roster-editor-form .textarea,
+.system-log-body,
+.inbox-list-pane,
+.inbox-detail-pane,
+.memory-page,
+.workspace-tree {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Prototype presence.css:35 quiet keycap styling */
+.kbd {
+  font-family: var(--font-sans);
+  font-size: var(--fs-code);
+  line-height: 18px;
+  padding: 1px 5px;
+  border-radius: var(--r-2xs);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-muted);
 }
 
 /* Native <dialog> scroll containment */
@@ -152,12 +200,57 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
+/* Prototype styles.css:264-276 borderless sunken chips & semantic chips */
+.chip {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+}
+
+.chip--attend {
+  border: none;
+  background: var(--sig-attend-soft);
+  color: var(--sig-attend-ink);
+}
+
+.chip--add {
+  border: none;
+  background: var(--sig-add-soft);
+  color: var(--sig-add);
+}
+
+.chip--del {
+  border: none;
+  background: var(--sig-del-soft);
+  color: var(--sig-del);
+}
+
+.chip--verify {
+  border: none;
+  background: var(--sig-verify-soft);
+  color: var(--sig-verify);
+}
+
 /* Tactile button press matching Prototype */
 .btn:active:not(:disabled) {
   transform: scale(0.985);
 }
 
-/* Presence marks (calm 8px dots matching Prototype Screenshots 3 & 4) */
+/* Presence marks (calm 8px warm amber dots matching Prototype presence.css:45-46) */
+.mark--attend {
+  background: var(--sig-attend-dot);
+  box-shadow: none;
+  clip-path: none;
+}
+
+.mark--attend::after {
+  display: none;
+}
+
 .mark--done {
   background: var(--text-muted);
   opacity: 0.52;
@@ -175,7 +268,7 @@ dialog::backdrop {
 }
 
 .left-sidebar .mark--attend {
-  background: var(--sig-attend);
+  background: var(--sig-attend-dot);
   box-shadow: none;
 }
 
@@ -210,6 +303,7 @@ dialog::backdrop {
 }
 
 .v6-brand {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -234,7 +328,11 @@ dialog::backdrop {
 }
 
 .v6-brand .sidebar-collapse-btn {
-  margin-left: auto;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--bg-sidebar);
   opacity: 0;
   transition: opacity 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
 }
@@ -289,6 +387,8 @@ dialog::backdrop {
 }
 
 .left-sidebar .sidebar-action-btn:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle-emphasis);
   color: var(--text-primary);
 }
 
@@ -320,6 +420,11 @@ dialog::backdrop {
   font-size: var(--fs-ui);
   font-weight: 500;
   transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio), box-shadow 130ms var(--ease-studio);
+}
+
+.v6-surface-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 .v6-surface-btn:hover {
@@ -361,9 +466,14 @@ dialog::backdrop {
   border-top: 1px solid var(--border-subtle-emphasis);
 }
 
-/* Fix workspace header branch wrapping & keep clean single-line layout */
+/* Fix workspace header branch wrapping & keep clean single-line layout (no 6px outer hover ears) */
 .left-sidebar .ws-header-row {
+  position: relative;
   padding: 0 6px;
+}
+
+.left-sidebar .ws-header-row:hover {
+  background: transparent;
 }
 
 .left-sidebar .ws-header {
@@ -371,6 +481,14 @@ dialog::backdrop {
   padding: 0 8px;
   min-width: 0;
   flex: 1;
+  border-radius: var(--r-sm);
+  transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio);
+}
+
+.left-sidebar .ws-header-row:hover .ws-header,
+.left-sidebar .ws-header-row:has(:focus-visible) .ws-header {
+  background: var(--bg-intent-hover);
+  color: var(--text-primary);
 }
 
 .left-sidebar .ws-header-main {
@@ -394,30 +512,94 @@ dialog::backdrop {
 .left-sidebar .ws-branch {
   margin-left: auto;
   flex-shrink: 0;
-  max-width: 88px;
+  max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-code);
   font-weight: 400;
   padding-left: 6px;
+  transition: opacity 120ms var(--ease-studio);
 }
 
-/* Clean Presence thread rows (8px dot + title + right tag) */
+.left-sidebar .ws-hover-actions {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  background: var(--bg-intent-hover);
+  border-radius: var(--r-xs);
+  padding-left: 4px;
+}
+
+.left-sidebar .ws-header-row:hover .ws-hover-actions,
+.left-sidebar .ws-header-row:has(:focus-visible) .ws-hover-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.left-sidebar .ws-header-row:hover .ws-branch,
+.left-sidebar .ws-header-row:has(:focus-visible) .ws-branch {
+  opacity: 0;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .left-sidebar .ws-hover-actions {
+    position: static;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    background: transparent;
+    padding-left: 0;
+  }
+
+  .left-sidebar .ws-header-row:hover .ws-branch,
+  .left-sidebar .ws-header-row:has(:focus-visible) .ws-branch {
+    opacity: 1;
+  }
+}
+
+/* Clean Presence thread rows (8px dot + title + right tag, rounded inner card, zero outer grey ears) */
 .left-sidebar .thread-row {
   padding: 0 6px;
+}
+
+.left-sidebar .thread-row:hover,
+.left-sidebar .thread-row.is-active,
+.left-sidebar .thread-row.is-active:hover {
+  background: transparent;
 }
 
 .left-sidebar .thread-item {
   min-height: 38px;
   padding: 4px 10px 4px 17px;
   border-radius: var(--r-sm);
+  transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio), box-shadow 130ms var(--ease-studio);
 }
 
-.left-sidebar .thread-row.is-active .thread-item {
+.left-sidebar .thread-row:not(.is-active):hover .thread-item,
+.left-sidebar .thread-row:not(.is-active):has(:focus-visible) .thread-item,
+.left-sidebar .thread-row:not(.is-active).is-actions-open .thread-item {
+  background: var(--bg-intent-hover);
+  color: var(--text-primary);
+}
+
+.left-sidebar .thread-row.is-active .thread-item,
+.left-sidebar .thread-row.is-active:hover .thread-item {
   background: var(--bg-surface);
   color: var(--text-primary);
   box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.left-sidebar .thread-row-actions,
+.left-sidebar .thread-more-btn {
+  right: 10px;
+}
+
+.left-sidebar .thread-row.is-active .thread-pin-btn:hover {
+  background: var(--bg-intent-hover);
 }
 
 .left-sidebar .thread-item-left {

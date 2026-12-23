@@ -556,10 +556,28 @@ export class ModelProbeService {
             configuredModel = m;
             pushUnique(models, m);
           }
+          if (
+            isRecord(parsed['env']) &&
+            typeof parsed['env']['ANTHROPIC_MODEL'] === 'string' &&
+            parsed['env']['ANTHROPIC_MODEL'].trim().length > 0
+          ) {
+            const m = parsed['env']['ANTHROPIC_MODEL'].trim();
+            if (configuredModel === null) {
+              configuredModel = m;
+            }
+            pushUnique(models, m);
+          }
           if (Array.isArray(parsed['models'])) {
             for (const entry of parsed['models']) {
               if (typeof entry === 'string') {
                 pushUnique(models, entry);
+              }
+            }
+          }
+          if (isRecord(parsed['modelPicker']) && Array.isArray(parsed['modelPicker']['options'])) {
+            for (const option of parsed['modelPicker']['options']) {
+              if (isRecord(option) && typeof option['model'] === 'string') {
+                pushUnique(models, option['model']);
               }
             }
           }

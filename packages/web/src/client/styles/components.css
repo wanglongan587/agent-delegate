@@ -154,7 +154,7 @@
   font-size: var(--fs-code);
   font-weight: 500;
   border: 1px solid var(--border-hairline);
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -192,7 +192,7 @@
 
 .badge-warning,
 .alert-pill--warn {
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   color: var(--text-secondary);
   border-color: var(--border-subtle-emphasis);
 }
@@ -205,7 +205,7 @@
 }
 
 .badge-purple {
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   color: var(--text-primary);
   border-color: var(--border-strong);
 }
@@ -396,7 +396,7 @@
   display: inline-flex;
   border: 1px solid var(--border-hairline);
   border-radius: var(--r-xs);
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   padding: 2px;
   flex-shrink: 0;
 }
@@ -411,7 +411,7 @@
 }
 
 .segmented-btn[aria-pressed='true'] {
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   color: var(--text-primary);
   font-weight: 500;
 }
@@ -628,7 +628,7 @@
   transition: background-color 120ms var(--ease-studio);
 }
 
-.pop-item:hover { background: var(--bg-subtle); }
+.pop-item:hover { background: var(--bg-intent-hover); }
 .pop-item.is-selected { background: var(--accent-soft); }
 .pop-divider { height: 1px; background: var(--border-hairline); margin: 5px 0; }
 
@@ -734,7 +734,7 @@
 }
 
 .matrix-pill--drifted {
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   color: var(--text-secondary);
   border-color: var(--border-subtle-emphasis);
 }
@@ -746,7 +746,7 @@
 }
 
 .matrix-pill--unlinked {
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   color: var(--text-muted);
   border-color: var(--border-hairline);
 }
@@ -757,7 +757,7 @@
   padding: 2px 7px;
   border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   color: var(--text-primary);
   font-size: var(--fs-code);
   overflow-wrap: anywhere;
@@ -787,7 +787,7 @@
 
 .receipt-chip--warn {
   border-color: var(--border-subtle-emphasis);
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   color: var(--text-secondary);
 }
 

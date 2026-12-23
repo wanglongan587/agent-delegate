@@ -1,5 +1,5 @@
 import type { ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/shared';
-import { AlertTriangle, CheckCircle2, Expand, Pencil, Square } from 'lucide-react';
+import { AlertTriangle, Pencil, Square } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { planStatusWord, STATUS_DICT } from '../../lib/status-dict.js';
 import { Button } from '../ui/index.js';
@@ -77,13 +77,23 @@ export function PlanApprovalCard({
     if (plan.status === 'failed') {
       return <span className="chip chip--del">{planStatusWord(plan.status)}</span>;
     }
-    return (
-      <span className="chip chip--add">
-        <CheckCircle2 size={13} strokeWidth={1.7} aria-hidden="true" />
-        <span>已批准</span>
-      </span>
-    );
+    return <span className="chip chip--add">已批准</span>;
   })();
+
+  const adapterMonogram = (adapterId?: string | null): string | null => {
+    switch (adapterId) {
+      case 'claude-code':
+        return 'CC';
+      case 'codex':
+        return 'CX';
+      case 'opencode':
+        return 'OC';
+      case 'pi':
+        return 'PI';
+      default:
+        return null;
+    }
+  };
 
   return (
     <section
@@ -93,14 +103,15 @@ export function PlanApprovalCard({
       aria-label={isReadOnly ? `执行计划记录：${plan.title}` : `执行计划审批：${plan.title}`}
     >
       <div className="flat-section-head">
+        <strong>执行计划：{plan.title}</strong>
         <div className="row-sm">
-          <strong>执行计划：{plan.title}</strong>
+          {!isReadOnly ? (
+            <Button size="sm" variant="ghost" onClick={() => onInspectRight(plan.id)}>
+              全宽审阅
+            </Button>
+          ) : null}
           {statusBadge}
         </div>
-        <Button size="sm" variant="ghost" onClick={() => onInspectRight(plan.id)}>
-          <Expand size={14} strokeWidth={1.5} />
-          全宽审阅
-        </Button>
       </div>
 
       <div className="secondary text-base">{plan.summary}</div>
@@ -112,9 +123,11 @@ export function PlanApprovalCard({
               st.assigneeRosterId !== null ? rosterMap.get(st.assigneeRosterId) : undefined;
             const mono =
               assignee?.monogram ??
+              adapterMonogram(st.ephemeralSpec?.adapterId) ??
               (assignee?.displayName ?? st.ephemeralSpec?.displayName ?? 'EX')
                 .slice(0, 2)
                 .toUpperCase();
+            const explicitAssigneeName = assignee?.displayName ?? st.ephemeralSpec?.displayName ?? null;
             return (
               <div key={st.id} className={isReadOnly ? 'plan-approval-subtask-row' : 'delegation-row'}>
                 <div className="delegation-row-main">
@@ -131,9 +144,9 @@ export function PlanApprovalCard({
                   {st.allowPaths.length > 0 ? (
                     <span className="mono">{st.allowPaths.join('、')}</span>
                   ) : null}
-                  <span>
-                    {assignee?.displayName ?? st.ephemeralSpec?.displayName ?? '执行者'}
-                  </span>
+                  {explicitAssigneeName !== null && st.allowPaths.length === 0 ? (
+                    <span>{explicitAssigneeName}</span>
+                  ) : null}
                 </div>
               </div>
             );

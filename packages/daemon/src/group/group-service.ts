@@ -60,6 +60,7 @@ import {
 } from '../services/auto-title.js';
 import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import {
+  buildAllGroupSessionIds,
   buildGroupSessionId,
   type DeltaEnvelopeRunner,
   type GroupParticipant,
@@ -796,6 +797,40 @@ export class GroupService {
       throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel "${existing.id}" not found.`);
     }
 
+    // Switching the room's adapter override changes which CLI executes affected members.
+    // Clear their persisted native CLI session + last_seen_msg_id and dispose the previous pooled
+    // session so the new adapter never receives a foreign cli_session_id and gets full room history.
+    if (
+      patch.sessionAdapterOverride !== undefined &&
+      patch.sessionAdapterOverride !== existing.sessionAdapterOverride
+    ) {
+      const candidateAgentIds = new Set<string>();
+      for (const session of this.roomAgentSessionsRepo.listByChannel(existing.id)) {
+        candidateAgentIds.add(session.rosterAgentId);
+      }
+      for (const member of this.channelMembersRepo.listByChannel(existing.id)) {
+        candidateAgentIds.add(member.rosterAgentId);
+      }
+      for (const agentId of candidateAgentIds) {
+        const agent = this.rosterAgentsRepo.findById(agentId);
+        const prevEffective = existing.sessionAdapterOverride ?? agent?.adapterId ?? null;
+        const nextEffective = updated.sessionAdapterOverride ?? agent?.adapterId ?? null;
+        if (prevEffective !== nextEffective || agent === null) {
+          this.roomAgentSessionsRepo.clearCliSession(existing.id, agentId, {
+            resetLastSeen: true,
+            updatedAt,
+          });
+          const prevOverrideForSession =
+            existing.sessionAdapterOverride !== null &&
+            existing.sessionAdapterOverride !== agent?.adapterId
+              ? existing.sessionAdapterOverride
+              : null;
+          const prevSessionId = buildGroupSessionId(existing.id, agentId, prevOverrideForSession);
+          void this.driverRunService.disposeSession(prevSessionId).catch(() => {});
+        }
+      }
+    }
+
     this.safePublish({
       event_type: 'channel.updated',
       workspace_id: updated.workspaceId,
@@ -865,6 +900,25 @@ export class GroupService {
       throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel "${existing.id}" not found.`);
     }
 
+    // Switching a direct channel's adapter override invalidates any persisted CLI session from the
+    // previous engine (including switching back from an override to null/roster default).
+    if (
+      patch.sessionAdapterOverride !== undefined &&
+      patch.sessionAdapterOverride !== existing.sessionAdapterOverride
+    ) {
+      for (const session of this.roomAgentSessionsRepo.listByChannel(existing.id)) {
+        const agent = this.rosterAgentsRepo.findById(session.rosterAgentId);
+        const prevEffective = existing.sessionAdapterOverride ?? agent?.adapterId ?? null;
+        const nextEffective = updated.sessionAdapterOverride ?? agent?.adapterId ?? null;
+        if (prevEffective !== nextEffective || agent === null) {
+          this.roomAgentSessionsRepo.clearCliSession(existing.id, session.rosterAgentId, {
+            resetLastSeen: true,
+            updatedAt,
+          });
+        }
+      }
+    }
+
     this.safePublish({
       event_type: 'channel.updated',
       workspace_id: updated.workspaceId,
@@ -902,8 +956,9 @@ export class GroupService {
       agentIdsToDispose.add(member.rosterAgentId);
     }
     for (const agentId of agentIdsToDispose) {
-      const grpSessId = buildGroupSessionId(channelId, agentId);
-      await this.driverRunService.disposeSession(grpSessId);
+      for (const grpSessId of buildAllGroupSessionIds(channelId, agentId)) {
+        await this.driverRunService.disposeSession(grpSessId);
+      }
     }
     await this.router.disposeRoom(channelId);
 
@@ -993,8 +1048,9 @@ export class GroupService {
     }
 
     for (const agentId of agentIdsToDispose) {
-      const grpSessId = buildGroupSessionId(channel.id, agentId);
-      await this.driverRunService.disposeSession(grpSessId);
+      for (const grpSessId of buildAllGroupSessionIds(channel.id, agentId)) {
+        await this.driverRunService.disposeSession(grpSessId);
+      }
     }
     await this.router.disposeRoom(channel.id);
 
@@ -1125,8 +1181,9 @@ export class GroupService {
     }
 
     this.roomAgentSessionsRepo.delete(room.id, validAgentId);
-    const grpSessId = buildGroupSessionId(room.id, validAgentId);
-    await this.driverRunService.disposeSession(grpSessId);
+    for (const grpSessId of buildAllGroupSessionIds(room.id, validAgentId)) {
+      await this.driverRunService.disposeSession(grpSessId);
+    }
 
     if (room.defaultResponderMemberId === validAgentId) {
       const resetRoom = this.channelsRepo.update(room.id, {
@@ -1985,7 +2042,17 @@ export class GroupService {
       }
       attemptedSpeakerIds.add(participant.agent.id);
 
-      const sessionId = buildGroupSessionId(freshRoom.id, participant.agent.id);
+      const adapterOverride = freshRoom.sessionAdapterOverride ?? null;
+      const hasAdapterOverride =
+        adapterOverride !== null && adapterOverride !== participant.agent.adapterId;
+      const effectiveAdapterId: AdapterId = hasAdapterOverride
+        ? adapterOverride
+        : participant.agent.adapterId;
+      const sessionId = buildGroupSessionId(
+        freshRoom.id,
+        participant.agent.id,
+        hasAdapterOverride ? effectiveAdapterId : null,
+      );
       const agentNamesById = this.buildAgentNamesMap(latestParticipants);
       const turnSkillIds = isFirstSpeaker ? initialSkillIds : [];
       isFirstSpeaker = false;
@@ -2035,7 +2102,7 @@ export class GroupService {
                 rosterAgentId: participant.agent.id,
                 runId,
                 sessionId,
-                adapterId: participant.agent.adapterId,
+                adapterId: effectiveAdapterId,
                 speakerId: participant.agent.id,
                 reasonCode: speakerReasonCode,
                 reason: speakerReason,

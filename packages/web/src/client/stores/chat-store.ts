@@ -439,6 +439,17 @@ function toInitialChatSnapshot(): ChatStoreExtendedSnapshot {
 }
 
 export function createChatStore(deps: ChatStoreDeps) {
+  const runAdapterIdByRunId = new Map<string, string>();
+  const recordRunAdapterId = (runId: string, adapterId: string): void => {
+    runAdapterIdByRunId.set(runId, adapterId);
+    if (runAdapterIdByRunId.size > 200) {
+      const oldest = runAdapterIdByRunId.keys().next().value;
+      if (oldest !== undefined) {
+        runAdapterIdByRunId.delete(oldest);
+      }
+    }
+  };
+
   return create<ChatStore>()((set, get) => ({
     ...toInitialChatSnapshot(),
 
@@ -1328,6 +1339,7 @@ export function createChatStore(deps: ChatStoreDeps) {
               }
 
               if (msgRunId !== null) {
+                runAdapterIdByRunId.delete(msgRunId);
                 const sourceMap = nextStreams ?? state.liveStreamsByRunId;
                 if (msgRunId in sourceMap) {
                   nextStreams ??= { ...state.liveStreamsByRunId };
@@ -1501,6 +1513,79 @@ export function createChatStore(deps: ChatStoreDeps) {
           }
           break;
         }
+        case 'run.starting': {
+          if (isObjectRecord(payload)) {
+            const runId =
+              typeof payload['runId'] === 'string' && payload['runId'].length > 0
+                ? payload['runId']
+                : event.run_id;
+            const sessionId = typeof payload['sessionId'] === 'string' ? payload['sessionId'] : '';
+            const adapterId =
+              typeof payload['adapterId'] === 'string' && payload['adapterId'].length > 0
+                ? payload['adapterId']
+                : undefined;
+            if (typeof runId === 'string' && runId.length > 0 && adapterId !== undefined) {
+              recordRunAdapterId(runId, adapterId);
+            }
+            if (sessionId.length > 0 || (typeof runId === 'string' && adapterId !== undefined)) {
+              set((state) => {
+                let changed = false;
+                const nextStreams: Record<string, RunStreamBuffer> = {};
+                for (const [rId, buf] of Object.entries(state.liveStreamsByRunId)) {
+                  // When a retry run starts on the same session, clear prior failed stream cards
+                  // for that session so stale-session retries never leave orphan failure banners.
+                  if (
+                    sessionId.length > 0 &&
+                    buf.sessionId === sessionId &&
+                    buf.status === 'failed' &&
+                    rId !== runId
+                  ) {
+                    clearPendingPersistTimer(rId);
+                    runAdapterIdByRunId.delete(rId);
+                    changed = true;
+                    continue;
+                  }
+                  if (rId === runId && adapterId !== undefined && buf.adapterId === undefined) {
+                    nextStreams[rId] = { ...buf, adapterId };
+                    changed = true;
+                  } else {
+                    nextStreams[rId] = buf;
+                  }
+                }
+                return changed ? { liveStreamsByRunId: nextStreams } : {};
+              });
+            }
+          }
+          break;
+        }
+        case 'run.failed': {
+          if (isObjectRecord(payload)) {
+            const runId =
+              typeof payload['runId'] === 'string' && payload['runId'].length > 0
+                ? payload['runId']
+                : event.run_id;
+            const adapterId =
+              typeof payload['adapterId'] === 'string' && payload['adapterId'].length > 0
+                ? payload['adapterId']
+                : undefined;
+            if (typeof runId === 'string' && runId.length > 0 && adapterId !== undefined) {
+              recordRunAdapterId(runId, adapterId);
+              set((state) => {
+                const existing = state.liveStreamsByRunId[runId];
+                if (existing === undefined || existing.adapterId !== undefined) {
+                  return {};
+                }
+                return {
+                  liveStreamsByRunId: {
+                    ...state.liveStreamsByRunId,
+                    [runId]: { ...existing, adapterId },
+                  },
+                };
+              });
+            }
+          }
+          break;
+        }
         case 'subtask_run.finished': {
           if (isObjectRecord(payload) && typeof payload['subtaskId'] === 'string') {
             get().pruneTerminalStreams(event.channel_id ?? undefined, {
@@ -1529,18 +1614,24 @@ export function createChatStore(deps: ChatStoreDeps) {
         set((state) => {
           const base =
             state.liveStreamsByRunId[runId] ?? createEmptyStreamBuffer(runId, sessionId, event);
+          const knownAdapterId = base.adapterId ?? runAdapterIdByRunId.get(runId);
+          const baseWithAdapter: RunStreamBuffer =
+            knownAdapterId !== undefined && base.adapterId === undefined
+              ? { ...base, adapterId: knownAdapterId }
+              : base;
           const knownSubtaskMeta = state.subtaskDriverRunMetaByRunId[runId];
           const prev: RunStreamBuffer =
-            knownSubtaskMeta !== undefined && (base.subtaskId === undefined || base.planId === undefined)
+            knownSubtaskMeta !== undefined &&
+            (baseWithAdapter.subtaskId === undefined || baseWithAdapter.planId === undefined)
               ? {
-                  ...base,
-                  sessionId: base.sessionId || sessionId,
-                  planId: base.planId ?? knownSubtaskMeta.planId,
-                  subtaskId: base.subtaskId ?? knownSubtaskMeta.subtaskId,
+                  ...baseWithAdapter,
+                  sessionId: baseWithAdapter.sessionId || sessionId,
+                  planId: baseWithAdapter.planId ?? knownSubtaskMeta.planId,
+                  subtaskId: baseWithAdapter.subtaskId ?? knownSubtaskMeta.subtaskId,
                 }
-              : base.sessionId.length === 0 && sessionId.length > 0
-                ? { ...base, sessionId }
-                : base;
+              : baseWithAdapter.sessionId.length === 0 && sessionId.length > 0
+                ? { ...baseWithAdapter, sessionId }
+                : baseWithAdapter;
           let next: RunStreamBuffer = prev;
           let deleteLiveStream = false;
 
@@ -1932,6 +2023,7 @@ export function createChatStore(deps: ChatStoreDeps) {
       for (const runId of [...pendingPersistTimersByRunId.keys()]) {
         clearPendingPersistTimer(runId);
       }
+      runAdapterIdByRunId.clear();
       set(toInitialChatSnapshot());
     },
   }));

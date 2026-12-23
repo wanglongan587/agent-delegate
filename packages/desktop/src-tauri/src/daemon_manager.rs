@@ -919,23 +919,28 @@ fn non_empty_env_string(key: &str) -> Option<String> {
     Some(val)
 }
 
-fn find_dev_daemon_bin() -> Option<PathBuf> {
+fn find_dev_daemon_bin_with_roots(
+    exe_dir: Option<&Path>,
+    manifest_dir: Option<&Path>,
+    cwd: Option<&Path>,
+) -> Option<PathBuf> {
     let rel = Path::new("packages")
         .join("daemon")
         .join("bin")
         .join("agent-delegate.js");
 
+    // Prefer the binary's own worktree/build tree (`current_exe` -> `CARGO_MANIFEST_DIR`) before
+    // `current_dir()`, so launching a dev binary from another directory/worktree never silently
+    // attaches to a different checkout's daemon.
     let mut roots = Vec::<PathBuf>::new();
-    if let Ok(cwd) = std::env::current_dir() {
-        roots.push(cwd);
+    if let Some(dir) = exe_dir {
+        roots.push(dir.to_path_buf());
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            roots.push(parent.to_path_buf());
-        }
+    if let Some(dir) = manifest_dir {
+        roots.push(dir.to_path_buf());
     }
-    if let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR") {
-        roots.push(PathBuf::from(manifest_dir));
+    if let Some(dir) = cwd {
+        roots.push(dir.to_path_buf());
     }
 
     for start in roots {
@@ -947,6 +952,19 @@ fn find_dev_daemon_bin() -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn find_dev_daemon_bin() -> Option<PathBuf> {
+    let exe_parent = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    let manifest_dir = option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    let cwd = std::env::current_dir().ok();
+    find_dev_daemon_bin_with_roots(
+        exe_parent.as_deref(),
+        manifest_dir.as_deref(),
+        cwd.as_deref(),
+    )
 }
 
 fn send_http_shutdown_request(host: &str, port: u16, token: &str) {
@@ -1043,9 +1061,10 @@ fn terminate_child_process(child: &mut Child, pid: u32) {
 #[cfg(test)]
 mod tests {
     use super::{
-        append_desktop_daemon_failure_log, remove_daemon_info_if_match,
-        resolve_daemon_spawn_paths_with_roots, resolve_state_dir_with_inputs,
-        strip_windows_verbatim_path, DaemonManager, DesktopInstanceLock, InstanceLockOutcome,
+        append_desktop_daemon_failure_log, find_dev_daemon_bin_with_roots,
+        remove_daemon_info_if_match, resolve_daemon_spawn_paths_with_roots,
+        resolve_state_dir_with_inputs, strip_windows_verbatim_path, DaemonManager,
+        DesktopInstanceLock, InstanceLockOutcome,
     };
     use std::ffi::OsStr;
     use std::path::{Path, PathBuf};
@@ -1280,5 +1299,51 @@ mod tests {
         assert!(mgr.get_connection().is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn find_dev_daemon_bin_prefers_exe_tree_over_cwd() {
+        let root = make_temp_dir("dev-daemon-precedence");
+        let worktree = root.join("wt-a");
+        let main_clone = root.join("main-clone");
+        let wt_daemon = worktree
+            .join("packages")
+            .join("daemon")
+            .join("bin")
+            .join("agent-delegate.js");
+        let main_daemon = main_clone
+            .join("packages")
+            .join("daemon")
+            .join("bin")
+            .join("agent-delegate.js");
+        let wt_exe_dir = worktree
+            .join("packages")
+            .join("desktop")
+            .join("src-tauri")
+            .join("target")
+            .join("debug");
+
+        std::fs::create_dir_all(wt_daemon.parent().unwrap()).expect("create wt daemon dir");
+        std::fs::create_dir_all(main_daemon.parent().unwrap()).expect("create main daemon dir");
+        std::fs::create_dir_all(&wt_exe_dir).expect("create wt exe dir");
+        std::fs::write(&wt_daemon, "// wt").expect("write wt daemon");
+        std::fs::write(&main_daemon, "// main").expect("write main daemon");
+
+        let resolved = find_dev_daemon_bin_with_roots(
+            Some(&wt_exe_dir),
+            Some(&worktree.join("packages").join("desktop").join("src-tauri")),
+            Some(&main_clone),
+        )
+        .expect("resolve dev daemon bin");
+        assert_eq!(resolved, wt_daemon);
+
+        // Fallback to cwd when exe_dir and manifest_dir have no repo ancestors
+        let isolated = root.join("unrelated");
+        std::fs::create_dir_all(&isolated).expect("create isolated dir");
+        let fallback = find_dev_daemon_bin_with_roots(Some(&isolated), None, Some(&main_clone))
+            .expect("fallback to cwd");
+        assert_eq!(fallback, main_daemon);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

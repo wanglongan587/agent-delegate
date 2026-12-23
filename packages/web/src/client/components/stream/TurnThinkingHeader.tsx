@@ -161,7 +161,7 @@ export function TurnThinkingHeader({
           aria-hidden="true"
         />
         <span>
-          用时 <span className="mono tabular-nums">{formatted}</span>
+          思考过程 · 用时 <span className="mono tabular-nums">{formatted}</span>
         </span>
       </button>
       {open ? <div className="turn-thinking-body">{trimmedThinking}</div> : null}

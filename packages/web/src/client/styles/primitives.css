@@ -204,7 +204,7 @@
 
 .ui-badge--warning,
 .badge-warning {
-  background-color: var(--bg-subtle);
+  background-color: var(--bg-sunken);
   color: var(--text-secondary);
   border-color: var(--border-subtle-emphasis);
 }

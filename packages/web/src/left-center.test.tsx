@@ -788,10 +788,10 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       await dom.click(settingsBtn);
       assert.equal(useAppStore.getState().activeView, 'settings');
       assert.ok(dom.container.querySelector('.settings-category-bar'));
-      assert.match(dom.container.textContent ?? '', /引擎管理/);
-      assert.match(dom.container.textContent ?? '', /智能体角色/);
+      assert.match(dom.container.textContent ?? '', /引擎/);
+      assert.match(dom.container.textContent ?? '', /角色工坊/);
       assert.match(dom.container.textContent ?? '', /通用/);
-      assert.ok(dom.container.querySelectorAll('.settings-category-tab').length >= 3);
+      assert.equal(dom.container.querySelectorAll('.settings-category-tab').length, 3);
 
       const backBtn = dom.container.querySelector('#btn-stage-back');
       assert.ok(backBtn);

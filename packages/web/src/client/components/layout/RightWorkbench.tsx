@@ -1848,7 +1848,13 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               channelId={effectiveChannelId}
               vocab={vocab}
               activeTab={!workbenchMaximized && evidenceTab === 'changes' ? null : activeTab}
-              forceEmptyQuickOpen={!workbenchMaximized && evidenceTab === 'files' ? (activeTab === null || activeTab.kind === 'all_changes') : forceEmptyQuickOpen}
+              forceEmptyQuickOpen={
+                !workbenchMaximized && evidenceTab === 'changes'
+                  ? false
+                  : !workbenchMaximized && evidenceTab === 'files'
+                    ? (activeTab === null || activeTab.kind === 'all_changes')
+                    : forceEmptyQuickOpen
+              }
               isCompactSidebar={!workbenchMaximized && evidenceTab === 'changes'}
               onEnterFullReview={(focusFilePath) => {
                 if (hasChannelPlan && effectivePlanId !== null && selectedWorkspaceId !== null) {

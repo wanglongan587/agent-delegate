@@ -1155,6 +1155,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     },
   });
 
+  let startupRebindPromise: Promise<unknown> = Promise.resolve();
+
   for (const route of createM5Routes({
     doctor,
     runs,
@@ -1166,6 +1168,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     messagesRepo: ctx.store.repos.messages,
     processRunsRepo: ctx.store.repos.processRuns,
     secretSource: getSecrets,
+    onDoctorReportReady: async () => {
+      await startupRebindPromise;
+    },
   })) {
     ctx.server.registerRoute(route);
   }
@@ -1283,7 +1288,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   presets.trackStartupPromise(initialSeedPromise);
 
   const startupScanPromise = doctor.startStartupScan();
-  void Promise.all([initialSeedPromise, startupScanPromise])
+  startupRebindPromise = Promise.all([initialSeedPromise, startupScanPromise])
     .then(([seedResult, report]) => {
       if (disposed || !ctx.store.isOpen) {
         return;

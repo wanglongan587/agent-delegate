@@ -772,24 +772,24 @@ export function RosterView(): ReactElement {
       className={`full-view roster-shell${isNarrowViewport ? (narrowView === 'list' ? ' is-narrow-list' : ' is-narrow-detail') : ''}`}
       data-narrow-mode={isNarrowViewport ? narrowView : 'desktop'}
     >
-      <div className="view-header">
-        <div>
-          <h2>智能体角色</h2>
-          <div className="view-subtitle">
-            配置可复用的协作角色，绑定本地 CLI 引擎、模型、技能、系统提示词与信任档位
+      <div className="view-header v6-settings-view-header">
+        <div className="v6-settings-head-row">
+          <h2>角色工坊</h2>
+          <div className="row-sm shrink-0">
+            <Button
+              id="btn-roster-create"
+              size="sm"
+              variant="primary"
+              disabled={rosterBusy}
+              onClick={startNewRosterForm}
+            >
+              <Plus size={14} strokeWidth={1.5} />
+              <span>新建角色</span>
+            </Button>
           </div>
         </div>
-        <div className="row-sm">
-          <Button
-            id="btn-roster-create"
-            size="sm"
-            variant="primary"
-            disabled={rosterBusy}
-            onClick={startNewRosterForm}
-          >
-            <Plus size={14} strokeWidth={1.5} />
-            <span>新建角色</span>
-          </Button>
+        <div className="view-subtitle">
+          角色 = 人设（怎么说话、干什么）+ 备忘（事实性偏好）+ 引擎 + 技能 + 信任档 + 默认立场。
         </div>
       </div>
 
@@ -814,10 +814,10 @@ export function RosterView(): ReactElement {
                   const primaryMeta = [
                     engineDisplayName(agent.adapterId),
                     agent.model ?? '引擎默认',
-                    ...(agent.reasoningEffort ? [agent.reasoningEffort] : []),
                   ].join(' · ');
                   const fullTitle = [
                     primaryMeta,
+                    ...(agent.reasoningEffort ? [agent.reasoningEffort] : []),
                     ...(skillCount > 0 ? [`${skillCount} 项技能`] : []),
                   ].join(' · ');
                   return (
@@ -838,12 +838,9 @@ export function RosterView(): ReactElement {
                             <strong className="roster-role-row__name truncate">{agent.displayName}</strong>
                             {!agent.enabled ? <Badge>已禁用</Badge> : null}
                           </div>
-                          <div className="roster-role-row__meta mono truncate" title={fullTitle}>
+                          <div className="roster-role-row__meta" title={fullTitle}>
                             {primaryMeta}
                           </div>
-                          {skillCount > 0 ? (
-                            <div className="roster-role-row__skills">{skillCount} 项技能</div>
-                          ) : null}
                         </div>
                       </div>
                       {engineWarn !== null ? (
@@ -1009,6 +1006,10 @@ export function RosterView(): ReactElement {
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  {/* 2b. Planner 权限勾选独占整行，避免左侧「角色名称」下方出现大片留白 */}
+                  <div className="field roster-planner-field">
                     <label className="checkbox-label roster-checkbox-label" htmlFor="roster-can-delegate">
                       <input
                         id="roster-can-delegate"

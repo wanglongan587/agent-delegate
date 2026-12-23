@@ -178,7 +178,7 @@
   padding: var(--space-3);
   border: 1px solid var(--border-hairline);
   border-radius: var(--r-sm);
-  background: var(--bg-subtle);
+  background: var(--bg-sunken);
   font-size: var(--fs-ui);
   color: var(--text-primary);
   overflow-wrap: anywhere;

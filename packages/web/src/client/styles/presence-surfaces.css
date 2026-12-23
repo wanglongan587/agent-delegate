@@ -19,7 +19,7 @@
 
 .btn.btn--verify:disabled {
   opacity: 1;
-  background-color: var(--bg-subtle);
+  background-color: var(--bg-sunken);
   border-color: var(--border-hairline);
   color: var(--text-muted);
 }
@@ -55,6 +55,12 @@
   align-items: center;
   gap: 2px;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.v6-ev-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .v6-ev-tab {
@@ -84,7 +90,7 @@
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   background: var(--text-primary);
   border-radius: var(--r-2xs);
@@ -486,6 +492,11 @@
   min-width: 0;
 }
 
+.v6-dag-node-top .diffnum {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .v6-dag-mono {
   width: 22px;
   height: 22px;
@@ -571,14 +582,18 @@
 
 .center-stream[data-channel-type='group'] .v6-speech-layout {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
 
 .center-stream[data-channel-type='group'] .v6-speech-mono {
-  width: 28px;
+  min-width: 28px;
+  width: auto;
   height: 28px;
+  padding: 0 4px;
+  white-space: nowrap;
+  line-height: 1;
 }
 
 .center-stream[data-channel-type='group'] .v6-speech-body {
@@ -982,9 +997,9 @@
 
 .app-shell[data-active-view='settings'] .stage-header,
 .app-shell[data-active-view='assets'] .stage-header {
-  min-height: 60px;
+  min-height: 64px;
   height: auto;
-  padding: 10px 24px;
+  padding: 12px 26px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-hairline);
 }
@@ -998,7 +1013,7 @@
   max-width: none;
   margin: 0 auto;
   /* 本元素就是滚动容器（无 stage-scroll 祖先）：保留装订线，把内容宽度封在原型的 1000px */
-  padding: 28px max(clamp(16px, 3vw, 32px), calc((100% - 1000px) / 2)) 48px;
+  padding: 24px max(clamp(16px, 3vw, 32px), calc((100% - 1000px) / 2)) 48px;
   background: var(--bg-canvas);
   overflow-y: auto;
 }
@@ -1007,7 +1022,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 3px;
+  gap: 2px;
   padding: 0;
   background: transparent;
   border-right: none;
@@ -1023,7 +1038,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 3px;
+  gap: 2px;
   width: 100%;
 }
 
@@ -1031,19 +1046,14 @@
   width: 100%;
   justify-content: flex-start;
   height: 34px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: var(--r-sm);
   border: 1px solid transparent;
   font-size: var(--fs-ui);
+  font-weight: 400;
   color: var(--text-secondary);
   background: transparent;
   transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
-}
-
-.settings-shell .settings-category-nav {
-  margin-left: 0;
-  margin-top: 6px;
-  border-color: transparent;
 }
 
 .settings-shell .settings-category-tab:hover {
@@ -1054,7 +1064,7 @@
 .settings-shell .settings-category-tab.is-active {
   background: var(--bg-surface);
   border-color: var(--border-hairline);
-  box-shadow: var(--v6-paper-shadow);
+  box-shadow: none;
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -1076,23 +1086,105 @@
   padding: 0 0 16px;
   border-bottom: none;
   background: transparent;
+  align-items: flex-start;
+}
+
+.settings-shell .v6-settings-view-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.settings-shell .v6-settings-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settings-shell .view-header h2 {
+  font-family: var(--font-sans);
+  font-size: var(--fs-heading);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.settings-shell .view-subtitle {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: var(--fs-ui);
+  line-height: 1.6;
 }
 
 .settings-shell .studio-content {
   padding: 0;
   max-width: none;
+  gap: 16px;
 }
 
 .settings-shell .studio-section-head {
   display: none;
 }
 
-/* 2-column Engine Cards Grid matching Prototype .engine-grid */
+.settings-shell .settings-general-wrap .studio-content {
+  padding: 16px 18px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  gap: 14px;
+}
+
+.settings-shell .settings-general-wrap .studio-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.settings-shell .settings-general-wrap .studio-section:first-child {
+  padding-top: 0;
+  border-top: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.settings-shell .settings-general-wrap .studio-section:first-child .studio-section-head > span {
+  display: none;
+}
+
+.settings-shell .settings-general-wrap .studio-section-head {
+  display: flex;
+}
+
+/* 2-column Engine Cards Grid matching Prototype .engine-grid (no stray top divider) */
 .settings-shell .engine-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   align-items: start;
   gap: 10px;
+  border-top: none;
+}
+
+.settings-shell .v6-engines-readonly-details {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+}
+
+.settings-shell .v6-engines-readonly-summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+  padding: 4px 0;
+}
+
+.settings-shell .v6-engines-readonly-summary:hover {
+  color: var(--text-secondary);
+}
+
+.settings-shell .v6-engines-readonly-list {
+  margin-top: 10px;
 }
 
 .engine-details__quota {
@@ -1134,7 +1226,28 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--r-xl);
   background: var(--bg-surface);
-  box-shadow: var(--v6-paper-shadow);
+  box-shadow: none;
+}
+
+.settings-shell .engine-row--compact {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+}
+
+.settings-shell .engine-quota__bar {
+  height: 4px;
+  border: none;
+  border-radius: var(--r-2xs);
+  background: var(--bg-sunken);
+}
+
+.settings-shell .engine-quota__bar i {
+  border-radius: 0;
+  background: var(--text-secondary);
 }
 
 .settings-shell .v6-engine-card-top {
@@ -1177,23 +1290,64 @@
   flex: 0 1 auto;
   max-width: 100%;
   height: auto;
-  padding: 3px 8px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: none;
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-weight: 400;
   white-space: normal;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
-/* 角色列表 meta：引擎 · 模型 · 技能数整行可读（不截断），完整串同时在 title 里。 */
+.settings-shell .v6-engine-card .engine-consequence-item--warn-neutral {
+  border: none;
+  background-color: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+/* 角色列表：对齐原型 .roster-layout + .roster-card（圆角白卡，无直角灰底 hover） */
+.settings-shell .roster-list-column {
+  width: 260px;
+  border-right: none;
+  background: transparent;
+}
+
+.settings-shell .roster-list-scroller {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.settings-shell .roster-role-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  transition: border-color 120ms var(--ease-studio), box-shadow 120ms var(--ease-studio);
+}
+
+.settings-shell .roster-role-row:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle-emphasis);
+}
+
+/* 角色列表 meta：对齐原型 sans 13px 次级灰，不截断、不套等宽字体 */
 .settings-shell .roster-role-row__meta {
+  font-family: var(--font-sans);
+  font-size: var(--fs-code);
+  color: var(--text-muted);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-/* 选中行用中性色：workbench.css 的 .session-row.is-active 会用语义蓝画左边框，
-   这里用更高特异性的作用域规则压回去（不用 !important）。 */
+/* 选中行用原型黑色描边 + 轻阴影：覆盖 workbench.css 的 .session-row.is-active 蓝左边框。 */
 .settings-shell .roster-role-row.is-active {
-  border-left-color: var(--text-primary);
+  border: 1px solid var(--text-primary);
+  padding-left: 12px;
   background: var(--bg-surface);
-  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  box-shadow: var(--shadow-raised);
 }
 
 .settings-shell .v6-roster-row-body {
@@ -1202,6 +1356,19 @@
   gap: 10px;
   width: 100%;
   min-width: 0;
+}
+
+.settings-shell .roster-planner-field {
+  grid-column: 1 / -1;
+}
+
+.settings-shell .roster-editor-form .input,
+.settings-shell .roster-editor-form .select,
+.settings-shell .roster-editor-form .textarea {
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-subtle-emphasis);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .settings-shell input[type='checkbox'],
@@ -1219,7 +1386,7 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--r-xl);
   background: var(--bg-surface);
-  box-shadow: var(--v6-paper-shadow);
+  box-shadow: none;
 }
 
 /* 主题：保留真实 3 态（跟随系统 / 亮色 / 暗色），外观对齐原型 .segmented 分段控件 */
@@ -1238,8 +1405,8 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 3px 10px;
   border: 0;
   border-radius: var(--r-xs);
   background: transparent;
@@ -1257,11 +1424,20 @@
 .settings-shell .general-theme-option.is-active {
   background: var(--bg-surface);
   color: var(--text-primary);
+  font-weight: 600;
   box-shadow: var(--v6-paper-shadow);
 }
 
 .settings-shell .general-theme-option .general-theme-hint {
-  color: var(--text-muted);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* 记忆与规则：页面 chrome 与 v6 surface 同构（不新增规则实体契约，不画新增/停用动作） */

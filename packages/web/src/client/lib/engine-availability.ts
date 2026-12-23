@@ -121,7 +121,7 @@ export interface ExecutionFailurePresentation {
 const FAILURE_PERMISSION_RE =
   /permission[ _-]?denied|permission_denied|policy denial|not allowed to (?:write|edit|run|execute)|outside allow[ _-]?paths|\b(?:EACCES|EPERM)\b|access denied|权限被拒(?:绝)?|权限不足|未获授权|审批被拒/i;
 const FAILURE_MODEL_ACCESS_RE =
-  /model[^\n]{0,80}(?:not found|not available|not allowed|forbidden|unauthori[sz]ed|no access|does not have access|unsupported|403)|(?:403|forbidden)[^\n]{0,80}model|consumer is forbidden|模型[^\n]{0,30}(?:无权|未授权|不可用|不存在)/i;
+  /issue with the selected model|model[^\n]{0,80}(?:not found|not available|not allowed|forbidden|unauthori[sz]ed|no access|does not have access|may not exist|may not have access|unsupported|403)|(?:403|forbidden)[^\n]{0,80}model|consumer is forbidden|模型[^\n]{0,30}(?:无权|未授权|不可用|不存在)/i;
 const FAILURE_AUTH_RE =
   /\b401\b|unauthori[sz]ed|unauthenticated|not (?:logged|signed) in|not authenticated|login required|authentication|invalid api key|\boauth\b|auth(?:entication)? failed|token expired|credentials?\b|未登录|登录已过期|登录失效|鉴权失败|认证失败|凭据/i;
 const FAILURE_QUOTA_RE =

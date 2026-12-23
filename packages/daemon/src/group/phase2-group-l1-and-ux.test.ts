@@ -31,7 +31,7 @@ import { PresetInitializer } from '../services/preset-initializer.js';
 import { RosterService } from '../services/roster-service.js';
 import { SkillService } from '../services/skill-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
-import { DeltaEnvelopeRunner } from './delta-envelope.js';
+import { buildGroupSessionId, DeltaEnvelopeRunner } from './delta-envelope.js';
 import {
   buildL1RouterSessionId,
   GroupRouter,
@@ -669,6 +669,285 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
       }
     } finally {
       await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('DeltaEnvelopeRunner honors room sessionAdapterOverride and does not leak prior agent model across adapters', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-delta-cross-model-'));
+    const { paths } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_cross',
+        name: 'Cross Engine WS',
+        kind: 'virtual',
+        repoPath: null,
+      });
+      const claudeAgent = store.repos.rosterAgents.create({
+        id: 'ag_claude_cross',
+        displayName: 'Main Planner',
+        adapterId: 'claude-code',
+        model: 'MiniMax-M4',
+        reasoningEffort: 'medium',
+        enabled: true,
+      });
+      const room = store.repos.channels.create({
+        id: 'ch_cross_room',
+        workspaceId: ws.id,
+        type: 'group',
+        title: 'Cross Room',
+        sessionAdapterOverride: 'codex',
+        sessionModelOverride: 'gpt-6.3-astra',
+        sessionEffortOverride: 'high',
+      });
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'Please weigh in.',
+      });
+
+      const capturedRequests: Array<{ adapterId?: string; model?: string; effort?: string }> = [];
+      const stubRunService = {
+        create: async (req: { adapterId?: string; model?: string; effort?: string }) => {
+          capturedRequests.push({ adapterId: req.adapterId, model: req.model, effort: req.effort });
+          return { runId: `run_cross_${capturedRequests.length}` };
+        },
+        waitForRun: async () => ({
+          runId: `run_cross_${capturedRequests.length}`,
+          sessionId: 'sess_cross_1',
+          adapterId: 'codex' as const,
+          status: 'completed' as const,
+          text: 'Acknowledged.',
+          events: [],
+          nativeSessionId: null,
+          inspectedFiles: [],
+          toolCalls: [],
+          thinking: '',
+          timeline: [],
+          usage: null,
+          error: null,
+          failureReason: null,
+          durationMs: 5,
+        }),
+        abort: async () => {},
+      } as unknown as DriverRunService;
+
+      const runner = new DeltaEnvelopeRunner({
+        statePaths: paths,
+        messagesRepo: store.repos.messages,
+        roomAgentSessionsRepo: store.repos.roomAgentSessions,
+        driverRunService: stubRunService,
+      });
+
+      await runner.runTurn({
+        room: room as GroupRoom,
+        workspace: ws as Workspace,
+        agent: claudeAgent as RosterAgent,
+        roleInRoom: 'member',
+        participants: [{ agent: claudeAgent as RosterAgent, roleInRoom: 'member' }],
+        agentNamesById: new Map([[claudeAgent.id, claudeAgent.displayName]]),
+      });
+
+      assert.equal(capturedRequests.length, 1);
+      assert.equal(capturedRequests[0]?.adapterId, 'codex');
+      assert.equal(capturedRequests[0]?.model, 'gpt-6.3-astra');
+      assert.equal(capturedRequests[0]?.effort, 'high');
+
+      // Also verify that when sessionAdapterOverride is set with null sessionModelOverride,
+      // the claude-code agent's model ("MiniMax-M4") is NOT leaked into codex.
+      const roomNoModelOverride = {
+        ...room,
+        sessionModelOverride: null,
+        sessionEffortOverride: null,
+      } as GroupRoom;
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'Second turn.',
+      });
+      await runner.runTurn({
+        room: roomNoModelOverride,
+        workspace: ws as Workspace,
+        agent: claudeAgent as RosterAgent,
+        roleInRoom: 'member',
+        participants: [{ agent: claudeAgent as RosterAgent, roleInRoom: 'member' }],
+        agentNamesById: new Map([[claudeAgent.id, claudeAgent.displayName]]),
+      });
+
+      assert.equal(capturedRequests.length, 2);
+      assert.equal(capturedRequests[1]?.adapterId, 'codex');
+      assert.equal(capturedRequests[1]?.model, undefined);
+      assert.equal(capturedRequests[1]?.effort, undefined);
+    } finally {
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('mid-room sessionAdapterOverride switch clears prior native CLI session, feeds full transcript on Attempt 1, and publishes effectiveAdapterId', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-group-midswitch-'));
+    const { paths } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog });
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_midswitch',
+        name: 'Midswitch WS',
+        kind: 'virtual',
+        repoPath: null,
+      });
+      const agent = store.repos.rosterAgents.create({
+        id: 'ag_midswitch',
+        displayName: 'Lead',
+        adapterId: 'claude-code',
+        model: 'MiniMax-M4',
+        reasoningEffort: 'medium',
+        enabled: true,
+      });
+
+      const capturedRuns: Array<{
+        sessionId: string;
+        adapterId?: string;
+        resumeNativeSessionId?: string;
+        prompt: string;
+      }> = [];
+      const disposedSessions: string[] = [];
+
+      const stubRunService = {
+        create: async (req: {
+          sessionId: string;
+          adapterId?: string;
+          resumeNativeSessionId?: string;
+          prompt: string;
+        }) => {
+          capturedRuns.push({
+            sessionId: req.sessionId,
+            adapterId: req.adapterId,
+            resumeNativeSessionId: req.resumeNativeSessionId,
+            prompt: req.prompt,
+          });
+          return { runId: `run_mid_${capturedRuns.length}` };
+        },
+        waitForRun: async (runId: string) => {
+          const idx = capturedRuns.length;
+          const req = capturedRuns[idx - 1]!;
+          return {
+            runId,
+            sessionId: req.sessionId,
+            adapterId: (req.adapterId ?? 'claude-code') as AdapterId,
+            status: 'completed' as const,
+            text: idx === 1 ? 'Remembered ALPHA-77.' : 'The codeword is ALPHA-77.',
+            events: [],
+            nativeSessionId: idx === 1 ? 'claude-native-uuid-1' : 'opencode-native-ses-2',
+            inspectedFiles: [],
+            toolCalls: [],
+            thinking: '',
+            timeline: [],
+            usage: null,
+            error: null,
+            failureReason: null,
+            durationMs: 5,
+          };
+        },
+        abort: async () => {},
+        disposeSession: async (sessionId: string) => {
+          disposedSessions.push(sessionId);
+        },
+      } as unknown as DriverRunService;
+
+      const runner = new DeltaEnvelopeRunner({
+        statePaths: paths,
+        messagesRepo: store.repos.messages,
+        roomAgentSessionsRepo: store.repos.roomAgentSessions,
+        driverRunService: stubRunService,
+      });
+      const router = {
+        route: async () => ({
+          selectedAgentId: agent.id,
+          source: 'lead_fallback' as const,
+          reasonCode: 'lead_fallback' as const,
+          reason: 'Lead fallback',
+        }),
+        disposeRoom: async () => {},
+        whenIdle: async () => {},
+      } as unknown as GroupRouter;
+
+      const groupService = new GroupService({
+        workspacesRepo: store.repos.workspaces,
+        channelsRepo: store.repos.channels,
+        channelMembersRepo: store.repos.channelMembers,
+        messagesRepo: store.repos.messages,
+        roomAgentSessionsRepo: store.repos.roomAgentSessions,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        eventBus,
+        driverRunService: stubRunService,
+        envelopeRunner: runner,
+        router,
+      });
+
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: 'Switch Room',
+        members: [{ rosterAgentId: agent.id }],
+      }) as GroupRoom;
+
+      // Turn 1 on default adapter (claude-code)
+      await groupService.postMessage(room.id, { content: '@Lead remember codeword ALPHA-77.' });
+      await groupService.whenIdle();
+      assert.equal(capturedRuns.length, 1);
+      assert.equal(capturedRuns[0]?.adapterId, 'claude-code');
+      assert.equal(capturedRuns[0]?.sessionId, buildGroupSessionId(room.id, agent.id));
+      assert.equal(
+        store.repos.roomAgentSessions.find(room.id, agent.id)?.cliSessionId,
+        'claude-native-uuid-1',
+      );
+
+      // Switch room adapter override to opencode mid-room
+      groupService.updateGroupRoom(room.id, { sessionAdapterOverride: 'opencode' });
+      const clearedSess = store.repos.roomAgentSessions.find(room.id, agent.id);
+      assert.equal(clearedSess?.cliSessionId, null, 'switching adapter must clear cliSessionId');
+      assert.equal(clearedSess?.lastSeenMsgId, 0, 'switching adapter must reset lastSeenMsgId');
+      assert.ok(
+        disposedSessions.includes(buildGroupSessionId(room.id, agent.id)),
+        'switching adapter must dispose previous pooled session',
+      );
+
+      // Turn 2 on opencode must NOT send claude's UUID and must include full Turn 1 history
+      await groupService.postMessage(room.id, { content: '@Lead what was the codeword?' });
+      await groupService.whenIdle();
+      assert.equal(capturedRuns.length, 2, 'must succeed on Attempt 1 without stale retry');
+      assert.equal(capturedRuns[1]?.adapterId, 'opencode');
+      assert.equal(
+        capturedRuns[1]?.sessionId,
+        buildGroupSessionId(room.id, agent.id, 'opencode'),
+      );
+      assert.equal(
+        capturedRuns[1]?.resumeNativeSessionId,
+        undefined,
+        'foreign claude-code native session id must never be sent to opencode',
+      );
+      assert.match(
+        capturedRuns[1]?.prompt ?? '',
+        /ALPHA-77/,
+        'new engine must receive full prior room transcript on first turn after switch',
+      );
+
+      const startedStates = store.repos.eventsLog
+        .listAfterSeq(0)
+        .filter(
+          (e) =>
+            e.event_type === 'group.turn_state' &&
+            (e.payload as { state?: string }).state === 'started',
+        );
+      assert.equal(startedStates.length, 2);
+      assert.equal((startedStates[1]?.payload as { adapterId?: string }).adapterId, 'opencode');
+      assert.equal(
+        (startedStates[1]?.payload as { sessionId?: string }).sessionId,
+        buildGroupSessionId(room.id, agent.id, 'opencode'),
+      );
+    } finally {
       store.close();
       fs.rmSync(tmp, { recursive: true, force: true });
     }

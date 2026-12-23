@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Expand, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Expand, RefreshCw, X } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/shared';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
@@ -499,9 +499,9 @@ export function PlanDeliveryCard({
               >
                 <span className="delivery-subtask-check" aria-hidden="true">
                   {done ? (
-                    <CheckCircle2 size={13} strokeWidth={1.6} />
+                    <Check size={9} strokeWidth={2.6} />
                   ) : needsYou ? (
-                    <AlertTriangle size={13} strokeWidth={1.6} />
+                    <X size={9} strokeWidth={2.6} />
                   ) : (
                     <span className="delivery-subtask-dot" />
                   )}

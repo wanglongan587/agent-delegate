@@ -3389,16 +3389,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                               )
                             ) : (
                               (() => {
-                                const chunkHasRunning =
-                                  chunk.items.some((i) => i.status === 'running') ||
-                                  (isLast &&
-                                    chunkIdx === seg.chunks.length - 1 &&
-                                    stream.status === 'running' &&
-                                    !seg.chunks.some(
-                                      (c) =>
-                                        c.kind === 'tools' &&
-                                        c.items.some((i) => i.status === 'running'),
-                                    ));
+                                const chunkHasRunning = chunk.items.some(
+                                  (i) => i.status === 'running',
+                                );
                                 const chunkHasError = chunk.items.some((i) => i.isError);
                                 const chunkHasPerm =
                                   chunkHasRunning &&
@@ -3964,6 +3957,16 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
       </div>
 
+      {/* 07 §8.2 #18：输入框/计划停靠条上沿的细条提示（放在 center-pane 的布局流里，不打断 PlanDock 与输入框贴合） */}
+      {showScrollBottom ? (
+        <div id="composer-new-messages" className="composer-hint-bar" role="status">
+          <button type="button" className="composer-hint-btn" onClick={scrollToBottom}>
+            <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
+            <span>下方有新内容 · 回到最新</span>
+          </button>
+        </div>
+      ) : null}
+
       {dockOpen ? <SystemLogDock channelId={activeChannel.id} /> : null}
 
       {activeChannel.type === 'planner' && activePlannerPlan !== null ? (
@@ -3991,16 +3994,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           }}
           onJumpToTop={scrollToTop}
         />
-      ) : null}
-
-      {/* 07 §8.2 #18：输入框上沿的细条提示（放在 center-pane 的布局流里，紧贴输入框/排队条上沿） */}
-      {showScrollBottom ? (
-        <div id="composer-new-messages" className="composer-hint-bar" role="status">
-          <button type="button" className="composer-hint-btn" onClick={scrollToBottom}>
-            <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
-            <span>下方有新内容 · 回到最新</span>
-          </button>
-        </div>
       ) : null}
 
       <UnifiedComposer

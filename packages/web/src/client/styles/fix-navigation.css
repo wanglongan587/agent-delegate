@@ -150,14 +150,24 @@
   overflow-wrap: anywhere;
 }
 
-/* M03-021 / M03-022 / M03-023: Header alignment & <=720px narrow responsive guard */
+/* M03-021 / M03-022 / M03-023: Prototype .page-head alignment (64px / 12px 26px) & <=720px narrow responsive guard */
 .stage-header,
 .center-header {
-  padding: 0 16px;
+  min-height: 64px;
+  height: auto;
+  padding: 12px 26px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.stage-header .btn--icon svg,
+.center-header .btn--icon svg {
+  width: 18px;
+  height: 18px;
 }
 
 .stage-header__crumb strong {
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-size: var(--fs-ui);
   font-weight: 600;
   color: var(--text-primary);

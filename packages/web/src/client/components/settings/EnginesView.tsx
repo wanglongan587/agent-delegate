@@ -41,7 +41,7 @@ function adapterMonogram(adapterId: string): string {
 function authLabel(status: ModelProbeEngineEntry['authStatus']): string {
   switch (status) {
     case 'authenticated':
-      return '已认证就绪';
+      return '已登录';
     case 'unauthenticated':
       return '未登录或缺少凭证';
     case 'unknown':
@@ -316,35 +316,36 @@ export function EnginesView(): ReactElement {
 
   return (
     <div className="full-view">
-      <div className="view-header">
-        <div>
-          <h2>引擎管理</h2>
-          <div className="view-subtitle">
-            复用本机已登录的订阅与 CLI。只有「可接受新任务」的引擎会被派活；四个 CLI 的权限模型与边界能力不同。
+      <div className="view-header v6-settings-view-header">
+        <div className="v6-settings-head-row">
+          <h2>本地引擎</h2>
+          <div className="row-sm shrink-0">
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={quotaRefreshing}
+              onClick={() => {
+                void handleRefreshQuota();
+              }}
+            >
+              <RefreshCw size={14} strokeWidth={1.5} />
+              <span>刷新运行态</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={doctorScanning || modelsLoading}
+              onClick={() => {
+                void handleScanAll();
+              }}
+            >
+              <ShieldCheck size={14} strokeWidth={1.5} />
+              <span>重新扫描本地环境</span>
+            </Button>
           </div>
         </div>
-        <div className="row-sm">
-          <Button
-            size="sm"
-            loading={quotaRefreshing}
-            onClick={() => {
-              void handleRefreshQuota();
-            }}
-          >
-            <RefreshCw size={14} strokeWidth={1.5} />
-            <span>刷新运行态</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            loading={doctorScanning || modelsLoading}
-            onClick={() => {
-              void handleScanAll();
-            }}
-          >
-            <ShieldCheck size={14} strokeWidth={1.5} />
-            <span>重新扫描本地环境</span>
-          </Button>
+        <div className="view-subtitle">
+          用你已经装好并登录的 CLI。只有“可接受新任务”的引擎会被派活。四个 CLI 的权限模型不同，边界能力也不同。
         </div>
       </div>
 
@@ -592,12 +593,11 @@ export function EnginesView(): ReactElement {
             </div>
           </section>
 
-          <section className="studio-section" aria-label="本地只读集成探测">
-            <div className="studio-section-head">
-              <h3>本地集成探测（只读）</h3>
-              <span className="muted mono text-xs">Cursor · Antigravity</span>
-            </div>
-            <div className="engine-list">
+          <details className="v6-engines-readonly-details" aria-label="本地只读集成探测">
+            <summary className="v6-engines-readonly-summary">
+              本地集成探测（只读） · Cursor / Antigravity
+            </summary>
+            <div className="engine-list v6-engines-readonly-list">
               {readonlyIntegrations.map((ro) => (
                 <div key={ro.source} className="engine-row engine-row--compact">
                   <div className="engine-row__head">
@@ -631,7 +631,7 @@ export function EnginesView(): ReactElement {
                 </div>
               ))}
             </div>
-          </section>
+          </details>
         </div>
       </div>
     </div>

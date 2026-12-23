@@ -4,6 +4,7 @@ import {
   AbortDriverRunResponseSchema,
   type CanonicalAgentEvent,
   CreateDriverRunResponseSchema,
+  type DoctorReport,
   DoctorReportSchema,
   DoctorScanRequestSchema,
   DriverRunDetailResponseSchema,
@@ -71,6 +72,8 @@ export interface M5RouteDeps {
   readonly driverRunBodyMaxBytes?: number;
   /** Default probe timeout for `POST /api/doctor/scan` without `timeoutMs` (default 10000). */
   readonly defaultScanTimeoutMs?: number;
+  /** Optional hook awaited after a doctor report is ready (e.g. startup preset rebind completion). */
+  readonly onDoctorReportReady?: (report: DoctorReport) => Promise<void> | void;
 }
 
 const DEFAULT_SMALL_BODY_MAX_BYTES = 4096;
@@ -264,6 +267,7 @@ function buildDoctorGetHandler(deps: M5RouteDeps): DaemonRouteHandler {
     // Orchestrator decision: a missing cached report triggers an on-demand scan (single-flight),
     // never a 503, so `GET /api/doctor` always answers 200 with a `DoctorReport`.
     const report = cached ?? (await deps.doctor.getOrScan({ timeoutMs: deps.defaultScanTimeoutMs }));
+    await deps.onDoctorReportReady?.(report);
     ctx.sendJson(200, DoctorReportSchema.parse(report));
   };
 }
@@ -287,6 +291,7 @@ function buildDoctorScanHandler(deps: M5RouteDeps): DaemonRouteHandler {
       includeQuota: parsed.data?.includeQuota === true,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     });
+    await deps.onDoctorReportReady?.(report);
     ctx.sendJson(200, DoctorReportSchema.parse(report));
   };
 }

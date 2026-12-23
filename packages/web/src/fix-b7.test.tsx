@@ -837,7 +837,7 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
 });
 
 describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences', () => {
-  it('SettingsView keeps 3 tabs in tablist and renders 记忆与规则 as an ordinary guarded nav button (M16-001)', async () => {
+  it('SettingsView renders strictly 3 prototype tabs (引擎 / 角色工坊 / 通用) without a 4th 记忆与规则 item', async () => {
     useAppStore.setState({
       authStatus: 'authenticated',
       activeView: 'settings',
@@ -848,11 +848,17 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
     try {
       await dom.render(createElement(SettingsView));
       const tabs = Array.from(dom.container.querySelectorAll('.settings-category-bar [role="tab"]'));
-      assert.equal(tabs.length, 3, 'Settings tablist must only contain engines/roster/general');
-      const assetsNav = dom.container.querySelector('[data-settings-section="assets"]')!;
-      assert.ok(assetsNav);
-      assert.equal(assetsNav.getAttribute('role'), null);
-      assert.equal(assetsNav.getAttribute('aria-selected'), null);
+      assert.equal(tabs.length, 3, 'Settings tablist must strictly contain engines/roster/general');
+      assert.deepEqual(
+        tabs.map((t) => t.textContent?.trim()),
+        ['引擎', '角色工坊', '通用'],
+      );
+      assert.equal(
+        dom.container.querySelectorAll('.settings-category-bar button').length,
+        3,
+        'Settings nav must only contain the 3 prototype items',
+      );
+      assert.equal(dom.container.querySelector('[data-settings-section="assets"]'), null);
     } finally {
       await dom.cleanup();
     }

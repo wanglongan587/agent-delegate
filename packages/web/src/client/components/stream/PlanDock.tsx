@@ -5,7 +5,6 @@ import {
   ChevronUp,
   CircleAlert,
   Clock,
-  Expand,
   ListChecks,
 } from 'lucide-react';
 import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 'react';
@@ -169,7 +168,6 @@ export function PlanDock({
             data-act="plan-dock-review"
             onClick={onOpenReview}
           >
-            <Expand size={13} strokeWidth={1.7} aria-hidden="true" />
             <span>全宽审阅</span>
           </button>
         ) : null}

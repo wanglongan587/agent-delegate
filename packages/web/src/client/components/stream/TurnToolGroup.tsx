@@ -2,13 +2,9 @@ import type { ToolCategory, TurnTimelineToolCallItem } from '@agent-delegate/sha
 import {
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
-  FileEdit,
-  FileText,
-  Globe,
-  Search,
   Terminal,
-  Wrench,
   X,
 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
@@ -273,42 +269,77 @@ function normalizeToolPath(p: string): string {
   return p.trim().replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
+function toDisplayToolPath(rawPath: string, effectiveRoot?: string | null): string {
+  const normalized = normalizeToolPath(rawPath);
+  if (!effectiveRoot) {
+    return normalized;
+  }
+  const rootNorm = normalizeToolPath(effectiveRoot).replace(/\/+$/, '');
+  if (rootNorm.length === 0) {
+    return normalized;
+  }
+  const isWindowsRoot = /^[a-z]:\//i.test(rootNorm);
+  const cmpPath = isWindowsRoot ? normalized.toLowerCase() : normalized;
+  const cmpRoot = isWindowsRoot ? rootNorm.toLowerCase() : rootNorm;
+  if (cmpPath === cmpRoot) {
+    return '.';
+  }
+  if (cmpPath.startsWith(`${cmpRoot}/`)) {
+    return normalized.slice(rootNorm.length + 1);
+  }
+  return normalized;
+}
+
+function toDisplayToolSummary(
+  summary: string,
+  toolLabel: string,
+  toolName: string,
+  effectiveRoot?: string | null,
+): string {
+  const trimmed = summary.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.toLowerCase() === toolLabel.trim().toLowerCase() ||
+    trimmed.toLowerCase() === toolName.trim().toLowerCase()
+  ) {
+    return '…';
+  }
+  return toDisplayToolPath(trimmed, effectiveRoot);
+}
+
 function countUniqueFilesForItems(items: readonly TurnToolItem[]): number {
   const paths = new Set<string>();
+  let itemsWithoutPath = 0;
   for (const item of items) {
+    let itemHasPath = false;
     for (const p of item.targetPaths ?? []) {
       const normalized = normalizeToolPath(p);
       if (normalized.length > 0) {
         paths.add(normalized);
+        itemHasPath = true;
       }
     }
+    if (!itemHasPath) {
+      itemsWithoutPath += 1;
+    }
   }
-  return paths.size > 0 ? paths.size : items.length;
+  return paths.size + itemsWithoutPath;
 }
 
-function buildGroupMeta(
+function buildGroupLabel(
   items: readonly TurnToolItem[],
   isGroupRunning: boolean,
   hasPendingPermission: boolean,
   hasError: boolean,
-): { readonly icon: ReactElement; readonly label: string } {
+): string {
   if (items.length === 0) {
     if (hasPendingPermission) {
-      return {
-        icon: <Wrench size={14} strokeWidth={1.5} />,
-        label: '等待权限审批',
-      };
+      return '等待权限审批';
     }
     if (hasError) {
-      return {
-        icon: <Wrench size={14} strokeWidth={1.5} />,
-        label: '执行遇到异常',
-      };
+      return '执行遇到异常';
     }
-    return {
-      icon: <Wrench size={14} strokeWidth={1.5} />,
-      label: isGroupRunning ? '正在执行工具…' : '已调用工具',
-    };
+    return isGroupRunning ? '正在执行工具…' : '已调用工具';
   }
 
   const kindsInOrder: SemanticKind[] = [];
@@ -323,10 +354,12 @@ function buildGroupMeta(
   }
 
   const anyItemExplicitRunning = items.some((item) => item.status === 'running');
+  const allItemsExplicitFinished =
+    items.length > 0 && items.every((item) => item.status === 'finished');
   const labelForKind = (sk: SemanticKind, kindItems: readonly TurnToolItem[]): string => {
     const kindRunning =
       kindItems.some((item) => item.status === 'running') ||
-      (isGroupRunning && !anyItemExplicitRunning);
+      (isGroupRunning && !anyItemExplicitRunning && !allItemsExplicitFinished);
     const fileCount = countUniqueFilesForItems(kindItems);
     switch (sk) {
       case 'bash':
@@ -354,31 +387,11 @@ function buildGroupMeta(
 
   if (kindsInOrder.length === 1) {
     const only = kindsInOrder[0]!;
-    const icon =
-      only === 'bash' ? (
-        <Terminal size={14} strokeWidth={1.5} />
-      ) : only === 'read' ? (
-        <FileText size={14} strokeWidth={1.5} />
-      ) : only === 'search' ? (
-        <Search size={14} strokeWidth={1.5} />
-      ) : only === 'web' ? (
-        <Globe size={14} strokeWidth={1.5} />
-      ) : only === 'edit' ? (
-        <FileEdit size={14} strokeWidth={1.5} />
-      ) : (
-        <Wrench size={14} strokeWidth={1.5} />
-      );
-    return {
-      icon,
-      label: labelForKind(only, byKind.get(only)!),
-    };
+    return labelForKind(only, byKind.get(only)!);
   }
 
   const parts = kindsInOrder.map((sk) => labelForKind(sk, byKind.get(sk)!));
-  return {
-    icon: <Wrench size={14} strokeWidth={1.5} />,
-    label: parts.join(' · '),
-  };
+  return parts.join(' · ');
 }
 
 function copyText(text: string): Promise<boolean> {
@@ -628,7 +641,7 @@ export function TurnToolGroup({
           ? true
           : defaultOpen;
 
-  const { icon, label: baseLabel } = buildGroupMeta(
+  const baseLabel = buildGroupLabel(
     normalizedItems,
     isGroupRunning,
     hasPendingPermission,
@@ -666,13 +679,13 @@ export function TurnToolGroup({
         aria-expanded={isOpen}
         onClick={() => setManualOpen(!isOpen)}
       >
-        {icon}
-        <span>{label}</span>
-        <ChevronDown
-          size={14}
-          strokeWidth={1.5}
-          style={isOpen ? undefined : { transform: 'rotate(-90deg)' }}
+        <ChevronRight
+          size={13}
+          strokeWidth={1.6}
+          className="turn-thinking-chev"
+          aria-hidden="true"
         />
+        <span>{label}</span>
       </button>
 
       {isOpen ? (
@@ -693,48 +706,92 @@ export function TurnToolGroup({
             }
 
             const sk = classifySemanticKind(item);
-            const rowIcon =
-              sk === 'read' ? (
-                <FileText size={14} strokeWidth={1.5} className="shrink-0" />
-              ) : sk === 'edit' ? (
-                <FileEdit size={14} strokeWidth={1.5} className="shrink-0" />
-              ) : sk === 'search' ? (
-                <Search size={14} strokeWidth={1.5} className="shrink-0" />
-              ) : sk === 'web' ? (
-                <Globe size={14} strokeWidth={1.5} className="shrink-0" />
-              ) : (
-                <Wrench size={14} strokeWidth={1.5} className="shrink-0" />
-              );
+            const toolLabel = (() => {
+              const raw = item.toolName?.trim();
+              if (raw && raw.length > 0) {
+                let display = raw;
+                let isMcpStripped = false;
+                if (raw.startsWith('mcp__')) {
+                  const parts = raw.split('__').filter((p) => p.length > 0);
+                  if (parts.length >= 3) {
+                    display = parts.slice(2).join('__');
+                    isMcpStripped = true;
+                  }
+                }
+                if (display.length > 0 && display.length <= 36) {
+                  return isMcpStripped
+                    ? display
+                    : display.charAt(0).toUpperCase() + display.slice(1);
+                }
+              }
+              switch (sk) {
+                case 'read':
+                  return 'Read';
+                case 'edit':
+                  return 'Edit';
+                case 'search':
+                  return 'Grep';
+                case 'web':
+                  return 'Web';
+                default:
+                  return 'Tool';
+              }
+            })();
+
+            const previewBadge = (() => {
+              const raw = item.outputPreview?.trim() ?? '';
+              if (raw.length > 0 && raw.length <= 24 && !raw.includes('\n')) {
+                return raw;
+              }
+              return item.isError ? 'error' : 'ok';
+            })();
 
             const paths = item.targetPaths ?? [];
+            const displaySummary = toDisplayToolSummary(
+              item.summary,
+              toolLabel,
+              item.toolName,
+              effectiveRoot,
+            );
             return (
               <div key={item.toolCallId} className="turn-tool-row">
                 <div className="turn-tool-row-left">
-                  {rowIcon}
+                  <span className="turn-tool-row-name">{toolLabel}</span>
                   {paths.length > 0 ? (
                     <div className="row-wrap">
-                      {paths.map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          className="codex-file-link turn-tool-row-file mono"
-                          onClick={() => handleOpenFile(p)}
-                        >
-                          {p}
-                        </button>
-                      ))}
+                      {paths.map((p) => {
+                        const displayPath = toDisplayToolPath(p, effectiveRoot);
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            className="codex-file-link turn-tool-row-file mono"
+                            title={displayPath}
+                            onClick={() => handleOpenFile(displayPath)}
+                          >
+                            {displayPath}
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : (
-                    <span className={item.isError ? 'text-danger' : undefined}>
-                      {item.summary}
+                    <span
+                      className={`turn-tool-row-args${item.isError ? ' text-danger' : ''}`}
+                      title={displaySummary}
+                    >
+                      {displaySummary}
                     </span>
                   )}
                 </div>
                 {item.status === 'running' ? (
-                  <span className="text-muted shrink-0">执行中…</span>
+                  <span className="turn-tool-row-state shrink-0">执行中…</span>
                 ) : item.isError ? (
-                  <X size={14} strokeWidth={1.5} className="text-danger shrink-0" />
-                ) : null}
+                  <span className="turn-tool-row-state is-err shrink-0" aria-label="执行失败">
+                    {previewBadge}
+                  </span>
+                ) : (
+                  <span className="turn-tool-row-state is-ok shrink-0">{previewBadge}</span>
+                )}
               </div>
             );
           })}

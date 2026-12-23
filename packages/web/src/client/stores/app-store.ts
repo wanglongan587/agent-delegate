@@ -37,6 +37,7 @@ import {
   type WorkspaceKind,
   type WorkspaceMemory,
   type WorkspaceWorktreesResponse,
+  getEngineAvailability,
 } from '@agent-delegate/shared';
 import { create } from 'zustand';
 import {
@@ -1174,6 +1175,23 @@ export function createAppStore(deps: AppStoreDeps) {
       void api.getDoctor().then(
         (report) => {
           set({ doctorReport: report });
+          const hasUsable =
+            Array.isArray(report?.adapters) &&
+            report.adapters.some((entry) => getEngineAvailability(entry).usable);
+          const currentRoster = get().rosterAgents;
+          if (
+            hasUsable &&
+            currentRoster.some((agent) => agent.isBuiltinPreset && !agent.enabled)
+          ) {
+            void api
+              .listRosterAgents()
+              .then((fresh) => {
+                if (Array.isArray(fresh?.agents) && fresh.agents.length > 0) {
+                  set({ rosterAgents: fresh.agents });
+                }
+              })
+              .catch(() => {});
+          }
         },
         (err: unknown) => {
           get().pushNotification(
@@ -1226,6 +1244,22 @@ export function createAppStore(deps: AppStoreDeps) {
           loading: false,
           initialDataLoaded: true,
         }));
+        const currentDoctor = get().doctorReport;
+        if (
+          currentDoctor !== null &&
+          Array.isArray(currentDoctor.adapters) &&
+          currentDoctor.adapters.some((entry) => getEngineAvailability(entry).usable) &&
+          safeAgents.some((agent) => agent.isBuiltinPreset && !agent.enabled)
+        ) {
+          void api
+            .listRosterAgents()
+            .then((fresh) => {
+              if (Array.isArray(fresh?.agents) && fresh.agents.length > 0) {
+                set({ rosterAgents: fresh.agents });
+              }
+            })
+            .catch(() => {});
+        }
         if (daemonRestarted) {
           await Promise.resolve(
             deps.onDaemonReconnected?.({
@@ -1275,8 +1309,26 @@ export function createAppStore(deps: AppStoreDeps) {
     async refreshDoctor(includeQuota = false) {
       set({ doctorScanning: true });
       try {
-        const doctorReport = await deps.getApiClient().scanDoctor({ includeQuota });
+        const api = deps.getApiClient();
+        const doctorReport = await api.scanDoctor({ includeQuota });
         set({ doctorReport, doctorScanning: false });
+        const hasUsable =
+          Array.isArray(doctorReport?.adapters) &&
+          doctorReport.adapters.some((entry) => getEngineAvailability(entry).usable);
+        const currentRoster = get().rosterAgents;
+        if (
+          hasUsable &&
+          currentRoster.some((agent) => agent.isBuiltinPreset && !agent.enabled)
+        ) {
+          try {
+            const fresh = await api.listRosterAgents();
+            if (Array.isArray(fresh?.agents) && fresh.agents.length > 0) {
+              set({ rosterAgents: fresh.agents });
+            }
+          } catch {
+            // Best-effort sync after startup preset rebind.
+          }
+        }
         return doctorReport;
       } catch (err) {
         set({ doctorScanning: false });
@@ -1287,9 +1339,27 @@ export function createAppStore(deps: AppStoreDeps) {
     async loadDriversModels(refresh = false, workspaceId) {
       set({ modelsLoading: true });
       try {
+        const api = deps.getApiClient();
         const targetWorkspaceId = workspaceId ?? get().selectedWorkspaceId ?? undefined;
-        const driversModels = await deps.getApiClient().getDriversModels(refresh, targetWorkspaceId);
+        const driversModels = await api.getDriversModels(refresh, targetWorkspaceId);
         set({ driversModels, modelsLoading: false });
+        const hasUsable =
+          Array.isArray(driversModels?.engines) &&
+          driversModels.engines.some((entry) => getEngineAvailability(entry).usable);
+        const currentRoster = get().rosterAgents;
+        if (
+          hasUsable &&
+          currentRoster.some((agent) => agent.isBuiltinPreset && !agent.enabled)
+        ) {
+          void api
+            .listRosterAgents()
+            .then((fresh) => {
+              if (Array.isArray(fresh?.agents) && fresh.agents.length > 0) {
+                set({ rosterAgents: fresh.agents });
+              }
+            })
+            .catch(() => {});
+        }
         return driversModels;
       } catch (err) {
         set({ modelsLoading: false });
@@ -1549,6 +1619,19 @@ export function createAppStore(deps: AppStoreDeps) {
 
       const payload = event.payload;
       switch (event.event_type) {
+        case 'channel.created': {
+          if (isObjectRecord(payload) && isObjectRecord(payload['channel'])) {
+            const ch = payload['channel'] as { readonly type?: unknown };
+            if (ch.type === 'group') {
+              for (const n of get().notifications) {
+                if (n.title === '这个工作区还没有圆桌') {
+                  get().dismissNotification(n.id);
+                }
+              }
+            }
+          }
+          break;
+        }
         case 'workspace.created':
         case 'workspace.updated': {
           if (isObjectRecord(payload) && isObjectRecord(payload['workspace'])) {

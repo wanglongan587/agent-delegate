@@ -12,8 +12,8 @@ import { returnToNavigationOrigin } from '../../stores/ui-actions.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 
 const SETTINGS_LABELS: Readonly<Record<SettingsSection, string>> = {
-  engines: '引擎管理',
-  roster: '智能体角色',
+  engines: '引擎',
+  roster: '角色工坊',
   general: '通用',
 };
 

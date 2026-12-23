@@ -1004,8 +1004,8 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(freshInput.value, '主控架构师', 'Re-entering Settings after discard must hydrate persisted role, not zombie draft');
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
 
-      // Switch to MemoryRulesView (assets) -> edit doc 1 -> guard LeftSidebar channel click AND doc 2 edit click
-      await dom.click(dom.container.querySelector('[data-settings-section="assets"]')!);
+      // Switch to MemoryRulesView (assets) via Ctrl+4 shortcut -> edit doc 1 -> guard LeftSidebar channel click AND doc 2 edit click
+      await dom.key('4', { ctrlKey: true });
       await flush(10);
       assert.equal(useAppStore.getState().activeView, 'assets');
 

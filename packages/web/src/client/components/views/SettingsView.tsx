@@ -1,4 +1,3 @@
-import { BookOpen, SlidersHorizontal, Terminal, Users } from 'lucide-react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import type { SettingsSection } from '../../stores/types.js';
@@ -9,18 +8,16 @@ import { RosterView } from '../settings/RosterView.js';
 const CATEGORY_TABS: ReadonlyArray<{
   readonly id: SettingsSection;
   readonly label: string;
-  readonly Icon: typeof Terminal;
 }> = [
-  { id: 'engines', label: '引擎管理', Icon: Terminal },
-  { id: 'roster', label: '智能体角色', Icon: Users },
-  { id: 'general', label: '通用', Icon: SlidersHorizontal },
+  { id: 'engines', label: '引擎' },
+  { id: 'roster', label: '角色工坊' },
+  { id: 'general', label: '通用' },
 ];
 
 export function SettingsView(): ReactElement {
   const activeView = useAppStore((s) => s.activeView);
   const settingsSection = useAppStore((s) => s.settingsSection);
   const openSettings = useAppStore((s) => s.openSettings);
-  const setActiveView = useAppStore((s) => s.setActiveView);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
 
   function handleSelectCategory(target: SettingsSection): void {
@@ -32,12 +29,6 @@ export function SettingsView(): ReactElement {
     });
   }
 
-  function handleNavigateAssets(): void {
-    requestGuardedAction(() => {
-      setActiveView('assets');
-    });
-  }
-
   return (
     <section
       id="view-settings"
@@ -46,7 +37,7 @@ export function SettingsView(): ReactElement {
     >
       <div className="settings-category-bar">
         <nav className="settings-category-tabs" role="tablist" aria-label="设置分类">
-          {CATEGORY_TABS.map(({ id, label, Icon }, idx) => {
+          {CATEGORY_TABS.map(({ id, label }, idx) => {
             const isActive = settingsSection === id;
             return (
               <button
@@ -76,21 +67,11 @@ export function SettingsView(): ReactElement {
                   tablist?.querySelector<HTMLButtonElement>(`#settings-tab-${next.id}`)?.focus();
                 }}
               >
-                <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
                 <span>{label}</span>
               </button>
             );
           })}
         </nav>
-        <button
-          type="button"
-          data-settings-section="assets"
-          className="settings-category-tab settings-category-nav"
-          onClick={handleNavigateAssets}
-        >
-          <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" />
-          <span>记忆与规则</span>
-        </button>
       </div>
 
       <div

@@ -49,7 +49,7 @@ export function GeneralView(): ReactElement {
       <div className="view-header">
         <div>
           <h2>通用</h2>
-          <div className="view-subtitle">外观、键盘与版本</div>
+          <div className="view-subtitle">低频设置放这里，不占首屏。</div>
         </div>
       </div>
 

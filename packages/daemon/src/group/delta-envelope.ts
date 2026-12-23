@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ADAPTER_IDS,
   type AdapterId,
   type CanonicalAgentEvent,
   EntityIdSchema,
@@ -149,13 +150,21 @@ export function parseSkillMentions(
 }
 
 /**
- * Computes a deterministic `SafeSessionId` for `(channelId, rosterAgentId)`, truncating with a
- * 16-hex SHA-256 suffix when the combined identifier exceeds 256 characters.
+ * Computes a deterministic `SafeSessionId` for `(channelId, rosterAgentId)` plus optional
+ * per-room `adapterOverride`, truncating with a 16-hex SHA-256 suffix when the combined
+ * identifier exceeds 256 characters.
  */
-export function buildGroupSessionId(channelId: string, rosterAgentId: string): SafeSessionId {
+export function buildGroupSessionId(
+  channelId: string,
+  rosterAgentId: string,
+  adapterOverride?: AdapterId | null,
+): SafeSessionId {
   const validChannelId = EntityIdSchema.parse(channelId);
   const validAgentId = EntityIdSchema.parse(rosterAgentId);
-  const raw = `grp_${validChannelId}_${validAgentId}`;
+  const raw =
+    adapterOverride != null
+      ? `grp_${validChannelId}_${validAgentId}_${adapterOverride}`
+      : `grp_${validChannelId}_${validAgentId}`;
   if (raw.length <= 256) {
     return SafeSessionIdSchema.parse(raw);
   }
@@ -166,6 +175,22 @@ export function buildGroupSessionId(channelId: string, rosterAgentId: string): S
     prefix = prefix.slice(0, -1);
   }
   return SafeSessionIdSchema.parse(`${prefix}_${digest}`);
+}
+
+/**
+ * Every session id a group channel/agent pair can own: the roster-bound session plus one per
+ * per-room engine override, because overriding the engine must never resume a native session
+ * that belongs to another CLI.
+ */
+export function buildAllGroupSessionIds(
+  channelId: string,
+  rosterAgentId: string,
+): readonly SafeSessionId[] {
+  const ids = new Set<SafeSessionId>([buildGroupSessionId(channelId, rosterAgentId)]);
+  for (const adapterId of ADAPTER_IDS) {
+    ids.add(buildGroupSessionId(channelId, rosterAgentId, adapterId));
+  }
+  return [...ids];
 }
 
 export interface BuildRoomSystemInstructionsInput {
@@ -593,6 +618,7 @@ export class DeltaEnvelopeRunner {
   private async executeRun(
     input: DeltaEnvelopeTurnInput,
     sessionId: SafeSessionId,
+    effectiveAdapterId: AdapterId,
     prompt: string,
     extraInstructions: readonly string[],
     resumeNativeSessionId: string | undefined,
@@ -608,6 +634,7 @@ export class DeltaEnvelopeRunner {
           workspaceId: input.room.workspaceId,
           channelId: input.room.id,
           rosterAgentId: input.agent.id,
+          adapterId: effectiveAdapterId,
           sessionId,
           prompt,
           ...(isRepoBound && input.workspace.repoPath !== null ? { cwd: input.workspace.repoPath } : {}),
@@ -677,14 +704,24 @@ export class DeltaEnvelopeRunner {
   }
 
   async runTurn(input: DeltaEnvelopeTurnInput): Promise<DeltaEnvelopeTurnResult> {
-    const sessionId = buildGroupSessionId(input.room.id, input.agent.id);
+    const adapterOverride = input.room.sessionAdapterOverride ?? null;
+    const hasAdapterOverride =
+      adapterOverride !== null && adapterOverride !== input.agent.adapterId;
+    const effectiveAdapterId: AdapterId = hasAdapterOverride
+      ? adapterOverride
+      : input.agent.adapterId;
+    const sessionId = buildGroupSessionId(
+      input.room.id,
+      input.agent.id,
+      hasAdapterOverride ? effectiveAdapterId : null,
+    );
 
     if (input.abortSignal?.aborted || !this.isStoreOpen()) {
       return {
         status: 'aborted',
         runId: null,
         sessionId,
-        adapterId: input.agent.adapterId,
+        adapterId: effectiveAdapterId,
         message: null,
         inspectedFiles: [],
         recoveredFromStaleSession: false,
@@ -693,14 +730,30 @@ export class DeltaEnvelopeRunner {
       };
     }
 
-    const existingSession = this.roomAgentSessionsRepo.find(input.room.id, input.agent.id);
+    const storedSession = this.roomAgentSessionsRepo.find(input.room.id, input.agent.id);
     const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
+    // Switching engines starts a distinct native session while retaining AD's own room transcript.
+    // A stored session from another adapter's sandbox must never be resumed into the new CLI.
+    const switchedAdapterSandbox =
+      storedSession !== null &&
+      storedSession.sandboxPath !== null &&
+      storedSession.sandboxPath !== defaultSandboxPath;
+    if (switchedAdapterSandbox && effectiveAdapterId === 'pi') {
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sandboxesDir);
+    }
+    const existingSession = switchedAdapterSandbox ? null : storedSession;
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
     const piSessionFilePath = path.join(knownSandboxPath, 'pi-agent', 'session.jsonl');
     const hadPiSessionFile =
+      effectiveAdapterId === 'pi' &&
       isContainedNonRoot(this.statePaths.sandboxesDir, knownSandboxPath) &&
       isRegularNonSymlinkFile(piSessionFilePath);
-    const hadPriorSession = Boolean(existingSession?.cliSessionId) || hadPiSessionFile;
+    const effectiveResumeCliSessionId =
+      effectiveAdapterId === 'pi' ? undefined : (existingSession?.cliSessionId ?? undefined);
+    const hadPriorSession =
+      effectiveAdapterId === 'pi'
+        ? hadPiSessionFile
+        : Boolean(effectiveResumeCliSessionId);
 
     const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
     const unseenMessages = this.loadMessagesAfter(input.room.id, lastSeenMsgId);
@@ -712,12 +765,13 @@ export class DeltaEnvelopeRunner {
     const prompt = this.buildPrompt(promptMessages, input.agentNamesById);
     const turnImages = this.resolveTurnImages(input.room.id, promptMessages);
     const effectiveModel =
-      input.modelOverride ?? input.room.sessionModelOverride ?? input.agent.model ?? undefined;
+      input.modelOverride ??
+      input.room.sessionModelOverride ??
+      (hasAdapterOverride ? undefined : (input.agent.model ?? undefined));
     const effectiveEffort =
       input.effortOverride ??
       input.room.sessionEffortOverride ??
-      input.agent.reasoningEffort ??
-      undefined;
+      (hasAdapterOverride ? undefined : (input.agent.reasoningEffort ?? undefined));
     const extraInstructions = buildRoomSystemInstructions({
       room: input.room,
       workspace: input.workspace,
@@ -730,9 +784,10 @@ export class DeltaEnvelopeRunner {
     let attempt = await this.executeRun(
       input,
       sessionId,
+      effectiveAdapterId,
       prompt,
       extraInstructions,
-      existingSession?.cliSessionId ?? undefined,
+      effectiveResumeCliSessionId,
       effectiveModel,
       effectiveEffort,
       turnImages,
@@ -743,7 +798,7 @@ export class DeltaEnvelopeRunner {
         status: input.abortSignal?.aborted ? 'aborted' : 'failed',
         runId: attempt.runId,
         sessionId,
-        adapterId: input.agent.adapterId,
+        adapterId: effectiveAdapterId,
         message: null,
         inspectedFiles: [],
         recoveredFromStaleSession: false,
@@ -782,6 +837,7 @@ export class DeltaEnvelopeRunner {
         attempt = await this.executeRun(
           input,
           sessionId,
+          effectiveAdapterId,
           fullPrompt,
           extraInstructions,
           undefined,
@@ -795,7 +851,7 @@ export class DeltaEnvelopeRunner {
             status: input.abortSignal?.aborted ? 'aborted' : 'failed',
             runId: attempt.runId,
             sessionId,
-            adapterId: input.agent.adapterId,
+            adapterId: effectiveAdapterId,
             message: null,
             inspectedFiles: [],
             recoveredFromStaleSession,
@@ -910,7 +966,8 @@ export class DeltaEnvelopeRunner {
         roleCode,
       );
     }
-    const resolvedModelMeta = effectiveModel ?? input.agent.model ?? undefined;
+    const resolvedModelMeta =
+      effectiveModel ?? (hasAdapterOverride ? undefined : (input.agent.model ?? undefined));
     const legacyBase: MessageMetadata = {
       runId: completion.runId,
       adapterId: completion.adapterId,

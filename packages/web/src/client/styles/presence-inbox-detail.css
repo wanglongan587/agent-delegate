@@ -102,8 +102,12 @@
 .desk-mono-badge {
   display: inline-grid;
   place-items: center;
-  width: 25px;
+  min-width: 25px;
+  width: auto;
   height: 25px;
+  padding: 0 4px;
+  white-space: nowrap;
+  line-height: 1;
   border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   color: var(--text-secondary);

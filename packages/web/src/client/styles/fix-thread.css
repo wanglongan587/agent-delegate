@@ -52,8 +52,12 @@
 
 /* M08-011 / M08-034: Speaker byline, thinking chevron rotation, tabular-nums */
 .v6-byline-mono {
-  width: 25px;
+  min-width: 25px;
+  width: auto;
   height: 25px;
+  padding: 0 4px;
+  white-space: nowrap;
+  line-height: 1;
   font-size: 13px;
 }
 
@@ -63,7 +67,8 @@
   transition: transform 180ms var(--ease-studio);
 }
 
-.turn-thinking-header[data-open='true'] .turn-thinking-chev {
+.turn-thinking-header[data-open='true'] .turn-thinking-chev,
+.turn-tool-group-toggle[aria-expanded='true'] .turn-thinking-chev {
   transform: rotate(90deg);
 }
 
@@ -79,15 +84,16 @@
   }
 }
 
-/* M09-016 / M09-017: Plan approval card surface, subtask rows & quiet cancel */
+/* M09-016 / M09-017: Prototype borderless .plan-output with clean hairline subtask dividers */
 .plan-approval-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle-emphasis, var(--border-subtle));
-  border-radius: var(--r-lg);
-  padding: 16px 20px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
 }
 
 .plan-approval-card .delegation-list {
+  gap: 0;
   border-left: 0;
   padding-left: 0;
   margin-left: 0;
@@ -96,28 +102,30 @@
 .plan-approval-subtasks {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 0;
+  margin-top: 2px;
   border-left: 0;
   padding-left: 0;
 }
 
-.plan-approval-subtask-row {
+.plan-approval-subtask-row,
+.plan-approval-card .delegation-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 10px;
-  border-radius: var(--r-md);
-  background: var(--bg-sunken);
-  border: 1px solid var(--border-subtle);
-  font-size: var(--text-sm, 13px);
+  padding: 12px 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: var(--fs-ui);
 }
 
 .plan-approval-readonly-foot {
-  margin-top: 10px;
+  margin-top: 6px;
   color: var(--text-muted);
-  font-size: var(--text-sm, 13px);
+  font-size: var(--fs-ui);
 }
 
 .plan-cancel-trigger {
@@ -235,21 +243,28 @@
   }
 }
 
-/* M10-035: Scroll-to-latest banner bar above composer */
+/* M10-035: Seamless scroll-to-latest pill above composer (no full-width border-top seam) */
 .composer-hint-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
-  padding: 4px 12px;
+  min-height: 30px;
+  height: auto;
+  padding: 2px 12px 4px;
+  border-top: none;
+  background: var(--bg-surface);
 }
 
 .composer-hint-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  height: 26px;
   padding: 0 12px;
-  border-radius: var(--r-md);
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  box-shadow: var(--v6-paper-shadow);
+  color: var(--text-secondary);
   font-size: var(--text-sm, 13px);
 }

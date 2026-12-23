@@ -1405,8 +1405,8 @@ export function FileWorkbenchViewer({
             </span>
           )}
           {isPlanReviewMode && planReviewTotals !== null ? (
-            <span id="review-decision-counts" className="muted mono text-xs nowrap" style={{ marginLeft: 8 }}>
-              · {planReviewTotals.accepted} 接受 · {planReviewTotals.rejected} 拒绝 · {planReviewTotals.pending} 未看
+            <span id="review-decision-counts" className="muted mono text-xs nowrap">
+              {planReviewTotals.accepted} 接受 · {planReviewTotals.rejected} 拒绝 · {planReviewTotals.pending} 未看
             </span>
           ) : null}
         </div>
@@ -1879,17 +1879,49 @@ export function FileWorkbenchViewer({
 
               {isCompactPlanSidebar && onEnterFullReview !== undefined && visibleFiles.length > 0 ? (
                 <div className="v6-compact-review-cta">
-                  <p className="v6-compact-review-note">
-                    侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn--verify v6-ev-full-review-btn"
-                    onClick={() => onEnterFullReview()}
-                  >
-                    <Expand size={14} strokeWidth={1.7} aria-hidden="true" />
-                    <span>全宽审阅</span>
-                  </button>
+                  {planDelivery === 'merged' ? (
+                    <>
+                      <p className="v6-compact-review-note">
+                        这次交付已合入 {activePlan?.targetBranch ?? 'main'}，不再需要审阅。
+                      </p>
+                      <button
+                        type="button"
+                        className="btn v6-ev-full-review-btn"
+                        onClick={() => onEnterFullReview()}
+                      >
+                        <Expand size={14} strokeWidth={1.7} aria-hidden="true" />
+                        <span>查看审阅快照</span>
+                      </button>
+                    </>
+                  ) : planDelivery === 'dropped' ? (
+                    <>
+                      <p className="v6-compact-review-note">
+                        这次交付已放弃，不再需要审阅。
+                      </p>
+                      <button
+                        type="button"
+                        className="btn v6-ev-full-review-btn"
+                        onClick={() => onEnterFullReview()}
+                      >
+                        <Expand size={14} strokeWidth={1.7} aria-hidden="true" />
+                        <span>查看审阅快照</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="v6-compact-review-note">
+                        侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn--verify v6-ev-full-review-btn"
+                        onClick={() => onEnterFullReview()}
+                      >
+                        <Expand size={14} strokeWidth={1.7} aria-hidden="true" />
+                        <span>全宽审阅</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : null}
             </div>

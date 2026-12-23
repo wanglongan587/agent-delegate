@@ -861,8 +861,14 @@ export class DriverRunService {
     const channelId = req.channelId ?? null;
     const effectiveTrustMode =
       req.trustMode ?? agent?.defaultTrustMode ?? workspace?.defaultTrustMode ?? DEFAULT_TRUST_MODE;
-    let effectiveModel = req.model ?? agent?.model ?? undefined;
-    let effectiveEffort = req.effort ?? internalOpts?.effort ?? agent?.reasoningEffort ?? undefined;
+    const agentAdapterMatches =
+      agent === null || req.adapterId === undefined || req.adapterId === agent.adapterId;
+    let effectiveModel = req.model ?? (agentAdapterMatches ? agent?.model : null) ?? undefined;
+    let effectiveEffort =
+      req.effort ??
+      internalOpts?.effort ??
+      (agentAdapterMatches ? agent?.reasoningEffort : null) ??
+      undefined;
     const personaPrompt =
       internalOpts?.personaPromptOverride !== undefined
         ? internalOpts.personaPromptOverride.trim().length > 0

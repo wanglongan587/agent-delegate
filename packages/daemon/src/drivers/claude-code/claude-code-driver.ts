@@ -180,6 +180,55 @@ function parseClaudeAuthStatusJson(stdout: string): ClaudeCliAuthStatus | null {
   }
 }
 
+function readConfiguredClaudeModels(env: NodeJS.ProcessEnv, home: string): string[] {
+  const models: string[] = [];
+  const pushUnique = (value: unknown): void => {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.length > 0 && !models.includes(trimmed)) {
+        models.push(trimmed);
+      }
+    }
+  };
+  pushUnique(env['ANTHROPIC_MODEL']);
+  const credDir =
+    typeof env['CLAUDE_CONFIG_DIR'] === 'string' && env['CLAUDE_CONFIG_DIR'].trim().length > 0
+      ? env['CLAUDE_CONFIG_DIR'].trim()
+      : path.join(home, '.claude');
+  const settingsPath = path.join(credDir, 'settings.json');
+  try {
+    const raw = fs.readFileSync(settingsPath, 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      const rec = parsed as Record<string, unknown>;
+      pushUnique(rec['model']);
+      const recEnv = rec['env'];
+      if (typeof recEnv === 'object' && recEnv !== null && !Array.isArray(recEnv)) {
+        pushUnique((recEnv as Record<string, unknown>)['ANTHROPIC_MODEL']);
+      }
+      if (Array.isArray(rec['models'])) {
+        for (const entry of rec['models']) {
+          pushUnique(entry);
+        }
+      }
+      const modelPicker = rec['modelPicker'];
+      if (typeof modelPicker === 'object' && modelPicker !== null && !Array.isArray(modelPicker)) {
+        const options = (modelPicker as Record<string, unknown>)['options'];
+        if (Array.isArray(options)) {
+          for (const option of options) {
+            if (typeof option === 'object' && option !== null && !Array.isArray(option)) {
+              pushUnique((option as Record<string, unknown>)['model']);
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Missing or unreadable settings.json is non-fatal.
+  }
+  return models;
+}
+
 export async function probeClaudeAuth(
   env: NodeJS.ProcessEnv,
   home: string,
@@ -573,6 +622,14 @@ export class ClaudeCodeDriver {
       ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     });
 
+    const configuredModels = readConfiguredClaudeModels(env, home);
+    const availableModels: string[] = [...configuredModels];
+    for (const known of CLAUDE_CODE_KNOWN_MODELS) {
+      if (!availableModels.includes(known)) {
+        availableModels.push(known);
+      }
+    }
+
     return {
       adapterId: 'claude-code',
       capabilities,
@@ -581,7 +638,7 @@ export class ClaudeCodeDriver {
       version: probe.version,
       authStatus: auth.authStatus,
       credentialSource: auth.credentialSource,
-      availableModels: [...CLAUDE_CODE_KNOWN_MODELS],
+      availableModels,
     };
   }
 
