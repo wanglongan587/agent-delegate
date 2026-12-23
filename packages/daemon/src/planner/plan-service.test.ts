@@ -1531,4 +1531,281 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       store.close();
     }
   });
+
+  it('delivery review rerun/reassign: ready_to_merge reopens plan to running; terminal states stay rejected', async () => {
+    const root = createTempDir('m5-delivery-rerun-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const claude = makeControllableDriver('claude-code');
+    claude.setHoldSubtasks(true);
+    const registry = new DriverRegistry();
+    registry.register(claude.driver);
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+      keepCompletedSessions: true,
+    });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      processRunsRepo: store.repos.processRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_delivery',
+        name: 'Delivery WS',
+        repoPath,
+      });
+      const ag1 = store.repos.rosterAgents.create({
+        id: 'ag_delivery_1',
+        displayName: 'Agent One',
+        adapterId: 'claude-code',
+      });
+      const ag2 = store.repos.rosterAgents.create({
+        id: 'ag_delivery_2',
+        displayName: 'Agent Two',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_delivery',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# Delivery',
+        plannerAgentId: ag1.id,
+      }) as PlannerChannel;
+      store.repos.channels.update(ch.id, { activePlanId: null });
+
+      const events: Array<{ event_type: string; payload: unknown }> = [];
+      eventBus.addListener((ev) => {
+        events.push({ event_type: ev.event_type, payload: ev.payload });
+      });
+
+      function createReadyPlan(id: string, subtaskId: string, status: 'ready_to_merge' | 'merged' | 'cancelled' | 'paused', subtaskStatus: 'failed' | 'merged') {
+        const plan = store.repos.executionPlans.create({
+          id,
+          workspaceId: ws.id,
+          plannerChannelId: ch.id,
+          plannerAgentId: ag1.id,
+          title: `Plan ${id}`,
+          summary: 'Delivery review mutation test',
+          status,
+          approvedAt: '2026-01-01T00:00:00.000Z',
+          deliverySummary: 'Old delivery summary',
+          verificationNotes: 'Old verification notes',
+        });
+        store.repos.subtasks.create({
+          id: subtaskId,
+          planId: plan.id,
+          title: `Subtask ${subtaskId}`,
+          prompt: 'Run verification',
+          assigneeRosterId: ag1.id,
+          allowPaths: [],
+          verifyCommand: 'pnpm test',
+          status: subtaskStatus,
+        });
+        return plan;
+      }
+
+      // 1) continueSubtask from ready_to_merge reopens plan and reschedules the failed subtask.
+      const p1 = createReadyPlan('plan_r1', 'st_fail_1', 'ready_to_merge', 'failed');
+      const continued = await planService.continueSubtask('st_fail_1');
+      assert.equal(continued.subtask.status, 'running');
+      const freshP1 = store.repos.executionPlans.findById(p1.id);
+      assert.equal(freshP1?.status, 'running');
+      assert.equal(freshP1?.deliverySummary, null);
+      assert.equal(freshP1?.verificationNotes, null);
+      const p1Runs = store.repos.subtaskRuns.listBySubtask('st_fail_1');
+      assert.equal(p1Runs.length, 1);
+      assert.equal(p1Runs[0]?.attemptNumber, 1);
+      assert.equal(p1Runs[0]?.status, 'running');
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event_type === 'plan.status_changed' &&
+            (e.payload as { planId?: string; previousStatus?: string; status?: string }).planId === p1.id &&
+            (e.payload as { previousStatus?: string }).previousStatus === 'ready_to_merge' &&
+            (e.payload as { status?: string }).status === 'running',
+        ),
+      );
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event_type === 'plan.updated' &&
+            (e.payload as { plan?: { id?: string; status?: string } }).plan?.id === p1.id &&
+            (e.payload as { plan?: { status?: string } }).plan?.status === 'running',
+        ),
+      );
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event_type === 'subtask.status_changed' &&
+            (e.payload as { planId?: string; previousStatus?: string }).planId === p1.id &&
+            (e.payload as { previousStatus?: string }).previousStatus === 'failed',
+        ),
+      );
+
+      // 2) reassignSubtask from ready_to_merge reopens plan, switches assignee, and auto-reruns.
+      const p2 = createReadyPlan('plan_r2', 'st_reassign', 'ready_to_merge', 'failed');
+      events.length = 0;
+      const reassigned = await planService.reassignSubtask('st_reassign', {
+        assigneeRosterId: ag2.id,
+        keepChanges: true,
+        feedback: 'Try the other executor',
+      });
+      assert.equal(reassigned.subtask.assigneeRosterId, ag2.id);
+      assert.equal(reassigned.subtask.latestReviewFeedback, 'Try the other executor');
+      assert.equal(reassigned.subtask.status, 'running');
+      const freshP2 = store.repos.executionPlans.findById(p2.id);
+      assert.equal(freshP2?.status, 'running');
+      assert.equal(freshP2?.deliverySummary, null);
+      assert.equal(freshP2?.verificationNotes, null);
+      const p2Runs = store.repos.subtaskRuns.listBySubtask('st_reassign');
+      assert.equal(p2Runs.length, 1);
+      assert.equal(p2Runs[0]?.adapterId, 'claude-code');
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event_type === 'plan.status_changed' &&
+            (e.payload as { planId?: string; previousStatus?: string; status?: string }).planId === p2.id &&
+            (e.payload as { previousStatus?: string }).previousStatus === 'ready_to_merge' &&
+            (e.payload as { status?: string }).status === 'running',
+        ),
+      );
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event_type === 'plan.updated' &&
+            (e.payload as { plan?: { id?: string; status?: string } }).plan?.id === p2.id &&
+            (e.payload as { plan?: { status?: string } }).plan?.status === 'running',
+        ),
+      );
+
+      // 3) Concurrent continue calls are serialized by withPlanLock: one succeeds, the other is rejected
+      //    by subtask status (not double-scheduled).
+      const p3 = createReadyPlan('plan_r3', 'st_conc', 'ready_to_merge', 'failed');
+      const concurrent = await Promise.allSettled([
+        planService.continueSubtask('st_conc'),
+        planService.continueSubtask('st_conc'),
+      ]);
+      assert.equal(concurrent.filter((r) => r.status === 'fulfilled').length, 1);
+      const rejected = concurrent.find((r) => r.status === 'rejected');
+      assert.ok(rejected !== undefined && rejected.status === 'rejected');
+      assert.ok(rejected.reason instanceof DaemonServiceError);
+      assert.equal(rejected.reason.statusCode, 409);
+      assert.equal(rejected.reason.code, 'INVALID_SUBTASK_STATUS');
+      assert.equal(store.repos.subtaskRuns.listBySubtask('st_conc').length, 1);
+      assert.equal(store.repos.executionPlans.findById(p3.id)?.status, 'running');
+
+      // 4) Invalid subtask status must not reopen the plan.
+      const p4 = createReadyPlan('plan_r4', 'st_merged', 'ready_to_merge', 'merged');
+      await assert.rejects(
+        () => planService.continueSubtask('st_merged'),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'INVALID_SUBTASK_STATUS',
+      );
+      await assert.rejects(
+        () => planService.reassignSubtask('st_merged', { assigneeRosterId: ag2.id, keepChanges: true }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'INVALID_SUBTASK_STATUS',
+      );
+      assert.equal(store.repos.executionPlans.findById(p4.id)?.status, 'ready_to_merge');
+
+      // 5) merged / cancelled plans keep rejecting mutable subtask operations with 409.
+      for (const [planId, subtaskId, status] of [
+        ['plan_merged_illegal', 'st_merged_illegal', 'merged'],
+        ['plan_cancelled_illegal', 'st_cancelled_illegal', 'cancelled'],
+      ] as const) {
+        createReadyPlan(planId, subtaskId, status, 'failed');
+        await assert.rejects(
+          () => planService.continueSubtask(subtaskId),
+          (err: unknown) =>
+            err instanceof DaemonServiceError &&
+            err.statusCode === 409 &&
+            err.code === 'INVALID_PLAN_STATUS',
+        );
+        await assert.rejects(
+          () => planService.reassignSubtask(subtaskId, { assigneeRosterId: ag2.id, keepChanges: true }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError &&
+            err.statusCode === 409 &&
+            err.code === 'INVALID_PLAN_STATUS',
+        );
+        assert.equal(store.repos.executionPlans.findById(planId)?.status, status);
+      }
+
+      // 6) Existing paused-plan semantics preserved: continue still 409, reassign stays paused status.
+      const pPaused = createReadyPlan('plan_paused_illegal', 'st_paused_illegal', 'paused', 'failed');
+      await assert.rejects(
+        () => planService.continueSubtask('st_paused_illegal'),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'INVALID_PLAN_STATUS',
+      );
+      const pausedReassign = await planService.reassignSubtask('st_paused_illegal', {
+        assigneeRosterId: ag2.id,
+        keepChanges: true,
+      });
+      assert.equal(pausedReassign.subtask.assigneeRosterId, ag2.id);
+      assert.equal(pausedReassign.subtask.status, 'failed');
+      assert.equal(store.repos.executionPlans.findById(pPaused.id)?.status, 'paused');
+      assert.equal(store.repos.subtaskRuns.listBySubtask('st_paused_illegal').length, 0);
+    } finally {
+      planService.abortAll();
+      await planService.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
 });

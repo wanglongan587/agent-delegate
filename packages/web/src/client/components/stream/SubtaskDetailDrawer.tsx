@@ -1,4 +1,4 @@
-import type { RosterAgent, Subtask } from '@agent-delegate/shared';
+import type { ExecutionPlanStatus, RosterAgent, Subtask } from '@agent-delegate/shared';
 import { RefreshCw } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { adapterDisplayName } from '../../lib/engine-availability.js';
@@ -13,6 +13,40 @@ export interface SubtaskDetailDrawerProps {
   readonly subtaskId: string | null;
   readonly planId: string | null;
   readonly onClose: () => void;
+}
+
+/**
+ * 抽屉里的可变操作必须与后端状态机一致：终端/不可变计划状态不再渲染「可点但必然 409」的按钮，
+ * 而是禁用并给出明确原因（日志与详情仍可查看）。
+ */
+function subtaskPlanBlockReason(
+  planStatus: ExecutionPlanStatus | null,
+  action: 'continue' | 'reassign' | 'pause',
+): string | null {
+  if (planStatus === null) {
+    return null;
+  }
+  if (planStatus === 'merged') {
+    return '计划已合入，子任务不可再变更。';
+  }
+  if (planStatus === 'cancelled') {
+    return '计划已取消，子任务不可再变更。';
+  }
+  if (planStatus === 'failed') {
+    return '计划已失败结束，子任务不可再变更。';
+  }
+  if (planStatus === 'draft') {
+    return '计划尚未批准执行，暂不可变更子任务。';
+  }
+  if (action === 'continue' && (planStatus === 'paused' || planStatus === 'awaiting_approval')) {
+    return planStatus === 'paused'
+      ? '计划已暂停，请先恢复计划后再继续执行。'
+      : '计划尚未批准执行，暂不可继续子任务。';
+  }
+  if (action === 'pause' && planStatus !== 'running' && planStatus !== 'paused') {
+    return '当前计划状态下不可暂停子任务。';
+  }
+  return null;
 }
 
 function subtaskStatusVariant(
@@ -89,6 +123,20 @@ export function SubtaskDetailDrawer({
 
   const subtask = matchedEntry?.subtask ?? null;
   const matchedPlan = matchedEntry?.plan ?? null;
+  const planStatus = matchedPlan?.status ?? null;
+  const continueBlockedReason = subtaskPlanBlockReason(planStatus, 'continue');
+  const reassignBlockedReason = subtaskPlanBlockReason(planStatus, 'reassign');
+  const pauseBlockedReason = subtaskPlanBlockReason(planStatus, 'pause');
+  const canContinueSubtask = continueBlockedReason === null;
+  const canReassignSubtask = reassignBlockedReason === null;
+  const canPauseSubtask = pauseBlockedReason === null;
+  const planReadOnlyNotice =
+    planStatus === 'merged' ||
+    planStatus === 'cancelled' ||
+    planStatus === 'failed' ||
+    planStatus === 'draft'
+      ? reassignBlockedReason
+      : null;
 
   const assignee: RosterAgent | undefined = useMemo(() => {
     if (subtask?.assigneeRosterId == null) {
@@ -132,7 +180,7 @@ export function SubtaskDetailDrawer({
   }, [open, subtaskId, subtask?.id, subtask?.status, loadSubtaskLogs]);
 
   async function handlePauseSubtask(): Promise<void> {
-    if (subtask === null || mutating) {
+    if (subtask === null || mutating || !canPauseSubtask) {
       return;
     }
     const targetId = subtask.id;
@@ -156,7 +204,7 @@ export function SubtaskDetailDrawer({
   }
 
   async function handleContinueSubtask(): Promise<void> {
-    if (subtask === null || mutating) {
+    if (subtask === null || mutating || !canContinueSubtask) {
       return;
     }
     const targetId = subtask.id;
@@ -202,7 +250,7 @@ export function SubtaskDetailDrawer({
 
   async function handleContinueWithPrompt(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (subtask === null || mutating || followUpPrompt.trim().length === 0) {
+    if (subtask === null || mutating || !canContinueSubtask || followUpPrompt.trim().length === 0) {
       return;
     }
     const targetId = subtask.id;
@@ -226,7 +274,7 @@ export function SubtaskDetailDrawer({
   }
 
   async function handleReassign(): Promise<void> {
-    if (subtask === null || mutating || reassignAgentId.trim().length === 0) {
+    if (subtask === null || mutating || !canReassignSubtask || reassignAgentId.trim().length === 0) {
       return;
     }
     const targetId = subtask.id;
@@ -297,6 +345,12 @@ export function SubtaskDetailDrawer({
             </div>
           ) : null}
 
+          {planReadOnlyNotice !== null ? (
+            <div className="muted text-xs" role="status">
+              {planReadOnlyNotice}当前仅可查看日志与详情。
+            </div>
+          ) : null}
+
           <div className="row-between-wrap">
             <div className="row-sm">
               <Badge variant={subtaskStatusVariant(subtask.status)}>{subtaskStatusWord(subtask.status)}</Badge>
@@ -306,7 +360,8 @@ export function SubtaskDetailDrawer({
               {subtask.status === 'running' ? (
                 <Button
                   size="sm"
-                  disabled={mutating}
+                  disabled={mutating || !canPauseSubtask}
+                  title={pauseBlockedReason ?? undefined}
                   onClick={() => {
                     void handlePauseSubtask();
                   }}
@@ -319,7 +374,8 @@ export function SubtaskDetailDrawer({
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={mutating}
+                  disabled={mutating || !canContinueSubtask}
+                  title={continueBlockedReason ?? undefined}
                   onClick={() => {
                     void handleContinueSubtask();
                   }}
@@ -363,7 +419,7 @@ export function SubtaskDetailDrawer({
                 aria-label="改派执行角色"
                 className="select"
                 value={reassignAgentId}
-                disabled={mutating}
+                disabled={mutating || !canReassignSubtask}
                 onChange={(e) => setReassignAgentId(e.target.value)}
               >
                 {enabledAgents.map((agent) => (
@@ -374,7 +430,8 @@ export function SubtaskDetailDrawer({
               </select>
               <Button
                 size="sm"
-                disabled={mutating || reassignAgentId.length === 0}
+                disabled={mutating || reassignAgentId.length === 0 || !canReassignSubtask}
+                title={reassignBlockedReason ?? undefined}
                 onClick={() => {
                   void handleReassign();
                 }}
@@ -382,6 +439,11 @@ export function SubtaskDetailDrawer({
                 改派角色
               </Button>
             </div>
+            {planReadOnlyNotice === null && reassignBlockedReason !== null ? (
+              <div className="muted text-xs" role="status">
+                {reassignBlockedReason}
+              </div>
+            ) : null}
           </section>
 
           <form
@@ -398,16 +460,22 @@ export function SubtaskDetailDrawer({
               className="textarea"
               placeholder="输入补充说明后点击「下发并续跑」…"
               value={followUpPrompt}
-              disabled={mutating}
+              disabled={mutating || !canContinueSubtask}
               onChange={(e) => setFollowUpPrompt(e.target.value)}
             />
+            {planReadOnlyNotice === null && continueBlockedReason !== null ? (
+              <div className="muted text-xs" role="status">
+                {continueBlockedReason}
+              </div>
+            ) : null}
             <div className="row-end">
               <Button
                 type="submit"
                 size="sm"
                 variant="primary"
                 loading={mutating}
-                disabled={followUpPrompt.trim().length === 0}
+                disabled={followUpPrompt.trim().length === 0 || !canContinueSubtask}
+                title={continueBlockedReason ?? undefined}
               >
                 下发并续跑
               </Button>

@@ -209,6 +209,45 @@ function findPlanById(
   return null;
 }
 
+/**
+ * 交付态（ready_to_merge）下成功继续/改派子任务时，daemon 会把计划重新打开为 running
+ * 并广播 plan.status_changed / plan.updated。这里先做一次本地状态收敛，
+ * 避免 WS 事件到达前交付卡仍停留在「待你验收」态。
+ */
+function reopenReadyToMergePlanLocally(
+  plansByWorkspace: Readonly<Record<string, readonly ExecutionPlan[]>>,
+  planDetailsById: Readonly<Record<string, PlanDetailResponse>>,
+  planId: string,
+): {
+  readonly plansByWorkspace: Readonly<Record<string, readonly ExecutionPlan[]>>;
+  readonly planDetailsById: Readonly<Record<string, PlanDetailResponse>>;
+} {
+  const detail = planDetailsById[planId];
+  const plansEntry = Object.entries(plansByWorkspace).find(([, list]) =>
+    list.some((p) => p.id === planId),
+  );
+  const existingPlan = detail?.plan ?? plansEntry?.[1].find((p) => p.id === planId);
+  if (existingPlan === undefined || existingPlan.status !== 'ready_to_merge') {
+    return { plansByWorkspace, planDetailsById };
+  }
+  const reopened: ExecutionPlan = {
+    ...existingPlan,
+    status: 'running',
+    deliverySummary: null,
+    verificationNotes: null,
+  };
+  return {
+    plansByWorkspace: {
+      ...plansByWorkspace,
+      [reopened.workspaceId]: upsertPlan(plansByWorkspace[reopened.workspaceId] ?? [], reopened),
+    },
+    planDetailsById:
+      detail !== undefined
+        ? { ...planDetailsById, [planId]: { ...detail, plan: reopened } }
+        : planDetailsById,
+  };
+}
+
 function makePlanDiffKey(planId: string, subtaskId?: string): string {
   return subtaskId !== undefined ? `${planId}:${subtaskId}` : planId;
 }
@@ -1041,12 +1080,19 @@ export function createPlanStore(deps: PlanStoreDeps) {
       try {
         const res = await deps.getApiClient().continueSubtask(subtaskId, body);
         set((state) => {
-          const prev = state.planDetailsById[res.subtask.planId];
-          if (prev === undefined) return state;
+          const planId = res.subtask.planId;
+          const reopened = reopenReadyToMergePlanLocally(
+            state.plansByWorkspace,
+            state.planDetailsById,
+            planId,
+          );
+          const prev = reopened.planDetailsById[planId];
+          if (prev === undefined) return reopened;
           return {
+            ...reopened,
             planDetailsById: {
-              ...state.planDetailsById,
-              [res.subtask.planId]: {
+              ...reopened.planDetailsById,
+              [planId]: {
                 ...prev,
                 subtasks: upsertSubtask(prev.subtasks, res.subtask),
                 runs: res.run !== null ? upsertSubtaskRun(prev.runs, res.run) : prev.runs,
@@ -1089,12 +1135,19 @@ export function createPlanStore(deps: PlanStoreDeps) {
     async reassignSubtask(subtaskId, body) {
       const res = await deps.getApiClient().reassignSubtask(subtaskId, body);
       set((state) => {
-        const prev = state.planDetailsById[res.subtask.planId];
-        if (prev === undefined) return state;
+        const planId = res.subtask.planId;
+        const reopened = reopenReadyToMergePlanLocally(
+          state.plansByWorkspace,
+          state.planDetailsById,
+          planId,
+        );
+        const prev = reopened.planDetailsById[planId];
+        if (prev === undefined) return reopened;
         return {
+          ...reopened,
           planDetailsById: {
-            ...state.planDetailsById,
-            [res.subtask.planId]: {
+            ...reopened.planDetailsById,
+            [planId]: {
               ...prev,
               subtasks: upsertSubtask(prev.subtasks, res.subtask),
               runs: res.run !== null ? upsertSubtaskRun(prev.runs, res.run) : prev.runs,

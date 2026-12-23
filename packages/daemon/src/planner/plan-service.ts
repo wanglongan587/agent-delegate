@@ -1791,7 +1791,10 @@ export class PlanService {
     return this.withPlanLock(initialSubtask.planId, async () => {
       const subtask = this.requireSubtask(validSubtaskId);
       const plan = this.requirePlan(subtask.planId);
-      if (plan.status !== 'running') {
+      // ready_to_merge 是对外可回退的交付态：用户从交付卡要求重跑/换人时，
+      // 显式把计划重新打开为 running，再走既有的子任务继续与调度流程。
+      const reopenFromReadyToMerge = plan.status === 'ready_to_merge';
+      if (plan.status !== 'running' && !reopenFromReadyToMerge) {
         throw new DaemonServiceError(
           409,
           'INVALID_PLAN_STATUS',
@@ -1827,27 +1830,66 @@ export class PlanService {
           : 'ready';
 
       const timestamp = this.now();
-      const updated =
-        this.subtasksRepo.update(subtask.id, {
-          ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
-          ...(body.feedback !== undefined ? { latestReviewFeedback: body.feedback } : {}),
-          ...(body.resetSession === true ? { cliSessionId: null, sandboxPath: null } : {}),
-          status: nextStatus,
-          updatedAt: timestamp,
-        }) ?? subtask;
+      const { updatedPlan, updated } = this.store.withTransaction(() => {
+        const nextPlan = reopenFromReadyToMerge
+          ? this.executionPlansRepo.update(plan.id, {
+              status: 'running',
+              deliverySummary: null,
+              verificationNotes: null,
+              updatedAt: timestamp,
+            }) ?? plan
+          : plan;
+        const nextSubtask =
+          this.subtasksRepo.update(subtask.id, {
+            ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
+            ...(body.feedback !== undefined ? { latestReviewFeedback: body.feedback } : {}),
+            ...(body.resetSession === true ? { cliSessionId: null, sandboxPath: null } : {}),
+            status: nextStatus,
+            updatedAt: timestamp,
+          }) ?? subtask;
+        return { updatedPlan: nextPlan, updated: nextSubtask };
+      });
+
+      if (reopenFromReadyToMerge) {
+        this.eventBus.publish({
+          event_type: 'plan.status_changed',
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
+          created_at: timestamp,
+          payload: {
+            planId: updatedPlan.id,
+            workspaceId: updatedPlan.workspaceId,
+            plannerChannelId: updatedPlan.plannerChannelId,
+            previousStatus: plan.status,
+            status: updatedPlan.status,
+            reason: `Subtask "${subtask.id}" re-run requested from delivery review.`,
+          },
+        });
+        this.eventBus.publish({
+          event_type: 'plan.updated',
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
+          created_at: timestamp,
+          payload: {
+            plan: updatedPlan,
+            updatedSubtaskIds: [],
+            cancelledSubtaskIds: [],
+          },
+        });
+      }
 
       this.eventBus.publish({
         event_type: 'subtask.status_changed',
-        workspace_id: plan.workspaceId,
-        channel_id: plan.plannerChannelId,
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
         payload: {
-          planId: plan.id,
+          planId: updatedPlan.id,
           subtask: updated,
           previousStatus: subtask.status,
         },
       });
 
-      await this.orchestrator.scheduleReadySubtasks(plan.id);
+      await this.orchestrator.scheduleReadySubtasks(updatedPlan.id);
 
       const freshSubtask = this.requireSubtask(subtask.id);
       const runs = this.subtaskRunsRepo.listBySubtask(freshSubtask.id);
@@ -1872,10 +1914,12 @@ export class PlanService {
     return this.withPlanLock(initialSubtask.planId, async () => {
       const subtask = this.requireSubtask(validSubtaskId);
       const plan = this.requirePlan(subtask.planId);
+      const reopenFromReadyToMerge = plan.status === 'ready_to_merge';
       if (
         plan.status !== 'awaiting_approval' &&
         plan.status !== 'running' &&
-        plan.status !== 'paused'
+        plan.status !== 'paused' &&
+        !reopenFromReadyToMerge
       ) {
         throw new DaemonServiceError(
           409,
@@ -1968,41 +2012,88 @@ export class PlanService {
       const allSubtasks = this.subtasksRepo.listByPlan(plan.id);
       const byId = new Map(allSubtasks.map((s) => [s.id, s]));
       const depsSatisfied = isSubtaskReadyByDeps(subtask, byId);
+      // 与 running 语义一致：改派即进入重跑流程（换人重跑），因此交付态下改派会把计划重新打开。
+      const effectivePlanStatus: ExecutionPlan['status'] = reopenFromReadyToMerge
+        ? 'running'
+        : plan.status;
       const nextStatus: SubtaskStatus =
-        plan.status === 'running' ? (depsSatisfied ? 'ready' : 'pending') : subtask.status;
+        effectivePlanStatus === 'running'
+          ? depsSatisfied
+            ? 'ready'
+            : 'pending'
+          : subtask.status;
 
       const timestamp = this.now();
-      const updated =
-        this.subtasksRepo.update(subtask.id, {
-          assigneeRosterId: body.assigneeRosterId ?? null,
-          ephemeralSpec: body.ephemeralSpec ?? null,
-          ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
-          ...(body.verifyCommand !== undefined ? { verifyCommand: body.verifyCommand } : {}),
-          ...(body.feedback !== undefined ? { latestReviewFeedback: body.feedback } : {}),
-          cliSessionId: null,
-          sandboxPath: null,
-          baseCommit: nextBaseCommit,
-          subtaskBranch: nextSubtaskBranch,
-          subtaskWorktreePath: nextSubtaskWorktreePath,
-          status: nextStatus,
-          updatedAt: timestamp,
-        }) ?? subtask;
+      const { updatedPlan, updated } = this.store.withTransaction(() => {
+        const nextPlan = reopenFromReadyToMerge
+          ? this.executionPlansRepo.update(plan.id, {
+              status: 'running',
+              deliverySummary: null,
+              verificationNotes: null,
+              updatedAt: timestamp,
+            }) ?? plan
+          : plan;
+        const nextSubtask =
+          this.subtasksRepo.update(subtask.id, {
+            assigneeRosterId: body.assigneeRosterId ?? null,
+            ephemeralSpec: body.ephemeralSpec ?? null,
+            ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
+            ...(body.verifyCommand !== undefined ? { verifyCommand: body.verifyCommand } : {}),
+            ...(body.feedback !== undefined ? { latestReviewFeedback: body.feedback } : {}),
+            cliSessionId: null,
+            sandboxPath: null,
+            baseCommit: nextBaseCommit,
+            subtaskBranch: nextSubtaskBranch,
+            subtaskWorktreePath: nextSubtaskWorktreePath,
+            status: nextStatus,
+            updatedAt: timestamp,
+          }) ?? subtask;
+        return { updatedPlan: nextPlan, updated: nextSubtask };
+      });
+
+      if (reopenFromReadyToMerge) {
+        this.eventBus.publish({
+          event_type: 'plan.status_changed',
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
+          created_at: timestamp,
+          payload: {
+            planId: updatedPlan.id,
+            workspaceId: updatedPlan.workspaceId,
+            plannerChannelId: updatedPlan.plannerChannelId,
+            previousStatus: plan.status,
+            status: updatedPlan.status,
+            reason: `Subtask "${subtask.id}" reassigned from delivery review.`,
+          },
+        });
+        this.eventBus.publish({
+          event_type: 'plan.updated',
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
+          created_at: timestamp,
+          payload: {
+            plan: updatedPlan,
+            updatedSubtaskIds: [],
+            cancelledSubtaskIds: [],
+          },
+        });
+      }
 
       if (updated.status !== subtask.status) {
         this.eventBus.publish({
           event_type: 'subtask.status_changed',
-          workspace_id: plan.workspaceId,
-          channel_id: plan.plannerChannelId,
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
           payload: {
-            planId: plan.id,
+            planId: updatedPlan.id,
             subtask: updated,
             previousStatus: subtask.status,
           },
         });
       }
 
-      if (plan.status === 'running') {
-        await this.orchestrator.scheduleReadySubtasks(plan.id);
+      if (effectivePlanStatus === 'running') {
+        await this.orchestrator.scheduleReadySubtasks(updatedPlan.id);
       }
 
       const freshSubtask = this.requireSubtask(subtask.id);

@@ -1191,6 +1191,362 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
     }
   });
 
+  it('PlanDeliveryCard failed subtask: 重跑验证 reopens plan via continue API, 换人/看终端 open subtask drawer, and running state replaces delivery card', async () => {
+    const dom = await createDomCtx();
+    try {
+      resetStores();
+      const json = (status: number, body: unknown): Response =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      const plan = makePlan({ id: 'plan_rr', status: 'ready_to_merge', title: '渲染管线归一化重构' });
+      const stFail = makeSubtask({
+        id: 'st_fail',
+        planId: 'plan_rr',
+        title: '验证失败的任务',
+        status: 'failed',
+      });
+      const stOk = makeSubtask({
+        id: 'st_ok',
+        planId: 'plan_rr',
+        title: '已完成的任务',
+        status: 'merged',
+      });
+      const runFail = makeRun({
+        id: 'run_fail',
+        subtaskId: 'st_fail',
+        status: 'completed',
+        verifyExitCode: 1,
+      });
+      const runOk = makeRun({
+        id: 'run_ok',
+        subtaskId: 'st_ok',
+        status: 'completed',
+        verifyExitCode: 0,
+      });
+      const detail: PlanDetailResponse = {
+        plan,
+        subtasks: [stFail, stOk],
+        runs: [runFail, runOk],
+        integrationWorktree: null,
+        subtaskWorktrees: [],
+      };
+      const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+      setSharedApiClient(
+        new ApiClient({
+          baseUrl: 'http://127.0.0.1:4123',
+          getToken: () => 'tok_rr',
+          fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            const method = init?.method ?? 'GET';
+            const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+            calls.push({ method, url, body });
+            if (url.includes('/api/subtasks/st_fail/continue')) {
+              return json(200, {
+                subtask: { ...stFail, status: 'running' },
+                run: {
+                  ...runFail,
+                  id: 'run_fail_2',
+                  attemptNumber: 2,
+                  status: 'running',
+                  verifyExitCode: null,
+                },
+              });
+            }
+            if (url.includes('/api/plans/plan_rr/diff')) {
+              return json(200, {
+                workspaceId: 'ws_1',
+                workspaceKind: 'git',
+                scope: 'all_plan',
+                scopeLabel: 'all_plan',
+                totalAdditions: 0,
+                totalDeletions: 0,
+                files: [],
+                generatedAt: ISO,
+                targetPath: null,
+                availableRoleCodes: [],
+                truncated: false,
+              });
+            }
+            if (url.includes('/api/plans/plan_rr/review')) {
+              return json(200, {
+                planId: 'plan_rr',
+                decisions: [],
+                bulkAccepted: false,
+                mergeReadiness: {
+                  mainAhead: 0,
+                  conflictFiles: [],
+                  conflictCheckSupported: true,
+                  checkedAt: ISO,
+                },
+              });
+            }
+            return json(200, {});
+          }) as typeof fetch,
+        }),
+      );
+      usePlanStore.setState({
+        plansByWorkspace: { ws_1: [plan] },
+        planDetailsById: { plan_rr: detail },
+        selectedPlanId: 'plan_rr',
+      });
+
+      const openedSubtaskIds: string[] = [];
+      function DeliveryHost() {
+        const livePlan = usePlanStore(
+          (s) => s.plansByWorkspace['ws_1']?.find((p) => p.id === 'plan_rr') ?? null,
+        );
+        const liveDetail = usePlanStore((s) => s.planDetailsById['plan_rr']);
+        if (livePlan === null || liveDetail === undefined) {
+          return createElement('div', null, 'missing-plan');
+        }
+        if (livePlan.status !== 'ready_to_merge') {
+          const runningCount = liveDetail.subtasks.filter((s) => s.status === 'running').length;
+          return createElement('div', { 'data-testid': 'running-state' }, `计划进行中: ${runningCount} 个执行中`);
+        }
+        return createElement(PlanDeliveryCard, {
+          plan: livePlan,
+          detail: liveDetail,
+          workspaceId: 'ws_1',
+          channelId: 'ch_1',
+          onOpenReview: () => {},
+          onOpenSubtaskDrawer: (subId: string) => {
+            openedSubtaskIds.push(subId);
+          },
+        });
+      }
+
+      await dom.render(createElement(DeliveryHost));
+      assert.match(dom.container.textContent ?? '', /1 个子任务验证失败/);
+
+      const buttons = Array.from(dom.container.querySelectorAll('button'));
+      const reassignOpenBtn = buttons.find((b) => b.textContent?.trim() === '换人');
+      const terminalOpenBtn = buttons.find((b) => b.textContent?.trim() === '看终端');
+      assert.ok(reassignOpenBtn);
+      assert.ok(terminalOpenBtn);
+      await dom.click(reassignOpenBtn);
+      await dom.click(terminalOpenBtn);
+      assert.deepEqual(openedSubtaskIds, ['st_fail', 'st_fail']);
+
+      const rerunBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '重跑验证',
+      );
+      assert.ok(rerunBtn);
+      await dom.click(rerunBtn);
+      assert.equal(
+        calls.some(
+          (c) =>
+            c.method === 'POST' && c.url.endsWith('/api/subtasks/st_fail/continue'),
+        ),
+        true,
+        '重跑验证必须调用 continue API',
+      );
+      const planAfter = usePlanStore.getState().plansByWorkspace['ws_1']?.[0];
+      assert.equal(planAfter?.status, 'running');
+      const freshSubtask = usePlanStore
+        .getState()
+        .planDetailsById['plan_rr']?.subtasks.find((s) => s.id === 'st_fail');
+      assert.equal(freshSubtask?.status, 'running');
+      assert.ok(dom.container.querySelector('[data-testid="running-state"]'));
+      assert.match(dom.container.textContent ?? '', /计划进行中: 1 个执行中/);
+      assert.equal(dom.container.querySelector('#plan-delivery-card'), null);
+      assert.ok(!(dom.container.textContent ?? '').includes('Cannot continue subtask'));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('SubtaskDetailDrawer in ready_to_merge allows 继续执行/改派角色; merged/cancelled plans disable both with explicit reason', async () => {
+    const dom = await createDomCtx();
+    try {
+      resetStores();
+      const json = (status: number, body: unknown): Response =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      const plan = makePlan({ id: 'plan_rr2', status: 'ready_to_merge' });
+      const stFail = makeSubtask({
+        id: 'st_fail',
+        planId: 'plan_rr2',
+        title: '验证失败任务',
+        status: 'failed',
+        assigneeRosterId: 'ros_1',
+      });
+      const runFail = makeRun({
+        id: 'run_fail',
+        subtaskId: 'st_fail',
+        status: 'completed',
+        verifyExitCode: 1,
+      });
+      const detail: PlanDetailResponse = {
+        plan,
+        subtasks: [stFail],
+        runs: [runFail],
+        integrationWorktree: null,
+        subtaskWorktrees: [],
+      };
+      const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+      setSharedApiClient(
+        new ApiClient({
+          baseUrl: 'http://127.0.0.1:4123',
+          getToken: () => 'tok_rr2',
+          fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            const method = init?.method ?? 'GET';
+            const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+            calls.push({ method, url, body });
+            if (url.includes('/api/subtasks/st_fail/logs')) {
+              return json(200, {
+                subtaskId: 'st_fail',
+                run: runFail,
+                entries: [
+                  {
+                    seq: 1,
+                    ts: ISO,
+                    stream: 'stdout',
+                    text: 'VERIFY_FAIL_LOG',
+                  },
+                ],
+                verifyOutputTail: 'FAIL 1/1',
+              });
+            }
+            if (url.includes('/api/subtasks/st_fail/continue')) {
+              return json(200, {
+                subtask: { ...stFail, status: 'running' },
+                run: {
+                  ...runFail,
+                  id: 'run_fail_2',
+                  attemptNumber: 2,
+                  status: 'running',
+                  verifyExitCode: null,
+                },
+              });
+            }
+            if (url.includes('/api/subtasks/st_fail/reassign')) {
+              return json(200, {
+                subtask: { ...stFail, assigneeRosterId: 'ros_2', status: 'running' },
+                run: {
+                  ...runFail,
+                  id: 'run_fail_3',
+                  attemptNumber: 3,
+                  status: 'running',
+                  verifyExitCode: null,
+                },
+              });
+            }
+            return json(200, {});
+          }) as typeof fetch,
+        }),
+      );
+      useAppStore.setState({
+        workspaces: [makeWorkspace()],
+        selectedWorkspaceId: 'ws_1',
+        rosterAgents: [
+          makeRoster({ id: 'ros_1', displayName: '一号' }),
+          makeRoster({ id: 'ros_2', displayName: '二号' }),
+        ],
+      });
+      usePlanStore.setState({
+        plansByWorkspace: { ws_1: [plan] },
+        planDetailsById: { plan_rr2: detail },
+        selectedPlanId: 'plan_rr2',
+      });
+
+      await dom.render(
+        createElement(SubtaskDetailDrawer, {
+          open: true,
+          subtaskId: 'st_fail',
+          planId: 'plan_rr2',
+          onClose: () => {},
+        }),
+      );
+      assert.match(dom.container.textContent ?? '', /VERIFY_FAIL_LOG/);
+      const findBtn = (label: string): HTMLButtonElement | undefined =>
+        Array.from(dom.container.querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === label,
+        ) as HTMLButtonElement | undefined;
+      const continueBtn = findBtn('继续执行');
+      const reassignBtn = findBtn('改派角色');
+      assert.ok(continueBtn);
+      assert.ok(reassignBtn);
+      assert.equal(continueBtn.disabled, false);
+      assert.equal(reassignBtn.disabled, false);
+
+      await dom.click(continueBtn);
+      assert.equal(
+        calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/subtasks/st_fail/continue')),
+        true,
+      );
+      assert.equal(usePlanStore.getState().plansByWorkspace['ws_1']?.[0]?.status, 'running');
+
+      const select = dom.container.querySelector(
+        'select[aria-label="改派执行角色"]',
+      ) as HTMLSelectElement | null;
+      assert.ok(select);
+      await act(async () => {
+        select.value = 'ros_2';
+        (select as unknown as { dispatchEvent(ev: unknown): boolean }).dispatchEvent(
+          new dom.window.Event('change', { bubbles: true }),
+        );
+        await flushMicrotasks();
+      });
+      const reassignBtnAfter = findBtn('改派角色');
+      assert.ok(reassignBtnAfter);
+      await dom.click(reassignBtnAfter);
+      assert.equal(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url.endsWith('/api/subtasks/st_fail/reassign') &&
+            (c.body as { assigneeRosterId?: string } | undefined)?.assigneeRosterId === 'ros_2',
+        ),
+        true,
+      );
+
+      for (const [status, expectedNotice] of [
+        ['merged', '计划已合入'],
+        ['cancelled', '计划已取消'],
+      ] as const) {
+        const terminalPlan = makePlan({ id: `plan_${status}`, status });
+        const terminalDetail: PlanDetailResponse = {
+          plan: terminalPlan,
+          subtasks: [{ ...stFail, planId: terminalPlan.id }],
+          runs: [runFail],
+          integrationWorktree: null,
+          subtaskWorktrees: [],
+        };
+        usePlanStore.setState({
+          plansByWorkspace: { ws_1: [terminalPlan] },
+          planDetailsById: { [terminalPlan.id]: terminalDetail },
+          selectedPlanId: terminalPlan.id,
+        });
+        await dom.render(
+          createElement(SubtaskDetailDrawer, {
+            open: true,
+            subtaskId: 'st_fail',
+            planId: terminalPlan.id,
+            onClose: () => {},
+          }),
+        );
+        assert.match(dom.container.textContent ?? '', new RegExp(expectedNotice));
+        const blockedContinue = findBtn('继续执行');
+        const blockedReassign = findBtn('改派角色');
+        assert.ok(blockedContinue);
+        assert.ok(blockedReassign);
+        assert.equal(blockedContinue.disabled, true);
+        assert.equal(blockedReassign.disabled, true);
+        const callsBefore = calls.length;
+        await dom.click(blockedContinue);
+        await dom.click(blockedReassign);
+        assert.equal(calls.length, callsBefore, `${status} 计划下不得发出可变 API 请求`);
+      }
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
   it('PlanApprovalCard readOnly mode renders read-only status without approval controls', async () => {
     const dom = await createDomCtx();
     try {

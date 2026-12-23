@@ -559,8 +559,23 @@ export function PlanDeliveryCard({
             >
               {retryingSubtaskId === st.id ? '重跑中…' : '重跑验证'}
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => onOpenSubtaskDrawer(st.id)}>换人</button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSubtaskDrawer(st.id)}>看终端</button>
+            {/* 「换人」与「看终端」共用子任务抽屉：前者定位到改派角色/续跑控件，后者定位到运行日志与验证输出。 */}
+            <button
+              type="button"
+              className="btn btn-sm"
+              title="打开子任务抽屉：改派执行角色并重跑"
+              onClick={() => onOpenSubtaskDrawer(st.id)}
+            >
+              换人
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              title="打开子任务抽屉：查看运行日志与验证输出"
+              onClick={() => onOpenSubtaskDrawer(st.id)}
+            >
+              看终端
+            </button>
           </span>
         </div>
       ))}
