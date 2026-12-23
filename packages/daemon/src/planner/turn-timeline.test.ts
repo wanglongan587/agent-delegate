@@ -330,4 +330,111 @@ describe('turn-timeline extractTurnTimeline & helpers', () => {
       { path: 'src/updated.ts', status: 'modified', added: 0, removed: 0, roleCode: 'BE' },
     ]);
   });
+
+  it('extracts Grep pattern+path, Glob pattern, WebSearch query with secret redaction without polluting targetPaths', () => {
+    const secret = 'sk-live-grep-secret-999999';
+    const events: CanonicalAgentEvent[] = [
+      {
+        ...BASE,
+        type: 'tool_call_started',
+        timestamp: '2026-01-01T00:00:01.000Z',
+        toolCallId: 'tc_grep_1',
+        toolName: 'Grep',
+        category: 'search',
+        input: { pattern: 'normalizeLineEndings', path: '/repo/src/parser.ts' },
+        rawPointer: RAW_PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_finished',
+        timestamp: '2026-01-01T00:00:01.100Z',
+        toolCallId: 'tc_grep_1',
+        toolName: 'Grep',
+        category: 'search',
+        output: 'src/parser.ts:12:normalizeLineEndings\nsrc/parser.ts:44:normalizeLineEndings',
+        isError: false,
+        rawPointer: RAW_PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_started',
+        timestamp: '2026-01-01T00:00:02.000Z',
+        toolCallId: 'tc_glob_1',
+        toolName: 'Glob',
+        category: 'search',
+        input: { glob: '**/*.test.ts' },
+        rawPointer: RAW_PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_finished',
+        timestamp: '2026-01-01T00:00:02.100Z',
+        toolCallId: 'tc_glob_1',
+        toolName: 'Glob',
+        category: 'search',
+        output: 'a.test.ts',
+        isError: false,
+        rawPointer: RAW_PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_started',
+        timestamp: '2026-01-01T00:00:03.000Z',
+        toolCallId: 'tc_web_1',
+        toolName: 'WebSearch',
+        category: 'search',
+        input: { query: `token=${secret} auth docs` },
+        rawPointer: RAW_PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_finished',
+        timestamp: '2026-01-01T00:00:03.100Z',
+        toolCallId: 'tc_web_1',
+        toolName: 'WebSearch',
+        category: 'search',
+        output: 'result 1',
+        isError: false,
+        rawPointer: RAW_PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_started',
+        timestamp: '2026-01-01T00:00:04.000Z',
+        toolCallId: 'tc_empty_1',
+        toolName: 'Grep',
+        category: 'search',
+        input: {},
+        rawPointer: RAW_PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_finished',
+        timestamp: '2026-01-01T00:00:04.100Z',
+        toolCallId: 'tc_empty_1',
+        toolName: 'Grep',
+        category: 'search',
+        output: 'no matches',
+        isError: false,
+        rawPointer: RAW_PTR,
+      },
+    ];
+
+    const res = extractTurnTimeline(events, { repoPath: '/repo', secrets: [secret] });
+    const tools = res.timeline.filter((item) => item.kind === 'tool_call');
+    assert.equal(tools.length, 4);
+
+    assert.equal(tools[0]!.summary, 'normalizeLineEndings · src/parser.ts');
+    assert.deepEqual(tools[0]!.targetPaths, ['src/parser.ts']);
+
+    assert.equal(tools[1]!.summary, '**/*.test.ts');
+    assert.equal(tools[1]!.targetPaths, undefined);
+
+    assert.equal(tools[2]!.summary.includes(secret), false);
+    assert.ok(tools[2]!.summary.includes('[REDACTED]'));
+    assert.equal(tools[2]!.targetPaths, undefined);
+
+    assert.equal(tools[3]!.summary, 'Grep');
+    assert.equal(tools[3]!.targetPaths, undefined);
+  });
 });

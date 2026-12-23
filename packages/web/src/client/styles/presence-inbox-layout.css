@@ -309,6 +309,13 @@
   gap: 8px;
 }
 
+.inbox-empty-notice {
+  max-width: 560px;
+  justify-content: center;
+  text-align: left;
+  margin: 2px 0 6px;
+}
+
 .desk-clear-promises li {
   padding: 4px 10px;
   border-radius: var(--r-xs);

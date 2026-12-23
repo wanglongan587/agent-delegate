@@ -160,10 +160,10 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
     const composerCss = readFileSync(join(stylesDir, 'fix-composer.css'), 'utf8');
     const threadCss = readFileSync(join(stylesDir, 'fix-thread.css'), 'utf8');
 
-    // Exact prototype font stack including Segoe UI
+    // Unified cross-platform font stack across app, prototype, and design spec
     assert.match(
       shellCss,
-      /--font-sans:\s*"Segoe UI Variable Text",\s*"Segoe UI",\s*"PingFang SC",\s*"Microsoft YaHei UI",\s*sans-serif;/,
+      /--font-sans:\s*"Segoe UI Variable Text",\s*"Segoe UI",\s*-apple-system,\s*BlinkMacSystemFont,\s*"SF Pro Text",\s*"PingFang SC",\s*"Microsoft YaHei UI",\s*sans-serif;/,
     );
 
     // Borderless sunken .chip + clean round .mark--attend (no Pac-Man clip-path notch)
@@ -184,13 +184,13 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.composer-attach-btn\s*\{[^}]*opacity:\s*0;/s,
-      'composer attach icon must stay hidden at rest (opacity: 0) until hover/focus/attachment',
+      /\.center-stream\s+\.composer-attach-btn\s*\{[^}]*opacity:\s*0\.75;/s,
+      'composer attach icon must stay subtly visible at rest (opacity: 0.75) for discoverability',
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.ui-composer-shell__more-trigger\s*\{[^}]*opacity:\s*0;/s,
-      'composer overflow trigger must stay hidden at rest (opacity: 0) until hover/focus/open',
+      /\.center-stream\s+\.ui-composer-shell__more-trigger\s*\{[^}]*opacity:\s*0\.75;/s,
+      'composer overflow trigger must stay subtly visible at rest (opacity: 0.75) for discoverability',
     );
     assert.match(
       outputCss,
@@ -573,7 +573,7 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       assert.deepEqual(fileButtons, ['src/parser.ts', 'src/render.ts']);
 
       const pendingArgs = dom.container.querySelector('.turn-tool-row-args')?.textContent?.trim();
-      assert.equal(pendingArgs, '…', 'pending tool call must render ellipsis instead of repeating toolName ("Read Read")');
+      assert.equal(pendingArgs, '参数不可用', 'pending tool call without args must render explicit unavailable hint instead of repeating toolName or bare ellipsis');
     } finally {
       await dom.cleanup();
     }
@@ -708,7 +708,7 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
 
     assert.match(
       outputCss,
-      /\.btn\.v6-ev-toggle-btn\.is-closed:hover:not\(:disabled\)[\s\S]*?background:\s*var\(--text-primary\);[\s\S]*?color:\s*var\(--bg-surface\);/,
+      /\.btn\.v6-ev-toggle-btn\.is-closed:hover:not\(:disabled\)[\s\S]*?background:\s*var\(--bg-intent-hover\);[\s\S]*?color:\s*var\(--text-primary\);/,
     );
     assert.match(
       outputCss,
@@ -764,7 +764,7 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       const toggle = dom.container.querySelector('button.turn-tool-group-toggle')!;
       const label = toggle.textContent ?? '';
       assert.match(label, /已读取 1 个文件/);
-      assert.match(label, /已调用工具/);
+      assert.match(label, /1 次工具调用/);
       assert.doesNotMatch(label, /正在/, 'all-finished tool group must never revert to 正在…');
 
       if (toggle.getAttribute('aria-expanded') !== 'true') {

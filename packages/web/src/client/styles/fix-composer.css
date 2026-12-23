@@ -230,10 +230,35 @@
   min-width: 0;
 }
 
-/* 6. Prototype circular send CTA & red stop circle (styles.css:717-725) */
+.composer-role-menu__persist {
+  padding: 6px 10px 4px;
+  font-size: var(--fs-code);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.composer-role-menu .filter-select {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-subtle-emphasis);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: var(--fs-code);
+}
+
+.composer-role-menu .filter-select:focus-visible {
+  outline: 2px solid var(--sig-verify);
+  outline-offset: 1px;
+}
+
+/* 6. Prototype circular send CTA & red stop circle */
 .center-stream .ui-btn.composer-primary-cta:disabled {
-  opacity: 0.85;
-  cursor: default;
+  background-color: var(--bg-sunken);
+  border-color: var(--border-hairline);
+  color: var(--text-disabled);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .center-stream .ui-btn.composer-primary-cta.composer-stop-cta {

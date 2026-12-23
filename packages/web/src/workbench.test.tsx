@@ -622,7 +622,7 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       );
       assert.ok(openBtn);
       await dom.click(openBtn);
-      const cursorBtn = Array.from(dom.container.querySelectorAll('[role="menuitem"]')).find((b) =>
+      const cursorBtn = Array.from(globalThis.document.querySelectorAll('[role="menuitem"]')).find((b) =>
         b.textContent?.includes('Cursor IDE'),
       );
       assert.ok(cursorBtn);

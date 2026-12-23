@@ -671,6 +671,8 @@ describe('M4 Challenger Web Regression Probes', () => {
         (b) => b.textContent?.trim() === '还原',
       )!;
       await dom.click(revertBtn);
+      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      await dom.click(confirmRevertBtn);
       assert.ok(diffRefreshCount > beforeConflict);
       assert.equal(block.textContent?.includes('已还原'), false);
     } finally {

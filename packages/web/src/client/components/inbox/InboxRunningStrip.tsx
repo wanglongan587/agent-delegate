@@ -16,7 +16,10 @@ export interface InboxRunningStripProps {
   readonly steeringRowId: string | null;
   readonly monogramByName: ReadonlyMap<string, string>;
   readonly coverage?: ActiveRunsCoverage | null;
+  readonly loadingMoreCoverage?: boolean;
   readonly onToggleFold: () => void;
+  readonly onRetry?: () => void;
+  readonly onLoadMoreCoverage?: () => void;
   readonly onOpenThread: (channelId: string, workspaceId: string | null) => void;
   readonly onToggleSteerRow: (rowId: string) => void;
   readonly onCancelSteerRow: () => void;
@@ -30,7 +33,10 @@ export function InboxRunningStrip({
   steeringRowId,
   monogramByName,
   coverage = null,
+  loadingMoreCoverage = false,
   onToggleFold,
+  onRetry,
+  onLoadMoreCoverage,
   onOpenThread,
   onToggleSteerRow,
   onCancelSteerRow,
@@ -72,6 +78,28 @@ export function InboxRunningStrip({
             >
               <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>{coverage.reason}</span>
+              {coverage.canLoadMore && onLoadMoreCoverage !== undefined ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  data-act="inbox-strip-load-more"
+                  disabled={loadingMoreCoverage}
+                  onClick={onLoadMoreCoverage}
+                >
+                  {loadingMoreCoverage ? '加载中…' : '继续加载更早历史'}
+                </button>
+              ) : null}
+              {onRetry !== undefined ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  data-act="inbox-strip-retry"
+                  disabled={loadingMoreCoverage}
+                  onClick={onRetry}
+                >
+                  重试
+                </button>
+              ) : null}
             </div>
           ) : null}
           {rows.map((row: RunningRow) => {

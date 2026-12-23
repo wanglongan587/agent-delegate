@@ -42,7 +42,9 @@ import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions
 import { formatModShortcut } from '../../lib/platform.js';
 import { resolveChannelPlan } from '../../lib/plan-selector.js';
 import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
+import { resolveWorkspaceHead } from '../../lib/vocab.js';
 import { BrandMark, Button, Modal } from '../ui/index.js';
+import { isElementFocusable, isNodeLike, registerOverlayLayer } from '../ui/dialog-a11y.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 
 export interface LeftSidebarProps {
@@ -168,34 +170,73 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     if ((openMenuWsId === null && openRowActionsId === null) || typeof globalThis.window === 'undefined') {
       return;
     }
+    const doc = globalThis.document;
+    const layer = registerOverlayLayer(doc, {
+      kind: 'popover',
+      getRootElement: () =>
+        doc?.querySelector<HTMLElement>(
+          openRowActionsId !== null ? '.thread-row-actions' : '[role="menu"]',
+        ) ?? null,
+      baseZIndex: 45,
+    });
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      if (!layer.isTopmost()) {
         return;
       }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        event.stopImmediatePropagation();
         if (openRowActionsId !== null) {
           const closedId = openRowActionsId;
           setOpenRowActionsId(null);
-          const trigger = globalThis.document?.querySelector<HTMLElement>(
+          const trigger = doc?.querySelector<HTMLElement>(
             `[data-row-more-for="${closedId}"]`,
           );
-          trigger?.focus();
+          if (isElementFocusable(trigger)) trigger.focus();
           return;
         }
         const closedWsId = openMenuWsId;
         setOpenMenuWsId(null);
         if (closedWsId !== null) {
-          const trigger = globalThis.document?.querySelector<HTMLElement>(
+          const trigger = doc?.querySelector<HTMLElement>(
             `[data-ws-add-for="${closedWsId}"]`,
           );
-          trigger?.focus();
+          if (isElementFocusable(trigger)) trigger.focus();
         }
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        const menuRoot = doc?.querySelector<HTMLElement>(
+          openRowActionsId !== null ? '.thread-row-actions' : '[role="menu"]',
+        );
+        const items = Array.from(
+          menuRoot?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [],
+        );
+        if (items.length === 0) return;
+        event.preventDefault();
+        const cur = items.indexOf(doc.activeElement as HTMLElement);
+        const next =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? items.length - 1
+              : cur < 0
+                ? event.key === 'ArrowUp'
+                  ? items.length - 1
+                  : 0
+                : (cur + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+        items[next]?.focus();
       }
     };
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as HTMLElement | null;
+    const onPointerDown = (event: PointerEvent | MouseEvent): void => {
+      if (!layer.isTopmost()) {
+        return;
+      }
+      const target = isNodeLike(event.target) ? (event.target as HTMLElement) : null;
       if (openMenuWsId !== null && target?.closest('[role="menu"], .ws-hover-actions') === null) {
         setOpenMenuWsId(null);
       }
@@ -206,11 +247,13 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         setOpenRowActionsId(null);
       }
     };
-    globalThis.window.addEventListener('keydown', onKeyDown, true);
-    globalThis.window.addEventListener('pointerdown', onPointerDown);
+    const keyTarget = doc.defaultView ?? globalThis.window ?? doc;
+    keyTarget.addEventListener('keydown', onKeyDown, true);
+    doc.addEventListener('pointerdown', onPointerDown);
     return () => {
-      globalThis.window.removeEventListener('keydown', onKeyDown, true);
-      globalThis.window.removeEventListener('pointerdown', onPointerDown);
+      keyTarget.removeEventListener('keydown', onKeyDown, true);
+      doc.removeEventListener('pointerdown', onPointerDown);
+      layer.dispose();
     };
   }, [openMenuWsId, openRowActionsId]);
 
@@ -1028,6 +1071,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             const wsChannels = [...(channelsByWorkspace[ws.id] ?? [])].sort(byRecency);
             const isExpanded = !collapsedWsIds.has(ws.id);
             const menuOpen = openMenuWsId === ws.id;
+            const wsHead = resolveWorkspaceHead(ws);
 
             return (
               <div key={ws.id} className="ws-block">
@@ -1051,9 +1095,12 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                         <Folder size={14} strokeWidth={1.5} className="shrink-0" />
                       )}
                       <span className="ws-name">{ws.name}</span>
-                      {ws.kind === 'git' && ws.defaultBranch ? (
-                        <span className="ws-branch mono muted" title={ws.defaultBranch}>
-                          {ws.defaultBranch}
+                      {ws.kind === 'git' ? (
+                        <span
+                          className={`ws-branch mono${wsHead.isError ? ' text-danger' : ' muted'}`}
+                          title={wsHead.detail}
+                        >
+                          {wsHead.label}
                         </span>
                       ) : null}
                     </span>

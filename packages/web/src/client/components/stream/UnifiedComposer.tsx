@@ -1584,12 +1584,25 @@ export function UnifiedComposer({
           aria-label="当前会话上下文详情"
         >
           <div className="composer-context-summary__row">
-            <span className="composer-context-summary__label">位置</span>
-            <span className="composer-context-summary__value">
+            <span className="composer-context-summary__label">当前分支</span>
+            <span
+              className={`composer-context-summary__value${vocab.headInfo.isError ? ' text-danger' : ''}`}
+              title={vocab.headInfo.detail}
+            >
               {workspace !== null ? `${workspace.name} · ` : ''}
               {contextKindPrefix} · {resolvedBranchLabel}
             </span>
           </div>
+          {workspace !== null &&
+          workspace.kind === 'git' &&
+          workspace.defaultBranch &&
+          workspace.currentBranch &&
+          workspace.defaultBranch !== workspace.currentBranch ? (
+            <div className="composer-context-summary__row">
+              <span className="composer-context-summary__label">默认分支</span>
+              <span className="composer-context-summary__value">{workspace.defaultBranch}</span>
+            </div>
+          ) : null}
           <div className="composer-context-summary__row">
             <span className="composer-context-summary__label">边界</span>
             <span className="composer-context-summary__value">{boundaryChipLabel}</span>
@@ -1650,13 +1663,23 @@ export function UnifiedComposer({
         ) : (
           enabledAgents.map((agent) => {
             const selected = activeRole?.id === agent.id;
+            const agentEngine = driversModels?.engines.find((e) => e.adapterId === agent.adapterId);
+            const agentAvailability =
+              agentEngine !== undefined ? getEngineAvailability(agentEngine) : null;
+            const agentUnavailable = agentAvailability !== null && !agentAvailability.usable;
             return (
               <button
                 key={agent.id}
                 type="button"
-                role="menuitem"
-                className={`pop-item${selected ? ' is-selected' : ''}`}
+                role="menuitemradio"
+                aria-checked={selected}
+                className={`pop-item${selected ? ' is-selected' : ''}${agentUnavailable ? ' is-unavailable' : ''}`}
                 disabled={configurationSaving}
+                title={
+                  agentUnavailable && agentEngine !== undefined
+                    ? `默认引擎不可用：${engineAvailabilityDetail(agentEngine)}`
+                    : undefined
+                }
                 onClick={() => {
                   void updateConfiguration({
                     defaultRoleId: agent.id,
@@ -1669,7 +1692,14 @@ export function UnifiedComposer({
               >
                 <span className="flex-row">
                   <span>
-                    <div>{agent.displayName}</div>
+                    <div>
+                      {agent.displayName}
+                      {agentUnavailable ? (
+                        <span className="chip chip--del" style={{ marginLeft: 6 }}>
+                          引擎不可用
+                        </span>
+                      ) : null}
+                    </div>
                     <div className="muted mono">
                       {adapterDisplayName(agent.adapterId)}
                       {agent.model ? ` · ${agent.model}` : ''}
@@ -1764,6 +1794,9 @@ export function UnifiedComposer({
           <span>管理智能体角色</span>
           <ArrowRight size={14} strokeWidth={1.5} />
         </button>
+        <div className="composer-role-menu__persist muted" data-testid="composer-config-persist-note">
+          以上配置仅对当前会话生效并自动保存
+        </div>
       </div>
     ) : null;
 

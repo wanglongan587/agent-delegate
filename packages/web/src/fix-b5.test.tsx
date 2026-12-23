@@ -1035,6 +1035,8 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
         dom.container.querySelectorAll('.diff-file-block[data-diff-path="src/fe.ts"] button'),
       ).find((b) => b.textContent?.trim() === '还原')!;
       await dom.click(revertBtn);
+      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      await dom.click(confirmRevertBtn);
       await flushMicrotasks(10);
       const undoToastBtn = dom.container.querySelector('[data-act="toast-undo-revert"]') as HTMLButtonElement | null;
       assert.ok(undoToastBtn, 'Revert must render 撤销还原 action in toast');

@@ -76,10 +76,13 @@ describe('Phase 6 CSS & Red Line invariants', () => {
     assert.match(tokensCss, /--stream-max-w:\s*880px;/);
     assert.equal(tokensCss.includes('Noto Sans SC'), false);
 
-    // Native fonts must precede Inter / JetBrains Mono fallbacks
+    // Unified cross-platform native font stacks (no Inter fallback needed)
     const sansLine = /--font-sans:\s*([^;]+);/.exec(tokensCss)?.[1] ?? '';
-    assert.ok(sansLine.indexOf('Microsoft YaHei UI') < sansLine.indexOf('Inter'));
-    assert.ok(sansLine.indexOf('PingFang SC') < sansLine.indexOf('Inter'));
+    assert.ok(sansLine.includes('Segoe UI Variable Text'));
+    assert.ok(sansLine.includes('SF Pro Text'));
+    assert.ok(sansLine.includes('PingFang SC'));
+    assert.ok(sansLine.includes('Microsoft YaHei UI'));
+    assert.equal(sansLine.includes('Inter'), false);
 
     const monoLine = /--font-mono:\s*([^;]+);/.exec(tokensCss)?.[1] ?? '';
     assert.ok(monoLine.indexOf('Consolas') < monoLine.indexOf('JetBrains Mono'));

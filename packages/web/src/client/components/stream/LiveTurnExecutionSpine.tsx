@@ -1,8 +1,9 @@
 import { ScrollText } from 'lucide-react';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { deriveLiveTurnSpine } from '../../lib/stream-model.js';
 import type { RunStreamBuffer } from '../../stores/types.js';
 import { ExecutionSpine } from '../ui/index.js';
+import { TurnToolGroup, toolCallEntryToTurnToolItem } from './TurnToolGroup.js';
 
 export interface LiveTurnExecutionSpineProps {
   readonly stream: RunStreamBuffer;
@@ -13,7 +14,7 @@ export interface LiveTurnExecutionSpineProps {
 /**
  * Single collapsible ExecutionSpine for an active/settling/failed live turn.
  * Prioritizes active tool name or failure reason over elapsed stopwatch & counts,
- * and reveals thinking trace + system log entry when expanded.
+ * and reveals thinking trace + live tool rows + system log entry when expanded.
  */
 export function LiveTurnExecutionSpine({
   stream,
@@ -22,9 +23,12 @@ export function LiveTurnExecutionSpine({
 }: LiveTurnExecutionSpineProps): ReactElement | null {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [expanded, setExpanded] = useState(false);
+  const thinkingBodyRef = useRef<HTMLDivElement | null>(null);
+  const stickThinkingRef = useRef(true);
 
   useEffect(() => {
     setExpanded(false);
+    stickThinkingRef.current = true;
   }, [stream.runId]);
 
   useEffect(() => {
@@ -39,6 +43,19 @@ export function LiveTurnExecutionSpine({
       clearInterval(timer);
     };
   }, [stream.status, stream.startedAt]);
+
+  const trimmedThinking = thinkingText?.trim() ?? '';
+  useEffect(() => {
+    const el = thinkingBodyRef.current;
+    if (expanded && el !== null && stickThinkingRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [expanded, trimmedThinking]);
+
+  const liveToolItems = useMemo(
+    () => stream.toolCalls.map((tc) => toolCallEntryToTurnToolItem(tc, stream.runId)),
+    [stream.toolCalls, stream.runId],
+  );
 
   const summary = deriveLiveTurnSpine(stream, thinkingText, nowMs);
   if (!summary.hasProcess) {
@@ -56,9 +73,8 @@ export function LiveTurnExecutionSpine({
     );
   }
 
-  const trimmedThinking = thinkingText?.trim() ?? '';
   const hasExpandableDetail =
-    trimmedThinking.length > 0 || stream.status === 'failed' || stream.toolCalls.length > 0;
+    trimmedThinking.length > 0 || stream.status === 'failed' || liveToolItems.length > 0;
 
   return (
     <div className="live-turn-spine-wrap">
@@ -71,23 +87,48 @@ export function LiveTurnExecutionSpine({
         onToggle={hasExpandableDetail ? () => setExpanded((prev) => !prev) : undefined}
       />
 
-      {expanded && hasExpandableDetail ? (
-        <div className="live-turn-spine-detail">
-          {trimmedThinking.length > 0 ? (
-            <div className="turn-thinking-body">{trimmedThinking}</div>
+      <div className="v6-fold v6-live-spine-fold" data-open={expanded && hasExpandableDetail ? 'true' : 'false'}>
+        <div className="v6-fold-inner">
+          {expanded && hasExpandableDetail ? (
+            <div className="live-turn-spine-detail">
+              {trimmedThinking.length > 0 ? (
+                <div
+                  ref={thinkingBodyRef}
+                  className="turn-thinking-body"
+                  onScroll={(ev) => {
+                    const el = ev.currentTarget;
+                    stickThinkingRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+                  }}
+                >
+                  {trimmedThinking}
+                </div>
+              ) : null}
+              {liveToolItems.length > 0 ? (
+                <TurnToolGroup
+                  turnKey={`live-${stream.runId}`}
+                  items={liveToolItems}
+                  isRunning={stream.status === 'running'}
+                  hasError={stream.status === 'failed'}
+                  defaultOpen
+                  channelId={stream.channelId}
+                  workspaceId={stream.workspaceId}
+                  runId={stream.runId}
+                />
+              ) : null}
+              <div className="live-turn-spine-actions">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={onOpenSystemLog}
+                >
+                  <ScrollText size={13} strokeWidth={1.5} />
+                  <span>查看系统日志</span>
+                </button>
+              </div>
+            </div>
           ) : null}
-          <div className="live-turn-spine-actions">
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              onClick={onOpenSystemLog}
-            >
-              <ScrollText size={13} strokeWidth={1.5} />
-              <span>查看系统日志</span>
-            </button>
-          </div>
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

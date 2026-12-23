@@ -1,7 +1,8 @@
-import { Check, Inbox, Plus, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Check, Inbox, Plus, RefreshCw, RotateCcw } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { formatRelativeTime } from '../../lib/format-time.js';
 import { INBOX_KIND_SPECS, INBOX_PROMISES } from '../../lib/inbox-kinds.js';
+import type { ActiveRunsCoverage } from '../../stores/inbox-store.js';
 import { Button } from '../ui/index.js';
 import {
   CardKindIcon,
@@ -15,8 +16,15 @@ export interface InboxEmptyStateProps {
   readonly group: DeskGroup;
   readonly resolvedHistoryCount: number;
   readonly activeSnoozedCount?: number;
+  readonly coverage?: ActiveRunsCoverage | null;
+  readonly error?: string | null;
+  readonly hasStaleData?: boolean;
+  readonly loading?: boolean;
+  readonly loadingMoreCoverage?: boolean;
   readonly onSelectGroup: (group: DeskGroup) => void;
   readonly onRestoreSnoozed?: () => void;
+  readonly onRetry?: () => void;
+  readonly onLoadMoreCoverage?: () => void;
   readonly onNewThread: () => void;
 }
 
@@ -24,26 +32,74 @@ export function InboxEmptyState({
   group,
   resolvedHistoryCount,
   activeSnoozedCount = 0,
+  coverage = null,
+  error = null,
+  hasStaleData = false,
+  loading = false,
+  loadingMoreCoverage = false,
   onSelectGroup,
   onRestoreSnoozed,
+  onRetry,
+  onLoadMoreCoverage,
   onNewThread,
 }: InboxEmptyStateProps): ReactElement {
   const blockingCount = INBOX_PROMISES.filter((p) => INBOX_KIND_SPECS[p.kind].blocking).length;
   const laterCount = INBOX_PROMISES.length - blockingCount;
+  const isQueueGroup = group === 'now' || group === 'later';
+  const isFailed = isQueueGroup && error !== null && !hasStaleData;
+  const isIncomplete =
+    isQueueGroup && !isFailed && (hasStaleData || (coverage !== null && !coverage.complete));
 
-  return (
-    <section className="desk-clear" aria-label="收件箱空状态">
-      <Inbox size={42} strokeWidth={1.4} className="desk-clear-icon" aria-hidden="true" />
-      <h2>
-        {group === 'now'
-          ? '需要你的事都处理完了'
-          : group === 'later'
-            ? activeSnoozedCount > 0
+  const heading =
+    group === 'now'
+      ? isFailed
+        ? '暂时无法确认待处理事项'
+        : isIncomplete
+          ? '已扫描范围内无待处理'
+          : '需要你的事都处理完了'
+      : group === 'later'
+        ? isFailed
+          ? '暂时无法确认稍后查看提醒'
+          : isIncomplete
+            ? '已扫描范围内无稍后查看提醒'
+            : activeSnoozedCount > 0
               ? `当前有 ${activeSnoozedCount} 项无进展提醒已暂缓`
               : '目前没有需要稍后查看的提醒'
-            : '还没有处理记录'}
-      </h2>
-      {group === 'now' ? (
+        : '还没有处理记录';
+
+  const incompleteReason =
+    coverage !== null && !coverage.complete && coverage.reason !== null
+      ? coverage.reason
+      : '部分数据源上次刷新未完成，当前仅基于上次已知快照。';
+
+  return (
+    <section
+      className="desk-clear"
+      aria-label="收件箱空状态"
+      data-empty-state={isFailed ? 'error' : isIncomplete ? 'incomplete' : 'complete'}
+    >
+      <Inbox size={42} strokeWidth={1.4} className="desk-clear-icon" aria-hidden="true" />
+      <h2>{heading}</h2>
+      {isFailed ? (
+        <div
+          className="inbox-coverage-note inbox-empty-notice"
+          role="alert"
+          data-testid="inbox-empty-error-notice"
+        >
+          <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      ) : isIncomplete ? (
+        <div
+          className="inbox-coverage-note inbox-empty-notice"
+          role="status"
+          data-testid="inbox-empty-coverage-notice"
+        >
+          <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{incompleteReason}</span>
+        </div>
+      ) : null}
+      {group === 'now' && !isFailed && !isIncomplete ? (
         <>
           <p className="muted">
             只在 {blockingCount} 类需要你裁决时打断你；另有 {laterCount} 类非阻塞提醒会归入「稍后查看」（共 {INBOX_PROMISES.length} 类）：
@@ -58,7 +114,59 @@ export function InboxEmptyState({
         </>
       ) : null}
       <div className="row-wrap">
-        {group === 'now' ? (
+        {isFailed ? (
+          <>
+            {onRetry !== undefined ? (
+              <Button
+                variant="primary"
+                data-act="inbox-empty-retry"
+                loading={loading}
+                onClick={onRetry}
+              >
+                <RefreshCw size={14} strokeWidth={1.6} />
+                <span>重试</span>
+              </Button>
+            ) : null}
+            <Button onClick={onNewThread}>
+              <Plus size={14} strokeWidth={1.6} />
+              <span>新对话</span>
+            </Button>
+          </>
+        ) : isIncomplete ? (
+          <>
+            {coverage?.canLoadMore && onLoadMoreCoverage !== undefined ? (
+              <Button
+                variant="primary"
+                data-act="inbox-load-more"
+                loading={loadingMoreCoverage}
+                onClick={onLoadMoreCoverage}
+              >
+                <span>继续加载更早历史</span>
+              </Button>
+            ) : null}
+            {onRetry !== undefined ? (
+              <Button
+                variant={coverage?.canLoadMore ? 'default' : 'primary'}
+                data-act="inbox-empty-retry"
+                loading={loading && !loadingMoreCoverage}
+                onClick={onRetry}
+              >
+                <RefreshCw size={14} strokeWidth={1.6} />
+                <span>重新扫描</span>
+              </Button>
+            ) : null}
+            {group === 'now' && resolvedHistoryCount > 0 ? (
+              <Button variant="ghost" onClick={() => onSelectGroup('history')}>
+                查看处理记录
+              </Button>
+            ) : group === 'now' ? (
+              <Button variant="ghost" onClick={onNewThread}>
+                <Plus size={14} strokeWidth={1.6} />
+                <span>新对话</span>
+              </Button>
+            ) : null}
+          </>
+        ) : group === 'now' ? (
           resolvedHistoryCount > 0 ? (
             <Button onClick={() => onSelectGroup('history')}>查看处理记录</Button>
           ) : (

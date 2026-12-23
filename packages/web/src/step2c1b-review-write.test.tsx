@@ -461,6 +461,7 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
 
       // Revert Hunk 1 ONLY -> sends real hunkKey hk_multi_top + expectedSha (NOT __file__)
       await dom.click(hunkButtons[0]!);
+      await dom.click(globalThis.document.querySelector('button[data-act="confirm-revert"]')!);
       assert.equal(revertReqs.length, 1);
       assert.equal(revertReqs[0]!['diffScope'], 'working_tree');
       assert.equal(revertReqs[0]!['filePath'], 'src/multi.ts');
@@ -484,6 +485,7 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
         '.diff-hunk-block[data-hunk-key="hk_multi_top"] button[data-act="revert-hunk"]',
       ) as HTMLButtonElement;
       await dom.click(revertAgainBtn);
+      await dom.click(globalThis.document.querySelector('button[data-act="confirm-revert"]')!);
       await flush(10);
       assert.equal(revertReqs.length, 2, 'must NOT auto-retry after 409');
       assert.ok(diffRefreshCount > refreshBefore409, '409 must refresh original diff scope');

@@ -21,6 +21,7 @@ const st = (k) => STATUS[k].word;
 
 const state = {
   surface: 'inbox',
+  prevSurface: 'inbox',
   threadId: 't1',
   evidenceOpen: false,
   evTab: 'changes',
@@ -417,7 +418,7 @@ function renderThread(thread) {
     <div class="head-actions">
       <button class="btn btn--sm btn--icon btn--ghost" data-act="syslog" title="系统日志（内部事件，不进对话流）" aria-label="系统日志">${icon('terminal')}</button>
 
-      <button class="btn btn--sm ${state.evidenceOpen ? '' : 'btn--primary'}" data-act="ev-toggle">${icon('panel')}${state.evidenceOpen ? '收起证据台' : '证据台'} <span class="kbd">⌘\\</span></button>
+      <button class="btn btn--sm" data-act="ev-toggle">${icon('panel')}${state.evidenceOpen ? '收起证据台' : '证据台'} <span class="kbd">⌘\\</span></button>
     </div>
   </div>
   <div class="stage-scroll stage-scroll--center" id="stream-scroll">
@@ -459,7 +460,7 @@ function renderRoom(room) {
     ${mark(room.stopped?'done':'run')}<span class="chip">${room.stopped?'已停止':st('running')}</span>
     <div class="head-actions">
       <button class="btn btn--sm" data-act="req-card">${icon('card')}收敛提炼</button>
-      <button class="btn btn--sm ${state.evidenceOpen ? '' : 'btn--primary'}" data-act="ev-toggle">${icon('panel')}${state.evidenceOpen ? '收起证据台' : '证据台'}</button>
+      <button class="btn btn--sm" data-act="ev-toggle">${icon('panel')}${state.evidenceOpen ? '收起证据台' : '证据台'}</button>
     </div>
   </div>
   <div class="queue-bar">
@@ -628,7 +629,10 @@ function renderSettings() {
   return `
   <div class="page-head">
     <div class="crumbs"><span>设置</span><span class="sep">/</span><span class="current">${tabs.find((t) => t[0] === state.settingsTab)[1]}</span></div>
-    <div class="head-actions"><button class="btn btn--sm btn--ghost" data-act="surface" data-arg="inbox"><span class="kbd">Esc</span>返回</button></div>
+    <div class="head-actions">
+      <button class="btn btn--sm btn--ghost" data-act="palette" title="搜索与命令面板 (⌘K)">${icon('search')}<span>搜索</span><span class="kbd">⌘K</span></button>
+      <button class="btn btn--sm btn--ghost" data-act="settings-exit"><span class="kbd">Esc</span>返回</button>
+    </div>
   </div>
   <div class="stage-scroll">
     <div class="settings">
@@ -971,11 +975,11 @@ function render() {
   else if (state.surface === 'assets') stage = renderAssets();
   else stage = renderSettings();
 
-  app.className = `app ${state.reviewFull ? 'app--review' : ''}`;
+  app.className = `app ${state.reviewFull ? 'app--review' : state.surface === 'settings' ? 'app--settings' : ''}`;
   app.dataset.evidence = state.evidenceOpen || state.reviewFull ? 'open' : 'closed';
   app.dataset.drawer = state.drawer ? 'open' : 'closed';
   app.innerHTML = `
-    ${state.reviewFull ? '' : renderSidebar()}
+    ${state.reviewFull || state.surface === 'settings' ? '' : renderSidebar()}
     ${state.reviewFull ? '' : `<main class="stage" id="center-pane">${stage}</main>`}
     <aside class="evidence ${state.reviewFull ? 'evidence--full' : ''}" aria-label="证据台">${state.evidenceOpen || state.reviewFull ? renderEvidence() : ''}</aside>`;
 
@@ -1072,9 +1076,14 @@ const actions = {
     state.composer = arg==='room' ? '行尾归一化应该放在 parser 还是 render？请分别说明风险。' : '请把渲染管线的行尾归一化拆成独立子任务，先给我看计划。';
   },
   surface: (arg) => {
+    if (arg === 'settings' && state.surface !== 'settings') state.prevSurface = state.surface;
     if (arg==='thread' && THREADS[state.threadId].kind==='room') state.threadId='t1';
     if (arg==='room') state.threadId='r1';
     state.composer=''; state.surface = arg; state.drawer = false; state.scrollBottom = false; applyEvidenceContext(); },
+  'settings-exit': () => {
+    state.surface = state.prevSurface && state.prevSurface !== 'settings' ? state.prevSurface : 'inbox';
+    applyEvidenceContext();
+  },
   open: (arg) => { if (arg!==state.threadId) state.composer=''; state.threadId = arg; state.surface = THREADS[arg].kind === 'room' ? 'room' : 'thread'; state.drawer = false; state.scrollBottom = false; applyEvidenceContext(); },
   drawer: () => { if(innerWidth>1023) document.body.classList.toggle('compact'); else state.drawer = !state.drawer; },
   theme: () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; },
@@ -1231,7 +1240,7 @@ const actions = {
   roster: (arg) => { state.rosterSel = arg; },
   stance: (arg) => { AGENTS[state.rosterSel].stance = arg; },
   trust: (arg) => { AGENTS[state.rosterSel].trust = arg; },
-  'roster-jump': (arg) => { state.surface = 'settings'; state.settingsTab = 'roster'; state.rosterSel = arg; applyEvidenceContext(); },
+  'roster-jump': (arg) => { if (state.surface !== 'settings') state.prevSurface = state.surface; state.surface = 'settings'; state.settingsTab = 'roster'; state.rosterSel = arg; applyEvidenceContext(); },
   palette: () => { state.palette.open = true; state.palette.q = ''; state.palette.idx = 0; },
   'palette-close': () => { state.palette.open = false; },
   syslog: () => { state.syslog.open = !state.syslog.open; },
@@ -1386,7 +1395,7 @@ document.addEventListener('keydown', (e) => {
     if (state.palette.open) { state.palette.open = false; render(); return; }
     if (state.reviewFull) { state.reviewFull = false; render(); return; }
     if (state.syslog.open) { state.syslog.open = false; render(); return; }
-    if (state.surface === 'settings') { state.surface = 'inbox'; render(); return; }
+    if (state.surface === 'settings') { actions['settings-exit'](); render(); return; }
     if (state.drawer) { state.drawer = false; render(); }
     return;
   }

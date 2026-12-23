@@ -7,10 +7,11 @@ import type {
   RosterAgent,
   ScopedDiffResponse,
 } from '@agent-delegate/shared';
-import { GitBranch, RotateCcw, Terminal } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { Check, ChevronDown, Copy, GitBranch, RotateCcw, Terminal } from 'lucide-react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { planStatusWord, subtaskStatusWord } from '../../lib/status-dict.js';
 import { verifySummaryLabel } from '../../lib/merge-gate.js';
+import type { RunStreamBuffer } from '../../stores/types.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 
 export type EvidenceTabId = 'plan' | 'changes' | 'files' | 'terminal' | 'artifacts';
@@ -272,20 +273,172 @@ export function EvidencePlanTab({
 export interface EvidenceTerminalTabProps {
   readonly detail: PlanDetailResponse | undefined;
   readonly messages: readonly Message[];
+  readonly liveStreams?: readonly RunStreamBuffer[];
 }
 
 interface TerminalEntry {
   readonly id: string;
+  readonly source: string;
   readonly cmd: string;
   readonly exitCode: number | null;
   readonly statusLabel: string | null;
   readonly statusTone: 'add' | 'del' | 'neutral';
   readonly output: string;
   readonly uncollectedOutput: boolean;
+  readonly defaultOpen: boolean;
 }
 
-export function EvidenceTerminalTab({ detail, messages }: EvidenceTerminalTabProps): ReactElement {
+function parseExitCode(output: string | undefined): number | null {
+  if (!output) {
+    return null;
+  }
+  const match = /\[exit\s+(-?\d+)\]/i.exec(output);
+  if (match?.[1] === undefined) {
+    return null;
+  }
+  const n = Number.parseInt(match[1], 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+function TerminalEntryCard({ entry }: { readonly entry: TerminalEntry }): ReactElement {
+  const [open, setOpen] = useState(entry.defaultOpen);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  function handleCopy(): void {
+    const text = entry.uncollectedOutput ? entry.cmd : `$ ${entry.cmd}\n${entry.output}`;
+    if (
+      typeof globalThis.navigator !== 'undefined' &&
+      globalThis.navigator.clipboard !== undefined &&
+      typeof globalThis.navigator.clipboard.writeText === 'function'
+    ) {
+      void globalThis.navigator.clipboard.writeText(text).then(
+        () => {
+          setCopyState('copied');
+          if (timerRef.current !== null) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => setCopyState('idle'), 1800);
+        },
+        () => {
+          setCopyState('failed');
+          if (timerRef.current !== null) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => setCopyState('idle'), 1800);
+        },
+      );
+    } else {
+      setCopyState('failed');
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopyState('idle'), 1800);
+    }
+  }
+
+  return (
+    <div className="v6-term" data-term-id={entry.id}>
+      <div className="v6-term-head">
+        <button
+          type="button"
+          className="v6-term-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <ChevronDown
+            size={13}
+            strokeWidth={1.6}
+            className="shrink-0 muted"
+            style={open ? undefined : { transform: 'rotate(-90deg)' }}
+            aria-hidden="true"
+          />
+          <Terminal size={14} strokeWidth={1.6} className="shrink-0 muted" aria-hidden="true" />
+          <span className="v6-term-cmd mono truncate" title={entry.cmd}>
+            $ {entry.cmd}
+          </span>
+        </button>
+        <span className="v6-term-meta">
+          <span className="muted text-xs">{entry.source}</span>
+          {entry.statusLabel !== null ? (
+            <span
+              className={`chip mono${
+                entry.statusTone === 'add'
+                  ? ' chip--add'
+                  : entry.statusTone === 'del'
+                    ? ' chip--del'
+                    : ''
+              }`}
+            >
+              {entry.statusLabel}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm v6-term-copy"
+            aria-label={copyState === 'copied' ? '已复制命令输出' : '复制命令与输出'}
+            onClick={handleCopy}
+          >
+            {copyState === 'copied' ? <Check size={12} /> : <Copy size={12} />}
+            <span>{copyState === 'copied' ? '已复制' : copyState === 'failed' ? '失败' : '复制'}</span>
+          </button>
+        </span>
+      </div>
+      {open ? (
+        <pre className={`v6-term-out v6-term-out--bounded mono${entry.uncollectedOutput ? ' muted' : ''}`}>
+          {entry.output}
+        </pre>
+      ) : null}
+    </div>
+  );
+}
+
+export function EvidenceTerminalTab({
+  detail,
+  messages,
+  liveStreams = [],
+}: EvidenceTerminalTabProps): ReactElement {
   const entries: TerminalEntry[] = [];
+
+  // Surface live running/recent bash tool calls truthfully
+  for (const stream of liveStreams) {
+    for (const tc of stream.toolCalls) {
+      if (tc.category !== 'bash') continue;
+      const rawCmd =
+        typeof tc.input === 'object' && tc.input !== null && 'command' in tc.input
+          ? String((tc.input as Record<string, unknown>)['command'] ?? '').trim()
+          : tc.toolName;
+      const rawOut = (tc.outputDelta || (typeof tc.output === 'string' ? tc.output : '')).trim();
+      const exitCode = parseExitCode(rawOut);
+      entries.push({
+        id: `live:${stream.runId}:${tc.toolCallId}`,
+        source: '实时运行',
+        cmd: rawCmd || 'bash',
+        exitCode,
+        statusLabel:
+          tc.status === 'running'
+            ? '运行中'
+            : exitCode !== null
+              ? `exit ${exitCode}`
+              : tc.isError
+                ? '失败（退出码未采集）'
+                : '已结束（退出码未采集）',
+        statusTone:
+          tc.status === 'running'
+            ? 'neutral'
+            : exitCode === 0
+              ? 'add'
+              : exitCode !== null || tc.isError
+                ? 'del'
+                : 'neutral',
+        output: rawOut.length > 0 ? rawOut : '未采集到命令输出',
+        uncollectedOutput: rawOut.length === 0,
+        defaultOpen: tc.status === 'running' || tc.isError,
+      });
+    }
+  }
 
   if (detail !== undefined) {
     const subtaskById = new Map(detail.subtasks.map((s) => [s.id, s]));
@@ -306,6 +459,7 @@ export function EvidenceTerminalTab({ detail, messages }: EvidenceTerminalTabPro
         const isPendingRun = run.status === 'running';
         entries.push({
           id: `run:${run.id}`,
+          source: `计划验证 · ${st?.title ?? run.subtaskId}`,
           cmd: st?.verifyCommand ?? `验证 · ${st?.title ?? run.subtaskId}`,
           exitCode: run.verifyExitCode,
           statusLabel:
@@ -322,6 +476,7 @@ export function EvidenceTerminalTab({ detail, messages }: EvidenceTerminalTabPro
                 : 'neutral',
           output: rawOut.length > 0 ? (run.verifyOutputTail ?? run.errorMessage ?? '') : '未采集到命令输出',
           uncollectedOutput: rawOut.length === 0,
+          defaultOpen: true,
         });
       }
     }
@@ -331,12 +486,14 @@ export function EvidenceTerminalTab({ detail, messages }: EvidenceTerminalTabPro
       if (st.verifyCommand && !runsBySubtaskId.has(st.id)) {
         entries.push({
           id: `subtask-pending:${st.id}`,
+          source: `计划验证 · ${st.title}`,
           cmd: st.verifyCommand,
           exitCode: null,
           statusLabel: '尚未执行',
           statusTone: 'neutral',
           output: '该命令尚未运行，无执行输出。',
           uncollectedOutput: true,
+          defaultOpen: false,
         });
       }
     }
@@ -352,14 +509,27 @@ export function EvidenceTerminalTab({ detail, messages }: EvidenceTerminalTabPro
           continue;
         }
         const rawOut = (item.outputPreview ?? '').trim();
+        const exitCode = parseExitCode(rawOut);
         entries.push({
           id: `tool:${msg.id}:${item.toolCallId}`,
+          source: '对话终端',
           cmd: cmdText,
-          exitCode: null,
-          statusLabel: item.isError ? '执行失败' : '已执行',
-          statusTone: item.isError ? 'del' : 'neutral',
+          exitCode,
+          statusLabel:
+            exitCode !== null
+              ? `exit ${exitCode}`
+              : item.isError
+                ? '失败（退出码未采集）'
+                : '已结束（退出码未采集）',
+          statusTone:
+            exitCode === 0
+              ? 'add'
+              : exitCode !== null || item.isError
+                ? 'del'
+                : 'neutral',
           output: rawOut.length > 0 ? (item.outputPreview ?? '') : '未采集到命令输出',
           uncollectedOutput: rawOut.length === 0,
+          defaultOpen: true,
         });
       }
     }
@@ -379,30 +549,7 @@ export function EvidenceTerminalTab({ detail, messages }: EvidenceTerminalTabPro
   return (
     <div className="v6-ev-body">
       {entries.map((entry) => (
-        <div key={entry.id} className="v6-term">
-          <div className="v6-term-head">
-            <Terminal size={14} strokeWidth={1.6} className="shrink-0 muted" aria-hidden="true" />
-            <span className="v6-term-cmd mono truncate" title={entry.cmd}>
-              $ {entry.cmd}
-            </span>
-            {entry.statusLabel !== null ? (
-              <span
-                className={`chip mono${
-                  entry.statusTone === 'add'
-                    ? ' chip--add'
-                    : entry.statusTone === 'del'
-                      ? ' chip--del'
-                      : ''
-                }`}
-              >
-                {entry.statusLabel}
-              </span>
-            ) : null}
-          </div>
-          <pre className={`v6-term-out mono${entry.uncollectedOutput ? ' muted' : ''}`}>
-            {entry.output}
-          </pre>
-        </div>
+        <TerminalEntryCard key={entry.id} entry={entry} />
       ))}
     </div>
   );
@@ -588,7 +735,7 @@ export function EvidenceArtifactsTab({
         <div className="v6-artifact">
           <div className="v6-artifact-title">需求卡（未生成）</div>
           <div className="v6-artifact-desc">
-            来自圆桌的交接单（从圆桌转交到当前频道后才会出现在这里）。
+            来源：圆桌讨论提炼并转交到本频道的交接单。当前频道尚无关联需求卡；如需先多角色对齐方案，可新开圆桌并在收敛后转交规划。
           </div>
         </div>
       )}
@@ -603,8 +750,10 @@ export function EvidenceArtifactsTab({
         </div>
       ) : (
         <div className="v6-artifact">
-          <div className="v6-artifact-title">验证记录</div>
-          <div className="v6-artifact-desc">当前频道还没有绑定执行计划，计划运行验收后会汇总在这里。</div>
+          <div className="v6-artifact-title">验证记录（未绑定计划）</div>
+          <div className="v6-artifact-desc">
+            来源：执行计划中各子任务的验证命令与退出码。在对话中发起规划并批准执行后，验证结果会实时汇总到这里。
+          </div>
         </div>
       )}
     </div>

@@ -568,6 +568,8 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       )!;
       assert.ok(revertBtn);
       await dom.click(revertBtn);
+      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      await dom.click(confirmRevertBtn);
       assert.ok(authBlock.classList.contains('is-reverted'));
       assert.match(authBlock.textContent ?? '', /已还原/);
 

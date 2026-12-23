@@ -148,6 +148,7 @@ export interface AppStoreActions {
   setRightPanelOpen(open: boolean): void;
   selectWorkspace(workspaceId: string | null): void;
   loadInitialData(): Promise<void>;
+  refreshWorkspaces(): Promise<void>;
   importWorkspace(input: {
     readonly path?: string;
     readonly name?: string;
@@ -1066,6 +1067,9 @@ export function createAppStore(deps: AppStoreDeps) {
       void get()
         .loadWorkspaceWorktrees(wsId)
         .catch(() => {});
+      void get()
+        .refreshWorkspaces()
+        .catch(() => {});
       return res;
     },
 
@@ -1078,6 +1082,17 @@ export function createAppStore(deps: AppStoreDeps) {
         },
       }));
       return res;
+    },
+
+    async refreshWorkspaces() {
+      if (get().authStatus !== 'authenticated') {
+        return;
+      }
+      const res = await deps.getApiClient().listWorkspaces();
+      if (!Array.isArray(res?.workspaces)) {
+        return;
+      }
+      set({ workspaces: res.workspaces });
     },
 
     async restoreWorktreeSnapshot(workspaceId, snapId) {
@@ -1983,6 +1998,13 @@ export function createAppStore(deps: AppStoreDeps) {
             };
           });
         }
+      }
+
+      if (
+        event.event_type === 'agent.turn_completed' ||
+        event.event_type === 'agent.turn_failed'
+      ) {
+        void get().refreshWorkspaces().catch(() => {});
       }
 
       if (

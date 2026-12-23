@@ -666,9 +666,10 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       assert.ok(thinkArticle);
       assert.equal(thinkArticle.querySelector('.turn-body'), null);
 
-      // M08-013: visible friendly engine/model in toolbar, never raw adapterId
+      // M08-013: friendly engine/model moved into timestamp title (DIFF-06), never raw adapterId
       const hoverBars = Array.from(dom.container.querySelectorAll('.turn-hover-toolbar'));
-      assert.ok(hoverBars.some((b) => (b.textContent ?? '').includes('Codex · gpt-5.4')));
+      const hoverTimes = Array.from(dom.container.querySelectorAll('.turn-hover-toolbar time[title]'));
+      assert.ok(hoverTimes.some((t) => (t.getAttribute('title') ?? '').includes('Codex · gpt-5.4')));
       assert.ok(!hoverBars.some((b) => (b.textContent ?? '').includes('claude-code')));
 
       // M14-015: unknown live roundtable speaker renders '待确认', friendly engine name, never raw adapterId

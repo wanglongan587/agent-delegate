@@ -689,13 +689,14 @@
 
 .center-stream .turn-entry:not(.turn-entry--user) .turn-hover-toolbar {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 2px);
   right: 0;
   pointer-events: none;
 }
 
 .center-stream .turn-entry:not(.turn-entry--user):hover .turn-hover-toolbar,
 .center-stream .turn-entry:not(.turn-entry--user):focus-within .turn-hover-toolbar {
+  opacity: 1;
   pointer-events: auto;
 }
 

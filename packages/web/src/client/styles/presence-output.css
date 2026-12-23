@@ -80,19 +80,19 @@
   background: var(--bg-intent-hover);
 }
 
+/* Closed-state evidence bench toggle uses calm secondary outlined surface weight (no pure-black solid fill) */
 .btn.v6-ev-toggle-btn.is-closed,
 .v6-ev-toggle-btn.is-closed {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: var(--bg-surface);
+  background: var(--bg-surface);
+  border-color: var(--border-subtle-emphasis);
+  color: var(--text-primary);
 }
 
 .btn.v6-ev-toggle-btn.is-closed:hover:not(:disabled),
 .v6-ev-toggle-btn.is-closed:hover {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: var(--bg-surface);
-  opacity: 0.9;
+  background: var(--bg-intent-hover);
+  border-color: var(--border-subtle-emphasis);
+  color: var(--text-primary);
 }
 
 .v6-ev-toggle-btn .kbd {
@@ -103,9 +103,9 @@
 }
 
 .v6-ev-toggle-btn.is-closed .kbd {
-  background: color-mix(in oklab, var(--bg-surface) 14%, transparent);
-  border-color: transparent;
-  color: inherit;
+  background: var(--bg-sunken);
+  border-color: var(--border-hairline);
+  color: var(--text-muted);
 }
 
 .center-stream .stream-scroll {
@@ -187,6 +187,13 @@
   color: var(--text-muted);
 }
 
+.v6-start-hint {
+  margin: 2px 0 0;
+  font-size: var(--fs-code);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 /* User message: right-aligned calm soft bubble */
 .center-stream .turn-entry--user {
   position: relative;
@@ -198,6 +205,22 @@
   background: var(--bg-sunken);
   color: var(--text-primary);
   gap: 6px;
+}
+
+.center-stream .turn-entry--user.turn-entry--has-attachments {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.center-stream .turn-entry--user .turn-user-text-bubble {
+  padding: 11px 18px;
+  border-radius: var(--r-3xl);
+  background: var(--bg-sunken);
 }
 
 .center-stream .turn-entry--user .turn-user-label {
@@ -213,15 +236,25 @@
 
 .center-stream .turn-entry--user .turn-hover-toolbar {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 2px);
   right: 4px;
   justify-content: flex-end;
   white-space: nowrap;
   pointer-events: none;
 }
 
+.center-stream .turn-hover-toolbar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  height: 8px;
+}
+
 .center-stream .turn-entry--user:hover .turn-hover-toolbar,
 .center-stream .turn-entry--user:focus-within .turn-hover-toolbar {
+  opacity: 1;
   pointer-events: auto;
 }
 
@@ -250,6 +283,7 @@
   margin-top: 2px;
 }
 
+.v6-agent-turn-head > .turn-tool-group > .v6-process-fold,
 .v6-agent-turn-head > .turn-tool-group > .turn-tool-group-body {
   flex: 1 0 100%;
   order: 3;
@@ -261,6 +295,7 @@
   display: contents;
 }
 
+.v6-agent-turn-head > .live-turn-spine-wrap > .v6-live-spine-fold,
 .v6-agent-turn-head > .live-turn-spine-wrap > .live-turn-spine-detail {
   flex: 1 0 100%;
   order: 2;
@@ -365,22 +400,46 @@
 
 .center-stream .markdown-view strong,
 .center-stream .markdown-view b {
-  font-weight: 650;
+  font-weight: 600;
+}
+
+.center-stream .markdown-view strong code,
+.center-stream .markdown-view b code {
+  font-weight: 500;
 }
 
 .center-stream .markdown-view ul,
 .center-stream .markdown-view ol {
-  margin: 0 0 12px;
-  padding-left: 20px;
+  margin: 0 0 16px;
+  padding-left: 24px;
 }
 
 .center-stream .markdown-view li {
-  margin: 4px 0;
+  margin: 6px 0;
+  line-height: 1.76;
+}
+
+.center-stream .markdown-view li::marker {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.center-stream .markdown-view li > p {
+  margin: 0 0 6px;
+}
+
+.center-stream .markdown-view li > p:last-child {
+  margin-bottom: 0;
+}
+
+.center-stream .markdown-view li > :is(ul, ol) {
+  margin: 6px 0 4px;
+  padding-left: 20px;
 }
 
 .center-stream .markdown-view blockquote {
   margin: 16px 0;
-  padding: 8px 16px;
+  padding: 6px 16px;
   border-left: 2px solid var(--border-subtle-emphasis);
   background: transparent;
   color: var(--text-secondary);
@@ -388,26 +447,36 @@
 
 /* 只有真正的行内代码才带胶囊底；代码卡（pre > code）是一整块平面，不逐行上底色 */
 .center-stream .markdown-view :not(pre) > code {
-  font-size: 0.9em;
-  line-height: 1.5;
-  padding: 2px 5px;
+  font-size: 0.88em;
+  line-height: 1.45;
+  padding: 2px 6px;
+  margin: 0 2px;
+  border: none;
   border-radius: var(--r-2xs);
   background: var(--bg-sunken);
+  vertical-align: baseline;
 }
 
 .center-stream .markdown-view pre code {
   padding: 0;
+  margin: 0;
   border-radius: 0;
   background: transparent;
   font-size: inherit;
 }
 
-/* File / cite refs in prose: prototype .prose .cite (clean mono verify-blue, no pill or </> clutter) */
+/* File / cite refs in prose: distinct verify-blue soft pill matching §3.3.3 */
 .center-stream .markdown-view .codex-file-link {
   display: inline;
+  padding: 1px 6px;
+  margin: 0 2px;
+  border-radius: var(--r-2xs);
+  background: var(--sig-verify-soft);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   font-family: var(--font-mono);
-  font-size: 0.9em;
-  line-height: 1.5;
+  font-size: 0.88em;
+  line-height: 1.45;
   font-weight: 400;
   color: var(--link-file);
   text-decoration: none;
@@ -421,12 +490,15 @@
 }
 
 .center-stream .markdown-view .md-file-chip {
-  margin: 0;
-  padding: 0;
-  background: transparent;
+  display: inline-flex;
+  align-items: baseline;
+  margin: 0 2px;
+  padding: 1px 6px;
+  border-radius: var(--r-2xs);
+  background: var(--sig-verify-soft);
   color: var(--link-file);
-  font-size: 0.9em;
-  line-height: 1.5;
+  font-size: 0.88em;
+  line-height: 1.45;
   font-weight: 400;
   text-decoration: none;
   text-align: left;
@@ -435,7 +507,7 @@
 }
 
 .center-stream .markdown-view .md-file-chip:hover {
-  background: transparent;
+  background: var(--sig-verify-soft);
   color: var(--link-file-hover);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -620,11 +692,148 @@
 
 .center-stream .turn-tool-group-body {
   display: grid;
-  gap: 4px;
-  padding: 6px 0 4px 6px;
+  gap: 6px;
+  padding: 6px 0 4px 12px;
   border-left: 1px solid var(--border-hairline);
   margin: 2px 0 6px 4px;
   transition: opacity 180ms var(--ease-studio), transform 180ms var(--ease-studio);
+}
+
+.v6-process-section-label {
+  font-size: var(--fs-code);
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.center-stream .v6-process-thinking-inline {
+  margin: 0;
+  padding: 0 6px 0 0;
+  border-left: none;
+  max-height: 200px;
+}
+
+.turn-tool-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.turn-tool-filter-btn {
+  padding: 2px 8px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-hairline);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+  cursor: pointer;
+}
+
+.turn-tool-filter-btn.is-active,
+.turn-tool-filter-btn:hover {
+  background: var(--bg-intent-hover);
+  color: var(--text-primary);
+  border-color: var(--border-subtle-emphasis);
+}
+
+.turn-tool-list-scroll {
+  display: grid;
+  gap: 4px;
+  max-height: min(320px, 42dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.turn-tool-row--interactive {
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+}
+
+.turn-tool-row-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.turn-tool-row-args.is-unavailable {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.turn-tool-detail {
+  margin: 2px 0 6px 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-code);
+}
+
+.turn-tool-detail-meta {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.turn-tool-detail-args {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.turn-tool-detail-copy {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.turn-tool-detail-output {
+  margin: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.codex-shell-card-empty {
+  padding: 8px 12px;
+  font-size: var(--fs-code);
+}
+
+.v6-term-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v6-term-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.v6-term-out--bounded {
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 @starting-style {
@@ -1128,20 +1337,20 @@
 }
 
 .center-stream .composer-attach-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   justify-content: center;
   border-radius: var(--r-xs);
   color: var(--text-muted);
-  opacity: 0;
+  opacity: 0.75;
   transition: opacity 120ms var(--ease-studio), color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
 }
 
 .center-stream .composer-shell-main:hover .composer-attach-btn:not(:disabled),
 .center-stream .composer-shell-main:focus-within .composer-attach-btn:not(:disabled),
 .center-stream .composer-attach-btn:focus-visible {
-  opacity: 0.82;
+  opacity: 1;
 }
 
 .center-stream .composer-attach-btn:hover:not(:disabled) {
@@ -1158,20 +1367,20 @@
 }
 
 .center-stream .ui-composer-shell__more-trigger {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   justify-content: center;
   border-color: transparent;
   color: var(--text-muted);
-  opacity: 0;
+  opacity: 0.75;
   transition: opacity 120ms var(--ease-studio), color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
 }
 
 .center-stream .composer-shell-main:hover .ui-composer-shell__more-trigger:not(:disabled),
 .center-stream .composer-shell-main:focus-within .ui-composer-shell__more-trigger:not(:disabled),
 .center-stream .ui-composer-shell__more-trigger:focus-visible {
-  opacity: 0.82;
+  opacity: 1;
 }
 
 .center-stream .ui-composer-shell__more-trigger:hover:not(:disabled),
@@ -1244,8 +1453,11 @@
 }
 
 .center-stream .ui-btn.composer-primary-cta:disabled {
-  opacity: 0.85;
-  cursor: default;
+  background-color: var(--bg-sunken);
+  border-color: var(--border-hairline);
+  color: var(--text-disabled);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .center-stream .ui-btn.composer-primary-cta.composer-stop-cta {

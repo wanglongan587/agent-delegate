@@ -50,6 +50,41 @@ export function normalizeTurnTracePath(rawTarget: string, repoPath: string | nul
   return normalizedFallback.length > 0 ? normalizedFallback : null;
 }
 
+const TOOL_QUERY_INPUT_KEYS = [
+  'pattern',
+  'query',
+  'glob',
+  'regex',
+  'search',
+  'q',
+  'url',
+  'uri',
+  'symbol',
+  'name',
+  'prompt',
+  'description',
+] as const;
+
+function extractToolQuerySummary(
+  rawInput: unknown,
+  secrets: readonly (string | undefined)[] = [],
+): string | undefined {
+  if (typeof rawInput !== 'object' || rawInput === null || Array.isArray(rawInput)) {
+    return undefined;
+  }
+  const record = rawInput as Record<string, unknown>;
+  for (const key of TOOL_QUERY_INPUT_KEYS) {
+    const val = record[key];
+    if (typeof val === 'string') {
+      const collapsed = val.replace(/\s+/g, ' ').trim();
+      if (collapsed.length > 0) {
+        return redactSecrets(collapsed, { secrets, maxLength: MAX_SUMMARY_CHARS });
+      }
+    }
+  }
+  return undefined;
+}
+
 export function extractWorkTraceSteps(
   events: readonly CanonicalAgentEvent[],
   repoPath: string | null,
@@ -76,6 +111,10 @@ export function extractWorkTraceSteps(
     }
     if (targets.command !== undefined && targets.command.length > 0) {
       return targets.command.slice(0, 120);
+    }
+    const querySummary = extractToolQuerySummary(payload, processLiveSecrets.list());
+    if (querySummary !== undefined) {
+      return querySummary.slice(0, 120);
     }
     return '';
   };
@@ -232,6 +271,7 @@ function summarizeToolCall(
   toolName: string,
   command: string | undefined,
   targetPaths: readonly string[],
+  querySummary?: string,
 ): string {
   if (command !== undefined && command.length > 0) {
     const firstLine = command
@@ -243,6 +283,17 @@ function summarizeToolCall(
         ? `${firstLine.slice(0, MAX_SUMMARY_CHARS - 1)}…`
         : firstLine;
     }
+  }
+  if (querySummary !== undefined && querySummary.length > 0) {
+    if (targetPaths.length > 0) {
+      const combined = `${querySummary} · ${targetPaths.slice(0, 2).join(', ')}`;
+      return combined.length > MAX_SUMMARY_CHARS
+        ? `${combined.slice(0, MAX_SUMMARY_CHARS - 1)}…`
+        : combined;
+    }
+    return querySummary.length > MAX_SUMMARY_CHARS
+      ? `${querySummary.slice(0, MAX_SUMMARY_CHARS - 1)}…`
+      : querySummary;
   }
   if (targetPaths.length > 0) {
     const joined = targetPaths.slice(0, 4).join(', ');
@@ -413,7 +464,8 @@ export function extractTurnTimeline(
       targets.command !== undefined && targets.command.trim().length > 0
         ? targets.command.trim()
         : undefined;
-    const summary = summarizeToolCall(entry.toolName, command, targetPaths);
+    const querySummary = extractToolQuerySummary(mergedInput, secrets);
+    const summary = summarizeToolCall(entry.toolName, command, targetPaths, querySummary);
 
     const deltaCombined = entry.outputDeltas.join('');
     const finishedNormalized = normalizeToolOutputForPreview(entry.finishedOutput);

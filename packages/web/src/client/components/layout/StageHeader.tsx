@@ -337,8 +337,8 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
           ) : selectedWorkspace !== null ? (
             <>
               <span
-                className="stage-header__repo mono"
-                title={`${selectedWorkspace.name} / ${vocab.envMeta}`}
+                className={`stage-header__repo mono${vocab.headInfo.isError ? ' text-danger' : ''}`}
+                title={`${selectedWorkspace.name} / ${vocab.headInfo.detail}`}
               >
                 {selectedWorkspace.name} / {vocab.envMeta}
               </span>

@@ -36,6 +36,7 @@
 | 底部「正在运行」智能体条 | 收件箱底部可折叠单行条 | `inbox/InboxRunningStrip.tsx` | 已覆盖 | 显示真实运行中 Agent、当前动作、所属线程直达、运行耗时、插话与停止（带待发队列清空提示） |
 | 处理后自动定位下一项 | 完成权限/计划/冲突/忽略操作后自动切换 | `inbox/InboxView.tsx` (`advanceSelectionAfter`) | 已覆盖 | 同步更新侧栏计数与「已处理」记录 |
 | 侧栏快捷待办抽屉 | 点击侧栏 `#btn-sidebar-activity` 或 `⌘/Ctrl+1` | `inbox/TodoDrawer.tsx` | 生产保留 | 便于在不离开当前线程时快速查看后台运行与待办 |
+| 不完整扫描 / 失败空态诚实契约 | 收件箱队列为空且存在扫描上限截断、过期快照或请求失败 | `inbox/InboxQueueList.tsx`、`inbox/InboxRunningStrip.tsx`、`stores/inbox-store.ts` | 生产增强 | 仅完整扫描无阻塞后才显示「需要你的事都处理完了」；扫描不完整时显示「已扫描范围内无待处理」，计数徽标附 `?` 与说明，紧邻结论提供原因及「继续加载更早历史」/「重新扫描」；失败时显示「暂时无法确认待处理事项」与「重试」 |
 
 ---
 
@@ -44,17 +45,19 @@
 | 原有功能 | 新版入口 | 核心组件 / 状态 | 原型是否覆盖 | 备注与安全边界 |
 | --- | --- | --- | --- | --- |
 | Codex 舒适排版与 Markdown 渲染 | 线程主内容区（`810px` / `15.5px` / `1.78`） | `stream/CenterEditorialStream.tsx`、`ui/MarkdownView.tsx` | 已覆盖 | 安全 Markdown 渲染（不信任原始 HTML）、多级标题、嵌套列表、语法高亮代码块+复制、Codex 无竖线横向可滚动表格、工作区文件路径链接与本地图片渲染 |
-| 紧凑单行回合头与默认折叠工具过程 | 每条 Agent 回复顶部 `.v6-agent-turn-head` | `stream/CenterEditorialStream.tsx`、`stream/TurnToolGroup.tsx`、`stream/TurnThinkingHeader.tsx` | 已覆盖 | 无思考文本时将用时并入工具摘要单行显示；点击展开完整工具/Shell 卡片（含 410 `OUTPUT_EVICTED` 降级）与思考过程 |
-| 实时流式输出与插话分段 | 运行中线程自动展示实时脊柱与流式块 | `stream/LiveTurnExecutionSpine.tsx`、`stream/CenterEditorialStream.tsx` | 已覆盖 | 支持运行中插话分段、落库中（`settling`）状态与落库失败保留可复制输出 |
+| 紧凑单行回合头与合一过程抽屉 | 每条 Agent 回复顶部 `.v6-agent-turn-head` | `stream/CenterEditorialStream.tsx`、`stream/TurnToolGroup.tsx`、`stream/TurnThinkingHeader.tsx` | 已覆盖 | 单一触发器合一展示思考过程与工具列表（不拆双按钮）；按读取→编辑→搜索→命令→网页→工具固定顺序量化；Daemon 与前端提取 `pattern`/`query`/`glob`/`regex` 等检索词（脱敏），缺失参数显式标记「参数不可用」；所有工具行独立展开查看参数/输出/复制（含 410 `OUTPUT_EVICTED` 降级）；成功 Shell 默认折叠为单行三列（仅运行中/失败展开）；工具列表限高滚动且 >12 项提供分类/失败筛选 |
+| 实时流式输出与插话分段 | 运行中线程自动展示实时脊柱与流式块 | `stream/LiveTurnExecutionSpine.tsx`、`stream/CenterEditorialStream.tsx` | 已覆盖 | 使用 `.v6-fold` 平滑折叠，展开内含自动贴底思考流与实时 `TurnToolGroup` 行；支持运行中插话分段、落库中（`settling`）状态与落库失败保留可复制输出 |
 | 历史阅读滚动保护与回到最新 | 上滚查看历史时保持位置，不强制拉回底部；出现单一「回到最新」入口 | `stream/CenterEditorialStream.tsx` | 部分覆盖（原型无此控件，任务书要求） | 仅在用户主动回到底部、点击「回到最新」或发送消息时恢复跟随 |
 | 计划底栏（PlanDock） | 有活动计划的线程底部（输入框上方） | `stream/PlanDock.tsx` | 已覆盖 | 默认单行折叠展示标题、完成/失败计数与「全宽审阅」；展开可点击任意子任务打开 `SubtaskDetailDrawer` |
 | 子任务详情与实时日志抽屉 | 点击 PlanDock / DelegationList 子任务项 | `stream/SubtaskDetailDrawer.tsx` | 生产保留 | 展示子任务日志、验证输出、暂停/继续/重试/改派成员等完整操控 |
 | 流内计划审批 / 拒绝 / 交付卡 | 线程消息流内对应计划节点 | `stream/PlanApprovalCard.tsx`、`stream/PlanProposalRejectedCard.tsx`、`stream/PlanDeliveryCard.tsx` | 已覆盖 | 保留自动批准开关、`DIRTY_WORKING_TREE` 基线恢复、修改建议回填与验证状态 |
 | 改动文件条（ChangedFilesStrip） | Agent 回复下方关联改动文件 | `stream/ChangedFilesStrip.tsx` | 生产保留 | 位于折叠工具组外，点击高亮并定位右侧证据台对应文件 Diff |
 | 失败诊断卡 | 执行失败 / 限流 / 认证异常回合 | `stream/CenterEditorialStream.tsx` (`FailureDiagnosticCard`) | 未覆盖（生产独有） | 分类诊断原因并保留原始错误折叠与重试引导 |
-| 统一输入框（UnifiedComposer） | 线程与圆桌底部（810px 对齐） | `stream/UnifiedComposer.tsx`、`ui/ComposerShell.tsx` | 已覆盖 | 自适应高度、角色/模型/推理强度/执行位置/权限按需弹出、图片附件上传（`ChannelAttachmentImage.tsx`）、草稿持久化、发送/停止/排队/插话、输入历史与中文 IME 保护 |
+| 统一输入框（UnifiedComposer） | 线程与圆桌底部（810px 对齐） | `stream/UnifiedComposer.tsx`、`ui/ComposerShell.tsx` | 已覆盖 | 自适应高度、上下文触发器（实时 HEAD 分支 vs 默认分支明确区分）、附件与更多入口常驻 `opacity: 0.75`、空输入禁用发送钮呈灰态；角色/引擎/模型弹窗支持 `↑/↓/Home/End`/`Esc` 归还焦点、选中态 `aria-checked`、不可用引擎标示及「仅对当前会话生效并自动保存」说明；支持图片上传、草稿持久化、发送/停止/排队/插话与中文 IME 保护 |
+| 消息复制与悬停桥接 | 用户与 Agent 消息底部 `.turn-hover-toolbar` | `stream/CenterEditorialStream.tsx` | 生产增强 | 支持 `::before` 8px 防断触桥接、键盘 Tab `:focus-within` 可达、`navigator.clipboard` + `execCommand` 兜底、`已复制`/`复制失败` `aria-live` 反馈及 1800ms 自动复位；含图片附件用户消息图文分离并支持灯箱放大 |
+| 实时 Git HEAD 新鲜度 | 左侧栏工作区、收件箱顶栏、阶段顶栏、输入框与上下文弹层 | `services/workspace-service.ts`、`lib/vocab.ts`、`stores/app-store.ts`、`App.tsx` | 生产增强 | Daemon 实时探测 `gitHeadState`（`branch`/`detached`/`unborn`/`not_git`/`error`）、`currentBranch` 与 `gitHeadSha`，与创建期 `defaultBranch` 明确区分；在初次加载、窗口 `focus`、`visibilitychange`、回合结束与 Diff 刷新时更新；游离 HEAD、非 Git、读取失败均诚实标示，不回退过期分支名 |
 | 系统日志底栏 | 流内内部回执入口或系统日志开关 | `stream/SystemLogDock.tsx` | 未覆盖（生产独有） | 隔离守护进程内部事件与 MCP 回执，不污染正文阅读 |
-| 空线程引导 | 新建空白线程画布 | `stream/EmptyThreadStarter.tsx` | 已覆盖 | 展示可点击起始提示词，移除了冗余引擎状态行 |
+| 空线程引导 | 新建空白线程画布 | `stream/EmptyThreadStarter.tsx` | 已覆盖 | 保留 2 个高频任务示例按钮，常显「点击示例仅填入下方输入框，不会自动发送」（含已有草稿不覆盖提示），覆盖键盘与触屏场景 |
 | 返回收件箱面包屑 | 从收件箱跳转至线程后顶栏出现 | `layout/StageHeader.tsx`、`stores/ui-actions.ts` | 已覆盖 | 一键返回原收件箱上下文 |
 
 ---
@@ -63,10 +66,10 @@
 
 | 原有功能 | 新版入口 | 核心组件 / 状态 | 原型是否覆盖 | 备注与安全边界 |
 | --- | --- | --- | --- | --- |
-| 证据台（计划 / 变更 / 文件 / 终端 / 产物） | 线程顶栏「查看变更」切换；宽屏 (`≥1660px`) 待验收线程自动展开 | `layout/RightWorkbench.tsx`、`workbench/FileExplorerSidebar.tsx`、`workbench/FileWorkbenchViewer.tsx` | 已覆盖 | 严格绑定当前 `workspaceId` / `channelId` / `planId` / `subtaskId` 作用域，不串数据 |
-| 快速文件选择器 | 证据台内 `QuickFilePickerPopover` | `workbench/QuickFilePickerPopover.tsx` | 未覆盖（生产独有） | 快速打开工作区与工作树文件 |
-| 脏工作树快照恢复 | 证据台/计划基线快照入口 | `workbench/SnapshotRestoreDialog.tsx` | 未覆盖（生产独有） | 保留高危恢复确认与后端校验 |
-| 独立全宽代码审阅视图 | PlanDock「全宽审阅」/ 交付卡「全宽审阅」/ 证据台最大化 | `layout/RightWorkbench.tsx`、`diff/DiffFileBlock.tsx`、`diff/UnifiedDiffTable.tsx`、`diff/SplitDiffGrid.tsx` | 已覆盖 | 文件列表、筛选、范围切换（`all_plan` / 单子任务 / 工作树）、统一与双栏 Diff、语法高亮、**代码行永不折行（统一与双栏都在代码容器内横向滚动）**、文件级与 hunk 级审阅、评论反馈、审阅进度、冲突门禁 |
+| 证据台（计划 / 变更 / 文件 / 终端 / 产物） | 线程顶栏「证据台」切换；宽屏 (`≥1660px`) 待验收线程自动展开 | `layout/RightWorkbench.tsx`、`workbench/EvidenceTabsBody.tsx`、`workbench/FileExplorerSidebar.tsx`、`workbench/FileWorkbenchViewer.tsx` | 已覆盖 | 严格绑定当前 `workspaceId`/`channelId`/`planId`/`subtaskId` 作用域；「终端」按来源展示（实时运行/计划验证/对话终端），解析 `[exit N]`，无退出码时明示「已结束（退出码未采集）」（不把「已执行」等同成功），支持折叠、限高与复制；「产物」空态说明来源与生成条件；「文件」明确多标签、预览/源代码/变更对比与外部打开边界 |
+| 工作区级内联变更与还原边界 | 非计划作用域（`working_tree` / `last_turn` / `role:*`）下侧栏变更视图 | `workbench/FileWorkbenchViewer.tsx`、`layout/RightWorkbench.tsx` | 生产增强 | 明确展示来源提示条（工作区全部未提交更改不一定由本对话产生）与独立「全宽查看」入口（区别于外部编辑器「打开」菜单）；点击「还原」/「还原此块」必须经确认弹窗（注明直接修改磁盘且不同于计划审阅「拒绝」），成功后提供「撤销还原」并处理 `409 REVERT_CONFLICT` 自动刷新 |
+| 独立全宽代码审阅视图 | PlanDock / 交付卡 / 证据台「全宽审阅」 | `layout/RightWorkbench.tsx`、`diff/DiffFileBlock.tsx`、`diff/UnifiedDiffTable.tsx`、`diff/SplitDiffGrid.tsx` | 已覆盖 | 状态机：未审 ↔ 已接受 / 已拒绝（再次点击同状态回退未审），跨文件与筛选保留全计划进度计数；「接受全部未审改动」仅在「计划总计」且无筛选词时可用（禁用给出明确原因）；文件级评论绑定当前文件并作为下一轮 steer 输入；代码行永不折行；合入门禁校验冲突、验证失败确认、批量接受确认、无有效改动与截断状态 |
+| 弹层后开先关与 Esc 优先级 | 变更/文件「打开」「视图模式」、侧栏与页头菜单 | `ui/Popover.tsx`、`hooks/useStudioNavigation.ts`、`FileWorkbenchViewer.tsx`、`LeftSidebar.tsx`、`CenterEditorialStream.tsx` | 生产增强 | 全部菜单接入 `registerOverlayLayer`（LIFO）：首次 `Esc` 仅关闭最上层弹层并归还焦点至触发按钮，保留证据台；再次 `Esc` 才收起证据台；外点关闭、父面板关闭/切频道自动复位，支持 `↑/↓/Home/End` 键盘导航 |
 | 安全合入、放弃交付与回执 | 全宽审阅底栏操作触发 | `review/ReviewDialogs.tsx`、`review/MergeReceiptDialog.tsx`、`review/DropDeliveryDialog.tsx`、`lib/merge-gate.ts` | 已覆盖 | 严格遵守后端合入条件与 `expectedSha` / `409 REVERT_CONFLICT` 校验；展示最终处理回执 |
 
 ---
@@ -89,7 +92,7 @@
 | --- | --- | --- | --- | --- |
 | 记忆与规则管理 | 左栏「记忆与规则」(`#sidebar-assets`) | `assets/MemoryRulesView.tsx` | 已覆盖 | 工作区共享记忆、关联仓库文档（如 `AGENTS.md`）与各角色备忘编辑、脏状态保护与保存 |
 | 通用设置（主题与偏好） | 左栏底栏「设置」→ 通用 | `views/SettingsView.tsx`、`settings/GeneralView.tsx` | 已覆盖 | 明/暗/跟随系统主题切换与全局偏好 |
-| 引擎管理与诊断 | 左栏底栏「设置 / 引擎状态」→ 引擎 | `settings/EnginesView.tsx` | 已覆盖 | Claude Code / Codex / OpenCode / Pi 安装与鉴权诊断、模型探测、能力矩阵（如实展示各引擎交互审批与限制） |
+| 引擎管理与诊断 | 左栏底栏「设置 / 引擎状态」→ 引擎（隐藏应用侧栏，已与原型同步） | `settings/EnginesView.tsx`、`views/SettingsView.tsx` | 已覆盖 | Claude Code / Codex / OpenCode / Pi 安装与鉴权诊断、模型探测、能力矩阵；保留生产能力（刷新、重新扫描、本地桌面应用区）；顶栏提供搜索（`Ctrl+K`）与 `Esc 返回` 原视图 |
 | 角色名册与权限/信任配置 | 设置 → 角色与权限 | `settings/RosterView.tsx` | 已覆盖 | 创建/编辑/启停角色、绑定引擎/模型/推理强度、配置默认信任边界、技能与 MCP 引用 |
 
 ---

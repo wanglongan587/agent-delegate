@@ -589,6 +589,8 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
         authBlock.querySelectorAll('.diff-file-head button'),
       ).find((b) => b.textContent?.trim() === '还原')!;
       await dom.click(fileHeadRevertBtn);
+      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      await dom.click(confirmRevertBtn);
       assert.equal((authBlock.textContent ?? '').includes('已还原'), false);
       assert.equal(authBlock.classList.contains('is-reverted'), false);
       assert.match(dom.container.querySelector('[role="alert"]')?.textContent ?? '', /Disk write failed/);

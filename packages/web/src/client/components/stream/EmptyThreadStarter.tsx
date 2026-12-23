@@ -126,6 +126,11 @@ export function EmptyThreadStarter({
           </button>
         ))}
       </div>
+      <p className="v6-start-hint" data-testid="starter-draft-hint">
+        {hasExistingDraft
+          ? '当前输入框已有草稿，点击示例不会覆盖现有内容，也不会自动发送。'
+          : '点击示例仅填入下方输入框，不会自动发送。'}
+      </p>
     </section>
   );
 }

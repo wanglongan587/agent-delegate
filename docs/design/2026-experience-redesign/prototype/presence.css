@@ -7,11 +7,13 @@
   --sig-attend-l:#a5570c; --sig-attend-soft-l:#fff0d7;
   --r-sm:8px; --r-md:14px;
   --paper:0 1px 2px #1c243009,0 4px 14px #1c243004;
-  --font-sans:"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;
+  --font-sans:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei UI",sans-serif;
+  --font-display:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Microsoft YaHei UI",sans-serif;
+  --font-mono:"Cascadia Mono","SF Mono","Consolas","JetBrains Mono","PingFang SC","Microsoft YaHei UI",ui-monospace,monospace;
 }
 :root[data-theme=dark] {--bg-sunken:#17191e;--bg-surface:#1e2127;--bg-canvas:#111317;--ink-3:#a0a8b5;--bg-hover:#2a2e35}
 .app {height:100dvh;grid-template-rows:minmax(0,1fr)}
-.app.app--firstrun {--cols:minmax(0,1fr)}
+.app.app--firstrun,.app.app--settings {--cols:minmax(0,1fr)}
 .btn {height:36px;justify-content:center;font-weight:500;box-shadow:0 1px 2px #10182009}
 .btn--sm {height:30px}
 .btn--ghost {box-shadow:none}

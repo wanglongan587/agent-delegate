@@ -57,6 +57,7 @@ import {
 } from '../workbench/EvidenceTabsBody.js';
 import { FileExplorerSidebar } from '../workbench/FileExplorerSidebar.js';
 import { FileWorkbenchViewer } from '../workbench/FileWorkbenchViewer.js';
+import { Modal } from '../ui/Modal.js';
 import { Popover } from '../ui/Popover.js';
 import { QuickFilePickerPopover } from '../workbench/QuickFilePickerPopover.js';
 import { SnapshotRestoreDialog } from '../workbench/SnapshotRestoreDialog.js';
@@ -196,6 +197,11 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   } | null>(null);
   const [worktreeActionError, setWorktreeActionError] = useState<string | null>(null);
   const standaloneActionLockRef = useRef(false);
+  const [pendingRevertTarget, setPendingRevertTarget] = useState<{
+    readonly filePath: string;
+    readonly hunkKey: string;
+    readonly label: string;
+  } | null>(null);
   const [lastRevertUndo, setLastRevertUndo] = useState<{
     readonly workspaceId: string;
     readonly channelId: string | null;
@@ -320,6 +326,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   useEffect(() => {
     setPendingWorktreeAction(null);
     setWorktreeActionError(null);
+    setPendingRevertTarget(null);
     setLastRevertUndo(null);
     standaloneActionLockRef.current = false;
   }, [selectedWorkspaceId, selectedChannelId]);
@@ -1786,6 +1793,9 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               <EvidenceTerminalTab
                 detail={activeDetail}
                 messages={selectedChannelId !== null ? (messagesByChannel[selectedChannelId] ?? []) : []}
+                liveStreams={Object.values(liveStreamsByRunId).filter(
+                  (s) => s.channelId === selectedChannelId,
+                )}
               />
             ) : !workbenchMaximized && evidenceTab === 'artifacts' ? (
               <EvidenceArtifactsTab
@@ -1980,13 +1990,21 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               onChangeDiffViewMode={(nextMode) => setDiffViewMode(nextMode)}
               onRetryLoadDiff={handleRetryLoadDiff}
               onRevertFile={(fp) => {
-                void handleRevert(fp, '__file__');
+                setPendingRevertTarget({
+                  filePath: fp,
+                  hunkKey: '__file__',
+                  label: `整文件${vocab.revertLabel}`,
+                });
               }}
               onUndoFile={(fp) => {
                 void handleUndo(fp, '__file__');
               }}
               onRevertHunk={(fp, hunkKey) => {
-                void handleRevert(fp, hunkKey);
+                setPendingRevertTarget({
+                  filePath: fp,
+                  hunkKey,
+                  label: `${vocab.revertLabel}单个变更块`,
+                });
               }}
               onUndoHunk={(fp, hunkKey) => {
                 void handleUndo(fp, hunkKey);
@@ -2120,6 +2138,52 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           ) : null}
         </div>
       </aside>
+
+      <Modal
+        open={pendingRevertTarget !== null}
+        onClose={() => {
+          if (pendingMarkKey === null) {
+            setPendingRevertTarget(null);
+          }
+        }}
+        title="确认还原本地工作区更改"
+        maxWidth={460}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={pendingMarkKey !== null}
+              onClick={() => setPendingRevertTarget(null)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn--sm btn--danger"
+              data-act="confirm-revert"
+              disabled={pendingMarkKey !== null}
+              onClick={() => {
+                const target = pendingRevertTarget;
+                setPendingRevertTarget(null);
+                if (target !== null) {
+                  void handleRevert(target.filePath, target.hunkKey);
+                }
+              }}
+            >
+              确认还原
+            </button>
+          </>
+        }
+      >
+        <p className="composer-stop-confirm-copy">
+          将对 <span className="mono">{pendingRevertTarget?.filePath ?? ''}</span> 执行
+          <strong>{pendingRevertTarget?.label ?? vocab.revertLabel}</strong>。
+        </p>
+        <p className="composer-stop-progress">
+          此操作会直接修改本地工作区磁盘内容，而非计划审阅中的「拒绝」。还原完成后可通过顶部提示条点击「撤销还原」恢复（若文件随后被外部修改，撤销可能失败）。
+        </p>
+      </Modal>
 
       <SnapshotRestoreDialog
         open={restoreTargetSnapshot !== null}

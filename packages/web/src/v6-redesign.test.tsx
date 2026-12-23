@@ -1231,24 +1231,20 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       assert.equal(firstHead.querySelector('.turn-thinking-wrap'), null);
       const firstToolToggle = firstHead.querySelector('button.turn-tool-group-toggle')!;
       assert.ok(firstToolToggle);
-      assert.match(firstToolToggle.textContent ?? '', /已读取 1 个文件 · 已搜索代码 · 用时 38s/);
+      assert.match(firstToolToggle.textContent ?? '', /已读取 1 个文件 · 1 次搜索 · 用时 38s/);
 
-      // Message 11 (has thinking): both TurnThinkingHeader and TurnToolGroup live in single header container
+      // Message 11 (has thinking + Read): unified single trigger merges thinking and tool group
       const secondHead = heads[1]!;
-      const secondThink = secondHead.querySelector('button.turn-thinking-header')!;
-      assert.ok(secondThink);
-      assert.match(secondThink.textContent ?? '', /用时 12s/);
+      assert.equal(secondHead.querySelector('button.turn-thinking-header'), null);
       const secondToolToggle = secondHead.querySelector('button.turn-tool-group-toggle')!;
       assert.ok(secondToolToggle);
       assert.match(secondToolToggle.textContent ?? '', /已读取 1 个文件/);
-      assert.equal((secondToolToggle.textContent ?? '').includes('用时'), false);
+      assert.match(secondToolToggle.textContent ?? '', /用时 12s/);
 
-      // Expanding both thinking and tool group keeps both toggles and both expanded bodies inside .v6-agent-turn-head
-      await dom.click(secondThink);
+      // Expanding the unified trigger reveals both the thinking text and tool group body
       await dom.click(secondToolToggle);
       assert.ok(secondHead.querySelector('.turn-thinking-body'));
       assert.ok(secondHead.querySelector('.turn-tool-group-body'));
-      assert.equal(secondThink.getAttribute('aria-expanded'), 'true');
       assert.equal(secondToolToggle.getAttribute('aria-expanded'), 'true');
     } finally {
       await dom.cleanup();

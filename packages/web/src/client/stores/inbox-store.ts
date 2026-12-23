@@ -38,7 +38,9 @@ import type { ApprovePlanOutcome } from './types.js';
 
 const EVENTS_PAGE_SIZE = 5000;
 const MAX_EVENT_PAGES = 4;
+const MAX_EXPANDED_EVENT_PAGES = 20;
 const MAX_RUN_PROBES = 12;
+const MAX_EXPANDED_RUN_PROBES = 48;
 const REFRESH_DEBOUNCE_MS = 1200;
 const TICK_INTERVAL_MS = 30_000;
 const SNOOZE_DURATION_MS = 30 * 60_000;
@@ -116,6 +118,8 @@ export interface ActiveRunsCoverage {
   readonly daemonActiveRunCount: number | null;
   readonly failedProbeCount: number;
   readonly scannedEvents: number;
+  readonly earliestScannedAfterSeq: number;
+  readonly canLoadMore: boolean;
   readonly reason: string | null;
 }
 
@@ -297,6 +301,8 @@ function collectRunCandidates(events: readonly EventEnvelope[]): Map<string, Run
 async function loadActiveRunFacts(
   api: ApiClient,
   previousRuns: readonly ActiveRunFact[],
+  scanPageBudget: number = MAX_EVENT_PAGES,
+  probeLimit: number = MAX_RUN_PROBES,
 ): Promise<LoadActiveRunsResult> {
   const status = await api.getRuntimeStatus();
   const latestSeqId =
@@ -315,14 +321,14 @@ async function loadActiveRunFacts(
   let earliestScannedAfterSeq = Math.max(0, latestSeqId - EVENTS_PAGE_SIZE);
   let sawFullPageOrGap = false;
 
-  while (pagesFetched < MAX_EVENT_PAGES) {
+  while (pagesFetched < scanPageBudget) {
     const windowAfterSeq = Math.max(0, windowEndSeq - EVENTS_PAGE_SIZE);
     earliestScannedAfterSeq = Math.min(earliestScannedAfterSeq, windowAfterSeq);
     let cursor = windowAfterSeq;
     let innerPages = 0;
     let pageCountThisWindow = 0;
 
-    while (pagesFetched < MAX_EVENT_PAGES && innerPages < MAX_EVENT_PAGES) {
+    while (pagesFetched < scanPageBudget && innerPages < scanPageBudget) {
       const page = await api.getEvents({ after_seq: cursor, limit: EVENTS_PAGE_SIZE });
       pagesFetched += 1;
       innerPages += 1;
@@ -391,8 +397,8 @@ async function loadActiveRunFacts(
     ([, entry]) => (entry.started || entry.hasNonTerminalActivity) && !entry.terminal,
   );
   const candidateCount = activeCandidates.length;
-  const pending = activeCandidates.slice(-MAX_RUN_PROBES);
-  const truncatedByProbeCap = candidateCount > MAX_RUN_PROBES;
+  const pending = activeCandidates.slice(-probeLimit);
+  const truncatedByProbeCap = candidateCount > probeLimit;
 
   let failedProbeCount = 0;
   let firstProbeError: unknown = null;
@@ -442,7 +448,7 @@ async function loadActiveRunFacts(
   const truncatedByWindow =
     earliestScannedAfterSeq > 0 &&
     ((daemonActiveRunCount !== null && daemonActiveRunCount > validFacts.length) ||
-      allScannedEvents.length >= EVENTS_PAGE_SIZE);
+      (daemonActiveRunCount === null && allScannedEvents.length >= EVENTS_PAGE_SIZE));
   const missingDaemonRuns =
     daemonActiveRunCount !== null && daemonActiveRunCount > validFacts.length && !truncatedByProbeCap;
 
@@ -452,10 +458,16 @@ async function loadActiveRunFacts(
     failedProbeCount === 0 &&
     !missingDaemonRuns;
 
+  const canLoadMore =
+    (truncatedByWindow &&
+      earliestScannedAfterSeq > 0 &&
+      scanPageBudget < MAX_EXPANDED_EVENT_PAGES) ||
+    (truncatedByProbeCap && probeLimit < MAX_EXPANDED_RUN_PROBES);
+
   const reasons: string[] = [];
   if (truncatedByProbeCap) {
     reasons.push(
-      `发现 ${candidateCount} 条活跃运行，当前仅核验并展示最近 ${MAX_RUN_PROBES} 条`,
+      `发现 ${candidateCount} 条活跃运行，当前仅核验并展示最近 ${probeLimit} 条`,
     );
   }
   if (missingDaemonRuns) {
@@ -477,12 +489,14 @@ async function loadActiveRunFacts(
       complete,
       truncatedByWindow,
       truncatedByProbeCap,
-      probeLimit: MAX_RUN_PROBES,
+      probeLimit,
       candidateCount,
       probedCount: pending.length,
       daemonActiveRunCount,
       failedProbeCount,
       scannedEvents: allScannedEvents.length,
+      earliestScannedAfterSeq,
+      canLoadMore,
       reason: reasons.length > 0 ? `${reasons.join('；')}。` : null,
     },
     probeError: firstProbeError,
@@ -507,6 +521,8 @@ async function loadRawInputs(
   prevStatuses: Readonly<Record<InboxSourceKey, InboxSourceStatus>>,
   prevCoverage: ActiveRunsCoverage | null,
   nowIso: string,
+  scanPageBudget: number,
+  probeLimit: number,
 ): Promise<LoadRawInputsResult> {
   const app = useAppStore.getState();
   const workspaces = app.workspaces;
@@ -649,7 +665,12 @@ async function loadRawInputs(
   let activeRunsCoverage: ActiveRunsCoverage | null = prevCoverage;
   let activeRunsFresh = false;
   try {
-    const runsResult = await loadActiveRunFacts(api, previous?.activeRuns ?? []);
+    const runsResult = await loadActiveRunFacts(
+      api,
+      previous?.activeRuns ?? [],
+      scanPageBudget,
+      probeLimit,
+    );
     activeRuns = runsResult.facts;
     activeRunsCoverage = runsResult.coverage;
     if (runsResult.probeError !== null) {
@@ -790,6 +811,9 @@ export interface InboxStore {
   readonly error: string | null;
   readonly sourceStatusByKey: Readonly<Record<InboxSourceKey, InboxSourceStatus>>;
   readonly activeRunsCoverage: ActiveRunsCoverage | null;
+  readonly scanPageBudget: number;
+  readonly probeLimit: number;
+  readonly loadingMoreCoverage: boolean;
   readonly hasStaleData: boolean;
   readonly brief: BriefFact | null;
   readonly dismissed: readonly string[];
@@ -826,6 +850,7 @@ export interface InboxStore {
   dismissAwayBanner(): void;
   hasKnownChannel(channelId: string): boolean;
   refresh(): Promise<void>;
+  loadMoreCoverage(): Promise<void>;
   /** 时间驱动的重推导（无进展阈值、「正在跑」计时、暂缓到期），不重新拉数据。 */
   tick(): void;
   dismiss(cardId: string): void;
@@ -1083,6 +1108,9 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
   error: null,
   sourceStatusByKey: createInitialSourceStatuses(),
   activeRunsCoverage: null,
+  scanPageBudget: MAX_EVENT_PAGES,
+  probeLimit: MAX_RUN_PROBES,
+  loadingMoreCoverage: false,
   hasStaleData: false,
   brief: null,
   dismissed: readDismissed(),
@@ -1188,6 +1216,8 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
           get().sourceStatusByKey,
           get().activeRunsCoverage,
           nowIso,
+          get().scanPageBudget,
+          get().probeLimit,
         );
         const lifecycleById = get().permissionLifecycleById;
         const filteredRaw: RawInputs = {
@@ -1255,6 +1285,39 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       await run;
     } finally {
       refreshing = null;
+    }
+  },
+
+  async loadMoreCoverage() {
+    const state = get();
+    if (state.loadingMoreCoverage) {
+      return;
+    }
+    const cov = state.activeRunsCoverage;
+    const nextScanPageBudget =
+      cov?.truncatedByWindow
+        ? Math.min(MAX_EXPANDED_EVENT_PAGES, state.scanPageBudget + MAX_EVENT_PAGES)
+        : state.scanPageBudget;
+    const nextProbeLimit =
+      cov?.truncatedByProbeCap
+        ? Math.min(MAX_EXPANDED_RUN_PROBES, state.probeLimit + MAX_RUN_PROBES)
+        : state.probeLimit;
+    if (
+      nextScanPageBudget === state.scanPageBudget &&
+      nextProbeLimit === state.probeLimit
+    ) {
+      await state.refresh();
+      return;
+    }
+    set({
+      scanPageBudget: nextScanPageBudget,
+      probeLimit: nextProbeLimit,
+      loadingMoreCoverage: true,
+    });
+    try {
+      await get().refresh();
+    } finally {
+      set({ loadingMoreCoverage: false });
     }
   },
 
@@ -1786,6 +1849,9 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       error: null,
       sourceStatusByKey: createInitialSourceStatuses(),
       activeRunsCoverage: null,
+      scanPageBudget: MAX_EVENT_PAGES,
+      probeLimit: MAX_RUN_PROBES,
+      loadingMoreCoverage: false,
       hasStaleData: false,
       brief: null,
       dismissed: readDismissed(),

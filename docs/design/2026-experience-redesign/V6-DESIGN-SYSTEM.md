@@ -84,15 +84,17 @@
 
 ### 3.4 字体与排版基准
 
-- **界面无衬线字体 (`--font-sans`)**：`"Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif`
-- **标题字体 (`--font-display`)**：`"Segoe UI Variable Display", ...`
+- **界面无衬线字体 (`--font-sans`)（跨平台唯一权威栈，已同步至原型 `prototype/styles.css`、`prototype/presence.css` 及生产 `tokens.css` / `presence-shell.css`）**：`"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif`
+- **标题字体 (`--font-display`)**：`"Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", sans-serif`
 - **等宽代码字体 (`--font-mono`)**：`"Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace`
 - **根字号基线（v6 生效层 `presence-shell.css`）**：`html, body, #root` 采用 `14px / 1.5`（对齐原型 `styles.css:166-167`）；`tokens.css` 保留 `--fs-body: 15px; --lh-body: 1.7;` 兼容旧组件与契约测试。
 - **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`
 - **Agent 输出阅读基准（`presence-output.css`）**：
   - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(28px, 4vw, 56px)`）
-  - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`
-  - 段落间距：`16px`
+  - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`（双行计算行高约 `27.59px`）
+  - 段落间距：`16px`；加粗 `strong` / `b` 字重统一 `600`（`strong code` 维持 `500`）
+  - 列表与嵌套列表：`ul/ol` `margin: 0 0 16px; padding-left: 24px;`、`li` `margin: 6px 0; line-height: 1.76;`、`li > p` `margin: 0 0 6px;`（末段 `0`）、`li > :is(ul, ol)` `margin: 6px 0 4px; padding-left: 20px;`
+  - 行内代码与文件引用：普通 `:not(pre) > code` `font-size: 0.88em; padding: 2px 6px; margin: 0 2px; border-radius: var(--r-2xs); background: var(--bg-sunken);`；可点击文件引用 `.codex-file-link` / `.md-file-chip` 采用 `var(--link-file)` + `var(--sig-verify-soft)` 浅蓝胶囊底以区别于普通术语
   - 章节标题：`h1 22px`（`margin: 34px 0 12px`）、`h2 20px`（`margin: 32px 0 12px`）、`h3 20px`（`margin: 32px 0 12px`）、`h4 16.5px`（`margin: 22px 0 8px`）
   - 消息回合间距：`34px`（窄容器降至 `27px`）
   - Codex 无竖线表格：`14.5px / 1.65`，`td` 纵向内边距 `11px`，透明表头与极轻横线分隔，宽表在自身容器内横向滚动（支持 `tabIndex={0}` 键盘滚动）
@@ -125,7 +127,7 @@
 | **Agent 对话区** | 长文阅读舒适 | `810px` 居中阅读画布，无外层卡片，Agent 署名与折叠过程摘要合一为单行轻量头（`.v6-agent-turn-head`），用户消息右对齐浅气泡 |
 | **圆桌讨论** | 讨论连贯性 | 与对话区共用 `810px` 排版基准，通过字母徽标、名称、未回应标记和下一位路由条区隔发言，不做聊天气泡卡片堆砌 |
 | **代码审阅区** | 代码信息完整 | 全宽独立审阅工作区，代码不强制折行（容器内横向滚动），保留文件列表、范围切换、统一/双栏 Diff、逐块/逐文件审阅与合入门禁 |
-| **设置与记忆/规则** | 可理解与可维护 | 设置页隐藏应用侧栏，顶部保留 `#stage-header` 快捷入口（待办/运行胶囊、搜索、`Esc 返回`）；正文采用 200px 竖排分类导航 + 772px 正文（总宽 1000px，≤860px 自动切横排）。记忆与规则保留应用侧栏 + 清晰的块级表单分组与即时校验提示 |
+| **设置与记忆/规则** | 可理解与可维护 | **权威约定（已同步原型 `prototype/dist/Agent-Delegate.html` 与生产软件）**：设置页隐藏应用左侧栏，顶部保留 `#stage-header` 快捷入口（待办/运行胶囊、搜索 `Ctrl+K`、`Esc 返回` 且返回进入前的原视图）；正文采用 200px 竖排分类导航 + 772px 正文（总宽 1000px，≤860px 自动切横排）。记忆与规则保留应用侧栏 + 清晰的块级表单分组与即时校验提示 |
 
 ---
 

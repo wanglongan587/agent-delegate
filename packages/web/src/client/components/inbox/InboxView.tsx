@@ -75,6 +75,7 @@ export function InboxView(): ReactElement {
   const loading = useInboxStore((s) => s.loading);
   const error = useInboxStore((s) => s.error);
   const activeRunsCoverage = useInboxStore((s) => s.activeRunsCoverage);
+  const loadingMoreCoverage = useInboxStore((s) => s.loadingMoreCoverage);
   const hasStaleData = useInboxStore((s) => s.hasStaleData);
   const lastRefreshedAt = useInboxStore((s) => s.lastRefreshedAt);
   const activeSnoozedCardIds = useInboxStore((s) => s.activeSnoozedCardIds);
@@ -83,6 +84,7 @@ export function InboxView(): ReactElement {
   const awaySince = useInboxStore((s) => s.awaySince);
   const permissionLifecycleById = useInboxStore((s) => s.permissionLifecycleById);
   const refresh = useInboxStore((s) => s.refresh);
+  const loadMoreCoverage = useInboxStore((s) => s.loadMoreCoverage);
   const dismiss = useInboxStore((s) => s.dismiss);
   const restoreSnoozed = useInboxStore((s) => s.restoreSnoozed);
   const dismissBrief = useInboxStore((s) => s.dismissBrief);
@@ -458,6 +460,11 @@ export function InboxView(): ReactElement {
     }
   }
 
+  const scanIncomplete =
+    error !== null ||
+    hasStaleData ||
+    (activeRunsCoverage !== null && !activeRunsCoverage.complete);
+
   const runningRows = useMemo(
     () => model.running.filter((r) => !r.stalled),
     [model.running],
@@ -491,7 +498,12 @@ export function InboxView(): ReactElement {
                 {!vocab.isFolder && activeWorkspace.kind !== 'virtual' ? (
                   <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
                 ) : null}
-                <span>{vocab.isFolder || activeWorkspace.kind === 'virtual' ? vocab.envMeta : (activeWorkspace.defaultBranch ?? vocab.envMeta)}</span>
+                <span
+                  className={vocab.headInfo.isError ? 'text-danger' : undefined}
+                  title={vocab.headInfo.detail}
+                >
+                  {vocab.branchBadgeLabel}
+                </span>
               </span>
           ) : null}
         </div>
@@ -597,8 +609,19 @@ export function InboxView(): ReactElement {
                   <span>{label}</span>
                   <span
                     className={`desk-group-count mono${id === 'now' && group === 'now' ? ' attend-count-inline' : ''}`}
+                    title={
+                      id !== 'history' && scanIncomplete
+                        ? `已扫描范围内 ${count} 项，扫描未完成`
+                        : undefined
+                    }
+                    aria-label={
+                      id !== 'history' && scanIncomplete
+                        ? `已扫描范围内 ${count} 项，扫描未完成`
+                        : `${count} 项`
+                    }
                   >
                     {count}
+                    {id !== 'history' && scanIncomplete && count === 0 ? '?' : ''}
                   </span>
                 </button>
               ))}
@@ -634,11 +657,22 @@ export function InboxView(): ReactElement {
               group={group}
               resolvedHistoryCount={resolvedHistory.length}
               activeSnoozedCount={activeSnoozedCardIds.length}
+              coverage={activeRunsCoverage}
+              error={error}
+              hasStaleData={hasStaleData}
+              loading={loading}
+              loadingMoreCoverage={loadingMoreCoverage}
               onSelectGroup={(next) => {
                 setGroup(next);
                 setSelectedId(null);
               }}
               onRestoreSnoozed={() => restoreSnoozed()}
+              onRetry={() => {
+                void refresh();
+              }}
+              onLoadMoreCoverage={() => {
+                void loadMoreCoverage();
+              }}
               onNewThread={() => createNewThread()}
             />
           ) : (
@@ -721,7 +755,14 @@ export function InboxView(): ReactElement {
             steeringRowId={runningSteerId}
             monogramByName={monogramByName}
             coverage={activeRunsCoverage}
+            loadingMoreCoverage={loadingMoreCoverage}
             onToggleFold={() => setActivityFolded((prev) => !prev)}
+            onRetry={() => {
+              void refresh();
+            }}
+            onLoadMoreCoverage={() => {
+              void loadMoreCoverage();
+            }}
             onOpenThread={(channelId, workspaceId) => {
               requestGuardedAction(() => {
                 rememberNavigationOrigin();

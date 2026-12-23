@@ -60,7 +60,7 @@ import {
   resolveFullMergeGate,
 } from '../../lib/merge-gate.js';
 import type { WorkspaceVocab } from '../../lib/vocab.js';
-import { getSharedApiClient } from '../../stores/app-store.js';
+import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import type { DiffViewMode } from '../../stores/types.js';
@@ -72,7 +72,7 @@ import {
 } from '../../stores/workbench-store.js';
 import { DiffFileBlock } from '../diff/DiffFileBlock.js';
 import { WorkspaceMarkdownImage } from '../stream/WorkspaceMarkdownImage.js';
-import { Button } from '../ui/index.js';
+import { Button, Popover } from '../ui/index.js';
 import { type MarkdownLocalImageRenderProps, MarkdownView } from '../ui/MarkdownView.js';
 import { QuickFilePickerPopover } from './QuickFilePickerPopover.js';
 
@@ -230,6 +230,7 @@ function SingleFileViewerPane({
   onOpenFilePath,
   onNotify,
 }: SingleFilePaneProps): ReactElement {
+  const diffPaneCollapsed = useAppStore((s) => s.diffPaneCollapsed);
   const refreshNonce = useWorkbenchStore((s) => s.refreshNonce);
   const setTabMode = useWorkbenchStore((s) => s.setTabMode);
   const handleDirectoryTarget = useWorkbenchStore((s) => s.handleDirectoryTarget);
@@ -240,6 +241,18 @@ function SingleFileViewerPane({
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [openMenuOpen, setOpenMenuOpen] = useState(false);
   const [copiedFull, setCopiedFull] = useState(false);
+
+  useEffect(() => {
+    if (diffPaneCollapsed) {
+      setViewMenuOpen(false);
+      setOpenMenuOpen(false);
+    }
+  }, [diffPaneCollapsed]);
+
+  useEffect(() => {
+    setViewMenuOpen(false);
+    setOpenMenuOpen(false);
+  }, [workspace.id, channelId, tab.id]);
 
   const shaRef = useRef<string | null>(null);
   const fetchSeqRef = useRef(0);
@@ -542,76 +555,85 @@ function SingleFileViewerPane({
 
           {/* Control 2: Content / View switch (single control: direct button for non-md diff, or dropdown for md) */}
           {isMd && !isDeleted ? (
-            <div className="wb-menu-anchor">
-              <button
-                type="button"
-                className="wb-pill-btn"
-                aria-haspopup="menu"
-                aria-expanded={viewMenuOpen}
-                onClick={() => {
-                  setViewMenuOpen((v) => !v);
-                  setOpenMenuOpen(false);
-                }}
-              >
-                <span>{tab.mode === 'diff' ? '预览渲染' : tab.mode === 'source' ? '查看渲染' : '查看源代码'}</span>
-                <ChevronDown size={13} strokeWidth={1.6} />
-              </button>
-              {viewMenuOpen ? (
-                <div className="studio-popover wb-dropdown-menu" role="menu" aria-label="视图模式">
+            <Popover
+              open={viewMenuOpen}
+              align="end"
+              side="bottom"
+              width={200}
+              onOpenChange={(next) => {
+                setViewMenuOpen(next);
+                if (next) setOpenMenuOpen(false);
+              }}
+              trigger={
+                <button
+                  type="button"
+                  className="wb-pill-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={viewMenuOpen}
+                  onClick={() => {
+                    setViewMenuOpen((v) => !v);
+                    setOpenMenuOpen(false);
+                  }}
+                >
+                  <span>{tab.mode === 'diff' ? '预览渲染' : tab.mode === 'source' ? '查看渲染' : '查看源代码'}</span>
+                  <ChevronDown size={13} strokeWidth={1.6} />
+                </button>
+              }
+            >
+              <div className="wb-dropdown-menu" role="menu" aria-label="视图模式">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pop-item"
+                  onClick={() => {
+                    setViewMenuOpen(false);
+                    if (channelId !== null) setTabMode(channelId, tab.id, 'rendered');
+                  }}
+                >
+                  <span>渲染视图</span>
+                  {tab.mode === 'rendered' ? <Check size={13} /> : null}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pop-item"
+                  onClick={() => {
+                    setViewMenuOpen(false);
+                    if (channelId !== null) setTabMode(channelId, tab.id, 'source');
+                  }}
+                >
+                  <span>源代码视图</span>
+                  {tab.mode === 'source' ? <Check size={13} /> : null}
+                </button>
+                {hasDiff ? (
                   <button
                     type="button"
                     role="menuitem"
                     className="pop-item"
                     onClick={() => {
                       setViewMenuOpen(false);
-                      if (channelId !== null) setTabMode(channelId, tab.id, 'rendered');
+                      if (channelId !== null) setTabMode(channelId, tab.id, 'diff');
                     }}
                   >
-                    <span>渲染视图</span>
-                    {tab.mode === 'rendered' ? <Check size={13} /> : null}
+                    <span>更改对比</span>
+                    {tab.mode === 'diff' ? <Check size={13} /> : null}
                   </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pop-item"
-                    onClick={() => {
-                      setViewMenuOpen(false);
-                      if (channelId !== null) setTabMode(channelId, tab.id, 'source');
-                    }}
-                  >
-                    <span>源代码视图</span>
-                    {tab.mode === 'source' ? <Check size={13} /> : null}
-                  </button>
-                  {hasDiff ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="pop-item"
-                      onClick={() => {
-                        setViewMenuOpen(false);
-                        if (channelId !== null) setTabMode(channelId, tab.id, 'diff');
-                      }}
-                    >
-                      <span>更改对比</span>
-                      {tab.mode === 'diff' ? <Check size={13} /> : null}
-                    </button>
-                  ) : null}
-                  <hr className="wb-menu-sep" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pop-item"
-                    onClick={() => {
-                      setViewMenuOpen(false);
-                      void fetchFileContent(false);
-                    }}
-                  >
-                    <span>重新加载文件</span>
-                    <RefreshCw size={12} />
-                  </button>
-                </div>
-              ) : null}
-            </div>
+                ) : null}
+                <hr className="wb-menu-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pop-item"
+                  onClick={() => {
+                    setViewMenuOpen(false);
+                    void fetchFileContent(false);
+                  }}
+                >
+                  <span>重新加载文件</span>
+                  <RefreshCw size={12} />
+                </button>
+              </div>
+            </Popover>
           ) : tab.mode === 'diff' && !isDeleted ? (
             <button
               type="button"
@@ -628,91 +650,102 @@ function SingleFileViewerPane({
           ) : null}
 
           {/* Control 3: External open dropdown */}
-          <div className="wb-menu-anchor">
-            <button
-              type="button"
-              className="wb-pill-btn"
-              aria-haspopup="menu"
-              aria-expanded={openMenuOpen}
-              onClick={() => {
-                setOpenMenuOpen((v) => !v);
-                setViewMenuOpen(false);
-              }}
-            >
-              <ExternalLink size={13} strokeWidth={1.6} />
-              <span>打开</span>
-              <ChevronDown size={13} strokeWidth={1.6} />
-            </button>
-            {openMenuOpen ? (
-              <div className="studio-popover wb-dropdown-menu" role="menu" aria-label="外部打开菜单">
-                {isTauriEnv ? (
-                  <>
-                    <div className="pop-section-title">在本地编辑器中打开</div>
-                    {(
-                      [
-                        { id: 'agy', label: '在 Antigravity 中打开文件', supportsLineJump: false },
-                        { id: 'cursor', label: 'Cursor IDE', supportsLineJump: true },
-                        { id: 'code', label: 'Visual Studio Code', supportsLineJump: true },
-                      ] as const
-                    ).map((ed) => (
-                      <button
-                        key={ed.id}
-                        type="button"
-                        role="menuitem"
-                        className="pop-item"
-                        onClick={() => {
-                          void handleOpenInEditor(ed.id);
-                        }}
-                      >
-                        <span>{ed.label}</span>
-                        {ed.supportsLineJump ? (
-                          <span className="muted mono text-xs">
-                            {tab.lineStart !== undefined ? `跳转 L${tab.lineStart}` : ed.id}
-                          </span>
-                        ) : (
-                          <span className="muted mono text-xs">{ed.id}</span>
-                        )}
-                      </button>
-                    ))}
+          <Popover
+            open={openMenuOpen}
+            align="end"
+            side="bottom"
+            width={240}
+            onOpenChange={(next) => {
+              setOpenMenuOpen(next);
+              if (next) setViewMenuOpen(false);
+            }}
+            trigger={
+              <button
+                type="button"
+                className="wb-pill-btn"
+                aria-haspopup="menu"
+                aria-expanded={openMenuOpen}
+                aria-label="在外部编辑器中打开"
+                title="在外部编辑器中打开或复制路径"
+                onClick={() => {
+                  setOpenMenuOpen((v) => !v);
+                  setViewMenuOpen(false);
+                }}
+              >
+                <ExternalLink size={13} strokeWidth={1.6} />
+                <span>打开</span>
+                <ChevronDown size={13} strokeWidth={1.6} />
+              </button>
+            }
+          >
+            <div className="wb-dropdown-menu" role="menu" aria-label="外部打开菜单">
+              {isTauriEnv ? (
+                <>
+                  <div className="pop-section-title">在本地编辑器中打开</div>
+                  {(
+                    [
+                      { id: 'agy', label: '在 Antigravity 中打开文件', supportsLineJump: false },
+                      { id: 'cursor', label: 'Cursor IDE', supportsLineJump: true },
+                      { id: 'code', label: 'Visual Studio Code', supportsLineJump: true },
+                    ] as const
+                  ).map((ed) => (
                     <button
+                      key={ed.id}
                       type="button"
                       role="menuitem"
                       className="pop-item"
                       onClick={() => {
-                        void handleRevealInOsExplorer();
+                        void handleOpenInEditor(ed.id);
                       }}
                     >
-                      <span>在文件资源管理器中定位</span>
-                      <FolderOpen size={13} />
+                      <span>{ed.label}</span>
+                      {ed.supportsLineJump ? (
+                        <span className="muted mono text-xs">
+                          {tab.lineStart !== undefined ? `跳转 L${tab.lineStart}` : ed.id}
+                        </span>
+                      ) : (
+                        <span className="muted mono text-xs">{ed.id}</span>
+                      )}
                     </button>
-                    <hr className="wb-menu-sep" />
-                  </>
-                ) : null}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="pop-item"
-                  onClick={() => {
-                    void handleCopyPath(false);
-                  }}
-                >
-                  <span>复制相对路径</span>
-                  <Copy size={12} />
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="pop-item"
-                  onClick={() => {
-                    void handleCopyPath(true);
-                  }}
-                >
-                  <span>复制绝对路径</span>
-                  <Copy size={12} />
-                </button>
-              </div>
-            ) : null}
-          </div>
+                  ))}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pop-item"
+                    onClick={() => {
+                      void handleRevealInOsExplorer();
+                    }}
+                  >
+                    <span>在文件资源管理器中定位</span>
+                    <FolderOpen size={13} />
+                  </button>
+                  <hr className="wb-menu-sep" />
+                </>
+              ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                className="pop-item"
+                onClick={() => {
+                  void handleCopyPath(false);
+                }}
+              >
+                <span>复制相对路径</span>
+                <Copy size={12} />
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="pop-item"
+                onClick={() => {
+                  void handleCopyPath(true);
+                }}
+              >
+                <span>复制绝对路径</span>
+                <Copy size={12} />
+              </button>
+            </div>
+          </Popover>
         </div>
       </div>
 
@@ -966,10 +999,21 @@ export function FileWorkbenchViewer({
   onOpenFilePath,
   onNotify,
 }: FileWorkbenchViewerProps): ReactElement {
+  const diffPaneCollapsed = useAppStore((s) => s.diffPaneCollapsed);
   const [editorMenuOpen, setEditorMenuOpen] = useState(false);
   const [diffFileFilter, setDiffFileFilter] = useState('');
   const diffFileRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const isTauriEnv = isTauriDesktop();
+
+  useEffect(() => {
+    if (diffPaneCollapsed) {
+      setEditorMenuOpen(false);
+    }
+  }, [diffPaneCollapsed]);
+
+  useEffect(() => {
+    setEditorMenuOpen(false);
+  }, [workspace?.id, channelId, activeDiffScope]);
   const loadPlanDetail = usePlanStore((s) => s.loadPlanDetail);
   const planReceipts = usePlanStore((s) => s.deliveryReceiptsByPlanId);
   const worktreeCleanedByPlanId = usePlanStore((s) => s.worktreeCleanedByPlanId);
@@ -1432,47 +1476,52 @@ export function FileWorkbenchViewer({
           </div>
 
           {workspace !== null && workspace.kind !== 'virtual' && isTauriEnv ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-expanded={editorMenuOpen}
-              onClick={() => setEditorMenuOpen((v) => !v)}
-            >
-              <ExternalLink size={14} strokeWidth={1.5} />
-              <span>打开</span>
-              <ChevronDown size={14} strokeWidth={1.5} />
-            </Button>
-          ) : null}
-
-          {editorMenuOpen ? (
-            <div
-              className="studio-popover"
-              style={{ position: 'absolute', top: '36px', right: 0, zIndex: 45 }}
-              role="menu"
-              aria-label="选择本地编辑器"
-            >
-              <div className="pop-section-title">在本地编辑器中打开</div>
-              {(
-                [
-                  { id: 'agy', label: 'Google Antigravity' },
-                  { id: 'cursor', label: 'Cursor IDE' },
-                  { id: 'code', label: 'Visual Studio Code' },
-                ] as const
-              ).map((ed) => (
-                <button
-                  key={ed.id}
-                  type="button"
-                  className="pop-item"
-                  role="menuitem"
-                  onClick={() => {
-                    void handleOpenWorkspaceEditor(ed.id);
-                  }}
+            <Popover
+              open={editorMenuOpen}
+              align="end"
+              side="bottom"
+              width={230}
+              onOpenChange={setEditorMenuOpen}
+              trigger={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-haspopup="menu"
+                  aria-expanded={editorMenuOpen}
+                  aria-label="在外部编辑器中打开"
+                  title="在外部编辑器中打开（非全宽审阅）"
+                  onClick={() => setEditorMenuOpen((v) => !v)}
                 >
-                  <span>{ed.label}</span>
-                  <span className="muted mono text-xs">{ed.id}</span>
-                </button>
-              ))}
-            </div>
+                  <ExternalLink size={14} strokeWidth={1.5} />
+                  <span>打开</span>
+                  <ChevronDown size={14} strokeWidth={1.5} />
+                </Button>
+              }
+            >
+              <div className="wb-dropdown-menu" role="menu" aria-label="选择本地编辑器">
+                <div className="pop-section-title">在本地编辑器中打开</div>
+                {(
+                  [
+                    { id: 'agy', label: 'Google Antigravity' },
+                    { id: 'cursor', label: 'Cursor IDE' },
+                    { id: 'code', label: 'Visual Studio Code' },
+                  ] as const
+                ).map((ed) => (
+                  <button
+                    key={ed.id}
+                    type="button"
+                    className="pop-item"
+                    role="menuitem"
+                    onClick={() => {
+                      void handleOpenWorkspaceEditor(ed.id);
+                    }}
+                  >
+                    <span>{ed.label}</span>
+                    <span className="muted mono text-xs">{ed.id}</span>
+                  </button>
+                ))}
+              </div>
+            </Popover>
           ) : null}
 
           {!isPlanReviewMode && !hasActivePlan && isWorktreeChannel && activeSnapshotId === null ? (
@@ -1551,6 +1600,13 @@ export function FileWorkbenchViewer({
               activeSubtaskId !== null ||
               diffFileFilter.trim().length > 0
             }
+            title={
+              activeSubtaskId !== null || diffFileFilter.trim().length > 0
+                ? '请先返回「计划总计」并清空文件筛选后再批量接受'
+                : planReviewTotals.pending === 0
+                  ? '当前没有未审改动'
+                  : '批量接受当前计划全部未审改动'
+            }
             onClick={() => {
               void reviewAcceptAllPending().catch(() => {});
             }}
@@ -1625,6 +1681,38 @@ export function FileWorkbenchViewer({
               </button>
             ) : null}
           </div>
+        </div>
+      ) : null}
+
+      {!isPlanReviewMode &&
+      activeSnapshotId === null &&
+      activeSubtaskId === null &&
+      files.length > 0 ? (
+        <div
+          className="wb-subtask-scope-bar wb-workspace-scope-notice"
+          role="status"
+          data-testid="wb-workspace-scope-notice"
+        >
+          <span className="wb-subtask-scope-bar__label">
+            当前显示工作区
+            {activeDiffScope === 'working_tree'
+              ? '全部未提交更改（不一定由本对话产生）'
+              : `「${scopeReadOnlyLabel}」`}
+            ；「还原」会直接修改本地磁盘文件，与计划审阅「拒绝」不同。
+          </span>
+          {onEnterFullReview !== undefined && isCompactSidebar ? (
+            <div className="wb-subtask-scope-bar__actions">
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-act="workspace-full-review"
+                onClick={() => onEnterFullReview()}
+              >
+                <Expand size={13} strokeWidth={1.6} aria-hidden="true" />
+                <span>全宽查看</span>
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

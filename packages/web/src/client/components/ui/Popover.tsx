@@ -209,6 +209,51 @@ export function Popover({
       }
       const focusTrigger = getPopoverFocusables(anchorRef.current)[0] ?? null;
 
+      const activeEl = doc.activeElement as HTMLElement | null;
+      const activeTag = activeEl?.tagName?.toUpperCase() ?? '';
+      const inOwnWidget =
+        activeEl !== null &&
+        (activeTag === 'INPUT' ||
+          activeTag === 'TEXTAREA' ||
+          activeTag === 'SELECT' ||
+          activeEl.isContentEditable === true ||
+          activeEl.closest?.('[role="combobox"], [role="listbox"], [data-composer-overflow-menu="true"]') !== null);
+      if (
+        !inOwnWidget &&
+        (ev.key === 'ArrowDown' ||
+          ev.key === 'ArrowUp' ||
+          ev.key === 'Home' ||
+          ev.key === 'End') &&
+        panelRef.current?.contains(activeEl)
+      ) {
+        const menuRoot =
+          activeEl?.closest?.<HTMLElement>('[role="menu"]') ??
+          panelRef.current.querySelector<HTMLElement>('[role="menu"]');
+        if (menuRoot !== null && panelRef.current.contains(menuRoot)) {
+          const menuItems = Array.from(
+            menuRoot.querySelectorAll<HTMLElement>(
+              '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)',
+            ),
+          );
+          if (menuItems.length > 0) {
+            ev.preventDefault();
+            const cur = menuItems.indexOf(activeEl as HTMLElement);
+            const next =
+              ev.key === 'Home'
+                ? 0
+                : ev.key === 'End'
+                  ? menuItems.length - 1
+                  : cur < 0
+                    ? ev.key === 'ArrowUp'
+                      ? menuItems.length - 1
+                      : 0
+                    : (cur + (ev.key === 'ArrowUp' ? -1 : 1) + menuItems.length) % menuItems.length;
+            menuItems[next]?.focus();
+            return;
+          }
+        }
+      }
+
       if (ev.key === 'Tab') {
         const panelFocusables = getPopoverFocusables(panelRef.current);
         if (panelFocusables.length === 0) {

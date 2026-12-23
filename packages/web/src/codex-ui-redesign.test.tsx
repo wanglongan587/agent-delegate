@@ -646,10 +646,13 @@ describe('Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri E
 
       const groupToggle = dom.container.querySelector('button.turn-tool-group-toggle')!;
       await dom.click(groupToggle);
+      // Successful single Bash row starts collapsed; click it to inspect full .codex-shell-card
+      const bashRow = dom.container.querySelector('.turn-tool-row--interactive')!;
+      await dom.click(bashRow);
 
       assert.match(dom.container.textContent ?? '', /参数过长已省略/);
       assert.match(dom.container.textContent ?? '', /\$ pnpm test/);
-      assert.match(dom.container.textContent ?? '', /成功/);
+      assert.match(dom.container.textContent ?? '', /完成/);
 
       const loadFullBtn = [...dom.container.querySelectorAll('button')].find((b) =>
         b.textContent?.includes('查看完整输出'),
@@ -785,7 +788,7 @@ describe('Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri E
       assert.ok(openBtn);
       await dom.click(openBtn);
 
-      const menuItems = [...dom.container.querySelectorAll('[role="menuitem"]')];
+      const menuItems = [...globalThis.document.querySelectorAll('[role="menuitem"]')];
       const agyItem = menuItems.find((m) => m.textContent?.includes('Antigravity'));
       const cursorItem = menuItems.find((m) => m.textContent?.includes('Cursor IDE'));
       assert.ok(agyItem);

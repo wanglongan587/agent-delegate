@@ -299,6 +299,135 @@ function mergeUniqueStrings(...lists: readonly (readonly string[])[]): string[] 
   return out;
 }
 
+export interface LiveGitHeadProbe {
+  readonly gitHeadState: 'branch' | 'detached' | 'unborn' | 'not_git' | 'error';
+  readonly currentBranch: string | null;
+  readonly gitHeadSha: string | null;
+}
+
+const LIVE_GIT_PROBE_TIMEOUT_MS = 1500;
+
+function probeLiveGitHead(repoPath: string): LiveGitHeadProbe {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(repoPath);
+  } catch {
+    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
+  }
+  if (!stat.isDirectory()) {
+    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
+  }
+
+  try {
+    const inside = execFileSync(
+      'git',
+      ['-C', repoPath, 'rev-parse', '--is-inside-work-tree'],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
+      },
+    ).trim();
+    if (inside !== 'true') {
+      return { gitHeadState: 'not_git', currentBranch: null, gitHeadSha: null };
+    }
+  } catch (err) {
+    const stderr =
+      typeof err === 'object' && err !== null && 'stderr' in err
+        ? String((err as { stderr?: unknown }).stderr ?? '')
+        : '';
+    if (/not a git repository/i.test(stderr)) {
+      return { gitHeadState: 'not_git', currentBranch: null, gitHeadSha: null };
+    }
+    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
+  }
+
+  let headSha: string | null = null;
+  let hasCommit = false;
+  try {
+    const sha = execFileSync(
+      'git',
+      ['-C', repoPath, 'rev-parse', '--short', 'HEAD'],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
+      },
+    ).trim();
+    if (sha.length > 0) {
+      headSha = sha;
+      hasCommit = true;
+    }
+  } catch {
+    // May be unborn branch with zero commits.
+  }
+
+  try {
+    const branch = execFileSync(
+      'git',
+      ['-C', repoPath, 'symbolic-ref', '--quiet', '--short', 'HEAD'],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
+      },
+    ).trim();
+    if (branch.length > 0) {
+      return {
+        gitHeadState: 'branch',
+        currentBranch: branch,
+        gitHeadSha: headSha,
+      };
+    }
+  } catch {
+    // Detached HEAD when symbolic-ref exits non-zero.
+  }
+
+  if (hasCommit && headSha !== null) {
+    return {
+      gitHeadState: 'detached',
+      currentBranch: null,
+      gitHeadSha: headSha,
+    };
+  }
+
+  try {
+    execFileSync('git', ['-C', repoPath, 'rev-parse', '--verify', 'HEAD'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
+    });
+    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
+  } catch (err) {
+    const stderr =
+      typeof err === 'object' && err !== null && 'stderr' in err
+        ? String((err as { stderr?: unknown }).stderr ?? '')
+        : '';
+    if (/needed a single revision|unknown revision|ambiguous argument 'HEAD'/i.test(stderr)) {
+      return { gitHeadState: 'unborn', currentBranch: null, gitHeadSha: null };
+    }
+    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
+  }
+}
+
+function enrichWorkspaceWithLiveHead(ws: Workspace): Workspace {
+  if (ws.kind !== 'git' || ws.repoPath === null) {
+    return {
+      ...ws,
+      gitHeadState: 'not_git',
+      currentBranch: null,
+      gitHeadSha: null,
+    };
+  }
+  const head = probeLiveGitHead(ws.repoPath);
+  return {
+    ...ws,
+    gitHeadState: head.gitHeadState,
+    currentBranch: head.currentBranch,
+    gitHeadSha: head.gitHeadSha,
+  };
+}
+
 function detectGitDefaultBranch(realRepoPath: string): string {
   try {
     const branch = execFileSync(
@@ -491,7 +620,7 @@ export class WorkspaceService {
   }
 
   listWorkspaces(): Workspace[] {
-    return this.workspacesRepo.list();
+    return this.workspacesRepo.list().map((ws) => enrichWorkspaceWithLiveHead(ws));
   }
 
   getWorkspace(id: string): Workspace {
@@ -505,7 +634,7 @@ export class WorkspaceService {
     if (ws === null) {
       throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${parsedId.data}" not found.`);
     }
-    return ws;
+    return enrichWorkspaceWithLiveHead(ws);
   }
 
   createWorkspace(rawInput: unknown): Workspace {
@@ -638,7 +767,7 @@ export class WorkspaceService {
       payload: { workspace },
     });
 
-    return workspace;
+    return enrichWorkspaceWithLiveHead(workspace);
   }
 
   async silentGitInit(id: string, rawInput?: unknown): Promise<SilentGitInitResponse> {
@@ -720,15 +849,17 @@ export class WorkspaceService {
       throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${existing.id}" not found.`);
     }
 
+    const enriched = enrichWorkspaceWithLiveHead(updated);
+
     this.eventBus.publish({
       event_type: 'workspace.updated',
-      workspace_id: updated.id,
-      created_at: updated.updatedAt,
-      payload: { workspace: updated },
+      workspace_id: enriched.id,
+      created_at: enriched.updatedAt,
+      payload: { workspace: enriched },
     });
 
     return SilentGitInitResponseSchema.parse({
-      workspace: updated,
+      workspace: enriched,
       initialCommit: initRes.initialCommit,
       defaultBranch: initRes.defaultBranch,
     });
@@ -905,7 +1036,7 @@ export class WorkspaceService {
       payload: { workspace: updated },
     });
 
-    return updated;
+    return enrichWorkspaceWithLiveHead(updated);
   }
 
   private removeContainedWorktreeDirBestEffort(parentDir: string, candidatePath: string): void {

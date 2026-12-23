@@ -17,9 +17,10 @@
   --v6-reading-lh: 1.78;
   --sidebar-w: 260px;
   --sig-attend-dot: #c2610c;
-  /* Prototype presence.css:10 platform-native sans ramp (includes Windows Segoe UI fallback) */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  --font-display: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  /* Unified cross-platform authoritative typography stack (synced across docs, prototype & app) */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
 }
 
 @media (max-width: 1319px) {

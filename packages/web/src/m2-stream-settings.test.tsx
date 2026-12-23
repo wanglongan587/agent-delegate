@@ -516,7 +516,7 @@ describe('M2 Stream & Settings Components', () => {
         }),
       );
       assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-      assert.match(dom.container.textContent ?? '', /运行了命令/);
+      assert.match(dom.container.textContent ?? '', /1 条命令/);
       assert.match(dom.container.textContent ?? '', /失败/);
 
       await dom.render(

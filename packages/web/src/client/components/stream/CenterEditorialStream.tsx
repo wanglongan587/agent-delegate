@@ -313,7 +313,24 @@ function isSystemFailureMessage(msg: Message): boolean {
 }
 
 function TurnCopyButton({ text }: { readonly text: string }): ReactElement {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  function scheduleReset(next: 'copied' | 'failed'): void {
+    setCopyState(next);
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+    }
+    timerRef.current = setTimeout(() => setCopyState('idle'), 1800);
+  }
 
   function handleCopy(): void {
     if (
@@ -322,26 +339,54 @@ function TurnCopyButton({ text }: { readonly text: string }): ReactElement {
       typeof globalThis.navigator.clipboard.writeText === 'function'
     ) {
       void globalThis.navigator.clipboard.writeText(text).then(
+        () => scheduleReset('copied'),
         () => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1800);
+          scheduleReset(fallbackExecCopy(text) ? 'copied' : 'failed');
         },
-        () => {},
       );
+      return;
     }
+    scheduleReset(fallbackExecCopy(text) ? 'copied' : 'failed');
   }
 
   return (
     <button
       type="button"
       className="turn-hover-action"
-      aria-label={copied ? '已复制 Markdown' : '复制 Markdown'}
+      aria-label={
+        copyState === 'copied'
+          ? '已复制 Markdown'
+          : copyState === 'failed'
+            ? '复制失败'
+            : '复制 Markdown'
+      }
+      aria-live="polite"
       onClick={handleCopy}
     >
-      {copied ? <Check size={14} strokeWidth={1.5} /> : <Copy size={14} strokeWidth={1.5} />}
-      <span>{copied ? '已复制' : '复制'}</span>
+      {copyState === 'copied' ? <Check size={14} strokeWidth={1.5} /> : <Copy size={14} strokeWidth={1.5} />}
+      <span>{copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}</span>
     </button>
   );
+}
+
+function fallbackExecCopy(text: string): boolean {
+  if (typeof globalThis.document === 'undefined' || typeof globalThis.document.execCommand !== 'function') {
+    return false;
+  }
+  try {
+    const el = globalThis.document.createElement('textarea');
+    el.value = text;
+    el.setAttribute('readonly', 'true');
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    globalThis.document.body.appendChild(el);
+    el.select();
+    const ok = globalThis.document.execCommand('copy');
+    el.remove();
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 const AUTO_SCROLL_THRESHOLD_PX = 64;
@@ -570,6 +615,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         event.stopImmediatePropagation();
         setMobileHeaderMenuOpen(false);
         doc.getElementById('btn-header-mobile-more')?.focus();
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        const items = Array.from(
+          mobileHeaderMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [],
+        );
+        if (items.length === 0) return;
+        event.preventDefault();
+        const cur = items.indexOf(doc.activeElement as HTMLElement);
+        const next =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? items.length - 1
+              : cur < 0
+                ? event.key === 'ArrowUp'
+                  ? items.length - 1
+                  : 0
+                : (cur + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+        items[next]?.focus();
       }
     };
     const onPointerDown = (event: PointerEvent | MouseEvent): void => {
@@ -582,10 +647,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       }
       setMobileHeaderMenuOpen(false);
     };
-    doc.addEventListener('keydown', onKeyDown, true);
+    const keyTarget = doc.defaultView ?? globalThis.window ?? doc;
+    keyTarget.addEventListener('keydown', onKeyDown, true);
     doc.addEventListener('mousedown', onPointerDown);
     return () => {
-      doc.removeEventListener('keydown', onKeyDown, true);
+      keyTarget.removeEventListener('keydown', onKeyDown, true);
       doc.removeEventListener('mousedown', onPointerDown);
       layer.dispose();
     };
@@ -615,6 +681,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         setGroupMenuOpen(false);
         const btn = doc.getElementById('btn-group-menu');
         btn?.focus();
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        const items = Array.from(
+          groupMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [],
+        );
+        if (items.length === 0) return;
+        event.preventDefault();
+        const cur = items.indexOf(doc.activeElement as HTMLElement);
+        const next =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? items.length - 1
+              : cur < 0
+                ? event.key === 'ArrowUp'
+                  ? items.length - 1
+                  : 0
+                : (cur + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+        items[next]?.focus();
       }
     };
     const onPointerDown = (event: PointerEvent | MouseEvent): void => {
@@ -630,10 +716,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       }
       setGroupMenuOpen(false);
     };
-    doc.addEventListener('keydown', onKeyDown, true);
+    const keyTarget = doc.defaultView ?? globalThis.window ?? doc;
+    keyTarget.addEventListener('keydown', onKeyDown, true);
     doc.addEventListener('mousedown', onPointerDown);
     return () => {
-      doc.removeEventListener('keydown', onKeyDown, true);
+      keyTarget.removeEventListener('keydown', onKeyDown, true);
       doc.removeEventListener('mousedown', onPointerDown);
       layer.dispose();
     };
@@ -2256,10 +2343,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   function renderUserBubble(msg: Message): ReactElement {
     const unansweredNotes = unansweredByMessageId.get(msg.id);
     const attachments = msg.metadata.attachments ?? [];
+    const hasAttachments = attachments.length > 0;
     const showBodyText =
-      attachments.length === 0 || msg.content.trim() !== IMAGE_ONLY_FALLBACK_CONTENT;
+      !hasAttachments || msg.content.trim() !== IMAGE_ONLY_FALLBACK_CONTENT;
     return (
-      <article key={msg.id} className={resolveSenderClass('user')}>
+      <article
+        key={msg.id}
+        className={`${resolveSenderClass('user')}${hasAttachments ? ' turn-entry--has-attachments' : ''}`}
+      >
         <div className="turn-user-label">
           <span className="turn-author">你</span>
         </div>
@@ -2269,7 +2360,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             <span className="room-unanswered__note">{unansweredNotes.join('；')}</span>
           </div>
         ) : null}
-        {attachments.length > 0 ? (
+        {hasAttachments ? (
           <div className="turn-user-attachments" role="list" aria-label="已发送的图片">
             {attachments.map((att) => (
               <div key={att.id} className="turn-user-attachment-item" role="listitem">
@@ -2279,7 +2370,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           </div>
         ) : null}
         {showBodyText ? (
-          <div className="turn-body">
+          <div className={`turn-body${hasAttachments ? ' turn-user-text-bubble' : ''}`}>
             <MarkdownView
               content={msg.content}
               workspaceId={workspaceId}
@@ -2351,8 +2442,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   className="center-header-repo"
                   title={`${channelWorkspace.name} / ${
                     activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
-                      ? `工作树 · ${vocab.envMeta}`
-                      : vocab.envMeta
+                      ? `工作树 · ${vocab.headInfo.detail}`
+                      : vocab.headInfo.detail
                   }`}
                 >
                   {channelWorkspace.name}
@@ -2376,14 +2467,16 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         </div>
 
         <div className="center-header-actions">
-          <span className="v6-header-status" aria-label={`当前状态：${channelStatusWord}`}>
-            <PresenceMark state={channelPresence} showDone />
-            <span
-              className={`chip${channelPresence === 'attend' ? ' chip--attend' : ''}`}
-            >
-              {channelStatusWord}
+          {channelPresence !== 'done' || activePlannerPlan !== null ? (
+            <span className="v6-header-status" aria-label={`当前状态：${channelStatusWord}`}>
+              <PresenceMark state={channelPresence} showDone />
+              <span
+                className={`chip${channelPresence === 'attend' ? ' chip--attend' : ''}`}
+              >
+                {channelStatusWord}
+              </span>
             </span>
-          </span>
+          ) : null}
           <CenterNarrowSplitSwitch
             id={stageHeaderActive ? undefined : 'split-pane-switch'}
             channelId={activeChannel.id}
@@ -2510,10 +2603,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             >
               <PanelRight size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>{diffPaneCollapsed ? '证据台' : '收起证据台'}</span>
-              <span className="sr-only">
-                {' '}查看变更 <span className="diff-stat-add">+{totalAdditions}</span>{' '}
+              <span className="diffnum mono">
+                <span className="diff-stat-add">+{totalAdditions}</span>{' '}
                 <span className="diff-stat-del">−{totalDeletions}</span>
               </span>
+              <span className="sr-only"> 查看变更</span>
               <kbd className="kbd">{formatModShortcut('\\')}</kbd>
             </button>
           ) : channelWorkspace?.kind !== 'virtual' || !diffPaneCollapsed ? (
@@ -2893,9 +2987,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   : null;
               const hasLeadingLegacyTools =
                 isSoloAgentTurn && !hasTimeline && (traceSteps.length > 0 || inspectedFiles.length > 0);
-              const mergeDurationIntoLeadingTools =
+              const mergeProcessIntoLeadingTools =
                 isSoloAgentTurn &&
-                thinkingText === null &&
                 (leadingTimelineToolsChunk !== null || hasLeadingLegacyTools);
               const remainingTimelineChunks =
                 leadingTimelineToolsChunk !== null ? timelineChunks.slice(1) : timelineChunks;
@@ -2949,7 +3042,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           {agent?.displayName ?? msg.senderAgentId ?? '智能体'}
                         </strong>
                       </div>
-                      {!mergeDurationIntoLeadingTools ? (
+                      {!mergeProcessIntoLeadingTools ? (
                         <TurnThinkingHeader
                           turnKey={`msg-${msg.id}`}
                           isRunning={false}
@@ -2962,9 +3055,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                         <TurnToolGroup
                           turnKey={`msg-${msg.id}-tg-0`}
                           items={leadingTimelineToolsChunk.items}
+                          thinkingText={thinkingText}
                           isRunning={false}
                           hasError={leadingTimelineToolsChunk.items.some((i) => i.isError)}
-                          durationMs={mergeDurationIntoLeadingTools ? msg.metadata.durationMs : undefined}
+                          durationMs={msg.metadata.durationMs}
                           channelId={activeChannel.id}
                           workspaceId={workspaceId}
                           effectiveRoot={channelEffectiveRoot}
@@ -2978,9 +3072,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           turnKey={`msg-${msg.id}`}
                           legacySteps={traceSteps}
                           inspectedFiles={inspectedFiles}
+                          thinkingText={thinkingText}
                           isRunning={false}
                           hasError={isFailureCard}
-                          durationMs={mergeDurationIntoLeadingTools ? msg.metadata.durationMs : undefined}
+                          durationMs={msg.metadata.durationMs}
                           channelId={activeChannel.id}
                           workspaceId={workspaceId}
                           effectiveRoot={channelEffectiveRoot}
@@ -3181,9 +3276,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
                   <div className="turn-hover-toolbar">
                     {bodyMarkdown.trim().length > 0 ? <TurnCopyButton text={bodyMarkdown} /> : null}
-                    {msg.senderType === 'agent' && modelLabel.length > 0 ? (
-                      <span className="muted mono">{modelLabel}</span>
-                    ) : null}
                     <time
                       className="muted mono"
                       dateTime={msg.createdAt}

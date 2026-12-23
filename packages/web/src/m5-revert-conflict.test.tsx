@@ -300,6 +300,8 @@ describe('M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONF
       );
       assert.ok(revertBtn !== undefined, '必须存在文件级还原按钮');
       await dom.click(revertBtn);
+      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      await dom.click(confirmRevertBtn);
 
       // 1) 请求带 expectedSha（来自 diskSha256）
       assert.equal(revertBodies.length, 1);

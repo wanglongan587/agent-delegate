@@ -740,6 +740,8 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       )!;
       assert.ok(wholeFileRevertBtn);
       await dom.click(wholeFileRevertBtn);
+      const confirmRevert1 = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      await dom.click(confirmRevert1);
 
       // 1) Request carried expectedSha
       assert.equal(revertRequests.length, 1);
@@ -771,6 +773,8 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       ).find((b) => b.textContent?.trim() === '还原')!;
       assert.ok(refreshedRevertBtn);
       await dom.click(refreshedRevertBtn);
+      const confirmRevert2 = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      await dom.click(confirmRevert2);
 
       assert.equal(revertRequests.length, 2);
       assert.equal(revertRequests[1]?.['hunkKey'], '__file__');

@@ -194,16 +194,30 @@ export function App(): ReactElement {
     const inbox = useInboxStore.getState();
     inbox.noteReturnFromAway();
     useAppStore.getState().tickClock();
+    let lastWsRefreshAt = 0;
+    const maybeRefreshWorkspaces = (): void => {
+      const now = Date.now();
+      if (now - lastWsRefreshAt < 2000) {
+        return;
+      }
+      lastWsRefreshAt = now;
+      void useAppStore.getState().refreshWorkspaces().catch(() => {});
+    };
     const onVisibility = (): void => {
       useAppStore.getState().tickClock();
       if (globalThis.document.visibilityState === 'visible') {
         inbox.noteReturnFromAway();
         inbox.tick();
+        maybeRefreshWorkspaces();
       } else {
         inbox.noteHidden();
       }
     };
+    const onFocus = (): void => {
+      maybeRefreshWorkspaces();
+    };
     globalThis.document.addEventListener('visibilitychange', onVisibility);
+    globalThis.window?.addEventListener('focus', onFocus);
     const timer = setInterval(() => {
       useAppStore.getState().tickClock();
       inbox.tick();
@@ -213,6 +227,7 @@ export function App(): ReactElement {
     }, 60_000);
     return () => {
       globalThis.document.removeEventListener('visibilitychange', onVisibility);
+      globalThis.window?.removeEventListener('focus', onFocus);
       clearInterval(timer);
     };
   }, [authStatus]);
