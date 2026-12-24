@@ -168,20 +168,49 @@ export class PresetInitializer {
   }
 
   /**
+   * Silently heals legacy builtin specialist presets that were previously seeded onto `pi`
+   * with `canDelegate: true` (which violated the Planner MCP binding guard on edit/save).
+   * Never touches `preset_main_planner` (which is repaired to a Planner-capable adapter on rebind).
+   */
+  healInvalidBuiltinPiDelegators(): string[] {
+    if (!this.isStoreOpen()) {
+      return [];
+    }
+    const healedIds: string[] = [];
+    for (const agent of this.rosterRepo.list()) {
+      if (
+        agent.isBuiltinPreset &&
+        agent.id !== 'preset_main_planner' &&
+        !supportsPlannerMcp(agent.adapterId) &&
+        agent.canDelegate
+      ) {
+        this.rosterRepo.update(agent.id, {
+          canDelegate: false,
+          updatedAt: agent.updatedAt,
+        });
+        healedIds.push(agent.id);
+      }
+    }
+    return healedIds;
+  }
+
+  /**
    * Non-destructive startup seeding:
    * - Fresh DB (`presets_v1_initialized.json` absent AND `roster_agents` empty): seeds all builtin skills,
    *   all 7 v4 presets, and all builtin ScenarioProfiles (`emitEvents: false`), writing v1 & v4 markers.
    * - Upgraded DB (`presets_v1_initialized.json` present OR `roster_agents` non-empty):
+   *   - Heals any historical non-main-planner builtin presets bound to `pi` with `canDelegate: true`.
    *   - If `presets_v4_initialized.json` is absent: seeds ONLY missing new v4 roles (`preset_architect`,
    *     `preset_product_strategist`, `preset_data_compliance`) once (`emitEvents: false`) without touching
    *     existing roles or resurrecting deleted v1 presets, and writes both markers.
-   *   - Always idempotently seeds missing `BUILTIN_SCENARIO_PROFILES` decoupled from markers (`0` events).
    */
   initializeOnStartup(doctorReport: DoctorReport | null): Promise<InitPresetsResponse> {
     return this.runLocked(() => {
       if (!this.isStoreOpen()) {
         return this.buildClosedResponse();
       }
+
+      this.healInvalidBuiltinPiDelegators();
 
       const v1MarkerPath = this.getMarkerPath(PRESETS_INITIALIZED_MARKER_FILENAME);
       const v4MarkerPath = this.getMarkerPath(PRESETS_V4_INITIALIZED_MARKER_FILENAME);
@@ -308,11 +337,16 @@ export class PresetInitializer {
             doctorReport,
             isMainPlanner,
             usage,
+            preset.modelTier,
           );
           if (binding.enabled) {
             const adapterChanged = binding.adapterId !== existingAgent.adapterId;
             const needsEnable = !existingAgent.enabled;
-            if (!adapterChanged && !needsEnable) {
+            const needsDemoteDelegation =
+              !isMainPlanner &&
+              !supportsPlannerMcp(binding.adapterId, doctorReport) &&
+              existingAgent.canDelegate;
+            if (!adapterChanged && !needsEnable && !needsDemoteDelegation) {
               if (wasEnabled) {
                 incrementAdapterUsage(usage, existingAgent.adapterId);
               }
@@ -322,10 +356,22 @@ export class PresetInitializer {
             this.rosterService.updateAgent(
               existingAgent.id,
               adapterChanged
-                ? { adapterId: binding.adapterId, model: binding.model, enabled: true }
+                ? {
+                    adapterId: binding.adapterId,
+                    model: binding.model,
+                    enabled: true,
+                    ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                  }
                 : existingAgent.model === null && binding.model !== null
-                  ? { model: binding.model, enabled: true }
-                  : { enabled: true },
+                  ? {
+                      model: binding.model,
+                      enabled: true,
+                      ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                    }
+                  : {
+                      enabled: true,
+                      ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                    },
               { emitEvents, allowPlannerIncompatibleAdapter: true },
             );
             updatedAgentIds.push(existingAgent.id);
@@ -441,16 +487,21 @@ export class PresetInitializer {
     const binding = resolvePresetAdapterBinding(
       preset.preferredAdapters,
       doctorReport,
-      isMainPlanner,
+      preset.canDelegate,
       usage,
+      preset.modelTier,
     );
+    const effectiveCanDelegate =
+      preset.canDelegate &&
+      (isMainPlanner || supportsPlannerMcp(binding.adapterId, doctorReport));
     return this.rosterService.createAgent(
       {
         displayName: preset.displayName,
         avatar: null,
         monogram: preset.monogram,
         domain: preset.domain,
-        canDelegate: preset.canDelegate,
+        canDelegate: effectiveCanDelegate,
+        permissionMode: preset.permissionMode ?? 'workspace_write',
         specialtySummary: preset.specialtySummary,
         adapterId: binding.adapterId,
         model: binding.model,
@@ -532,11 +583,16 @@ export class PresetInitializer {
             doctorReport,
             isMainPlanner,
             usage,
+            preset.modelTier,
           );
           if (binding.enabled) {
             const adapterChanged = binding.adapterId !== existingAgent.adapterId;
             const needsEnable = !existingAgent.enabled;
-            if (!adapterChanged && !needsEnable) {
+            const needsDemoteDelegation =
+              !isMainPlanner &&
+              !supportsPlannerMcp(binding.adapterId, doctorReport) &&
+              existingAgent.canDelegate;
+            if (!adapterChanged && !needsEnable && !needsDemoteDelegation) {
               if (wasEnabled) {
                 incrementAdapterUsage(usage, existingAgent.adapterId);
               }
@@ -546,10 +602,22 @@ export class PresetInitializer {
             this.rosterService.updateAgent(
               existingAgent.id,
               adapterChanged
-                ? { adapterId: binding.adapterId, model: binding.model, enabled: true }
+                ? {
+                    adapterId: binding.adapterId,
+                    model: binding.model,
+                    enabled: true,
+                    ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                  }
                 : existingAgent.model === null && binding.model !== null
-                  ? { model: binding.model, enabled: true }
-                  : { enabled: true },
+                  ? {
+                      model: binding.model,
+                      enabled: true,
+                      ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                    }
+                  : {
+                      enabled: true,
+                      ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                    },
               { emitEvents, allowPlannerIncompatibleAdapter: true },
             );
             updatedAgentIds.push(existingAgent.id);

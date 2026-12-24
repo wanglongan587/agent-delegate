@@ -1,17 +1,22 @@
 import type {
   AbortChannelResponse,
   AbortDriverRunResponse,
+  ActiveRoutingGroupResponse,
   AdapterId,
   AddChannelMemberRequest,
   AgentDomain,
   AgentMemoResponse,
   AgentStance,
+  ApplyCompiledRoutingRequestInput,
+  ApplyCompiledRoutingResponse,
+  ApplyRecommendedTeamResponse,
   ApprovePlanRequest,
   ApprovePlanResponse,
   CancelPlanRequestInput,
   CancelPlanResponse,
   ChannelMemberResponse,
   ChannelResponse,
+  CompileNaturalLanguageRoutingRequest,
   ContinueSubtaskRequest,
   CreateChannelRequestInput,
   CreateDriverRunRequest,
@@ -31,6 +36,8 @@ import type {
   DoctorScanRequest,
   DriverRunDetailResponse,
   DriversModelsResponse,
+  DryRunRoutingRequestInput,
+  DryRunRoutingResponse,
   EventsPageResponse,
   EventsQueryInput,
   FileContentResponse,
@@ -59,6 +66,7 @@ import type {
   ListRequirementCardsResponse,
   ListRosterAgentsQuery,
   ListRosterAgentsResponse,
+  ListRoutingGroupRevisionsResponse,
   ListSkillsResponse,
   ListWorkspacesResponse,
   McpServerRef,
@@ -84,7 +92,11 @@ import type {
   ResolvePermissionResponse,
   RestoreWorktreeSnapshotResponse,
   ResumePlanRequest,
+  RoleExecutionTarget,
+  RolePermissionMode,
+  RollbackRoutingGroupResponse,
   RosterAgentResponse,
+  RoutingCompilationPreview,
   RuntimeStatusResponse,
   ScanLocalSkillsRequest,
   ScanLocalSkillsResponse,
@@ -111,6 +123,7 @@ import type {
   UpdateWorkspaceRequest,
   UploadChannelAttachmentRequest,
   UploadChannelAttachmentResponse,
+  UpsertRoutingGroupRequestInput,
   WorkspaceApplyRequestInput,
   WorkspaceApplyResponse,
   WorkspaceKind,
@@ -146,6 +159,8 @@ export interface CreateRosterAgentInput {
   readonly domain?: AgentDomain;
   readonly canDelegate?: boolean;
   readonly specialtySummary?: string;
+  readonly permissionMode?: RolePermissionMode;
+  readonly executionTarget?: RoleExecutionTarget;
   readonly adapterId: AdapterId;
   readonly model?: string | null;
   readonly reasoningEffort?: ReasoningEffort | null;
@@ -154,6 +169,7 @@ export interface CreateRosterAgentInput {
   readonly mcpRefs?: readonly McpServerRef[];
   readonly defaultTrustMode?: TrustMode;
   readonly defaultStance?: AgentStance;
+  readonly memoMarkdown?: string;
   readonly enabled?: boolean;
 }
 
@@ -1086,6 +1102,75 @@ export class ApiClient {
     const blob = await res.blob();
     const mimeType = res.headers.get('content-type') ?? blob.type ?? 'application/octet-stream';
     return { blob, mimeType };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Task Routing Group REST Endpoints
+  // ---------------------------------------------------------------------------
+
+  async getActiveRoutingGroup(
+    workspaceId?: string | null,
+  ): Promise<ActiveRoutingGroupResponse> {
+    const qs = buildQueryString({
+      workspaceId: workspaceId ?? undefined,
+    });
+    return this.request<ActiveRoutingGroupResponse>('GET', `/api/routing-groups/active${qs}`);
+  }
+
+  async saveActiveRoutingGroup(
+    body: UpsertRoutingGroupRequestInput,
+  ): Promise<ActiveRoutingGroupResponse> {
+    return this.request<ActiveRoutingGroupResponse>('PUT', '/api/routing-groups/active', body);
+  }
+
+  async compileNaturalLanguageRouting(
+    body: CompileNaturalLanguageRoutingRequest,
+  ): Promise<RoutingCompilationPreview> {
+    return this.request<RoutingCompilationPreview>('POST', '/api/routing-groups/compile-nl', body);
+  }
+
+  async applyCompiledRouting(
+    body: ApplyCompiledRoutingRequestInput,
+  ): Promise<ApplyCompiledRoutingResponse> {
+    return this.request<ApplyCompiledRoutingResponse>(
+      'POST',
+      '/api/routing-groups/apply-compiled',
+      body,
+    );
+  }
+
+  async dryRunRouting(body: DryRunRoutingRequestInput): Promise<DryRunRoutingResponse> {
+    return this.request<DryRunRoutingResponse>('POST', '/api/routing-groups/dry-run', body);
+  }
+
+  async listRoutingGroupRevisions(
+    groupId: string,
+  ): Promise<ListRoutingGroupRevisionsResponse> {
+    return this.request<ListRoutingGroupRevisionsResponse>(
+      'GET',
+      `/api/routing-groups/${encodeURIComponent(groupId)}/revisions`,
+    );
+  }
+
+  async rollbackRoutingGroup(
+    groupId: string,
+    targetRevision: number,
+  ): Promise<RollbackRoutingGroupResponse> {
+    return this.request<RollbackRoutingGroupResponse>(
+      'POST',
+      `/api/routing-groups/${encodeURIComponent(groupId)}/rollback`,
+      { targetRevision },
+    );
+  }
+
+  async applyRecommendedTeam(
+    workspaceId?: string | null,
+  ): Promise<ApplyRecommendedTeamResponse> {
+    return this.request<ApplyRecommendedTeamResponse>(
+      'POST',
+      '/api/routing-groups/apply-recommended-team',
+      workspaceId !== undefined && workspaceId !== null ? { workspaceId } : {},
+    );
   }
 }
 

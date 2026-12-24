@@ -238,9 +238,84 @@ export const AgentStanceSchema = z.enum(AGENT_STANCES);
 export type AgentStance = z.infer<typeof AgentStanceSchema>;
 export const DEFAULT_AGENT_STANCE: AgentStance = 'neutral';
 
-export const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
+export const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 export const ReasoningEffortSchema = z.enum(REASONING_EFFORTS);
 export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;
+
+const REASONING_EFFORT_RANK: Readonly<Record<ReasoningEffort, number>> = {
+  low: 0,
+  medium: 1,
+  high: 2,
+  xhigh: 3,
+  max: 4,
+  ultra: 5,
+};
+
+/**
+ * Clamps a desired `ReasoningEffort` to the closest supported effort in `supportedEfforts`
+ * (preferring the highest supported effort `<=` target so `ultra`/`max`/`xhigh` never fall back to `medium`).
+ */
+export function clampEffortToSupported(
+  effort: ReasoningEffort | null | undefined,
+  supportedEfforts: readonly ReasoningEffort[],
+): ReasoningEffort | null {
+  if (effort === null || effort === undefined) {
+    return null;
+  }
+  if (supportedEfforts.length === 0 || supportedEfforts.includes(effort)) {
+    return effort;
+  }
+  const targetRank = REASONING_EFFORT_RANK[effort];
+  let bestBelow: ReasoningEffort | null = null;
+  let bestBelowRank = -1;
+  let lowestAbove: ReasoningEffort | null = null;
+  let lowestAboveRank = Number.POSITIVE_INFINITY;
+  for (const candidate of supportedEfforts) {
+    const rank = REASONING_EFFORT_RANK[candidate];
+    if (rank <= targetRank && rank > bestBelowRank) {
+      bestBelow = candidate;
+      bestBelowRank = rank;
+    }
+    if (rank > targetRank && rank < lowestAboveRank) {
+      lowestAbove = candidate;
+      lowestAboveRank = rank;
+    }
+  }
+  return bestBelow ?? lowestAbove ?? effort;
+}
+
+export const TASK_DIFFICULTIES = ['simple', 'medium', 'hard'] as const;
+export const TaskDifficultySchema = z.enum(TASK_DIFFICULTIES);
+export type TaskDifficulty = z.infer<typeof TaskDifficultySchema>;
+
+export const TASK_CATEGORIES = [
+  'solution_design',
+  'plan_review',
+  'code_review',
+  'frontend',
+  'backend',
+  'test_debug',
+  'quick_edit',
+  'docs_ops',
+] as const;
+export const TaskCategorySchema = z.enum(TASK_CATEGORIES);
+export type TaskCategory = z.infer<typeof TaskCategorySchema>;
+
+export const ROLE_PERMISSION_MODES = ['readonly_review', 'workspace_write'] as const;
+export const RolePermissionModeSchema = z.enum(ROLE_PERMISSION_MODES);
+export type RolePermissionMode = z.infer<typeof RolePermissionModeSchema>;
+
+export const ROLE_EXECUTION_TARGETS = ['headless_cli', 'antigravity_ide'] as const;
+export const RoleExecutionTargetSchema = z.enum(ROLE_EXECUTION_TARGETS);
+export type RoleExecutionTarget = z.infer<typeof RoleExecutionTargetSchema>;
+
+export const ROUTING_EXECUTION_MODES = [
+  'direct_specialist',
+  'planner_dag',
+  'auto_by_scope',
+] as const;
+export const RoutingExecutionModeSchema = z.enum(ROUTING_EXECUTION_MODES);
+export type RoutingExecutionMode = z.infer<typeof RoutingExecutionModeSchema>;
 
 export const DIFF_REVIEW_DECISIONS = ['kept', 'reverted'] as const;
 export const DiffReviewDecisionSchema = z.enum(DIFF_REVIEW_DECISIONS);

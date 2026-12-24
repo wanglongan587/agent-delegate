@@ -238,8 +238,10 @@ export function buildPiTurnPlan(
   }
 
   const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
-  const thinkingArgs = req.reasoningEffort !== undefined
-    ? ['--thinking', assertSafeCliFlagValue(req.reasoningEffort, 'reasoningEffort')]
+  const clampedPiThinking =
+    req.reasoningEffort === 'ultra' ? 'max' : req.reasoningEffort;
+  const thinkingArgs = clampedPiThinking !== undefined
+    ? ['--thinking', assertSafeCliFlagValue(clampedPiThinking, 'reasoningEffort')]
     : [];
   const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
     ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true })]
@@ -374,7 +376,15 @@ export function buildPiRpcArgs(
     ...(flags.noApprove ? ['-na'] : []),
     ...(req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : []),
     ...(req.reasoningEffort !== undefined
-      ? ['--thinking', assertSafeCliFlagValue(req.reasoningEffort, 'reasoningEffort')]
+      ? [
+          '--thinking',
+          assertSafeCliFlagValue(
+            req.reasoningEffort === 'ultra'
+              ? 'max'
+              : req.reasoningEffort,
+            'reasoningEffort',
+          ),
+        ]
       : []),
     ...(req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
       ? [

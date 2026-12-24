@@ -113,10 +113,39 @@ export const ReadonlyEngineProbeSchema = z.object({
 });
 export type ReadonlyEngineProbe = z.infer<typeof ReadonlyEngineProbeSchema>;
 
+export const MagpieCatalogModelSchema = z.object({
+  id: NonEmptyStringSchema,
+  displayName: NonEmptyStringSchema,
+  provider: NonEmptyStringSchema,
+  isRoutingGroup: z.boolean().default(false),
+  supportedEfforts: z.array(ReasoningEffortSchema).default([]),
+  supportsVision: z.boolean().default(false),
+});
+export type MagpieCatalogModel = z.infer<typeof MagpieCatalogModelSchema>;
+
+export const MagpieAccountStatusSchema = z.object({
+  provider: NonEmptyStringSchema,
+  accountCount: NonNegativeSafeIntSchema,
+  healthy: z.boolean(),
+  note: z.string().optional(),
+});
+export type MagpieAccountStatus = z.infer<typeof MagpieAccountStatusSchema>;
+
+export const MagpieCatalogProbeSchema = z.object({
+  detected: z.boolean(),
+  endpointUrl: NonEmptyStringSchema.nullable().default(null),
+  models: z.array(MagpieCatalogModelSchema).default([]),
+  routingGroups: z.array(NonEmptyStringSchema).default([]),
+  accounts: z.array(MagpieAccountStatusSchema).default([]),
+  doubleRoutingHint: z.string().nullable().default(null),
+});
+export type MagpieCatalogProbe = z.infer<typeof MagpieCatalogProbeSchema>;
+
 export const DriversModelsResponseSchema = z.object({
   probedAt: IsoTimestampSchema,
   cached: z.boolean(),
   engines: z.array(ModelProbeEngineEntrySchema),
   readonlyIntegrations: z.array(ReadonlyEngineProbeSchema),
+  magpieCatalog: MagpieCatalogProbeSchema.nullable().optional(),
 });
 export type DriversModelsResponse = z.infer<typeof DriversModelsResponseSchema>;

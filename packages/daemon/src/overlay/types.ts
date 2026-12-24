@@ -60,14 +60,14 @@ export interface MountedSkill {
 }
 
 export interface SymlinkedAuthFile {
-  readonly adapter: 'codex' | 'pi';
+  readonly adapter: 'codex' | 'pi' | 'opencode';
   readonly relativeHomePath: string;
   readonly sourcePath: string;
   readonly symlinkPath: string;
 }
 
 export interface SkippedAuthFile {
-  readonly adapter: 'codex' | 'pi';
+  readonly adapter: 'codex' | 'pi' | 'opencode';
   readonly relativeHomePath: string;
   readonly sourcePath: string;
   readonly reason: 'missing' | 'not_applicable_for_adapter';

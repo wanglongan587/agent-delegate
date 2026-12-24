@@ -89,6 +89,7 @@ import {
   effortDisplayLabel,
   trustModeDisplayLabel,
 } from './ComposerAgentModelPopover.js';
+import { QuickRoleDrawer } from '../routing/QuickRoleDrawer.js';
 
 export interface ComposerSubmitOutcome {
   readonly ok: boolean;
@@ -321,7 +322,31 @@ export function UnifiedComposer({
   const [mentionedSkillIds, setMentionedSkillIds] = useState<readonly string[]>([]);
   const [activeAutocompleteIndex, setActiveAutocompleteIndex] = useState(0);
   const [rolePopOpen, setRolePopOpen] = useState(false);
+  const [quickRoleDrawerOpen, setQuickRoleDrawerOpen] = useState(false);
   const [runActionsOpen, setRunActionsOpen] = useState(false);
+  const activeRoutingGroupByScope = useAppStore((s) => s.activeRoutingGroupByScope);
+  const openRoutingStudio = useAppStore((s) => s.openRoutingStudio);
+  const rawRoutingEntry =
+    (workspace !== null ? activeRoutingGroupByScope[workspace.id] : undefined) ??
+    activeRoutingGroupByScope['__global__'] ??
+    null;
+  const activeRoutingEntry =
+    rawRoutingEntry !== null &&
+    rawRoutingEntry.group !== undefined &&
+    Array.isArray(rawRoutingEntry.group.rules)
+      ? rawRoutingEntry
+      : null;
+  const routingGroupPersisted = activeRoutingEntry?.persisted === true;
+  const routingGroupRulesEnabledCount =
+    activeRoutingEntry?.group.rules.filter((r) => r.enabled).length ?? 0;
+  const isAutoRoutingActive =
+    routingGroupPersisted &&
+    channel.type === 'planner' &&
+    channel.defaultRoleId === null;
+  const routingMainPlanner = useMemo(() => {
+    if (!activeRoutingEntry) return undefined;
+    return rosterAgents.find((a) => a.enabled && a.id === activeRoutingEntry.group.mainPlannerRoleId);
+  }, [activeRoutingEntry, rosterAgents]);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
   const [stopAttemptedInModal, setStopAttemptedInModal] = useState(false);
@@ -1600,6 +1625,19 @@ export function UnifiedComposer({
           setRolePopOpen(false);
           onOpenSettings('roster');
         }}
+        routingGroupPersisted={routingGroupPersisted}
+        isAutoRoutingActive={isAutoRoutingActive}
+        routingGroupName={activeRoutingEntry?.group.name}
+        routingMainPlanner={routingMainPlanner}
+        routingGroupRulesEnabledCount={routingGroupRulesEnabledCount}
+        onOpenRoutingStudio={() => {
+          setRolePopOpen(false);
+          openRoutingStudio();
+        }}
+        onOpenQuickRoleDrawer={() => {
+          setRolePopOpen(false);
+          setQuickRoleDrawerOpen(true);
+        }}
       />
     ) : null;
 
@@ -1730,9 +1768,12 @@ export function UnifiedComposer({
   // Right-side Agent/Model pill (planner) or Group Mention pill (group) adjacent to Send/Stop
   let rightContextAnchor: ReactElement | null = null;
   if (channel.type !== 'group') {
-    const roleLabel =
-      activeRole?.displayName ??
-      (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体');
+    const roleLabel = isAutoRoutingActive
+      ? `自动派工 · ${routingMainPlanner?.displayName ?? activeRole?.displayName ?? '主规划器'} (${routingGroupRulesEnabledCount} 条规则)`
+      : routingGroupPersisted && activeRole !== undefined
+        ? `直连 · ${activeRole.displayName}`
+        : (activeRole?.displayName ??
+          (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体'));
     const engineLabel = summaryEngineLabel;
     const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${roleLabel} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
     const isAdapterOverridden =
@@ -2128,6 +2169,16 @@ export function UnifiedComposer({
             ? `待发队列状态未确认（本地可见 ${resolvedQueueKnowledge.minCount ?? queuedItems.length} 条），停止前将确认`
             : null;
 
+  const resolvedMentionPreviewAgent = useMemo(() => {
+    if (channel.type !== 'planner' || draft.trim().length === 0) {
+      return null;
+    }
+    const ids = resolveMentionsFromText(draft, enabledAgents, mentionedIds, false);
+    const firstId = ids[0];
+    if (!firstId) return null;
+    return enabledAgents.find((a) => a.id === firstId) ?? null;
+  }, [channel.type, draft, enabledAgents, mentionedIds]);
+
   return (
     <div id="composer-mount" className="composer-wrap">
       <div
@@ -2138,6 +2189,32 @@ export function UnifiedComposer({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {resolvedMentionPreviewAgent !== null ? (
+          <div
+            className="composer-mention-confirm"
+            role="status"
+            data-testid="composer-mention-confirm"
+          >
+            <span className="flex-row">
+              <AtSign size={13} strokeWidth={1.6} aria-hidden="true" />
+              <span>
+                本轮指定移交：
+                <strong>
+                  {resolvedMentionPreviewAgent.monogram
+                    ? `${resolvedMentionPreviewAgent.monogram} `
+                    : ''}
+                  {resolvedMentionPreviewAgent.displayName}
+                </strong>
+                （{adapterDisplayName(resolvedMentionPreviewAgent.adapterId)}
+                {resolvedMentionPreviewAgent.model ? ` · ${resolvedMentionPreviewAgent.model}` : ''}
+                {(resolvedMentionPreviewAgent.permissionMode ?? 'workspace_write') === 'readonly_review'
+                  ? ' · 只读'
+                  : ''}
+                ）
+              </span>
+            </span>
+          </div>
+        ) : null}
         {queueStripText !== null ? (
           <div className="rfc-strip queue-strip" role="status" aria-label="排队消息状态">
             <span className="flex-row text-xs">
@@ -2307,6 +2384,11 @@ export function UnifiedComposer({
           </div>
         ) : null}
       </Modal>
+
+      <QuickRoleDrawer
+        open={quickRoleDrawerOpen}
+        onClose={() => setQuickRoleDrawerOpen(false)}
+      />
     </div>
   );
 }

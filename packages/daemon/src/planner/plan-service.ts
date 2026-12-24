@@ -12,6 +12,8 @@ import {
   CreatePlanPrRequestSchema,
   type CreatePlanPrResponse,
   CreatePlanPrResponseSchema,
+  type DoctorReport,
+  type DriversModelsResponse,
   EntityIdSchema,
   type ExecutionPlan,
   GetPlanDiffQuerySchema,
@@ -70,12 +72,14 @@ import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import { PlanHunkDecisionsRepository } from '../db/repositories/plan-hunk-decisions.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
 import { DaemonServiceError } from '../services/service-errors.js';
+import type { RoutingGroupService } from '../routing/routing-group-service.js';
 import {
   type DagOrchestrator,
   isPlanNonTerminalActiveStatus,
   isSubtaskReadyByDeps,
   isTier1ExecutionPlan,
 } from './dag-orchestrator.js';
+import type { TaskTriageRouter } from './task-triage-router.js';
 import { type WorktreeManager, WorktreeManagerError } from './worktree-manager.js';
 import {
   DEFAULT_WORKTREE_MAX_SLOTS,
@@ -96,6 +100,12 @@ export interface PlanServiceOptions {
   readonly worktreeManager: WorktreeManager;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
   readonly orchestrator: DagOrchestrator;
+  readonly routingGroups?: Pick<RoutingGroupService, 'findPersistedActiveGroup'>;
+  readonly triageRouter?: TaskTriageRouter;
+  readonly getDoctorReport?: () => DoctorReport | null;
+  readonly getDriversModels?: (
+    workspacePath?: string | null,
+  ) => Promise<DriversModelsResponse | null>;
   readonly now?: () => string;
 }
 
@@ -127,6 +137,14 @@ export class PlanService {
   private readonly worktreeManager: WorktreeManager;
   private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
   private readonly orchestrator: DagOrchestrator;
+  private readonly routingGroups:
+    | Pick<RoutingGroupService, 'findPersistedActiveGroup'>
+    | undefined;
+  private readonly triageRouter: TaskTriageRouter | undefined;
+  private readonly getDoctorReport: (() => DoctorReport | null) | undefined;
+  private readonly getDriversModels:
+    | ((workspacePath?: string | null) => Promise<DriversModelsResponse | null>)
+    | undefined;
   private readonly now: () => string;
   private readonly planHunkDecisionsRepo: PlanHunkDecisionsRepository;
   private readonly planLocks = new Map<string, Promise<void>>();
@@ -145,6 +163,10 @@ export class PlanService {
     this.worktreeManager = options.worktreeManager;
     this.worktreeSnapshotService = options.worktreeSnapshotService;
     this.orchestrator = options.orchestrator;
+    this.routingGroups = options.routingGroups;
+    this.triageRouter = options.triageRouter;
+    this.getDoctorReport = options.getDoctorReport;
+    this.getDriversModels = options.getDriversModels;
     this.now = options.now ?? (() => new Date().toISOString());
     this.planHunkDecisionsRepo = new PlanHunkDecisionsRepository(options.store);
   }
@@ -2225,6 +2247,7 @@ export class PlanService {
     readonly message: Message;
     readonly triggerTurnLoop: boolean;
     readonly roleId?: string | null;
+    readonly mentionedAgentIds?: readonly string[];
     readonly modelOverride?: string | null;
     readonly effortOverride?: ReasoningEffort | null;
     readonly immediate?: boolean;
@@ -2233,8 +2256,103 @@ export class PlanService {
       return false;
     }
 
+    const skillIds =
+      input.message.metadata.mentionedSkillIds !== undefined &&
+      input.message.metadata.mentionedSkillIds.length > 0
+        ? input.message.metadata.mentionedSkillIds
+        : undefined;
+
+    const activeRoutingGroup =
+      this.routingGroups?.findPersistedActiveGroup(input.channel.workspaceId) ?? null;
+
+    if (activeRoutingGroup !== null && this.triageRouter !== undefined) {
+      const rosterAgents = this.rosterAgentsRepo.list();
+      if (rosterAgents.length === 0) {
+        return false;
+      }
+      const ws = this.workspacesRepo.findById(input.channel.workspaceId);
+      const mentionedIds =
+        input.mentionedAgentIds ?? input.message.metadata.mentionedAgentIds ?? [];
+      const explicitRoleId =
+        mentionedIds.length > 0
+          ? null
+          : input.roleId !== undefined && input.roleId !== null
+            ? input.roleId
+            : null;
+      const driversModels = this.getDriversModels
+        ? await this.getDriversModels(ws?.repoPath ?? null).catch(() => null)
+        : null;
+
+      const decision = await this.triageRouter.triage({
+        workspaceId: input.channel.workspaceId,
+        channel: input.channel,
+        prompt: input.message.content,
+        mentionedAgentIds: mentionedIds,
+        explicitRoleId,
+        hasImage: (input.message.metadata.attachments?.length ?? 0) > 0,
+        routingGroup: activeRoutingGroup,
+        rosterAgents,
+        doctorReport: this.getDoctorReport?.() ?? null,
+        driversModels,
+        rateLimitedRoleIds: this.orchestrator.getRateLimitedRoleIds(),
+      });
+
+      this.eventBus.publish({
+        event_type: 'routing.decided',
+        workspace_id: input.channel.workspaceId,
+        channel_id: input.channel.id,
+        created_at: this.now(),
+        payload: {
+          workspaceId: input.channel.workspaceId,
+          channelId: input.channel.id,
+          messageId: input.message.id,
+          receipt: decision.receipt,
+        },
+      });
+
+      const resolvedEffort =
+        input.effortOverride !== undefined ? input.effortOverride : decision.effectiveEffort;
+
+      if (decision.executionMode === 'direct_specialist') {
+        this.orchestrator.enqueueDirectSpecialistTurn({
+          channel: input.channel,
+          agent: decision.targetAgent,
+          message: input.message,
+          readOnlyOverride: decision.readOnly,
+          routingReceipt: decision.receipt,
+          verifyReviewerAgent: decision.verifyReviewerAgent,
+          ...(skillIds !== undefined ? { skillIds } : {}),
+          ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
+          ...(resolvedEffort !== undefined && resolvedEffort !== null
+            ? { effortOverride: resolvedEffort }
+            : {}),
+        });
+        return true;
+      }
+
+      this.orchestrator.enqueueWakeup({
+        plannerChannelId: input.channel.id,
+        planId: input.channel.activePlanId,
+        trigger: 'user_message',
+        note: `User message #${input.message.id} routed to Main Planner (${decision.receipt.reason}).`,
+        plannerAgentIdOverride: decision.targetAgent.id,
+        orchestratorReadOnly: true,
+        routingGroup: activeRoutingGroup,
+        routingReceipt: decision.receipt,
+        verifyReviewerAgent: decision.verifyReviewerAgent,
+        ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
+        ...(resolvedEffort !== undefined && resolvedEffort !== null
+          ? { effortOverride: resolvedEffort }
+          : {}),
+        ...(input.immediate !== undefined ? { immediate: input.immediate } : {}),
+        ...(skillIds !== undefined ? { skillIds } : {}),
+      });
+      return true;
+    }
+
     const explicitRoleId =
-      input.roleId !== undefined && input.roleId !== null ? input.roleId : null;
+      input.mentionedAgentIds?.[0] ??
+      (input.roleId !== undefined && input.roleId !== null ? input.roleId : null);
     const targetRoleId = explicitRoleId ?? input.channel.defaultRoleId;
     // The per-channel engine override decides which runtime actually serves this thread, so
     // Planner-capability routing must judge that engine instead of the roster binding.
@@ -2255,10 +2373,10 @@ export class PlanService {
           channel: input.channel,
           agent: targetAgent,
           message: input.message,
-          ...(input.message.metadata.mentionedSkillIds !== undefined &&
-          input.message.metadata.mentionedSkillIds.length > 0
-            ? { skillIds: input.message.metadata.mentionedSkillIds }
+          ...((targetAgent.permissionMode ?? 'workspace_write') === 'readonly_review'
+            ? { readOnlyOverride: true }
             : {}),
+          ...(skillIds !== undefined ? { skillIds } : {}),
           ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
           ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
         });
@@ -2274,10 +2392,7 @@ export class PlanService {
         ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
         ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
         ...(input.immediate !== undefined ? { immediate: input.immediate } : {}),
-        ...(input.message.metadata.mentionedSkillIds !== undefined &&
-        input.message.metadata.mentionedSkillIds.length > 0
-          ? { skillIds: input.message.metadata.mentionedSkillIds }
-          : {}),
+        ...(skillIds !== undefined ? { skillIds } : {}),
       });
       return true;
     }
@@ -2297,10 +2412,10 @@ export class PlanService {
         channel: input.channel,
         agent: plannerAgent,
         message: input.message,
-        ...(input.message.metadata.mentionedSkillIds !== undefined &&
-        input.message.metadata.mentionedSkillIds.length > 0
-          ? { skillIds: input.message.metadata.mentionedSkillIds }
+        ...((plannerAgent.permissionMode ?? 'workspace_write') === 'readonly_review'
+          ? { readOnlyOverride: true }
           : {}),
+        ...(skillIds !== undefined ? { skillIds } : {}),
         ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
         ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
       });
@@ -2315,10 +2430,7 @@ export class PlanService {
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
       ...(input.immediate !== undefined ? { immediate: input.immediate } : {}),
-      ...(input.message.metadata.mentionedSkillIds !== undefined &&
-      input.message.metadata.mentionedSkillIds.length > 0
-        ? { skillIds: input.message.metadata.mentionedSkillIds }
-        : {}),
+      ...(skillIds !== undefined ? { skillIds } : {}),
     });
     return true;
   }

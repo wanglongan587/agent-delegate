@@ -18,11 +18,11 @@ import {
 } from './types.js';
 
 export interface AuthSymlinkTargetSpec {
-  readonly adapter: 'codex' | 'pi';
+  readonly adapter: 'codex' | 'pi' | 'opencode';
   readonly relativeHomeDirs: readonly string[];
   readonly fileName: string;
   readonly relativeHomePath: string;
-  readonly sandboxSubdir: 'codex-home' | 'pi-agent';
+  readonly sandboxSubdir: 'codex-home' | 'pi-agent' | 'opencode-data/opencode';
   readonly destFileName: string;
 }
 
@@ -34,6 +34,14 @@ export const AUTH_SYMLINK_TARGETS: readonly AuthSymlinkTargetSpec[] = [
     relativeHomePath: '.codex/auth.json',
     sandboxSubdir: 'codex-home',
     destFileName: 'auth.json',
+  },
+  {
+    adapter: 'codex',
+    relativeHomeDirs: ['.codex'],
+    fileName: 'magpie-models.json',
+    relativeHomePath: '.codex/magpie-models.json',
+    sandboxSubdir: 'codex-home',
+    destFileName: 'magpie-models.json',
   },
   {
     adapter: 'pi',
@@ -50,6 +58,22 @@ export const AUTH_SYMLINK_TARGETS: readonly AuthSymlinkTargetSpec[] = [
     relativeHomePath: '.pi/agent/models.json',
     sandboxSubdir: 'pi-agent',
     destFileName: 'models.json',
+  },
+  {
+    adapter: 'pi',
+    relativeHomeDirs: ['.pi', 'agent'],
+    fileName: 'settings.json',
+    relativeHomePath: '.pi/agent/settings.json',
+    sandboxSubdir: 'pi-agent',
+    destFileName: 'settings.json',
+  },
+  {
+    adapter: 'opencode',
+    relativeHomeDirs: ['.local', 'share', 'opencode'],
+    fileName: 'auth.json',
+    relativeHomePath: '.local/share/opencode/auth.json',
+    sandboxSubdir: 'opencode-data/opencode',
+    destFileName: 'auth.json',
   },
 ] as const;
 
@@ -179,7 +203,11 @@ export function mountAuthSymlinks(options: MountAuthSymlinksOptions): MountAuthS
 
   for (const target of AUTH_SYMLINK_TARGETS) {
     const sourcePath = path.join(resolvedHome, ...target.relativeHomeDirs, target.fileName);
-    const destPath = path.join(resolvedSandbox, target.sandboxSubdir, target.destFileName);
+    const destPath = path.join(
+      resolvedSandbox,
+      ...target.sandboxSubdir.split('/'),
+      target.destFileName,
+    );
     assertPathContained(resolvedHome, sourcePath);
     assertPathContained(resolvedSandbox, destPath);
 

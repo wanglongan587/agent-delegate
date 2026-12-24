@@ -749,6 +749,72 @@ export const V11_ROSTER_DEFAULT_STANCE_MIGRATION: SqliteMigration = {
   sql: V11_ROSTER_DEFAULT_STANCE_SQL,
 };
 
+export const V12_TASK_ROUTING_GROUPS_SQL = `
+ALTER TABLE roster_agents ADD COLUMN extended_reasoning_effort TEXT
+  CHECK (extended_reasoning_effort IS NULL OR extended_reasoning_effort IN ('low', 'medium', 'high', 'xhigh', 'max', 'ultra'));
+ALTER TABLE roster_agents ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'workspace_write'
+  CHECK (permission_mode IN ('readonly_review', 'workspace_write'));
+ALTER TABLE roster_agents ADD COLUMN execution_target TEXT NOT NULL DEFAULT 'headless_cli'
+  CHECK (execution_target IN ('headless_cli', 'antigravity_ide'));
+
+UPDATE roster_agents SET extended_reasoning_effort = reasoning_effort WHERE reasoning_effort IS NOT NULL;
+UPDATE roster_agents
+SET permission_mode = 'readonly_review'
+WHERE is_builtin_preset = 1 AND id IN ('preset_architect', 'preset_code_reviewer', 'preset_data_compliance');
+
+ALTER TABLE channels ADD COLUMN extended_session_effort_override TEXT
+  CHECK (extended_session_effort_override IS NULL OR extended_session_effort_override IN ('low', 'medium', 'high', 'xhigh', 'max', 'ultra'));
+UPDATE channels SET extended_session_effort_override = session_effort_override WHERE session_effort_override IS NOT NULL;
+
+CREATE TABLE task_routing_groups (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  workspace_id TEXT UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  note TEXT NOT NULL DEFAULT '',
+  main_planner_role_id TEXT NOT NULL CHECK (length(trim(main_planner_role_id)) > 0),
+  fallback_planner_role_ids_json TEXT NOT NULL DEFAULT '[]' CHECK (
+    json_valid(fallback_planner_role_ids_json)
+    AND json_type(fallback_planner_role_ids_json) = 'array'
+  ),
+  classifier_config_json TEXT NOT NULL DEFAULT '{}' CHECK (
+    json_valid(classifier_config_json)
+    AND json_type(classifier_config_json) = 'object'
+  ),
+  candidate_role_pool_json TEXT NOT NULL DEFAULT '[]' CHECK (
+    json_valid(candidate_role_pool_json)
+    AND json_type(candidate_role_pool_json) = 'array'
+  ),
+  rules_json TEXT NOT NULL DEFAULT '[]' CHECK (
+    json_valid(rules_json)
+    AND json_type(rules_json) = 'array'
+  ),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0)
+);
+CREATE UNIQUE INDEX idx_task_routing_groups_scope ON task_routing_groups (ifnull(workspace_id, '__global__'));
+
+CREATE TABLE task_routing_group_revisions (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  routing_group_id TEXT NOT NULL REFERENCES task_routing_groups(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  source TEXT NOT NULL CHECK (source IN ('seed', 'manual', 'nl_compile', 'rollback', 'recommended_team')),
+  summary TEXT NOT NULL DEFAULT '',
+  snapshot_json TEXT NOT NULL CHECK (
+    json_valid(snapshot_json)
+    AND json_type(snapshot_json) = 'object'
+  ),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0),
+  UNIQUE (routing_group_id, revision)
+);
+CREATE INDEX idx_task_routing_revisions_group ON task_routing_group_revisions (routing_group_id, revision DESC);
+`;
+
+export const V12_TASK_ROUTING_GROUPS_MIGRATION: SqliteMigration = {
+  version: 12,
+  name: '0012_task_routing_groups',
+  sql: V12_TASK_ROUTING_GROUPS_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -761,6 +827,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V9_PLAN_HUNK_DECISIONS_VIA_BULK_MIGRATION,
   V10_REQUIREMENT_CARD_UNRESOLVED_MIGRATION,
   V11_ROSTER_DEFAULT_STANCE_MIGRATION,
+  V12_TASK_ROUTING_GROUPS_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

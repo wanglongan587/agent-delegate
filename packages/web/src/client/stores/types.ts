@@ -1,4 +1,5 @@
 import type {
+  ActiveRoutingGroupResponse,
   AdapterId,
   AgentMemo,
   CanonicalAgentEvent,
@@ -23,6 +24,7 @@ import type {
   Skill,
   SkillDetail,
   SubtaskLogsResponse,
+  TaskRoutingReceipt,
   ToolCategory,
   Workspace,
   WorkspaceMemory,
@@ -139,6 +141,9 @@ export interface AppStoreSnapshot {
   readonly settingsSection: SettingsSection;
   readonly pendingRosterAgentId: string | null;
   readonly pendingEngineAdapterId: AdapterId | null;
+  readonly assetsInitialTab: 'all' | 'routing' | 'memory';
+  readonly activeRoutingGroupByScope: Readonly<Record<string, ActiveRoutingGroupResponse>>;
+  readonly latestRoutingReceiptByChannelId: Readonly<Record<string, TaskRoutingReceipt>>;
   readonly roomMembersModalOpen: boolean;
   readonly unsavedDraftSource: 'roster' | 'assets' | null;
   readonly pendingGuardAction: (() => void) | null;

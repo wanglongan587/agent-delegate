@@ -101,10 +101,12 @@ export interface GroupServiceOptions {
     readonly message: Message;
     readonly triggerTurnLoop: boolean;
     readonly roleId?: string | null;
+    readonly mentionedAgentIds?: readonly string[];
     readonly modelOverride?: string | null;
     readonly effortOverride?: ReasoningEffort | null;
     readonly immediate?: boolean;
   }) => Promise<boolean> | boolean;
+  readonly hasActiveRoutingGroup?: (workspaceId: string) => boolean;
   readonly onBeforeDeletePlannerChannel?: (channel: PlannerChannel) => Promise<void>;
   readonly onBeforeDeleteChannel?: (channel: Channel) => Promise<void> | void;
   readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;
@@ -213,6 +215,7 @@ export class GroupService {
   private readonly idGenerator: () => string;
   private readonly now: () => string;
   private readonly onPlannerMessage: GroupServiceOptions['onPlannerMessage'];
+  private readonly hasActiveRoutingGroup: GroupServiceOptions['hasActiveRoutingGroup'];
   private readonly onBeforeDeletePlannerChannel: GroupServiceOptions['onBeforeDeletePlannerChannel'];
   private readonly onBeforeDeleteChannel: GroupServiceOptions['onBeforeDeleteChannel'];
   private readonly onChannelTurnIdle: GroupServiceOptions['onChannelTurnIdle'];
@@ -244,6 +247,7 @@ export class GroupService {
     // Kept accepted on options for caller compatibility; unused since non-MCP direct execution.
     void (options.isPlannerCompatibleAdapter ?? supportsPlannerMcp);
     this.onPlannerMessage = options.onPlannerMessage;
+    this.hasActiveRoutingGroup = options.hasActiveRoutingGroup;
     this.onBeforeDeletePlannerChannel = options.onBeforeDeletePlannerChannel;
     this.onBeforeDeleteChannel = options.onBeforeDeleteChannel;
     this.onChannelTurnIdle = options.onChannelTurnIdle;
@@ -1319,20 +1323,36 @@ export class GroupService {
       const mentionedAgentIds = isDirector
         ? []
         : parseAgentMentions(messageContent, this.rosterAgentsRepo.list(), input.mentionedAgentIds);
+      const mentionedTargetId = mentionedAgentIds[0] ?? null;
       const explicitRoleId =
-        internalOpts?.roleId !== undefined && internalOpts.roleId !== null
+        mentionedTargetId ??
+        (internalOpts?.roleId !== undefined && internalOpts.roleId !== null
           ? internalOpts.roleId
-          : null;
+          : null);
       const effectiveRoleId = explicitRoleId ?? channel.defaultRoleId ?? channel.plannerAgentId;
+      const routingGroupActive = this.hasActiveRoutingGroup?.(channel.workspaceId) === true;
+      const isAutoRoutedPlannerMessage =
+        routingGroupActive && explicitRoleId === null && channel.defaultRoleId === null;
       if (triggerTurnLoop && this.onPlannerMessage !== undefined) {
-        if (effectiveRoleId === null) {
+        if (isAutoRoutedPlannerMessage) {
+          const hasAnyEnabledAgent =
+            this.rosterAgentsRepo.list({ enabledOnly: true }).length > 0;
+          if (!hasAnyEnabledAgent) {
+            throw new DaemonServiceError(
+              409,
+              'PLANNER_AGENT_REQUIRED',
+              'Enable at least one agent role before sending messages.',
+            );
+          }
+        } else if (effectiveRoleId === null) {
           throw new DaemonServiceError(
             409,
             'PLANNER_AGENT_REQUIRED',
             'Assign a Planner agent to this channel before sending messages.',
           );
+        } else {
+          this.requireEnabledRosterAgent(effectiveRoleId);
         }
-        this.requireEnabledRosterAgent(effectiveRoleId);
       }
       const message = this.messagesRepo.create({
         channelId: channel.id,
@@ -1360,6 +1380,9 @@ export class GroupService {
       }
       const latestChannel =
         (this.channelsRepo.findById(channel.id) as PlannerChannel | null) ?? channel;
+      const forwardedRoleId =
+        mentionedTargetId ??
+        (internalOpts?.roleId !== undefined ? internalOpts.roleId : undefined);
       const triggeredTurnLoop =
         triggerTurnLoop && this.onPlannerMessage !== undefined
           ? Boolean(
@@ -1367,7 +1390,8 @@ export class GroupService {
                 channel: latestChannel,
                 message,
                 triggerTurnLoop,
-                ...(internalOpts?.roleId !== undefined ? { roleId: internalOpts.roleId } : {}),
+                ...(forwardedRoleId !== undefined ? { roleId: forwardedRoleId } : {}),
+                ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
                 ...(internalOpts?.modelOverride !== undefined
                   ? { modelOverride: internalOpts.modelOverride }
                   : {}),

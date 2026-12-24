@@ -32,6 +32,9 @@ import {
   type SubtaskLogEntry,
   type SubtaskRun,
   type SubtaskStatus,
+  type TaskRoutingGroup,
+  type TaskRoutingReceipt,
+  TaskRoutingReceiptSchema,
   type Workspace,
   isTerminalDriverRunStatus,
 } from '@agent-delegate/shared';
@@ -55,6 +58,11 @@ import type {
 } from '../db/repositories/plans.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
+import {
+  type AntigravityCompanionHandoffInput,
+  type AntigravityCompanionHandoffResult,
+  handoffToAntigravityCompanion,
+} from '../routing/antigravity-companion.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
@@ -142,6 +150,10 @@ export interface DagOrchestratorOptions {
   readonly now?: () => string;
   readonly idGenerator?: () => string;
   readonly stopWin32ProcessTreeFn?: typeof stopWin32ProcessTree;
+  readonly antigravityCompanionHandoff?: (
+    input: AntigravityCompanionHandoffInput,
+  ) => Promise<AntigravityCompanionHandoffResult>;
+  readonly rateLimitCooldownMs?: number;
   readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;
   readonly getLastTurnChangedFiles?: (input: {
     readonly workspaceId: string;
@@ -162,6 +174,10 @@ export interface EnqueueWakeupInput {
   readonly plannerAgentIdOverride?: string | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
+  readonly orchestratorReadOnly?: boolean;
+  readonly routingGroup?: TaskRoutingGroup | null;
+  readonly routingReceipt?: TaskRoutingReceipt | null;
+  readonly verifyReviewerAgent?: RosterAgent | null;
 }
 
 export interface DirectSpecialistTurnInput {
@@ -171,6 +187,13 @@ export interface DirectSpecialistTurnInput {
   readonly skillIds?: readonly string[];
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
+  readonly readOnlyOverride?: boolean;
+  readonly routingReceipt?: TaskRoutingReceipt;
+  readonly verifyReviewerAgent?: RosterAgent | null;
+  readonly isVerificationTurn?: boolean;
+  readonly freshCleanSession?: boolean;
+  readonly overridePrompt?: string;
+  readonly cwdOverride?: string;
 }
 
 export interface StartTier1DelegationInput {
@@ -218,6 +241,14 @@ interface WakeupChannelState {
   plannerAgentIdOverride: string | null;
   modelOverride: string | null | undefined;
   effortOverride: ReasoningEffort | null | undefined;
+  orchestratorReadOnly: boolean;
+  routingGroup: TaskRoutingGroup | null;
+  routingReceipt: TaskRoutingReceipt | null;
+  verifyReviewerAgent: RosterAgent | null;
+  lastOrchestratorReadOnly: boolean;
+  lastRoutingGroup: TaskRoutingGroup | null;
+  pendingDeliveryVerifyReviewer: RosterAgent | null;
+  pendingDeliveryUserRequest: string | null;
   readonly pendingDirectTurns: DirectSpecialistTurnInput[];
 }
 
@@ -259,6 +290,17 @@ export function buildDirectSpecialistSessionId(
     ? [validChannelId, validAgentId]
     : [validChannelId, validAgentId, adapterOverride];
   return buildBoundedSessionId('dir', parts);
+}
+
+export function buildVerificationSessionId(
+  channelId: string,
+  agentId: string,
+  nonce: string,
+): SafeSessionId {
+  const validChannelId = EntityIdSchema.parse(channelId);
+  const validAgentId = EntityIdSchema.parse(agentId);
+  const cleanNonce = nonce.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'v1';
+  return buildBoundedSessionId('ver', [validChannelId, validAgentId, cleanNonce]);
 }
 
 /**
@@ -414,6 +456,10 @@ export class DagOrchestrator {
   private readonly now: () => string;
   private readonly idGenerator: () => string;
   private readonly stopWin32ProcessTreeFn: typeof stopWin32ProcessTree;
+  private readonly antigravityCompanionHandoff: (
+    input: AntigravityCompanionHandoffInput,
+  ) => Promise<AntigravityCompanionHandoffResult>;
+  private readonly rateLimitCooldownMs: number;
   private readonly onChannelTurnIdle: ((channelId: string) => Promise<unknown> | void) | undefined;
   private getLastTurnChangedFiles:
     | ((input: {
@@ -430,6 +476,7 @@ export class DagOrchestrator {
   private readonly scheduleLocks = new Map<string, Promise<void>>();
   private readonly pendingReschedules = new Set<Promise<void>>();
   private readonly cancellingPlans = new Set<string>();
+  private readonly rateLimitedRoleUntilMs = new Map<string, number>();
 
   private cachedCodexQuota: { snapshot: QuotaSnapshot | null; fetchedAtMs: number } | null = null;
   private inflightCodexQuotaPromise: Promise<QuotaSnapshot | null> | null = null;
@@ -466,8 +513,28 @@ export class DagOrchestrator {
     this.now = options.now ?? (() => new Date().toISOString());
     this.idGenerator = options.idGenerator ?? (() => crypto.randomUUID());
     this.stopWin32ProcessTreeFn = options.stopWin32ProcessTreeFn ?? stopWin32ProcessTree;
+    this.antigravityCompanionHandoff =
+      options.antigravityCompanionHandoff ?? handoffToAntigravityCompanion;
+    this.rateLimitCooldownMs = Math.max(1000, options.rateLimitCooldownMs ?? 5 * 60_000);
     this.onChannelTurnIdle = options.onChannelTurnIdle;
     this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
+  }
+
+  recordRateLimitedRole(roleId: string): void {
+    this.rateLimitedRoleUntilMs.set(roleId, Date.now() + this.rateLimitCooldownMs);
+  }
+
+  getRateLimitedRoleIds(): ReadonlySet<string> {
+    const nowMs = Date.now();
+    const active = new Set<string>();
+    for (const [roleId, untilMs] of this.rateLimitedRoleUntilMs.entries()) {
+      if (untilMs > nowMs) {
+        active.add(roleId);
+      } else {
+        this.rateLimitedRoleUntilMs.delete(roleId);
+      }
+    }
+    return active;
   }
 
   setGetLastTurnChangedFiles(
@@ -1406,6 +1473,12 @@ export class DagOrchestrator {
       }
     }
 
+    const assigneeAgent =
+      subtask.assigneeRosterId !== null
+        ? this.rosterAgentsRepo.findById(subtask.assigneeRosterId)
+        : null;
+    const subtaskReadOnly = (assigneeAgent?.permissionMode ?? 'workspace_write') === 'readonly_review';
+
     let createdRunId: string;
     try {
       const created = await this.driverRunService.create(
@@ -1422,7 +1495,7 @@ export class DagOrchestrator {
           prompt,
           cwd: effectiveCwd,
           workspaceBound: true,
-          readOnly: false,
+          readOnly: subtaskReadOnly,
           allowPaths: subtask.allowPaths,
           trustMode: isEphemeral
             ? (this.workspacesRepo.findById(plan.workspaceId)?.defaultTrustMode ?? DEFAULT_TRUST_MODE)
@@ -2145,6 +2218,14 @@ export class DagOrchestrator {
         plannerAgentIdOverride: null,
         modelOverride: undefined,
         effortOverride: undefined,
+        orchestratorReadOnly: false,
+        routingGroup: null,
+        routingReceipt: null,
+        verifyReviewerAgent: null,
+        lastOrchestratorReadOnly: false,
+        lastRoutingGroup: null,
+        pendingDeliveryVerifyReviewer: null,
+        pendingDeliveryUserRequest: null,
         pendingDirectTurns: [],
       };
       this.wakeupStates.set(plannerChannelId, state);
@@ -2290,20 +2371,27 @@ export class DagOrchestrator {
     if (rosterAgent === null || !rosterAgent.enabled) {
       return;
     }
-    // The per-channel engine override is an explicit user decision for this thread and outranks
-    // the roster binding. Model/effort are engine-specific, so they defer to the override's
-    // own defaults (channel session overrides) instead of leaking across CLIs.
-    const adapterOverride = rawChannel.sessionAdapterOverride;
+    // The per-channel engine override applies only to legacy turns or when this thread is
+    // explicitly locked to the target role. Auto-routed specialists, cross-role @mentions, and
+    // Maker-Checker verification turns must always execute on their own configured engine/model.
+    const applyChannelOverrides =
+      input.req.isVerificationTurn !== true &&
+      (input.req.routingReceipt === undefined ||
+        (rawChannel.defaultRoleId !== null && rawChannel.defaultRoleId === rosterAgent.id));
+    const adapterOverride = applyChannelOverrides ? rawChannel.sessionAdapterOverride : null;
     const agent: RosterAgent =
       adapterOverride == null || adapterOverride === rosterAgent.adapterId
         ? rosterAgent
         : { ...rosterAgent, adapterId: adapterOverride, model: null, reasoningEffort: null };
 
     const effectiveModel =
-      input.req.modelOverride ?? rawChannel.sessionModelOverride ?? agent.model ?? undefined;
+      input.req.modelOverride ??
+      (applyChannelOverrides ? rawChannel.sessionModelOverride : null) ??
+      agent.model ??
+      undefined;
     const effectiveEffort =
       input.req.effortOverride ??
-      rawChannel.sessionEffortOverride ??
+      (applyChannelOverrides ? rawChannel.sessionEffortOverride : null) ??
       agent.reasoningEffort ??
       undefined;
 
@@ -2337,10 +2425,11 @@ export class DagOrchestrator {
     };
 
     const useWorktree =
+      input.req.cwdOverride === undefined &&
       rawChannel.isolationMode === 'worktree' &&
       workspace.kind === 'git' &&
       workspace.repoPath !== null;
-    let effectiveCwd: string | undefined = workspace.repoPath ?? undefined;
+    let effectiveCwd: string | undefined = input.req.cwdOverride ?? workspace.repoPath ?? undefined;
     let effectiveIsolationMode: IsolationMode = 'local';
     let effectiveWorktreePath: string | null = null;
     let directWorktreeSnapshotId: string | null = null;
@@ -2388,13 +2477,86 @@ export class DagOrchestrator {
       }
     }
 
-    const sessionId = buildDirectSpecialistSessionId(rawChannel.id, agent.id, adapterOverride);
-    const storedSession = this.roomAgentSessionsRepo.find(rawChannel.id, agent.id);
+    const directReadOnly =
+      input.req.readOnlyOverride === true ||
+      input.req.isVerificationTurn === true ||
+      (agent.permissionMode ?? 'workspace_write') === 'readonly_review';
+    let effectiveReceipt: TaskRoutingReceipt | undefined =
+      input.req.routingReceipt !== undefined
+        ? { ...input.req.routingReceipt, readOnly: directReadOnly }
+        : undefined;
+
+    if (
+      agent.executionTarget === 'antigravity_ide' &&
+      !directReadOnly &&
+      !input.req.isVerificationTurn &&
+      effectiveCwd !== undefined
+    ) {
+      const handoff = await this.antigravityCompanionHandoff({
+        cwd: effectiveCwd,
+        channelTitle: rawChannel.title,
+        roleDisplayName: agent.displayName,
+        prompt: input.req.overridePrompt ?? input.req.message?.content ?? '请完成当前前端开发任务。',
+      });
+      if (isCancelled()) {
+        return;
+      }
+      if (handoff.handedOff) {
+        const handoffReceipt = effectiveReceipt
+          ? TaskRoutingReceiptSchema.parse({
+              ...effectiveReceipt,
+              reason: handoff.reason,
+            })
+          : undefined;
+        const handoffContent = [
+          `已移交至本机 Antigravity IDE 伴生窗口处理（工作目录：\`${effectiveCwd}\`）。`,
+          '',
+          handoff.briefMarkdown,
+        ].join('\n');
+        const agentMessage = this.messagesRepo.create({
+          channelId: rawChannel.id,
+          senderType: 'agent',
+          senderAgentId: agent.id,
+          content: handoffContent,
+          metadata: {
+            adapterId: agent.adapterId,
+            ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+            ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+            ...(handoffReceipt !== undefined ? { routingReceipt: handoffReceipt } : {}),
+          },
+          createdAt: this.now(),
+        });
+        this.safePublish({
+          event_type: 'message.created',
+          workspace_id: rawChannel.workspaceId,
+          channel_id: rawChannel.id,
+          created_at: agentMessage.createdAt,
+          payload: { message: agentMessage },
+        });
+        this.maybeAutoTitleChannel(rawChannel.id);
+        return;
+      }
+      if (effectiveReceipt !== undefined) {
+        effectiveReceipt = TaskRoutingReceiptSchema.parse({
+          ...effectiveReceipt,
+          usedFallbackReason: effectiveReceipt.usedFallbackReason ?? handoff.reason,
+        });
+      }
+    }
+
+    const isFreshCleanSession = input.req.freshCleanSession === true;
+    const sessionId = isFreshCleanSession
+      ? buildVerificationSessionId(rawChannel.id, agent.id, this.idGenerator().slice(0, 12))
+      : buildDirectSpecialistSessionId(rawChannel.id, agent.id, adapterOverride);
+    const storedSession = isFreshCleanSession
+      ? null
+      : this.roomAgentSessionsRepo.find(rawChannel.id, agent.id);
     const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
     // Switching engines starts a distinct native session while retaining AD's own transcript.
     // A stored session for another adapter must never be resumed into the newly selected CLI.
     const existingSession =
-      adapterOverride != null && storedSession?.sandboxPath !== defaultSandboxPath
+      isFreshCleanSession ||
+      (adapterOverride != null && storedSession?.sandboxPath !== defaultSandboxPath)
         ? null
         : storedSession;
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
@@ -2427,20 +2589,23 @@ export class DagOrchestrator {
         return null;
       }
     };
-    const pendingForkMarker =
-      consumePendingForkMarker(knownSandboxPath) ??
-      (knownSandboxPath !== defaultSandboxPath ? consumePendingForkMarker(defaultSandboxPath) : null);
+    const pendingForkMarker = isFreshCleanSession
+      ? null
+      : consumePendingForkMarker(knownSandboxPath) ??
+        (knownSandboxPath !== defaultSandboxPath ? consumePendingForkMarker(defaultSandboxPath) : null);
     const pendingFork = pendingForkMarker !== null;
-    const effectiveInitialResumeId =
-      existingSession?.cliSessionId ??
-      parseSafeNativeSessionId(pendingForkMarker?.nativeSessionId) ??
-      undefined;
+    const effectiveInitialResumeId = isFreshCleanSession
+      ? undefined
+      : existingSession?.cliSessionId ??
+        parseSafeNativeSessionId(pendingForkMarker?.nativeSessionId) ??
+        undefined;
     const hadPriorSession =
-      Boolean(effectiveInitialResumeId) ||
-      hasPiSessionFile(knownSandboxPath, this.statePaths.sandboxesDir);
+      !isFreshCleanSession &&
+      (Boolean(effectiveInitialResumeId) ||
+        hasPiSessionFile(knownSandboxPath, this.statePaths.sandboxesDir));
 
     const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
-    const unseenMessages = this.loadMessagesAfter(rawChannel.id, lastSeenMsgId);
+    const unseenMessages = isFreshCleanSession ? [] : this.loadMessagesAfter(rawChannel.id, lastSeenMsgId);
     let maxInputMsgId =
       unseenMessages.length > 0 ? unseenMessages[unseenMessages.length - 1]!.id : lastSeenMsgId;
     const promptMessages = hadPriorSession
@@ -2451,6 +2616,9 @@ export class DagOrchestrator {
 
     const agentNamesById = new Map(this.rosterAgentsRepo.list().map((a) => [a.id, a.displayName]));
     const buildDirectPrompt = (messages: readonly Message[]): string => {
+      if (input.req.overridePrompt !== undefined && input.req.overridePrompt.trim().length > 0) {
+        return input.req.overridePrompt;
+      }
       if (messages.length === 1 && messages[0]!.senderType === 'user') {
         return messages[0]!.content;
       }
@@ -2485,12 +2653,12 @@ export class DagOrchestrator {
             ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
             ...(forkSession === true ? { forkSession: true } : {}),
             ...(effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
-            readOnly: false,
+            readOnly: directReadOnly,
             workspaceBound,
           },
           {
             mcpSessionRole: 'executor',
-            allowWholeWorkspace: true,
+            allowWholeWorkspace: !directReadOnly,
             isolationMode: effectiveIsolationMode,
             roleCode: agent.monogram ?? null,
             worktreeSnapshotId: directWorktreeSnapshotId,
@@ -2615,6 +2783,9 @@ export class DagOrchestrator {
 
     const completion = attempt.completion;
     if (completion.status !== 'completed') {
+      if (completion.failureReason === 'rate_limited') {
+        this.recordRateLimitedRole(agent.id);
+      }
       if (completion.status === 'aborted' || completion.status === 'stopped') {
         persistAbortedNativeSession(completion);
       }
@@ -2643,7 +2814,7 @@ export class DagOrchestrator {
       const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
       const roleCode = agent.monogram?.trim() ? agent.monogram.trim() : null;
       let changedFiles: readonly MessageChangedFileRef[] = [];
-      if (this.getLastTurnChangedFiles !== undefined && workspace.kind !== 'virtual') {
+      if (!directReadOnly && this.getLastTurnChangedFiles !== undefined && workspace.kind !== 'virtual') {
         try {
           changedFiles = await this.getLastTurnChangedFiles({
             workspaceId: rawChannel.workspaceId,
@@ -2654,7 +2825,7 @@ export class DagOrchestrator {
         } catch {
           changedFiles = [];
         }
-      } else if (workspace.kind !== 'virtual') {
+      } else if (!directReadOnly && workspace.kind !== 'virtual') {
         changedFiles = extractFallbackChangedFilesFromEvents(
           completion.events,
           traceRepoPath,
@@ -2676,6 +2847,7 @@ export class DagOrchestrator {
         ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
         ...(changedFiles.length > 0 ? { changedFiles: [...changedFiles] } : {}),
         ...(isToolOnly ? { toolOnlyTurn: true } : {}),
+        ...(effectiveReceipt !== undefined ? { routingReceipt: effectiveReceipt } : {}),
       };
       const metadata = safeBuildTurnMessageMetadata(
         legacyBase,
@@ -2705,28 +2877,112 @@ export class DagOrchestrator {
         payload: { message: agentMessage },
       });
       this.maybeAutoTitleChannel(rawChannel.id);
+
+      // Maker-Checker independent verification turn in a fresh clean read-only context
+      if (
+        !directReadOnly &&
+        !input.req.isVerificationTurn &&
+        input.req.verifyReviewerAgent !== undefined &&
+        input.req.verifyReviewerAgent !== null &&
+        input.req.verifyReviewerAgent.id !== agent.id
+      ) {
+        const freshReviewer = this.rosterAgentsRepo.findById(input.req.verifyReviewerAgent.id);
+        if (freshReviewer !== null && freshReviewer.enabled) {
+          const changedListText =
+            changedFiles.length > 0
+              ? changedFiles
+                  .map((f) => `- [${f.status}] ${f.path} (+${f.added}/-${f.removed})`)
+                  .join('\n')
+              : '- （本轮未检测到工作区 Git Diff 变更，请结合执行摘要审阅）';
+          const verifyPrompt = [
+            '[Maker-Checker 独立只读代码审核]',
+            `请以严格只读视角，独立复核「${agent.displayName}（${agent.adapterId}${resolvedModelMeta ? ` · ${resolvedModelMeta}` : ''}）」刚完成的执行结果。`,
+            '',
+            '### 原始需求',
+            (input.req.message?.content ?? '（见最新变更）').slice(0, 2000),
+            '',
+            '### 变更文件清单',
+            changedListText,
+            '',
+            '### 执行角色产出摘要',
+            finalContent.slice(0, 3000),
+            '',
+            '### 审核要求',
+            '你处于强制只读模式（严禁修改文件）。请检查需求符合度、边界条件、安全隐患、并发竞态与测试覆盖，按 Blocker / Major / Minor 列出具体问题与文件路径行号；若无阻塞缺陷请明确给出「审核通过」。',
+          ].join('\n');
+
+          const verifyReceipt = TaskRoutingReceiptSchema.parse({
+            routingGroupId: effectiveReceipt?.routingGroupId ?? null,
+            tier: effectiveReceipt?.tier ?? 'L1',
+            matchedRuleId: effectiveReceipt?.matchedRuleId ?? null,
+            matchedRuleIndex: effectiveReceipt?.matchedRuleIndex ?? null,
+            matchedRuleName: effectiveReceipt?.matchedRuleName ?? null,
+            executionMode: 'direct_specialist',
+            selectedRoleId: freshReviewer.id,
+            selectedRoleName: freshReviewer.displayName,
+            selectedRoleMonogram: freshReviewer.monogram ?? null,
+            selectedAdapterId: freshReviewer.adapterId,
+            selectedModel: freshReviewer.model ?? null,
+            selectedEffort: freshReviewer.reasoningEffort ?? null,
+            readOnly: true,
+            usedFallbackFromRoleId: null,
+            usedFallbackReason: null,
+            verifyReviewerRoleId: null,
+            verifyReviewerRoleName: null,
+            isVerificationTurn: true,
+            difficulty: effectiveReceipt?.difficulty ?? null,
+            category: 'code_review',
+            isCrossDomainMultiStep: false,
+            reason: `独立只读代码审核（复核「${agent.displayName}」的改动）`,
+            latencyMs: 0,
+          });
+          this.safePublish({
+            event_type: 'routing.decided',
+            workspace_id: rawChannel.workspaceId,
+            channel_id: rawChannel.id,
+            payload: {
+              workspaceId: rawChannel.workspaceId,
+              channelId: rawChannel.id,
+              messageId: createdMessageId,
+              receipt: verifyReceipt,
+            },
+          });
+          input.state.pendingDirectTurns.unshift({
+            channel: rawChannel,
+            agent: freshReviewer,
+            readOnlyOverride: true,
+            isVerificationTurn: true,
+            freshCleanSession: true,
+            overridePrompt: verifyPrompt,
+            routingReceipt: verifyReceipt,
+            verifyReviewerAgent: null,
+          });
+        }
+      }
     }
 
-    const nextCliSessionId =
-      parseSafeNativeSessionId(completion.nativeSessionId) ??
-      (recoveredFromStaleSession ? null : (existingSession?.cliSessionId ?? null));
+    if (!isFreshCleanSession) {
+      const nextCliSessionId =
+        parseSafeNativeSessionId(completion.nativeSessionId) ??
+        (recoveredFromStaleSession ? null : (existingSession?.cliSessionId ?? null));
 
-    const concurrentUnseen = this.loadMessagesAfter(rawChannel.id, maxInputMsgId).filter(
-      (m) => createdMessageId === null || (m.id !== createdMessageId && m.id < createdMessageId),
-    );
-    const nextLastSeenMsgId =
-      concurrentUnseen.length === 0
-        ? (createdMessageId ?? maxInputMsgId)
-        : Math.max(maxInputMsgId, concurrentUnseen[0]!.id - 1);
+      const concurrentUnseen = this.loadMessagesAfter(rawChannel.id, maxInputMsgId).filter(
+        (m) => createdMessageId === null || (m.id !== createdMessageId && m.id < createdMessageId),
+      );
+      const nextLastSeenMsgId =
+        concurrentUnseen.length === 0
+          ? (createdMessageId ?? maxInputMsgId)
+          : Math.max(maxInputMsgId, concurrentUnseen[0]!.id - 1);
 
-    this.roomAgentSessionsRepo.upsert({
-      channelId: rawChannel.id,
-      rosterAgentId: agent.id,
-      cliSessionId: nextCliSessionId,
-      sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
-      lastSeenMsgId: nextLastSeenMsgId,
-      updatedAt: this.now(),
-    });
+      this.roomAgentSessionsRepo.upsert({
+        channelId: rawChannel.id,
+        rosterAgentId: agent.id,
+        cliSessionId: nextCliSessionId,
+        sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
+        lastSeenMsgId: nextLastSeenMsgId,
+        updatedAt: this.now(),
+      });
+    }
   }
 
   enqueueWakeup(input: EnqueueWakeupInput): void {
@@ -2758,6 +3014,30 @@ export class DagOrchestrator {
     }
     if (input.effortOverride !== undefined) {
       state.effortOverride = input.effortOverride;
+    }
+    if (input.trigger === 'user_message' && input.orchestratorReadOnly !== true) {
+      state.orchestratorReadOnly = false;
+      state.lastOrchestratorReadOnly = false;
+      state.routingGroup = null;
+      state.lastRoutingGroup = null;
+      state.routingReceipt = null;
+      state.verifyReviewerAgent = null;
+      state.pendingDeliveryVerifyReviewer = null;
+    }
+    if (input.orchestratorReadOnly !== undefined) {
+      state.orchestratorReadOnly = input.orchestratorReadOnly;
+      state.lastOrchestratorReadOnly = input.orchestratorReadOnly;
+    }
+    if (input.routingGroup !== undefined) {
+      state.routingGroup = input.routingGroup;
+      state.lastRoutingGroup = input.routingGroup;
+    }
+    if (input.routingReceipt !== undefined) {
+      state.routingReceipt = input.routingReceipt;
+    }
+    if (input.verifyReviewerAgent !== undefined) {
+      state.verifyReviewerAgent = input.verifyReviewerAgent;
+      state.pendingDeliveryVerifyReviewer = input.verifyReviewerAgent;
     }
 
     // If a turn is currently running, buffer into pending* and let finally() flush next turn.
@@ -2815,6 +3095,10 @@ export class DagOrchestrator {
     const plannerAgentIdOverride = state.plannerAgentIdOverride;
     const modelOverride = state.modelOverride;
     const effortOverride = state.effortOverride;
+    const orchestratorReadOnly = state.orchestratorReadOnly || state.lastOrchestratorReadOnly;
+    const routingGroup = state.routingGroup ?? state.lastRoutingGroup;
+    const routingReceipt = state.routingReceipt;
+    const verifyReviewerAgent = state.verifyReviewerAgent;
     state.pendingTriggers.clear();
     state.pendingSubtaskIds.clear();
     state.pendingNotes.length = 0;
@@ -2823,6 +3107,10 @@ export class DagOrchestrator {
     state.plannerAgentIdOverride = null;
     state.modelOverride = undefined;
     state.effortOverride = undefined;
+    state.orchestratorReadOnly = false;
+    state.routingGroup = null;
+    state.routingReceipt = null;
+    state.verifyReviewerAgent = null;
 
     const controller = new AbortController();
     state.activeAbortController = controller;
@@ -2838,6 +3126,10 @@ export class DagOrchestrator {
       plannerAgentIdOverride,
       modelOverride,
       effortOverride,
+      orchestratorReadOnly,
+      routingGroup,
+      routingReceipt,
+      verifyReviewerAgent,
       state,
       myGen,
       controller,
@@ -2896,6 +3188,9 @@ export class DagOrchestrator {
     readonly agentNamesById: ReadonlyMap<string, string>;
     readonly hasPlannerMcp?: boolean;
     readonly effectiveCwd?: string | null;
+    readonly orchestratorReadOnly?: boolean;
+    readonly routingGroup?: TaskRoutingGroup | null;
+    readonly rosterAgents?: readonly RosterAgent[];
   }): string {
     const lines: string[] = [
       `[Planner Wakeup] Triggers: ${input.triggers.join(', ')}`,
@@ -2952,6 +3247,42 @@ export class DagOrchestrator {
       lines.push('Active Plan: none');
     }
 
+    if (input.orchestratorReadOnly === true && input.hasPlannerMcp !== false) {
+      const specialists = (input.rosterAgents ?? []).filter((a) => a.enabled && !a.canDelegate);
+      if (specialists.length > 0) {
+        lines.push('', '### Available Team Specialists');
+        for (const sp of specialists) {
+          const perm =
+            (sp.permissionMode ?? 'workspace_write') === 'readonly_review'
+              ? 'readonly_review'
+              : 'workspace_write';
+          const modelLabel = sp.model ? `${sp.adapterId}/${sp.model}` : sp.adapterId;
+          const when = sp.specialtySummary.trim() || sp.displayName;
+          lines.push(
+            `- \`${sp.id}\` | ${sp.monogram ?? 'SP'} ${sp.displayName} | ${modelLabel} | ${perm} | whenToUse: ${when}`,
+          );
+        }
+      }
+
+      if (input.routingGroup !== undefined && input.routingGroup !== null) {
+        const activeRules = input.routingGroup.rules
+          .filter((r) => r.enabled)
+          .sort((a, b) => a.priority - b.priority);
+        if (activeRules.length > 0) {
+          lines.push('', `### Active Task Routing Group ("${input.routingGroup.name}")`);
+          activeRules.forEach((rule, idx) => {
+            const targets = rule.targetRoleIds
+              .map((id) => input.agentNamesById.get(id) ?? id)
+              .join(' -> ');
+            const reviewer = rule.verifyReviewerRoleId
+              ? ` | post-verify=${input.agentNamesById.get(rule.verifyReviewerRoleId) ?? rule.verifyReviewerRoleId}`
+              : '';
+            lines.push(`- #${idx + 1} "${rule.name}": targets=[${targets}] | mode=${rule.executionMode}${reviewer}`);
+          });
+        }
+      }
+    }
+
     if (input.notes.length > 0) {
       lines.push('', '### Wakeup Notes');
       for (const note of input.notes) {
@@ -2967,9 +3298,11 @@ export class DagOrchestrator {
     lines.push(
       '',
       '### Instructions',
-      input.hasPlannerMcp !== false
-        ? 'Handle reads, edits, and commands directly in the working directory (`cwd`) as your primary workflow. For multi-specialty parallel work or structured DAG execution, you may optionally use Planner MCP tools (`list_roster_agents`, `delegate_subtask`, `propose_plan`, `update_plan_dag`, `inspect_subtask`, `review_subtask`, `submit_final_delivery`).'
-        : 'Handle reads, edits, and commands directly in the working directory (`cwd`) and reply concisely with your findings or completed changes.',
+      input.orchestratorReadOnly === true && input.hasPlannerMcp !== false
+        ? 'You are the Main Planner running in STRICT READ-ONLY ORCHESTRATION MODE (`readOnly: true`). You may inspect code with read-only tools (Read/Grep/Glob), and you MUST NOT edit or write files directly. Break down multi-module work and delegate every implementation or review task to the matching specialist above via Planner MCP tools (`delegate_subtask` with non-overlapping `allowPaths` for parallel lightweight tasks—use `isolationPreference: "local"` for small scoped changes when a separate integration branch is unnecessary—or `propose_plan` for structured multi-step DAGs; use `inspect_subtask`, `review_subtask`, `submit_final_delivery` to complete delivery).'
+        : input.hasPlannerMcp !== false
+          ? 'Handle reads, edits, and commands directly in the working directory (`cwd`) as your primary workflow. For multi-specialty parallel work or structured DAG execution, you may optionally use Planner MCP tools (`list_roster_agents`, `delegate_subtask`, `propose_plan`, `update_plan_dag`, `inspect_subtask`, `review_subtask`, `submit_final_delivery`).'
+          : 'Handle reads, edits, and commands directly in the working directory (`cwd`) and reply concisely with your findings or completed changes.',
     );
 
     return lines.join('\n');
@@ -2990,6 +3323,8 @@ export class DagOrchestrator {
     readonly worktreePath: string | null;
     readonly worktreeSnapshotId: string | null;
     readonly hasPlannerMcp: boolean;
+    readonly orchestratorReadOnly?: boolean;
+    readonly applyChannelOverrides?: boolean;
     readonly modelOverride?: string | null | undefined;
     readonly effortOverride?: ReasoningEffort | null | undefined;
     readonly state: WakeupChannelState;
@@ -2997,11 +3332,16 @@ export class DagOrchestrator {
   }): Promise<{ completion: DriverRunCompletion | null; runId: string | null; error: string | null }> {
     const cwd = input.effectiveCwd;
     const workspaceBound = cwd !== undefined;
+    const effectiveReadOnly = input.orchestratorReadOnly === true;
+    const allowChannelOverrides = input.applyChannelOverrides !== false;
     const effectiveModel =
-      input.modelOverride ?? input.channel.sessionModelOverride ?? input.plannerAgent.model ?? undefined;
+      input.modelOverride ??
+      (allowChannelOverrides ? input.channel.sessionModelOverride : null) ??
+      input.plannerAgent.model ??
+      undefined;
     const effectiveEffort =
       input.effortOverride ??
-      input.channel.sessionEffortOverride ??
+      (allowChannelOverrides ? input.channel.sessionEffortOverride : null) ??
       input.plannerAgent.reasoningEffort ??
       undefined;
 
@@ -3022,13 +3362,13 @@ export class DagOrchestrator {
             ? { resumeNativeSessionId: input.resumeNativeSessionId }
             : {}),
           ...(cwd !== undefined ? { cwd } : {}),
-          readOnly: false,
+          readOnly: effectiveReadOnly,
           workspaceBound,
           ...(!workspaceBound ? { disableAllTools: true } : {}),
         },
         {
           ...(input.hasPlannerMcp ? { mcpSessionRole: 'planner' as const } : {}),
-          allowWholeWorkspace: true,
+          allowWholeWorkspace: !effectiveReadOnly,
           isolationMode: input.isolationMode,
           roleCode: input.plannerAgent.monogram ?? null,
           planId: input.plan?.id ?? null,
@@ -3090,6 +3430,10 @@ export class DagOrchestrator {
     readonly plannerAgentIdOverride?: string | null;
     readonly modelOverride?: string | null | undefined;
     readonly effortOverride?: ReasoningEffort | null | undefined;
+    readonly orchestratorReadOnly?: boolean;
+    readonly routingGroup?: TaskRoutingGroup | null;
+    readonly routingReceipt?: TaskRoutingReceipt | null;
+    readonly verifyReviewerAgent?: RosterAgent | null;
     readonly state: WakeupChannelState;
     readonly myGen: number;
     readonly controller: AbortController;
@@ -3129,15 +3473,20 @@ export class DagOrchestrator {
     if (basePlannerAgent === null || !basePlannerAgent.enabled) {
       return;
     }
-    const adapterOverride = rawChannel.sessionAdapterOverride;
-    const plannerAgent: RosterAgent = adapterOverride == null || adapterOverride === basePlannerAgent.adapterId
-      ? basePlannerAgent
-      : {
-          ...basePlannerAgent,
-          adapterId: adapterOverride,
-          model: null,
-          reasoningEffort: null,
-        };
+    const applyPlannerChannelOverrides =
+      input.routingReceipt === undefined ||
+      input.routingReceipt === null ||
+      rawChannel.defaultRoleId !== null;
+    const adapterOverride = applyPlannerChannelOverrides ? rawChannel.sessionAdapterOverride : null;
+    const plannerAgent: RosterAgent =
+      adapterOverride == null || adapterOverride === basePlannerAgent.adapterId
+        ? basePlannerAgent
+        : {
+            ...basePlannerAgent,
+            adapterId: adapterOverride,
+            model: null,
+            reasoningEffort: null,
+          };
     if (workspace.repoPath === null) {
       // No-repo (virtual) workspaces cannot mount Planner MCP / DAG execution tools.
       // Short-circuit before any CLI run or plan creation and leave a product-level notice.
@@ -3170,10 +3519,13 @@ export class DagOrchestrator {
       this.isPlannerCompatibleAdapter(plannerAgent.adapterId) && plannerAgent.canDelegate;
 
     const effectiveModel =
-      input.modelOverride ?? rawChannel.sessionModelOverride ?? plannerAgent.model ?? undefined;
+      input.modelOverride ??
+      (applyPlannerChannelOverrides ? rawChannel.sessionModelOverride : null) ??
+      plannerAgent.model ??
+      undefined;
     const effectiveEffort =
       input.effortOverride ??
-      rawChannel.sessionEffortOverride ??
+      (applyPlannerChannelOverrides ? rawChannel.sessionEffortOverride : null) ??
       plannerAgent.reasoningEffort ??
       undefined;
 
@@ -3308,7 +3660,15 @@ export class DagOrchestrator {
       : unseenMessages;
 
     const subtasks = plan !== null ? this.subtasksRepo.listByPlan(plan.id) : [];
-    const agentNamesById = new Map(this.rosterAgentsRepo.list().map((a) => [a.id, a.displayName]));
+    const allRosterAgents = this.rosterAgentsRepo.list();
+    const agentNamesById = new Map(allRosterAgents.map((a) => [a.id, a.displayName]));
+    const effectiveOrchestratorReadOnly =
+      input.orchestratorReadOnly === true ||
+      (plannerAgent.permissionMode ?? 'workspace_write') === 'readonly_review';
+    const firstUserMsg = promptMessages.find((m) => m.senderType === 'user');
+    if (firstUserMsg !== undefined) {
+      input.state.pendingDeliveryUserRequest = firstUserMsg.content;
+    }
 
     const prompt = this.buildPlannerWakeupPrompt({
       channel: rawChannel,
@@ -3321,6 +3681,9 @@ export class DagOrchestrator {
       agentNamesById,
       hasPlannerMcp,
       effectiveCwd: effectiveCwd ?? null,
+      orchestratorReadOnly: effectiveOrchestratorReadOnly,
+      routingGroup: input.routingGroup ?? null,
+      rosterAgents: allRosterAgents,
     });
 
     let recoveredFromStaleSession = false;
@@ -3340,6 +3703,8 @@ export class DagOrchestrator {
       worktreePath: effectiveWorktreePath,
       worktreeSnapshotId: directWorktreeSnapshotId,
       hasPlannerMcp,
+      orchestratorReadOnly: effectiveOrchestratorReadOnly,
+      applyChannelOverrides: applyPlannerChannelOverrides,
       modelOverride: input.modelOverride,
       effortOverride: input.effortOverride,
       state: input.state,
@@ -3408,6 +3773,9 @@ export class DagOrchestrator {
         agentNamesById,
         hasPlannerMcp,
         effectiveCwd: effectiveCwd ?? null,
+        orchestratorReadOnly: effectiveOrchestratorReadOnly,
+        routingGroup: input.routingGroup ?? null,
+        rosterAgents: allRosterAgents,
       });
 
       const fullPlannerImages = this.resolveTurnImages(rawChannel.id, fullMessages);
@@ -3426,6 +3794,8 @@ export class DagOrchestrator {
         worktreePath: effectiveWorktreePath,
         worktreeSnapshotId: directWorktreeSnapshotId,
         hasPlannerMcp,
+        orchestratorReadOnly: effectiveOrchestratorReadOnly,
+        applyChannelOverrides: applyPlannerChannelOverrides,
         modelOverride: input.modelOverride,
         effortOverride: input.effortOverride,
         state: input.state,
@@ -3444,6 +3814,9 @@ export class DagOrchestrator {
 
     const completion = attempt.completion;
     if (completion.status !== 'completed') {
+      if (completion.failureReason === 'rate_limited') {
+        this.recordRateLimitedRole(plannerAgent.id);
+      }
       if (completion.status === 'aborted' || completion.status === 'stopped') {
         persistAbortedPlannerSession(completion);
       }
@@ -3509,6 +3882,9 @@ export class DagOrchestrator {
         ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
         ...(changedFiles.length > 0 ? { changedFiles: [...changedFiles] } : {}),
         ...(isToolOnly ? { toolOnlyTurn: true } : {}),
+        ...(input.routingReceipt !== undefined && input.routingReceipt !== null
+          ? { routingReceipt: input.routingReceipt }
+          : {}),
       };
       const metadata = safeBuildTurnMessageMetadata(
         legacyBase,
@@ -3562,99 +3938,205 @@ export class DagOrchestrator {
     });
 
     // Deterministic Tier-1 completion for local/folder plans (no Git integration branch to merge):
-    // once the orchestrator finishes its summary turn without scheduling a retry, transition to terminal.
-    const latestChannelAfter = this.channelsRepo.findById(rawChannel.id);
-    const tier1CandidateId =
-      (latestChannelAfter?.type === 'planner' ? latestChannelAfter.activePlanId : null) ??
-      plan?.id ??
-      null;
-    if (tier1CandidateId !== null) {
-      const freshPlan = this.executionPlansRepo.findById(tier1CandidateId);
-      if (
-        freshPlan !== null &&
-        isTier1ExecutionPlan(freshPlan) &&
-        freshPlan.status === 'running' &&
-        freshPlan.integrationWorktreePath === null
-      ) {
-        const freshSubtasks = this.subtasksRepo.listByPlan(freshPlan.id);
-        const hasPendingOrRunning = freshSubtasks.some(
-          (st) =>
-            this.isSubtaskActive(st.id) ||
-            st.status === 'pending' ||
-            st.status === 'ready' ||
-            st.status === 'running' ||
-            st.status === 'changes_requested',
+    // once the orchestrator finishes its summary turn without scheduling a retry, transition ALL
+    // finished concurrent local Tier-1 plans in this channel to terminal.
+    const channelPlansAfter = this.executionPlansRepo.listByChannel(rawChannel.id);
+    const localRunningTier1Plans = channelPlansAfter.filter(
+      (p) =>
+        isTier1ExecutionPlan(p) &&
+        p.status === 'running' &&
+        p.integrationWorktreePath === null,
+    );
+    let completedAnyTier1Plan = false;
+    for (const freshPlan of localRunningTier1Plans) {
+      const freshSubtasks = this.subtasksRepo.listByPlan(freshPlan.id);
+      const hasPendingOrRunning = freshSubtasks.some(
+        (st) =>
+          this.isSubtaskActive(st.id) ||
+          st.status === 'pending' ||
+          st.status === 'ready' ||
+          st.status === 'running' ||
+          st.status === 'changes_requested',
+      );
+      if (!hasPendingOrRunning && freshSubtasks.length > 0) {
+        completedAnyTier1Plan = true;
+        const allSucceeded = freshSubtasks.every(
+          (st) => st.status === 'awaiting_review' || st.status === 'merged',
         );
-        if (!hasPendingOrRunning && freshSubtasks.length > 0) {
-          const allSucceeded = freshSubtasks.every(
-            (st) => st.status === 'awaiting_review' || st.status === 'merged',
-          );
-          const finishTs = this.now();
-          const terminalStatus: ExecutionPlan['status'] = allSucceeded ? 'merged' : 'failed';
-          const { updatedPlan, updatedSubtasks, updatedChannel } = this.store.withTransaction(() => {
-            const changedSubs: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
-            if (allSucceeded) {
-              for (const st of freshSubtasks) {
-                if (st.status === 'awaiting_review') {
-                  const mergedSt = this.subtasksRepo.update(st.id, {
-                    status: 'merged',
-                    updatedAt: finishTs,
-                  });
-                  if (mergedSt !== null) {
-                    changedSubs.push({ previousStatus: st.status, subtask: mergedSt });
-                  }
+        const finishTs = this.now();
+        const terminalStatus: ExecutionPlan['status'] = allSucceeded ? 'merged' : 'failed';
+        const { updatedPlan, updatedSubtasks, updatedChannel } = this.store.withTransaction(() => {
+          const changedSubs: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+          if (allSucceeded) {
+            for (const st of freshSubtasks) {
+              if (st.status === 'awaiting_review') {
+                const mergedSt = this.subtasksRepo.update(st.id, {
+                  status: 'merged',
+                  updatedAt: finishTs,
+                });
+                if (mergedSt !== null) {
+                  changedSubs.push({ previousStatus: st.status, subtask: mergedSt });
                 }
               }
             }
-            const nextPlan =
-              this.executionPlansRepo.update(freshPlan.id, {
-                status: terminalStatus,
-                ...(allSucceeded ? { mergedAt: finishTs } : {}),
-                ...(trimmedText.length > 0 ? { deliverySummary: trimmedText } : {}),
-                updatedAt: finishTs,
-              }) ?? freshPlan;
-            const ch = this.channelsRepo.findById(freshPlan.plannerChannelId);
-            const nextCh =
-              ch !== null && ch.type === 'planner' && ch.activePlanId === freshPlan.id
-                ? this.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: finishTs })
-                : null;
-            return { updatedPlan: nextPlan, updatedSubtasks: changedSubs, updatedChannel: nextCh };
-          });
-
-          for (const item of updatedSubtasks) {
-            this.safePublish({
-              event_type: 'subtask.status_changed',
-              workspace_id: updatedPlan.workspaceId,
-              channel_id: updatedPlan.plannerChannelId,
-              payload: {
-                planId: updatedPlan.id,
-                subtask: item.subtask,
-                previousStatus: item.previousStatus,
-              },
-            });
           }
+          const nextPlan =
+            this.executionPlansRepo.update(freshPlan.id, {
+              status: terminalStatus,
+              ...(allSucceeded ? { mergedAt: finishTs } : {}),
+              ...(trimmedText.length > 0 ? { deliverySummary: trimmedText } : {}),
+              updatedAt: finishTs,
+            }) ?? freshPlan;
+          const ch = this.channelsRepo.findById(freshPlan.plannerChannelId);
+          const nextCh =
+            ch !== null && ch.type === 'planner' && ch.activePlanId === freshPlan.id
+              ? this.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: finishTs })
+              : null;
+          return { updatedPlan: nextPlan, updatedSubtasks: changedSubs, updatedChannel: nextCh };
+        });
+
+        for (const item of updatedSubtasks) {
           this.safePublish({
-            event_type: 'plan.status_changed',
+            event_type: 'subtask.status_changed',
             workspace_id: updatedPlan.workspaceId,
             channel_id: updatedPlan.plannerChannelId,
-            created_at: finishTs,
             payload: {
               planId: updatedPlan.id,
-              workspaceId: updatedPlan.workspaceId,
-              plannerChannelId: updatedPlan.plannerChannelId,
-              previousStatus: freshPlan.status,
-              status: updatedPlan.status,
+              subtask: item.subtask,
+              previousStatus: item.previousStatus,
             },
           });
-          if (updatedChannel !== null) {
-            this.safePublish({
-              event_type: 'channel.updated',
-              workspace_id: updatedChannel.workspaceId,
-              channel_id: updatedChannel.id,
-              created_at: finishTs,
-              payload: { channel: updatedChannel },
-            });
-          }
+        }
+        this.safePublish({
+          event_type: 'plan.status_changed',
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
+          created_at: finishTs,
+          payload: {
+            planId: updatedPlan.id,
+            workspaceId: updatedPlan.workspaceId,
+            plannerChannelId: updatedPlan.plannerChannelId,
+            previousStatus: freshPlan.status,
+            status: updatedPlan.status,
+          },
+        });
+        if (updatedChannel !== null) {
+          this.safePublish({
+            event_type: 'channel.updated',
+            workspace_id: updatedChannel.workspaceId,
+            channel_id: updatedChannel.id,
+            created_at: finishTs,
+            payload: { channel: updatedChannel },
+          });
+        }
+      }
+    }
+
+    // Maker-Checker post-delivery verification for orchestrated multi-subtask work
+    // (covers local Tier-1 auto-completion, worktree Tier-1 submit_final_delivery, and Tier-2 propose_plan DAGs)
+    const pendingReviewer = input.state.pendingDeliveryVerifyReviewer;
+    if (pendingReviewer !== null && pendingReviewer.id !== plannerAgent.id) {
+      const latestChannelAfterVerify = this.channelsRepo.findById(rawChannel.id);
+      const activePlanIdNow =
+        latestChannelAfterVerify?.type === 'planner'
+          ? latestChannelAfterVerify.activePlanId
+          : null;
+      const latestChannelPlans = this.executionPlansRepo.listByChannel(rawChannel.id);
+      const readyToMergePlan =
+        latestChannelPlans.find(
+          (p) =>
+            p.status === 'ready_to_merge' &&
+            ((activePlanIdNow !== null && p.id === activePlanIdNow) ||
+              (plan !== null && p.id === plan.id)),
+        ) ?? null;
+      const deliveredForVerification = completedAnyTier1Plan || readyToMergePlan !== null;
+      const stillActiveChannelPlans = latestChannelPlans.some(
+        (p) =>
+          p.status !== 'ready_to_merge' &&
+          isPlanNonTerminalActiveStatus(p.status) &&
+          this.subtasksRepo
+            .listByPlan(p.id)
+            .some(
+              (st) =>
+                this.isSubtaskActive(st.id) ||
+                st.status === 'pending' ||
+                st.status === 'ready' ||
+                st.status === 'running',
+            ),
+      );
+      if (deliveredForVerification && !stillActiveChannelPlans) {
+        input.state.pendingDeliveryVerifyReviewer = null;
+        const freshReviewer = this.rosterAgentsRepo.findById(pendingReviewer.id);
+        if (freshReviewer !== null && freshReviewer.enabled) {
+          const deliveryScopeNote =
+            readyToMergePlan !== null
+              ? `计划「${readyToMergePlan.title}」（${readyToMergePlan.id}）已提交最终交付（status: ready_to_merge），请审查集成工作树中的全部改动。`
+              : `主规划器「${plannerAgent.displayName}」与专职子任务已完成多模块协作，请以强制只读视角独立审查全部交付变更。`;
+          const verifyPrompt = [
+            '[Maker-Checker 独立只读代码审核（跨模块编排汇总复核）]',
+            deliveryScopeNote,
+            '',
+            '### 原始需求',
+            (input.state.pendingDeliveryUserRequest ?? '（见最新变更）').slice(0, 2000),
+            '',
+            '### 主规划器汇总说明',
+            (trimmedText || readyToMergePlan?.deliverySummary || '（已完成全部委派子任务）').slice(
+              0,
+              3000,
+            ),
+            '',
+            '### 审核要求',
+            '你处于强制只读模式（严禁修改文件）。请按 Blocker / Major / Minor 指出真实问题与精确文件行号；若无阻塞缺陷请明确给出「审核通过」。',
+          ].join('\n');
+          const verifyReceipt = TaskRoutingReceiptSchema.parse({
+            routingGroupId: input.routingGroup?.id ?? null,
+            tier: 'L1',
+            matchedRuleId: input.routingReceipt?.matchedRuleId ?? null,
+            matchedRuleIndex: input.routingReceipt?.matchedRuleIndex ?? null,
+            matchedRuleName: input.routingReceipt?.matchedRuleName ?? null,
+            executionMode: 'direct_specialist',
+            selectedRoleId: freshReviewer.id,
+            selectedRoleName: freshReviewer.displayName,
+            selectedRoleMonogram: freshReviewer.monogram ?? null,
+            selectedAdapterId: freshReviewer.adapterId,
+            selectedModel: freshReviewer.model ?? null,
+            selectedEffort: freshReviewer.reasoningEffort ?? null,
+            readOnly: true,
+            usedFallbackFromRoleId: null,
+            usedFallbackReason: null,
+            verifyReviewerRoleId: null,
+            verifyReviewerRoleName: null,
+            isVerificationTurn: true,
+            difficulty: 'hard',
+            category: 'code_review',
+            isCrossDomainMultiStep: false,
+            reason: `独立只读代码审核（复核「${plannerAgent.displayName}」编排交付结果）`,
+            latencyMs: 0,
+          });
+          this.safePublish({
+            event_type: 'routing.decided',
+            workspace_id: rawChannel.workspaceId,
+            channel_id: rawChannel.id,
+            payload: {
+              workspaceId: rawChannel.workspaceId,
+              channelId: rawChannel.id,
+              messageId: createdMessageId,
+              receipt: verifyReceipt,
+            },
+          });
+          input.state.pendingDirectTurns.unshift({
+            channel: rawChannel,
+            agent: freshReviewer,
+            readOnlyOverride: true,
+            isVerificationTurn: true,
+            freshCleanSession: true,
+            overridePrompt: verifyPrompt,
+            routingReceipt: verifyReceipt,
+            verifyReviewerAgent: null,
+            ...(readyToMergePlan?.integrationWorktreePath
+              ? { cwdOverride: readyToMergePlan.integrationWorktreePath }
+              : {}),
+          });
         }
       }
     }
@@ -3674,12 +4156,15 @@ export class DagOrchestrator {
     const subtaskId = EntityIdSchema.parse(`st_${this.idGenerator()}`);
     const timestamp = this.now();
 
+    const assignee = this.rosterAgentsRepo.findById(input.assigneeRosterId);
+    const isReadOnlyAssignee = (assignee?.permissionMode ?? 'workspace_write') === 'readonly_review';
     const isChannelWorktree =
       channel.isolationMode === 'worktree' &&
       workspace.kind === 'git' &&
       workspace.repoPath !== null;
     const useWorktree =
       !isChannelWorktree &&
+      !isReadOnlyAssignee &&
       input.isolationPreference === 'worktree' &&
       workspace.kind === 'git' &&
       workspace.repoPath !== null;

@@ -3,6 +3,7 @@ import { ArrowRight, FolderOpen } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { getThreadStarterPrompts } from '../../lib/starter-intents.js';
 import { getVocab } from '../../lib/vocab.js';
+import { TeamQuickSetupCard } from '../routing/TeamQuickSetupCard.js';
 import { BrandMark, Button } from '../ui/index.js';
 
 export interface EmptyThreadStarterProps {
@@ -57,6 +58,7 @@ export function EmptyThreadStarter({
             当前工作空间：<strong>{workspace.name}</strong>（{vocab.envMeta}）
           </p>
         </div>
+        <TeamQuickSetupCard workspaceId={workspace.id} />
         <div className="starter-grid">
           <button
             type="button"
@@ -105,8 +107,10 @@ export function EmptyThreadStarter({
       <p className="v6-start-desc">
         {isRoom
           ? '规划者、架构师和安全评审员将参与讨论。提炼需求卡后，可转交给新的规划线程。'
-          : '描述目标、可修改的范围和验收方式。先审阅执行计划，批准后再动文件。'}
+          : '描述目标、可修改的范围和验收方式。任务会自动按派工路由组交由最合适的专职角色或主规划器执行。'}
       </p>
+
+      {!isRoom ? <TeamQuickSetupCard workspaceId={workspace.id} compactOnly /> : null}
 
       <div className="v6-start-actions">
         {starterPrompts.map((st) => (

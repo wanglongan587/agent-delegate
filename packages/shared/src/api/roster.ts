@@ -12,6 +12,8 @@ import {
   DEFAULT_AGENT_STANCE,
   DEFAULT_TRUST_MODE,
   ReasoningEffortSchema,
+  RoleExecutionTargetSchema,
+  RolePermissionModeSchema,
   TrustModeSchema,
 } from '../domain/enums.js';
 import {
@@ -28,7 +30,9 @@ export const CreateRosterAgentRequestSchema = z.object({
   monogram: z.string().max(4).nullable().optional(),
   domain: AgentDomainSchema.optional(),
   canDelegate: z.boolean().default(true),
-  specialtySummary: z.string().default(''),
+  specialtySummary: z.string().max(1000).default(''),
+  permissionMode: RolePermissionModeSchema.optional(),
+  executionTarget: RoleExecutionTargetSchema.optional(),
   adapterId: AdapterIdSchema,
   model: NonEmptyStringSchema.nullable().optional(),
   reasoningEffort: ReasoningEffortSchema.nullable().optional(),
@@ -37,6 +41,7 @@ export const CreateRosterAgentRequestSchema = z.object({
   mcpRefs: z.array(McpServerRefSchema).default([]),
   defaultTrustMode: TrustModeSchema.default(DEFAULT_TRUST_MODE),
   defaultStance: AgentStanceSchema.default(DEFAULT_AGENT_STANCE),
+  memoMarkdown: MemoryMarkdownSchema.optional(),
   enabled: z.boolean().default(true),
 });
 export type CreateRosterAgentRequest = z.infer<typeof CreateRosterAgentRequestSchema>;
@@ -48,7 +53,9 @@ export const UpdateRosterAgentRequestSchema = z
     monogram: z.string().max(4).nullable().optional(),
     domain: AgentDomainSchema.optional(),
     canDelegate: z.boolean().optional(),
-    specialtySummary: z.string().optional(),
+    specialtySummary: z.string().max(1000).optional(),
+    permissionMode: RolePermissionModeSchema.optional(),
+    executionTarget: RoleExecutionTargetSchema.optional(),
     adapterId: AdapterIdSchema.optional(),
     model: NonEmptyStringSchema.nullable().optional(),
     reasoningEffort: ReasoningEffortSchema.nullable().optional(),
@@ -57,6 +64,7 @@ export const UpdateRosterAgentRequestSchema = z
     mcpRefs: z.array(McpServerRefSchema).optional(),
     defaultTrustMode: TrustModeSchema.optional(),
     defaultStance: AgentStanceSchema.optional(),
+    memoMarkdown: MemoryMarkdownSchema.optional(),
     enabled: z.boolean().optional(),
   })
   .refine((patch) => Object.values(patch).some((v) => v !== undefined), {

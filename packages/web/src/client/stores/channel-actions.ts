@@ -17,7 +17,7 @@ function errorMessage(err: unknown, fallback: string): string {
  * 新建对话的默认角色 + 可用引擎（与侧栏原有逻辑同源；引擎不可用时自动改用可用引擎）。
  * 回归保护：executor-recovery 断言「被封的引擎不得成为新对话默认」。
  */
-export function resolveDefaultPlannerConfig(): {
+export function resolveDefaultPlannerConfig(workspaceId?: string | null): {
   readonly plannerAgentId: string | null;
   readonly sessionAdapterOverride: AdapterId | null;
   readonly sessionModelOverride: string | null;
@@ -25,8 +25,23 @@ export function resolveDefaultPlannerConfig(): {
 } {
   const app = useAppStore.getState();
   const enabled = app.rosterAgents.filter((a) => a.enabled);
-  const preferred = enabled.find((a) => a.canDelegate) ?? enabled[0];
+  const routingEntry =
+    (workspaceId ? app.activeRoutingGroupByScope[workspaceId] : undefined) ??
+    app.activeRoutingGroupByScope['__global__'];
+  const routingPlanner =
+    routingEntry?.persisted === true
+      ? enabled.find((a) => a.id === routingEntry.group.mainPlannerRoleId)
+      : undefined;
+  const preferred = routingPlanner ?? enabled.find((a) => a.canDelegate) ?? enabled[0];
   const plannerAgentId = preferred?.id ?? null;
+  if (routingEntry?.persisted === true && routingPlanner !== undefined) {
+    return {
+      plannerAgentId,
+      sessionAdapterOverride: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+    };
+  }
   if (app.driversModels === null || preferred === undefined) {
     return {
       plannerAgentId,
@@ -52,7 +67,7 @@ export function resolveDefaultPlannerConfig(): {
 export async function createPlannerChannel(workspaceId: string): Promise<void> {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
-  const defaults = resolveDefaultPlannerConfig();
+  const defaults = resolveDefaultPlannerConfig(workspaceId);
   try {
     const channel = await chat.createChannel(workspaceId, {
       type: 'planner',

@@ -1480,12 +1480,58 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         );
       }
 
-      for (const tier1Plan of existingPlans) {
-        if (isTier1ExecutionPlan(tier1Plan) && isPlanNonTerminalActiveStatus(tier1Plan.status)) {
-          await deps.orchestrator.cancelTier1Plan(
-            tier1Plan.id,
-            'Superseded by new delegate_subtask call',
-          );
+      const activeTier1Plans = existingPlans.filter(
+        (p) => isTier1ExecutionPlan(p) && isPlanNonTerminalActiveStatus(p.status),
+      );
+
+      if (activeTier1Plans.length > 0) {
+        if (parsed.allowPaths.length === 0) {
+          // Unscoped exploratory Tier-1 delegation supersedes prior Tier-1 plans as before.
+          for (const tier1Plan of activeTier1Plans) {
+            await deps.orchestrator.cancelTier1Plan(
+              tier1Plan.id,
+              'Superseded by unscoped delegate_subtask call',
+            );
+          }
+        } else {
+          const runningScopedNodes: Array<{ readonly id: string; readonly allowPaths: readonly string[] }> = [];
+          for (const tier1Plan of activeTier1Plans) {
+            const subs = deps.subtasksRepo.listByPlan(tier1Plan.id);
+            const activeSubs = subs.filter(
+              (s) =>
+                deps.orchestrator.isSubtaskActive(s.id) ||
+                s.status === 'pending' ||
+                s.status === 'ready' ||
+                s.status === 'running' ||
+                s.status === 'changes_requested',
+            );
+            if (activeSubs.length === 0) {
+              continue;
+            }
+            if (activeSubs.some((s) => s.allowPaths.length === 0)) {
+              // Prior unscoped running Tier-1 cannot safely run alongside a scoped write without risk of collision.
+              await deps.orchestrator.cancelTier1Plan(
+                tier1Plan.id,
+                'Superseded by scoped delegate_subtask call',
+              );
+              continue;
+            }
+            for (const s of activeSubs) {
+              runningScopedNodes.push({ id: s.id, allowPaths: s.allowPaths });
+            }
+          }
+
+          if (runningScopedNodes.length > 0) {
+            const overlaps = findAllowPathOverlaps([
+              ...runningScopedNodes,
+              { id: 'incoming_delegate_subtask', allowPaths: parsed.allowPaths },
+            ]);
+            if (overlaps.length > 0) {
+              throw new Error(
+                `Concurrent delegate_subtask allowPaths overlap with active Tier-1 subtask: ${formatAllowPathOverlaps(overlaps)}. Combine overlapping edits into one subtask or wait for the active subtask to finish.`,
+              );
+            }
+          }
         }
       }
 

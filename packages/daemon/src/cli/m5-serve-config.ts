@@ -29,6 +29,7 @@ import { createM5PlanRoutes } from '../server/m5-plan-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
 import { createV4DiffRoutes } from '../server/v4-diff-routes.js';
 import { createV4FileRoutes } from '../server/v4-file-routes.js';
+import { createV4RoutingRoutes } from '../server/v4-routing-routes.js';
 import { createV4RuntimeRoutes } from '../server/v4-runtime-routes.js';
 import { registerStaticSpaRoutes } from '../server/static-spa.js';
 import {
@@ -47,10 +48,12 @@ import {
   type PrCommandRunner,
   type SilentGitInitInput,
   type SilentGitInitResult,
+  TaskTriageRouter,
   TurnSnapshotService,
   WorktreeManager,
   WorktreeSnapshotService,
 } from '../planner/index.js';
+import { RoutingGroupService } from '../routing/index.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import {
   ChannelAttachmentService,
@@ -91,6 +94,8 @@ export interface M5RuntimeBundle {
   readonly workspaceFiles: WorkspaceFileService;
   readonly orchestrator: DagOrchestrator;
   readonly plans: PlanService;
+  readonly routingGroups: RoutingGroupService;
+  readonly taskTriageRouter: TaskTriageRouter;
   /** Aborts active runs, orchestrator, groups, closes MCP sessions, expires pending permissions. Idempotent. */
   dispose(): Promise<void>;
 }
@@ -850,6 +855,48 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       targetPath: snapshot.worktreePath,
     });
   });
+  const taskTriageRouter = new TaskTriageRouter({
+    ...(l2Config !== undefined
+      ? {
+          l2Config: {
+            endpointUrl: l2Config.endpointUrl,
+            model: l2Config.model,
+            ...(l2Config.apiKey !== undefined ? { apiKey: l2Config.apiKey } : {}),
+            ...(l2Config.timeoutMs !== undefined ? { timeoutMs: l2Config.timeoutMs } : {}),
+          },
+        }
+      : {}),
+  });
+  const routingGroups = new RoutingGroupService({
+    routingGroupsRepo: ctx.store.repos.routingGroups,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    skillsIndexRepo: ctx.store.repos.skillsIndex,
+    workspacesRepo: ctx.store.repos.workspaces,
+    rosterService: roster,
+    triageRouter: taskTriageRouter,
+    eventBus: ctx.eventBus,
+    getDoctorReport: () => doctor.getCachedReport(),
+    getDriversModels: (workspacePath) =>
+      modelProbe
+        .getModels({
+          refresh: false,
+          ...(workspacePath !== undefined ? { workspacePath } : {}),
+        })
+        .catch(() => null),
+    getRateLimitedRoleIds: () => orchestrator.getRateLimitedRoleIds(),
+    ...(l2Config !== undefined
+      ? {
+          l2Config: {
+            endpointUrl: l2Config.endpointUrl,
+            model: l2Config.model,
+            ...(l2Config.apiKey !== undefined ? { apiKey: l2Config.apiKey } : {}),
+            ...(l2Config.timeoutMs !== undefined ? { timeoutMs: l2Config.timeoutMs } : {}),
+          },
+        }
+      : {}),
+    ...(userHomeDir !== undefined ? { userHomeDir } : {}),
+    env: driverEnv,
+  });
   const plans = new PlanService({
     store: ctx.store,
     workspacesRepo: ctx.store.repos.workspaces,
@@ -864,6 +911,16 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     worktreeManager,
     worktreeSnapshotService: worktreeSnapshots,
     orchestrator,
+    routingGroups,
+    triageRouter: taskTriageRouter,
+    getDoctorReport: () => doctor.getCachedReport(),
+    getDriversModels: (workspacePath) =>
+      modelProbe
+        .getModels({
+          refresh: false,
+          ...(workspacePath !== undefined ? { workspacePath } : {}),
+        })
+        .catch(() => null),
   });
   const diffRevert = new DiffRevertService({
     statePaths: ctx.paths,
@@ -1012,6 +1069,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     onEnsureDirectChannelWorktree: (ch) => plans.ensureDirectChannelWorktreeForChannel(ch),
     isStoreOpen: () => ctx.store.isOpen,
     isPlannerCompatibleAdapter: (adapterId) => orchestrator.isPlannerCompatibleAdapter(adapterId),
+    hasActiveRoutingGroup: (workspaceId) =>
+      routingGroups.findPersistedActiveGroup(workspaceId) !== null,
     onPlannerMessage: (input) => plans.handlePlannerMessage(input),
     onBeforeDeletePlannerChannel: (channel) => plans.handleBeforeDeletePlannerChannel(channel),
     onBeforeDeleteChannel: (channel) => {
@@ -1270,6 +1329,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   for (const route of createV4FileRoutes({ workspaceFiles })) {
     ctx.server.registerRoute(route);
   }
+  for (const route of createV4RoutingRoutes({ routingGroups })) {
+    ctx.server.registerRoute(route);
+  }
 
   const effectiveWebDistDir = ctx.webDistDir ?? ctx.server.webDistDir;
   registerStaticSpaRoutes(ctx.server, {
@@ -1311,6 +1373,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     disposed = true;
     unsubscribeWorktreeCleaned();
     disposePromise = (async () => {
+      taskTriageRouter.dispose();
       await Promise.allSettled([doctor.dispose(), modelProbe.dispose()]);
       channelQueue.pauseForShutdown();
       channelQueue.dispose();
@@ -1350,6 +1413,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     workspaceFiles,
     orchestrator,
     plans,
+    routingGroups,
+    taskTriageRouter,
     dispose,
   };
 }

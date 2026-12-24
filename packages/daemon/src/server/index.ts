@@ -13,3 +13,4 @@ export * from './m5-plan-routes.js';
 export * from './v4-runtime-routes.js';
 export * from './v4-diff-routes.js';
 export * from './v4-file-routes.js';
+export * from './v4-routing-routes.js';

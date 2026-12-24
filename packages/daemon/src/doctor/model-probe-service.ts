@@ -7,6 +7,9 @@ import {
   type AdapterId,
   DriversModelsResponseSchema,
   type DriversModelsResponse,
+  type MagpieAccountStatus,
+  type MagpieCatalogModel,
+  type MagpieCatalogProbe,
   type ModelProbeEngineEntry,
   type QuotaSnapshot,
   type ReadonlyEngineProbe,
@@ -19,6 +22,11 @@ import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { resolveAdapterBinary } from '../drivers/core/types.js';
 import { splitOpenCodeModelVariant } from '../drivers/opencode/opencode-serve-client.js';
 import { awaitAbortedProbes, runProbeCommand, withProbeAbortSignal } from '../drivers/_shared/driver-utils.js';
+import {
+  isLoopbackEndpointUrl,
+  isOpenAiV1BaseUrl,
+  selectPreferredMagpieOpenAiBaseUrl,
+} from '../routing/magpie-endpoint.js';
 import { resolveWin32CommandPath } from '../supervisor/win32-spawn.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 import type { DoctorService } from './doctor-service.js';
@@ -167,15 +175,23 @@ function stripTomlInlineComment(line: string): string {
 
 interface ParsedCodexToml {
   readonly model: string | null;
+  readonly modelProvider: string | null;
+  readonly openaiBaseUrl: string | null;
+  readonly modelCatalogJson: string | null;
   readonly modelReasoningEffort: ReasoningEffort | null;
   readonly profileModels: readonly string[];
+  readonly providerBaseUrls: Readonly<Record<string, string>>;
 }
 
 function parseCodexToml(raw: string): ParsedCodexToml {
   let currentSection = '';
   let model: string | null = null;
+  let modelProvider: string | null = null;
+  let openaiBaseUrl: string | null = null;
+  let modelCatalogJson: string | null = null;
   let modelReasoningEffort: ReasoningEffort | null = null;
   const profileModels: string[] = [];
+  const providerBaseUrls: Record<string, string> = {};
 
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = stripTomlInlineComment(rawLine).trim();
@@ -199,15 +215,34 @@ function parseCodexToml(raw: string): ParsedCodexToml {
     if (currentSection === '') {
       if (key === 'model' && model === null) {
         model = value;
+      } else if (key === 'model_provider' && modelProvider === null) {
+        modelProvider = value;
+      } else if (key === 'openai_base_url' && openaiBaseUrl === null) {
+        openaiBaseUrl = value;
+      } else if (key === 'model_catalog_json' && modelCatalogJson === null) {
+        modelCatalogJson = value;
       } else if (key === 'model_reasoning_effort' && modelReasoningEffort === null) {
         modelReasoningEffort = parseReasoningEffortOrNull(value);
       }
     } else if (currentSection.startsWith('profiles.') && key === 'model') {
       pushUnique(profileModels, value);
+    } else if (currentSection.startsWith('model_providers.') && key === 'base_url') {
+      const providerKey = currentSection.slice('model_providers.'.length).replace(/^"|"$/g, '');
+      if (providerKey.length > 0 && providerBaseUrls[providerKey] === undefined) {
+        providerBaseUrls[providerKey] = value;
+      }
     }
   }
 
-  return { model, modelReasoningEffort, profileModels };
+  return {
+    model,
+    modelProvider,
+    openaiBaseUrl,
+    modelCatalogJson,
+    modelReasoningEffort,
+    profileModels,
+    providerBaseUrls,
+  };
 }
 
 function resolveExecutableLocation(
@@ -423,15 +458,18 @@ export class ModelProbeService {
     readonly env: NodeJS.ProcessEnv;
     readonly home: string;
     readonly appDataDir: string;
+    readonly localAppDataDir: string;
     readonly xdgDataHome: string;
     readonly xdgConfigHome: string;
   } {
     const env = this.env ?? process.env;
     const home = this.userHomeDir ?? os.homedir();
     const appDataDir = readNonEmptyEnv(env, 'APPDATA') ?? path.join(home, 'AppData', 'Roaming');
+    const localAppDataDir =
+      readNonEmptyEnv(env, 'LOCALAPPDATA') ?? path.join(home, 'AppData', 'Local');
     const xdgDataHome = readNonEmptyEnv(env, 'XDG_DATA_HOME') ?? path.join(home, '.local', 'share');
     const xdgConfigHome = readNonEmptyEnv(env, 'XDG_CONFIG_HOME') ?? path.join(home, '.config');
-    return { env, home, appDataDir, xdgDataHome, xdgConfigHome };
+    return { env, home, appDataDir, localAppDataDir, xdgDataHome, xdgConfigHome };
   }
 
   private async runFullProbe(
@@ -441,7 +479,7 @@ export class ModelProbeService {
     const paths = this.resolvePaths();
     const probedAt = this.now();
 
-    const [engines, cursorProbe, antigravityProbe] = await Promise.all([
+    const [engines, cursorProbe, antigravityProbe, magpieCatalog] = await Promise.all([
       Promise.all(
         ADAPTER_IDS.map((adapterId) =>
           this.probeAdapterEngine(adapterId, workspacePath, paths, probedAt, signal),
@@ -449,6 +487,7 @@ export class ModelProbeService {
       ),
       this.probeCursor(paths, probedAt, signal),
       this.probeAntigravity(paths, probedAt, signal),
+      this.probeMagpieCatalog(workspacePath, paths),
     ]);
 
     return DriversModelsResponseSchema.parse({
@@ -456,6 +495,7 @@ export class ModelProbeService {
       cached: false,
       engines,
       readonlyIntegrations: [cursorProbe, antigravityProbe],
+      ...(magpieCatalog.detected ? { magpieCatalog } : {}),
     });
   }
 
@@ -670,6 +710,9 @@ export class ModelProbeService {
 
     let topLevelModel: string | null = null;
     let parsedEffort: ReasoningEffort | null = null;
+    let catalogPathFromToml: string | null = null;
+    const codexSupportedEfforts: ReasoningEffort[] = [...CODEX_SUPPORTED_EFFORTS];
+
     for (const filePath of tomlFiles) {
       configSources.push(filePath);
       try {
@@ -681,6 +724,11 @@ export class ModelProbeService {
           }
           pushUnique(models, parsed.model);
         }
+        if (parsed.modelCatalogJson !== null && catalogPathFromToml === null) {
+          catalogPathFromToml = path.isAbsolute(parsed.modelCatalogJson)
+            ? parsed.modelCatalogJson
+            : path.join(codexHome, parsed.modelCatalogJson);
+        }
         for (const pm of parsed.profileModels) {
           pushUnique(models, pm);
         }
@@ -690,6 +738,49 @@ export class ModelProbeService {
       } catch {
         // Non-fatal.
       }
+    }
+
+    const candidateCatalogPath = catalogPathFromToml ?? path.join(codexHome, 'magpie-models.json');
+    if (isExistingFile(candidateCatalogPath)) {
+      pushUnique(configSources, candidateCatalogPath);
+      const catalogJson = readJsonFileSafe(candidateCatalogPath);
+      const catalogModels = Array.isArray(catalogJson)
+        ? catalogJson
+        : isRecord(catalogJson) && Array.isArray(catalogJson['models'])
+          ? catalogJson['models']
+          : [];
+      for (const entry of catalogModels) {
+        if (!isRecord(entry)) {
+          continue;
+        }
+        const slug =
+          typeof entry['slug'] === 'string'
+            ? entry['slug']
+            : typeof entry['id'] === 'string'
+              ? entry['id']
+              : null;
+        if (slug !== null && slug.trim().length > 0) {
+          pushUnique(models, slug.trim());
+        }
+        const rawLevels = entry['supported_reasoning_levels'] ?? entry['reasoning_efforts'];
+        if (Array.isArray(rawLevels)) {
+          for (const lvl of rawLevels) {
+            const rawEffort =
+              typeof lvl === 'string'
+                ? lvl
+                : isRecord(lvl) && typeof lvl['effort'] === 'string'
+                  ? lvl['effort']
+                  : null;
+            const eff = parseReasoningEffortOrNull(rawEffort);
+            if (eff !== null && !codexSupportedEfforts.includes(eff)) {
+              codexSupportedEfforts.push(eff);
+            }
+          }
+        }
+      }
+    }
+    if (parsedEffort !== null && !codexSupportedEfforts.includes(parsedEffort)) {
+      codexSupportedEfforts.push(parsedEffort);
     }
 
     const envModel = readNonEmptyEnv(paths.env, 'CODEX_MODEL');
@@ -714,7 +805,7 @@ export class ModelProbeService {
       models,
       defaultModel,
       modelVariants: {},
-      supportedEfforts: [...CODEX_SUPPORTED_EFFORTS],
+      supportedEfforts: codexSupportedEfforts,
       defaultEffort: parsedEffort ?? 'medium',
       supportsManualModel: true,
       configSources,
@@ -787,9 +878,10 @@ export class ModelProbeService {
           const rawModels = providerVal['models'];
           if (isRecord(rawModels)) {
             for (const [modelId, modelCfg] of Object.entries(rawModels)) {
-              const split = splitOpenCodeModelVariant(
-                modelId.includes('/') ? modelId : `${providerId}/${modelId}`,
-              );
+              const qualified = modelId.startsWith(`${providerId}/`)
+                ? modelId
+                : `${providerId}/${modelId}`;
+              const split = splitOpenCodeModelVariant(qualified);
               if (split.baseModel === undefined) {
                 continue;
               }
@@ -814,9 +906,10 @@ export class ModelProbeService {
               if (rawId === null) {
                 continue;
               }
-              const split = splitOpenCodeModelVariant(
-                rawId.includes('/') ? rawId : `${providerId}/${rawId}`,
-              );
+              const qualified = rawId.startsWith(`${providerId}/`)
+                ? rawId
+                : `${providerId}/${rawId}`;
+              const split = splitOpenCodeModelVariant(qualified);
               if (split.baseModel !== undefined) {
                 pushUnique(models, split.baseModel);
                 addVariant(modelVariants, split.baseModel, split.variant);
@@ -1011,14 +1104,20 @@ export class ModelProbeService {
                     : null;
               if (id !== null && id.trim().length > 0) {
                 const clean = id.trim();
-                pushUnique(models, clean.includes('/') ? clean : `${providerName}/${clean}`);
+                pushUnique(
+                  models,
+                  clean.startsWith(`${providerName}/`) ? clean : `${providerName}/${clean}`,
+                );
               }
             }
           } else if (isRecord(rawModels)) {
             for (const modelId of Object.keys(rawModels)) {
               const clean = modelId.trim();
               if (clean.length > 0) {
-                pushUnique(models, clean.includes('/') ? clean : `${providerName}/${clean}`);
+                pushUnique(
+                  models,
+                  clean.startsWith(`${providerName}/`) ? clean : `${providerName}/${clean}`,
+                );
               }
             }
           }
@@ -1030,9 +1129,18 @@ export class ModelProbeService {
       configSources.push(settingsJsonPath);
       const parsed = readJsonFileSafe(settingsJsonPath);
       if (isRecord(parsed)) {
+        const defaultProvider =
+          typeof parsed['defaultProvider'] === 'string' &&
+          parsed['defaultProvider'].trim().length > 0
+            ? parsed['defaultProvider'].trim()
+            : null;
         const rawDefaultModel = parsed['defaultModel'] ?? parsed['model'];
         if (typeof rawDefaultModel === 'string' && rawDefaultModel.trim().length > 0) {
-          defaultModel = rawDefaultModel.trim();
+          const cleanDefault = rawDefaultModel.trim();
+          defaultModel =
+            defaultProvider !== null && !cleanDefault.startsWith(`${defaultProvider}/`)
+              ? `${defaultProvider}/${cleanDefault}`
+              : cleanDefault;
           pushUnique(models, defaultModel);
         }
         const rawThinking = parsed['defaultThinkingLevel'] ?? parsed['thinkingLevel'];
@@ -1055,6 +1163,14 @@ export class ModelProbeService {
       pushUnique(models, m);
     }
 
+    const piSupportedEfforts: ReasoningEffort[] = [...PI_SUPPORTED_EFFORTS];
+    if (
+      (defaultEffort === 'max' || models.some((m) => m.startsWith('magpie/'))) &&
+      !piSupportedEfforts.includes('max')
+    ) {
+      piSupportedEfforts.push('max');
+    }
+
     return {
       adapterId: 'pi',
       displayName: 'Pi Coding Agent',
@@ -1067,7 +1183,7 @@ export class ModelProbeService {
       models,
       defaultModel: defaultModel ?? (status.installed ? (models[0] ?? null) : null),
       modelVariants: {},
-      supportedEfforts: [...PI_SUPPORTED_EFFORTS],
+      supportedEfforts: piSupportedEfforts,
       defaultEffort: defaultEffort ?? 'medium',
       supportsManualModel: true,
       configSources,
@@ -1125,6 +1241,363 @@ export class ModelProbeService {
     };
   }
 
+  private async probeMagpieCatalog(
+    workspacePath: string | null,
+    paths: ReturnType<ModelProbeService['resolvePaths']>,
+  ): Promise<MagpieCatalogProbe> {
+    const modelsMap = new Map<string, MagpieCatalogModel>();
+    const routingGroups: string[] = [];
+    const accounts: MagpieAccountStatus[] = [];
+    let codexBaseUrl: string | null = null;
+    let piBaseUrl: string | null = null;
+    let opencodeBaseUrl: string | null = null;
+    let detected = false;
+
+    const inferProvider = (modelId: string): string => {
+      const stripped = modelId.startsWith('magpie/') ? modelId.slice('magpie/'.length) : modelId;
+      if (stripped.startsWith('group/')) {
+        return 'routing-group';
+      }
+      if (stripped.startsWith('antigravity/') || stripped.includes('antigravity')) {
+        return 'antigravity';
+      }
+      if (stripped.includes('/')) {
+        return stripped.split('/')[0]!;
+      }
+      if (/^(gpt|o1|o3|o4)/i.test(stripped)) {
+        return 'chatgpt';
+      }
+      if (/^claude/i.test(stripped)) {
+        return 'claude';
+      }
+      if (/^gemini/i.test(stripped)) {
+        return 'gemini';
+      }
+      return 'magpie';
+    };
+
+    const recordModel = (
+      rawId: string,
+      opts?: {
+        readonly displayName?: string;
+        readonly efforts?: readonly ReasoningEffort[];
+        readonly supportsVision?: boolean;
+      },
+    ): void => {
+      const trimmed = rawId.trim();
+      if (trimmed.length === 0) {
+        return;
+      }
+      detected = true;
+      const stripped = trimmed.startsWith('magpie/') ? trimmed.slice('magpie/'.length) : trimmed;
+      const isRoutingGroup = stripped.startsWith('group/');
+      if (isRoutingGroup) {
+        pushUnique(routingGroups, stripped);
+      }
+      const existing = modelsMap.get(stripped);
+      const mergedEfforts: ReasoningEffort[] = existing ? [...existing.supportedEfforts] : [];
+      for (const ef of opts?.efforts ?? []) {
+        if (!mergedEfforts.includes(ef)) {
+          mergedEfforts.push(ef);
+        }
+      }
+      modelsMap.set(stripped, {
+        id: stripped,
+        displayName:
+          opts?.displayName && opts.displayName.trim().length > 0
+            ? opts.displayName.trim()
+            : (existing?.displayName ?? stripped),
+        provider: inferProvider(stripped),
+        isRoutingGroup,
+        supportedEfforts: mergedEfforts,
+        supportsVision: opts?.supportsVision ?? existing?.supportsVision ?? false,
+      });
+    };
+
+    // 1. Codex config.toml + magpie-models.json
+    const codexHome = readNonEmptyEnv(paths.env, 'CODEX_HOME') ?? path.join(paths.home, '.codex');
+    const codexTomlPath = path.join(codexHome, 'config.toml');
+    let codexCatalogPath = path.join(codexHome, 'magpie-models.json');
+    if (isExistingFile(codexTomlPath)) {
+      try {
+        const parsed = parseCodexToml(fs.readFileSync(codexTomlPath, 'utf8'));
+        if (parsed.modelCatalogJson !== null) {
+          codexCatalogPath = path.isAbsolute(parsed.modelCatalogJson)
+            ? parsed.modelCatalogJson
+            : path.join(codexHome, parsed.modelCatalogJson);
+        }
+        const isCodexMagpieProvider = parsed.modelProvider?.toLowerCase() === 'magpie';
+        if (isCodexMagpieProvider) {
+          detected = true;
+        }
+        const magpieUrl = Object.entries(parsed.providerBaseUrls).find(
+          ([k]) => k.toLowerCase() === 'magpie',
+        )?.[1];
+        if (magpieUrl !== undefined) {
+          if (codexBaseUrl === null) {
+            codexBaseUrl = magpieUrl.trim();
+          }
+          detected = true;
+        } else if (parsed.openaiBaseUrl !== null) {
+          const trimmedOpenAiBase = parsed.openaiBaseUrl.trim();
+          const hasMagpieCatalogFile =
+            isExistingFile(codexCatalogPath) &&
+            path.basename(codexCatalogPath).toLowerCase().includes('magpie');
+          const isLoopbackCodexPath =
+            isLoopbackEndpointUrl(trimmedOpenAiBase) &&
+            /\/backend-api\/codex(?:\/|$)/i.test(trimmedOpenAiBase);
+          if (isCodexMagpieProvider || hasMagpieCatalogFile || isLoopbackCodexPath) {
+            codexBaseUrl = trimmedOpenAiBase;
+            detected = true;
+          }
+        }
+      } catch {
+        // Non-fatal.
+      }
+    }
+    if (isExistingFile(codexCatalogPath)) {
+      const catalog = readJsonFileSafe(codexCatalogPath);
+      const entries = Array.isArray(catalog)
+        ? catalog
+        : isRecord(catalog) && Array.isArray(catalog['models'])
+          ? catalog['models']
+          : [];
+      for (const entry of entries) {
+        if (!isRecord(entry)) {
+          continue;
+        }
+        const slug =
+          typeof entry['slug'] === 'string'
+            ? entry['slug']
+            : typeof entry['id'] === 'string'
+              ? entry['id']
+              : null;
+        if (slug === null) {
+          continue;
+        }
+        const displayName =
+          typeof entry['display_name'] === 'string'
+            ? entry['display_name']
+            : typeof entry['name'] === 'string'
+              ? entry['name']
+              : undefined;
+        const efforts: ReasoningEffort[] = [];
+        const rawLevels = entry['supported_reasoning_levels'] ?? entry['reasoning_efforts'];
+        if (Array.isArray(rawLevels)) {
+          for (const lvl of rawLevels) {
+            const rawEf =
+              typeof lvl === 'string'
+                ? lvl
+                : isRecord(lvl) && typeof lvl['effort'] === 'string'
+                  ? lvl['effort']
+                  : null;
+            const ef = parseReasoningEffortOrNull(rawEf);
+            if (ef !== null && !efforts.includes(ef)) {
+              efforts.push(ef);
+            }
+          }
+        }
+        const supportsVision =
+          entry['supports_vision'] === true ||
+          (Array.isArray(entry['input_modalities']) && entry['input_modalities'].includes('image'));
+        recordModel(slug, {
+          ...(displayName !== undefined ? { displayName } : {}),
+          efforts,
+          supportsVision,
+        });
+      }
+    }
+
+    // 2. Pi ~/.pi/agent/models.json providers.magpie
+    const piAgentDir =
+      readNonEmptyEnv(paths.env, 'PI_CODING_AGENT_DIR') ?? path.join(paths.home, '.pi', 'agent');
+    const piModelsJson = readJsonFileSafe(path.join(piAgentDir, 'models.json'));
+    if (
+      isRecord(piModelsJson) &&
+      isRecord(piModelsJson['providers']) &&
+      isRecord(piModelsJson['providers']['magpie'])
+    ) {
+      detected = true;
+      const magpieProv = piModelsJson['providers']['magpie'];
+      const candidatePiUrl =
+        typeof magpieProv['baseUrl'] === 'string'
+          ? magpieProv['baseUrl'].trim()
+          : typeof magpieProv['baseURL'] === 'string'
+            ? magpieProv['baseURL'].trim()
+            : '';
+      if (candidatePiUrl.length > 0 && piBaseUrl === null) {
+        piBaseUrl = candidatePiUrl;
+      }
+      const rawModels = magpieProv['models'];
+      if (Array.isArray(rawModels)) {
+        for (const item of rawModels) {
+          if (typeof item === 'string') {
+            recordModel(item);
+          } else if (isRecord(item) && typeof item['id'] === 'string') {
+            const name = typeof item['name'] === 'string' ? item['name'] : undefined;
+            const supportsVision =
+              Array.isArray(item['input']) && item['input'].includes('image');
+            recordModel(item['id'], {
+              ...(name !== undefined ? { displayName: name } : {}),
+              supportsVision,
+            });
+          }
+        }
+      } else if (isRecord(rawModels)) {
+        for (const [id, cfg] of Object.entries(rawModels)) {
+          const name = isRecord(cfg) && typeof cfg['name'] === 'string' ? cfg['name'] : undefined;
+          recordModel(id, name !== undefined ? { displayName: name } : undefined);
+        }
+      }
+    }
+
+    // 3. OpenCode provider.magpie / providers.magpie
+    const ocPaths: string[] = [];
+    const envOcCfg = readNonEmptyEnv(paths.env, 'OPENCODE_CONFIG');
+    if (envOcCfg !== undefined) {
+      ocPaths.push(envOcCfg);
+    }
+    const opencodeConfigDir =
+      readNonEmptyEnv(paths.env, 'OPENCODE_CONFIG_DIR') ?? path.join(paths.xdgConfigHome, 'opencode');
+    ocPaths.push(
+      path.join(opencodeConfigDir, 'opencode.jsonc'),
+      path.join(opencodeConfigDir, 'opencode.json'),
+    );
+    const fallbackOcHomeConfigDir = path.join(paths.home, '.config', 'opencode');
+    if (path.resolve(fallbackOcHomeConfigDir) !== path.resolve(opencodeConfigDir)) {
+      ocPaths.push(
+        path.join(fallbackOcHomeConfigDir, 'opencode.jsonc'),
+        path.join(fallbackOcHomeConfigDir, 'opencode.json'),
+      );
+    }
+    if (workspacePath !== null) {
+      ocPaths.push(
+        path.join(workspacePath, 'opencode.jsonc'),
+        path.join(workspacePath, 'opencode.json'),
+      );
+    }
+    const seenOcPaths = new Set<string>();
+    for (const ocPath of ocPaths) {
+      const resolvedOcPath = path.resolve(ocPath);
+      if (seenOcPaths.has(resolvedOcPath)) {
+        continue;
+      }
+      seenOcPaths.add(resolvedOcPath);
+      const ocParsed = readJsonFileSafe(resolvedOcPath, true);
+      if (!isRecord(ocParsed)) {
+        continue;
+      }
+      for (const rootKey of ['provider', 'providers'] as const) {
+        const provMap = ocParsed[rootKey];
+        if (!isRecord(provMap) || !isRecord(provMap['magpie'])) {
+          continue;
+        }
+        detected = true;
+        const magpieCfg = provMap['magpie'];
+        const candidateOcUrl =
+          isRecord(magpieCfg['options']) && typeof magpieCfg['options']['baseURL'] === 'string'
+            ? magpieCfg['options']['baseURL'].trim()
+            : isRecord(magpieCfg['options']) && typeof magpieCfg['options']['baseUrl'] === 'string'
+              ? magpieCfg['options']['baseUrl'].trim()
+              : typeof magpieCfg['baseURL'] === 'string'
+                ? magpieCfg['baseURL'].trim()
+                : typeof magpieCfg['baseUrl'] === 'string'
+                  ? magpieCfg['baseUrl'].trim()
+                  : '';
+        if (
+          candidateOcUrl.length > 0 &&
+          (opencodeBaseUrl === null ||
+            (!isOpenAiV1BaseUrl(opencodeBaseUrl) && isOpenAiV1BaseUrl(candidateOcUrl)))
+        ) {
+          opencodeBaseUrl = candidateOcUrl;
+        }
+        const rawModels = magpieCfg['models'];
+        if (isRecord(rawModels)) {
+          for (const [id, cfg] of Object.entries(rawModels)) {
+            const name = isRecord(cfg) && typeof cfg['name'] === 'string' ? cfg['name'] : undefined;
+            recordModel(id, name !== undefined ? { displayName: name } : undefined);
+          }
+        } else if (Array.isArray(rawModels)) {
+          for (const entry of rawModels) {
+            if (typeof entry === 'string') {
+              recordModel(entry);
+            } else if (isRecord(entry) && typeof entry['id'] === 'string') {
+              recordModel(entry['id']);
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Local Magpie config summary (accounts & groups metadata only — never secret tokens)
+    const magpieConfigCandidates = [
+      path.join(paths.xdgConfigHome, 'magpie', 'config.json'),
+      path.join(paths.home, '.config', 'magpie', 'config.json'),
+      path.join(paths.home, '.magpie', 'config.json'),
+      path.join(paths.appDataDir, 'magpie', 'config.json'),
+    ];
+    const seenMagpieCfg = new Set<string>();
+    for (const cfgCandidate of magpieConfigCandidates) {
+      const resolved = path.resolve(cfgCandidate);
+      if (seenMagpieCfg.has(resolved) || !isExistingFile(resolved)) {
+        continue;
+      }
+      seenMagpieCfg.add(resolved);
+      const parsed = readJsonFileSafe(resolved, true);
+      if (!isRecord(parsed)) {
+        continue;
+      }
+      detected = true;
+      if (isRecord(parsed['accounts'])) {
+        for (const [prov, accVal] of Object.entries(parsed['accounts'])) {
+          const count = Array.isArray(accVal)
+            ? accVal.length
+            : isRecord(accVal)
+              ? Object.keys(accVal).length
+              : 0;
+          if (count > 0 && !accounts.some((a) => a.provider === prov)) {
+            accounts.push({ provider: prov, accountCount: count, healthy: true });
+          }
+        }
+      } else if (Array.isArray(parsed['accounts'])) {
+        const countsByProv = new Map<string, number>();
+        for (const acc of parsed['accounts']) {
+          if (isRecord(acc) && typeof acc['provider'] === 'string') {
+            const p = acc['provider'].trim();
+            if (p.length > 0) {
+              countsByProv.set(p, (countsByProv.get(p) ?? 0) + 1);
+            }
+          }
+        }
+        for (const [prov, count] of countsByProv.entries()) {
+          if (!accounts.some((a) => a.provider === prov)) {
+            accounts.push({ provider: prov, accountCount: count, healthy: true });
+          }
+        }
+      }
+    }
+
+    const endpointUrl = selectPreferredMagpieOpenAiBaseUrl({
+      piBaseUrl,
+      opencodeBaseUrl,
+      codexBaseUrl,
+    });
+
+    const doubleRoutingHint =
+      routingGroups.length > 0
+        ? `检测到 Magpie 路由组（${routingGroups.join('、')}）；建议在 Agent-Delegate 内为每个专职角色绑定具体底层模型，由任务委派路由组统一跨引擎派工，避免双重路由叠加。`
+        : null;
+
+    return {
+      detected,
+      endpointUrl,
+      models: [...modelsMap.values()],
+      routingGroups,
+      accounts,
+      doubleRoutingHint,
+    };
+  }
+
   private async probeAntigravity(
     paths: ReturnType<ModelProbeService['resolvePaths']>,
     probedAt: string,
@@ -1135,7 +1608,27 @@ export class ModelProbeService {
     const dbPath = path.join(paths.home, '.gemini', 'antigravity');
     const dbExists = isExistingPath(dbPath);
 
-    const binary = readNonEmptyEnv(paths.env, 'AGENT_DELEGATE_AGY_BIN') ?? 'agy';
+    const explicitBin = readNonEmptyEnv(paths.env, 'AGENT_DELEGATE_AGY_BIN');
+    const winExeCandidate = path.join(
+      paths.localAppDataDir,
+      'Programs',
+      'antigravity',
+      'Antigravity.exe',
+    );
+    const agentApiCandidate =
+      this.platform === 'win32'
+        ? path.join(paths.home, '.gemini', 'antigravity', 'bin', 'agentapi.bat')
+        : path.join(paths.home, '.gemini', 'antigravity', 'bin', 'agentapi');
+    const localInstalledPath =
+      explicitBin === undefined
+        ? isExistingFile(winExeCandidate)
+          ? winExeCandidate
+          : isExistingFile(agentApiCandidate)
+            ? agentApiCandidate
+            : null
+        : null;
+
+    const binary = explicitBin ?? 'agy';
     const res = await runProbeCommand({
       binary,
       args: ['--version'],
@@ -1144,11 +1637,11 @@ export class ModelProbeService {
       timeoutMs: this.probeTimeoutMs,
       signal,
     });
-    const binaryAvailable = res.ok;
-    const executablePath = binaryAvailable
+    const binaryAvailable = res.ok || localInstalledPath !== null;
+    const executablePath = res.ok
       ? resolveExecutableLocation(binary, paths.env, this.platform)
-      : null;
-    const version = binaryAvailable ? firstNonEmptyLine(res.stdout) : null;
+      : localInstalledPath;
+    const version = res.ok ? firstNonEmptyLine(res.stdout) : null;
     const detected = configExists || dbExists || binaryAvailable;
     const error =
       !res.ok && res.code !== 'ENOENT' && !detected ? (res.error ?? `Probe failed (${res.code})`) : null;

@@ -5,6 +5,7 @@ import {
   type AgentStance,
   type DoctorReport,
   getEngineAvailability,
+  type RolePermissionMode,
   supportsPlannerMcp,
   type TrustMode,
 } from '@agent-delegate/shared';
@@ -16,12 +17,16 @@ export interface BuiltinSkillSpec {
   readonly contentMarkdown: string;
 }
 
+export type PresetModelTier = 'flagship_reasoning' | 'frontend' | 'backend' | 'quick';
+
 export interface BuiltinRosterPresetSpec {
   readonly id: string;
   readonly displayName: string;
   readonly monogram: string;
   readonly domain: AgentDomain;
   readonly canDelegate: boolean;
+  readonly permissionMode?: RolePermissionMode;
+  readonly modelTier?: PresetModelTier;
   readonly specialtySummary: string;
   readonly preferredAdapters: readonly [AdapterId, ...AdapterId[]];
   readonly defaultSkillIds: readonly string[];
@@ -114,6 +119,8 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     monogram: 'MP',
     domain: 'engineering',
     canDelegate: true,
+    permissionMode: 'workspace_write',
+    modelTier: 'flagship_reasoning',
     specialtySummary: 'Architecture decomposition, DAG orchestration, and subtask review',
     preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
@@ -127,7 +134,9 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     displayName: 'Architect',
     monogram: 'AR',
     domain: 'engineering',
-    canDelegate: true,
+    canDelegate: false,
+    permissionMode: 'readonly_review',
+    modelTier: 'flagship_reasoning',
     specialtySummary: 'System architecture, module boundaries, contracts, and RFC critique',
     preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
@@ -141,7 +150,9 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     displayName: 'Backend Executor',
     monogram: 'BE',
     domain: 'engineering',
-    canDelegate: true,
+    canDelegate: false,
+    permissionMode: 'workspace_write',
+    modelTier: 'backend',
     specialtySummary: 'Server, database, API, and system implementation',
     preferredAdapters: ['codex', 'claude-code', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_tdd'],
@@ -154,7 +165,9 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     displayName: 'Frontend Executor',
     monogram: 'FE',
     domain: 'engineering',
-    canDelegate: true,
+    canDelegate: false,
+    permissionMode: 'workspace_write',
+    modelTier: 'frontend',
     specialtySummary: 'UI components, state stores, and client integration',
     preferredAdapters: ['claude-code', 'opencode', 'codex', 'pi'],
     defaultSkillIds: ['builtin_skill_tdd'],
@@ -167,7 +180,9 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     displayName: 'Security Reviewer',
     monogram: 'SR',
     domain: 'engineering',
-    canDelegate: true,
+    canDelegate: false,
+    permissionMode: 'readonly_review',
+    modelTier: 'flagship_reasoning',
     specialtySummary: 'Spec compliance, security boundary, and regression review',
     preferredAdapters: ['claude-code', 'codex', 'pi', 'opencode'],
     defaultSkillIds: ['builtin_skill_code_review', 'builtin_skill_grilling'],
@@ -181,7 +196,9 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     displayName: 'Product Strategist',
     monogram: 'PM',
     domain: 'office',
-    canDelegate: true,
+    canDelegate: false,
+    permissionMode: 'workspace_write',
+    modelTier: 'flagship_reasoning',
     specialtySummary: 'Product scoping, stakeholder alignment, and structured specification',
     preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling'],
@@ -194,7 +211,9 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     displayName: 'Data & Compliance',
     monogram: 'DA',
     domain: 'office',
-    canDelegate: true,
+    canDelegate: false,
+    permissionMode: 'readonly_review',
+    modelTier: 'flagship_reasoning',
     specialtySummary: 'Policy compliance, data governance, and document verification',
     preferredAdapters: ['claude-code', 'codex', 'pi', 'opencode'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
@@ -241,11 +260,49 @@ function pickLeastUsedAdapter(
  * 3. Else fallback to `preferredAdapters[0]` with `model: null` and `enabled: false` (never fails when 0 CLIs are installed).
  * Pass a shared `usage` map across preset roles to allocate a diverse roster.
  */
+export function selectPreferredModelForTier(
+  availableModels: readonly string[],
+  tier?: PresetModelTier,
+): string | null {
+  const concrete = availableModels.filter(
+    (m) => !m.startsWith('group/') && !m.startsWith('magpie/group/'),
+  );
+  const pool = concrete.length > 0 ? concrete : availableModels;
+  if (pool.length === 0) {
+    return null;
+  }
+  if (tier === undefined || pool.length === 1) {
+    return pool[0] ?? null;
+  }
+  if (tier === 'frontend') {
+    const feMatch = pool.find((m) =>
+      /antigravity|gemini.*pro|claude-sonnet|minimax/i.test(m),
+    );
+    if (feMatch !== undefined) {
+      return feMatch;
+    }
+  } else if (tier === 'quick') {
+    const quickMatch = pool.find((m) => /flash|mini|haiku|fast/i.test(m));
+    if (quickMatch !== undefined) {
+      return quickMatch;
+    }
+  } else if (tier === 'flagship_reasoning') {
+    const flagshipMatch = pool.find(
+      (m) => /(gpt-6|gpt-5|astra|o3|claude-opus|glm-5)/i.test(m) && !/mini|flash|haiku/i.test(m),
+    );
+    if (flagshipMatch !== undefined) {
+      return flagshipMatch;
+    }
+  }
+  return pool[0] ?? null;
+}
+
 export function resolvePresetAdapterBinding(
   preferredAdapters: readonly [AdapterId, ...AdapterId[]],
   doctorReport: DoctorReport | null,
   requiresPlannerMcp = false,
   usage?: AdapterUsageCounts,
+  modelTier?: PresetModelTier,
 ): ResolvedPresetAdapterBinding {
   if (doctorReport === null) {
     return {
@@ -271,7 +328,7 @@ export function resolvePresetAdapterBinding(
     const status = byId.get(chosen)!;
     return {
       adapterId: chosen,
-      model: status.availableModels[0] ?? null,
+      model: selectPreferredModelForTier(status.availableModels, modelTier),
       enabled: true,
     };
   }
@@ -287,7 +344,7 @@ export function resolvePresetAdapterBinding(
       const status = byId.get(chosen)!;
       return {
         adapterId: chosen,
-        model: status.availableModels[0] ?? null,
+        model: selectPreferredModelForTier(status.availableModels, modelTier),
         enabled: true,
       };
     }

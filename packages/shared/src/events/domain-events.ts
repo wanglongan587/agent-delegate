@@ -31,6 +31,7 @@ import {
   PositiveSafeIntSchema,
 } from '../domain/primitives.js';
 import { WorkspaceMemorySchema, WorkspaceSchema } from '../domain/workspace.js';
+import { TaskRoutingGroupSchema, TaskRoutingReceiptSchema } from '../domain/routing.js';
 import { CanonicalAgentEventSchema } from './canonical-agent-event.js';
 
 export const M3_DOMAIN_EVENT_TYPES = [
@@ -566,3 +567,33 @@ export const DomainEventSchema = z.discriminatedUnion('event_type', [
   ...V4_DOMAIN_EVENT_VARIANTS,
 ]);
 export type DomainEvent = z.infer<typeof DomainEventSchema>;
+
+export const ROUTING_DOMAIN_EVENT_TYPES = [
+  'routing.decided',
+  'routing.group_updated',
+] as const;
+export const RoutingDomainEventTypeSchema = z.enum(ROUTING_DOMAIN_EVENT_TYPES);
+export type RoutingDomainEventType = z.infer<typeof RoutingDomainEventTypeSchema>;
+
+export const RoutingDecidedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  channelId: EntityIdSchema,
+  messageId: PositiveSafeIntSchema.nullable().default(null),
+  receipt: TaskRoutingReceiptSchema,
+});
+export type RoutingDecidedPayload = z.infer<typeof RoutingDecidedPayloadSchema>;
+
+export const RoutingGroupUpdatedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema.nullable(),
+  group: TaskRoutingGroupSchema,
+});
+export type RoutingGroupUpdatedPayload = z.infer<typeof RoutingGroupUpdatedPayloadSchema>;
+
+export const RoutingDomainEventSchema = z.discriminatedUnion('event_type', [
+  z.object({ event_type: z.literal('routing.decided'), payload: RoutingDecidedPayloadSchema }),
+  z.object({
+    event_type: z.literal('routing.group_updated'),
+    payload: RoutingGroupUpdatedPayloadSchema,
+  }),
+]);
+export type RoutingDomainEvent = z.infer<typeof RoutingDomainEventSchema>;

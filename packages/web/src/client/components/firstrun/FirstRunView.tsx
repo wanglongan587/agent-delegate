@@ -14,6 +14,7 @@ import { getVocab } from '../../lib/vocab.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
+import { TeamQuickSetupCard } from '../routing/TeamQuickSetupCard.js';
 import { BrandMark } from '../ui/index.js';
 
 type Stage = 'pick' | 'found';
@@ -570,7 +571,9 @@ export function FirstRunView(): ReactElement {
                   前往引擎设置
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <TeamQuickSetupCard workspaceId={importedWorkspace.id} />
+            )}
 
             <div className="firstrun-intents">
               <button

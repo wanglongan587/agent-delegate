@@ -19,6 +19,7 @@ import {
   PositiveSafeIntSchema,
   SafeCliSessionIdSchema,
 } from './primitives.js';
+import { TaskRoutingReceiptSchema } from './routing.js';
 
 const BaseChannelFields = {
   id: EntityIdSchema,
@@ -210,6 +211,8 @@ export const MessageMetadataSchema = z.object({
    * 不触发回合、不进入「谁在说话」推导；可选，旧消息无此字段照常解析。
    */
   offstage: z.boolean().optional(),
+  /** Task routing triage receipt recorded for transparent in-stream routing disclosure. */
+  routingReceipt: TaskRoutingReceiptSchema.optional(),
 });
 export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
 

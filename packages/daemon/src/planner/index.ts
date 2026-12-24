@@ -6,4 +6,5 @@ export * from './diff-revert-service.js';
 export * from './dag-orchestrator.js';
 export * from './planner-mcp-tools.js';
 export * from './plan-service.js';
+export * from './task-triage-router.js';
 export * from './startup-reconciler.js';

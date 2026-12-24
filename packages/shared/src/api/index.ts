@@ -9,3 +9,4 @@ export * from './plans.js';
 export * from './v4-runtime.js';
 export * from './v4-diff.js';
 export * from './v4-files.js';
+export * from './routing.js';

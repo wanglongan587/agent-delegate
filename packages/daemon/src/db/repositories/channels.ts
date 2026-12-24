@@ -93,7 +93,7 @@ export interface UpdateChannelInput {
   updatedAt?: string;
 }
 
-const SELECT_CHANNEL_COLUMNS = `
+const SELECT_CHANNEL_COLUMNS_LEGACY = `
   id, workspace_id, type, title, planner_agent_id, active_plan_id, room_mode,
   pinned, isolation_mode, default_role_id,
   session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
@@ -101,8 +101,35 @@ const SELECT_CHANNEL_COLUMNS = `
   created_at, updated_at
 `;
 
+const SELECT_CHANNEL_COLUMNS_V12 = `
+  id, workspace_id, type, title, planner_agent_id, active_plan_id, room_mode,
+  pinned, isolation_mode, default_role_id,
+  session_adapter_override, session_model_override, session_effort_override, extended_session_effort_override,
+  auto_approve_plans,
+  default_responder_mode, default_responder_member_id,
+  created_at, updated_at
+`;
+
+function clampSessionEffortForLegacyColumn(effort: ReasoningEffort | null): string | null {
+  if (effort === null) {
+    return null;
+  }
+  return effort === 'max' || effort === 'ultra' ? 'xhigh' : effort;
+}
+
 function mapChannelRow(row: Record<string, unknown>): Channel {
   const type = expectString(row['type'], 'type');
+  const extendedSessionEffort =
+    row['extended_session_effort_override'] !== undefined
+      ? expectNullableString(
+          row['extended_session_effort_override'],
+          'extended_session_effort_override',
+        )
+      : null;
+  const legacySessionEffort = expectNullableString(
+    row['session_effort_override'],
+    'session_effort_override',
+  );
   const commonV4Fields = {
     pinned: fromSqliteBool(row['pinned'], 'pinned'),
     isolationMode: expectString(row['isolation_mode'], 'isolation_mode'),
@@ -115,10 +142,7 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
       row['session_model_override'],
       'session_model_override',
     ),
-    sessionEffortOverride: expectNullableString(
-      row['session_effort_override'],
-      'session_effort_override',
-    ),
+    sessionEffortOverride: extendedSessionEffort ?? legacySessionEffort,
     autoApprovePlans: fromSqliteBool(row['auto_approve_plans'], 'auto_approve_plans'),
   };
   if (type === 'planner') {
@@ -158,10 +182,29 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
 }
 
 export class ChannelsRepository {
+  private hasV12EffortCache = false;
+
   constructor(private readonly store: SqliteStoreLike) {}
+
+  private hasV12EffortColumn(): boolean {
+    if (this.hasV12EffortCache) {
+      return true;
+    }
+    const cols = this.store.queryAll<{ name?: string }>('PRAGMA table_info(channels)');
+    const found = cols.some((c) => c.name === 'extended_session_effort_override');
+    if (found) {
+      this.hasV12EffortCache = true;
+    }
+    return found;
+  }
+
+  private selectColumns(): string {
+    return this.hasV12EffortColumn() ? SELECT_CHANNEL_COLUMNS_V12 : SELECT_CHANNEL_COLUMNS_LEGACY;
+  }
 
   create(input: CreateChannelInput): Channel {
     const now = new Date().toISOString();
+    const hasV12 = this.hasV12EffortColumn();
     const commonV4Input = {
       pinned: input.pinned ?? false,
       isolationMode: input.isolationMode ?? DEFAULT_CHANNEL_ISOLATION_MODE,
@@ -185,31 +228,62 @@ export class ChannelsRepository {
         updatedAt: input.updatedAt ?? input.createdAt ?? now,
       }) as PlannerChannel;
 
-      this.store.run(
-        `INSERT INTO channels (
-          id, workspace_id, type, title, planner_agent_id, active_plan_id,
-          room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
-          is_paused_for_user, template_id,
-          pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
-          session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
-          default_responder_mode, default_responder_member_id,
-          created_at, updated_at
-        ) VALUES (?, ?, 'planner', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, 'auto', NULL, ?, ?)`,
-        parsed.id,
-        parsed.workspaceId,
-        parsed.title,
-        parsed.plannerAgentId,
-        parsed.activePlanId,
-        toSqliteBool(parsed.pinned),
-        parsed.isolationMode,
-        parsed.defaultRoleId,
-        parsed.sessionAdapterOverride ?? null,
-        parsed.sessionModelOverride,
-        parsed.sessionEffortOverride,
-        toSqliteBool(parsed.autoApprovePlans),
-        parsed.createdAt,
-        parsed.updatedAt,
-      );
+      const legacyEffort = clampSessionEffortForLegacyColumn(parsed.sessionEffortOverride);
+      if (hasV12) {
+        this.store.run(
+          `INSERT INTO channels (
+            id, workspace_id, type, title, planner_agent_id, active_plan_id,
+            room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
+            is_paused_for_user, template_id,
+            pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
+            session_adapter_override, session_model_override, session_effort_override,
+            extended_session_effort_override, auto_approve_plans,
+            default_responder_mode, default_responder_member_id,
+            created_at, updated_at
+          ) VALUES (?, ?, 'planner', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, 'auto', NULL, ?, ?)`,
+          parsed.id,
+          parsed.workspaceId,
+          parsed.title,
+          parsed.plannerAgentId,
+          parsed.activePlanId,
+          toSqliteBool(parsed.pinned),
+          parsed.isolationMode,
+          parsed.defaultRoleId,
+          parsed.sessionAdapterOverride ?? null,
+          parsed.sessionModelOverride,
+          legacyEffort,
+          parsed.sessionEffortOverride,
+          toSqliteBool(parsed.autoApprovePlans),
+          parsed.createdAt,
+          parsed.updatedAt,
+        );
+      } else {
+        this.store.run(
+          `INSERT INTO channels (
+            id, workspace_id, type, title, planner_agent_id, active_plan_id,
+            room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
+            is_paused_for_user, template_id,
+            pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
+            session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
+            default_responder_mode, default_responder_member_id,
+            created_at, updated_at
+          ) VALUES (?, ?, 'planner', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, 'auto', NULL, ?, ?)`,
+          parsed.id,
+          parsed.workspaceId,
+          parsed.title,
+          parsed.plannerAgentId,
+          parsed.activePlanId,
+          toSqliteBool(parsed.pinned),
+          parsed.isolationMode,
+          parsed.defaultRoleId,
+          parsed.sessionAdapterOverride ?? null,
+          parsed.sessionModelOverride,
+          legacyEffort,
+          toSqliteBool(parsed.autoApprovePlans),
+          parsed.createdAt,
+          parsed.updatedAt,
+        );
+      }
       return parsed;
     }
 
@@ -227,41 +301,71 @@ export class ChannelsRepository {
       updatedAt: input.updatedAt ?? input.createdAt ?? now,
     }) as GroupRoom;
 
-    // Supply V1/V3 CHECK-constraint-compatible column values ('consensus', 5, 5, 0, 'debate')
-    // internally so existing local SQLite schemas remain 100% compatible without table rebuilds.
-    this.store.run(
-      `INSERT INTO channels (
-        id, workspace_id, type, title, planner_agent_id, active_plan_id,
-        room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
-        is_paused_for_user, template_id,
-        pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
-        session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
-        default_responder_mode, default_responder_member_id,
-        created_at, updated_at
-      ) VALUES (?, ?, 'group', ?, NULL, NULL, ?, NULL, 5, 5, 0, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      parsed.id,
-      parsed.workspaceId,
-      parsed.title,
-      parsed.roomMode ?? 'consensus',
-      toSqliteBool(parsed.pinned),
-      parsed.isolationMode,
-      parsed.defaultRoleId,
-      parsed.sessionAdapterOverride ?? null,
-      parsed.sessionModelOverride,
-      parsed.sessionEffortOverride,
-      toSqliteBool(parsed.autoApprovePlans),
-      parsed.defaultResponderMode,
-      parsed.defaultResponderMemberId,
-      parsed.createdAt,
-      parsed.updatedAt,
-    );
+    const legacyEffort = clampSessionEffortForLegacyColumn(parsed.sessionEffortOverride);
+    if (hasV12) {
+      this.store.run(
+        `INSERT INTO channels (
+          id, workspace_id, type, title, planner_agent_id, active_plan_id,
+          room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
+          is_paused_for_user, template_id,
+          pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
+          session_adapter_override, session_model_override, session_effort_override,
+          extended_session_effort_override, auto_approve_plans,
+          default_responder_mode, default_responder_member_id,
+          created_at, updated_at
+        ) VALUES (?, ?, 'group', ?, NULL, NULL, ?, NULL, 5, 5, 0, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        parsed.id,
+        parsed.workspaceId,
+        parsed.title,
+        parsed.roomMode ?? 'consensus',
+        toSqliteBool(parsed.pinned),
+        parsed.isolationMode,
+        parsed.defaultRoleId,
+        parsed.sessionAdapterOverride ?? null,
+        parsed.sessionModelOverride,
+        legacyEffort,
+        parsed.sessionEffortOverride,
+        toSqliteBool(parsed.autoApprovePlans),
+        parsed.defaultResponderMode,
+        parsed.defaultResponderMemberId,
+        parsed.createdAt,
+        parsed.updatedAt,
+      );
+    } else {
+      this.store.run(
+        `INSERT INTO channels (
+          id, workspace_id, type, title, planner_agent_id, active_plan_id,
+          room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
+          is_paused_for_user, template_id,
+          pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
+          session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
+          default_responder_mode, default_responder_member_id,
+          created_at, updated_at
+        ) VALUES (?, ?, 'group', ?, NULL, NULL, ?, NULL, 5, 5, 0, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        parsed.id,
+        parsed.workspaceId,
+        parsed.title,
+        parsed.roomMode ?? 'consensus',
+        toSqliteBool(parsed.pinned),
+        parsed.isolationMode,
+        parsed.defaultRoleId,
+        parsed.sessionAdapterOverride ?? null,
+        parsed.sessionModelOverride,
+        legacyEffort,
+        toSqliteBool(parsed.autoApprovePlans),
+        parsed.defaultResponderMode,
+        parsed.defaultResponderMemberId,
+        parsed.createdAt,
+        parsed.updatedAt,
+      );
+    }
     return parsed;
   }
 
   findById(id: string): Channel | null {
     const validId = EntityIdSchema.parse(id);
     const row = this.store.queryOne<Record<string, unknown>>(
-      `SELECT ${SELECT_CHANNEL_COLUMNS} FROM channels WHERE id = ?`,
+      `SELECT ${this.selectColumns()} FROM channels WHERE id = ?`,
       validId,
     );
     return row === null ? null : mapChannelRow(row);
@@ -269,10 +373,11 @@ export class ChannelsRepository {
 
   listByWorkspace(workspaceId: string, type?: ChannelType): Channel[] {
     const validWsId = EntityIdSchema.parse(workspaceId);
+    const cols = this.selectColumns();
     if (type !== undefined) {
       const validType = ChannelTypeSchema.parse(type);
       const rows = this.store.queryAll<Record<string, unknown>>(
-        `SELECT ${SELECT_CHANNEL_COLUMNS}
+        `SELECT ${cols}
          FROM channels
          WHERE workspace_id = ? AND type = ?
          ORDER BY created_at ASC, id ASC`,
@@ -282,7 +387,7 @@ export class ChannelsRepository {
       return rows.map(mapChannelRow);
     }
     const rows = this.store.queryAll<Record<string, unknown>>(
-      `SELECT ${SELECT_CHANNEL_COLUMNS}
+      `SELECT ${cols}
        FROM channels
        WHERE workspace_id = ?
        ORDER BY created_at ASC, id ASC`,
@@ -318,6 +423,7 @@ export class ChannelsRepository {
           : {}),
       };
 
+      const hasV12 = this.hasV12EffortColumn();
       if (existing.type === 'planner') {
         const merged = ChannelSchema.parse({
           ...existing,
@@ -328,26 +434,52 @@ export class ChannelsRepository {
           updatedAt,
         }) as PlannerChannel;
 
-        this.store.run(
-          `UPDATE channels
-           SET title = ?, planner_agent_id = ?, active_plan_id = ?,
-               pinned = ?, isolation_mode = ?,
-               default_role_id = ?, session_adapter_override = ?, session_model_override = ?, session_effort_override = ?,
-               auto_approve_plans = ?, updated_at = ?
-           WHERE id = ?`,
-          merged.title,
-          merged.plannerAgentId,
-          merged.activePlanId,
-          toSqliteBool(merged.pinned),
-          merged.isolationMode,
-          merged.defaultRoleId,
-          merged.sessionAdapterOverride ?? null,
-          merged.sessionModelOverride,
-          merged.sessionEffortOverride,
-          toSqliteBool(merged.autoApprovePlans),
-          merged.updatedAt,
-          merged.id,
-        );
+        const legacyEffort = clampSessionEffortForLegacyColumn(merged.sessionEffortOverride);
+        if (hasV12) {
+          this.store.run(
+            `UPDATE channels
+             SET title = ?, planner_agent_id = ?, active_plan_id = ?,
+                 pinned = ?, isolation_mode = ?,
+                 default_role_id = ?, session_adapter_override = ?, session_model_override = ?,
+                 session_effort_override = ?, extended_session_effort_override = ?,
+                 auto_approve_plans = ?, updated_at = ?
+             WHERE id = ?`,
+            merged.title,
+            merged.plannerAgentId,
+            merged.activePlanId,
+            toSqliteBool(merged.pinned),
+            merged.isolationMode,
+            merged.defaultRoleId,
+            merged.sessionAdapterOverride ?? null,
+            merged.sessionModelOverride,
+            legacyEffort,
+            merged.sessionEffortOverride,
+            toSqliteBool(merged.autoApprovePlans),
+            merged.updatedAt,
+            merged.id,
+          );
+        } else {
+          this.store.run(
+            `UPDATE channels
+             SET title = ?, planner_agent_id = ?, active_plan_id = ?,
+                 pinned = ?, isolation_mode = ?,
+                 default_role_id = ?, session_adapter_override = ?, session_model_override = ?, session_effort_override = ?,
+                 auto_approve_plans = ?, updated_at = ?
+             WHERE id = ?`,
+            merged.title,
+            merged.plannerAgentId,
+            merged.activePlanId,
+            toSqliteBool(merged.pinned),
+            merged.isolationMode,
+            merged.defaultRoleId,
+            merged.sessionAdapterOverride ?? null,
+            merged.sessionModelOverride,
+            legacyEffort,
+            toSqliteBool(merged.autoApprovePlans),
+            merged.updatedAt,
+            merged.id,
+          );
+        }
         return merged;
       }
 
@@ -365,33 +497,66 @@ export class ChannelsRepository {
         updatedAt,
       }) as GroupRoom;
 
-      this.store.run(
-        `UPDATE channels
-         SET title = ?,
-             room_mode = ?,
-             max_auto_turns = COALESCE(max_auto_turns, 5),
-             auto_turns_remaining = COALESCE(auto_turns_remaining, 5),
-             is_paused_for_user = COALESCE(is_paused_for_user, 0),
-             pinned = ?, isolation_mode = ?,
-             default_role_id = ?, session_adapter_override = ?, session_model_override = ?, session_effort_override = ?,
-             auto_approve_plans = ?,
-             default_responder_mode = ?, default_responder_member_id = ?,
-             updated_at = ?
-         WHERE id = ?`,
-        merged.title,
-        merged.roomMode ?? 'consensus',
-        toSqliteBool(merged.pinned),
-        merged.isolationMode,
-        merged.defaultRoleId,
-        merged.sessionAdapterOverride ?? null,
-        merged.sessionModelOverride,
-        merged.sessionEffortOverride,
-        toSqliteBool(merged.autoApprovePlans),
-        merged.defaultResponderMode,
-        merged.defaultResponderMemberId,
-        merged.updatedAt,
-        merged.id,
-      );
+      const legacyEffort = clampSessionEffortForLegacyColumn(merged.sessionEffortOverride);
+      if (hasV12) {
+        this.store.run(
+          `UPDATE channels
+           SET title = ?,
+               room_mode = ?,
+               max_auto_turns = COALESCE(max_auto_turns, 5),
+               auto_turns_remaining = COALESCE(auto_turns_remaining, 5),
+               is_paused_for_user = COALESCE(is_paused_for_user, 0),
+               pinned = ?, isolation_mode = ?,
+               default_role_id = ?, session_adapter_override = ?, session_model_override = ?,
+               session_effort_override = ?, extended_session_effort_override = ?,
+               auto_approve_plans = ?,
+               default_responder_mode = ?, default_responder_member_id = ?,
+               updated_at = ?
+           WHERE id = ?`,
+          merged.title,
+          merged.roomMode ?? 'consensus',
+          toSqliteBool(merged.pinned),
+          merged.isolationMode,
+          merged.defaultRoleId,
+          merged.sessionAdapterOverride ?? null,
+          merged.sessionModelOverride,
+          legacyEffort,
+          merged.sessionEffortOverride,
+          toSqliteBool(merged.autoApprovePlans),
+          merged.defaultResponderMode,
+          merged.defaultResponderMemberId,
+          merged.updatedAt,
+          merged.id,
+        );
+      } else {
+        this.store.run(
+          `UPDATE channels
+           SET title = ?,
+               room_mode = ?,
+               max_auto_turns = COALESCE(max_auto_turns, 5),
+               auto_turns_remaining = COALESCE(auto_turns_remaining, 5),
+               is_paused_for_user = COALESCE(is_paused_for_user, 0),
+               pinned = ?, isolation_mode = ?,
+               default_role_id = ?, session_adapter_override = ?, session_model_override = ?, session_effort_override = ?,
+               auto_approve_plans = ?,
+               default_responder_mode = ?, default_responder_member_id = ?,
+               updated_at = ?
+           WHERE id = ?`,
+          merged.title,
+          merged.roomMode ?? 'consensus',
+          toSqliteBool(merged.pinned),
+          merged.isolationMode,
+          merged.defaultRoleId,
+          merged.sessionAdapterOverride ?? null,
+          merged.sessionModelOverride,
+          legacyEffort,
+          toSqliteBool(merged.autoApprovePlans),
+          merged.defaultResponderMode,
+          merged.defaultResponderMemberId,
+          merged.updatedAt,
+          merged.id,
+        );
+      }
       return merged;
     });
   }
@@ -687,6 +852,29 @@ export class MessagesRepository {
     const validId = PositiveSafeIntSchema.parse(id);
     const res = this.store.run('DELETE FROM messages WHERE id = ?', validId);
     return res.changes > 0;
+  }
+
+  mergeMetadata(id: number, patch: Partial<MessageMetadata>): Message | null {
+    const validId = PositiveSafeIntSchema.parse(id);
+    return this.store.withTransaction(() => {
+      const existing = this.findById(validId);
+      if (existing === null) {
+        return null;
+      }
+      const nextMsg = MessageSchema.parse({
+        ...existing,
+        metadata: {
+          ...existing.metadata,
+          ...patch,
+        },
+      });
+      this.store.run(
+        'UPDATE messages SET metadata_json = ? WHERE id = ?',
+        JSON.stringify(nextMsg.metadata),
+        validId,
+      );
+      return nextMsg;
+    });
   }
 }
 

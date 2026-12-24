@@ -700,7 +700,7 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       });
     });
 
-    it('exposes 3 builtin skills and 7 v4 builtin roster specs with canDelegate=true', () => {
+    it('exposes 3 builtin skills and 7 v4 builtin roster specs with only Main Planner canDelegate=true', () => {
       assert.equal(BUILTIN_SKILL_SPECS.length, 3);
       assert.equal(BUILTIN_ROSTER_PRESETS.length, 7);
 
@@ -708,12 +708,12 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         BUILTIN_ROSTER_PRESETS.map((p) => [p.id, p.monogram, p.domain, p.canDelegate]),
         [
           ['preset_main_planner', 'MP', 'engineering', true],
-          ['preset_architect', 'AR', 'engineering', true],
-          ['preset_backend_executor', 'BE', 'engineering', true],
-          ['preset_frontend_executor', 'FE', 'engineering', true],
-          ['preset_code_reviewer', 'SR', 'engineering', true],
-          ['preset_product_strategist', 'PM', 'office', true],
-          ['preset_data_compliance', 'DA', 'office', true],
+          ['preset_architect', 'AR', 'engineering', false],
+          ['preset_backend_executor', 'BE', 'engineering', false],
+          ['preset_frontend_executor', 'FE', 'engineering', false],
+          ['preset_code_reviewer', 'SR', 'engineering', false],
+          ['preset_product_strategist', 'PM', 'office', false],
+          ['preset_data_compliance', 'DA', 'office', false],
         ],
       );
     });
@@ -968,7 +968,7 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       const pm = rosterService.getAgent('preset_product_strategist');
       assert.equal(pm.monogram, 'PM');
       assert.equal(pm.domain, 'office');
-      assert.equal(pm.canDelegate, true);
+      assert.equal(pm.canDelegate, false);
 
       // User modifies planner displayName and builtin skill SKILL.md
       rosterService.updateAgent('preset_main_planner', {

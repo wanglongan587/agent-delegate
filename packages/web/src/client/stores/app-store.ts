@@ -1,8 +1,13 @@
 import {
+  type ActiveRoutingGroupResponse,
   type AdapterId,
   type AgentMemo,
+  type ApplyCompiledRoutingRequestInput,
+  type ApplyCompiledRoutingResponse,
+  type ApplyRecommendedTeamResponse,
   type CanonicalAgentEvent,
   type Channel,
+  type CompileNaturalLanguageRoutingRequest,
   type CreateRosterAgentRequest,
   type CreateSkillRequest,
   type DiffRevertRequestInput,
@@ -13,23 +18,31 @@ import {
   type DiscardChannelWorktreeResponse,
   type DoctorReport,
   type DriversModelsResponse,
+  type DryRunRoutingRequestInput,
+  type DryRunRoutingResponse,
   type EventEnvelope,
   type GetWorkspaceDiffQueryInput,
   type GroupTurnStatePayload,
   type HealthResponse,
+  type ListRoutingGroupRevisionsResponse,
   type PermissionDecision,
   type PermissionRequestRecord,
   type PlanDiffResponse,
   type RestoreWorktreeSnapshotResponse,
+  type RollbackRoutingGroupResponse,
   type RosterAgent,
+  type RoutingCompilationPreview,
   type RuntimeStatusResponse,
   type ScanLocalSkillsRequest,
   type ScopedDiffResponse,
   type Skill,
+  type TaskRoutingGroup,
+  type TaskRoutingReceipt,
   type UpdateRosterAgentRequest,
   type UpdateSkillRequest,
   type UpdateWorkspaceMemoryRequest,
   type UpdateWorkspaceRequest,
+  type UpsertRoutingGroupRequestInput,
   type UsageUpdatedEvent,
   type Workspace,
   type WorkspaceApplyRequestInput,
@@ -168,6 +181,24 @@ export interface AppStoreActions {
   createRosterAgent(input: CreateRosterAgentInput): Promise<RosterAgent>;
   updateRosterAgent(id: string, patch: UpdateRosterAgentRequest): Promise<RosterAgent>;
   deleteRosterAgent(id: string): Promise<void>;
+  loadActiveRoutingGroup(workspaceId?: string | null): Promise<ActiveRoutingGroupResponse | null>;
+  saveActiveRoutingGroup(input: UpsertRoutingGroupRequestInput): Promise<ActiveRoutingGroupResponse>;
+  compileNaturalLanguageRouting(
+    input: CompileNaturalLanguageRoutingRequest,
+  ): Promise<RoutingCompilationPreview>;
+  applyCompiledRouting(
+    input: ApplyCompiledRoutingRequestInput,
+  ): Promise<ApplyCompiledRoutingResponse>;
+  dryRunRouting(input: DryRunRoutingRequestInput): Promise<DryRunRoutingResponse>;
+  listRoutingGroupRevisions(groupId: string): Promise<ListRoutingGroupRevisionsResponse>;
+  rollbackRoutingGroup(
+    groupId: string,
+    targetRevision: number,
+  ): Promise<RollbackRoutingGroupResponse>;
+  applyRecommendedTeam(workspaceId?: string | null): Promise<ApplyRecommendedTeamResponse>;
+  openRoutingStudio(): void;
+  setAssetsInitialTab(tab: 'all' | 'routing' | 'memory'): void;
+  clearChannelRoutingReceipt(channelId: string): void;
   initPresets(input?: InitPresetsInput): Promise<void>;
   createSkill(input: CreateSkillInput): Promise<void>;
   updateSkill(id: string, patch: UpdateSkillRequest): Promise<void>;
@@ -335,6 +366,9 @@ function toInitialAppSnapshot(): AppStoreSnapshot {
     settingsSection: 'engines',
     pendingRosterAgentId: null,
     pendingEngineAdapterId: null,
+    assetsInitialTab: 'all',
+    activeRoutingGroupByScope: {},
+    latestRoutingReceiptByChannelId: {},
     roomMembersModalOpen: false,
     unsavedDraftSource: null,
     pendingGuardAction: null,
@@ -1182,6 +1216,12 @@ export function createAppStore(deps: AppStoreDeps) {
         activeDiffSnapshotId:
           state.selectedWorkspaceId !== selectedWorkspaceId ? null : state.activeDiffSnapshotId,
       }));
+      if (selectedWorkspaceId !== null) {
+        const cached = get().activeRoutingGroupByScope[selectedWorkspaceId];
+        if (cached === undefined) {
+          void get().loadActiveRoutingGroup(selectedWorkspaceId);
+        }
+      }
     },
 
     async loadInitialData() {
@@ -1259,6 +1299,7 @@ export function createAppStore(deps: AppStoreDeps) {
           loading: false,
           initialDataLoaded: true,
         }));
+        void get().loadActiveRoutingGroup(nextSelected);
         const currentDoctor = get().doctorReport;
         if (
           currentDoctor !== null &&
@@ -1500,6 +1541,199 @@ export function createAppStore(deps: AppStoreDeps) {
       set((state) => ({
         rosterAgents: removeById(state.rosterAgents, id),
       }));
+    },
+
+    async loadActiveRoutingGroup(workspaceId) {
+      const scopeKey = workspaceId ?? '__global__';
+      try {
+        const res = await deps.getApiClient().getActiveRoutingGroup(workspaceId ?? null);
+        if (
+          !isObjectRecord(res) ||
+          !isObjectRecord(res['group']) ||
+          typeof res['group']['id'] !== 'string' ||
+          !Array.isArray(res['group']['rules'])
+        ) {
+          return null;
+        }
+        set((state) => ({
+          activeRoutingGroupByScope: {
+            ...state.activeRoutingGroupByScope,
+            [scopeKey]: res,
+          },
+        }));
+        return res;
+      } catch {
+        return null;
+      }
+    },
+
+    async saveActiveRoutingGroup(input) {
+      const res = await deps.getApiClient().saveActiveRoutingGroup(input);
+      const scopeKey = input.workspaceId ?? '__global__';
+      const isGlobal = input.workspaceId === null || input.workspaceId === undefined;
+      set((state) => {
+        const nextMap: Record<string, ActiveRoutingGroupResponse> = {
+          ...state.activeRoutingGroupByScope,
+          [scopeKey]: res,
+        };
+        if (isGlobal) {
+          for (const [k, entry] of Object.entries(nextMap)) {
+            if (k !== '__global__' && entry.inheritedFromGlobal) {
+              nextMap[k] = {
+                group: res.group,
+                inheritedFromGlobal: true,
+                persisted: res.persisted,
+              };
+            }
+          }
+        }
+        return { activeRoutingGroupByScope: nextMap };
+      });
+      return res;
+    },
+
+    async compileNaturalLanguageRouting(input) {
+      return deps.getApiClient().compileNaturalLanguageRouting(input);
+    },
+
+    async applyCompiledRouting(input) {
+      const res = await deps.getApiClient().applyCompiledRouting(input);
+      const scopeKey = input.workspaceId ?? '__global__';
+      const isGlobal = input.workspaceId === null || input.workspaceId === undefined;
+      set((state) => {
+        let nextAgents = state.rosterAgents;
+        for (const created of res.createdRoles) {
+          nextAgents = upsertById(nextAgents, created);
+        }
+        const nextMap: Record<string, ActiveRoutingGroupResponse> = {
+          ...state.activeRoutingGroupByScope,
+          [scopeKey]: {
+            group: res.group,
+            inheritedFromGlobal: false,
+            persisted: true,
+          },
+        };
+        if (isGlobal) {
+          for (const [k, entry] of Object.entries(nextMap)) {
+            if (k !== '__global__' && entry.inheritedFromGlobal) {
+              nextMap[k] = {
+                group: res.group,
+                inheritedFromGlobal: true,
+                persisted: true,
+              };
+            }
+          }
+        }
+        return {
+          rosterAgents: nextAgents,
+          activeRoutingGroupByScope: nextMap,
+        };
+      });
+      return res;
+    },
+
+    async dryRunRouting(input) {
+      return deps.getApiClient().dryRunRouting(input);
+    },
+
+    async listRoutingGroupRevisions(groupId) {
+      return deps.getApiClient().listRoutingGroupRevisions(groupId);
+    },
+
+    async rollbackRoutingGroup(groupId, targetRevision) {
+      const res = await deps.getApiClient().rollbackRoutingGroup(groupId, targetRevision);
+      const isGlobal = res.group.workspaceId === null;
+      const scopeKey = res.group.workspaceId ?? '__global__';
+      set((state) => {
+        const nextMap: Record<string, ActiveRoutingGroupResponse> = {
+          ...state.activeRoutingGroupByScope,
+          [scopeKey]: {
+            group: res.group,
+            inheritedFromGlobal: false,
+            persisted: true,
+          },
+        };
+        if (isGlobal) {
+          for (const [k, entry] of Object.entries(nextMap)) {
+            if (k !== '__global__' && entry.inheritedFromGlobal) {
+              nextMap[k] = {
+                group: res.group,
+                inheritedFromGlobal: true,
+                persisted: true,
+              };
+            }
+          }
+        }
+        return { activeRoutingGroupByScope: nextMap };
+      });
+      return res;
+    },
+
+    async applyRecommendedTeam(workspaceId) {
+      const res = await deps.getApiClient().applyRecommendedTeam(workspaceId ?? null);
+      const isGlobal = workspaceId === null || workspaceId === undefined;
+      const scopeKey = isGlobal ? '__global__' : workspaceId;
+      set((state) => {
+        let nextAgents = state.rosterAgents;
+        for (const role of res.roles) {
+          nextAgents = upsertById(nextAgents, role);
+        }
+        const nextMap: Record<string, ActiveRoutingGroupResponse> = {
+          ...state.activeRoutingGroupByScope,
+          [scopeKey]: {
+            group: res.group,
+            inheritedFromGlobal: false,
+            persisted: true,
+          },
+        };
+        if (isGlobal) {
+          for (const [k, entry] of Object.entries(nextMap)) {
+            if (k !== '__global__' && entry.inheritedFromGlobal) {
+              nextMap[k] = {
+                group: res.group,
+                inheritedFromGlobal: true,
+                persisted: true,
+              };
+            }
+          }
+        }
+        return {
+          rosterAgents: nextAgents,
+          activeRoutingGroupByScope: nextMap,
+        };
+      });
+      return res;
+    },
+
+    openRoutingStudio() {
+      const state = get();
+      if (
+        state.activeView === 'assets' &&
+        (state.assetsInitialTab === 'routing' || state.assetsInitialTab === 'all')
+      ) {
+        if (state.mobileDrawerOpen) {
+          set({ mobileDrawerOpen: false });
+        }
+        return;
+      }
+      state.requestGuardedAction(() => {
+        set({ activeView: 'assets', assetsInitialTab: 'routing', mobileDrawerOpen: false });
+      });
+    },
+
+    setAssetsInitialTab(tab) {
+      set({ assetsInitialTab: tab });
+    },
+
+    clearChannelRoutingReceipt(channelId) {
+      set((state) => {
+        if (!(channelId in state.latestRoutingReceiptByChannelId)) {
+          return state;
+        }
+        const next = { ...state.latestRoutingReceiptByChannelId };
+        delete next[channelId];
+        return { latestRoutingReceiptByChannelId: next };
+      });
     },
 
     async initPresets(input) {
@@ -1831,6 +2065,65 @@ export function createAppStore(deps: AppStoreDeps) {
             const requestId = payload['requestId'];
             set((state) => ({
               pendingPermissions: state.pendingPermissions.filter((r) => r.requestId !== requestId),
+            }));
+          }
+          break;
+        }
+        case 'routing.group_updated': {
+          if (isObjectRecord(payload) && isObjectRecord(payload['group'])) {
+            const group = payload['group'] as unknown as TaskRoutingGroup;
+            const isGlobal = group.workspaceId === null;
+            const scopeKey = group.workspaceId ?? '__global__';
+            set((state) => {
+              const nextMap: Record<string, ActiveRoutingGroupResponse> = {
+                ...state.activeRoutingGroupByScope,
+                [scopeKey]: {
+                  group,
+                  inheritedFromGlobal: false,
+                  persisted: true,
+                },
+              };
+              if (isGlobal) {
+                for (const [k, entry] of Object.entries(nextMap)) {
+                  if (k !== '__global__' && entry.inheritedFromGlobal) {
+                    nextMap[k] = {
+                      group,
+                      inheritedFromGlobal: true,
+                      persisted: true,
+                    };
+                  }
+                }
+              }
+              return { activeRoutingGroupByScope: nextMap };
+            });
+          }
+          break;
+        }
+        case 'message.created': {
+          if (
+            isObjectRecord(payload) &&
+            isObjectRecord(payload['message']) &&
+            payload['message']['senderType'] === 'agent' &&
+            typeof payload['message']['channelId'] === 'string'
+          ) {
+            const chId = payload['message']['channelId'];
+            get().clearChannelRoutingReceipt(chId);
+          }
+          break;
+        }
+        case 'routing.decided': {
+          if (
+            isObjectRecord(payload) &&
+            typeof payload['channelId'] === 'string' &&
+            isObjectRecord(payload['receipt'])
+          ) {
+            const channelId = payload['channelId'];
+            const receipt = payload['receipt'] as unknown as TaskRoutingReceipt;
+            set((state) => ({
+              latestRoutingReceiptByChannelId: {
+                ...state.latestRoutingReceiptByChannelId,
+                [channelId]: receipt,
+              },
             }));
           }
           break;

@@ -10,6 +10,7 @@ import './styles/fix-thread.css';
 import './styles/fix-composer.css';
 import './styles/fix-evidence.css';
 import './styles/fix-overlays.css';
+import './styles/routing.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';

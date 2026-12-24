@@ -1004,7 +1004,7 @@ describe('v4 Unified Workbench Domain Contracts & Enums', () => {
     assert.deepEqual(WORKSPACE_KINDS, ['git', 'folder', 'virtual']);
     assert.deepEqual(ISOLATION_MODES, ['worktree', 'local']);
     assert.deepEqual(AGENT_DOMAINS, ['engineering', 'office']);
-    assert.deepEqual(REASONING_EFFORTS, ['low', 'medium', 'high', 'xhigh']);
+    assert.deepEqual(REASONING_EFFORTS, ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
     assert.deepEqual(DIFF_REVIEW_DECISIONS, ['kept', 'reverted']);
     assert.deepEqual(WORKTREE_SNAPSHOT_STATES, ['active', 'merged', 'abandoned', 'pruned']);
 
@@ -1226,7 +1226,9 @@ describe('v4 Unified Workbench Domain Contracts & Enums', () => {
     assert.equal(enriched.changedFiles?.[0]?.status, 'modified');
 
     assert.equal(MessageMetadataSchema.safeParse({ tier: 'tier3' }).success, false);
-    assert.equal(MessageMetadataSchema.safeParse({ effort: 'ultra' }).success, false);
+    assert.equal(MessageMetadataSchema.safeParse({ effort: 'ultra' }).success, true);
+    assert.equal(MessageMetadataSchema.safeParse({ effort: 'max' }).success, true);
+    assert.equal(MessageMetadataSchema.safeParse({ effort: 'extreme' }).success, false);
     assert.equal(
       MessageChangedFileRefSchema.safeParse({
         path: 'a.ts',

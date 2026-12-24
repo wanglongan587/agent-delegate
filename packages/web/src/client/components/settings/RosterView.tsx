@@ -4,6 +4,8 @@ import {
   type AgentStance,
   DEFAULT_AGENT_STANCE,
   type ReasoningEffort,
+  type RoleExecutionTarget,
+  type RolePermissionMode,
   type RosterAgent,
   TRUST_MODES,
   type TrustMode,
@@ -131,8 +133,13 @@ export function RosterView(): ReactElement {
     pendingRosterAgentId !== null ? 'detail' : 'list',
   );
   const [rosterName, setRosterName] = useState('');
+  const [rosterSpecialty, setRosterSpecialty] = useState('');
+  const [rosterPermissionMode, setRosterPermissionMode] =
+    useState<RolePermissionMode>('workspace_write');
+  const [rosterExecutionTarget, setRosterExecutionTarget] =
+    useState<RoleExecutionTarget>('headless_cli');
   const [rosterAdapter, setRosterAdapter] = useState<AdapterId>('claude-code');
-  const [rosterCanDelegate, setRosterCanDelegate] = useState(true);
+  const [rosterCanDelegate, setRosterCanDelegate] = useState(false);
   const [rosterModel, setRosterModel] = useState('');
   const [useCustomModelInput, setUseCustomModelInput] = useState(false);
   const [rosterEffort, setRosterEffort] = useState<ReasoningEffort>('medium');
@@ -298,6 +305,9 @@ export function RosterView(): ReactElement {
   function hydrateFormFromAgent(agent: RosterAgent): void {
     const model = agent.model ?? '';
     setRosterName(agent.displayName);
+    setRosterSpecialty(agent.specialtySummary ?? '');
+    setRosterPermissionMode(agent.permissionMode ?? 'workspace_write');
+    setRosterExecutionTarget(agent.executionTarget ?? 'headless_cli');
     setRosterAdapter(agent.adapterId);
     setRosterCanDelegate(agent.canDelegate);
     setRosterModel(model);
@@ -434,6 +444,9 @@ export function RosterView(): ReactElement {
     if (creatingRoster) {
       return (
         rosterName.trim().length > 0 ||
+        rosterSpecialty.trim().length > 0 ||
+        rosterPermissionMode !== 'workspace_write' ||
+        rosterExecutionTarget !== 'headless_cli' ||
         rosterModel.trim().length > 0 ||
         rosterPrompt.trim().length > 0 ||
         rosterMemo.trim().length > 0 ||
@@ -443,7 +456,7 @@ export function RosterView(): ReactElement {
         rosterStance !== DEFAULT_AGENT_STANCE ||
         effectiveRosterEffort !== 'medium' ||
         !rosterEnabled ||
-        !rosterCanDelegate
+        rosterCanDelegate !== false
       );
     }
     if (selectedAgent === null) {
@@ -451,6 +464,9 @@ export function RosterView(): ReactElement {
     }
     return (
       rosterName !== selectedAgent.displayName ||
+      rosterSpecialty !== (selectedAgent.specialtySummary ?? '') ||
+      rosterPermissionMode !== (selectedAgent.permissionMode ?? 'workspace_write') ||
+      rosterExecutionTarget !== (selectedAgent.executionTarget ?? 'headless_cli') ||
       rosterAdapter !== selectedAgent.adapterId ||
       rosterCanDelegate !== selectedAgent.canDelegate ||
       rosterModel.trim() !== (selectedAgent.model ?? '') ||
@@ -466,6 +482,9 @@ export function RosterView(): ReactElement {
     creatingRoster,
     selectedAgent,
     rosterName,
+    rosterSpecialty,
+    rosterPermissionMode,
+    rosterExecutionTarget,
     rosterAdapter,
     rosterCanDelegate,
     rosterModel,
@@ -503,8 +522,11 @@ export function RosterView(): ReactElement {
     setSavedFeedback(null);
     setPartialMemoWarning(null);
     setRosterName('');
+    setRosterSpecialty('');
+    setRosterPermissionMode('workspace_write');
+    setRosterExecutionTarget('headless_cli');
     setRosterAdapter('claude-code');
-    setRosterCanDelegate(true);
+    setRosterCanDelegate(false);
     setRosterModel('');
     setUseCustomModelInput(false);
     setRosterEffort('medium');
@@ -670,7 +692,7 @@ export function RosterView(): ReactElement {
     setRosterError(null);
     setSavedFeedback(null);
     setPartialMemoWarning(null);
-    const derivedSummary = deriveSpecialtySummary(rosterPrompt);
+    const derivedSummary = rosterSpecialty.trim() || deriveSpecialtySummary(rosterPrompt);
     try {
       if (isCreating) {
         const created = await createRosterAgent({
@@ -680,6 +702,8 @@ export function RosterView(): ReactElement {
           reasoningEffort: effectiveRosterEffort,
           personaPrompt: rosterPrompt,
           specialtySummary: derivedSummary,
+          permissionMode: rosterPermissionMode,
+          executionTarget: rosterExecutionTarget,
           canDelegate: rosterCanDelegate,
           defaultTrustMode: rosterTrustMode,
           defaultStance: rosterStance,
@@ -721,6 +745,8 @@ export function RosterView(): ReactElement {
           reasoningEffort: effectiveRosterEffort,
           personaPrompt: rosterPrompt,
           specialtySummary: derivedSummary || selectedAgent.specialtySummary,
+          permissionMode: rosterPermissionMode,
+          executionTarget: rosterExecutionTarget,
           canDelegate: rosterCanDelegate,
           defaultTrustMode: rosterTrustMode,
           defaultStance: rosterStance,
@@ -1145,7 +1171,58 @@ export function RosterView(): ReactElement {
                       ))}
                     </div>
                   </div>
-                  {/* 4b. 圆桌默认立场 */}
+                  {/* 4b. 适用任务范围（whenToUse）与权限/执行通道 */}
+                  <div className="field roster-planner-field">
+                    <label htmlFor="roster-specialty-input">适用任务范围（whenToUse）</label>
+                    <input
+                      id="roster-specialty-input"
+                      className="input"
+                      placeholder="例如：负责前端页面开发、组件样式与交互体验，或高难方案审核"
+                      value={rosterSpecialty}
+                      onChange={(e) => setRosterSpecialty(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>权限模式</label>
+                    <div className="segmented" role="radiogroup" aria-label="角色权限模式">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={rosterPermissionMode === 'readonly_review'}
+                        className="segmented-btn"
+                        onClick={() => setRosterPermissionMode('readonly_review')}
+                      >
+                        只读设计 / 审核
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={rosterPermissionMode === 'workspace_write'}
+                        className="segmented-btn"
+                        onClick={() => setRosterPermissionMode('workspace_write')}
+                      >
+                        代码读写开发
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="roster-exec-target-select">执行通道</label>
+                    <select
+                      id="roster-exec-target-select"
+                      className="select"
+                      value={rosterExecutionTarget}
+                      onChange={(e) =>
+                        setRosterExecutionTarget(e.target.value as RoleExecutionTarget)
+                      }
+                    >
+                      <option value="headless_cli">无头 CLI 模型执行（支持并发工作树）</option>
+                      <option value="antigravity_ide">唤起 Antigravity IDE 伴生窗口</option>
+                    </select>
+                  </div>
+
+                  {/* 4c. 圆桌默认立场 */}
                   <div className="field">
                     <label>圆桌默认立场</label>
                     <div

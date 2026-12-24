@@ -5,7 +5,8 @@ import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.j
 import { formatMemoryByteCount, validateMemoryMarkdown } from '../../lib/workspace-memory.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { usePaletteStore } from '../../stores/palette-store.js';
-import { Button, EmptyState } from '../ui/index.js';
+import { RoutingGroupEditor } from '../routing/RoutingGroupEditor.js';
+import { Button, EmptyState, SegmentedTabs } from '../ui/index.js';
 
 /**
  * M3 记忆与规则（07 §4 S6；M3-WORKNOTES §4 C5-A）。
@@ -94,6 +95,8 @@ function isModalOrPaletteOpen(): boolean {
 export function MemoryRulesView(): ReactElement {
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
+  const assetsInitialTab = useAppStore((s) => s.assetsInitialTab);
+  const setAssetsInitialTab = useAppStore((s) => s.setAssetsInitialTab);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const skills = useAppStore((s) => s.skills);
   const workspaceMemories = useAppStore((s) => s.workspaceMemories);
@@ -104,6 +107,7 @@ export function MemoryRulesView(): ReactElement {
   const memoRevisionByAgentId = useAppStore((s) => s.memoRevisionByAgentId);
   const loadWorkspaceMemory = useAppStore((s) => s.loadWorkspaceMemory);
   const saveWorkspaceMemory = useAppStore((s) => s.saveWorkspaceMemory);
+  const unsavedDraftSource = useAppStore((s) => s.unsavedDraftSource);
   const setUnsavedDraftSource = useAppStore((s) => s.setUnsavedDraftSource);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
   const pushNotification = useAppStore((s) => s.pushNotification);
@@ -126,12 +130,16 @@ export function MemoryRulesView(): ReactElement {
   const [copiedPathKey, setCopiedPathKey] = useState<string | null>(null);
   const [confirmEmptySaveKey, setConfirmEmptySaveKey] = useState<string | null>(null);
   const [externalConflict, setExternalConflict] = useState<ExternalConflict | null>(null);
+  const [isRoutingDirty, setIsRoutingDirty] = useState(false);
 
   const isMountedRef = useRef(true);
   const workspaceIdRef = useRef<string | null>(workspaceId);
   workspaceIdRef.current = workspaceId;
   const editingKeyRef = useRef<string | null>(editingKey);
   editingKeyRef.current = editingKey;
+  const isRoutingDirtyRef = useRef(isRoutingDirty);
+  isRoutingDirtyRef.current = isRoutingDirty;
+  const isMemoryDirtyRef = useRef(false);
   const editingSnapshotRef = useRef<EditingSnapshot | null>(null);
   const memoryReqSeqRef = useRef(0);
   const memoReqSeqRef = useRef(0);
@@ -161,6 +169,7 @@ export function MemoryRulesView(): ReactElement {
     setConfirmEmptySaveKey(null);
     setExternalConflict(null);
     editingSnapshotRef.current = null;
+    setIsRoutingDirty(false);
   }, [workspaceId]);
 
   const fetchWorkspaceMemoryForId = useCallback(
@@ -464,6 +473,11 @@ export function MemoryRulesView(): ReactElement {
       ? editingSnapshotRef.current.baseContent
       : (editingEntry?.content ?? '');
   const isMemoryDirty = editingEntry !== null && draft !== baseComparisonContent;
+  isMemoryDirtyRef.current = isMemoryDirty;
+  const isAssetsDirty = isMemoryDirty || isRoutingDirty;
+
+  const showRoutingSection = assetsInitialTab === 'all' || assetsInitialTab === 'routing';
+  const showMemorySection = assetsInitialTab === 'all' || assetsInitialTab === 'memory';
 
   const draftValidation = useMemo(() => validateMemoryMarkdown(draft), [draft]);
   const requiresEmptyConfirm =
@@ -472,11 +486,86 @@ export function MemoryRulesView(): ReactElement {
     editingEntry.content.trim().length > 0;
 
   useEffect(() => {
-    setUnsavedDraftSource(isMemoryDirty ? 'assets' : null);
-    return () => {
+    if (isAssetsDirty) {
+      if (unsavedDraftSource === null) {
+        setUnsavedDraftSource('assets');
+      }
+    } else if (unsavedDraftSource === 'assets') {
       setUnsavedDraftSource(null);
+    }
+  }, [isAssetsDirty, unsavedDraftSource, setUnsavedDraftSource]);
+
+  useEffect(() => {
+    return () => {
+      if (useAppStore.getState().unsavedDraftSource === 'assets') {
+        setUnsavedDraftSource(null);
+      }
     };
-  }, [isMemoryDirty, setUnsavedDraftSource]);
+  }, [setUnsavedDraftSource]);
+
+  const resetMemoryDraftState = useCallback((): void => {
+    setEditingKey(null);
+    setDraft('');
+    setExternalConflict(null);
+    setConfirmEmptySaveKey(null);
+    editingSnapshotRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!showMemorySection && editingKey !== null) {
+      resetMemoryDraftState();
+    }
+  }, [showMemorySection, editingKey, resetMemoryDraftState]);
+
+  useEffect(() => {
+    if (!showRoutingSection && isRoutingDirty) {
+      setIsRoutingDirty(false);
+    }
+  }, [showRoutingSection, isRoutingDirty]);
+
+  const handleTabChange = useCallback(
+    (next: 'all' | 'routing' | 'memory'): void => {
+      if (next === assetsInitialTab) {
+        return;
+      }
+      const nextShowRouting = next === 'all' || next === 'routing';
+      const nextShowMemory = next === 'all' || next === 'memory';
+      const hidesDirtyRouting = showRoutingSection && !nextShowRouting && isRoutingDirty;
+      const hidesDirtyMemory = showMemorySection && !nextShowMemory && isMemoryDirty;
+
+      const applyTab = (): void => {
+        if (showRoutingSection && !nextShowRouting) {
+          setIsRoutingDirty(false);
+        }
+        if (showMemorySection && !nextShowMemory) {
+          resetMemoryDraftState();
+        }
+        setAssetsInitialTab(next);
+        const stillHasRoutingDirty = nextShowRouting && isRoutingDirtyRef.current;
+        const stillHasMemoryDirty = nextShowMemory && isMemoryDirtyRef.current;
+        if (stillHasRoutingDirty || stillHasMemoryDirty) {
+          setUnsavedDraftSource('assets');
+        }
+      };
+
+      if (hidesDirtyRouting || hidesDirtyMemory) {
+        requestGuardedAction(applyTab);
+      } else {
+        applyTab();
+      }
+    },
+    [
+      assetsInitialTab,
+      showRoutingSection,
+      showMemorySection,
+      isRoutingDirty,
+      isMemoryDirty,
+      resetMemoryDraftState,
+      setAssetsInitialTab,
+      setUnsavedDraftSource,
+      requestGuardedAction,
+    ],
+  );
 
   // Auto-focus inline editor on entry
   useEffect(() => {
@@ -520,6 +609,9 @@ export function MemoryRulesView(): ReactElement {
         setSavedKey(null);
         setExternalConflict(null);
         setConfirmEmptySaveKey(null);
+        if (isRoutingDirtyRef.current) {
+          setUnsavedDraftSource('assets');
+        }
       };
       if (isMemoryDirty) {
         requestGuardedAction(openDoc);
@@ -534,6 +626,7 @@ export function MemoryRulesView(): ReactElement {
       isMemoryDirty,
       requestGuardedAction,
       currentRevisionForKey,
+      setUnsavedDraftSource,
     ],
   );
 
@@ -543,19 +636,25 @@ export function MemoryRulesView(): ReactElement {
     }
     const closingKey = editingKeyRef.current;
     const closeEditor = (): void => {
-      setEditingKey(null);
-      setDraft('');
-      setExternalConflict(null);
-      setConfirmEmptySaveKey(null);
-      editingSnapshotRef.current = null;
+      resetMemoryDraftState();
       restoreEditButtonFocus(closingKey);
+      if (isRoutingDirtyRef.current) {
+        setUnsavedDraftSource('assets');
+      }
     };
     if (isMemoryDirty) {
       requestGuardedAction(closeEditor);
     } else {
       closeEditor();
     }
-  }, [savingKey, isMemoryDirty, requestGuardedAction, restoreEditButtonFocus]);
+  }, [
+    savingKey,
+    isMemoryDirty,
+    requestGuardedAction,
+    resetMemoryDraftState,
+    restoreEditButtonFocus,
+    setUnsavedDraftSource,
+  ]);
 
   // Inline editor Esc closes editor before exiting assets view
   useEffect(() => {
@@ -702,18 +801,38 @@ export function MemoryRulesView(): ReactElement {
       <div className="assets-head">
         <h1>记忆与规则</h1>
         <p className="assets-sub">
-          改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。
+          在这里配置跨引擎任务委派路由组，并编辑工作区记忆与角色备忘；所有规则立即或下一轮起生效。
         </p>
-        <details className="assets-honesty-disclosure">
-          <summary className="assets-honesty-summary">审计字段缺口说明</summary>
-          <p className="assets-honesty" id="assets-audit-note">
-            审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录，
-            所以不显示；「注入范围」只按注入机制推导，不是使用记录。
-          </p>
-        </details>
+        <div className="assets-tabs-bar">
+          <SegmentedTabs<'all' | 'routing' | 'memory'>
+            value={assetsInitialTab}
+            ariaLabel="记忆与规则视图切换"
+            items={[
+              { value: 'all', label: '路由与记忆' },
+              { value: 'routing', label: '委派路由组' },
+              { value: 'memory', label: '记忆与备忘' },
+            ]}
+            onChange={handleTabChange}
+          />
+        </div>
+        {showMemorySection ? (
+          <details className="assets-honesty-disclosure">
+            <summary className="assets-honesty-summary">审计字段缺口说明</summary>
+            <p className="assets-honesty" id="assets-audit-note">
+              审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录，
+              所以不显示；「注入范围」只按注入机制推导，不是使用记录。
+            </p>
+          </details>
+        ) : null}
       </div>
 
-      {loadError !== null ? (
+      {showRoutingSection ? (
+        <RoutingGroupEditor workspaceId={workspaceId} onDirtyChange={setIsRoutingDirty} />
+      ) : null}
+
+      {showMemorySection ? (
+        <>
+          {loadError !== null ? (
         <div className="assets-error" role="alert">
           <span>{loadError}</span>
           <Button
@@ -1038,6 +1157,8 @@ export function MemoryRulesView(): ReactElement {
             <span>重试</span>
           </Button>
         </div>
+      ) : null}
+        </>
       ) : null}
     </div>
   );

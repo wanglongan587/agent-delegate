@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  type AdapterId,
   CONTROL_CHAR_REGEX,
   DEFAULT_TRUST_MODE,
   EntityIdSchema,
@@ -11,7 +14,13 @@ import {
   type TrustMode,
 } from '@agent-delegate/shared';
 import {
+  assertOwnedByCurrentUid,
+  assertPathContained,
+  assertValidPathInput,
+  getErrnoCode,
+  openExistingRegularFileNoFollow,
   PRIVATE_FILE_MODE,
+  StateRootSecurityError,
   writePrivateFileAtomic,
 } from '../config/index.js';
 import { sanitizeSecretEnv } from './env-sanitizer.js';
@@ -518,6 +527,213 @@ export function buildOpenCodeConfig(input: {
   return config;
 }
 
+function stripTomlCommentOutsideQuotes(line: string): string {
+  let inDouble = false;
+  let inSingle = false;
+  let escaped = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (inDouble) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+    if (inSingle) {
+      if (ch === "'") {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+    } else if (ch === "'") {
+      inSingle = true;
+    } else if (ch === '#') {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+function unquoteTomlStringLiteral(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      return typeof parsed === 'string' ? parsed : null;
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1);
+  }
+  return null;
+}
+
+export interface InheritedCodexProviderRouting {
+  readonly topLevelLines: readonly string[];
+  readonly sectionBlocks: readonly string[];
+}
+
+export function extractCodexProviderRoutingFromToml(
+  rawToml: string,
+  opts?: {
+    readonly userCodexHomeDir?: string;
+    readonly overlayCodexHomeDir?: string;
+    readonly daemonToken?: string;
+  },
+): InheritedCodexProviderRouting {
+  const topLevelLines: string[] = [];
+  const sectionBlocks: string[] = [];
+  let currentSection = '';
+  let activeProviderBlock: string[] | null = null;
+  let seenModelProvider = false;
+  let seenModelCatalog = false;
+  let seenOpenAiBaseUrl = false;
+
+  const flushActiveBlock = (): void => {
+    if (activeProviderBlock !== null && activeProviderBlock.length > 0) {
+      sectionBlocks.push(activeProviderBlock.join('\n'));
+    }
+    activeProviderBlock = null;
+  };
+
+  for (const rawLine of rawToml.split(/\r?\n/)) {
+    const cleaned = stripTomlCommentOutsideQuotes(rawLine).trim();
+    if (cleaned.length === 0 || CONTROL_CHAR_REGEX.test(cleaned)) {
+      continue;
+    }
+    if (
+      opts?.daemonToken !== undefined &&
+      opts.daemonToken.length > 0 &&
+      cleaned.includes(opts.daemonToken)
+    ) {
+      continue;
+    }
+
+    const sectionMatch = /^\[([^\]]+)\]$/.exec(cleaned);
+    if (sectionMatch?.[1] !== undefined) {
+      flushActiveBlock();
+      currentSection = sectionMatch[1].trim();
+      if (
+        /^model_providers\.[A-Za-z0-9_."-]+(?:\.[A-Za-z0-9_."-]+)*$/.test(currentSection)
+      ) {
+        activeProviderBlock = [`[${currentSection}]`];
+      }
+      continue;
+    }
+
+    if (currentSection === '') {
+      const kvMatch = /^([A-Za-z0-9_-]+)\s*=\s*(.+)$/.exec(cleaned);
+      if (!kvMatch) {
+        continue;
+      }
+      const key = kvMatch[1]!;
+      const rawVal = kvMatch[2]!.trim();
+      if (key === 'model_provider' && !seenModelProvider) {
+        const strVal = unquoteTomlStringLiteral(rawVal);
+        if (strVal !== null && strVal.trim().length > 0) {
+          seenModelProvider = true;
+          topLevelLines.push(
+            `model_provider = ${tomlBasicString(strVal.trim(), 'model_provider')}`,
+          );
+        }
+      } else if (key === 'model_catalog_json' && !seenModelCatalog) {
+        const strVal = unquoteTomlStringLiteral(rawVal);
+        if (strVal !== null && strVal.trim().length > 0) {
+          seenModelCatalog = true;
+          let resolvedCatalogPath = strVal.trim();
+          if (
+            opts?.overlayCodexHomeDir !== undefined &&
+            path.basename(resolvedCatalogPath).toLowerCase() === 'magpie-models.json'
+          ) {
+            const isRelative = !path.isAbsolute(resolvedCatalogPath);
+            const inUserCodexHome =
+              opts.userCodexHomeDir !== undefined &&
+              path.resolve(path.dirname(resolvedCatalogPath)) ===
+                path.resolve(opts.userCodexHomeDir);
+            if (isRelative || inUserCodexHome) {
+              resolvedCatalogPath = path.join(opts.overlayCodexHomeDir, 'magpie-models.json');
+            }
+          }
+          topLevelLines.push(
+            `model_catalog_json = ${tomlBasicString(resolvedCatalogPath, 'model_catalog_json')}`,
+          );
+        }
+      } else if (key === 'openai_base_url' && !seenOpenAiBaseUrl) {
+        const strVal = unquoteTomlStringLiteral(rawVal);
+        if (strVal !== null && strVal.trim().length > 0) {
+          seenOpenAiBaseUrl = true;
+          topLevelLines.push(
+            `openai_base_url = ${tomlBasicString(strVal.trim(), 'openai_base_url')}`,
+          );
+        }
+      }
+      continue;
+    }
+
+    if (activeProviderBlock !== null) {
+      const kvMatch = /^([A-Za-z0-9_."-]+)\s*=\s*(.+)$/.exec(cleaned);
+      if (kvMatch) {
+        activeProviderBlock.push(`${kvMatch[1]!} = ${kvMatch[2]!.trim()}`);
+      }
+    }
+  }
+
+  flushActiveBlock();
+  return { topLevelLines, sectionBlocks };
+}
+
+function readUserCodexConfigSafely(userHomeDir?: string): {
+  readonly rawToml: string;
+  readonly userCodexHomeDir: string;
+} | null {
+  const rawHome = userHomeDir ?? os.homedir();
+  const resolvedHome = path.resolve(assertValidPathInput(rawHome, 'userHomeDir'));
+  const codexDir = path.join(resolvedHome, '.codex');
+  assertPathContained(resolvedHome, codexDir);
+
+  let dirStat: fs.Stats;
+  try {
+    dirStat = fs.lstatSync(codexDir);
+  } catch (err) {
+    if (getErrnoCode(err) === 'ENOENT') {
+      return null;
+    }
+    throw err;
+  }
+  if (dirStat.isSymbolicLink()) {
+    throw new StateRootSecurityError(
+      'SYMLINK_REJECTED',
+      `Refusing to traverse symlinked Codex config directory: ${codexDir}`,
+      { targetPath: codexDir },
+    );
+  }
+  if (!dirStat.isDirectory()) {
+    return null;
+  }
+  assertOwnedByCurrentUid(dirStat, codexDir);
+
+  const configPath = path.join(codexDir, 'config.toml');
+  assertPathContained(codexDir, configPath);
+  const opened = openExistingRegularFileNoFollow(configPath);
+  if (opened === null) {
+    return null;
+  }
+  try {
+    const rawToml = fs.readFileSync(opened.fd, 'utf8');
+    return { rawToml, userCodexHomeDir: codexDir };
+  } finally {
+    fs.closeSync(opened.fd);
+  }
+}
+
 export function buildCodexConfigToml(input: {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
@@ -531,6 +747,10 @@ export function buildCodexConfigToml(input: {
   readonly readOnly?: boolean;
   readonly trustMode?: TrustMode;
   readonly workspaceBound?: boolean;
+  readonly userCodexConfigRaw?: string;
+  readonly userCodexHomeDir?: string;
+  readonly overlayCodexHomeDir?: string;
+  readonly daemonToken?: string;
 }): string {
   const codexPolicy = resolveCodexSandboxPolicy({
     ...(input.disableAllTools !== undefined ? { disableAllTools: input.disableAllTools } : {}),
@@ -538,6 +758,19 @@ export function buildCodexConfigToml(input: {
     ...(input.trustMode !== undefined ? { trustMode: input.trustMode } : {}),
     ...(input.workspaceBound !== undefined ? { workspaceBound: input.workspaceBound } : {}),
   });
+  const inherited =
+    typeof input.userCodexConfigRaw === 'string' && input.userCodexConfigRaw.trim().length > 0
+      ? extractCodexProviderRoutingFromToml(input.userCodexConfigRaw, {
+          ...(input.userCodexHomeDir !== undefined
+            ? { userCodexHomeDir: input.userCodexHomeDir }
+            : {}),
+          ...(input.overlayCodexHomeDir !== undefined
+            ? { overlayCodexHomeDir: input.overlayCodexHomeDir }
+            : {}),
+          ...(input.daemonToken !== undefined ? { daemonToken: input.daemonToken } : {}),
+        })
+      : null;
+
   const lines: string[] = [
     '# Generated by agent-delegate zero-pollution session overlay',
     `approval_policy = ${tomlBasicString(codexPolicy.approvalPolicy, 'approval_policy')}`,
@@ -553,6 +786,15 @@ export function buildCodexConfigToml(input: {
   }
   if (typeof input.model === 'string' && input.model.trim().length > 0) {
     lines.push(`model = ${tomlBasicString(input.model.trim(), 'model')}`);
+  }
+  if (inherited !== null && inherited.topLevelLines.length > 0) {
+    lines.push(...inherited.topLevelLines);
+  }
+  if (inherited !== null && inherited.sectionBlocks.length > 0) {
+    for (const block of inherited.sectionBlocks) {
+      lines.push('');
+      lines.push(block);
+    }
   }
 
   if (!input.disableAllTools) {
@@ -718,6 +960,8 @@ export interface WriteSandboxMcpConfigsOptions {
   readonly includeDaemonMcpForPi?: boolean;
   readonly systemPromptPath: string;
   readonly systemPromptContent: string;
+  readonly adapterId?: AdapterId;
+  readonly userHomeDir?: string;
   readonly mcpServerName?: string;
   readonly mcpUrl?: string;
   readonly mcpHubUrl?: string;
@@ -808,6 +1052,11 @@ export function writeSandboxMcpConfigs(
     ...(options.trustMode !== undefined ? { trustMode: options.trustMode } : {}),
     ...(options.workspaceBound !== undefined ? { workspaceBound: options.workspaceBound } : {}),
   });
+  const userCodexCfg =
+    options.adapterId === undefined || options.adapterId === 'codex'
+      ? readUserCodexConfigSafely(options.userHomeDir)
+      : null;
+
   const codexToml = buildCodexConfigToml({
     mcpServerName,
     ...(validatedMcpUrl !== undefined ? { mcpUrl: validatedMcpUrl } : {}),
@@ -821,6 +1070,14 @@ export function writeSandboxMcpConfigs(
     ...(options.readOnly !== undefined ? { readOnly: options.readOnly } : {}),
     ...(options.trustMode !== undefined ? { trustMode: options.trustMode } : {}),
     ...(options.workspaceBound !== undefined ? { workspaceBound: options.workspaceBound } : {}),
+    ...(userCodexCfg !== null
+      ? {
+          userCodexConfigRaw: userCodexCfg.rawToml,
+          userCodexHomeDir: userCodexCfg.userCodexHomeDir,
+        }
+      : {}),
+    overlayCodexHomeDir: path.dirname(options.codexConfigPath),
+    ...(options.daemonToken !== undefined ? { daemonToken: options.daemonToken } : {}),
   });
 
   const claudeJson = `${JSON.stringify(claudeConfig, null, 2)}\n`;

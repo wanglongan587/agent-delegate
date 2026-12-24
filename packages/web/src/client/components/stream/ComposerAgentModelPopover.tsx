@@ -9,7 +9,7 @@ import type {
   UpdateChannelRequest,
   Workspace,
 } from '@agent-delegate/shared';
-import { ArrowRight, Check, Plus, Search } from 'lucide-react';
+import { ArrowRight, Check, GitBranch, Plus, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -39,6 +39,10 @@ export function effortDisplayLabel(effort: ReasoningEffort | null | undefined): 
       return '高';
     case 'xhigh':
       return '极高';
+    case 'max':
+      return '最高';
+    case 'ultra':
+      return '极限';
     default:
       return '';
   }
@@ -122,6 +126,13 @@ export interface ComposerAgentModelPopoverProps {
     options?: { readonly closeAfter?: boolean },
   ) => Promise<boolean>;
   readonly onOpenRosterSettings: () => void;
+  readonly routingGroupPersisted?: boolean;
+  readonly isAutoRoutingActive?: boolean;
+  readonly routingGroupName?: string;
+  readonly routingMainPlanner?: RosterAgent | undefined;
+  readonly routingGroupRulesEnabledCount?: number;
+  readonly onOpenRoutingStudio?: () => void;
+  readonly onOpenQuickRoleDrawer?: () => void;
 }
 
 export function ComposerAgentModelPopover({
@@ -150,6 +161,13 @@ export function ComposerAgentModelPopover({
   configurationError,
   onUpdateConfiguration,
   onOpenRosterSettings,
+  routingGroupPersisted = false,
+  isAutoRoutingActive = false,
+  routingGroupName,
+  routingMainPlanner,
+  routingGroupRulesEnabledCount = 0,
+  onOpenRoutingStudio,
+  onOpenQuickRoleDrawer,
 }: ComposerAgentModelPopoverProps): ReactElement {
   const [modelQuery, setModelQuery] = useState('');
 
@@ -221,10 +239,12 @@ export function ComposerAgentModelPopover({
       style={style}
       onKeyDown={handleMenuKeyDown}
     >
-      {/* Zone 1: Compact Role Chips */}
+      {/* Zone 1: Compact Role Chips (with Auto-Routing Mode when a routing group is persisted) */}
       <section className="composer-picker-section" aria-label="智能体角色">
         <div className="composer-picker-section__head">
-          <span className="pop-section-title">智能体角色</span>
+          <span className="pop-section-title">
+            {routingGroupPersisted ? '派工模式与直连角色' : '智能体角色'}
+          </span>
           <button
             type="button"
             role="menuitem"
@@ -235,6 +255,42 @@ export function ComposerAgentModelPopover({
             <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
           </button>
         </div>
+        {routingGroupPersisted ? (
+          <div className="composer-role-chips" role="group" aria-label="派工模式">
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={isAutoRoutingActive}
+              className={`pop-item composer-role-chip${isAutoRoutingActive ? ' is-selected' : ''}`}
+              disabled={configurationSaving}
+              title={`按 ${routingGroupRulesEnabledCount} 条规则自动分发（跨模块交由 ${routingMainPlanner?.displayName ?? '主规划器'} 拆解）`}
+              onClick={() => {
+                void onUpdateConfiguration(
+                  {
+                    defaultRoleId: null,
+                    ...(routingMainPlanner !== undefined
+                      ? { plannerAgentId: routingMainPlanner.id }
+                      : {}),
+                    sessionAdapterOverride: null,
+                    sessionModelOverride: null,
+                    sessionEffortOverride: null,
+                  },
+                  { closeAfter: false },
+                );
+              }}
+            >
+              <GitBranch size={13} strokeWidth={1.6} aria-hidden="true" />
+              <span className="composer-role-chip__name">
+                自动派工 · {routingGroupName ?? '动态路由'}（{routingGroupRulesEnabledCount} 条）
+              </span>
+            </button>
+          </div>
+        ) : null}
+        {routingGroupPersisted ? (
+          <div className="composer-picker-section__head">
+            <span className="pop-section-title">临时直连单一角色（不改主规划器）</span>
+          </div>
+        ) : null}
         {enabledAgents.length === 0 ? (
           <div className="composer-role-menu__empty muted">
             当前没有已启用的智能体，请先在设置中启用或创建角色。
@@ -242,7 +298,9 @@ export function ComposerAgentModelPopover({
         ) : (
           <div className="composer-role-chips" role="group" aria-label="选择智能体角色">
             {enabledAgents.map((agent) => {
-              const selected = activeRole?.id === agent.id;
+              const selected = routingGroupPersisted
+                ? !isAutoRoutingActive && activeRole?.id === agent.id
+                : activeRole?.id === agent.id;
               const agentEngine = driversModels?.engines.find((e) => e.adapterId === agent.adapterId);
               const agentAvailability =
                 agentEngine !== undefined ? getEngineAvailability(agentEngine) : null;
@@ -266,13 +324,20 @@ export function ComposerAgentModelPopover({
                   title={titleParts.join('\n')}
                   onClick={() => {
                     void onUpdateConfiguration(
-                      {
-                        defaultRoleId: agent.id,
-                        plannerAgentId: agent.id,
-                        sessionAdapterOverride: null,
-                        sessionModelOverride: null,
-                        sessionEffortOverride: null,
-                      },
+                      routingGroupPersisted
+                        ? {
+                            defaultRoleId: agent.id,
+                            sessionAdapterOverride: null,
+                            sessionModelOverride: null,
+                            sessionEffortOverride: null,
+                          }
+                        : {
+                            defaultRoleId: agent.id,
+                            plannerAgentId: agent.id,
+                            sessionAdapterOverride: null,
+                            sessionModelOverride: null,
+                            sessionEffortOverride: null,
+                          },
                       { closeAfter: false },
                     );
                   }}
@@ -292,6 +357,32 @@ export function ComposerAgentModelPopover({
             })}
           </div>
         )}
+        {onOpenRoutingStudio !== undefined || onOpenQuickRoleDrawer !== undefined ? (
+          <div className="routing-planner-row">
+            {onOpenRoutingStudio !== undefined ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="composer-picker-manage-link"
+                onClick={onOpenRoutingStudio}
+              >
+                <SlidersHorizontal size={13} strokeWidth={1.5} aria-hidden="true" />
+                <span>配置派工路由组</span>
+              </button>
+            ) : null}
+            {onOpenQuickRoleDrawer !== undefined ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="composer-picker-manage-link"
+                onClick={onOpenQuickRoleDrawer}
+              >
+                <Sparkles size={13} strokeWidth={1.5} aria-hidden="true" />
+                <span>快速新增角色</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <div className="pop-divider" />

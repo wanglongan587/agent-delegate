@@ -1560,6 +1560,22 @@ describe('v4-M2 ModelProbe, DriverRun Effort & V4 Runtime REST DTOs', () => {
         prompt: 'Audit',
         effort: 'max',
       }).success,
+      true,
+    );
+    assert.equal(
+      CreateDriverRunRequestSchema.safeParse({
+        adapterId: 'codex',
+        prompt: 'Audit',
+        effort: 'ultra',
+      }).success,
+      true,
+    );
+    assert.equal(
+      CreateDriverRunRequestSchema.safeParse({
+        adapterId: 'codex',
+        prompt: 'Audit',
+        effort: 'extreme',
+      }).success,
       false,
     );
 

@@ -201,6 +201,7 @@ import { PlanDock } from './PlanDock.js';
 import { PlanProposalRejectedCard } from './PlanProposalRejectedCard.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
 import { SystemLogDock } from './SystemLogDock.js';
+import { TaskRoutingReceiptBar } from '../routing/TaskRoutingReceipt.js';
 import { TurnThinkingHeader } from './TurnThinkingHeader.js';
 import {
   type LegacyWorkTraceStep,
@@ -496,6 +497,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
   const driversModels = useAppStore((s) => s.driversModels);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const activeRoutingGroupByScope = useAppStore((s) => s.activeRoutingGroupByScope);
+  const latestRoutingReceiptByChannelId = useAppStore((s) => s.latestRoutingReceiptByChannelId);
+  const clearChannelRoutingReceipt = useAppStore((s) => s.clearChannelRoutingReceipt);
   const skills = useAppStore((s) => s.skills);
   const composerDraft = useAppStore((s) => s.composerDraft);
   const focusedDiffFilePath = useAppStore((s) => s.focusedDiffFilePath);
@@ -1893,13 +1897,20 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
     isNearBottomRef.current = true;
     try {
+      clearChannelRoutingReceipt(targetChannelId);
       await ensureExecutionDefaults(targetChannel);
+      const routingEntry =
+        activeRoutingGroupByScope[targetChannel.workspaceId] ??
+        activeRoutingGroupByScope['__global__'] ??
+        null;
       if (targetChannel.type === 'planner' && activeRole === undefined) {
         const agent = await findOrCreatePlannerAgent();
-        await updateChannel(targetChannelId, {
-          defaultRoleId: agent.id,
-          plannerAgentId: agent.id,
-        });
+        await updateChannel(
+          targetChannelId,
+          routingEntry?.persisted === true
+            ? { plannerAgentId: agent.id }
+            : { defaultRoleId: agent.id, plannerAgentId: agent.id },
+        );
       }
       const uploadedAttachmentIds = await uploadPendingImages(targetChannelId, images);
       const attachmentIds = [
@@ -1945,16 +1956,27 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     try {
       await ensureExecutionDefaults(targetChannel);
       const attachmentIds = await uploadPendingImages(targetChannelId, images);
+      const routingEntry =
+        activeRoutingGroupByScope[targetChannel.workspaceId] ??
+        activeRoutingGroupByScope['__global__'] ??
+        null;
+      const isAutoRoutingThread =
+        routingEntry?.persisted === true &&
+        targetChannel.type === 'planner' &&
+        targetChannel.defaultRoleId === null;
+      const shouldPassDefaultRoleId =
+        mentionedAgentIds.length === 0 && !isAutoRoutingThread && activeRole !== undefined;
+      const shouldPassChannelModelEffort = mentionedAgentIds.length === 0 && !isAutoRoutingThread;
       await queueChannelMessage(targetChannelId, {
         content,
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
-        ...(activeRole ? { roleId: activeRole.id } : {}),
-        ...(targetChannel.sessionModelOverride !== null
+        ...(shouldPassDefaultRoleId ? { roleId: activeRole.id } : {}),
+        ...(shouldPassChannelModelEffort && targetChannel.sessionModelOverride !== null
           ? { modelOverride: targetChannel.sessionModelOverride }
           : {}),
-        ...(targetChannel.sessionEffortOverride !== null
+        ...(shouldPassChannelModelEffort && targetChannel.sessionEffortOverride !== null
           ? { effortOverride: targetChannel.sessionEffortOverride }
           : {}),
       });
@@ -3066,6 +3088,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     </div>
                   ) : isSoloAgentTurn ? (
                     <div className="v6-agent-turn-head">
+                      {msg.metadata.routingReceipt !== undefined ? (
+                        <TaskRoutingReceiptBar receipt={msg.metadata.routingReceipt} />
+                      ) : null}
                       <div className="v6-agent-byline">
                         <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
                           {(agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()}
@@ -3480,6 +3505,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                                 </>
                               ) : (
                                 <div className="v6-agent-turn-head">
+                                  {latestRoutingReceiptByChannelId[activeChannel.id] !== undefined ? (
+                                    <TaskRoutingReceiptBar
+                                      receipt={latestRoutingReceiptByChannelId[activeChannel.id]!}
+                                    />
+                                  ) : null}
                                   <div className="v6-agent-byline">
                                     <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
                                       {liveBylineMono}

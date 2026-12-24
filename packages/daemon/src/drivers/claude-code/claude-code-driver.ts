@@ -339,8 +339,14 @@ export function buildClaudeTurnPlan(
       ]
     : [];
   const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
-  const effortArgs = req.reasoningEffort !== undefined
-    ? ['--effort', assertSafeCliFlagValue(req.reasoningEffort === 'xhigh' ? 'high' : req.reasoningEffort, 'reasoningEffort')]
+  const claudeClampedEffort =
+    req.reasoningEffort === 'xhigh'
+      ? 'high'
+      : req.reasoningEffort === 'ultra'
+        ? 'max'
+        : req.reasoningEffort;
+  const effortArgs = claudeClampedEffort !== undefined
+    ? ['--effort', assertSafeCliFlagValue(claudeClampedEffort, 'reasoningEffort')]
     : [];
   const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
     ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true })]

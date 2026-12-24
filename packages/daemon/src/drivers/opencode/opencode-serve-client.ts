@@ -89,6 +89,9 @@ export function mapReasoningEffortToOpenCodeVariant(effort?: ReasoningEffort): s
     case 'high':
     case 'xhigh':
       return 'high';
+    case 'max':
+    case 'ultra':
+      return 'max';
     default:
       return undefined;
   }

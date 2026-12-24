@@ -100,11 +100,14 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function extractOversizedMemoError(rawInput: unknown): DaemonServiceError | null {
+function extractOversizedMemoError(
+  rawInput: unknown,
+  fieldName: 'contentMarkdown' | 'memoMarkdown' = 'contentMarkdown',
+): DaemonServiceError | null {
   if (!isPlainObject(rawInput)) {
     return null;
   }
-  const content = rawInput['contentMarkdown'];
+  const content = rawInput[fieldName];
   if (typeof content !== 'string') {
     return null;
   }
@@ -174,6 +177,10 @@ export class RosterService {
   }
 
   createAgent(rawInput: unknown, opts?: CreateRosterAgentServiceOptions): RosterAgent {
+    const oversizedMemo = extractOversizedMemoError(rawInput, 'memoMarkdown');
+    if (oversizedMemo !== null) {
+      throw oversizedMemo;
+    }
     const parsed = CreateRosterAgentRequestSchema.safeParse(rawInput);
     if (!parsed.success) {
       throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid create roster agent request.', {
@@ -208,6 +215,9 @@ export class RosterService {
     ensureAgentMemoryDirectoryHierarchy(this.statePaths);
     const memoPath = resolveAgentMemoryPath(this.statePaths, id);
     initializeEmptyMarkdownMemory(memoPath);
+    if (input.memoMarkdown !== undefined) {
+      writeMarkdownMemory(memoPath, input.memoMarkdown);
+    }
 
     const createdAt = this.now();
     let agent: RosterAgent;
@@ -220,6 +230,8 @@ export class RosterService {
         ...(input.domain !== undefined ? { domain: input.domain } : {}),
         canDelegate,
         specialtySummary: input.specialtySummary,
+        ...(input.permissionMode !== undefined ? { permissionMode: input.permissionMode } : {}),
+        ...(input.executionTarget !== undefined ? { executionTarget: input.executionTarget } : {}),
         adapterId: input.adapterId,
         model: input.model ?? null,
         reasoningEffort: input.reasoningEffort ?? null,
@@ -253,6 +265,20 @@ export class RosterService {
         created_at: createdAt,
         payload: { agent },
       });
+      if (input.memoMarkdown !== undefined && input.memoMarkdown.length > 0) {
+        const memo = AgentMemoSchema.parse({
+          rosterAgentId: agent.id,
+          filePath: memoPath,
+          contentMarkdown: input.memoMarkdown,
+          updatedAt: createdAt,
+        });
+        this.eventBus.publish({
+          event_type: 'roster_agent.memo_updated',
+          workspace_id: null,
+          created_at: createdAt,
+          payload: { memo },
+        });
+      }
     }
 
     return agent;
@@ -264,6 +290,10 @@ export class RosterService {
     opts?: MutateRosterAgentServiceOptions,
   ): RosterAgent {
     const existing = this.getAgent(id);
+    const oversizedMemo = extractOversizedMemoError(rawPatch, 'memoMarkdown');
+    if (oversizedMemo !== null) {
+      throw oversizedMemo;
+    }
     const parsed = UpdateRosterAgentRequestSchema.safeParse(rawPatch);
     if (!parsed.success) {
       throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid update roster agent request.', {
@@ -291,6 +321,13 @@ export class RosterService {
       );
     }
 
+    let memoWrittenAt: string | null = null;
+    const memoFilePath = existing.memoPath ?? resolveAgentMemoryPath(this.statePaths, existing.id);
+    if (patch.memoMarkdown !== undefined) {
+      ensureAgentMemoryDirectoryHierarchy(this.statePaths);
+      memoWrittenAt = writeMarkdownMemory(memoFilePath, patch.memoMarkdown);
+    }
+
     const updatedAt = this.now();
     const updated = this.rosterRepo.update(existing.id, {
       ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
@@ -299,6 +336,8 @@ export class RosterService {
       ...(patch.domain !== undefined ? { domain: patch.domain } : {}),
       ...(patch.canDelegate !== undefined ? { canDelegate: patch.canDelegate } : {}),
       ...(patch.specialtySummary !== undefined ? { specialtySummary: patch.specialtySummary } : {}),
+      ...(patch.permissionMode !== undefined ? { permissionMode: patch.permissionMode } : {}),
+      ...(patch.executionTarget !== undefined ? { executionTarget: patch.executionTarget } : {}),
       ...(patch.adapterId !== undefined ? { adapterId: patch.adapterId } : {}),
       ...(patch.model !== undefined ? { model: patch.model } : {}),
       ...(patch.reasoningEffort !== undefined ? { reasoningEffort: patch.reasoningEffort } : {}),
@@ -326,6 +365,20 @@ export class RosterService {
         created_at: updated.updatedAt,
         payload: { agent: updated },
       });
+      if (patch.memoMarkdown !== undefined && memoWrittenAt !== null) {
+        const memo = AgentMemoSchema.parse({
+          rosterAgentId: updated.id,
+          filePath: memoFilePath,
+          contentMarkdown: patch.memoMarkdown,
+          updatedAt: memoWrittenAt,
+        });
+        this.eventBus.publish({
+          event_type: 'roster_agent.memo_updated',
+          workspace_id: null,
+          created_at: memoWrittenAt,
+          payload: { memo },
+        });
+      }
     }
 
     return updated;

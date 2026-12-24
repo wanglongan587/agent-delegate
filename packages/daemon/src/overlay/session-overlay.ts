@@ -169,6 +169,8 @@ export class SessionOverlay {
       includeDaemonMcpForPi: input.mcpSessionRole === 'planner',
       systemPromptPath,
       systemPromptContent: promptResult.systemPromptContent,
+      ...(adapterId !== undefined ? { adapterId } : {}),
+      ...(userHomeDir !== undefined ? { userHomeDir } : {}),
       ...(input.mcpServerName !== undefined ? { mcpServerName: input.mcpServerName } : {}),
       ...(input.mcpUrl !== undefined ? { mcpUrl: input.mcpUrl } : {}),
       ...(input.mcpHubUrl !== undefined ? { mcpHubUrl: input.mcpHubUrl } : {}),
