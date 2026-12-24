@@ -334,9 +334,15 @@ async function main() {
       '  -h, --help                     Show help',
     ];
     if (process.env.FAKE_PI_RPC === '1') {
+      const hasBuiltinMcp = process.env.FAKE_PI_NO_BUILTIN_MCP !== '1';
+      if (hasBuiltinMcp) {
+        lines.push('  pi mcp <command>               Manage MCP servers');
+      }
       lines.push(
         '  --mode rpc                     RPC mode (JSONL over stdin/stdout)',
-        '  -e, --extension <path>         Load an extension file (repeatable)',
+        hasBuiltinMcp
+          ? '  -e, --extension <path>         Load an extension file or builtin:<name> (repeatable)'
+          : '  -e, --extension <path>         Load an extension file (repeatable)',
         '  -ns, --no-skills               Disable skill discovery',
         '  -np, --no-prompt-templates     Disable prompt template discovery',
         '  --skill <path>                 Load a skill (repeatable)',

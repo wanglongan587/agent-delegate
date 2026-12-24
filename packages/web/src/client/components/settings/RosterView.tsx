@@ -58,6 +58,9 @@ const TRUST_MODE_SPECS: Readonly<
 };
 
 function plannerIncompatibleMessage(adapterId: AdapterId): string {
+  if (adapterId === 'pi') {
+    return 'Pi Coding Agent 当前版本不支持 Planner MCP 工具，不能绑定到「可担任 Planner（可委派）」的角色。请升级至支持内置 MCP 的 Pi Coding Agent（@earendil-works/pi-coding-agent），改选 Claude Code / OpenAI Codex / OpenCode，或取消勾选「可担任 Planner」。';
+  }
   return `${engineDisplayName(adapterId)} 不支持 Planner MCP 工具，不能绑定到「可担任 Planner（可委派）」的角色。请改选 Claude Code / OpenAI Codex / OpenCode，或取消勾选「可担任 Planner」。`;
 }
 
@@ -102,6 +105,8 @@ export function RosterView(): ReactElement {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const skills = useAppStore((s) => s.skills);
   const driversModels = useAppStore((s) => s.driversModels);
+  const doctorReport = useAppStore((s) => s.doctorReport);
+  const doctorScanning = useAppStore((s) => s.doctorScanning);
   const pendingRosterAgentId = useAppStore((s) => s.pendingRosterAgentId);
   const agentMemosByAgentId = useAppStore((s) => s.agentMemosByAgentId);
   const memoRevisionByAgentId = useAppStore((s) => s.memoRevisionByAgentId);
@@ -164,6 +169,36 @@ export function RosterView(): ReactElement {
     }
   }, [driversModels, authStatus, loadDriversModels]);
 
+  const doctorFetchAttemptedRef = useRef(false);
+  useEffect(() => {
+    if (
+      doctorReport !== null ||
+      doctorScanning ||
+      authStatus !== 'authenticated' ||
+      doctorFetchAttemptedRef.current
+    ) {
+      return;
+    }
+    doctorFetchAttemptedRef.current = true;
+    const api = getSharedApiClient();
+    if (typeof api.getDoctor !== 'function') {
+      return;
+    }
+    void api
+      .getDoctor()
+      .then((report) => {
+        if (
+          report !== undefined &&
+          report !== null &&
+          Array.isArray(report.adapters) &&
+          useAppStore.getState().doctorReport === null
+        ) {
+          useAppStore.setState({ doctorReport: report });
+        }
+      })
+      .catch(() => {});
+  }, [doctorReport, doctorScanning, authStatus]);
+
   // Honor exact role.id target from Command Palette / external navigation (2C-2)
   useEffect(() => {
     if (pendingRosterAgentId === null) {
@@ -220,22 +255,27 @@ export function RosterView(): ReactElement {
   const engineAvailability =
     engineProbe !== undefined ? getEngineAvailability(engineProbe) : null;
   const boundEngineUnavailable = engineAvailability !== null && !engineAvailability.usable;
-  // Planner-capable roles are driven with MCP tools; pi has no MCP transport, so binding it to
-  // a delegating role would make every planner channel silently fall back to a direct run.
-  const plannerIncompatible = rosterCanDelegate && !supportsPlannerMcp(rosterAdapter);
+  // Planner-capable roles are driven with MCP tools; use the live doctor capability report so
+  // Pi Coding Agent builds with built-in MCP (builtin:mcp) are allowed as Planner while legacy
+  // binaries without MCP remain blocked.
+  const plannerMcpSupported = supportsPlannerMcp(rosterAdapter, doctorReport);
+  const plannerCapabilityChecking =
+    rosterCanDelegate && !plannerMcpSupported && doctorReport === null && doctorScanning;
+  const plannerIncompatible =
+    rosterCanDelegate && !plannerMcpSupported && !plannerCapabilityChecking;
   const fallbackEngine = useMemo(() => {
     if (!boundEngineUnavailable || driversModels === null) {
       return null;
     }
     const candidates = rosterCanDelegate
-      ? driversModels.engines.filter((e) => supportsPlannerMcp(e.adapterId))
+      ? driversModels.engines.filter((e) => supportsPlannerMcp(e.adapterId, doctorReport))
       : driversModels.engines;
     const picked = selectAvailableEngine(candidates, rosterAdapter);
     if (picked === null) {
       return null;
     }
     return driversModels.engines.find((e) => e.adapterId === picked.adapterId) ?? null;
-  }, [boundEngineUnavailable, driversModels, rosterAdapter, rosterCanDelegate]);
+  }, [boundEngineUnavailable, driversModels, doctorReport, rosterAdapter, rosterCanDelegate]);
 
   const supportedEfforts: readonly ReasoningEffort[] = useMemo(() => {
     if (engineProbe !== undefined) {
@@ -611,6 +651,10 @@ export function RosterView(): ReactElement {
     const trimmedName = rosterName.trim();
     if (trimmedName.length === 0) {
       setRosterError({ message: '角色名称不能为空。', retryable: false });
+      return;
+    }
+    if (plannerCapabilityChecking) {
+      setRosterError({ message: '正在检测本地引擎的 Planner MCP 能力，请稍候。', retryable: false });
       return;
     }
     if (plannerIncompatible) {
@@ -1019,7 +1063,11 @@ export function RosterView(): ReactElement {
                       />
                       <span>可担任 Planner（可委派）</span>
                     </label>
-                    {plannerIncompatible ? (
+                    {plannerCapabilityChecking ? (
+                      <div className="field-hint" role="status">
+                        正在检测本地引擎的 Planner MCP 能力…
+                      </div>
+                    ) : plannerIncompatible ? (
                       <div
                         id="roster-planner-incompat-warning"
                         role="alert"
@@ -1029,7 +1077,7 @@ export function RosterView(): ReactElement {
                       </div>
                     ) : (
                       <div className="field-hint">
-                        Planner 角色需要支持 MCP 工具的引擎（Claude Code / OpenAI Codex / OpenCode）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
+                        Planner 角色需要支持 MCP 工具的引擎（Claude Code / OpenAI Codex / OpenCode / 支持内置 MCP 的 Pi Coding Agent）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
                       </div>
                     )}
                   </div>
@@ -1376,7 +1424,7 @@ export function RosterView(): ReactElement {
                         size="sm"
                         variant="primary"
                         loading={rosterBusy}
-                        disabled={rosterBusy || plannerIncompatible}
+                        disabled={rosterBusy || plannerIncompatible || plannerCapabilityChecking}
                       >
                         {creatingRoster ? '创建角色' : '保存修改'}
                       </Button>

@@ -24,7 +24,7 @@ Per [SPEC.md](./SPEC.md), [GLOSSARY.md](./GLOSSARY.md), [ADR 0001](./docs/adr/00
      - `claude` (`npm i -g @anthropic-ai/claude-code` -> `claude login`)
      - `codex` (`npm i -g @openai/codex` -> `codex login`)
      - `opencode` (`curl -fsSL https://opencode.ai/install | bash` -> `opencode auth login`)
-     - `pi` (`npm i -g @mariozechner/pi-coding-agent` -> `pi /login`)
+     - `pi` (`npm i -g @earendil-works/pi-coding-agent` -> `pi /login`; 1.9.1+ supports RPC approval and built-in MCP `builtin:mcp` for Planner roles; legacy 0.x is executor-only)
 
 2. **Install & Build**:
 

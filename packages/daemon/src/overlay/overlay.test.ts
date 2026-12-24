@@ -410,4 +410,122 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
   });
+
+  it('writes isolated pi-agent/mcp.json (0600) with direct exposure, hidden approve_tool, stdio bridge, external mcpRefs, disableAllTools, and daemonToken guard', async () => {
+    const tmpBase = makeTempDir('ad-v4-overlay-pi-mcp-');
+    try {
+      const { paths, daemonToken } = initializeStateRoot(path.join(tmpBase, 'state'));
+      const overlay = new SessionOverlay({ statePaths: paths, daemonToken });
+
+      // 1. Planner role mounts daemon HTTP MCP with direct exposure and hidden approve_tool + external refs
+      const plannerMounted = await overlay.mountOverlay({
+        sessionId: 'sess_pi_planner_mcp',
+        adapterId: 'pi',
+        mcpSessionRole: 'planner',
+        mcpUrl: 'http://127.0.0.1:41234/mcp',
+        mcpRefs: [
+          {
+            id: 'ext-http',
+            transport: 'streamable_http',
+            url: 'http://127.0.0.1:50000/mcp',
+            headers: { 'X-Test': 'ok' },
+          },
+          {
+            id: 'ext-stdio',
+            transport: 'stdio',
+            command: 'node',
+            args: ['server.js'],
+            env: { FOO: 'bar' },
+          },
+        ],
+      });
+      assert.equal(path.basename(plannerMounted.piMcpConfigPath), 'mcp.json');
+      assert.equal(fs.existsSync(plannerMounted.piMcpConfigPath), true);
+      if (process.platform !== 'win32') {
+        assert.equal(fs.statSync(plannerMounted.piMcpConfigPath).mode & 0o777, PRIVATE_FILE_MODE);
+      }
+      const plannerCfg = JSON.parse(fs.readFileSync(plannerMounted.piMcpConfigPath, 'utf8'));
+      assert.equal(plannerCfg.autoEnableCodemode, false);
+      assert.deepEqual(plannerCfg.mcpServers['agent-delegate'], {
+        type: 'http',
+        url: 'http://127.0.0.1:41234/mcp',
+        headers: { Authorization: `Bearer ${plannerMounted.sessionMcpToken}` },
+        exposure: 'direct',
+        toolExposure: { approve_tool: 'hidden' },
+      });
+      assert.deepEqual(plannerCfg.mcpServers['ext-http'], {
+        type: 'http',
+        url: 'http://127.0.0.1:50000/mcp',
+        headers: { 'X-Test': 'ok' },
+        exposure: 'direct',
+      });
+      assert.deepEqual(plannerCfg.mcpServers['ext-stdio'], {
+        type: 'stdio',
+        command: 'node',
+        args: ['server.js'],
+        env: { FOO: 'bar' },
+        exposure: 'direct',
+      });
+
+      // 2. Executor role omits daemon agent-delegate server
+      const execMounted = await overlay.mountOverlay({
+        sessionId: 'sess_pi_exec_mcp',
+        adapterId: 'pi',
+        mcpSessionRole: 'executor',
+        mcpUrl: 'http://127.0.0.1:41234/mcp',
+      });
+      const execCfg = JSON.parse(fs.readFileSync(execMounted.piMcpConfigPath, 'utf8'));
+      assert.deepEqual(execCfg, { autoEnableCodemode: false, mcpServers: {} });
+
+      // 3. Planner + stdio bridge transport
+      const stdioMounted = await overlay.mountOverlay({
+        sessionId: 'sess_pi_stdio_mcp',
+        adapterId: 'pi',
+        mcpSessionRole: 'planner',
+        daemonMcpTransport: 'stdio',
+        mcpUrl: 'http://127.0.0.1:41234/mcp',
+      });
+      const stdioCfg = JSON.parse(fs.readFileSync(stdioMounted.piMcpConfigPath, 'utf8'));
+      assert.equal(stdioCfg.mcpServers['agent-delegate'].type, 'stdio');
+      assert.equal(stdioCfg.mcpServers['agent-delegate'].env.AGENT_DELEGATE_MCP_URL, 'http://127.0.0.1:41234/mcp');
+      assert.equal(stdioCfg.mcpServers['agent-delegate'].env.AGENT_DELEGATE_MCP_TOKEN, stdioMounted.sessionMcpToken);
+      assert.equal(stdioCfg.mcpServers['agent-delegate'].exposure, 'direct');
+      assert.deepEqual(stdioCfg.mcpServers['agent-delegate'].toolExposure, { approve_tool: 'hidden' });
+
+      // 4. disableAllTools writes empty mcpServers
+      const disabledMounted = await overlay.mountOverlay({
+        sessionId: 'sess_pi_disabled_mcp',
+        adapterId: 'pi',
+        mcpSessionRole: 'planner',
+        mcpUrl: 'http://127.0.0.1:41234/mcp',
+        disableAllTools: true,
+      });
+      assert.deepEqual(JSON.parse(fs.readFileSync(disabledMounted.piMcpConfigPath, 'utf8')), {
+        autoEnableCodemode: false,
+        mcpServers: {},
+      });
+
+      // 5. daemonToken leakage rejected
+      await assert.rejects(
+        () =>
+          overlay.mountOverlay({
+            sessionId: 'sess_pi_leak',
+            adapterId: 'pi',
+            mcpSessionRole: 'planner',
+            mcpUrl: 'http://127.0.0.1:41234/mcp',
+            mcpRefs: [
+              {
+                id: 'bad-ext',
+                transport: 'streamable_http',
+                url: 'http://127.0.0.1:50000/mcp',
+                headers: { Authorization: `Bearer ${daemonToken}` },
+              },
+            ],
+          }),
+        /SECRET_LEAK_DETECTED|daemonToken/,
+      );
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
 });

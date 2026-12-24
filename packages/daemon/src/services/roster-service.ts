@@ -6,6 +6,7 @@ import {
   type AgentMemo,
   AgentMemoSchema,
   CreateRosterAgentRequestSchema,
+  type DoctorReport,
   EntityIdSchema,
   getUtf8ByteLength,
   ListRosterAgentsQuerySchema,
@@ -42,6 +43,7 @@ export interface RosterServiceOptions {
   readonly rosterRepo: RosterAgentsRepository;
   readonly skillsRepo: SkillsIndexRepository;
   readonly eventBus: EventBus;
+  readonly getDoctorReport?: () => DoctorReport | null;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
 }
@@ -63,15 +65,17 @@ export interface MutateRosterAgentServiceOptions {
 
 /**
  * A delegating (Planner-capable) roster agent is driven with MCP tools; binding it to an
- * adapter without MCP transport (pi) used to be accepted silently and then degraded every
- * planner channel into a single-agent direct run. Reject that binding at the roster boundary.
+ * adapter without MCP transport (e.g. legacy pi without builtin:mcp) used to be accepted
+ * silently and then degraded every planner channel into a single-agent direct run. Reject
+ * that binding at the roster boundary based on live doctor capabilities.
  */
 function assertPlannerBindingCompatible(
   rosterAgentId: string,
   canDelegate: boolean,
   adapterId: AdapterId,
+  doctorReport: DoctorReport | null,
 ): void {
-  if (!canDelegate || supportsPlannerMcp(adapterId)) {
+  if (!canDelegate || supportsPlannerMcp(adapterId, doctorReport)) {
     return;
   }
   throw new DaemonServiceError(
@@ -121,6 +125,7 @@ export class RosterService {
   private readonly rosterRepo: RosterAgentsRepository;
   private readonly skillsRepo: SkillsIndexRepository;
   private readonly eventBus: EventBus;
+  private readonly getDoctorReport: (() => DoctorReport | null) | undefined;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
 
@@ -129,6 +134,7 @@ export class RosterService {
     this.rosterRepo = options.rosterRepo;
     this.skillsRepo = options.skillsRepo;
     this.eventBus = options.eventBus;
+    this.getDoctorReport = options.getDoctorReport;
     this.idGenerator = options.idGenerator ?? (() => `agent_${randomUUID()}`);
     this.now = options.now ?? (() => new Date().toISOString());
   }
@@ -196,7 +202,7 @@ export class RosterService {
     // Builtin presets are seeded from the doctor report and may legally land on a degraded
     // binding when no Planner-compatible engine is usable; user-facing creates may not.
     if (opts?.isBuiltinPreset !== true) {
-      assertPlannerBindingCompatible(id, canDelegate, input.adapterId);
+      assertPlannerBindingCompatible(id, canDelegate, input.adapterId, this.getDoctorReport?.() ?? null);
     }
 
     ensureAgentMemoryDirectoryHierarchy(this.statePaths);
@@ -281,6 +287,7 @@ export class RosterService {
         existing.id,
         patch.canDelegate ?? existing.canDelegate,
         patch.adapterId ?? existing.adapterId,
+        this.getDoctorReport?.() ?? null,
       );
     }
 

@@ -577,9 +577,10 @@ export function getStartupToolPolicy(input: {
   }
 
   if (input.readOnly === true) {
+    const piMcpTools = mcpTools.filter((t) => /^mcp__/.test(t) && !t.endsWith('__approve_tool'));
     return {
       mode: 'read_only',
-      piToolsFlag: ['--tools', 'read,grep,find,ls'],
+      piToolsFlag: ['--tools', ['read', 'grep', 'find', 'ls', ...piMcpTools].join(',')],
       claudeAllowedTools: ['Read', 'Grep', 'Glob', 'LS', ...mcpTools],
     };
   }

@@ -571,6 +571,12 @@ export function EnginesView(): ReactElement {
                           ) : null}
                           {capabilities !== null ? (
                             <>
+                              <dt>Planner MCP</dt>
+                              <dd>
+                                {capabilities.mcpStreamableHttp || capabilities.mcpStdio
+                                  ? '支持（Streamable HTTP / stdio）'
+                                  : '不支持'}
+                              </dd>
                               <dt>后果</dt>
                               <dd>
                                 <div>{chips!.canSuspend}</div>

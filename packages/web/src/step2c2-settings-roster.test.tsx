@@ -741,7 +741,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       await dom.click(delegateToggle);
       await flush(6);
       assert.equal(delegateToggle.checked, false);
-      assert.equal(dom.container.querySelector('#roster-planner-incompat-warning'), null);
+      assert.equal(dom.container.querySelector('#roster-planner-incompat-warning') === null, true);
       assert.equal(
         (dom.container.querySelector('#btn-roster-save') as HTMLButtonElement).disabled,
         false,
@@ -751,6 +751,97 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(patchPayloads.length, 1);
       assert.equal(patchPayloads[0]?.['adapterId'], 'pi');
       assert.equal(patchPayloads[0]?.['canDelegate'], false);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('allows saving a delegating pi role when doctorReport reports Pi built-in MCP support', async () => {
+    const patchPayloads: Array<Record<string, unknown>> = [];
+    const persistedRoles: RosterAgent[] = sampleRoles.map((r) => ({ ...r, skillIds: [...r.skillIds] }));
+
+    const piMcpDoctorReport = {
+      ok: true,
+      scannedAt: '2026-12-24T00:00:00.000Z',
+      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: '22.19.0', isWsl: false },
+      supervisorBackend: 'process_group' as const,
+      sqliteWal: true,
+      stateDir: '/tmp/ad-state',
+      git: { installed: true, executablePath: 'git', version: '2.47.0' },
+      adapters: [
+        {
+          adapterId: 'pi' as const,
+          installed: true,
+          executablePath: 'pi',
+          version: '1.11.0',
+          authStatus: 'authenticated' as const,
+          availableModels: ['magpie/group/dynamic'],
+          capabilities: {
+            interactiveApproval: true,
+            mcpStreamableHttp: true,
+            mcpStdio: true,
+            persistentProcess: true,
+          },
+        },
+      ],
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_2c2',
+      fetchImpl: async (url, init) => {
+        if (url.includes('/api/doctor')) {
+          return makeJsonResponse(200, piMcpDoctorReport);
+        }
+        if (url.includes('/api/roster-agents/ag_first') && init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          patchPayloads.push(body);
+          const target = persistedRoles.find((r) => r.id === 'ag_first')!;
+          Object.assign(target, body);
+          return makeJsonResponse(200, { agent: { ...target } });
+        }
+        return baseFetchResponse(url, persistedRoles);
+      },
+    });
+    setSharedApiClient(api);
+
+    useAppStore.setState({
+      token: 'tok_2c2',
+      authStatus: 'authenticated',
+      initialDataLoaded: true,
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_2c2',
+      rosterAgents: persistedRoles.map((r) => ({ ...r })),
+      skills: [...sampleSkills],
+      driversModels: sampleDriversModels,
+      doctorReport: piMcpDoctorReport,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_2c2: [chDirect, chGroup] },
+      selectedChannelId: 'ch_direct_2c2',
+      messagesByChannel: { ch_direct_2c2: [], ch_group_2c2: [] },
+    });
+
+    const dom = await createDomCtx();
+    try {
+      useAppStore.getState().openSettings('roster', { roleId: 'ag_first' });
+      await dom.render(createElement(App));
+      await flush(10);
+
+      const adapterSelect = dom.container.querySelector('#roster-adapter-select') as HTMLSelectElement;
+      const delegateToggle = dom.container.querySelector('#roster-can-delegate') as HTMLInputElement;
+      assert.equal(delegateToggle.checked, true);
+
+      await dom.setSelectValue(adapterSelect, 'pi');
+      await flush(6);
+      assert.equal(dom.container.querySelector('#roster-planner-incompat-warning') === null, true);
+      assert.equal((dom.container.querySelector('#btn-roster-save') as HTMLButtonElement).disabled, false);
+
+      await dom.click(dom.container.querySelector('#btn-roster-save')!);
+      await flush(10);
+      assert.equal(patchPayloads.length, 1);
+      assert.equal(patchPayloads[0]?.['adapterId'], 'pi');
+      assert.equal(patchPayloads[0]?.['canDelegate'], true);
     } finally {
       await dom.cleanup();
     }

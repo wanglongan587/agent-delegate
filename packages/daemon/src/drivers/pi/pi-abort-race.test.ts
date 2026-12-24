@@ -123,9 +123,10 @@ function makeDriver(h: Harness, extra: Partial<PiDriverOptions> = {}): PiDriver 
   // timing these races model is not shifted by the (real) offline RPC self-test latency.
   const instantUncertified = async () => ({
     certified: false,
+    mcpSupported: false,
     reasons: ['legacy json regression coverage'],
     key: null,
-    flags: { noContextFiles: false, noApprove: false },
+    flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
     version: null,
     durationMs: 0,
   });

@@ -115,7 +115,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     domain: 'engineering',
     canDelegate: true,
     specialtySummary: 'Architecture decomposition, DAG orchestration, and subtask review',
-    preferredAdapters: ['claude-code', 'codex', 'opencode'],
+    preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
     defaultTrustMode: 'sandbox_smart',
     defaultStance: 'pro',

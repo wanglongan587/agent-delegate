@@ -616,6 +616,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     rosterRepo: ctx.store.repos.rosterAgents,
     skillsRepo: ctx.store.repos.skillsIndex,
     eventBus: ctx.eventBus,
+    getDoctorReport: () => doctor.getCachedReport(),
   });
   const presets = new PresetInitializer({
     statePaths: ctx.paths,

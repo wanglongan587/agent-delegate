@@ -13,12 +13,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   ensurePrivateDirSync,
+  executePlannerMcpTurn,
   extractMemoryFacts,
   generateSafeSessionId,
   resolveScenario,
+  resolveWorktreeEditSpec,
   stripScenarioMarkers,
   writeStreamChunk,
 } from './scenario-controller.mjs';
+import { callMcpTool, resolveMcpServerFromConfigs } from './mcp-http-client.mjs';
 
 function appendLine(file, text) {
   if (typeof file !== 'string' || file.length === 0) {
@@ -201,6 +204,33 @@ function defaultTurnForPrompt(promptText, sessionState) {
       ],
     };
   }
+  if (scenario === 'planner-mcp' || scenario === 'tier1-delegate') {
+    return {
+      promptResponse: 'started',
+      plannerMcp: {
+        promptText,
+        scenarioCfg: resolved,
+      },
+      steps: [],
+    };
+  }
+  if (scenario === 'worktree-edit') {
+    const spec = resolveWorktreeEditSpec(promptText, resolved);
+    const target = path.resolve(process.cwd(), spec.relPath);
+    return {
+      promptResponse: 'started',
+      steps: [
+        {
+          type: 'tool',
+          id: 'smoke-worktree-edit-1',
+          name: 'write',
+          args: { path: target, content: spec.content },
+          effect: { writeFile: { path: target, content: spec.content } },
+        },
+        { type: 'text', text: `Updated ${spec.relPath}` },
+      ],
+    };
+  }
   if (scenario === 'happy-chat') {
     const cleaned = stripScenarioMarkers(promptText);
     return {
@@ -348,8 +378,14 @@ export async function runRpcMode(opts) {
   }
 
   // --- extension host ---
+  let builtinMcpEnabled = false;
+  let mcpServer = null;
   if (options.skipExtensions !== true) {
     for (const ext of opts.extensions ?? []) {
+      if (ext === 'builtin:mcp') {
+        builtinMcpEnabled = true;
+        continue;
+      }
       try {
         const mod = await import(pathToFileURL(path.resolve(ext)).href);
         if (typeof mod.default === 'function') {
@@ -357,6 +393,23 @@ export async function runRpcMode(opts) {
         }
       } catch (err) {
         process.stderr.write(`[fake-pi] warning: failed to load extension ${ext}: ${err?.message ?? err}\n`);
+      }
+    }
+    if (builtinMcpEnabled && !opts.noMcp && typeof process.env.PI_CODING_AGENT_DIR === 'string') {
+      const mcpJsonPath = path.join(path.resolve(process.env.PI_CODING_AGENT_DIR), 'mcp.json');
+      mcpServer = resolveMcpServerFromConfigs([mcpJsonPath], 'agent-delegate');
+      if (!mcpServer && fs.existsSync(mcpJsonPath)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(mcpJsonPath, 'utf8'));
+          const entry = parsed?.mcpServers?.['agent-delegate'];
+          const url = entry?.env?.AGENT_DELEGATE_MCP_URL;
+          const token = entry?.env?.AGENT_DELEGATE_MCP_TOKEN;
+          if (typeof url === 'string' && url.length > 0 && typeof token === 'string' && token.length > 0) {
+            mcpServer = { name: 'agent-delegate', url, headers: { Authorization: `Bearer ${token}` } };
+          }
+        } catch {
+          // ignore malformed mcp.json
+        }
       }
     }
     for (const fn of handlers.session_start) {
@@ -455,6 +508,56 @@ export async function runRpcMode(opts) {
     await out({ type: 'turn_start' });
     const bg = [];
     let text = '';
+    if (turnCfg.plannerMcp) {
+      let mcpSeq = 0;
+      const gatedCallMcpTool = async (callArgs) => {
+        const toolCallId = `mcp_pln_${++mcpSeq}`;
+        const toolName = `mcp__agent_delegate__${callArgs.toolName}`;
+        const args = callArgs.arguments ?? {};
+        await out({ type: 'tool_execution_start', toolCallId, toolName, args });
+        let blocked = null;
+        for (const fn of handlers.tool_call) {
+          const r = await fn({ type: 'tool_call', toolCallId, toolName, input: args }, ctxFor(ac.signal));
+          if (r && r.block === true) {
+            blocked = r;
+            break;
+          }
+        }
+        if (blocked !== null) {
+          await out({
+            type: 'tool_execution_end',
+            toolCallId,
+            toolName,
+            result: { content: [{ type: 'text', text: blocked.reason ?? 'blocked' }] },
+            isError: true,
+          });
+          return { ok: false, message: blocked.reason ?? 'blocked', structuredContent: null };
+        }
+        executedCount += 1;
+        appendLine(process.env.FAKE_PI_EXEC_LOG, JSON.stringify({ toolCallId, toolName, args }));
+        const res = await callMcpTool(callArgs);
+        await out({
+          type: 'tool_execution_end',
+          toolCallId,
+          toolName,
+          result: { content: [{ type: 'text', text: JSON.stringify(res.structuredContent ?? res.message ?? {}) }] },
+          isError: !res.ok,
+          durationMs: 5,
+        });
+        return res;
+      };
+      await out({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'Executing Planner MCP turn...' } });
+      const res = await executePlannerMcpTurn({
+        prompt: turnCfg.plannerMcp.promptText,
+        scenarioCfg: turnCfg.plannerMcp.scenarioCfg,
+        mcpServer,
+        callMcpTool: gatedCallMcpTool,
+        clientName: 'fake-pi',
+        signal: ac.signal,
+      });
+      text += res.replyText;
+      await out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: res.replyText } });
+    }
     for (const step of turnCfg.steps ?? []) {
       if (ac.signal.aborted) {
         break;

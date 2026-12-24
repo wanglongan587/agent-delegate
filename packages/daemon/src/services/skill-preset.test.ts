@@ -72,6 +72,7 @@ function makeDoctorReport(
     authStatus: 'authenticated' | 'unauthenticated' | 'unknown';
     availableModels?: string[];
     quotaBlocked?: boolean;
+    capabilities?: DoctorReport['adapters'][number]['capabilities'];
   }>,
 ): DoctorReport {
   return {
@@ -99,7 +100,7 @@ function makeDoctorReport(
       version: a.installed ? '1.0.0' : null,
       authStatus: a.authStatus,
       availableModels: a.availableModels ?? [],
-      capabilities: DEFAULT_DRIVER_CAPABILITIES[a.adapterId],
+      capabilities: a.capabilities ?? DEFAULT_DRIVER_CAPABILITIES[a.adapterId],
       ...(a.quotaBlocked === true
         ? {
             quota: {
@@ -882,6 +883,31 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       assert.equal(planner.adapterId, 'codex');
       assert.equal(planner.enabled, true);
       assert.equal(planner.displayName, 'My planner');
+    });
+
+    it('binds preset_main_planner to certified Pi on a Pi-only machine with built-in MCP support', async () => {
+      const doctor = makeDoctorReport([
+        {
+          adapterId: 'pi',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['magpie/group/dynamic'],
+          capabilities: {
+            interactiveApproval: true,
+            mcpStreamableHttp: true,
+            mcpStdio: true,
+            persistentProcess: true,
+          },
+        },
+        { adapterId: 'claude-code', installed: false, authStatus: 'unknown' },
+        { adapterId: 'codex', installed: false, authStatus: 'unknown' },
+        { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
+      ]);
+      await initializer.initialize(doctor);
+      const planner = rosterService.getAgent('preset_main_planner');
+      assert.equal(planner.adapterId, 'pi');
+      assert.equal(planner.enabled, true);
+      assert.equal(planner.canDelegate, true);
     });
 
     it('initialize binds authenticated installed adapters, preserves user edits, and serializes concurrent calls safely', async () => {

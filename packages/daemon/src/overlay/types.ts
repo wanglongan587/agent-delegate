@@ -1,4 +1,4 @@
-import type { AdapterId, McpServerRef, TrustMode } from '@agent-delegate/shared';
+import type { AdapterId, McpServerRef, McpSessionRole, TrustMode } from '@agent-delegate/shared';
 import type { SessionOverlayRootKind, StatePaths } from '../config/index.js';
 
 export type SandboxErrorCode =
@@ -110,6 +110,7 @@ export interface MountOverlayInput {
   readonly allowedSkillRoots?: readonly string[];
   readonly mcpUrl?: string;
   readonly mcpServerName?: string;
+  readonly mcpSessionRole?: McpSessionRole;
   readonly mcpRefs?: readonly OverlayMcpServerRef[];
   /** Optional Delegate MCP Hub Streamable HTTP endpoint URL for scenario-mounted Hub tools. */
   readonly mcpHubUrl?: string;
@@ -154,6 +155,7 @@ export interface MountedOverlay {
   readonly opencodeConfigDir: string;
   readonly opencodeConfigPath: string;
   readonly piAgentDir: string;
+  readonly piMcpConfigPath: string;
   readonly piSessionPath: string;
   readonly sessionMcpToken: string;
   readonly mcpServerName: string;

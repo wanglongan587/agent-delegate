@@ -17,9 +17,10 @@ import { PiDriver, type PiDriverOptions } from './pi-driver.js';
 const T = { timeout: 90_000 };
 const CERT_OK: PiRpcCertification = {
   certified: true,
+  mcpSupported: true,
   reasons: [],
   key: 'test-key',
-  flags: { noContextFiles: true, noApprove: true },
+  flags: { noContextFiles: true, noApprove: true, builtinMcp: true },
   version: 'fake',
   durationMs: 0,
 };
@@ -662,9 +663,10 @@ describe('H1 same sessionPath is serialized across turns', () => {
 
 const CERT_FAIL: PiRpcCertification = {
   certified: false,
+  mcpSupported: false,
   reasons: ['binary does not support --mode rpc'],
   key: 'uncertified-key',
-  flags: { noContextFiles: false, noApprove: false },
+  flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
   version: '0.73.1',
   durationMs: 0,
 };
@@ -1345,6 +1347,120 @@ describe('T14 Pi RPC persistent process pool', () => {
       assert.equal(res2.status, 'completed');
       assert.ok(slot2AcquiredAt >= gateReleasedAt - 5);
       assert.equal(rig.spawns().length, 1, 'queued Turn 2 still reuses warm pooled PID');
+    } finally {
+      await rig.cleanup();
+    }
+  });
+
+  it('mounts builtin:mcp for planner turns, isolates pool fingerprint on mcp.json changes, runs readOnly+MCP via RPC, and fails closed without mcpSupported', T, async () => {
+    let cert: PiRpcCertification = CERT_OK;
+    const rig = await makeRig({
+      persistentSessionPool: true,
+      certifier: async () => cert,
+    });
+    try {
+      const sessionId = 'sess_pool_mcp';
+      rig.script({
+        options: {},
+        turns: [{ steps: [{ type: 'text', text: 'exec-ok' }] }],
+      });
+      const execRun = startRun(rig, { sessionId, mcpSessionRole: 'executor' });
+      assert.equal((await finishRun(rig, execRun)).result.status, 'completed');
+      const execArgv = rig.spawns()[0]!['argv'] as string[];
+      assert.equal(execArgv.includes('--no-mcp'), true);
+      assert.equal(execArgv.includes('builtin:mcp'), false);
+      const pidExec = Number(rig.spawns()[0]!['pid']);
+
+      // Planner turn on same session MUST NOT reuse non-MCP executor PID and MUST mount builtin:mcp before hook.
+      rig.script({ options: {}, turns: [{ steps: [{ type: 'text', text: 'planner-ok' }] }] });
+      const plannerRun = startRun(rig, {
+        sessionId,
+        mcpSessionRole: 'planner',
+        mcpEndpointUrl: 'http://127.0.0.1:9/mcp',
+        sessionMcpToken: 'a'.repeat(64),
+      });
+      assert.equal((await finishRun(rig, plannerRun)).result.status, 'completed');
+      assert.equal(rig.spawns().length, 2, 'planner MCP turn must not borrow executor PID');
+      const plannerArgv = rig.spawns()[1]!['argv'] as string[];
+      assert.equal(plannerArgv.includes('--no-mcp'), false);
+      assert.equal(plannerArgv[plannerArgv.indexOf('-e') + 1], 'builtin:mcp');
+      const pidPlanner = Number(rig.spawns()[1]!['pid']);
+      assert.notEqual(pidPlanner, pidExec);
+      await waitForCondition(() => !isPidAlive(pidExec), 5_000);
+
+      // Mutating pi-agent/mcp.json must invalidate the pooled planner process.
+      const mcpJsonPath = path.join(rig.h.sandboxDir, 'pi-agent', 'mcp.json');
+      assert.equal(fs.existsSync(mcpJsonPath), true, 'PiDriver auto-creates pi-agent/mcp.json when missing');
+      const parsedMcp = JSON.parse(fs.readFileSync(mcpJsonPath, 'utf8')) as {
+        autoEnableCodemode: boolean;
+        mcpServers: Record<string, { exposure: string; toolExposure?: Record<string, string> }>;
+      };
+      assert.equal(parsedMcp.autoEnableCodemode, false);
+      assert.equal(parsedMcp.mcpServers['agent-delegate']?.exposure, 'direct');
+      assert.equal(parsedMcp.mcpServers['agent-delegate']?.toolExposure?.['approve_tool'], 'hidden');
+      fs.writeFileSync(
+        mcpJsonPath,
+        JSON.stringify({
+          autoEnableCodemode: false,
+          mcpServers: {
+            'agent-delegate': {
+              type: 'http',
+              url: 'http://127.0.0.1:9/mcp',
+              headers: { Authorization: `Bearer ${'b'.repeat(64)}` },
+              exposure: 'direct',
+              toolExposure: { approve_tool: 'hidden' },
+            },
+          },
+        }),
+      );
+      rig.script({ options: {}, turns: [{ steps: [{ type: 'text', text: 'planner-token-rotated' }] }] });
+      const plannerRun2 = startRun(rig, {
+        sessionId,
+        mcpSessionRole: 'planner',
+        mcpEndpointUrl: 'http://127.0.0.1:9/mcp',
+        sessionMcpToken: 'b'.repeat(64),
+      });
+      assert.equal((await finishRun(rig, plannerRun2)).result.status, 'completed');
+      assert.equal(rig.spawns().length, 3, 'mcp.json change invalidates pooled PID');
+
+      // Non-pooled readOnly + enableMcp runs in certified RPC mode with mcp__* allowlisted in --tools.
+      const nonPoolRig = await makeRig({ persistentSessionPool: false, certifier: async () => CERT_OK });
+      try {
+        nonPoolRig.script({ options: {}, turns: [{ steps: [{ type: 'text', text: 'ro-mcp-ok' }] }] });
+        const roRun = startRun(nonPoolRig, {
+          sessionId: 'sess_ro_mcp',
+          readOnly: true,
+          mcpSessionRole: 'planner',
+          mcpEndpointUrl: 'http://127.0.0.1:9/mcp',
+          sessionMcpToken: 'c'.repeat(64),
+          allowedMcpTools: ['list_roster_agents', 'mcp__agent_delegate__list_roster_agents', 'mcp__agent_delegate__approve_tool'],
+        });
+        const roRes = await finishRun(nonPoolRig, roRun);
+        assert.equal(roRes.result.status, 'completed');
+        assert.equal(roRes.result.executionMode, 'rpc-hook');
+        const roArgv = nonPoolRig.spawns()[0]!['argv'] as string[];
+        assert.equal(roArgv[roArgv.indexOf('-e') + 1], 'builtin:mcp');
+        assert.equal(roArgv[roArgv.indexOf('--tools') + 1], 'read,grep,find,ls,mcp__agent_delegate__list_roster_agents');
+      } finally {
+        await nonPoolRig.cleanup();
+      }
+
+      // Binary without builtin:mcp support fails closed on MCP turns.
+      cert = { ...CERT_OK, mcpSupported: false, key: 'no-mcp-key', flags: { noContextFiles: true, noApprove: true, builtinMcp: false } };
+      const failRig = await makeRig({ persistentSessionPool: false, certifier: async () => cert });
+      try {
+        const badRun = startRun(failRig, {
+          sessionId: 'sess_fail_mcp',
+          mcpSessionRole: 'planner',
+          mcpEndpointUrl: 'http://127.0.0.1:9/mcp',
+          sessionMcpToken: 'd'.repeat(64),
+        });
+        const badRes = await finishRun(failRig, badRun);
+        assert.equal(badRes.result.status, 'failed');
+        assert.match(badRes.result.errorMessage ?? '', /builtin:mcp/i);
+      } finally {
+        await failRig.cleanup();
+      }
     } finally {
       await rig.cleanup();
     }

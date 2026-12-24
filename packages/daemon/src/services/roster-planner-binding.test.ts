@@ -298,4 +298,62 @@ describe('RosterService planner binding guard', () => {
       { rosterAgentId: custom.id, adapterId: 'pi', canDelegate: true },
     );
   });
+
+  it('allows creating and updating delegating pi roles when live doctor reports Pi built-in MCP support', () => {
+    const liveRosterService = new RosterService({
+      statePaths,
+      rosterRepo: store.repos.rosterAgents,
+      skillsRepo: store.repos.skillsIndex,
+      eventBus,
+      idGenerator: () => `agent_live_${++idSeq}`,
+      getDoctorReport: () => ({
+        ok: true,
+        scannedAt: '2026-12-24T00:00:00.000Z',
+        host: {
+          platform: 'win32',
+          arch: 'x64',
+          release: '10.0',
+          nodeVersion: '22.19.0',
+          isWsl: false,
+        },
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        stateDir: statePaths.stateDir,
+        git: { installed: true, executablePath: 'git', version: '2.47.0' },
+        adapters: [
+          {
+            adapterId: 'pi',
+            installed: true,
+            executablePath: 'pi',
+            version: '1.11.0',
+            authStatus: 'authenticated',
+            availableModels: ['magpie/group/dynamic'],
+            capabilities: {
+              interactiveApproval: true,
+              mcpStreamableHttp: true,
+              mcpStdio: true,
+              persistentProcess: true,
+            },
+          },
+        ],
+      }),
+    });
+
+    const piPlanner = liveRosterService.createAgent({
+      displayName: 'Pi Live Planner',
+      adapterId: 'pi',
+      canDelegate: true,
+    });
+    assert.equal(piPlanner.adapterId, 'pi');
+    assert.equal(piPlanner.canDelegate, true);
+
+    const specialist = liveRosterService.createAgent({
+      displayName: 'Pi Specialist',
+      adapterId: 'pi',
+      canDelegate: false,
+    });
+    const promoted = liveRosterService.updateAgent(specialist.id, { canDelegate: true });
+    assert.equal(promoted.adapterId, 'pi');
+    assert.equal(promoted.canDelegate, true);
+  });
 });

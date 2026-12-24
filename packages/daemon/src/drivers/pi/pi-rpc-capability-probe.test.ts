@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DRIVER_CAPABILITIES, DriverRunDetailResponseSchema } from '@agent-delegate/shared';
 import { createHarness, FAKE_PI, type Harness } from '../_shared/driver-test-harness.js';
+import { getStartupToolPolicy } from '../core/index.js';
 import { PiDriver, PI_DRIVER_CAPABILITIES, buildPiRpcArgs, buildPiTurnPlan } from './pi-driver.js';
 import {
   certifyPiRpc,
@@ -54,15 +55,20 @@ describe('T08 offline RPC self-test (certifyPiRpc against fake-pi)', () => {
     try {
       const cert = await certify(h);
       assert.equal(cert.certified, true, cert.reasons.join('; '));
+      assert.equal(cert.mcpSupported, true, 'fake-pi with builtin:mcp advertises mcpSupported=true');
       assert.equal(cert.flags.noContextFiles, true);
       assert.equal(cert.flags.noApprove, true);
+      assert.equal(cert.flags.builtinMcp, true);
       const spec = h.supervisor.specs.find((s) => (s.runId ?? '').startsWith('pi_selftest_'));
       assert.ok(spec, 'self-test process went through the supervisor');
       const args = [...(spec.args ?? [])];
-      for (const must of ['--mode', 'rpc', '-ne', '--no-mcp', '-ns', '-np', '-e']) {
+      for (const must of ['--mode', 'rpc', '-ne', '-ns', '-np', '-e']) {
         assert.ok(args.includes(must), `argv has ${must}`);
       }
-      const hookArg = args[args.indexOf('-e') + 1]!;
+      assert.equal(args.includes('--no-mcp'), false, 'builtin:mcp self-test omits --no-mcp');
+      const extArgs = args.flatMap((a, i) => (a === '-e' ? [args[i + 1]!] : []));
+      assert.equal(extArgs[0], 'builtin:mcp', 'self-test loads builtin:mcp before the approval hook');
+      const hookArg = extArgs[1]!;
       assert.match(hookArg, /ad-pi-selftest-[^/\\]+[/\\]assets[/\\]approval-hook\.mjs$/, 'self-test materializes private verified hook copy');
       assert.equal(fs.existsSync(hookArg), false, 'self-test cleans up its temporary asset dir after completion');
     } finally {
@@ -148,7 +154,23 @@ describe('T08 offline RPC self-test (certifyPiRpc against fake-pi)', () => {
     });
   }
 
-  it('help parsing: required flags missing are listed; optional -nc/-na only set flags', () => {
+  it('certified RPC without builtin:mcp keeps mcpSupported=false and runs self-test with --no-mcp', T, async () => {
+    const h = await createHarness('ad-pi-probe-');
+    try {
+      const cert = await certify(h, { env: rpcEnv(h, { FAKE_PI_NO_BUILTIN_MCP: '1' }) });
+      assert.equal(cert.certified, true, cert.reasons.join('; '));
+      assert.equal(cert.mcpSupported, false);
+      assert.equal(cert.flags.builtinMcp, false);
+      const spec = h.supervisor.specs.find((s) => (s.runId ?? '').startsWith('pi_selftest_'))!;
+      const args = [...(spec.args ?? [])];
+      assert.equal(args.includes('--no-mcp'), true);
+      assert.equal(args.includes('builtin:mcp'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('help parsing: required flags missing are listed; optional -nc/-na/builtinMcp only set flags', () => {
     const none = parseRpcHelp('Usage: pi\n  --mode <m>\n  --session <p>');
     assert.ok(none.missing.length > 0);
     const full = parseRpcHelp(
@@ -157,6 +179,12 @@ describe('T08 offline RPC self-test (certifyPiRpc against fake-pi)', () => {
     assert.deepEqual(full.missing, []);
     assert.equal(full.flags.noContextFiles, false);
     assert.equal(full.flags.noApprove, false);
+    assert.equal(full.flags.builtinMcp, false);
+    const withMcp = parseRpcHelp(
+      ['pi mcp <command>', '--mode <rpc|json>', '--session <p>', '-ne, --no-extensions', '--no-mcp', '-e, --extension <p> Load builtin:<name>', '-ns, --no-skills', '-np, --no-prompt-templates', '--skill <p>', 'rpc'].join('\n'),
+    );
+    assert.deepEqual(withMcp.missing, []);
+    assert.equal(withMcp.flags.builtinMcp, true);
   });
 });
 
@@ -175,7 +203,7 @@ describe('T08 certification cache is content-addressed', () => {
       let calls = 0;
       const cache = new PiRpcCertificationCache(async () => {
         calls += 1;
-        return { certified: true, reasons: [], key: `k${String(calls)}`, flags: { noContextFiles: true, noApprove: true }, version: null, durationMs: 0 };
+        return { certified: true, mcpSupported: true, reasons: [], key: `k${String(calls)}`, flags: { noContextFiles: true, noApprove: true, builtinMcp: true }, version: null, durationMs: 0 };
       });
       const sup = { spawnManaged: async () => { throw new Error('unused'); } };
       const opts = (bin: string): CertifyPiRpcOptions => ({ supervisor: sup, binary: bin, env: { ...process.env } });
@@ -198,7 +226,7 @@ describe('T08 certification cache is content-addressed', () => {
       let calls = 0;
       const cache = new PiRpcCertificationCache(async () => {
         calls += 1;
-        return { certified: false, reasons: ['nope'], key: null, flags: { noContextFiles: false, noApprove: false }, version: null, durationMs: 0 };
+        return { certified: false, mcpSupported: false, reasons: ['nope'], key: null, flags: { noContextFiles: false, noApprove: false, builtinMcp: false }, version: null, durationMs: 0 };
       });
       const bin = makeBin(dir, 'console.log(1);', 0);
       const o: CertifyPiRpcOptions = { supervisor: { spawnManaged: async () => { throw new Error('x'); } }, binary: bin, env: { ...process.env } };
@@ -249,13 +277,13 @@ describe('T15 assets and isolation arguments', () => {
     }
   });
 
-  it('buildPiRpcArgs: isolation flags are unconditional; explicit skills only; no flag can drop -ne/--no-mcp', () => {
+  it('buildPiRpcArgs: isolation flags are unconditional; enableMcp swaps --no-mcp for -e builtin:mcp before hook', () => {
     const req = { runId: 'r', sessionId: 's', prompt: 'p', sandboxDir: path.join(os.tmpdir(), 'sbx'), trustMode: 'strict' as const, skillPaths: [path.join(os.tmpdir(), 'skills', 'one'), path.join(os.tmpdir(), 'skills', 'two', 'SKILL.md')] };
     const plan = buildPiTurnPlan(req, { env: {} });
     const hook = path.join(os.tmpdir(), 'priv', 'approval-hook.mjs');
     for (const flags of [
-      { noContextFiles: true, noApprove: true },
-      { noContextFiles: false, noApprove: false },
+      { noContextFiles: true, noApprove: true, builtinMcp: true },
+      { noContextFiles: false, noApprove: false, builtinMcp: false },
     ]) {
       const args = buildPiRpcArgs(req, plan, flags, hook);
       assert.deepEqual(args.slice(0, 4), ['--mode', 'rpc', '--session', plan.sessionPath]);
@@ -269,25 +297,45 @@ describe('T15 assets and isolation arguments', () => {
       assert.deepEqual(skills, [path.join(os.tmpdir(), 'skills', 'one', 'SKILL.md'), path.join(os.tmpdir(), 'skills', 'two', 'SKILL.md')]);
       assert.equal(args.includes('--mode') && args[args.indexOf('--mode') + 1] === 'rpc', true);
     }
+
+    const mcpArgs = buildPiRpcArgs(req, plan, { noContextFiles: true, noApprove: true, builtinMcp: true }, hook, { enableMcp: true });
+    assert.equal(mcpArgs.includes('--no-mcp'), false);
+    const extArgs = mcpArgs.flatMap((a, i) => (a === '-e' ? [mcpArgs[i + 1]!] : []));
+    assert.deepEqual(extArgs, ['builtin:mcp', hook]);
+
+    const roPolicy = getStartupToolPolicy({
+      readOnly: true,
+      allowedMcpTools: ['list_roster_agents', 'mcp__agent_delegate__list_roster_agents', 'mcp__agent_delegate__approve_tool'],
+    });
+    assert.deepEqual(roPolicy.piToolsFlag, ['--tools', 'read,grep,find,ls,mcp__agent_delegate__list_roster_agents']);
   });
 });
 
 describe('T23 capabilities are per binary and API schema keeps executionMode', () => {
-  it('two probes (certified vs not) return independent, frozen capability objects; MCP stays false', T, async () => {
+  it('three probes (RPC+MCP vs RPC-only vs uncertified) return independent, frozen capability objects', T, async () => {
     const h = await createHarness('ad-pi-caps-');
     try {
       const withRpc = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: rpcEnv(h) });
       const withRpcPool = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: rpcEnv(h), persistentSessionPool: true });
+      const withRpcNoMcp = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: rpcEnv(h, { FAKE_PI_NO_BUILTIN_MCP: '1' }) });
       const withoutRpcPool = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, persistentSessionPool: true });
       const withoutRpc = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env });
       const a = await withRpc.probe({ env: rpcEnv(h), userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp, timeoutMs: 20_000 });
       const aPool = await withRpcPool.probe({ env: rpcEnv(h), userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp, timeoutMs: 20_000 });
+      const aNoMcp = await withRpcNoMcp.probe({ env: rpcEnv(h, { FAKE_PI_NO_BUILTIN_MCP: '1' }), userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp, timeoutMs: 20_000 });
       const bPool = await withoutRpcPool.probe({ env: h.env, userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp, timeoutMs: 20_000 });
       const b = await withoutRpc.probe({ env: h.env, userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp, timeoutMs: 20_000 });
       assert.equal(a.capabilities.interactiveApproval, true);
+      assert.equal(a.capabilities.mcpStdio, true);
+      assert.equal(a.capabilities.mcpStreamableHttp, true);
       assert.equal(a.capabilities.persistentProcess, false, 'persistentSessionPool=false keeps persistentProcess false');
       assert.equal(aPool.capabilities.interactiveApproval, true);
+      assert.equal(aPool.capabilities.mcpStdio, true);
+      assert.equal(aPool.capabilities.mcpStreamableHttp, true);
       assert.equal(aPool.capabilities.persistentProcess, true, 'certified + persistentSessionPool=true enables persistentProcess per-binary');
+      assert.equal(aNoMcp.capabilities.interactiveApproval, true);
+      assert.equal(aNoMcp.capabilities.mcpStdio, false);
+      assert.equal(aNoMcp.capabilities.mcpStreamableHttp, false);
       assert.equal(bPool.capabilities.interactiveApproval, false);
       assert.equal(bPool.capabilities.persistentProcess, false, 'uncertified binary keeps persistentProcess false even with persistentSessionPool=true');
       assert.equal(b.capabilities.interactiveApproval, false);
@@ -296,12 +344,14 @@ describe('T23 capabilities are per binary and API schema keeps executionMode', (
       assert.notEqual(a.capabilities, PI_DRIVER_CAPABILITIES);
       assert.equal(Object.isFrozen(a.capabilities), true);
       assert.equal(Object.isFrozen(aPool.capabilities), true);
-      for (const c of [a.capabilities, aPool.capabilities, bPool.capabilities, b.capabilities]) {
+      for (const c of [bPool.capabilities, b.capabilities]) {
         assert.equal(c.mcpStdio, false);
         assert.equal(c.mcpStreamableHttp, false);
       }
       assert.equal(b.capabilities.persistentProcess, false);
       assert.equal(DEFAULT_DRIVER_CAPABILITIES.pi.interactiveApproval, false, 'shared default is never flipped');
+      assert.equal(DEFAULT_DRIVER_CAPABILITIES.pi.mcpStdio, false, 'shared default mcpStdio stays false');
+      assert.equal(DEFAULT_DRIVER_CAPABILITIES.pi.mcpStreamableHttp, false, 'shared default mcpStreamableHttp stays false');
       assert.equal(DEFAULT_DRIVER_CAPABILITIES.pi.persistentProcess, false, 'shared default persistentProcess stays false');
       assert.equal(PI_DRIVER_CAPABILITIES.interactiveApproval, false);
       assert.equal(PI_DRIVER_CAPABILITIES.persistentProcess, false);
@@ -332,9 +382,10 @@ describe('T23 capabilities are per binary and API schema keeps executionMode', (
         env: h.env,
         rpcCertifier: async () => ({
           certified: false,
+          mcpSupported: false,
           key: 'stub-warm',
           version: null,
-          flags: { noContextFiles: false, noApprove: false },
+          flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
           reasons: ['stub uncertified'],
           durationMs: 0,
         }),

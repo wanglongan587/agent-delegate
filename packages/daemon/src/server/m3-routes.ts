@@ -1,4 +1,5 @@
 import {
+  AdapterIdSchema,
   AgentMemoResponseSchema,
   DeleteRosterAgentResponseSchema,
   DeleteSkillResponseSchema,
@@ -12,6 +13,7 @@ import {
   RosterAgentResponseSchema,
   ScanLocalSkillsResponseSchema,
   SkillDetailResponseSchema,
+  supportsPlannerMcp,
   SyncWorkspaceMemoryResponseSchema,
   WorkspaceMemoryResponseSchema,
   WorkspaceResponseSchema,
@@ -122,6 +124,44 @@ function wrapHandler(fn: (ctx: DaemonRequestContext) => Promise<void> | void): D
 
 function requireParam(ctx: DaemonRequestContext, name: string): string {
   return ctx.params[name] ?? '';
+}
+
+async function ensureDoctorReadyForPlannerBinding(
+  deps: Pick<M3RouteDeps, 'doctor' | 'roster'>,
+  body: unknown,
+  existingAgentId?: string,
+): Promise<void> {
+  if (deps.doctor.getCachedReport() !== null || !isPlainObject(body)) {
+    return;
+  }
+  const existing =
+    existingAgentId !== undefined
+      ? (() => {
+          try {
+            return deps.roster.getAgent(existingAgentId);
+          } catch {
+            return null;
+          }
+        })()
+      : null;
+  const rawCanDelegate = body['canDelegate'];
+  const effectiveCanDelegate =
+    typeof rawCanDelegate === 'boolean'
+      ? rawCanDelegate
+      : existing !== null
+        ? existing.canDelegate
+        : true;
+  if (!effectiveCanDelegate) {
+    return;
+  }
+  const rawAdapterId = body['adapterId'];
+  const candidateAdapter =
+    rawAdapterId !== undefined ? rawAdapterId : existing?.adapterId;
+  const parsedAdapter = AdapterIdSchema.safeParse(candidateAdapter);
+  if (!parsedAdapter.success || supportsPlannerMcp(parsedAdapter.data, null)) {
+    return;
+  }
+  await deps.doctor.getOrScan().catch(() => null);
 }
 
 /**
@@ -247,6 +287,7 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       auth: 'daemon_bearer',
       handler: wrapHandler(async (ctx) => {
         const body = await ctx.readJsonBody<unknown>({ maxBytes: defaultMaxBytes });
+        await ensureDoctorReadyForPlannerBinding(deps, body);
         const agent = deps.roster.createAgent(body);
         ctx.sendJson(201, RosterAgentResponseSchema.parse({ agent }));
       }),
@@ -265,8 +306,10 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       path: '/api/roster-agents/:id',
       auth: 'daemon_bearer',
       handler: wrapHandler(async (ctx) => {
+        const id = requireParam(ctx, 'id');
         const body = await ctx.readJsonBody<unknown>({ maxBytes: defaultMaxBytes });
-        const agent = deps.roster.updateAgent(requireParam(ctx, 'id'), body);
+        await ensureDoctorReadyForPlannerBinding(deps, body, id);
+        const agent = deps.roster.updateAgent(id, body);
         ctx.sendJson(200, RosterAgentResponseSchema.parse({ agent }));
       }),
     },

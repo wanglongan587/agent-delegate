@@ -7,6 +7,7 @@ import {
   EntityIdSchema,
   type McpServerRef,
   McpServerRefSchema,
+  PERMISSION_MCP_TOOL_NAME,
   type TrustMode,
 } from '@agent-delegate/shared';
 import {
@@ -635,10 +636,86 @@ export function buildCodexConfigToml(input: {
   return `${lines.join('\n')}\n`;
 }
 
+export function buildPiMcpConfig(input: {
+  readonly mcpServerName: string;
+  readonly mcpUrl?: string;
+  readonly daemonMcpTransport?: DaemonMcpTransport;
+  readonly sessionMcpToken: string;
+  readonly mcpRefs: readonly McpServerRef[];
+  readonly includeDaemonMcp?: boolean;
+  readonly disableAllTools?: boolean;
+}): Record<string, unknown> {
+  const mcpServers: Record<string, unknown> = {};
+
+  if (!input.disableAllTools) {
+    if (input.includeDaemonMcp !== false && input.mcpUrl !== undefined) {
+      if (input.daemonMcpTransport === 'stdio') {
+        mcpServers[input.mcpServerName] = {
+          type: 'stdio',
+          command: process.execPath,
+          args: [resolveMcpStdioBridgePath()],
+          env: {
+            AGENT_DELEGATE_MCP_URL: input.mcpUrl,
+            AGENT_DELEGATE_MCP_TOKEN: input.sessionMcpToken,
+          },
+          exposure: 'direct',
+          toolExposure: {
+            [PERMISSION_MCP_TOOL_NAME]: 'hidden',
+          },
+        };
+      } else {
+        mcpServers[input.mcpServerName] = {
+          type: 'http',
+          url: input.mcpUrl,
+          headers: {
+            Authorization: `Bearer ${input.sessionMcpToken}`,
+          },
+          exposure: 'direct',
+          toolExposure: {
+            [PERMISSION_MCP_TOOL_NAME]: 'hidden',
+          },
+        };
+      }
+    }
+
+    for (const ref of input.mcpRefs) {
+      if (ref.transport === 'streamable_http') {
+        const entry: Record<string, unknown> = {
+          type: 'http',
+          url: ref.url,
+          exposure: 'direct',
+        };
+        if (ref.headers !== undefined && Object.keys(ref.headers).length > 0) {
+          entry['headers'] = { ...ref.headers };
+        }
+        mcpServers[ref.id] = entry;
+      } else {
+        const entry: Record<string, unknown> = {
+          type: 'stdio',
+          command: ref.command,
+          args: [...ref.args],
+          exposure: 'direct',
+        };
+        if (ref.env !== undefined && Object.keys(ref.env).length > 0) {
+          entry['env'] = { ...ref.env };
+        }
+        mcpServers[ref.id] = entry;
+      }
+    }
+  }
+
+  return {
+    autoEnableCodemode: false,
+    mcpServers,
+  };
+}
+
 export interface WriteSandboxMcpConfigsOptions {
   readonly mcpConfigPath: string;
   readonly opencodeConfigPath: string;
   readonly codexConfigPath: string;
+  readonly piMcpConfigPath?: string;
+  readonly includeDaemonMcpForPi?: boolean;
   readonly systemPromptPath: string;
   readonly systemPromptContent: string;
   readonly mcpServerName?: string;
@@ -756,6 +833,21 @@ export function writeSandboxMcpConfigs(
   writePrivateFileAtomic(options.mcpConfigPath, claudeJson, { mode: PRIVATE_FILE_MODE });
   writePrivateFileAtomic(options.opencodeConfigPath, opencodeJson, { mode: PRIVATE_FILE_MODE });
   writePrivateFileAtomic(options.codexConfigPath, codexToml, { mode: PRIVATE_FILE_MODE });
+
+  if (options.piMcpConfigPath !== undefined) {
+    const piConfig = buildPiMcpConfig({
+      mcpServerName,
+      ...(validatedMcpUrl !== undefined ? { mcpUrl: validatedMcpUrl } : {}),
+      daemonMcpTransport,
+      sessionMcpToken,
+      mcpRefs: sanitizedRefs,
+      includeDaemonMcp: options.includeDaemonMcpForPi ?? false,
+      ...(options.disableAllTools !== undefined ? { disableAllTools: options.disableAllTools } : {}),
+    });
+    const piJson = `${JSON.stringify(piConfig, null, 2)}\n`;
+    assertNoDaemonTokenLeak(piJson, options.daemonToken, 'pi-agent/mcp.json');
+    writePrivateFileAtomic(options.piMcpConfigPath, piJson, { mode: PRIVATE_FILE_MODE });
+  }
 
   return {
     mcpServerName,

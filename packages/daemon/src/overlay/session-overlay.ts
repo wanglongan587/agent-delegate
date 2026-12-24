@@ -153,6 +153,7 @@ export class SessionOverlay {
     const mcpConfigPath = path.join(overlayDir, 'mcp-config.json');
     const opencodeConfigPath = path.join(opencodeConfigDir, 'opencode.json');
     const codexConfigPath = path.join(codexHomeDir, 'config.toml');
+    const piMcpConfigPath = path.join(piAgentDir, 'mcp.json');
     const piSessionPath = path.join(piAgentDir, 'session.jsonl');
 
     const resolvedMcpTransport =
@@ -164,6 +165,8 @@ export class SessionOverlay {
       mcpConfigPath,
       opencodeConfigPath,
       codexConfigPath,
+      piMcpConfigPath,
+      includeDaemonMcpForPi: input.mcpSessionRole === 'planner',
       systemPromptPath,
       systemPromptContent: promptResult.systemPromptContent,
       ...(input.mcpServerName !== undefined ? { mcpServerName: input.mcpServerName } : {}),
@@ -240,6 +243,7 @@ export class SessionOverlay {
       opencodeConfigDir,
       opencodeConfigPath,
       piAgentDir,
+      piMcpConfigPath,
       piSessionPath,
       sessionMcpToken: mcpConfigs.sessionMcpToken,
       mcpServerName: mcpConfigs.mcpServerName,

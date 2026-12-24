@@ -72,7 +72,7 @@
 
 ### 3.2 常驻角色花名册与跨 CLI 技能资产中心
 - **常驻角色（Roster Agent）配置项**：唯一标识、显示名称与头像、绑定适配器（`claude-code` / `codex` / `opencode` / `pi`）、指定模型标识、是否可担任规划者/可委派（`canDelegate`，默认 `true`）、角色人设与职责边界提示词、勾选挂载的 `SKILL.md` 技能列表、MCP 服务引用、默认信任档位。
-  - **规划者绑定守卫**：`canDelegate=true` 的角色只能绑定支持 Planner MCP 的适配器（`claude-code`、`codex`、`opencode`）；无 MCP 传输的 `pi` 仅可绑定为 `canDelegate=false` 的专项角色。用户创建或改绑违反此约束时返回 `400 UNSUPPORTED_PLANNER_ADAPTER`（`details` 含 `rosterAgentId`、`adapterId`、`canDelegate`）；内置预置角色初始化/重绑定时可在无兼容引擎的机器上诚实降级绑定。
+  - **规划者绑定守卫**：`canDelegate=true` 的角色只能绑定经实时 `DoctorReport` 探测支持 Planner MCP（`mcpStreamableHttp || mcpStdio`）的适配器（`claude-code`、`codex`、`opencode`，以及支持内置 `builtin:mcp` 且通过 RPC 自检的 `@earendil-works/pi-coding-agent`）；无 MCP 传输的旧版 `pi` 仅可绑定为 `canDelegate=false` 的专项角色。用户创建或改绑违反此约束时返回 `400 UNSUPPORTED_PLANNER_ADAPTER`（`details` 含 `rosterAgentId`、`adapterId`、`canDelegate`）；内置预置角色初始化/重绑定时可在无兼容引擎的机器上诚实降级绑定。
 - **按需临时角色（Ephemeral Agent）**：支持规划者在编排计划时针对特殊一次性任务临时定义角色设定与模型，生命周期随所属执行计划结束而销毁。
 - **统一技能库（`SKILL.md`）**：中心化存储标准 `SKILL.md`（含附属模板文件），并提供一键扫描导入本机 `~/.claude/skills`、`~/.agents/skills` 等已有技能资产的能力。更换角色底层 CLI 时无需重复配置技能。
 

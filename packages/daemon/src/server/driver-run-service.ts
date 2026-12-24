@@ -1022,6 +1022,7 @@ export class DriverRunService {
         ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
         ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
         mcpServerName: 'agent-delegate',
+        mcpSessionRole: effectiveMcpSessionRole,
         daemonToken: this.daemonToken,
         ...(this.env !== undefined ? { baseEnv: this.env } : {}),
         ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),

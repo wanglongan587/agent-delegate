@@ -3,7 +3,16 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { ensurePrivateDirectory } from '../../config/index.js';
+import {
+  ensurePrivateDirectory,
+  PRIVATE_FILE_MODE,
+  writePrivateFileAtomic,
+} from '../../config/index.js';
+import {
+  buildPiMcpConfig,
+  DEFAULT_DAEMON_MCP_SERVER_NAME,
+  resolveDaemonMcpTransport,
+} from '../../overlay/mcp-config.js';
 import {
   type AdapterDoctorStatus,
   type CanonicalAgentEvent,
@@ -213,6 +222,7 @@ export function buildPiTurnPlan(
     readOnly: req.readOnly,
     trustMode: req.trustMode,
     allowPaths: req.allowPaths,
+    ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
   });
 
   const flags = deps.supportedFlags ?? DEFAULT_PI_SUPPORTED_FLAGS;
@@ -276,9 +286,59 @@ function normalizePiRpcSkillArgs(skillPaths: readonly string[] | undefined): str
   ]);
 }
 
+export function hasConfiguredPiMcpServers(agentDir: string): boolean {
+  try {
+    const raw = fs.readFileSync(path.join(agentDir, 'mcp.json'), 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return false;
+    }
+    const servers = (parsed as Record<string, unknown>)['mcpServers'];
+    if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
+      return false;
+    }
+    for (const entry of Object.values(servers as Record<string, unknown>)) {
+      if (typeof entry === 'object' && entry !== null && !Array.isArray(entry)) {
+        if ((entry as Record<string, unknown>)['enabled'] !== false) {
+          return true;
+        }
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function ensurePlannerPiMcpConfigIfMissing(req: DriverTurnRequest, plan: PiTurnPlan): void {
+  if (
+    req.disableAllTools === true ||
+    req.mcpSessionRole !== 'planner' ||
+    req.mcpEndpointUrl === undefined ||
+    req.sessionMcpToken === undefined ||
+    hasConfiguredPiMcpServers(plan.agentDir)
+  ) {
+    return;
+  }
+  const config = buildPiMcpConfig({
+    mcpServerName: DEFAULT_DAEMON_MCP_SERVER_NAME,
+    mcpUrl: req.mcpEndpointUrl,
+    daemonMcpTransport: resolveDaemonMcpTransport(undefined, plan.env),
+    sessionMcpToken: req.sessionMcpToken,
+    mcpRefs: [],
+    includeDaemonMcp: true,
+  });
+  writePrivateFileAtomic(
+    path.join(plan.agentDir, 'mcp.json'),
+    `${JSON.stringify(config, null, 2)}\n`,
+    { mode: PRIVATE_FILE_MODE },
+  );
+}
+
 /**
- * Builds the exact `pi --mode rpc` argv for one turn. Isolation (`-ne`, `--no-mcp`, the verified
- * hook via `-e`, `-ns`, `-np`) is unconditional: there is deliberately NO compat path that drops it.
+ * Builds the exact `pi --mode rpc` argv for one turn. Isolation (`-ne`, the verified hook via `-e`,
+ * `-ns`, `-np`) is unconditional; when `opts.enableMcp` is true, loads only `builtin:mcp` before the
+ * approval hook (omitting `--no-mcp`) so `$PI_CODING_AGENT_DIR/mcp.json` connects under isolation.
  * With `-ns`, only service-validated skill directories are passed explicitly via `--skill`.
  */
 export function buildPiRpcArgs(
@@ -286,6 +346,7 @@ export function buildPiRpcArgs(
   plan: PiTurnPlan,
   flags: PiRpcFlags,
   hookPath: string,
+  opts?: { readonly enableMcp?: boolean },
 ): string[] {
   const startupPolicy = getStartupToolPolicy({
     disableAllTools: req.disableAllTools,
@@ -293,15 +354,17 @@ export function buildPiRpcArgs(
     readOnly: req.readOnly,
     trustMode: req.trustMode,
     allowPaths: req.allowPaths,
+    ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
   });
   const skillArgs = normalizePiRpcSkillArgs(req.skillPaths);
+  const mcpArgs = opts?.enableMcp === true ? ['-e', 'builtin:mcp'] : ['--no-mcp'];
   return [
     '--mode',
     'rpc',
     '--session',
     plan.sessionPath,
     '-ne',
-    '--no-mcp',
+    ...mcpArgs,
     '-e',
     hookPath,
     ...(flags.noContextFiles ? ['-nc'] : []),
@@ -384,6 +447,7 @@ function computePiPoolFingerprint(opts: {
   readonly req: DriverTurnRequest;
   readonly env: NodeJS.ProcessEnv;
   readonly flags: PiRpcFlags;
+  readonly enableMcp: boolean;
 }): string {
   const startupPolicy = getStartupToolPolicy({
     disableAllTools: opts.req.disableAllTools,
@@ -391,6 +455,7 @@ function computePiPoolFingerprint(opts: {
     readOnly: opts.req.readOnly,
     trustMode: opts.req.trustMode,
     allowPaths: opts.req.allowPaths,
+    ...(opts.req.allowedMcpTools !== undefined ? { allowedMcpTools: opts.req.allowedMcpTools } : {}),
   });
   return computeSessionProcessFingerprint({
     parts: {
@@ -414,6 +479,9 @@ function computePiPoolFingerprint(opts: {
       disableAllTools: opts.req.disableAllTools === true,
       workspaceBound: opts.req.workspaceBound !== false,
       trustMode: opts.req.trustMode ?? 'sandbox_smart',
+      enableMcp: opts.enableMcp,
+      mcpSessionRole: opts.req.mcpSessionRole ?? 'executor',
+      allowedMcpTools: [...(opts.req.allowedMcpTools ?? [])].sort(),
       noContextFiles: opts.flags.noContextFiles,
       noApprove: opts.flags.noApprove,
       skills: normalizePiRpcSkillArgs(opts.req.skillPaths),
@@ -422,6 +490,7 @@ function computePiPoolFingerprint(opts: {
       path.join(opts.plan.agentDir, 'models.json'),
       path.join(opts.plan.agentDir, 'auth.json'),
       path.join(opts.plan.agentDir, 'settings.json'),
+      path.join(opts.plan.agentDir, 'mcp.json'),
       opts.env['FAKE_PI_RPC_SCRIPT'],
     ],
   });
@@ -759,8 +828,9 @@ export class PiDriver {
 
     const availableModels = await this.listModels(resolved.binary, env, probeCwd);
 
-    // Interactive approval is only reported when THIS binary passed the offline RPC self-test.
-    // persistentProcess is gated by persistentSessionPool && cert.certified on THIS binary's frozen caps; MCP stays false.
+    // Interactive approval and built-in MCP are only reported when THIS binary passed the offline
+    // RPC self-test (and advertised `builtin:mcp` support for MCP).
+    // persistentProcess is gated by persistentSessionPool && cert.certified on THIS binary's frozen caps.
     let diagnostic: string | undefined;
     try {
       const cert = await this.certCache.get({
@@ -774,8 +844,8 @@ export class PiDriver {
         ...PI_DRIVER_CAPABILITIES,
         interactiveApproval: cert.certified,
         persistentProcess: this.persistentSessionPool && cert.certified,
-        mcpStdio: false,
-        mcpStreamableHttp: false,
+        mcpStdio: cert.certified && cert.mcpSupported,
+        mcpStreamableHttp: cert.certified && cert.mcpSupported,
       });
       if (!cert.certified) {
         diagnostic = `Pi RPC approval not certified: ${cert.reasons.join('; ')}`;
@@ -814,13 +884,14 @@ export class PiDriver {
     req: DriverTurnRequest,
     plan: PiTurnPlan,
     usePool: boolean,
+    enableMcp: boolean,
   ): Promise<
     | { readonly kind: 'json'; readonly diagnostic?: string }
     | { readonly kind: 'rpc'; readonly cert: PiRpcCertification }
     | { readonly kind: 'fail'; readonly message: string }
   > {
-    // Non-pooled read-only / toolless / repo-less turns cannot write: JSON legacy is safe and needs no hook.
-    if (plan.policyMode !== 'writable' && !usePool) {
+    // Non-pooled read-only / toolless / repo-less turns without MCP cannot write: JSON legacy is safe and needs no hook.
+    if (plan.policyMode !== 'writable' && !usePool && !enableMcp) {
       return { kind: 'json' };
     }
     const cert = await this.certCache.get({
@@ -829,19 +900,36 @@ export class PiDriver {
       env: plan.env,
       ...(req.signal !== undefined ? { signal: req.signal } : {}),
     });
-    return this.decideFromCert(req, plan, cert);
+    return this.decideFromCert(req, plan, cert, enableMcp);
   }
 
   private decideFromCert(
     req: DriverTurnRequest,
     plan: PiTurnPlan,
     cert: PiRpcCertification,
+    enableMcp: boolean,
   ):
     | { readonly kind: 'json'; readonly diagnostic?: string }
     | { readonly kind: 'rpc'; readonly cert: PiRpcCertification }
     | { readonly kind: 'fail'; readonly message: string } {
     if (cert.certified) {
+      if (enableMcp && !cert.mcpSupported) {
+        return {
+          kind: 'fail',
+          message:
+            'Pi built-in MCP (builtin:mcp) is not certified for this binary. Upgrade Pi (reference: @earendil-works/pi-coding-agent 1.9.1+).',
+        };
+      }
       return { kind: 'rpc', cert };
+    }
+    if (enableMcp) {
+      const reasons = cert.reasons.join('; ') || 'not certified';
+      return {
+        kind: 'fail',
+        message:
+          `Pi RPC approval is not certified for this binary: ${reasons}. ` +
+          'Pi built-in MCP turns require certified RPC + builtin:mcp; upgrade Pi (reference: @earendil-works/pi-coding-agent 1.9.1+).',
+      };
     }
     if (plan.policyMode !== 'writable') {
       return { kind: 'json' };
@@ -955,6 +1043,7 @@ export class PiDriver {
       try {
         fs.mkdirSync(path.dirname(plan.agentDir), { recursive: true });
         ensurePrivateDirectory(plan.agentDir);
+        ensurePlannerPiMcpConfigIfMissing(req, plan);
       } catch (err) {
         throw new Error(
           `PiDriver could not prepare the session directory "${plan.agentDir}": ${err instanceof Error ? err.message : String(err)}`,
@@ -1212,18 +1301,21 @@ export class PiDriver {
         return;
       }
 
+      const enableMcp =
+        req.disableAllTools !== true &&
+        (req.mcpSessionRole === 'planner' || hasConfiguredPiMcpServers(plan.agentDir));
       const usePool = this.persistentSessionPool && req.persistentSession !== false;
-      const needsRpcCheck = plan.policyMode === 'writable' || usePool;
+      const needsRpcCheck = plan.policyMode === 'writable' || usePool || enableMcp;
       let flagsDecision: Awaited<ReturnType<PiDriver['resolveExecutionMode']>>;
       const cachedCert = needsRpcCheck ? this.certCache.peek({ binary: plan.binary, env: plan.env }) : null;
       if (!needsRpcCheck) {
         flagsDecision = { kind: 'json' };
       } else if (cachedCert !== null) {
         // Warm cache: stay synchronous so the spawn is issued in the same tick as before.
-        flagsDecision = this.decideFromCert(req, plan, cachedCert);
+        flagsDecision = this.decideFromCert(req, plan, cachedCert, enableMcp);
       } else {
         try {
-          flagsDecision = await this.resolveExecutionMode(req, plan, usePool);
+          flagsDecision = await this.resolveExecutionMode(req, plan, usePool, enableMcp);
         } catch (err) {
           flagsDecision = {
             kind: 'fail',
@@ -1250,6 +1342,7 @@ export class PiDriver {
           sessionId,
           slotKey,
           usePool,
+          enableMcp,
           cert: flagsDecision.cert,
           baseline,
           queue,
@@ -1582,6 +1675,7 @@ export class PiDriver {
     readonly sessionId: string;
     readonly slotKey: string;
     readonly usePool: boolean;
+    readonly enableMcp: boolean;
     readonly cert: PiRpcCertification;
     readonly baseline: WorkspaceBaseline | null;
     readonly queue: AsyncEventQueue<CanonicalAgentEvent>;
@@ -1597,7 +1691,7 @@ export class PiDriver {
     readonly setHandle: (h: ManagedProcessHandle | null) => void;
     readonly setRuntime: (rt: PiRpcTurnRuntime | null) => void;
   }): Promise<void> {
-    const { req, plan, sessionId, slotKey, usePool, cert } = c;
+    const { req, plan, sessionId, slotKey, usePool, enableMcp, cert } = c;
     const runId = req.runId;
     const t = this.rpcTimeouts;
     const flags = cert.flags;
@@ -1634,6 +1728,7 @@ export class PiDriver {
           req,
           env,
           flags,
+          enableMcp,
         });
       } catch (err) {
         c.publishSpawnOutcome(null);
@@ -1699,6 +1794,7 @@ export class PiDriver {
           fingerprint,
           env,
           flags,
+          enableMcp,
         });
         if (pooled === null) {
           return;
@@ -1724,6 +1820,7 @@ export class PiDriver {
         fingerprint: '',
         env,
         flags,
+        enableMcp,
       });
       if (pooled === null) {
         return;
@@ -1858,8 +1955,9 @@ export class PiDriver {
     readonly fingerprint: string;
     readonly env: NodeJS.ProcessEnv;
     readonly flags: PiRpcFlags;
+    readonly enableMcp: boolean;
   }): Promise<PiPooledProcess | null> {
-    const { c, fingerprint, env, flags } = opts;
+    const { c, fingerprint, env, flags, enableMcp } = opts;
     const { req, plan, sessionId, slotKey } = c;
     const runId = req.runId;
     const t = this.rpcTimeouts;
@@ -1878,7 +1976,7 @@ export class PiDriver {
 
     let args: string[];
     try {
-      args = buildPiRpcArgs(req, plan, flags, hookPath);
+      args = buildPiRpcArgs(req, plan, flags, hookPath, { enableMcp });
     } catch (err) {
       c.publishSpawnOutcome(null);
       cleanup();

@@ -68,8 +68,9 @@ export function findAdapterDoctorStatus(
 
 export function supportsPlannerMcp(adapterId: AdapterId, report?: DoctorReport | null): boolean {
   const capabilities =
-    report?.adapters.find((entry) => entry.adapterId === adapterId)?.capabilities ??
-    DEFAULT_DRIVER_CAPABILITIES[adapterId];
+    (Array.isArray(report?.adapters)
+      ? report.adapters.find((entry) => entry.adapterId === adapterId)?.capabilities
+      : undefined) ?? DEFAULT_DRIVER_CAPABILITIES[adapterId];
   return capabilities.mcpStreamableHttp || capabilities.mcpStdio;
 }
 

@@ -352,6 +352,7 @@ function buildSelfTestEnvironment(tempRoot) {
     AGENT_DELEGATE_PI_BIN: resolvedFakeBins.pi,
     // Fake-pi exercises RPC approval unless the caller explicitly forces uncertified legacy mode.
     ...(process.env.FAKE_PI_RPC === '0' ? {} : { FAKE_PI_RPC: '1' }),
+    ...(process.env.FAKE_PI_NO_BUILTIN_MCP === '1' ? { FAKE_PI_NO_BUILTIN_MCP: '1' } : {}),
     PI_OFFLINE: '1',
     AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group',
   };
@@ -428,8 +429,185 @@ function startPiLocalMockProvider() {
         }
       }
       const lastUserText = lastUserIdx >= 0 ? extractMessageText(messages[lastUserIdx].content) : '';
-      const hasToolAfterLastUser =
-        lastUserIdx >= 0 && messages.slice(lastUserIdx + 1).some((m) => m?.role === 'tool');
+      const toolMsgsAfterUser =
+        lastUserIdx >= 0 ? messages.slice(lastUserIdx + 1).filter((m) => m?.role === 'tool').length : 0;
+      const hasToolAfterLastUser = toolMsgsAfterUser > 0;
+      const toolNames = Array.isArray(body.tools)
+        ? body.tools.map((t) => t?.function?.name ?? t?.name).filter((n) => typeof n === 'string')
+        : [];
+
+      // Check 5 Phase 1: automated Planner MCP smoke check -> list_roster_agents -> propose_plan
+      if (lastUserText.includes('This is an automated Planner MCP smoke check.')) {
+        const hasList = toolNames.includes('mcp__agent_delegate__list_roster_agents');
+        const hasPropose = toolNames.includes('mcp__agent_delegate__propose_plan');
+        const hasApprove = toolNames.includes('mcp__agent_delegate__approve_tool');
+        if (!hasList || !hasPropose || hasApprove) {
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              content: `MCP_TOOL_DECLARATION_ERROR list=${hasList} propose=${hasPropose} approve=${hasApprove} tools=${toolNames.join(',')}`,
+            }),
+            makeChunk({}, 'stop', usage),
+          ]);
+          return;
+        }
+        if (toolMsgsAfterUser === 0) {
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_smoke_pln_list',
+                  type: 'function',
+                  function: {
+                    name: 'mcp__agent_delegate__list_roster_agents',
+                    arguments: JSON.stringify({ includeUnavailable: false }),
+                  },
+                },
+              ],
+            }),
+            makeChunk({}, 'tool_calls', usage),
+          ]);
+          return;
+        }
+        if (toolMsgsAfterUser === 1) {
+          const stId = /- id:\s*"([^"]+)"/.exec(lastUserText)?.[1] ?? 'st_smoke_pi';
+          const assigneeRosterId = /- assigneeRosterId:\s*"([^"]+)"/.exec(lastUserText)?.[1] ?? 'ag_smoke';
+          const allowRaw = /- allowPaths:\s*(\[[^\]]+\])/.exec(lastUserText)?.[1] ?? '["src/smoke-output.ts"]';
+          let allowPaths = ['src/smoke-output.ts'];
+          try {
+            allowPaths = JSON.parse(allowRaw);
+          } catch {
+            allowPaths = ['src/smoke-output.ts'];
+          }
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_smoke_pln_propose',
+                  type: 'function',
+                  function: {
+                    name: 'mcp__agent_delegate__propose_plan',
+                    arguments: JSON.stringify({
+                      title: 'Smoke Plan',
+                      summary: 'Minimal worktree smoke check',
+                      subtasks: [
+                        {
+                          id: stId,
+                          title: 'Write smoke output file',
+                          assigneeRosterId,
+                          allowPaths,
+                          verifyCommand: 'node -e "process.exit(0)"',
+                          prompt: 'Create src/smoke-output.ts containing: export const smoke = true;\n',
+                        },
+                      ],
+                    }),
+                  },
+                },
+              ],
+            }),
+            makeChunk({}, 'tool_calls', usage),
+          ]);
+          return;
+        }
+        sendSse(res, [
+          makeChunk({ role: 'assistant', content: 'Proposed Smoke Plan.' }),
+          makeChunk({}, 'stop', usage),
+        ]);
+        return;
+      }
+
+      // Check 5 Phase 2: subtask worktree edit
+      if (lastUserText.includes('Create src/smoke-output.ts containing: export const smoke = true;')) {
+        if (!hasToolAfterLastUser) {
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_smoke_subtask_write',
+                  type: 'function',
+                  function: {
+                    name: 'write',
+                    arguments: JSON.stringify({
+                      path: 'src/smoke-output.ts',
+                      content: 'export const smoke = true;\n',
+                    }),
+                  },
+                },
+              ],
+            }),
+            makeChunk({}, 'tool_calls', usage),
+          ]);
+          return;
+        }
+        sendSse(res, [
+          makeChunk({ role: 'assistant', content: 'Wrote src/smoke-output.ts.' }),
+          makeChunk({}, 'stop', usage),
+        ]);
+        return;
+      }
+
+      // Check 5 Phase 3: planner wakeup with [awaiting_review] -> review_subtask -> submit_final_delivery
+      const awaitingMatch = /^- \[awaiting_review\]\s+([A-Za-z0-9._:-]+)/m.exec(lastUserText);
+      if (awaitingMatch && lastUserText.includes('[Planner Wakeup]')) {
+        const subtaskId = awaitingMatch[1];
+        if (toolMsgsAfterUser === 0) {
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_smoke_pln_review',
+                  type: 'function',
+                  function: {
+                    name: 'mcp__agent_delegate__review_subtask',
+                    arguments: JSON.stringify({
+                      subtaskId,
+                      verdict: 'accept_and_merge',
+                    }),
+                  },
+                },
+              ],
+            }),
+            makeChunk({}, 'tool_calls', usage),
+          ]);
+          return;
+        }
+        if (toolMsgsAfterUser === 1) {
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_smoke_pln_deliver',
+                  type: 'function',
+                  function: {
+                    name: 'mcp__agent_delegate__submit_final_delivery',
+                    arguments: JSON.stringify({
+                      summary: 'Smoke plan completed and merged.',
+                      verificationNotes: 'verifyCommand exited with code 0.',
+                    }),
+                  },
+                },
+              ],
+            }),
+            makeChunk({}, 'tool_calls', usage),
+          ]);
+          return;
+        }
+        sendSse(res, [
+          makeChunk({ role: 'assistant', content: 'Final delivery submitted.' }),
+          makeChunk({}, 'stop', usage),
+        ]);
+        return;
+      }
 
       const mixed = /PI_SMOKE_MIXED:([^|\s]+)\|([^\s]+)/.exec(lastUserText);
       if (mixed) {
@@ -1379,6 +1557,9 @@ async function runCheck5PlannerAndWorktree(ctx, adapterId, adapterStatus) {
     const agentRes = await ctx.api('POST', '/api/roster-agents', {
       displayName: `Smoke ${adapterId}`,
       adapterId,
+      ...(adapterId === 'pi' && !ctx.options.selfTest && ctx.envSetup.piModel
+        ? { model: ctx.envSetup.piModel }
+        : {}),
       defaultTrustMode: 'full_trust',
       systemPrompt: 'You are a concise engineering agent executing a smoke test.',
     });

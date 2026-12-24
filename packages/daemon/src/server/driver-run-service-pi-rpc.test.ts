@@ -35,9 +35,10 @@ const T = { timeout: 90_000 };
 
 const CERT_OK: PiRpcCertification = {
   certified: true,
+  mcpSupported: true,
   reasons: [],
   key: 'svc-rpc-key',
-  flags: { noContextFiles: true, noApprove: true },
+  flags: { noContextFiles: true, noApprove: true, builtinMcp: true },
   version: 'fake',
   durationMs: 0,
 };

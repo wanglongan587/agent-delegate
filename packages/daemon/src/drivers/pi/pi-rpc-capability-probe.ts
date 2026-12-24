@@ -24,10 +24,12 @@ export const FAILED_CERT_TTL_MS = 60_000;
 export interface PiRpcFlags {
   readonly noContextFiles: boolean;
   readonly noApprove: boolean;
+  readonly builtinMcp: boolean;
 }
 
 export interface PiRpcCertification {
   readonly certified: boolean;
+  readonly mcpSupported: boolean;
   readonly reasons: readonly string[];
   /** Content fingerprint the result is valid for (null when it could not be computed). */
   readonly key: string | null;
@@ -104,6 +106,7 @@ export function parseRpcHelp(help: string): { readonly missing: readonly string[
     flags: {
       noContextFiles: has(tok('-nc')) || has(tok('--no-context-files')),
       noApprove: has(tok('-na')) || has(tok('--no-approve')),
+      builtinMcp: has(/\bpi\s+mcp\b/) && has(/builtin:<name>/i),
     },
   };
 }
@@ -135,6 +138,7 @@ export function transportFromHandle(handle: ManagedProcessHandle): PiRpcTranspor
 
 class SelftestSink implements PiRpcRecordSink {
   readonly failures: string[] = [];
+  readonly extensionErrors: string[] = [];
   private confirms = 0;
   private readonly starts = new Map<string, string>();
   private readonly ends = new Map<string, { isError: boolean; duration: boolean; text: string }>();
@@ -163,6 +167,17 @@ class SelftestSink implements PiRpcRecordSink {
       return;
     }
     const type = rec['type'];
+    if (type === 'extension_error') {
+      const errText =
+        typeof rec['error'] === 'string'
+          ? rec['error']
+          : typeof rec['message'] === 'string'
+            ? rec['message']
+            : 'unknown extension error';
+      this.extensionErrors.push(errText);
+      this.fail(`extension error during self-test: ${errText}`);
+      return;
+    }
     if (type === 'extension_ui_request') {
       const cls = classifyUiRequest(rec);
       if (cls.kind === 'notify') {
@@ -326,11 +341,12 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
   const deadline = started + budget;
   const remaining = (): number => Math.max(0, deadline - Date.now());
   const reasons: string[] = [];
-  let flags: PiRpcFlags = { noContextFiles: false, noApprove: false };
+  let flags: PiRpcFlags = { noContextFiles: false, noApprove: false, builtinMcp: false };
   let version: string | null = null;
   let key: string | null = null;
   const result = (certified: boolean): PiRpcCertification => ({
     certified,
+    mcpSupported: certified && flags.builtinMcp,
     reasons,
     key,
     flags,
@@ -391,8 +407,16 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
     const session = path.join(tmp, 'agent', 'session.jsonl');
     const sentinel = opts.networkSentinelUrl ?? 'http://127.0.0.1:9';
     const env = { ...buildSelftestEnv(opts.env, tmp, sentinel), ...(opts.extraEnv ?? {}) };
+    if (flags.builtinMcp) {
+      fs.writeFileSync(
+        path.join(tmp, 'agent', 'mcp.json'),
+        `${JSON.stringify({ autoEnableCodemode: false, mcpServers: {} })}\n`,
+        { mode: 0o600 },
+      );
+    }
+    const mcpArgs = flags.builtinMcp ? ['-e', 'builtin:mcp'] : ['--no-mcp'];
     const args = [
-      '--mode', 'rpc', '--session', session, '-ne', '--no-mcp', '-e', hook, '-e', ext,
+      '--mode', 'rpc', '--session', session, '-ne', ...mcpArgs, '-e', hook, '-e', ext,
       ...(flags.noContextFiles ? ['-nc'] : []), '-ns', '-np', ...(flags.noApprove ? ['-na'] : []),
       '--model', PI_SELFTEST_MODEL, '--tools', PI_SELFTEST_TOOL,
     ];
@@ -545,9 +569,10 @@ export class PiRpcCertificationCache {
     } catch (err) {
       return {
         certified: false,
+        mcpSupported: false,
         reasons: [`could not fingerprint binary: ${err instanceof Error ? err.message : String(err)}`],
         key: null,
-        flags: { noContextFiles: false, noApprove: false },
+        flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
         version: null,
         durationMs: 0,
       };
@@ -561,9 +586,10 @@ export class PiRpcCertificationCache {
       promise: this.certifier(opts).catch(
         (err: unknown): PiRpcCertification => ({
           certified: false,
+          mcpSupported: false,
           reasons: [`self-test threw: ${err instanceof Error ? err.message : String(err)}`],
           key: null,
-          flags: { noContextFiles: false, noApprove: false },
+          flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
           version: null,
           durationMs: 0,
         }),
