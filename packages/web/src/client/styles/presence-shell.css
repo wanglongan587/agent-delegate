@@ -408,7 +408,7 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 0 6px 6px;
+  padding: 0 0 6px;
 }
 
 .v6-surface-btn {
@@ -462,8 +462,8 @@ dialog::backdrop {
 }
 
 .v6-sidebar-divider {
-  margin: 13px 14px 4px;
-  padding: 20px 0 4px;
+  margin: 13px 6px 4px;
+  padding: 22px 0 4px;
   border-top: 1px solid var(--border-subtle-emphasis);
 }
 
@@ -564,7 +564,7 @@ dialog::backdrop {
 
 /* Clean Presence thread rows (8px dot + title + right tag, rounded inner card, zero outer grey ears) */
 .left-sidebar .thread-row {
-  padding: 0 6px;
+  padding: 0;
 }
 
 .left-sidebar .thread-row:hover,
@@ -596,7 +596,7 @@ dialog::backdrop {
 
 .left-sidebar .thread-row-actions,
 .left-sidebar .thread-more-btn {
-  right: 10px;
+  right: 8px;
 }
 
 .left-sidebar .thread-row.is-active .thread-pin-btn:hover {
@@ -635,9 +635,10 @@ dialog::backdrop {
 }
 
 /* 悬停/聚焦/展开操作簇时为它预留宽度：标题靠自身的 ellipsis 截断，而不是被绝对定位的操作簇盖住。
-   操作簇 = 3×24px 按钮 + 2×2px 间距 + 6px 左内边距 + 4px 右偏移，减去 .thread-item 自身的 10px 右内边距。 */
-.left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
-  padding-right: 76px;
+   操作簇 = 3×24px 按钮 + 2×2px 间距 + 6px 左内边距 + 8px 右偏移 = 90px；
+   减去 .thread-item 自身的 10px 右内边距后需 80px，再加 2px 间隔留 82px。 */
+.left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open):not(.thread-row--pinned) .thread-item-left {
+  padding-right: 82px;
 }
 
 .left-sidebar .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
@@ -709,27 +710,41 @@ dialog::backdrop {
   padding: 0 10px;
 }
 
-/* Centered top toasts matching Prototype */
-.v6-toasts {
+/* Authoritative Presence v6 toast positioning & surface appearance (desktop top-center, mobile bottom-center) */
+.toast-stack.v6-toasts {
+  position: fixed;
   left: 50%;
-  top: 8px;
+  top: calc(var(--v6-toast-top-offset, 64px) + 8px);
   right: auto;
   bottom: auto;
-  z-index: var(--z-drawer);
+  z-index: var(--z-toast, 90);
   transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  justify-items: center;
   max-width: calc(100vw - 32px);
   pointer-events: none;
 }
 
-.v6-toast {
+.app-shell--firstrun .toast-stack.v6-toasts {
+  top: 12px;
+}
+
+.toast-card.v6-toast,
+.toast.v6-toast {
   width: min(360px, 100%);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 10px;
+  padding: 12px 14px;
   pointer-events: auto;
+  border: 1px solid var(--border-subtle-emphasis);
   border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  color: var(--text-primary);
   box-shadow: var(--shadow-overlay);
+  font-size: var(--fs-ui);
   transition: opacity 160ms var(--ease-studio), transform 160ms var(--ease-studio);
 }
 
@@ -752,7 +767,8 @@ dialog::backdrop {
   line-height: 1.45;
 }
 
-.toast[data-level='attend'] {
+.toast[data-level='attend'],
+.toast.v6-toast[data-level='attend'] {
   box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-overlay);
 }
 
@@ -786,11 +802,20 @@ dialog::backdrop {
 }
 
 @media (max-width: 767px) {
-  .v6-toasts {
+  .toast-stack.v6-toasts {
     top: auto;
-    bottom: 8px;
-    width: calc(100vw - 20px);
-    max-width: none;
+    bottom: calc(var(--v6-toast-bottom-offset, 0px) + 10px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(360px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
+    justify-items: center;
+  }
+
+  .app-shell--firstrun .toast-stack.v6-toasts {
+    top: auto;
+    bottom: 10px;
   }
 }
 

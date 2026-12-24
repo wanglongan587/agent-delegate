@@ -79,18 +79,22 @@ export function PlanDock({
       if (delivery === null) {
         return;
       }
-      const hasOverflow = sc.scrollHeight > sc.clientHeight + 24;
+      const hasOverflow = sc.scrollHeight > sc.clientHeight + 1;
       if (!hasOverflow) {
         setJumpedToDelivery(false);
         return;
       }
       const offset = delivery.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-      const back = offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4;
+      const back = offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
       setJumpedToDelivery((prev) => (prev === back ? prev : back));
     };
     syncJump();
     sc.addEventListener('scroll', syncJump, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncJump);
+    observer?.observe(sc);
+    if (sc.firstElementChild) observer?.observe(sc.firstElementChild);
     return () => {
+      observer?.disconnect();
       sc.removeEventListener('scroll', syncJump);
     };
   }, [streamContainerRef, plan.id, plan.status]);
@@ -113,7 +117,9 @@ export function PlanDock({
       setJumpedToDelivery(false);
     } else if (onJumpToDelivery !== undefined) {
       onJumpToDelivery();
-      setJumpedToDelivery(true);
+      // scrollIntoView may do nothing when the target already fits.
+      const sc = streamContainerRef?.current;
+      setJumpedToDelivery(!sc || sc.scrollHeight > sc.clientHeight + 1);
     }
   }
 

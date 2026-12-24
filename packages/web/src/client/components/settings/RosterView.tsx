@@ -440,6 +440,7 @@ export function RosterView(): ReactElement {
         rosterSkillIds.length > 0 ||
         rosterTrustMode !== 'sandbox_smart' ||
         rosterAdapter !== 'claude-code' ||
+        rosterStance !== DEFAULT_AGENT_STANCE ||
         effectiveRosterEffort !== 'medium' ||
         !rosterEnabled ||
         !rosterCanDelegate
@@ -976,7 +977,7 @@ export function RosterView(): ReactElement {
                           });
                         }}
                       >
-                        前往引擎管理
+                        前往引擎
                       </Button>
                       {fallbackEngine !== null ? (
                         <Button
@@ -1408,11 +1409,22 @@ export function RosterView(): ReactElement {
                       ) : null}
                       {creatingRoster ? (
                         <Button
+                          id="btn-roster-cancel-create"
                           size="sm"
                           disabled={rosterBusy}
                           onClick={() => {
-                            setCreatingRoster(false);
-                            setRosterError(null);
+                            requestGuardedAction(() => {
+                              setCreatingRoster(false);
+                              setRosterError(null);
+                              setSavedFeedback(null);
+                              setPartialMemoWarning(null);
+                              if (selectedAgent !== null) {
+                                hydrateFormFromAgent(selectedAgent);
+                              } else {
+                                openNewRosterFormUnchecked();
+                                setCreatingRoster(false);
+                              }
+                            });
                           }}
                         >
                           取消

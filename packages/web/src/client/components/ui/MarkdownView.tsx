@@ -11,6 +11,7 @@ import {
 } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { getScrollBehavior } from '../../lib/motion.js';
 import {
   isClickableBacktickPath,
   isLocalFileHref,
@@ -401,7 +402,7 @@ export function MarkdownView({
               ev.preventDefault();
               if (typeof globalThis.document !== 'undefined') {
                 const targetEl = globalThis.document.getElementById(anchorId);
-                targetEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+                targetEl?.scrollIntoView?.({ behavior: getScrollBehavior(), block: 'start' });
               }
             }}
           >

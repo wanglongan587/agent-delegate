@@ -114,6 +114,14 @@
   scroll-padding: 22px;
 }
 
+/* Keep the reading column centered over the fixed composer on WebView2
+   when a non-overlay Windows scrollbar occupies one edge. */
+@container reading (min-width: 960px) {
+  .center-stream .stream-scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+}
+
 .center-stream .stream-inner {
   max-width: var(--v6-reading-max);
   gap: 34px;
@@ -199,11 +207,22 @@
   position: relative;
   align-self: flex-end;
   width: auto;
-  max-width: min(82%, 620px);
+  max-width: 78%;
   padding: 12px 19px;
   border-radius: var(--r-3xl);
   background: var(--bg-sunken);
   color: var(--text-primary);
+  gap: 6px;
+}
+
+.center-stream[data-channel-type='group'] .turn-entry--user {
+  align-self: stretch;
+  align-items: stretch;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   gap: 6px;
 }
 
@@ -217,13 +236,28 @@
   gap: 8px;
 }
 
+.center-stream[data-channel-type='group'] .turn-entry--user.turn-entry--has-attachments {
+  align-items: stretch;
+  gap: 6px;
+}
+
 .center-stream .turn-entry--user .turn-user-text-bubble {
   padding: 11px 18px;
   border-radius: var(--r-3xl);
   background: var(--bg-sunken);
 }
 
+.center-stream[data-channel-type='group'] .turn-entry--user .turn-user-text-bubble {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .center-stream .turn-entry--user .turn-user-label {
+  display: none;
+}
+
+.center-stream[data-channel-type='group'] .turn-entry--user .turn-user-label {
   display: none;
 }
 
@@ -234,6 +268,10 @@
   font-weight: 400;
 }
 
+.center-stream .turn-entry--user .turn-body {
+  margin-top: 0;
+}
+
 .center-stream .turn-entry--user .turn-hover-toolbar {
   position: absolute;
   top: calc(100% + 2px);
@@ -241,6 +279,12 @@
   justify-content: flex-end;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.center-stream[data-channel-type='group'] .turn-entry--user .turn-hover-toolbar {
+  right: auto;
+  left: 42px;
+  justify-content: flex-start;
 }
 
 .center-stream .turn-hover-toolbar::before {
@@ -267,8 +311,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
-  margin-bottom: 16px;
+  gap: 0 10px;
+  /* The next body already has 6px flex gap and 2px top margin. */
+  margin-bottom: 9px;
   color: var(--text-secondary);
 }
 
@@ -280,7 +325,7 @@
 .v6-agent-turn-head > .turn-thinking-wrap > .turn-thinking-body {
   flex: 1 0 100%;
   order: 2;
-  margin-top: 2px;
+  margin-top: 10px;
 }
 
 .v6-agent-turn-head > .turn-tool-group > .v6-process-fold,
@@ -300,6 +345,15 @@
   flex: 1 0 100%;
   order: 2;
   margin-top: 2px;
+}
+
+/* Leave the 0fr track mounted for the opening transition, with no phantom gap. */
+.v6-agent-turn-head > :is(.turn-tool-group, .live-turn-spine-wrap) > .v6-fold {
+  margin-top: 0;
+}
+
+.v6-agent-turn-head > :is(.turn-tool-group, .live-turn-spine-wrap) > .v6-fold > .v6-fold-inner > * {
+  margin-top: 10px;
 }
 
 .v6-agent-byline {
@@ -400,7 +454,7 @@
 
 .center-stream .markdown-view strong,
 .center-stream .markdown-view b {
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .center-stream .markdown-view strong code,
@@ -447,10 +501,10 @@
 
 /* 只有真正的行内代码才带胶囊底；代码卡（pre > code）是一整块平面，不逐行上底色 */
 .center-stream .markdown-view :not(pre) > code {
-  font-size: 0.88em;
-  line-height: 1.45;
-  padding: 2px 6px;
-  margin: 0 2px;
+  font-size: 0.9em;
+  line-height: 1.5;
+  padding: 2px 5px;
+  margin: 0;
   border: none;
   border-radius: var(--r-2xs);
   background: var(--bg-sunken);
@@ -562,7 +616,7 @@
   border-bottom: 0;
 }
 
-.center-stream .md-table td:first-child code {
+.center-stream .markdown-view .md-table td:first-child code {
   background: transparent;
   padding: 0;
   font-size: 14px;
@@ -606,7 +660,7 @@
   width: auto;
   align-self: flex-start;
   min-height: 24px;
-  padding: 3px 6px;
+  padding: 3px 4px;
   gap: 6px;
   border-radius: var(--r-xs);
   color: var(--text-muted);
@@ -615,6 +669,12 @@
 
 .center-stream .live-turn-spine-wrap .ui-execution-spine__chevron {
   order: -1;
+}
+
+.center-stream .turn-thinking-chev,
+.center-stream .live-turn-spine-wrap .ui-execution-spine__chevron {
+  width: 12px;
+  height: 12px;
 }
 
 .center-stream .live-turn-spine-wrap .ui-execution-spine:has(.ui-execution-spine__chevron) .ui-execution-spine__dot {
@@ -636,7 +696,7 @@
 .center-stream .turn-tool-group-toggle,
 .center-stream .turn-thinking-header {
   min-height: 24px;
-  padding: 3px 6px;
+  padding: 3px 4px;
   gap: 6px;
   border-radius: var(--r-xs);
   color: var(--text-muted);
@@ -697,6 +757,12 @@
   border-left: 1px solid var(--border-hairline);
   margin: 2px 0 6px 4px;
   transition: opacity 180ms var(--ease-studio), transform 180ms var(--ease-studio);
+}
+
+.center-stream .live-turn-spine-detail .turn-tool-group-body {
+  padding: 0;
+  margin: 0;
+  border-left: none;
 }
 
 .v6-process-section-label {
@@ -860,6 +926,12 @@
   background: var(--bg-intent-hover);
 }
 
+/* Keep keyboard focus visible at the edges of the nested scroll area. */
+.center-stream .turn-tool-row--interactive:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
 .center-stream .turn-tool-row-name {
   font-family: var(--font-mono);
   color: var(--text-primary);
@@ -924,12 +996,17 @@
   margin-top: 19px;
 }
 
+.turn-body + .v6-inline-filecards {
+  margin-top: 13px;
+}
+
 .center-stream .v6-filecard {
+  min-height: 30px;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 0;
+  padding: 0;
   border: none;
   border-radius: 0;
   background: transparent;
@@ -1478,7 +1555,7 @@
     padding: 26px 22px 42px;
   }
   .center-stream .composer-wrap {
-    padding: 6px 16px 12px;
+    padding: 8px 18px 14px;
   }
   .v6-plan-dock {
     width: calc(100% - 44px);
@@ -1492,6 +1569,9 @@
 }
 
 @container reading (max-width: 580px) {
+  .center-stream[data-channel-type='group'] .turn-entry--user .turn-hover-toolbar {
+    left: 36px;
+  }
   .center-stream .center-header {
     padding: 10px 14px;
     gap: 8px;
@@ -1513,15 +1593,21 @@
   }
   .center-stream .turn-entry--user {
     max-width: 92%;
-    padding: 10px 15px;
+  }
+  .center-stream .turn-entry--user .turn-body,
+  .center-stream .turn-entry--user .markdown-view {
+    font-size: 15px;
   }
   .v6-agent-turn-head {
-    gap: 4px 8px;
-    margin-bottom: 10px;
+    column-gap: 6px;
+    margin-bottom: 6px;
   }
-  .v6-agent-turn-head > .turn-tool-group > .turn-tool-group-toggle {
+  .v6-agent-turn-head > .turn-tool-group > .turn-tool-group-toggle,
+  .v6-agent-turn-head > .turn-thinking-wrap > .turn-thinking-header,
+  .v6-agent-turn-head > .live-turn-spine-wrap > .ui-execution-spine {
     flex-basis: 100%;
     order: 1;
+    margin-top: 6px;
     padding-left: 0;
   }
   .center-stream .composer-key-hint {
@@ -1532,6 +1618,23 @@
   }
   .center-stream .delivery-title {
     font-size: 17px;
+    overflow-wrap: anywhere;
+  }
+  .center-stream .delivery-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 8px;
+  }
+  .center-stream .delivery-head .delivery-totals {
+    grid-column: 2;
+    margin-left: 0;
+    font-size: var(--fs-code);
+  }
+  .center-stream #btn-delivery-refresh-readiness {
+    justify-self: end;
+  }
+  .center-stream .delivery-evidence {
+    gap: 6px 12px;
   }
   .center-stream .markdown-view h2,
   .center-stream .markdown-view h3 {
@@ -1549,14 +1652,19 @@
   .center-stream .md-table:has(> thead > tr > th:nth-child(3):last-child) :is(th, td):first-child {
     width: 27%;
   }
-  .v6-plan-dock {
-    width: calc(100% - 24px);
+  .center-stream .markdown-view .md-table td:first-child code {
+    font-size: var(--fs-code);
   }
   .v6-plan-dock-head {
-    gap: 4px 8px;
+    gap: 4px 7px;
   }
-  .v6-plan-dock-jump {
+  .v6-plan-dock-head > svg,
+  .v6-plan-dock-head .v6-plan-dock-stat.mono ~ .v6-plan-dock-stat {
     display: none;
+  }
+  .v6-plan-dock-head button {
+    padding-inline: 3px;
+    min-height: 30px;
   }
   .center-stream .room-queue__note {
     white-space: normal;

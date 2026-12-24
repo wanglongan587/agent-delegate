@@ -470,11 +470,17 @@
 }
 
 @container desk (max-width: 930px) {
+  .desk-risks {
+    gap: 12px;
+  }
   .inbox-card .desk-guard-art {
-    width: 24%;
+    width: 25%;
   }
   .desk-active-source {
     display: none;
+  }
+  .desk-active-agent {
+    min-width: 100px;
   }
   .desk-active-time {
     margin-left: auto;
@@ -491,16 +497,26 @@
   .desk-decision {
     --desk-pad: 16px;
   }
+  .desk-decision-top {
+    gap: 0;
+    padding-bottom: 18px;
+  }
   .inbox-card .desk-guard-art {
     display: none;
+  }
+  .desk-decision h2 {
+    font-size: 20px;
   }
   .desk-risks {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
+  .desk-risks dt:not(:first-child) {
+    margin-top: 9px;
+  }
   .desk-decision-foot {
-    padding: 12px 16px;
-    gap: 8px;
+    padding: 13px;
+    gap: 6px;
   }
   .desk-decision-foot :is(.btn, .ui-btn) {
     height: 44px;
@@ -516,11 +532,23 @@
   .desk-activity {
     padding: 0 14px;
   }
+  .desk-active-row,
+  .desk-active-row:has(.desk-active-steer) {
+    flex-wrap: wrap;
+    padding: 9px 0;
+    gap: 6px;
+  }
   .desk-active-work {
     order: 5;
     flex: 1 0 100%;
     width: 100%;
     white-space: normal;
+  }
+  .desk-active-agent {
+    min-width: 0;
+  }
+  .desk-active-time {
+    margin-right: 2px;
   }
 }
 

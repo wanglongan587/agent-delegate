@@ -1230,7 +1230,7 @@ export function createAppStore(deps: AppStoreDeps) {
           api.listWorkspaces(),
           api.listRosterAgents(),
           api.listSkills(),
-          api.listPermissions({ status: 'pending' }),
+          api.listPermissions({ status: 'pending' }).catch(() => null),
         ]);
 
         const safeWorkspaces = Array.isArray(wsRes?.workspaces) ? wsRes.workspaces : [];
@@ -1397,7 +1397,7 @@ export function createAppStore(deps: AppStoreDeps) {
           const adapter = readyAdapters[0];
           if (adapter === undefined) {
             throw new Error(
-              '未检测到已登录的本地 CLI 引擎。请在「设置 → 引擎管理」检查连接状态。',
+              '未检测到已登录的本地 CLI 引擎。请在「设置 → 引擎」检查连接状态。',
             );
           }
           return get().createRosterAgent({

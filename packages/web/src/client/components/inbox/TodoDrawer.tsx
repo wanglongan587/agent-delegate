@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   Users,
 } from 'lucide-react';
-import { type ReactElement, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import {
   INBOX_BLOCKING_PROMISES,
@@ -44,6 +44,8 @@ import {
 } from '../../stores/ui-actions.js';
 import { Button, Drawer } from '../ui/index.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
+import type { ConfirmAction } from './inbox-desk-helpers.js';
+import { InboxConfirmDialog } from './InboxConfirmDialog.js';
 import { SteerInline, StopInline } from './SteerInline.js';
 
 function formatElapsed(ms: number): string {
@@ -121,12 +123,17 @@ interface CardItemProps {
   readonly onNavigateThread: (channelId: string, workspaceId: string | null) => void;
   readonly onNavigateSubtask: (subtaskId: string, planId?: string | null) => void;
   readonly onCloseDrawer: () => void;
+  readonly onRequestConfirm: (action: ConfirmAction) => void;
+  readonly externalError?: string | null;
+  readonly onClearExternalError?: (cardId: string) => void;
 }
 
 function PermissionTodoCard({
   card,
   workspaceNameById,
-  onNavigateThread,
+  onRequestConfirm,
+  externalError = null,
+  onClearExternalError,
 }: CardItemProps & { readonly card: PermissionInboxCard }): ReactElement {
   const resolvePermission = useInboxStore((s) => s.resolvePermission);
   const refresh = useInboxStore((s) => s.refresh);
@@ -142,6 +149,7 @@ function PermissionTodoCard({
   const expired = lifecycle?.status === 'expired';
   const error =
     localError ??
+    externalError ??
     (expired
       ? (lifecycle?.message ?? '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。')
       : null);
@@ -161,13 +169,14 @@ function PermissionTodoCard({
   const showImpactRow =
     card.targetPaths.length === 0 || card.impact !== redundantImpactText;
 
-  async function decide(decision: PermissionDecision): Promise<void> {
+  async function decide(decision: Exclude<PermissionDecision, 'allow_session'>): Promise<void> {
     if (inFlightRef.current || disabledActions) {
       return;
     }
     inFlightRef.current = true;
     setLocalBusy(true);
     setLocalError(null);
+    onClearExternalError?.(card.id);
     try {
       await resolvePermission(card.requestId, decision);
     } catch (err) {
@@ -309,10 +318,10 @@ function PermissionTodoCard({
           data-act="perm-allow-session"
           disabled={disabledActions}
           onClick={() => {
-            void decide('allow_session');
+            onRequestConfirm({ kind: 'session', card });
           }}
         >
-          本会话允许<small>（匹配范围不再问）</small>
+          本会话允许…
         </Button>
         {card.channelId !== null ? (
           <Button
@@ -1143,10 +1152,62 @@ export function TodoDrawer(): ReactElement | null {
   const refresh = useInboxStore((s) => s.refresh);
   const restoreSnoozed = useInboxStore((s) => s.restoreSnoozed);
   const dismissBrief = useInboxStore((s) => s.dismissBrief);
+  const resolvePermission = useInboxStore((s) => s.resolvePermission);
   const steer = useInboxStore((s) => s.steer);
   const stop = useInboxStore((s) => s.stop);
   const openThread = useInboxStore((s) => s.openThread);
   const openSubtask = useInboxStore((s) => s.openSubtask);
+
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [cardErrorsById, setCardErrorsById] = useState<Readonly<Record<string, string>>>({});
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmAction(null);
+      setCardErrorsById({});
+    }
+  }, [open]);
+
+  const clearCardError = (cardId: string): void => {
+    setCardErrorsById((prev) => {
+      if (!(cardId in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[cardId];
+      return next;
+    });
+  };
+
+  const handleConfirmAccept = (): void => {
+    const action = confirmAction;
+    setConfirmAction(null);
+    if (action === null) {
+      return;
+    }
+    if (action.kind === 'session') {
+      const targetCard = action.card;
+      clearCardError(targetCard.id);
+      void resolvePermission(targetCard.requestId, 'allow_session').catch((err) => {
+        const message = isExpiredOrStaleError(err)
+          ? '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。'
+          : err instanceof Error
+            ? err.message
+            : '权限审批失败，请稍后重试。';
+        setCardErrorsById((prev) => ({ ...prev, [targetCard.id]: message }));
+      });
+    }
+  };
+
+  const hasCompletedInitialScan =
+    lastRefreshedAt !== null || (activeRunsCoverage !== null && !loading);
+  const isInitialLoading =
+    (loading && lastRefreshedAt === null) || (!hasCompletedInitialScan && error === null);
+  const isFailedScan = !isInitialLoading && error !== null && !hasStaleData;
+  const isIncompleteScan =
+    !isInitialLoading &&
+    !isFailedScan &&
+    (hasStaleData || (activeRunsCoverage !== null && !activeRunsCoverage.complete));
 
   const workspaces = useAppStore((s) => s.workspaces);
   const clockNowMs = useAppStore((s) => s.clockNowMs);
@@ -1370,6 +1431,9 @@ export function TodoDrawer(): ReactElement | null {
                   onNavigateThread: handleNavigateThread,
                   onNavigateSubtask: handleNavigateSubtask,
                   onCloseDrawer: closeTodoDrawer,
+                  onRequestConfirm: setConfirmAction,
+                  externalError: cardErrorsById[focusedCard.id] ?? null,
+                  onClearExternalError: clearCardError,
                 })}
               </div>
             </section>
@@ -1424,11 +1488,61 @@ export function TodoDrawer(): ReactElement | null {
                         onNavigateThread: handleNavigateThread,
                         onNavigateSubtask: handleNavigateSubtask,
                         onCloseDrawer: closeTodoDrawer,
+                        onRequestConfirm: setConfirmAction,
+                        externalError: cardErrorsById[card.id] ?? null,
+                        onClearExternalError: clearCardError,
                       })}
                     </div>
                   ))}
                 </div>
               ) : model.later.length === 0 ? (
+                isInitialLoading ? (
+                  <div
+                    className="inbox-empty"
+                    role="status"
+                    aria-busy="true"
+                    data-testid="todo-initial-loading"
+                  >
+                    <h2>正在扫描待处理事项…</h2>
+                    <p className="muted">
+                      正在核对各工作区的权限请求、计划审批、交付验收与后台运行状态，扫描完成后将显示结果。
+                    </p>
+                  </div>
+                ) : isFailedScan ? (
+                  <div className="inbox-empty" role="alert" data-testid="todo-error-empty">
+                    <h2>暂时无法确认待处理事项</h2>
+                    <p className="muted">{error}</p>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      data-act="todo-empty-retry"
+                      loading={loading}
+                      onClick={() => {
+                        void refresh();
+                      }}
+                    >
+                      重试
+                    </Button>
+                  </div>
+                ) : isIncompleteScan ? (
+                  <div className="inbox-empty" role="status" data-testid="todo-incomplete-empty">
+                    <h2>已扫描范围内无阻塞事项</h2>
+                    <p className="muted">
+                      {activeRunsCoverage?.reason ??
+                        '部分数据源上次刷新未完成，当前仅基于上次已知快照。'}
+                    </p>
+                    <Button
+                      size="sm"
+                      data-act="todo-empty-retry"
+                      loading={loading}
+                      onClick={() => {
+                        void refresh();
+                      }}
+                    >
+                      重新扫描
+                    </Button>
+                  </div>
+                ) : (
                 <div className="inbox-empty" data-testid="todo-empty-blocking">
                   <h2>当前没有阻塞你的事项</h2>
                   <p className="muted">
@@ -1452,6 +1566,7 @@ export function TodoDrawer(): ReactElement | null {
                     ))}
                   </ul>
                 </div>
+                )
               ) : (
                 <div className="inbox-running-empty" data-testid="todo-empty-blocking">
                   当前没有需要立即裁决的阻塞事项，其余提醒见下方「稍后查看」。
@@ -1486,6 +1601,9 @@ export function TodoDrawer(): ReactElement | null {
                           onNavigateThread: handleNavigateThread,
                           onNavigateSubtask: handleNavigateSubtask,
                           onCloseDrawer: closeTodoDrawer,
+                          onRequestConfirm: setConfirmAction,
+                          externalError: cardErrorsById[card.id] ?? null,
+                          onClearExternalError: clearCardError,
                         })}
                       </div>
                     ))}
@@ -1518,6 +1636,11 @@ export function TodoDrawer(): ReactElement | null {
           </>
         )}
       </div>
+      <InboxConfirmDialog
+        action={confirmAction}
+        onCancel={() => setConfirmAction(null)}
+        onAccept={handleConfirmAccept}
+      />
     </Drawer>
   );
 }

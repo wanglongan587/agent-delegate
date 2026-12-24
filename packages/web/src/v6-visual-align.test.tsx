@@ -408,6 +408,63 @@ function makeStubApiClient(): ApiClient {
 }
 
 describe('Presence v6 visual alignment regressions', () => {
+  it('shows leading live tools once in the summary and keeps later actions after their text', async () => {
+    const dom = await createDomCtx(1440, 900);
+    const channel = { ...deliveryCh, activePlanId: null };
+    setSharedApiClient(makeStubApiClient());
+    useAppStore.setState({
+      initialDataLoaded: true,
+      activeView: 'workspaces',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: sampleWs.id,
+      rosterAgents: [samplePlanner],
+    });
+    usePlanStore.setState({ plansByWorkspace: { [sampleWs.id]: [] }, selectedPlanId: null });
+    useChatStore.setState({
+      channelsByWorkspace: { [sampleWs.id]: [channel] },
+      selectedChannelId: channel.id,
+      messagesByChannel: { [channel.id]: [] },
+      activeRunIdsByChannel: { [channel.id]: ['live'] },
+      liveStreamsByRunId: {
+        live: {
+          runId: 'live', sessionId: 'session', channelId: channel.id, workspaceId: sampleWs.id,
+          status: 'running', startedAt: new Date().toISOString(), finishedAt: null,
+          thinking: '核对行尾处理', text: '首段', inspectedFiles: [], usage: null,
+          errorMessage: null, failureReason: null,
+          toolCalls: [
+            { toolCallId: 'a', toolName: 'Grep', category: 'search', input: { query: 'trimEnd' },
+              status: 'finished', outputDelta: '2 hits', isError: false },
+            { toolCallId: 'b', toolName: 'Read', category: 'read', input: { path: 'later.ts' },
+              status: 'running', outputDelta: '', isError: false },
+          ],
+          markers: [
+            { kind: 'tool', toolCallId: 'a', atTextOffset: 0 },
+            { kind: 'tool', toolCallId: 'b', atTextOffset: 2 },
+          ],
+        },
+      },
+    });
+    try {
+      await dom.render(createElement(CenterEditorialStream));
+      const turn = dom.container.querySelector('article[data-stream-phase]')!;
+      const summary = turn.querySelector('button.ui-execution-spine')!;
+      assert.equal(summary.getAttribute('aria-expanded'), 'false');
+      assert.equal(turn.querySelectorAll('.turn-tool-row').length, 1);
+      assert.ok(turn.textContent!.indexOf('首段') < turn.textContent!.lastIndexOf('later.ts'));
+      await dom.click(summary);
+      const detail = turn.querySelector('.live-turn-spine-detail')!;
+      assert.match(detail.textContent!, /核对行尾处理/);
+      assert.match(detail.textContent!, /2 hits/);
+      assert.doesNotMatch(detail.textContent!, /later\.ts/);
+      assert.equal(detail.querySelector('.turn-tool-group-toggle'), null);
+      assert.equal(turn.querySelectorAll('.turn-tool-row').length, 2);
+      await dom.click(summary);
+      assert.equal(turn.querySelectorAll('.turn-tool-row').length, 1);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
   it('D-49: re-evaluates ready_to_merge auto-expand after leaving to inbox, respects 1660px threshold and same-channel collapse', async () => {
     setSharedApiClient(makeStubApiClient());
     useInboxStore.setState({ firstRunActive: false });

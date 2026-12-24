@@ -282,7 +282,7 @@ export interface UnifiedComposerProps {
   ) => Promise<ComposerSubmitOutcome | void>;
   /** 运行中 Mod+Enter 插话（steer）；空闲时 Mod+Enter 等同发送。 */
   readonly onSteer: (prompt: string) => Promise<ComposerSubmitOutcome | void>;
-  readonly onAbort: () => Promise<boolean | void>;
+  readonly onAbort: () => Promise<boolean | void | { clearedQueueCount: number }>;
 }
 
 export function UnifiedComposer({
@@ -1286,6 +1286,7 @@ export function UnifiedComposer({
     stopWorkspaceId: string,
     queueBeforeStop: ChannelQueueKnowledge,
     preStopProgress: StopProgressSnapshot,
+    clearedQueueCount?: number,
   ): void {
     if (!mountedRef.current || channelIdRef.current !== stopChannelId) {
       return;
@@ -1304,11 +1305,13 @@ export function UnifiedComposer({
       hasTextOutput: preStopProgress.hasTextOutput || postProgress.hasTextOutput,
     };
     const queueSummary =
-      queueBeforeStop.kind === 'known_count'
-        ? `已请求清空 ${queueBeforeStop.count} 条待发消息`
-        : queueBeforeStop.kind === 'unknown'
-          ? '待发队列已按服务端状态一并中止清空'
-          : '当前无待发排队消息';
+      clearedQueueCount !== undefined
+        ? clearedQueueCount > 0 ? `已清空 ${clearedQueueCount} 条待发消息` : '当前无待发排队消息'
+        : queueBeforeStop.kind === 'known_count'
+          ? `已请求清空 ${queueBeforeStop.count} 条待发消息`
+          : queueBeforeStop.kind === 'unknown'
+            ? '待发队列已按服务端状态一并中止清空'
+            : '当前无待发排队消息';
     setPostStopFeedback({
       queueSummary,
       progressSummary: formatStopProgressCopy(mergedSnapshot, 'post'),
@@ -1325,7 +1328,10 @@ export function UnifiedComposer({
       if (result === false) {
         return false;
       }
-      finalizeStopFeedback(stopChannelId, stopWorkspaceId, queueBeforeStop, preStopProgress);
+      finalizeStopFeedback(
+        stopChannelId, stopWorkspaceId, queueBeforeStop, preStopProgress,
+        typeof result === 'object' ? result.clearedQueueCount : undefined,
+      );
       return true;
     } catch {
       return false;
@@ -1791,7 +1797,7 @@ export function UnifiedComposer({
             onOpenSettings('roster');
           }}
         >
-          <span>管理智能体角色</span>
+          <span>前往角色工坊</span>
           <ArrowRight size={14} strokeWidth={1.5} />
         </button>
         <div className="composer-role-menu__persist muted" data-testid="composer-config-persist-note">

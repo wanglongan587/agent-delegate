@@ -85,10 +85,9 @@ async function measurePrototypeTypography(browser) {
   await page.waitForTimeout(300);
   const protoMetrics = await page.evaluate(() => {
     const p = document.querySelector('.prose p');
-    const h2 = document.querySelector('.prose h2');
-    const strong = document.querySelector('.prose strong');
-    const code = document.querySelector('.prose :not(pre) > code');
-    const preCode = document.querySelector('.prose pre code');
+    const h3 = document.querySelector('.prose h3');
+    const strong = document.querySelector('.prose :is(b, strong)');
+    const code = document.querySelector('.prose p > code');
     const rootStyle = getComputedStyle(document.documentElement);
     const cs = (el) => {
       if (!el) return null;
@@ -106,10 +105,9 @@ async function measurePrototypeTypography(browser) {
       rootFontSans: rootStyle.getPropertyValue('--font-sans').trim(),
       rootFontMono: rootStyle.getPropertyValue('--font-mono').trim(),
       p: cs(p),
-      h2: cs(h2),
+      h3: cs(h3),
       strong: cs(strong),
       inlineCode: cs(code),
-      preCode: cs(preCode),
       overflowX: document.documentElement.scrollWidth - window.innerWidth,
     };
   });
@@ -320,7 +318,10 @@ async function run() {
     assert.equal(appMetrics.h2.fontSize, '20px');
     assert.equal(appMetrics.h3.fontSize, '20px');
     assert.equal(appMetrics.h4.fontSize, '16.5px');
-    assert.equal(appMetrics.strong.fontWeight, '600');
+    assert.equal(appMetrics.strong.fontWeight, proto.protoMetrics.strong.fontWeight);
+    assert.equal(appMetrics.h3.lineHeight, proto.protoMetrics.h3.lineHeight);
+    assert.equal(appMetrics.p.lineHeight, proto.protoMetrics.p.lineHeight);
+    assert.equal(appMetrics.inlineCode.fontSize, proto.protoMetrics.inlineCode.fontSize);
     assert.equal(appMetrics.liUl.marginTop, '6px');
     assert.ok(appMetrics.overflowX <= 0, `1440px overflowX=${appMetrics.overflowX}`);
     assert.equal(appMetrics.idleChipPresent, false, 'Idle non-plan thread must hide redundant 已完成 chip');

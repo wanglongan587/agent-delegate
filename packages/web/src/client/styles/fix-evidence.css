@@ -149,6 +149,11 @@
   cursor: pointer;
 }
 
+.v6-ev-head #btn-wb-close.wb-icon-btn {
+  width: 32px;
+  height: 30px;
+}
+
 /* M03-003: Compact RightWorkbench chrome <=1023px when StageHeader sits above it */
 @media (max-width: 1023px) {
   .v6-ev-head {
@@ -156,8 +161,8 @@
   }
 
   .v6-ev-tab {
-    height: 32px;
-    padding: 0 8px;
+    height: 34px;
+    padding: 0 10px;
   }
 
   .wb-topbar--files {

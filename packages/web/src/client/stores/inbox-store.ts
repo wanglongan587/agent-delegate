@@ -1738,7 +1738,14 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       return;
     }
     await useReviewStore.getState().prepare(card.planId, card.workspaceId, card.channelId);
-    useReviewStore.getState().openDropDialog();
+    const rev = useReviewStore.getState();
+    const hasDetail = usePlanStore.getState().planDetailsById[card.planId] !== undefined;
+    if (rev.planId !== card.planId || rev.loading || rev.loadStatus !== 'loaded' || !hasDetail) {
+      throw new Error(rev.error ?? '审阅数据加载失败，请重试后再决定是否放弃交付。');
+    }
+    if (!rev.openDropDialog()) {
+      throw new Error(useReviewStore.getState().error ?? '审阅数据尚未就绪，请重试加载后再操作。');
+    }
   },
 
   async steer(channelId, prompt) {

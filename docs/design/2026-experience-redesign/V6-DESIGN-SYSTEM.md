@@ -2,6 +2,8 @@
 
 > 对应重构任务 §4.1、§10 #8、§14 #2。本文件记录正式生产实现（`packages/web/src/client/styles/` 与 `packages/web/src/client/components/ui/`）的设计令牌、语义约束、排版基准、信息密度分层、动效纪律及响应式断点。
 
+对话验收请同时查阅[页面与状态规范](V6-THREAD-SPEC.md)、[二级工作表面规范](V6-SURFACES-SPEC.md)及[原型对照检查表](V6-PARITY-CHECKLIST.md)。本文件中的产品值不代表所有版本的单文件原型都使用相同数值。
+
 ## 1. 核心理念与视觉原则
 
 - **核心理念**：「活儿都在场，只有需要你的时候才叫你。」
@@ -17,7 +19,7 @@
 
 ## 2. 样式架构（按职责拆分）
 
-客户端入口 `packages/web/src/client/main.tsx` 依次导入 `workbench.css`（内部按固定层叠顺序 `@import` 旧版领域样式表）、`primitives.css`、以及 5 个 v6 样式表（**顺序即优先级**，v6 层最后加载）：
+客户端[入口](../../../packages/web/src/client/main.tsx)先导入 `workbench.css`（内部 `@import` 旧版领域样式表）、`primitives.css`，再依次加载 `presence-shell`、`presence-inbox-layout`、`presence-inbox-detail`、`presence-output`、`presence-surfaces` 五份 CSS，最后加载下表的五份 `fix-*`。验收时先检查媒体与容器条件、选择器优先级、继承和值的来源，同等条件下后声明的规则才胜出。
 
 | 样式文件 | 加载方式 | 职责 |
 | --- | --- | --- |
@@ -33,6 +35,7 @@
 | `presence-output.css` | `main.tsx` 直接导入 | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
 | `presence-surfaces.css` | `main.tsx` 直接导入 | v6 证据台与全宽审阅外框、圆桌下一位单行路由条、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口 |
 | `primitives.css` | `main.tsx` 直接导入 | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark`、命令面板等） |
+| `fix-navigation.css` → `fix-thread.css` → `fix-composer.css` → `fix-evidence.css` → `fix-overlays.css` | `main.tsx` 最后依次导入 | 导航、回合与计划、输入框窄屏与停止态、证据台、浮层的修正规则。排查思考箭头、触屏工具条和输入区时重点核对 |
 
 > `palette.css` 已在本次重构中删除（它的 `.palette-overlay/.palette` 与 `primitives.css` 重复且被覆盖）；命令面板样式现在只在 `primitives.css` 一处。`review.css` 中 43 个已无 TSX 引用的旧选择器也已删除。
 
@@ -88,21 +91,21 @@
 - **标题字体 (`--font-display`)**：`"Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", sans-serif`
 - **等宽代码字体 (`--font-mono`)**：`"Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace`
 - **根字号基线（v6 生效层 `presence-shell.css`）**：`html, body, #root` 采用 `14px / 1.5`（对齐原型 `styles.css:166-167`）；`tokens.css` 保留 `--fs-body: 15px; --lh-body: 1.7;` 兼容旧组件与契约测试。
-- **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`
-- **Agent 输出阅读基准（`presence-output.css`）**：
+- **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`、`--fs-title: 22px`。`--fs-title` 用于记忆与规则页 `h1`，对齐原型 `--fs-title`；设置正文 `h2` 使用 `--fs-heading`（17px）
+- **Agent 输出阅读基准（产品层 `presence-output.css`）**。用 [T2](V6-THREAD-SPEC.md) 对照具体元素。正文强调和行内代码的[实测结果](V6-THREAD-ACCEPTANCE.md)见 D04。
   - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(28px, 4vw, 56px)`）
-  - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`（双行计算行高约 `27.59px`）
-  - 段落间距：`16px`；加粗 `strong` / `b` 字重统一 `600`（`strong code` 维持 `500`）
+  - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`（每行计算行高约 `27.59px`）
+  - 段落间距：`16px`；加粗 `strong` / `b` 字重统一 `650`（`strong code` 维持 `500`）
   - 列表与嵌套列表：`ul/ol` `margin: 0 0 16px; padding-left: 24px;`、`li` `margin: 6px 0; line-height: 1.76;`、`li > p` `margin: 0 0 6px;`（末段 `0`）、`li > :is(ul, ol)` `margin: 6px 0 4px; padding-left: 20px;`
-  - 行内代码与文件引用：普通 `:not(pre) > code` `font-size: 0.88em; padding: 2px 6px; margin: 0 2px; border-radius: var(--r-2xs); background: var(--bg-sunken);`；可点击文件引用 `.codex-file-link` / `.md-file-chip` 采用 `var(--link-file)` + `var(--sig-verify-soft)` 浅蓝胶囊底以区别于普通术语
+  - 行内代码与文件引用：普通 `:not(pre) > code` `font-size: 0.9em; line-height: 1.5; padding: 2px 5px; margin: 0; border-radius: var(--r-2xs); background: var(--bg-sunken);`；可点击文件引用 `.codex-file-link` / `.md-file-chip` 采用 `var(--link-file)` + `var(--sig-verify-soft)` 浅蓝胶囊底以区别于普通术语
   - 章节标题：`h1 22px`（`margin: 34px 0 12px`）、`h2 20px`（`margin: 32px 0 12px`）、`h3 20px`（`margin: 32px 0 12px`）、`h4 16.5px`（`margin: 22px 0 8px`）
-  - 消息回合间距：`34px`（窄容器降至 `27px`）
+  - 消息回合间距：`34px`（阅读容器 ≤580px 或视口宽 ≥768px 且高 ≤820px 时为 `27px`）。这是回合之间的 gap，普通单人回合收起过程后，署名区底边到首段顶边为 `17px`，阅读容器 ≤580px 时为 `14px`
   - Codex 无竖线表格：`14.5px / 1.65`，`td` 纵向内边距 `11px`，透明表头与极轻横线分隔，宽表在自身容器内横向滚动（支持 `tabIndex={0}` 键盘滚动）
 
 ### 3.5 间距、同心圆角、阴影与层级
 
 - **间距阶梯（4px 基准）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 20px`、`--space-6: 24px`
-- **圆角 token（9 档，裸 px 一律禁止）**：`--r-2xs: 4px`、`--r-xs: 6px`、`--r-sm: 8px`、`--r-md: 10px`、`--r-lg: 12px`、`--r-xl: 14px`、`--r-2xl: 16px`、`--r-3xl: 18px`、`--r-4xl: 20px`。典型映射：按钮 8、票据 12、决策卡/确认弹窗 16、活动卡 14、输入框外壳 18、命令面板/合入回执 20。
+- **圆角 token（9 档，裸 px 一律禁止）**：`--r-2xs: 4px`、`--r-xs: 6px`、`--r-sm: 8px`、`--r-md: 10px`、`--r-lg: 12px`、`--r-xl: 14px`、`--r-2xl: 16px`、`--r-3xl: 18px`、`--r-4xl: 20px`。典型映射：按钮 8、票据 12、决策卡/确认弹窗 16、活动卡 14、记忆与规则文档卡 14、输入框外壳 18、命令面板/合入回执 20。证据台选中页签下划线用 `--r-2xs`（4px）代替原型的裸 `2px`，属于禁裸 px 圆角约束下的 token 映射。
 - **阴影（克制 3 级）**：
   - `--v6-paper-shadow`：轻纸面托举，用于侧栏活动项、收件箱队列/决策卡
   - `--v6-composer-shadow`：输入框
@@ -123,11 +126,11 @@
 
 | 区域 | 密度目标 | 具体参数 |
 | --- | --- | --- |
-| **收件箱（方案 A 双栏）** | 决策效率优先 | 最大宽度 `1180px`，左栏摘要票据 `min-height: 78px`，右栏单事项聚焦卡片 `padding: clamp(22px, 3cqw, 36px)`，底部单行运行条可折叠 |
+| **收件箱（方案 A 双栏）** | 决策效率优先 | 默认最大宽度 `1190px`，左栏摘要票据 `min-height: 80px`（宽 ≥768px 且高 ≤830px 时降至 72px），右侧决策卡内部使用 `--desk-pad: clamp(21px, 3cqw, 38px)`，底部单行运行条可折叠 |
 | **Agent 对话区** | 长文阅读舒适 | `810px` 居中阅读画布，无外层卡片，Agent 署名与折叠过程摘要合一为单行轻量头（`.v6-agent-turn-head`），用户消息右对齐浅气泡 |
-| **圆桌讨论** | 讨论连贯性 | 与对话区共用 `810px` 排版基准，通过字母徽标、名称、未回应标记和下一位路由条区隔发言，不做聊天气泡卡片堆砌 |
+| **圆桌讨论** | 讨论连贯性 | 与对话区共用 `810px` 排版基准，通过字母徽标、名称、未回应标记和下一位路由条区隔发言，不做聊天气泡卡片堆砌。圆桌内用户消息与 Agent 共用发言轨道（`28px` 徽标列 + `14px` 列距，`<=580px` 容器列距 `8px`），徽标写「我」、署名写「你」；单人线程仍用右对齐浅气泡，两种形态不可混用 |
 | **代码审阅区** | 代码信息完整 | 全宽独立审阅工作区，代码不强制折行（容器内横向滚动），保留文件列表、范围切换、统一/双栏 Diff、逐块/逐文件审阅与合入门禁 |
-| **设置与记忆/规则** | 可理解与可维护 | **权威约定（已同步原型 `prototype/dist/Agent-Delegate.html` 与生产软件）**：设置页隐藏应用左侧栏，顶部保留 `#stage-header` 快捷入口（待办/运行胶囊、搜索 `Ctrl+K`、`Esc 返回` 且返回进入前的原视图）；正文采用 200px 竖排分类导航 + 772px 正文（总宽 1000px，≤860px 自动切横排）。记忆与规则保留应用侧栏 + 清晰的块级表单分组与即时校验提示 |
+| **设置与记忆/规则** | 可理解与可维护 | 主干原型与产品的设置页均隐藏应用左侧栏，顶部保留带标签的搜索入口（`Mod+K`，快捷键文案由 `formatModShortcut` 按平台生成）和 `Esc 返回`，退出回到进入前的视图。待办/运行胶囊是产品扩展；`<=520px` 页头排成两行（首行面包屑 + 返回，次行搜索 + 状态胶囊）。产品正文采用 200px 竖排分类导航 + 772px 正文（总宽 1000px，≤860px 自动切横排）。记忆与规则保留应用侧栏，标题 `--fs-title: 22px`，内容列 `880px`，卡片 `--r-xl` + 纸面阴影；审计字段缺口说明用默认收起的 `<details>`，路径复制按钮在窄屏换行且文案不折行 |
 
 ---
 
@@ -138,10 +141,16 @@
 | 桌面宽屏 `≥ 1660px` | 侧栏 `260px`；进入待验收（`ready_to_merge`）线程按当前宽度自动展开证据台并切到 `all_plan`（本次停留期内手动折叠或 Esc 退出全宽审阅后不反复弹开） |
 | 标准桌面 `1320px – 1659px` | `--sidebar-w: 260px`、`--diffpane-w: 460px`；普通阅读默认折叠证据台 |
 | 紧凑桌面 `1024px – 1319px` | `--sidebar-w: 232px`、`--diffpane-w: 390px`；侧栏收起按钮位于 `.v6-brand` 右端，`#sidebar-top` 在有待处理/运行胶囊时自动隐藏 `.kbd` 避免截断 |
-| 平板 / 窄屏 `< 1024px` | 侧栏收为抽屉（宽度与停靠态 `--sidebar-w` 统一）；`@container desk (max-width: 760px)` 收件箱左栏自动切为 `#mobile-items` 下拉选择器 |
-| 移动竖屏 `390 × 844` | `@container desk (max-width: 600px)` 与 `@container reading (max-width: 560px)` 收敛内边距、折叠次要元信息、保持零横向溢出 |
+| 平板 / 窄屏 `< 1024px` | 侧栏收为抽屉（宽度与停靠态 `--sidebar-w` 统一）；`@container desk (max-width: 760px)` 收件箱左栏自动切为下拉选择器（原型 `#mobile-items`，产品 `.desk-mobile-select`） |
+| 收件箱容器 `desk <= 930px` | 左队列列宽固定 `285px`，风险区间距 `12px`，权限插画 `25%`，运行条隐藏来源并把时间推右 |
+| 设置 `<= 860px` | 分类导航由 200px 竖排改为横排页签；角色工坊单栏仍由 `<= 1023px` 独立控制 |
+| 产品阶段顶栏 `<= 720px` | `.stage-header` 最小高 `56px`、内距 `8px 12px`、允许换行；原型的窄屏切换点是 `<= 767px`，两者不是同一断点 |
+| 设置页头 `<= 520px` | 两行网格：首行面包屑 + `Esc 返回`，次行搜索 + 待处理/运行胶囊，避免返回被挤到第三行 |
+| 移动竖屏 `390 × 844` | `@container desk (max-width: 600px)` 与 `@container reading (max-width: 580px)` 收敛内边距、折叠次要元信息、保持零横向溢出 |
 
 ---
+
+`desk` 与 `reading` 均按各自容器宽度判断，桌面打开右栏也可能命中。阅读区在 ≤760px 先收窄边距并隐藏计划标题，≤580px 再切换回合密度。完整临界值组合见 [T1](V6-THREAD-SPEC.md)。
 
 ## 6. 公共基础组件（`packages/web/src/client/components/ui/`）
 

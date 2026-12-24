@@ -34,6 +34,8 @@ export interface ReviewPendingNavTarget {
   readonly maximize: boolean;
 }
 
+export type ReviewLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
+
 export interface ReviewStore {
   readonly open: boolean;
   readonly openGeneration: number;
@@ -47,6 +49,7 @@ export interface ReviewStore {
   readonly decisionFingerprint: string | null;
   readonly readiness: PlanMergeReadiness | null;
   readonly readinessKnown: boolean;
+  readonly loadStatus: ReviewLoadStatus;
   readonly loading: boolean;
   readonly error: string | null;
   readonly fileFilter: string;
@@ -90,7 +93,7 @@ export interface ReviewStore {
   addComment(filePath: string, text: string): Promise<void>;
   openMergeDialog(): void;
   closeMergeDialog(): void;
-  openDropDialog(): void;
+  openDropDialog(): boolean;
   closeDropDialog(): void;
   confirmMerge(): Promise<MergePlanResponse>;
   confirmDrop(): Promise<void>;
@@ -254,6 +257,7 @@ const INITIAL = {
   decisionFingerprint: null as string | null,
   readiness: null,
   readinessKnown: false,
+  loadStatus: 'idle' as ReviewLoadStatus,
   loading: false,
   error: null,
   fileFilter: '',
@@ -324,6 +328,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
         maximize: shouldMaximize,
       },
       focusedFilePath: options?.focusFilePath ?? null,
+      loadStatus: 'loading',
       loading: true,
     });
     const app = useAppStore.getState();
@@ -453,6 +458,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
       pendingHunkKeys: {},
       delivery: 'pending',
       lastMergeResult: null,
+      loadStatus: 'loading',
       loading: true,
     });
     const run = get()
@@ -477,7 +483,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
       return;
     }
     const revisionAtStart = hunkDecisionRevision;
-    set({ loading: true, error: null });
+    set({ loadStatus: 'loading', loading: true, error: null });
     try {
       // 先加载 detail（会 upsert 最新 plan 到 plansByWorkspace，刷新 integrationWorktreePath），
       // 再加载 diff——否则 loadPlanDiff 可能读到提案期的陈旧 plan（工作树路径为 null）而误判已回收。
@@ -547,6 +553,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
             readiness: nextReadiness,
             readinessKnown: nextReadiness !== null,
             delivery: deliveryFromStatus(detail.plan.status),
+            loadStatus: 'loaded',
             loading: false,
           };
         }
@@ -585,12 +592,14 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
           readiness: nextReadiness,
           readinessKnown: nextReadiness !== null,
           delivery: deliveryFromStatus(detail.plan.status),
+          loadStatus: 'loaded',
           loading: false,
         };
       });
     } catch (err) {
       if (!matchesContext(gen, planId, workspaceId, channelId)) return;
       set({
+        loadStatus: 'error',
         loading: false,
         error: err instanceof Error ? err.message : '无法加载计划审阅数据。',
       });
@@ -958,7 +967,23 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
     set({ mergeDialogOpen: false, error: null });
   },
   openDropDialog() {
+    const s = get();
+    const hasDetail = s.planId !== null && usePlanStore.getState().planDetailsById[s.planId] !== undefined;
+    if (s.planId === null || s.loading || s.loadStatus !== 'loaded' || !hasDetail) {
+      const msg =
+        s.error ??
+        (s.loading || s.loadStatus === 'loading'
+          ? '审阅数据仍在加载中，请稍候再操作。'
+          : '审阅数据尚未就绪，请先重试加载后再操作。');
+      set({
+        dropDialogOpen: false,
+        error: msg,
+        loadStatus: s.loadStatus === 'loading' ? 'loading' : 'error',
+      });
+      return false;
+    }
     set({ dropDialogOpen: true, error: null });
+    return true;
   },
   closeDropDialog() {
     if (get().applying) return;

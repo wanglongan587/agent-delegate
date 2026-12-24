@@ -1,0 +1,822 @@
+{
+  "inbox-1440": {
+    "overflow": 0,
+    ".left-sidebar": [
+      0,
+      0,
+      260,
+      900,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      21,
+      134,
+      217,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      21,
+      416,
+      217,
+      38,
+      "14px"
+    ],
+    ".desk-ticket": [
+      306,
+      162,
+      359,
+      80,
+      "14px"
+    ],
+    ".desk-tickets": [
+      306,
+      162,
+      359,
+      347,
+      "14px"
+    ],
+    ".desk-decision": [
+      687,
+      162,
+      707,
+      510,
+      "14px"
+    ],
+    ".desk-decision h2": [
+      720,
+      251,
+      425,
+      34,
+      "24.1501px"
+    ],
+    ".desk-decision footer button": [
+      720,
+      614,
+      86,
+      38,
+      "13px"
+    ]
+  },
+  "inbox-1100": {
+    "overflow": 0,
+    ".left-sidebar": [
+      0,
+      0,
+      232,
+      800,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      21,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      21,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    ".desk-ticket": [
+      267,
+      138,
+      276,
+      72,
+      "14px"
+    ],
+    ".desk-tickets": [
+      267,
+      138,
+      276,
+      315,
+      "14px"
+    ],
+    ".desk-decision": [
+      561,
+      138,
+      504,
+      506,
+      "14px"
+    ],
+    ".desk-decision h2": [
+      585,
+      205,
+      336,
+      29,
+      "21px"
+    ],
+    ".desk-decision footer button": [
+      585,
+      591,
+      86,
+      38,
+      "13px"
+    ]
+  },
+  "inbox-390": {
+    "overflow": 0,
+    ".left-sidebar": [
+      -232,
+      0,
+      232,
+      844,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      -211,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      -211,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    ".desk-decision": [
+      12,
+      229,
+      366,
+      588,
+      "14px"
+    ],
+    ".desk-decision h2": [
+      29,
+      289,
+      332,
+      29,
+      "21px"
+    ],
+    ".desk-decision footer button": [
+      29,
+      760,
+      78,
+      44,
+      "13px"
+    ]
+  },
+  "bench-1440": {
+    "overflow": 0,
+    ".left-sidebar": [
+      0,
+      0,
+      260,
+      900,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      21,
+      134,
+      217,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      21,
+      416,
+      217,
+      38,
+      "14px"
+    ],
+    "#diff-pane": [
+      980,
+      0,
+      460,
+      900,
+      "14px"
+    ],
+    "[data-ev-tab]": [
+      991,
+      8,
+      48,
+      34,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      260,
+      0,
+      1180,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      260,
+      106,
+      1180,
+      794,
+      "14px"
+    ]
+  },
+  "bench-1100": {
+    "overflow": 0,
+    ".left-sidebar": [
+      0,
+      0,
+      232,
+      800,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      21,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      21,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    "#diff-pane": [
+      710,
+      0,
+      390,
+      800,
+      "14px"
+    ],
+    "[data-ev-tab]": [
+      721,
+      8,
+      48,
+      34,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      232,
+      0,
+      868,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      232,
+      106,
+      868,
+      694,
+      "14px"
+    ]
+  },
+  "bench-900": {
+    "overflow": 0,
+    ".left-sidebar": [
+      -232,
+      0,
+      232,
+      800,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      -211,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      -211,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      0,
+      0,
+      900,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      0,
+      106,
+      900,
+      694,
+      "14px"
+    ]
+  },
+  "bench-390": {
+    "overflow": 0,
+    ".left-sidebar": [
+      -232,
+      0,
+      232,
+      844,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      -211,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      -211,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      0,
+      0,
+      182,
+      34,
+      "14px"
+    ],
+    ".settings-content-body": [
+      0,
+      43,
+      390,
+      801,
+      "14px"
+    ]
+  },
+  "room-1440": {
+    "overflow": 0,
+    ".left-sidebar": [
+      0,
+      0,
+      260,
+      900,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      21,
+      134,
+      217,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      21,
+      416,
+      217,
+      38,
+      "14px"
+    ],
+    "#room-queue": [
+      260,
+      64,
+      1180,
+      54,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      260,
+      0,
+      1180,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      260,
+      106,
+      1180,
+      794,
+      "14px"
+    ]
+  },
+  "room-900": {
+    "overflow": 0,
+    ".left-sidebar": [
+      -232,
+      0,
+      232,
+      800,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      -211,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      -211,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    "#room-queue": [
+      0,
+      64,
+      900,
+      69,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      0,
+      0,
+      900,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      0,
+      106,
+      900,
+      694,
+      "14px"
+    ]
+  },
+  "room-390": {
+    "overflow": 0,
+    ".left-sidebar": [
+      -232,
+      0,
+      232,
+      844,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      -211,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      -211,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    "#room-queue": [
+      0,
+      48,
+      390,
+      56,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      0,
+      0,
+      182,
+      34,
+      "14px"
+    ],
+    ".settings-content-body": [
+      0,
+      43,
+      390,
+      801,
+      "14px"
+    ]
+  },
+  "memory-1440": {
+    "overflow": 0,
+    ".left-sidebar": [
+      0,
+      0,
+      260,
+      900,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      21,
+      134,
+      217,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      21,
+      416,
+      217,
+      38,
+      "14px"
+    ],
+    ".assets-view": [
+      260,
+      64,
+      1180,
+      836,
+      "14px"
+    ],
+    ".assets-head h1": [
+      410,
+      88,
+      880,
+      26,
+      "17px"
+    ],
+    ".assets-doc": [
+      410,
+      207,
+      880,
+      143,
+      "14px"
+    ],
+    ".assets-doc__head": [
+      427,
+      222,
+      846,
+      30,
+      "15px"
+    ]
+  },
+  "memory-900": {
+    "overflow": 0,
+    ".left-sidebar": [
+      -232,
+      0,
+      232,
+      800,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      -211,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      -211,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    ".assets-view": [
+      0,
+      64,
+      900,
+      736,
+      "14px"
+    ],
+    ".assets-head h1": [
+      24,
+      88,
+      852,
+      26,
+      "17px"
+    ],
+    ".assets-doc": [
+      24,
+      207,
+      852,
+      143,
+      "14px"
+    ],
+    ".assets-doc__head": [
+      41,
+      222,
+      818,
+      30,
+      "15px"
+    ]
+  },
+  "memory-390": {
+    "overflow": 0,
+    ".left-sidebar": [
+      -232,
+      0,
+      232,
+      844,
+      "14px"
+    ],
+    ".v6-surface-btn": [
+      -211,
+      134,
+      189,
+      40,
+      "14px"
+    ],
+    ".thread-item": [
+      -211,
+      416,
+      189,
+      38,
+      "14px"
+    ],
+    ".assets-view": [
+      0,
+      91,
+      390,
+      753,
+      "14px"
+    ],
+    ".assets-head h1": [
+      24,
+      115,
+      342,
+      26,
+      "17px"
+    ],
+    ".assets-doc": [
+      24,
+      276,
+      342,
+      237,
+      "14px"
+    ],
+    ".assets-doc__head": [
+      41,
+      291,
+      308,
+      62,
+      "15px"
+    ]
+  },
+  "settings-1440": {
+    "overflow": 0,
+    "#room-queue": [
+      0,
+      64,
+      1440,
+      54,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      220,
+      88,
+      200,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      448,
+      88,
+      772,
+      631,
+      "14px"
+    ],
+    ".settings-content-body h2": [
+      448,
+      90,
+      68,
+      26,
+      "17px"
+    ]
+  },
+  "settings-900": {
+    "overflow": 0,
+    "#room-queue": [
+      0,
+      64,
+      900,
+      69,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      27,
+      88,
+      200,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      255,
+      88,
+      618,
+      713,
+      "14px"
+    ],
+    ".settings-content-body h2": [
+      255,
+      90,
+      68,
+      26,
+      "17px"
+    ]
+  },
+  "settings-390": {
+    "overflow": 0,
+    "#room-queue": [
+      0,
+      48,
+      390,
+      56,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      16,
+      109,
+      182,
+      34,
+      "14px"
+    ],
+    ".settings-content-body": [
+      16,
+      168,
+      358,
+      640,
+      "14px"
+    ],
+    ".settings-content-body h2": [
+      16,
+      170,
+      68,
+      26,
+      "17px"
+    ]
+  },
+  "general-1440": {
+    "overflow": 0,
+    "#room-queue": [
+      0,
+      64,
+      1440,
+      54,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      220,
+      88,
+      200,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      448,
+      88,
+      772,
+      560,
+      "14px"
+    ],
+    ".settings-content-body h2": [
+      448,
+      88,
+      182,
+      26,
+      "17px"
+    ]
+  },
+  "general-900": {
+    "overflow": 0,
+    "#room-queue": [
+      0,
+      64,
+      900,
+      69,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      27,
+      88,
+      200,
+      106,
+      "14px"
+    ],
+    ".settings-content-body": [
+      255,
+      88,
+      618,
+      581,
+      "14px"
+    ],
+    ".settings-content-body h2": [
+      255,
+      88,
+      182,
+      26,
+      "17px"
+    ]
+  },
+  "general-390": {
+    "overflow": 0,
+    "#room-queue": [
+      0,
+      48,
+      390,
+      56,
+      "14px"
+    ],
+    ".settings-category-tabs": [
+      16,
+      109,
+      182,
+      34,
+      "14px"
+    ],
+    ".settings-content-body": [
+      16,
+      168,
+      358,
+      640,
+      "14px"
+    ],
+    ".settings-content-body h2": [
+      16,
+      168,
+      182,
+      26,
+      "17px"
+    ]
+  }
+}

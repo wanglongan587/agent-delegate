@@ -27,6 +27,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { getScrollBehavior } from '../../lib/motion.js';
 import {
   type ReactElement,
   useCallback,
@@ -360,7 +361,7 @@ function SingleFileViewerPane({
     }
     const rowEl = lineRefs.current.get(tab.lineStart);
     if (rowEl !== undefined && typeof rowEl.scrollIntoView === 'function') {
-      rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      rowEl.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
     }
   }, [tab.mode, tab.lineStart, tab.lineEnd, fileData]);
 
@@ -1035,6 +1036,8 @@ export function FileWorkbenchViewer({
   const reviewBulkAccepting = useReviewStore((s) => s.bulkAccepting);
   const reviewPendingHunkKeys = useReviewStore((s) => s.pendingHunkKeys);
   const reviewDeliveryState = useReviewStore((s) => s.delivery);
+  const reviewLoadStatus = useReviewStore((s) => s.loadStatus);
+  const reviewLoading = useReviewStore((s) => s.loading);
   const reviewLastMergeResult = useReviewStore((s) => s.lastMergeResult);
   const reviewError = useReviewStore((s) => s.error);
   const reviewPrepare = useReviewStore((s) => s.prepare);
@@ -1052,6 +1055,23 @@ export function FileWorkbenchViewer({
     activePlanId !== null &&
     activeDiffScope === 'all_plan' &&
     activeSubtaskId === null;
+  const reviewBindsActivePlan =
+    activePlanId !== null &&
+    reviewPlanId === activePlanId &&
+    reviewWorkspaceId === workspace?.id &&
+    reviewChannelId !== null &&
+    reviewChannelId === channelId;
+  const reviewDataReady =
+    reviewBindsActivePlan &&
+    reviewLoadStatus === 'loaded' &&
+    !reviewLoading &&
+    activePlanDetail !== undefined;
+  const reviewDataFailed =
+    reviewBindsActivePlan && reviewLoadStatus === 'error' && !reviewLoading;
+  const reviewDataLoading =
+    isPlanReviewMode &&
+    (!reviewBindsActivePlan || reviewLoading || reviewLoadStatus === 'loading' || reviewLoadStatus === 'idle') &&
+    !reviewDataFailed;
 
   useEffect(() => {
     if (!isPlanReviewMode || activePlanId === null || workspace === null) {
@@ -1086,12 +1106,6 @@ export function FileWorkbenchViewer({
     () => files.reduce((sum, f) => sum + f.hunks.reduce((hs, h) => hs + h.lines.length, 0), 0),
     [files],
   );
-  const reviewBindsActivePlan =
-    activePlanId !== null &&
-    reviewPlanId === activePlanId &&
-    reviewWorkspaceId === workspace?.id &&
-    reviewChannelId !== null &&
-    reviewChannelId === channelId;
   const activeReviewDecisions =
     isPlanReviewMode && reviewBindsActivePlan ? reviewDecisions : {};
   const planReviewTotals = useMemo(
@@ -1594,6 +1608,7 @@ export function FileWorkbenchViewer({
             id="btn-review-accept-all"
             className="btn btn--ghost btn--sm"
             disabled={
+              !reviewDataReady ||
               planReviewTotals.pending === 0 ||
               reviewBulkAccepting ||
               reviewApplying ||
@@ -1601,11 +1616,15 @@ export function FileWorkbenchViewer({
               diffFileFilter.trim().length > 0
             }
             title={
-              activeSubtaskId !== null || diffFileFilter.trim().length > 0
-                ? '请先返回「计划总计」并清空文件筛选后再批量接受'
-                : planReviewTotals.pending === 0
-                  ? '当前没有未审改动'
-                  : '批量接受当前计划全部未审改动'
+              reviewDataFailed
+                ? '审阅数据加载失败，请先重试加载'
+                : !reviewDataReady
+                  ? '审阅数据加载中，请稍候'
+                  : activeSubtaskId !== null || diffFileFilter.trim().length > 0
+                    ? '请先返回「计划总计」并清空文件筛选后再批量接受'
+                    : planReviewTotals.pending === 0
+                      ? '当前没有未审改动'
+                      : '批量接受当前计划全部未审改动'
             }
             onClick={() => {
               void reviewAcceptAllPending().catch(() => {});
@@ -1790,15 +1809,21 @@ export function FileWorkbenchViewer({
           </div>
         ) : null}
 
+        {isPlanReviewMode && reviewDataLoading ? (
+          <div className="status-banner info" role="status" data-testid="review-loading-banner">
+            <span className="row-sm text-sm">正在加载审阅数据…</span>
+          </div>
+        ) : null}
+
         {isPlanReviewMode && reviewBindsActivePlan && reviewError !== null ? (
-          <div className="form-error row-between" role="alert">
+          <div className="form-error row-between" role="alert" data-testid="review-error-banner">
             <span className="row-sm min-w-0">
               <AlertTriangle size={14} strokeWidth={1.5} />
-              <span>{reviewError}</span>
+              <span>审阅数据加载失败：{reviewError}</span>
             </span>
-            <Button size="sm" variant="ghost" onClick={() => void reviewLoad()}>
+            <Button size="sm" variant="ghost" data-act="review-retry-load" onClick={() => void reviewLoad()}>
               <RotateCcw size={14} strokeWidth={1.5} />
-              <span>重试</span>
+              <span>重试加载审阅数据</span>
             </Button>
           </div>
         ) : null}
@@ -1893,7 +1918,7 @@ export function FileWorkbenchViewer({
                       onClick={() => {
                         onFocusOutlineFile?.(entry.filePath);
                         const target = diffFileRefs.current.get(normPath);
-                        target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+                        target?.scrollIntoView?.({ block: 'start', behavior: getScrollBehavior() });
                       }}
                     >
                       <FileText size={13} strokeWidth={1.6} className="shrink-0 muted" aria-hidden="true" />
@@ -2084,7 +2109,14 @@ export function FileWorkbenchViewer({
                     type="button"
                     id="btn-review-drop"
                     className="btn btn-sm btn-danger"
-                    disabled={reviewApplying}
+                    disabled={reviewApplying || !reviewDataReady}
+                    title={
+                      reviewDataFailed
+                        ? `审阅数据加载失败，请先重试加载后再操作（${reviewError ?? '未知错误'}）`
+                        : !reviewDataReady
+                          ? '审阅数据加载中，就绪后可操作'
+                          : undefined
+                    }
                     onClick={reviewOpenDropDialog}
                   >
                     放弃这次交付

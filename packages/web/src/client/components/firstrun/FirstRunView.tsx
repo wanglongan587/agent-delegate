@@ -1,5 +1,5 @@
 import { FolderOpen, Inbox, ListChecks, RefreshCw, Shield, Users } from 'lucide-react';
-import { type ReactElement, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTauriDesktop, pickLocalFolder } from '../../lib/desktop-bridge.js';
 import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
 import { pickDefaultRoomMembers } from '../../lib/room-model.js';
@@ -54,6 +54,20 @@ export function FirstRunView(): ReactElement {
   const [doctorLoading, setDoctorLoading] = useState(false);
   const [doctorError, setDoctorError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const pasteTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const closePasteFormAndRestoreFocus = useCallback((): void => {
+    setPasteOpen(false);
+    setImportError(null);
+    const restore = (): void => {
+      pasteTriggerRef.current?.focus();
+    };
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      globalThis.requestAnimationFrame(restore);
+    } else {
+      setTimeout(restore, 0);
+    }
+  }, []);
 
   const importedWorkspace = useMemo(() => {
     if (importedWorkspaceId !== null) {
@@ -214,7 +228,7 @@ export function FirstRunView(): ReactElement {
     );
     const adapter = ready[0];
     if (adapter === undefined) {
-      throw new Error('未检测到已登录的本地 CLI 引擎。请在「设置 → 引擎管理」检查连接状态。');
+      throw new Error('未检测到已登录的本地 CLI 引擎。请在「设置 → 引擎」检查连接状态。');
     }
     return createRosterAgent({
       displayName: `主规划者（${adapterDisplayName(adapter.adapterId)}）`,
@@ -382,6 +396,7 @@ export function FirstRunView(): ReactElement {
               <span>选择项目文件夹</span>
             </button>
             <button
+              ref={pasteTriggerRef}
               type="button"
               id="btn-firstrun-paste"
               className="btn btn-ghost"
@@ -450,8 +465,7 @@ export function FirstRunView(): ReactElement {
                   if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     e.stopPropagation();
-                    setPasteOpen(false);
-                    setImportError(null);
+                    closePasteFormAndRestoreFocus();
                   }
                 }}
               />
@@ -468,10 +482,7 @@ export function FirstRunView(): ReactElement {
                 className="btn btn-ghost"
                 data-act="firstrun-paste-cancel"
                 disabled={busy}
-                onClick={() => {
-                  setPasteOpen(false);
-                  setImportError(null);
-                }}
+                onClick={closePasteFormAndRestoreFocus}
               >
                 取消
               </button>
@@ -546,7 +557,7 @@ export function FirstRunView(): ReactElement {
 
             {noEngineReady ? (
               <div className="firstrun-note" role="alert" data-testid="firstrun-no-engine-note">
-                <span>当前没有已登录的本地 CLI 引擎，请先前往「设置 → 引擎管理」完成安装或登录。</span>
+                <span>当前没有已登录的本地 CLI 引擎，请先前往「设置 → 引擎」完成安装或登录。</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"

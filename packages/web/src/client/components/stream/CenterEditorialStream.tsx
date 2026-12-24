@@ -557,6 +557,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const queuedCountByChannel = useChatStore((s) => s.queuedCountByChannel);
   const queuedItemsByChannel = useChatStore((s) => s.queuedItemsByChannel);
   const subtaskDrawerId = useChatStore((s) => s.subtaskDrawerId);
+  const subtaskDrawerFocusIntent = useChatStore((s) => s.subtaskDrawerFocusIntent);
+  const subtaskDrawerFocusNonce = useChatStore((s) => s.subtaskDrawerFocusNonce);
 
   const createChannel = useChatStore((s) => s.createChannel);
   const updateChannel = useChatStore((s) => s.updateChannel);
@@ -2006,7 +2008,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
   }
 
-  async function handleAbortRun(): Promise<boolean> {
+  async function handleAbortRun(): Promise<false | { clearedQueueCount: number }> {
     if (activeChannel === null) {
       return false;
     }
@@ -2017,12 +2019,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     try {
       const res = await abortChannel(targetChannelId);
       finishChannelAbort(targetChannelId);
-      const clearedMsg =
-        res.clearedQueueCount > 0
-          ? `活动进程已停止，并已清空 ${res.clearedQueueCount} 条待发消息。`
-          : '活动进程已停止。';
-      pushNotification('info', '已停止当前运行', clearedMsg);
-      return true;
+      // The active composer shows the receipt inline. A second toast covers its controls.
+      if (useChatStore.getState().selectedChannelId !== targetChannelId ||
+          useAppStore.getState().activeView !== 'workspaces') {
+        const cleared = res.clearedQueueCount > 0 ? `，已清空 ${res.clearedQueueCount} 条待发消息` : '';
+        pushNotification('info', '运行已停止', `${activeChannel.title}${cleared}。`);
+      }
+      return { clearedQueueCount: res.clearedQueueCount };
     } catch (err) {
       finishChannelAbort(
         targetChannelId,
@@ -2340,20 +2343,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
   const isGroupChannel = activeChannel.type === 'group';
 
-  function renderUserBubble(msg: Message): ReactElement {
+  function renderUserBubble(msg: Message, asRoomSpeech = false): ReactElement {
     const unansweredNotes = unansweredByMessageId.get(msg.id);
     const attachments = msg.metadata.attachments ?? [];
     const hasAttachments = attachments.length > 0;
     const showBodyText =
       !hasAttachments || msg.content.trim() !== IMAGE_ONLY_FALLBACK_CONTENT;
-    return (
-      <article
-        key={msg.id}
-        className={`${resolveSenderClass('user')}${hasAttachments ? ' turn-entry--has-attachments' : ''}`}
-      >
-        <div className="turn-user-label">
-          <span className="turn-author">你</span>
-        </div>
+    const userContent = (
+      <>
         {unansweredNotes !== undefined ? (
           <div className="room-unanswered">
             <span className="chip">未回应</span>
@@ -2392,6 +2389,38 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             {formatRelativeTime(msg.createdAt)}
           </time>
         </div>
+      </>
+    );
+    return (
+      <article
+        key={msg.id}
+        className={`${resolveSenderClass('user')}${asRoomSpeech ? ' turn-entry--room-user' : ''}${hasAttachments ? ' turn-entry--has-attachments' : ''}`}
+      >
+        {asRoomSpeech ? (
+          <div className="v6-speech-layout">
+            <span
+              className="desk-mono-badge v6-byline-mono v6-speech-mono"
+              aria-hidden="true"
+            >
+              我
+            </span>
+            <div className="v6-speech-body">
+              <div className="turn-header turn-header--group">
+                <span className="turn-author">
+                  <span>你</span>
+                </span>
+              </div>
+              {userContent}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="turn-user-label">
+              <span className="turn-author">你</span>
+            </div>
+            {userContent}
+          </>
+        )}
       </article>
     );
   }
@@ -2875,6 +2904,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               // 转交卡由上面的交接单渲染；这条消息是它的载体，不再重复渲染正文。
               if (msg.metadata.requirementCardId !== undefined) {
                 return null;
+              }
+              if (isGroupChannel && msg.senderType === 'user') {
+                return renderUserBubble(msg, true);
               }
               if (msg.senderType === 'user') {
                 return renderUserBubble(msg);
@@ -3392,9 +3424,24 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ? selectAlternativeEngine(driversModels.engines, toKnownAdapterId(stream.adapterId))
                   : null;
 
+              // Keep the timeline in order. Only the leading group belongs in the
+              // disclosure. Failed and approval-blocked groups remain visible inline.
+              const firstChunk = segments[0]?.chunks[0];
+              const leadingTools =
+                firstChunk?.kind === 'tools' &&
+                !firstChunk.items.some((item) => item.isError) &&
+                !channelPendingPermissions.some((p) =>
+                  p.runId === stream.runId ||
+                  (stream.subtaskId !== undefined && p.subtaskId === stream.subtaskId),
+                )
+                  ? firstChunk
+                  : null;
               const liveSpine = (
                 <LiveTurnExecutionSpine
                   stream={stream}
+                  leadingTools={leadingTools?.items}
+                  effectiveRoot={channelEffectiveRoot}
+                  onOpenFilePath={handleOpenContentFile}
                   thinkingText={
                     internalStreamThinkingRunIds.has(stream.runId)
                       ? null
@@ -3452,7 +3499,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           ) : null}
 
                           {seg.chunks.map((chunk, chunkIdx) =>
-                            chunk.kind === 'text' ? (
+                            chunk === leadingTools ? null : chunk.kind === 'text' ? (
                               internalStreamRunIds.has(stream.runId) ? (
                                 <div key={`live-txt-${segIdx}-${chunkIdx}`} className="turn-body">
                                   <button
@@ -3605,7 +3652,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     return (
                       <Fragment key={`${stream.runId}-seg-${segIdx}`}>
                         {seg.steeredMessage !== undefined
-                          ? renderUserBubble(seg.steeredMessage)
+                          ? renderUserBubble(seg.steeredMessage, isGroupChannel)
                           : null}
 
                         <article
@@ -3750,7 +3797,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       { maximize: true },
                     );
                 }}
-                onOpenSubtaskDrawer={(subId) => openSubtaskDrawer(subId)}
+                onOpenSubtaskDrawer={(subId, intent) => openSubtaskDrawer(subId, intent)}
               />
             ) : null}
 
@@ -4079,10 +4126,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           }}
           onOpenSubtask={(subId) => openSubtaskDrawer(subId)}
           onJumpToDelivery={() => {
-            const cardEl = globalThis.document?.querySelector<HTMLElement>(
+            const cardEl = messageListRef.current?.querySelector<HTMLElement>(
               '.delivery-card, .delivery-receipt',
             );
-            cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            cardEl?.scrollIntoView({ block: 'start' });
           }}
           onJumpToTop={scrollToTop}
         />
@@ -4130,6 +4177,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         open={subtaskDrawerId !== null}
         subtaskId={subtaskDrawerId}
         planId={activePlannerPlan?.id ?? null}
+        focusIntent={subtaskDrawerFocusIntent}
+        focusNonce={subtaskDrawerFocusNonce}
         onClose={() => openSubtaskDrawer(null)}
       />
 

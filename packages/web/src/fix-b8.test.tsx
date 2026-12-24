@@ -681,13 +681,16 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
     assert.ok(['ch_t1', 'ch_t2'].includes(useChatStore.getState().selectedChannelId ?? ''));
   });
 
-  it('CSS 静态纪律：fix-overlays.css 修复输入框收缩、Toast 层级、attend 琥珀色、forced-colors 且不重建 palette.css', () => {
+  it('CSS 静态纪律：fix-overlays.css 仅保留输入框收缩、Toast 层级、高对比度且不重建 palette.css，位置与外观归属 presence-shell.css', () => {
     assert.equal(existsSync(join(clientDir, 'styles/palette.css')), false, '禁止重建 palette.css');
     const css = readFileSync(join(clientDir, 'styles/fix-overlays.css'), 'utf8');
+    const shellCss = readFileSync(join(clientDir, 'styles/presence-shell.css'), 'utf8');
     assert.match(css, /\.ui-command-input[\s\S]*flex-shrink:\s*0\s*;/);
     assert.match(css, /--z-toast:\s*90\s*;/);
-    assert.match(css, /\.toast-stack\.v6-toasts[\s\S]*bottom:\s*64px\s*;/);
-    assert.match(css, /\.toast\[data-level='attend'\][\s\S]*var\(--sig-attend\)/);
+    assert.match(css, /\.toast-stack\.v6-toasts[\s\S]*z-index:\s*var\(--z-toast\)\s*;/);
+    assert.equal(/bottom:\s*64px/.test(css), false, 'fix-overlays.css 不得再将 v6 通知覆盖回右下角');
+    assert.match(shellCss, /\.toast-stack\.v6-toasts[\s\S]*left:\s*50%\s*;[\s\S]*transform:\s*translateX\(-50%\)\s*;/);
+    assert.match(shellCss, /\.toast\.v6-toast\[data-level='attend'\][\s\S]*var\(--sig-attend\)/);
     assert.match(css, /@media\s*\(forced-colors:\s*active\)/);
     assert.match(css, /\.ui-pill-select__option\[data-highlight-mode='pointer'\]:not\(:focus-visible\)/);
   });

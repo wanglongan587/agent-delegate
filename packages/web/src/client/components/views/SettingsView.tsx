@@ -1,4 +1,9 @@
-import type { KeyboardEvent as ReactKeyboardEvent, ReactElement } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  useEffect,
+  useRef,
+} from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import type { SettingsSection } from '../../stores/types.js';
 import { EnginesView } from '../settings/EnginesView.js';
@@ -19,12 +24,29 @@ export function SettingsView(): ReactElement {
   const settingsSection = useAppStore((s) => s.settingsSection);
   const openSettings = useAppStore((s) => s.openSettings);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
+  const tablistRef = useRef<HTMLElement | null>(null);
+  const pendingKeyboardFocusTabRef = useRef<SettingsSection | null>(null);
 
-  function handleSelectCategory(target: SettingsSection): void {
+  useEffect(() => {
+    if (pendingKeyboardFocusTabRef.current === settingsSection) {
+      pendingKeyboardFocusTabRef.current = null;
+      tablistRef.current
+        ?.querySelector<HTMLButtonElement>(`#settings-tab-${settingsSection}`)
+        ?.focus();
+    }
+  }, [settingsSection]);
+
+  function handleSelectCategory(
+    target: SettingsSection,
+    options?: { readonly focusOnSwitch?: boolean },
+  ): void {
     if (target === settingsSection) {
       return;
     }
     requestGuardedAction(() => {
+      if (options?.focusOnSwitch) {
+        pendingKeyboardFocusTabRef.current = target;
+      }
       openSettings(target);
     });
   }
@@ -36,7 +58,12 @@ export function SettingsView(): ReactElement {
       aria-label="工作台配置与设置"
     >
       <div className="settings-category-bar">
-        <nav className="settings-category-tabs" role="tablist" aria-label="设置分类">
+        <nav
+          ref={tablistRef}
+          className="settings-category-tabs"
+          role="tablist"
+          aria-label="设置分类"
+        >
           {CATEGORY_TABS.map(({ id, label }, idx) => {
             const isActive = settingsSection === id;
             return (
@@ -62,9 +89,7 @@ export function SettingsView(): ReactElement {
                   if (nextIdx === null) return;
                   ev.preventDefault();
                   const next = CATEGORY_TABS[nextIdx]!;
-                  const tablist = ev.currentTarget.closest('[role="tablist"]');
-                  handleSelectCategory(next.id);
-                  tablist?.querySelector<HTMLButtonElement>(`#settings-tab-${next.id}`)?.focus();
+                  handleSelectCategory(next.id, { focusOnSwitch: true });
                 }}
               >
                 <span>{label}</span>

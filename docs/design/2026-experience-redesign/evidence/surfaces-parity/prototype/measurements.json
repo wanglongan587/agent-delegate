@@ -1,0 +1,1706 @@
+[
+  {
+    "label": "inbox-1440",
+    "viewport": [
+      1440,
+      900
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        0,
+        0,
+        253.44,
+        900
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        15,
+        135,
+        222.44,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        253.44,
+        0,
+        1186.56,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": {
+      "rect": [
+        299.52,
+        100,
+        1094.41,
+        686.38
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "ticket": {
+      "rect": [
+        299.52,
+        161.8,
+        361.14,
+        80
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "14px 16px",
+      "gap": "13px",
+      "borderRadius": "12px",
+      "borderTopColor": "color(srgb 0.926039 0.697726 0.401882)"
+    },
+    "tickets": {
+      "rect": [
+        299.52,
+        161.8,
+        361.14,
+        436
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "9px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "decisionTitle": {
+      "rect": [
+        716.36,
+        251.14,
+        278,
+        34.02
+      ],
+      "fontSize": "24.2958px",
+      "fontWeight": "650",
+      "lineHeight": "34.0141px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        1176,
+        13.5,
+        238,
+        36
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "room-1440",
+    "viewport": [
+      1440,
+      900
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        0,
+        0,
+        253.44,
+        900
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        15,
+        135,
+        222.44,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(72, 80, 93)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        253.44,
+        0,
+        1186.56,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": {
+      "rect": [
+        441.72,
+        155,
+        810,
+        545.89
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "34px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "speech": {
+      "rect": [
+        441.72,
+        155,
+        810,
+        62.58
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "14px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        1225,
+        16.5,
+        189,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "memory-1440",
+    "viewport": [
+      1440,
+      900
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        0,
+        0,
+        253.44,
+        900
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        15,
+        135,
+        222.44,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(72, 80, 93)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        253.44,
+        0,
+        1186.56,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": {
+      "rect": [
+        306.72,
+        88,
+        1080,
+        628
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "28px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "deckTitle": {
+      "rect": [
+        306.72,
+        88,
+        1080,
+        33
+      ],
+      "fontSize": "22px",
+      "fontWeight": "700",
+      "lineHeight": "33px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "rule": {
+      "rect": [
+        306.72,
+        174,
+        1080,
+        87
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "14px 16px",
+      "gap": "14px",
+      "borderRadius": "14px",
+      "borderTopColor": "rgb(228, 231, 235)"
+    },
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        1318,
+        16.5,
+        96,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "settings-1440",
+    "viewport": [
+      1440,
+      900
+    ],
+    "overflowX": 0,
+    "sidebar": null,
+    "surface": null,
+    "threadRow": null,
+    "head": {
+      "rect": [
+        457.55,
+        0,
+        982.45,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": {
+      "rect": [
+        489.55,
+        88,
+        918.45,
+        484.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "28px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsNav": {
+      "rect": [
+        489.55,
+        88,
+        200,
+        484.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "2px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsNavButton": {
+      "rect": [
+        489.55,
+        88,
+        200,
+        34
+      ],
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "21px",
+      "padding": "0px 10px",
+      "gap": "normal",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsBody": {
+      "rect": [
+        717.55,
+        88,
+        690.45,
+        484.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "16px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsH2": {
+      "rect": [
+        717.55,
+        88,
+        690.45,
+        25.5
+      ],
+      "fontSize": "17px",
+      "fontWeight": "600",
+      "lineHeight": "25.5px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "pageHeadActions": {
+      "rect": [
+        1209.59,
+        16.5,
+        204.41,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "inbox-1100",
+    "viewport": [
+      1100,
+      800
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        0,
+        0,
+        226,
+        800
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        15,
+        135,
+        195,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        226,
+        0,
+        874,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": {
+      "rect": [
+        261.19,
+        84,
+        803.63,
+        607.8
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "ticket": {
+      "rect": [
+        261.19,
+        137.8,
+        285,
+        72
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "11px 12px",
+      "gap": "10px",
+      "borderRadius": "12px",
+      "borderTopColor": "color(srgb 0.926039 0.697726 0.401882)"
+    },
+    "tickets": {
+      "rect": [
+        261.19,
+        137.8,
+        285,
+        396
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "9px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "decisionTitle": {
+      "rect": [
+        588.19,
+        205.3,
+        240.36,
+        29.39
+      ],
+      "fontSize": "21px",
+      "fontWeight": "650",
+      "lineHeight": "29.4px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        836,
+        13.5,
+        238,
+        36
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "room-1100",
+    "viewport": [
+      1100,
+      800
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        0,
+        0,
+        226,
+        800
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        15,
+        135,
+        195,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(72, 80, 93)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        226,
+        0,
+        874,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": {
+      "rect": [
+        270,
+        143,
+        786,
+        510.89
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "27px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "speech": {
+      "rect": [
+        270,
+        143,
+        786,
+        62.58
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "14px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        885,
+        16.5,
+        189,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "memory-1100",
+    "viewport": [
+      1100,
+      800
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        0,
+        0,
+        226,
+        800
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        15,
+        135,
+        195,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(72, 80, 93)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        226,
+        0,
+        874,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": {
+      "rect": [
+        258,
+        88,
+        810,
+        655
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "28px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "deckTitle": {
+      "rect": [
+        258,
+        88,
+        810,
+        33
+      ],
+      "fontSize": "22px",
+      "fontWeight": "700",
+      "lineHeight": "33px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "rule": {
+      "rect": [
+        258,
+        174,
+        810,
+        87
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "14px 16px",
+      "gap": "14px",
+      "borderRadius": "14px",
+      "borderTopColor": "rgb(228, 231, 235)"
+    },
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        978,
+        16.5,
+        96,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "settings-1100",
+    "viewport": [
+      1100,
+      800
+    ],
+    "overflowX": 0,
+    "sidebar": null,
+    "surface": null,
+    "threadRow": null,
+    "head": {
+      "rect": [
+        117.55,
+        0,
+        982.45,
+        64
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "12px 26px",
+      "gap": "12px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": {
+      "rect": [
+        149.55,
+        88,
+        918.45,
+        484.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "28px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsNav": {
+      "rect": [
+        149.55,
+        88,
+        200,
+        484.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "2px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsNavButton": {
+      "rect": [
+        149.55,
+        88,
+        200,
+        34
+      ],
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "21px",
+      "padding": "0px 10px",
+      "gap": "normal",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsBody": {
+      "rect": [
+        377.55,
+        88,
+        690.45,
+        484.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "16px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsH2": {
+      "rect": [
+        377.55,
+        88,
+        690.45,
+        25.5
+      ],
+      "fontSize": "17px",
+      "fontWeight": "600",
+      "lineHeight": "25.5px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "pageHeadActions": {
+      "rect": [
+        869.59,
+        16.5,
+        204.41,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "10px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "inbox-390",
+    "viewport": [
+      390,
+      844
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        -226,
+        0,
+        226,
+        844
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        -211,
+        135,
+        195,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        0,
+        0,
+        390,
+        61
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "8px 12px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": {
+      "rect": [
+        12,
+        79,
+        366,
+        885.08
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "ticket": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "9px 12px",
+      "gap": "10px",
+      "borderRadius": "12px",
+      "borderTopColor": "color(srgb 0.926039 0.697726 0.401882)"
+    },
+    "tickets": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "decisionTitle": {
+      "rect": [
+        29,
+        300.5,
+        235.73,
+        28
+      ],
+      "fontSize": "20px",
+      "fontWeight": "650",
+      "lineHeight": "28px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        150,
+        8,
+        228,
+        44
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "room-390",
+    "viewport": [
+      390,
+      844
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        -226,
+        0,
+        226,
+        844
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        -211,
+        135,
+        195,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(72, 80, 93)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        0,
+        0,
+        390,
+        56
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "8px 12px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": {
+      "rect": [
+        22,
+        181,
+        346,
+        730.94
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "27px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "speech": {
+      "rect": [
+        22,
+        181,
+        346,
+        90.16
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "8px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        194,
+        12.5,
+        184,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "memory-390",
+    "viewport": [
+      390,
+      844
+    ],
+    "overflowX": 0,
+    "sidebar": {
+      "rect": [
+        -226,
+        0,
+        226,
+        844
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 5px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "surface": {
+      "rect": [
+        -211,
+        135,
+        195,
+        40
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px 13px",
+      "gap": "12px",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(72, 80, 93)"
+    },
+    "threadRow": null,
+    "head": {
+      "rect": [
+        0,
+        0,
+        390,
+        56
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "8px 12px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": {
+      "rect": [
+        16,
+        80,
+        358,
+        1184
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "28px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "deckTitle": {
+      "rect": [
+        16,
+        80,
+        358,
+        33
+      ],
+      "fontSize": "22px",
+      "fontWeight": "700",
+      "lineHeight": "33px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "rule": {
+      "rect": [
+        16,
+        187,
+        358,
+        189
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "14px 16px",
+      "gap": "14px",
+      "borderRadius": "14px",
+      "borderTopColor": "rgb(228, 231, 235)"
+    },
+    "settings": null,
+    "settingsNav": null,
+    "settingsNavButton": null,
+    "settingsBody": null,
+    "settingsH2": null,
+    "pageHeadActions": {
+      "rect": [
+        282,
+        12.5,
+        96,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  },
+  {
+    "label": "settings-390",
+    "viewport": [
+      390,
+      844
+    ],
+    "overflowX": 0,
+    "sidebar": null,
+    "surface": null,
+    "threadRow": null,
+    "head": {
+      "rect": [
+        0,
+        0,
+        390,
+        73
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "8px 12px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "desk": null,
+    "ticket": null,
+    "tickets": null,
+    "decisionTitle": null,
+    "evidence": {
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "evTabs": null,
+    "stream": null,
+    "speech": null,
+    "speechMono": null,
+    "deck": null,
+    "deckTitle": null,
+    "rule": null,
+    "settings": {
+      "rect": [
+        16,
+        97,
+        358,
+        1025.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "28px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsNav": {
+      "rect": [
+        16,
+        97,
+        358,
+        106
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "2px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsNavButton": {
+      "rect": [
+        16,
+        97,
+        358,
+        34
+      ],
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "21px",
+      "padding": "0px 10px",
+      "gap": "normal",
+      "borderRadius": "8px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsBody": {
+      "rect": [
+        16,
+        231,
+        358,
+        891.5
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "16px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "settingsH2": {
+      "rect": [
+        16,
+        231,
+        358,
+        25.5
+      ],
+      "fontSize": "17px",
+      "fontWeight": "600",
+      "lineHeight": "25.5px",
+      "padding": "0px",
+      "gap": "normal",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    },
+    "pageHeadActions": {
+      "rect": [
+        255,
+        34,
+        123,
+        30
+      ],
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "21px",
+      "padding": "0px",
+      "gap": "5px",
+      "borderRadius": "0px",
+      "borderTopColor": "rgb(27, 32, 41)"
+    }
+  }
+]

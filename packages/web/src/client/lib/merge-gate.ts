@@ -298,6 +298,9 @@ export function resolveFullMergeGate(input: MergeGateInput): MergeGate {
   if (input.totals.pending > 0) {
     return { canMerge: false, reason: `还有 ${input.totals.pending} 个 hunk 未决定` };
   }
+  if (input.totals.accepted === 0) {
+    return { canMerge: false, reason: '没有可合入的改动' };
+  }
   if (input.verifyFailedCount > 0 && !input.forceMerge) {
     return { canMerge: false, reason: `${input.verifyFailedCount} 个子任务验证失败` };
   }

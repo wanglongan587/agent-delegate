@@ -12,7 +12,9 @@ import {
   resolveFullMergeGate,
   verifyStatusSummary,
 } from '../../lib/merge-gate.js';
+import type { SubtaskDrawerFocusIntent } from '../../stores/types.js';
 import { useReviewStore } from '../../stores/review-store.js';
+import { prefersReducedMotion } from '../../lib/motion.js';
 
 export interface PlanDeliveryCardProps {
   readonly plan: ExecutionPlan;
@@ -20,17 +22,10 @@ export interface PlanDeliveryCardProps {
   readonly workspaceId: string;
   readonly channelId: string;
   readonly onOpenReview: () => void;
-  readonly onOpenSubtaskDrawer: (subtaskId: string) => void;
+  readonly onOpenSubtaskDrawer: (subtaskId: string, intent?: SubtaskDrawerFocusIntent) => void;
 }
 
 type CeremonyState = 'idle' | 'playing' | 'done' | 'static';
-
-function prefersReducedMotion(): boolean {
-  if (typeof globalThis.window === 'undefined' || typeof globalThis.window.matchMedia !== 'function') {
-    return false;
-  }
-  return globalThis.window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 function ceremonyFlagKey(planId: string): string {
   return `ad:ceremony:${planId}`;
@@ -142,10 +137,14 @@ export function PlanDeliveryCard({
   onOpenSubtaskDrawer,
 }: PlanDeliveryCardProps): ReactElement {
   const prepare = useReviewStore((s) => s.prepare);
+  const loadReview = useReviewStore((s) => s.loadReview);
   const rawDiff = useReviewStore((s) => s.diff);
   const rawDecisions = useReviewStore((s) => s.decisions);
   const rawReadiness = useReviewStore((s) => s.readiness);
   const rawReadinessKnown = useReviewStore((s) => s.readinessKnown);
+  const rawLoadStatus = useReviewStore((s) => s.loadStatus);
+  const rawLoading = useReviewStore((s) => s.loading);
+  const rawError = useReviewStore((s) => s.error);
   const rawBulkAccepted = useReviewStore((s) => s.bulkAccepted);
   const rawBulkAck = useReviewStore((s) => s.bulkAck);
   const rawDecisionFingerprint = useReviewStore((s) => s.decisionFingerprint);
@@ -171,6 +170,15 @@ export function PlanDeliveryCard({
     reviewWorkspaceId === workspaceId &&
     reviewChannelId === channelId;
   const diff = reviewMatchesThisPlan ? rawDiff : null;
+  const reviewLoadStatus = reviewMatchesThisPlan ? rawLoadStatus : 'idle';
+  const reviewLoading = reviewMatchesThisPlan ? rawLoading : false;
+  const reviewError = reviewMatchesThisPlan ? rawError : null;
+  const reviewDataReady =
+    reviewMatchesThisPlan &&
+    reviewLoadStatus === 'loaded' &&
+    !reviewLoading &&
+    detail !== undefined;
+  const reviewDataFailed = reviewMatchesThisPlan && reviewLoadStatus === 'error' && !reviewLoading;
   const decisions = reviewMatchesThisPlan ? rawDecisions : {};
   const readiness = reviewMatchesThisPlan ? rawReadiness : null;
   const readinessKnown = reviewMatchesThisPlan ? rawReadinessKnown : false;
@@ -214,8 +222,14 @@ export function PlanDeliveryCard({
 
   const handleOpenDropDialogGuarded = (): void => {
     const s = useReviewStore.getState();
-    if (s.planId === plan.id && s.workspaceId === workspaceId && s.channelId === channelId) {
-      openDropDialog();
+    if (
+      s.planId === plan.id &&
+      s.workspaceId === workspaceId &&
+      s.channelId === channelId
+    ) {
+      if (s.loadStatus === 'loaded' && !s.loading && detail !== undefined) {
+        openDropDialog();
+      }
       return;
     }
     void prepare(plan.id, workspaceId, channelId).then(() => {
@@ -223,7 +237,10 @@ export function PlanDeliveryCard({
       if (
         latest.planId === plan.id &&
         latest.workspaceId === workspaceId &&
-        latest.channelId === channelId
+        latest.channelId === channelId &&
+        latest.loadStatus === 'loaded' &&
+        !latest.loading &&
+        usePlanStore.getState().planDetailsById[plan.id] !== undefined
       ) {
         latest.openDropDialog();
       }
@@ -432,12 +449,14 @@ export function PlanDeliveryCard({
         <span className="mark mark--attend" aria-label="需要你" />
         <span className="delivery-title">{plan.title}</span>
         <span className="chip chip--attend">待你验收</span>
-        <span className="delivery-totals">
-          {diff !== null ? (
+        <span className="delivery-totals mono">
+          {reviewDataReady && diff !== null ? (
             <>
               <span className="diff-stat-add">+{totals.add}</span>
               <span className="diff-stat-del">−{totals.del}</span>
             </>
+          ) : reviewDataFailed ? (
+            <span className="text-danger">审阅加载失败</span>
           ) : (
             <span className="muted">证据读取中…</span>
           )}
@@ -457,13 +476,15 @@ export function PlanDeliveryCard({
       <div className="delivery-evidence">
         <span className="delivery-evidence-item">
           <b>改动</b>{' '}
-          {diff !== null ? (
+          {reviewDataReady && diff !== null ? (
             <>
               +{totals.add} −{totals.del}
               {totals.rejected > 0 && rawTotals !== null ? (
                 <span className="muted">（原始 +{rawTotals.add} −{rawTotals.del}）</span>
               ) : null}
             </>
+          ) : reviewDataFailed ? (
+            <span className="text-danger">加载失败</span>
           ) : (
             '读取中…'
           )}
@@ -559,20 +580,22 @@ export function PlanDeliveryCard({
             >
               {retryingSubtaskId === st.id ? '重跑中…' : '重跑验证'}
             </button>
-            {/* 「换人」与「看终端」共用子任务抽屉：前者定位到改派角色/续跑控件，后者定位到运行日志与验证输出。 */}
+            {/* 「换人」与「看终端」共用子任务抽屉，但携带明确意图：前者定位改派角色控件，后者自动展开并聚焦验证输出。 */}
             <button
               type="button"
               className="btn btn-sm"
+              data-act="delivery-subtask-reassign"
               title="打开子任务抽屉：改派执行角色并重跑"
-              onClick={() => onOpenSubtaskDrawer(st.id)}
+              onClick={() => onOpenSubtaskDrawer(st.id, 'reassign')}
             >
               换人
             </button>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              title="打开子任务抽屉：查看运行日志与验证输出"
-              onClick={() => onOpenSubtaskDrawer(st.id)}
+              data-act="delivery-subtask-terminal"
+              title="打开子任务抽屉：展开并聚焦验证输出与日志"
+              onClick={() => onOpenSubtaskDrawer(st.id, 'terminal')}
             >
               看终端
             </button>
@@ -599,8 +622,43 @@ export function PlanDeliveryCard({
               {askingConflict ? '发送中…' : '让 agent 解冲突'}
             </button>
             <button type="button" className="btn btn-sm" onClick={onOpenReview}>看冲突</button>
-            <button type="button" className="btn btn-sm btn-danger" onClick={handleOpenDropDialogGuarded}>放弃这次交付</button>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              data-act="delivery-drop"
+              disabled={!reviewDataReady || applying}
+              title={
+                reviewDataFailed
+                  ? (reviewError ?? '审阅数据加载失败，请先重试加载后再操作')
+                  : !reviewDataReady
+                    ? '审阅数据加载中，就绪后可操作'
+                    : undefined
+              }
+              onClick={handleOpenDropDialogGuarded}
+            >
+              放弃这次交付
+            </button>
           </span>
+        </div>
+      ) : null}
+
+      {reviewDataFailed ? (
+        <div className="fail-line row-between" role="alert" data-testid="delivery-review-error">
+          <span className="row-sm min-w-0">
+            <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+            <span>审阅数据加载失败：{reviewError ?? '无法读取计划审阅状态'}</span>
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            data-act="delivery-retry-review"
+            onClick={() => {
+              void loadReview();
+            }}
+          >
+            <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+            <span>重试加载审阅数据</span>
+          </button>
         </div>
       ) : null}
 

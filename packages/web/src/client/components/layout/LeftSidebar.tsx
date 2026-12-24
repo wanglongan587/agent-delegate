@@ -1326,7 +1326,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             <label>选择群成员（至少 2 位，首位为默认 Lead）</label>
             {enabledAgents.length < 2 ? (
               <div className="form-hint">
-                当前已启用的智能体角色不足 2 位，请先在「设置 → 智能体角色」中添加并启用角色。
+                当前已启用的智能体角色不足 2 位，请先在「设置 → 角色工坊」中添加并启用角色。
               </div>
             ) : (
               <>
@@ -1340,7 +1340,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 ) : null}
                 {availableGroupAgents.length < 2 ? (
                   <div className="form-hint" role="status">
-                    当前可用角色不足 2 位（{availableGroupAgents.length}/2）。请先到「设置 → 本地引擎体检」检查登录状态或切换可用引擎。
+                    当前可用角色不足 2 位（{availableGroupAgents.length}/2）。请先到「设置 → 引擎」检查登录状态或切换可用引擎。
                   </div>
                 ) : null}
                 <div className="stack-xs">

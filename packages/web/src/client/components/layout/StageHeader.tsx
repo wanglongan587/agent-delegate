@@ -1,5 +1,5 @@
 import { ArrowLeft, PanelLeft, Search } from 'lucide-react';
-import { type ReactElement, useMemo } from 'react';
+import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
 import { formatModShortcut } from '../../lib/platform.js';
 import { getVocab } from '../../lib/vocab.js';
@@ -16,6 +16,34 @@ const SETTINGS_LABELS: Readonly<Record<SettingsSection, string>> = {
   roster: '角色工坊',
   general: '通用',
 };
+
+const COMPACT_SETTINGS_HEADER_QUERY = '(max-width: 520px)';
+
+function useCompactSettingsHeader(): boolean {
+  const read = (): boolean =>
+    typeof globalThis.window !== 'undefined' &&
+    typeof globalThis.window.matchMedia === 'function' &&
+    globalThis.window.matchMedia(COMPACT_SETTINGS_HEADER_QUERY).matches;
+  const [compact, setCompact] = useState(read);
+
+  useEffect(() => {
+    const mql =
+      typeof globalThis.window !== 'undefined' &&
+      typeof globalThis.window.matchMedia === 'function'
+        ? globalThis.window.matchMedia(COMPACT_SETTINGS_HEADER_QUERY)
+        : null;
+    const sync = (): void => setCompact(read());
+    sync();
+    mql?.addEventListener('change', sync);
+    globalThis.window?.addEventListener('resize', sync);
+    return () => {
+      mql?.removeEventListener('change', sync);
+      globalThis.window?.removeEventListener('resize', sync);
+    };
+  }, []);
+
+  return compact;
+}
 
 export function SidebarToggleButton({ id = 'btn-toggle-sidebar' }: { readonly id?: string }): ReactElement {
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
@@ -123,8 +151,10 @@ export function HeaderAttendPill({
 
 export function HeaderSearchCompactButton({
   forceVisible = false,
+  labeled = false,
 }: {
   readonly forceVisible?: boolean;
+  readonly labeled?: boolean;
 }): ReactElement | null {
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const openPalette = usePaletteStore((s) => s.openPalette);
@@ -133,15 +163,22 @@ export function HeaderSearchCompactButton({
     return null;
   }
 
+  // 设置页隐藏应用侧栏，顶部需要自带可发现的「搜索 ⌘K」标签入口（对齐原型 .page-head .head-actions）。
   return (
     <button
       type="button"
-      className="btn btn--ghost btn--icon"
+      className={labeled ? 'btn btn--ghost btn--sm stage-search-btn' : 'btn btn--ghost btn--icon'}
       aria-label="打开搜索与命令面板"
       title={`搜索与命令 (${formatModShortcut('K')})`}
       onClick={() => openPalette()}
     >
       <Search size={14} strokeWidth={1.5} />
+      {labeled ? (
+        <>
+          <span>搜索</span>
+          <kbd className="kbd">{formatModShortcut('K')}</kbd>
+        </>
+      ) : null}
     </button>
   );
 }
@@ -255,6 +292,7 @@ export interface StageHeaderProps {
  */
 export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
   const activeView = useAppStore((s) => s.activeView);
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const settingsSection = useAppStore((s) => s.settingsSection);
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
@@ -262,6 +300,8 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
   const setActiveView = useAppStore((s) => s.setActiveView);
   const exitSettings = useAppStore((s) => s.exitSettings);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
+  const compactSettingsHeader = useCompactSettingsHeader();
+  const narrowViewport = useIsNarrowViewport();
 
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
@@ -311,87 +351,113 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
     });
   }
 
+  const utilities = activeView === 'settings' || sidebarCollapsed || narrowViewport ? (
+    <div className="stage-header__utilities">
+      <HeaderSearchCompactButton
+        forceVisible={activeView === 'settings'}
+        labeled={activeView === 'settings'}
+      />
+      <HeaderAttendPill
+        forceVisible={activeView === 'settings' ? true : mode === 'standalone' ? false : undefined}
+      />
+    </div>
+  ) : null;
+
+  const crumb = (
+    <div id="topbar-breadcrumb" className="stage-header__crumb">
+      {activeView === 'assets' ? (
+        <>
+          <strong>记忆与规则</strong>
+          {selectedWorkspace !== null ? (
+            <span className="meta-dot muted mono">{selectedWorkspace.name}</span>
+          ) : null}
+        </>
+      ) : activeView === 'settings' ? (
+        <>
+          <span className="muted">设置</span>
+          <span className="muted" aria-hidden="true">/</span>
+          <strong>{SETTINGS_LABELS[settingsSection]}</strong>
+        </>
+      ) : selectedWorkspace !== null ? (
+        <>
+          <span
+            className={`stage-header__repo mono${vocab.headInfo.isError ? ' text-danger' : ''}`}
+            title={`${selectedWorkspace.name} / ${vocab.headInfo.detail}`}
+          >
+            {selectedWorkspace.name} / {vocab.envMeta}
+          </span>
+          {activeChannel !== null ? (
+            <>
+              <span className="center-header-sep muted" aria-hidden="true">
+                /
+              </span>
+              <strong className="truncate" title={activeChannel.title}>
+                {activeChannel.title}
+              </strong>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <strong>工作区</strong>
+          <span className="meta-dot muted">尚未导入本地目录</span>
+        </>
+      )}
+    </div>
+  );
+
+  const settingsBackButton = (
+    <button
+      type="button"
+      id="btn-stage-back"
+      className="btn btn--ghost btn--sm stage-return-btn"
+      onClick={handleBackToWorkspace}
+    >
+      <kbd className="kbd">Esc</kbd>
+      <span>返回</span>
+    </button>
+  );
+
   return (
     <header id="stage-header" className="stage-header" aria-label="工作台视图标题栏">
-      <div className="stage-header__left">
-        {activeView !== 'settings' ? <SidebarToggleButton /> : null}
-        <HeaderSearchCompactButton forceVisible={activeView === 'settings'} />
-        <HeaderAttendPill
-          forceVisible={activeView === 'settings' ? true : mode === 'standalone' ? false : undefined}
-        />
-
-        <div id="topbar-breadcrumb" className="stage-header__crumb">
-          {activeView === 'assets' ? (
-            <>
-              <strong>记忆与规则</strong>
-              {selectedWorkspace !== null ? (
-                <span className="meta-dot muted mono">{selectedWorkspace.name}</span>
-              ) : null}
-            </>
-          ) : activeView === 'settings' ? (
-            <>
-              <span className="muted">设置</span>
-              <span className="muted" aria-hidden="true">/</span>
-              <strong>{SETTINGS_LABELS[settingsSection]}</strong>
-            </>
-          ) : selectedWorkspace !== null ? (
-            <>
-              <span
-                className={`stage-header__repo mono${vocab.headInfo.isError ? ' text-danger' : ''}`}
-                title={`${selectedWorkspace.name} / ${vocab.headInfo.detail}`}
-              >
-                {selectedWorkspace.name} / {vocab.envMeta}
-              </span>
-              {activeChannel !== null ? (
-                <>
-                  <span className="center-header-sep muted" aria-hidden="true">
-                    /
-                  </span>
-                  <strong className="truncate" title={activeChannel.title}>
-                    {activeChannel.title}
-                  </strong>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <strong>工作区</strong>
-              <span className="meta-dot muted">尚未导入本地目录</span>
-            </>
-          )}
+      {activeView === 'settings' && compactSettingsHeader ? (
+        <div className="stage-header__left">
+          {crumb}
+          <div className="stage-header__right">{settingsBackButton}</div>
+          {utilities}
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="stage-header__left">
+            {activeView !== 'settings' ? <SidebarToggleButton /> : null}
+            {utilities}
+            {crumb}
+          </div>
 
-      <div className="stage-header__right">
-        {activeView === 'workspaces' ? (
-          <NarrowSplitSwitch
-            channelId={activeChannel?.id ?? null}
-            workspaceKind={selectedWorkspace?.kind ?? null}
-            splitTabLabel={vocab.splitTabLabel}
-            changedFileCount={changedFileCount}
-          />
-        ) : activeView === 'settings' ? (
-          <button
-            type="button"
-            id="btn-stage-back"
-            className="btn btn--ghost btn--sm stage-return-btn"
-            onClick={handleBackToWorkspace}
-          >
-            <kbd className="kbd">Esc</kbd>
-            <span>返回</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            id="btn-stage-back"
-            className="btn btn--ghost btn--sm stage-return-btn"
-            onClick={handleBackToWorkspace}
-          >
-            <ArrowLeft size={14} strokeWidth={1.5} />
-            <span>返回工作区</span>
-          </button>
-        )}
-      </div>
+          <div className="stage-header__right">
+            {activeView === 'workspaces' ? (
+              <NarrowSplitSwitch
+                channelId={activeChannel?.id ?? null}
+                workspaceKind={selectedWorkspace?.kind ?? null}
+                splitTabLabel={vocab.splitTabLabel}
+                changedFileCount={changedFileCount}
+              />
+            ) : activeView === 'settings' ? (
+              settingsBackButton
+            ) : (
+              <button
+                type="button"
+                id="btn-stage-back"
+                className="btn btn--ghost btn--sm stage-return-btn"
+                onClick={handleBackToWorkspace}
+              >
+                <ArrowLeft size={14} strokeWidth={1.5} />
+                <span>返回工作区</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </header>
   );
 }

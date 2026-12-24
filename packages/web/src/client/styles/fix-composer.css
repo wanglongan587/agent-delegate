@@ -145,16 +145,6 @@
 }
 
 @container reading (max-width: 580px) {
-  .center-stream .composer-textarea {
-    padding: 12px 14px 4px;
-    min-height: 44px;
-  }
-
-  .center-stream .ui-composer-shell__footer {
-    padding: 4px 10px 8px 12px;
-    gap: 6px;
-  }
-
   .center-stream .composer-shell-main[data-streaming='false'] .ui-composer-shell__anchors-left {
     flex-wrap: nowrap;
     min-width: 0;

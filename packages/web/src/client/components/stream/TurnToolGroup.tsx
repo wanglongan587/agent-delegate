@@ -47,6 +47,8 @@ export interface TurnToolGroupProps {
   readonly hasError?: boolean;
   readonly hasPendingPermission?: boolean;
   readonly defaultOpen?: boolean;
+  /** The live turn already owns the disclosure control. */
+  readonly embedded?: boolean;
   readonly durationMs?: number;
   readonly channelId?: string | null;
   readonly workspaceId?: string | null;
@@ -429,11 +431,15 @@ function computeToolResultBadge(item: TurnToolItem): {
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l.length > 0 && !/^\[(?:exit|truncated)\b/i.test(l));
+    const reported = lines.length === 1 ? /^(\d+)\s+(?:hits?|match(?:es)?)$/i.exec(lines[0]!) : null;
+    if (reported) {
+      return { label: reported[1] === '1' ? '1 hit' : `${reported[1]} hits`, tone: 'ok' };
+    }
     if (lines.length === 1 && /\b(?:no matches|0 matches|not found)\b/i.test(lines[0]!)) {
       return { label: '0 hits', tone: 'ok' };
     }
     if (lines.length > 0) {
-      return { label: `${lines.length} hits`, tone: 'ok' };
+      return { label: lines.length === 1 ? '1 hit' : `${lines.length} hits`, tone: 'ok' };
     }
   }
   if (item.category === 'read' && raw.length > 0) {
@@ -987,6 +993,7 @@ export function TurnToolGroup({
   hasError = false,
   hasPendingPermission = false,
   defaultOpen = false,
+  embedded = false,
   durationMs,
   channelId,
   workspaceId,
@@ -1037,23 +1044,20 @@ export function TurnToolGroup({
     effectiveHasError ||
     hasPendingPermission;
 
-  if (!hasContent) {
-    return null;
-  }
-
   // 4-state fold priority:
   // 1) manualOpen !== null
   // 2) hasError || hasPendingPermission
   // 3) isGroupRunning (keep collapsed if thinking-only with no tools)
   // 4) completed defaultOpen (false)
-  const isOpen =
+  const isOpen = embedded || (
     manualOpen !== null
       ? manualOpen
       : effectiveHasError || hasPendingPermission
         ? true
         : isGroupRunning && normalizedItems.length > 0
           ? true
-          : defaultOpen;
+          : defaultOpen
+  );
 
   const baseLabel = buildGroupLabel(
     normalizedItems,
@@ -1085,6 +1089,8 @@ export function TurnToolGroup({
     return normalizedItems.filter((item) => classifySemanticKind(item) === activeFilter);
   }, [normalizedItems, activeFilter]);
 
+  if (!hasContent) return null;
+
   function handleOpenFile(filePath: string): void {
     useAppStore.getState().setFocusedDiffFilePath(filePath);
     if (channelId) {
@@ -1105,20 +1111,22 @@ export function TurnToolGroup({
 
   return (
     <div className="turn-tool-group">
-      <button
-        type="button"
-        className="turn-tool-group-toggle"
-        aria-expanded={isOpen}
-        onClick={() => setManualOpen(!isOpen)}
-      >
-        <ChevronRight
-          size={13}
-          strokeWidth={1.6}
-          className="turn-thinking-chev"
-          aria-hidden="true"
-        />
-        <span>{label}</span>
-      </button>
+      {!embedded ? (
+        <button
+          type="button"
+          className="turn-tool-group-toggle"
+          aria-expanded={isOpen}
+          onClick={() => setManualOpen(!isOpen)}
+        >
+          <ChevronRight
+            size={12}
+            strokeWidth={1.6}
+            className="turn-thinking-chev"
+            aria-hidden="true"
+          />
+          <span>{label}</span>
+        </button>
+      ) : null}
 
       <div className="v6-fold v6-process-fold" data-open={isOpen ? 'true' : 'false'}>
         <div className="v6-fold-inner">

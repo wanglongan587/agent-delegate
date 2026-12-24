@@ -1,0 +1,241 @@
+{
+  "runtimeMeta": {
+    "installedExePath": "C:\\Users\\wanglongan\\AppData\\Local\\Agent Delegate\\agent-delegate-desktop.exe",
+    "installedExeSha256": "3D02AF2C75FBBE7F1562CCE306A57D9DD10709385DB109B3CFB475E08D8FBFF6",
+    "installedExeLastWriteTime": "2026-12-24T08:15:50.000Z",
+    "desktopPid": 29968,
+    "isolatedStateDir": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-desktop-acc-oXyXOe\\state",
+    "webviewDataDir": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-desktop-acc-oXyXOe\\webview2-user-data",
+    "cdpPort": 56844,
+    "envOverridesCleared": [
+      "AGENT_DELEGATE_WEB_DIST_DIR",
+      "AGENT_DELEGATE_NODE_BIN",
+      "AGENT_DELEGATE_DAEMON_BIN"
+    ],
+    "pageUrl": "http://tauri.localhost/",
+    "hasTauriInternals": true,
+    "daemonBaseUrl": "http://127.0.0.1:54866",
+    "childDaemonProcesses": [
+      {
+        "ProcessId": 32596,
+        "Name": "msedgewebview2.exe",
+        "ExecutablePath": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.78\\msedgewebview2.exe",
+        "CommandLine": "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.78\\msedgewebview2.exe\" --embedded-browser-webview=1 --webview-exe-name=agent-delegate-desktop.exe --webview-exe-version=0.1.0 --user-data-dir=\"C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-desktop-acc-oXyXOe\\webview2-user-data\\EBWebView\" --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=56844 --lang=zh-CN --mojo-named-platform-channel-pipe=29968.10672.8314856112799608071 /pfhostedapp:037dc4ef25aa0b8adc6f8a24de488d62d7215f16"
+      },
+      {
+        "ProcessId": 14212,
+        "Name": "node.exe",
+        "ExecutablePath": "C:\\Users\\wanglongan\\AppData\\Local\\Agent Delegate\\runtime\\node.exe",
+        "CommandLine": "\"C:\\Users\\wanglongan\\AppData\\Local\\Agent Delegate\\runtime\\node.exe\" \"C:\\Users\\wanglongan\\AppData\\Local\\Agent Delegate\\runtime\\packages\\daemon\\bin\\agent-delegate.js\" daemon serve --host 127.0.0.1 --port 0"
+      }
+    ],
+    "shutdownCheck": {
+      "quitInvoked": true,
+      "exitedCleanly": true,
+      "exitCodeAfterQuit": 0,
+      "daemonAliveAfterQuit": [],
+      "daemonJsonExistsAfterQuit": false,
+      "desktopPidExistsAfterQuit": true
+    }
+  },
+  "passed": 13,
+  "failed": 0,
+  "pageErrors": [],
+  "consoleErrors": [],
+  "stderrLines": [],
+  "results": [
+    {
+      "id": "desktop-lifecycle-single-instance-and-hide-to-tray",
+      "status": "pass",
+      "nodeExe": "C:\\Users\\wanglongan\\AppData\\Local\\Agent Delegate\\runtime\\node.exe",
+      "daemonPid": 14212,
+      "secondInstanceExit": 0,
+      "visAfterClose": "False",
+      "visAfterRestore": "True",
+      "healthAfterClose": 200
+    },
+    {
+      "id": "firstrun-paste-error-no-engine-and-found",
+      "status": "pass",
+      "escFocus": "btn-firstrun-paste",
+      "noEngineNote": "当前没有已登录的本地 CLI 引擎，请先前往「设置 → 引擎」完成安装或登录。\n前往引擎设置"
+    },
+    {
+      "id": "item-2-inbox-loading-error-partial-empty",
+      "status": "pass",
+      "loadingState": "loading",
+      "partialBadge": "0?"
+    },
+    {
+      "id": "item-1-toast-handoff-collision",
+      "status": "pass",
+      "1440x900": {
+        "resizeMode": "win32-setwindowpos",
+        "innerW": 1440,
+        "innerH": 900,
+        "centerOffset": 0,
+        "radius": "14px",
+        "zIndex": "90",
+        "headerGap": 8,
+        "composerGap": 622.72
+      },
+      "1100x800": {
+        "resizeMode": "win32-setwindowpos",
+        "innerW": 1100,
+        "innerH": 800,
+        "centerOffset": 0,
+        "radius": "14px",
+        "zIndex": "90",
+        "headerGap": 8,
+        "composerGap": 530.72
+      },
+      "900x800": {
+        "resizeMode": "win32-setwindowpos",
+        "innerW": 900,
+        "innerH": 800,
+        "centerOffset": 0,
+        "radius": "14px",
+        "zIndex": "90",
+        "headerGap": 8,
+        "composerGap": 530.72
+      },
+      "390x844": {
+        "resizeMode": "cdp-emulation-minWidth-768",
+        "innerW": 390,
+        "innerH": 844,
+        "centerOffset": 0,
+        "radius": "14px",
+        "zIndex": "90",
+        "headerGap": 570.72,
+        "composerGap": 18
+      }
+    },
+    {
+      "id": "items-3-and-9-tododrawer-confirm-and-late-request",
+      "status": "pass",
+      "focusAfterCancel": "perm-allow-session",
+      "resolvedList": [
+        {
+          "reqId": "req_perm_session",
+          "decision": "allow_session",
+          "at": 1798100633007
+        },
+        {
+          "reqId": "req_perm_a",
+          "decision": "allow_once",
+          "at": 1798100633512
+        },
+        {
+          "reqId": "req_perm_b",
+          "decision": "allow_once",
+          "at": 1798100633586
+        }
+      ]
+    },
+    {
+      "id": "item-4-review-fail-blocks-drop",
+      "status": "pass",
+      "dropDisabled": true,
+      "acceptAllDisabled": true
+    },
+    {
+      "id": "item-7-subtask-reassign-vs-terminal",
+      "status": "pass",
+      "termFocus": "subtask-verify-output",
+      "reassignFocus": "改派执行角色",
+      "detailsOpenReassign": false
+    },
+    {
+      "id": "items-5-6-8-11-and-modals",
+      "status": "pass",
+      "palFocusReturn": "btn-sidebar-search",
+      "wsCreateCount": 1,
+      "backResults": {
+        "roster_back_900": "preset_main_planner",
+        "roster_back_390": "preset_main_planner"
+      },
+      "roomMembersRosterRedirect": true
+    },
+    {
+      "id": "item-10-reduced-motion-files-snapshot-receipts",
+      "status": "pass",
+      "scrollBehavior": "auto",
+      "snapshotCheck": {
+        "opened": true,
+        "cancelled": true,
+        "restorePostCount": 0
+      },
+      "receipts": {
+        "dropped": true,
+        "merged": true
+      }
+    },
+    {
+      "id": "exact-breakpoints-760-761-and-860-861",
+      "status": "pass",
+      "settings_861": {
+        "vw": 861,
+        "tabsDir": "column"
+      },
+      "settings_860": {
+        "vw": 860,
+        "tabsDir": "row"
+      },
+      "desk_761": {
+        "vw": 813,
+        "deskWidthRaw": 760.97,
+        "mobileSelectDisplay": "none",
+        "ticketsDisplay": "grid"
+      },
+      "desk_760": {
+        "vw": 811,
+        "deskWidthRaw": 759.13,
+        "mobileSelectDisplay": "block",
+        "ticketsDisplay": "none"
+      },
+      "reading_761": {
+        "vw": 993,
+        "readingW": 993,
+        "paddingLeft": "39.72px",
+        "paddingRight": "39.72px",
+        "paddingTop": "24px"
+      },
+      "reading_760": {
+        "vw": 992,
+        "readingW": 992,
+        "paddingLeft": "39.68px",
+        "paddingRight": "39.68px",
+        "paddingTop": "24px"
+      }
+    },
+    {
+      "id": "dark-mode-6-pages-4-viewports",
+      "status": "pass",
+      "count": 28,
+      "maxOverflow": 0
+    },
+    {
+      "id": "tokengate-desktop-and-mobile",
+      "status": "pass",
+      "1440x900": {
+        "runner": "webview2-tab",
+        "emptyFocus": "daemon-token-input",
+        "ariaInvalid": "true",
+        "wrongFocus": "daemon-token-input"
+      },
+      "390x844": {
+        "runner": "webview2-tab",
+        "emptyFocus": "daemon-token-input",
+        "ariaInvalid": "true",
+        "wrongFocus": "daemon-token-input"
+      }
+    },
+    {
+      "id": "desktop-native-ipc-and-editor-bridge",
+      "status": "pass",
+      "browseVisible": true,
+      "ipcArgsLog": "\"--goto\" \"C:\\Users\\wanglongan\\AppData\\Local\\Temp\\ad-w2-desktop-parity-repo-xACciU\\repo\\docs\\note (draft).md:12:1\"",
+      "finalArgsLog": "\"--goto\" \"C:\\Users\\wanglongan\\AppData\\Local\\Temp\\ad-w2-desktop-parity-repo-xACciU\\repo\\docs\\note (draft).md:12:1\"\r\n\"C:\\Users\\wanglongan\\AppData\\Local\\Temp\\ad-w2-desktop-parity-repo-xACciU\\repo\\README.md\""
+    }
+  ]
+}

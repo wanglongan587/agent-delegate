@@ -28,6 +28,7 @@ export function RoomMembersModal({
   const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
   const driversModels = useAppStore((s) => s.driversModels);
   const pushNotification = useAppStore((s) => s.pushNotification);
+  const openSettings = useAppStore((s) => s.openSettings);
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const channelMembers = useChatStore((s) => s.channelMembers);
   const addChannelMember = useChatStore((s) => s.addChannelMember);
@@ -486,12 +487,34 @@ export function RoomMembersModal({
             正在读取角色花名册…
           </div>
         ) : rosterAgents.length === 0 ? (
-          <div className="form-hint">
-            花名册里还没有智能体角色，请先前往「设置 → 角色」创建或启用角色。
+          <div className="form-hint row-wrap">
+            <span>花名册里还没有智能体角色，请先前往「设置 → 角色工坊」创建或启用角色。</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-act="room-members-open-roster"
+              onClick={() => {
+                onClose();
+                openSettings('roster');
+              }}
+            >
+              前往角色工坊
+            </Button>
           </div>
         ) : !hasEnabledRosterAgents ? (
-          <div className="form-hint">
-            花名册里没有已启用的智能体角色，请先到「设置 → 角色」启用角色后再添加。
+          <div className="form-hint row-wrap">
+            <span>花名册里没有已启用的智能体角色，请先到「设置 → 角色工坊」启用角色后再添加。</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-act="room-members-open-roster"
+              onClick={() => {
+                onClose();
+                openSettings('roster');
+              }}
+            >
+              前往角色工坊
+            </Button>
           </div>
         ) : availableAgents.length === 0 ? (
           <div className="form-hint">所有已启用的智能体角色均已在此群聊中。</div>

@@ -133,6 +133,10 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
   it('empty plan diff blocks merge', () => {
     const empty = { ...baseGate, totals: { add: 0, del: 0, accepted: 0, rejected: 0, pending: 0, all: 0 } };
     assert.equal(resolveFullMergeGate(empty).reason, '计划没有文件改动');
+    const rejected = { ...empty, totals: { ...empty.totals, all: 1, rejected: 1 } };
+    assert.deepEqual(resolveFullMergeGate({ ...rejected, forceMerge: true }), {
+      canMerge: false, reason: '没有可合入的改动',
+    });
   });
 
   it('truncated diff blocks merge (P2-5 honest completeness)', () => {

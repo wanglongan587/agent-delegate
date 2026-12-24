@@ -1,5 +1,5 @@
 import { Eye, EyeOff, KeyRound, ShieldAlert, Terminal } from 'lucide-react';
-import { type FormEvent, type ReactElement, useState } from 'react';
+import { type FormEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import { Badge, Button } from '../ui/index.js';
 
@@ -13,18 +13,27 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
   const authError = useAppStore((s) => s.authError);
   const loginWithToken = useAppStore((s) => s.loginWithToken);
 
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [tokenInput, setTokenInput] = useState('');
   const [showToken, setShowToken] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const isChecking = authStatus === 'checking';
   const displayError = localError ?? authError;
+  const errorId = displayError !== null ? 'daemon-token-error' : undefined;
+
+  useEffect(() => {
+    if (authStatus === 'invalid_token') {
+      inputRef.current?.focus();
+    }
+  }, [authStatus]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const trimmed = tokenInput.trim();
     if (trimmed.length === 0) {
       setLocalError('守护进程令牌不能为空。');
+      inputRef.current?.focus();
       return;
     }
     setLocalError(null);
@@ -32,6 +41,8 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
     const ok = await submit(trimmed);
     if (ok) {
       onAuthenticated?.();
+    } else {
+      inputRef.current?.focus();
     }
   }
 
@@ -58,7 +69,7 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
         </p>
 
         {displayError !== null ? (
-          <div role="alert" className="form-error">
+          <div id="daemon-token-error" role="alert" className="form-error">
             <ShieldAlert size={16} className="shrink-0" />
             <span>{displayError}</span>
           </div>
@@ -76,10 +87,13 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
             </label>
             <div className="row-sm">
               <input
+                ref={inputRef}
                 id="daemon-token-input"
                 type={showToken ? 'text' : 'password'}
                 className="input mono"
                 placeholder="粘贴 daemon_token..."
+                aria-invalid={displayError !== null ? 'true' : undefined}
+                aria-describedby={errorId}
                 value={tokenInput}
                 onChange={(e) => {
                   setTokenInput(e.target.value);

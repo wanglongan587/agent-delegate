@@ -704,10 +704,13 @@ export function MemoryRulesView(): ReactElement {
         <p className="assets-sub">
           改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。
         </p>
-        <p className="assets-honesty" id="assets-audit-note">
-          审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录，
-          所以不显示；「注入范围」只按注入机制推导，不是使用记录。
-        </p>
+        <details className="assets-honesty-disclosure">
+          <summary className="assets-honesty-summary">审计字段缺口说明</summary>
+          <p className="assets-honesty" id="assets-audit-note">
+            审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录，
+            所以不显示；「注入范围」只按注入机制推导，不是使用记录。
+          </p>
+        </details>
       </div>
 
       {loadError !== null ? (
@@ -756,7 +759,9 @@ export function MemoryRulesView(): ReactElement {
                   <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" />
                 )}
                 <span className="assets-doc__title">{entry.title}</span>
-                <span className="chip">{entry.sourceLabel}</span>
+                {entry.title.startsWith(entry.sourceLabel) ? null : (
+                  <span className="chip">{entry.sourceLabel}</span>
+                )}
                 {entry.agentDisabled ? <span className="chip">角色已禁用</span> : null}
 
                 <div className="assets-doc__head-actions">

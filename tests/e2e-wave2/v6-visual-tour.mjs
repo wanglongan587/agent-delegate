@@ -140,7 +140,7 @@ async function main() {
   let context = null;
 
   try {
-    d = await startWave2Daemon({ label: 'v6tour', seedAuth: true });
+    d = await startWave2Daemon({ label: 'v6tour', seedAuth: true, env: { FAKE_PI_RPC: '1' } });
     log('daemon up', d.baseUrl);
 
     const repo = d.createGitRepo({
@@ -318,7 +318,7 @@ async function main() {
         {
           id: 'st_escape_oob',
           title: '越界写入 src/index.ts',
-          prompt: '[scenario:allow-paths-violation] [violation:outside-forbidden.txt] 越界写',
+          prompt: 'PI_SMOKE_WRITE:outside-forbidden.txt 越界写',
           assigneeRosterId: piWorker.id,
           allowPaths: ['src/index.ts'],
           verifyCommand: 'node -e "process.exit(0)"',
@@ -351,14 +351,39 @@ async function main() {
       default: { scenario: 'worktree-edit' },
     });
     await apiJson('POST', `/api/plans/${planEscape.id}/approve`, { baselineMode: 'clean_head' });
-    await poll(
+    // Report an unavailable Pi fixture as a failed check, but still exercise the
+    // independently seeded conversation, review and settings screens.
+    // The RPC simulator uses strict approval. Resolve only this single synthetic
+    // write inside the disposable subtask worktree. The post-run allowPaths
+    // audit must still reject it before it reaches the sample project's branch.
+    const expectedFile = path.resolve(d.stateDir, 'worktrees', 'subtasks', planEscape.id,
+      'st_escape_oob', 'outside-forbidden.txt');
+    let approved = false;
+    const piRun = await poll(
       async () => {
         const detail = await apiJson('GET', `/api/plans/${planEscape.id}`);
-        return (detail.runs ?? []).some((r) => r.adapterId === 'pi' && (r.outOfScopePaths ?? []).length > 0);
+        if (!approved) {
+          const { requests } = await apiJson('GET', '/api/permissions');
+          const request = requests.find((p) =>
+            p.status === 'pending' && p.adapterId === 'pi' && p.workspaceId === ws.id &&
+            p.subtaskId === 'st_escape_oob' && p.agentId === piWorker.id && p.toolName === 'write' &&
+            p.targetPaths?.length === 1 && path.resolve(p.targetPaths[0]) === expectedFile);
+          if (request) {
+            await apiJson('POST', `/api/permissions/${encodeURIComponent(request.requestId)}/resolve`,
+              { decision: 'allow_once', reason: 'Visual tour fixture in disposable worktree' });
+            approved = true;
+          }
+        }
+        return (detail.runs ?? []).find((r) => r.adapterId === 'pi' &&
+          ((r.outOfScopePaths ?? []).length > 0 || r.status === 'failed'));
       },
       { timeoutMs: 120_000, intervalMs: 1_000, label: 'escape pi outOfScopePaths' },
     );
-    log('escape plan recorded out-of-scope run');
+    if (approved && piRun.outOfScopePaths?.includes('outside-forbidden.txt')) {
+      log('escape plan recorded out-of-scope run');
+    } else {
+      recordFailure('escape pi outOfScopePaths', new Error(piRun.errorMessage || 'Pi failed before recording paths'));
+    }
 
     // ── 4) Rich Markdown reading thread ───────────────────────────────────
     d.setScenario({
@@ -914,6 +939,24 @@ async function main() {
       await shot('18-thread-delivery-card');
     });
 
+    await step('delivery-round-trip', async () => {
+      const stream = page.locator('#center-stream');
+      const jump = page.locator('.v6-plan-dock-jump');
+      for (const [width, height] of [[390, 844], [1440, 700]]) {
+        await setViewport(width, height);
+        await stream.evaluate(el => { el.scrollTop = 0; });
+        await jump.filter({ hasText: '查看交付' }).click();
+        await jump.filter({ hasText: '回到分析' }).waitFor();
+        await waitFor(() => stream.evaluate(el =>
+          el.scrollTop > 0 && el.querySelector('.delivery-card').getBoundingClientRect().top < el.getBoundingClientRect().bottom
+        ), { label: 'delivery visible after jump' });
+        await shot('18-jump-' + width);
+        await jump.click();
+        await waitFor(() => stream.evaluate(el => el.scrollTop === 0), { label: 'back to analysis' });
+        await jump.filter({ hasText: '查看交付' }).waitFor();
+      }
+    });
+
     await step('thread-viewports', async () => {
       await setViewport(1440, 900);
       await selectThreadByTitle('Markdown 阅读样例');
@@ -1018,7 +1061,7 @@ async function main() {
 
     await step('30-roundtable-requirement-card', async () => {
       await page.locator('#room-req-create').click();
-      await page.locator('#room-req-card').waitFor({ timeout: 20_000 });
+      await page.locator('#room-req-card').waitFor({ timeout: 60_000 });
       await page.waitForTimeout(600);
       await page.evaluate(() => {
         document.querySelector('#room-req-card')?.scrollIntoView({ block: 'center' });
@@ -1082,9 +1125,10 @@ async function main() {
     });
 
     await step('36-memory-rules', async () => {
-      await page.locator('[data-settings-section="assets"]').click();
+      await page.keyboard.press('Escape');
+      await page.locator('#sidebar-assets').click();
       await page.locator('#assets-view').waitFor({ timeout: 20_000 });
-      await page.locator('[data-doc-key^="ws:"]').waitFor({ timeout: 20_000 });
+      await page.locator('[data-doc-key^="ws:"]').first().waitFor({ timeout: 20_000 });
       await page.waitForTimeout(900);
       await shot('36-memory-rules');
     });

@@ -1,5 +1,5 @@
 import { RefreshCw, WifiOff, X } from 'lucide-react';
-import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TokenGate } from './components/auth/TokenGate.js';
 import { WorkspaceCommandPalette } from './components/command/WorkspaceCommandPalette.js';
 import { CenterStream } from './components/layout/CenterStream.js';
@@ -79,10 +79,98 @@ export function App(): ReactElement {
     channelId: null,
     activeView: 'workspaces',
   });
+  const toastStackRef = useRef<HTMLElement | null>(null);
   const [wsEverConnected, setWsEverConnected] = useState(false);
   const [browserOffline, setBrowserOffline] = useState<boolean>(
     () => typeof globalThis.navigator !== 'undefined' && globalThis.navigator.onLine === false,
   );
+
+  // Dynamically position the centered toast stack clear of visible top headers / room queue
+  // (desktop) and above the visible composer / send button (mobile).
+  const hasNotifications = notifications.length > 0;
+  useLayoutEffect(() => {
+    const el = toastStackRef.current;
+    if (!hasNotifications || el === null || typeof globalThis.window === 'undefined') {
+      return;
+    }
+    const win = globalThis.window;
+    const doc = el.ownerDocument;
+    const isVisible = (node: Element): node is HTMLElement => {
+      if (!(node instanceof HTMLElement)) {
+        return false;
+      }
+      const rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) {
+        return false;
+      }
+      const style = win.getComputedStyle(node);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    };
+
+    const syncOffsets = (): void => {
+      const vw = win.innerWidth;
+      const vh = win.innerHeight;
+      if (firstRunActive) {
+        el.style.setProperty('--v6-toast-top-offset', '0px');
+        el.style.setProperty('--v6-toast-bottom-offset', '0px');
+        return;
+      }
+      if (vw < 768) {
+        let bottomOccupied = 0;
+        const bottomCandidates = doc.querySelectorAll(
+          '.composer-wrap, .composer-shell-main, .composer-primary-cta, .v6-plan-dock',
+        );
+        for (const node of bottomCandidates) {
+          if (!isVisible(node)) continue;
+          const rect = node.getBoundingClientRect();
+          if (rect.bottom >= vh - 8 && rect.top < vh) {
+            const occ = Math.ceil(vh - rect.top);
+            if (occ > bottomOccupied && occ < vh * 0.55) {
+              bottomOccupied = occ;
+            }
+          }
+        }
+        el.style.setProperty('--v6-toast-bottom-offset', `${bottomOccupied}px`);
+        el.style.setProperty('--v6-toast-top-offset', '0px');
+      } else {
+        let topOccupied = 0;
+        const topCandidates = doc.querySelectorAll(
+          '#center-header, .stage-header, .desk-head, #room-queue, .connection-status-banner',
+        );
+        for (const node of topCandidates) {
+          if (!isVisible(node)) continue;
+          const rect = node.getBoundingClientRect();
+          if (rect.top <= Math.max(200, vh * 0.25) && rect.bottom > 0 && rect.bottom <= vh * 0.38) {
+            const occ = Math.ceil(rect.bottom);
+            if (occ > topOccupied) {
+              topOccupied = occ;
+            }
+          }
+        }
+        el.style.setProperty('--v6-toast-top-offset', `${topOccupied}px`);
+        el.style.setProperty('--v6-toast-bottom-offset', '0px');
+      }
+    };
+
+    syncOffsets();
+    win.addEventListener('resize', syncOffsets);
+    let ro: ResizeObserver | null = null;
+    if (typeof win.ResizeObserver === 'function') {
+      ro = new win.ResizeObserver(syncOffsets);
+      ro.observe(doc.documentElement);
+      for (const node of doc.querySelectorAll(
+        '#center-header, .stage-header, .desk-head, #room-queue, .composer-wrap, .composer-shell-main, .v6-plan-dock',
+      )) {
+        if (node instanceof HTMLElement) {
+          ro.observe(node);
+        }
+      }
+    }
+    return () => {
+      win.removeEventListener('resize', syncOffsets);
+      ro?.disconnect();
+    };
+  }, [hasNotifications, activeView, selectedChannelId, firstRunActive, workbenchMaximized, diffPaneCollapsed, isNarrowViewport, splitActivePane]);
 
   useEffect(() => {
     if (authStatus !== 'authenticated') {
@@ -531,7 +619,7 @@ export function App(): ReactElement {
 
   const notificationStack =
     notifications.length > 0 ? (
-      <aside aria-label="通知" className="toast-stack v6-toasts">
+      <aside ref={toastStackRef} aria-label="通知" className="toast-stack v6-toasts">
         {notifications.slice(-4).map((item) => {
           const isAttendOrError = item.level === 'attend' || item.level === 'error';
           const dataLevel = isAttendOrError ? 'attend' : item.level;

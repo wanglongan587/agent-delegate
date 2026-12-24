@@ -6,12 +6,16 @@ import { useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { subtaskRunStatusWord, subtaskStatusWord } from '../../lib/status-dict.js';
+import { getScrollBehavior } from '../../lib/motion.js';
+import type { SubtaskDrawerFocusIntent } from '../../stores/types.js';
 import { Badge, Button, Drawer } from '../ui/index.js';
 
 export interface SubtaskDetailDrawerProps {
   readonly open: boolean;
   readonly subtaskId: string | null;
   readonly planId: string | null;
+  readonly focusIntent?: SubtaskDrawerFocusIntent;
+  readonly focusNonce?: number;
   readonly onClose: () => void;
 }
 
@@ -75,6 +79,8 @@ export function SubtaskDetailDrawer({
   open,
   subtaskId,
   planId,
+  focusIntent = 'default',
+  focusNonce = 0,
   onClose,
 }: SubtaskDetailDrawerProps): ReactElement | null {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
@@ -97,8 +103,15 @@ export function SubtaskDetailDrawer({
   const [reassignAgentId, setReassignAgentId] = useState('');
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [techDetailsOpen, setTechDetailsOpen] = useState(false);
   const activeSubtaskIdRef = useRef<string | null>(subtaskId);
   const logReqGenRef = useRef(0);
+  const handledFocusNonceRef = useRef<string | null>(null);
+  const reassignSelectRef = useRef<HTMLSelectElement | null>(null);
+  const reassignSectionRef = useRef<HTMLElement | null>(null);
+  const terminalSectionRef = useRef<HTMLElement | null>(null);
+  const verifyOutputRef = useRef<HTMLPreElement | null>(null);
+  const logsOutputRef = useRef<HTMLPreElement | null>(null);
   activeSubtaskIdRef.current = subtaskId;
 
   const matchedEntry = useMemo(() => {
@@ -151,12 +164,54 @@ export function SubtaskDetailDrawer({
 
   useEffect(() => {
     if (!open) {
+      handledFocusNonceRef.current = null;
+      setTechDetailsOpen(false);
       return;
     }
     setError(null);
     setFollowUpPrompt('');
     setReassignAgentId(subtask?.assigneeRosterId ?? defaultFallbackAgentId);
-  }, [open, subtask?.id, subtask?.assigneeRosterId, defaultFallbackAgentId]);
+    setTechDetailsOpen(focusIntent === 'terminal');
+  }, [open, subtask?.id, subtask?.assigneeRosterId, defaultFallbackAgentId, focusIntent, focusNonce]);
+
+  useEffect(() => {
+    if (!open || subtask === null || focusIntent === 'default') {
+      return;
+    }
+    if (focusIntent === 'terminal' && (loadingLogs || !techDetailsOpen)) {
+      return;
+    }
+    const logsState =
+      logs === undefined ? 'e' : logs.verifyOutputTail ? 'v' : 'o';
+    const token = `${subtask.id}:${focusIntent}:${focusNonce}:${logsState}:${loadingLogs ? 'l' : 'd'}`;
+    if (handledFocusNonceRef.current === token) {
+      return;
+    }
+    const target =
+      focusIntent === 'reassign'
+        ? (reassignSelectRef.current && !reassignSelectRef.current.disabled
+            ? reassignSelectRef.current
+            : reassignSectionRef.current)
+        : (verifyOutputRef.current ?? logsOutputRef.current ?? terminalSectionRef.current);
+    if (target === null) {
+      return;
+    }
+    const applyFocus = (): void => {
+      handledFocusNonceRef.current = token;
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
+      }
+      if (typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+      }
+    };
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      const id = globalThis.requestAnimationFrame(applyFocus);
+      return () => globalThis.cancelAnimationFrame?.(id);
+    }
+    const timer = setTimeout(applyFocus, 0);
+    return () => clearTimeout(timer);
+  }, [open, subtask, focusIntent, focusNonce, loadingLogs, logs, techDetailsOpen]);
 
   useEffect(() => {
     if (!open || subtaskId === null) {
@@ -412,10 +467,16 @@ export function SubtaskDetailDrawer({
             </div>
           </section>
 
-          <section className="stack-sm">
+          <section
+            ref={reassignSectionRef}
+            tabIndex={-1}
+            className="stack-sm"
+            data-testid="subtask-reassign-section"
+          >
             <div className="form-label">改派执行角色</div>
             <div className="grid-input-action">
               <select
+                ref={reassignSelectRef}
                 aria-label="改派执行角色"
                 className="select"
                 value={reassignAgentId}
@@ -482,7 +543,12 @@ export function SubtaskDetailDrawer({
             </div>
           </form>
 
-          <section className="stack-sm">
+          <section
+            ref={terminalSectionRef}
+            tabIndex={-1}
+            className="stack-sm"
+            data-testid="subtask-terminal-section"
+          >
             <div className="row-between">
               <span className="form-label">运行状态与日志</span>
               {logs?.run ? (
@@ -526,7 +592,16 @@ export function SubtaskDetailDrawer({
               </div>
             )}
 
-            <details className="subtask-tech-details">
+            <details
+              key={`${subtask.id}:${focusIntent}:${focusNonce}`}
+              className="subtask-tech-details"
+              open={techDetailsOpen}
+              onToggle={(ev) => {
+                if (open) {
+                  setTechDetailsOpen(ev.currentTarget.open);
+                }
+              }}
+            >
               <summary className="text-xs secondary">技术详情与原始日志</summary>
               <div className="stack-sm" style={{ marginTop: '8px' }}>
                 <div className="muted mono text-xs">任务标识：{subtask.id}</div>
@@ -542,7 +617,14 @@ export function SubtaskDetailDrawer({
                     <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
                       verify 输出
                     </div>
-                    <pre className="code-block">{logs.verifyOutputTail}</pre>
+                    <pre
+                      ref={verifyOutputRef}
+                      tabIndex={-1}
+                      data-testid="subtask-verify-output"
+                      className="code-block"
+                    >
+                      {logs.verifyOutputTail}
+                    </pre>
                   </div>
                 ) : null}
                 {logs !== undefined
@@ -572,7 +654,12 @@ export function SubtaskDetailDrawer({
                         <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
                           标准事件与输出流（{entries.length} 条）
                         </div>
-                        <pre className="code-block">
+                        <pre
+                          ref={logsOutputRef}
+                          tabIndex={-1}
+                          data-testid="subtask-logs-output"
+                          className="code-block"
+                        >
                           {entries.length > 0
                             ? entries
                                 .filter((e) => e.stream !== 'stderr')

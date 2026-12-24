@@ -556,10 +556,6 @@ pre,
   color: var(--text-primary);
 }
 
-.thread-row.is-active .thread-item {
-  font-weight: 600;
-}
-
 .thread-item-left {
   display: flex;
   align-items: center;

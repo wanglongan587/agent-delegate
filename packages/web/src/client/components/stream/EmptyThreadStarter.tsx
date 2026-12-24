@@ -41,7 +41,7 @@ export function EmptyThreadStarter({
             <span>导入本地项目或目录</span>
           </Button>
           <Button onClick={onOpenEnginesSettings}>
-            <span>检查引擎管理</span>
+            <span>检查引擎</span>
           </Button>
         </div>
       </section>

@@ -959,6 +959,7 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
         planId: 'plan_20',
         workspaceId: 'ws_1',
         channelId: 'ch_1',
+        loadStatus: 'loaded',
         diff: {
           ...diffFixture,
           files: [

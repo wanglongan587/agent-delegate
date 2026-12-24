@@ -196,6 +196,8 @@ export interface AppStoreSnapshot {
   readonly error: string | null;
 }
 
+export type SubtaskDrawerFocusIntent = 'default' | 'reassign' | 'terminal';
+
 export interface ChatStoreSnapshot {
   readonly channelsByWorkspace: Readonly<Record<string, readonly Channel[]>>;
   readonly selectedChannelId: string | null;
@@ -211,6 +213,8 @@ export interface ChatStoreSnapshot {
   readonly queuedCountByChannel: Readonly<Record<string, number>>;
   readonly queuedItemsByChannel: Readonly<Record<string, readonly QueuedMessageItem[]>>;
   readonly subtaskDrawerId: string | null;
+  readonly subtaskDrawerFocusIntent: SubtaskDrawerFocusIntent;
+  readonly subtaskDrawerFocusNonce: number;
   readonly loadingChannels: boolean;
   readonly loadingMessages: boolean;
   readonly sendingMessage: boolean;

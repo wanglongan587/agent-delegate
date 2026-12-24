@@ -20,6 +20,7 @@ export interface InboxEmptyStateProps {
   readonly error?: string | null;
   readonly hasStaleData?: boolean;
   readonly loading?: boolean;
+  readonly initialLoading?: boolean;
   readonly loadingMoreCoverage?: boolean;
   readonly onSelectGroup: (group: DeskGroup) => void;
   readonly onRestoreSnoozed?: () => void;
@@ -36,6 +37,7 @@ export function InboxEmptyState({
   error = null,
   hasStaleData = false,
   loading = false,
+  initialLoading = false,
   loadingMoreCoverage = false,
   onSelectGroup,
   onRestoreSnoozed,
@@ -46,25 +48,33 @@ export function InboxEmptyState({
   const blockingCount = INBOX_PROMISES.filter((p) => INBOX_KIND_SPECS[p.kind].blocking).length;
   const laterCount = INBOX_PROMISES.length - blockingCount;
   const isQueueGroup = group === 'now' || group === 'later';
-  const isFailed = isQueueGroup && error !== null && !hasStaleData;
+  const isInitialLoading = isQueueGroup && initialLoading;
+  const isFailed = isQueueGroup && !isInitialLoading && error !== null && !hasStaleData;
   const isIncomplete =
-    isQueueGroup && !isFailed && (hasStaleData || (coverage !== null && !coverage.complete));
+    isQueueGroup &&
+    !isInitialLoading &&
+    !isFailed &&
+    (hasStaleData || (coverage !== null && !coverage.complete));
 
   const heading =
     group === 'now'
-      ? isFailed
-        ? '暂时无法确认待处理事项'
-        : isIncomplete
-          ? '已扫描范围内无待处理'
-          : '需要你的事都处理完了'
-      : group === 'later'
-        ? isFailed
-          ? '暂时无法确认稍后查看提醒'
+      ? isInitialLoading
+        ? '正在扫描待处理事项…'
+        : isFailed
+          ? '暂时无法确认待处理事项'
           : isIncomplete
-            ? '已扫描范围内无稍后查看提醒'
-            : activeSnoozedCount > 0
-              ? `当前有 ${activeSnoozedCount} 项无进展提醒已暂缓`
-              : '目前没有需要稍后查看的提醒'
+            ? '已扫描范围内无待处理'
+            : '需要你的事都处理完了'
+      : group === 'later'
+        ? isInitialLoading
+          ? '正在扫描稍后查看提醒…'
+          : isFailed
+            ? '暂时无法确认稍后查看提醒'
+            : isIncomplete
+              ? '已扫描范围内无稍后查看提醒'
+              : activeSnoozedCount > 0
+                ? `当前有 ${activeSnoozedCount} 项无进展提醒已暂缓`
+                : '目前没有需要稍后查看的提醒'
         : '还没有处理记录';
 
   const incompleteReason =
@@ -75,12 +85,20 @@ export function InboxEmptyState({
   return (
     <section
       className="desk-clear"
-      aria-label="收件箱空状态"
-      data-empty-state={isFailed ? 'error' : isIncomplete ? 'incomplete' : 'complete'}
+      aria-label={isInitialLoading ? '收件箱首次扫描中' : '收件箱空状态'}
+      aria-busy={isInitialLoading ? 'true' : undefined}
+      role={isInitialLoading ? 'status' : undefined}
+      data-empty-state={
+        isInitialLoading ? 'loading' : isFailed ? 'error' : isIncomplete ? 'incomplete' : 'complete'
+      }
     >
       <Inbox size={42} strokeWidth={1.4} className="desk-clear-icon" aria-hidden="true" />
       <h2>{heading}</h2>
-      {isFailed ? (
+      {isInitialLoading ? (
+        <p className="muted" data-testid="inbox-initial-loading-notice">
+          正在核对各工作区的权限请求、计划审批、交付验收与后台运行状态，扫描完成后将显示结果。
+        </p>
+      ) : isFailed ? (
         <div
           className="inbox-coverage-note inbox-empty-notice"
           role="alert"
@@ -99,7 +117,7 @@ export function InboxEmptyState({
           <span>{incompleteReason}</span>
         </div>
       ) : null}
-      {group === 'now' && !isFailed && !isIncomplete ? (
+      {group === 'now' && !isInitialLoading && !isFailed && !isIncomplete ? (
         <>
           <p className="muted">
             只在 {blockingCount} 类需要你裁决时打断你；另有 {laterCount} 类非阻塞提醒会归入「稍后查看」（共 {INBOX_PROMISES.length} 类）：
@@ -113,6 +131,7 @@ export function InboxEmptyState({
           </ul>
         </>
       ) : null}
+      {isInitialLoading ? null : (
       <div className="row-wrap">
         {isFailed ? (
           <>
@@ -189,6 +208,7 @@ export function InboxEmptyState({
           <Button onClick={() => onSelectGroup('now')}>返回待处理</Button>
         )}
       </div>
+      )}
     </section>
   );
 }

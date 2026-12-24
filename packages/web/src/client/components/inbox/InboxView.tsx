@@ -105,14 +105,30 @@ export function InboxView(): ReactElement {
   const [sortNewest, setSortNewest] = useState(false);
   const [activityFolded, setActivityFolded] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const [dirtyConflictPlanId, setDirtyConflictPlanId] = useState<string | null>(null);
-  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [busyKeys, setBusyKeys] = useState<Readonly<Record<string, boolean>>>({});
+  const [errorByCardId, setErrorByCardId] = useState<Readonly<Record<string, string>>>({});
+  const [dirtyConflictByPlanId, setDirtyConflictByPlanId] = useState<Readonly<Record<string, boolean>>>({});
+  const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
   const [stalledSteerOpen, setStalledSteerOpen] = useState(false);
   const [runningSteerId, setRunningSteerId] = useState<string | null>(null);
+  const [selectionRequest, setSelectionRequest] = useState(0);
 
-  const inFlightRef = useRef(false);
+  const inFlightByKeyRef = useRef<Map<string, number>>(new Map());
+  const reqSeqRef = useRef(0);
+  const activeCardIdRef = useRef<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viewRef = useRef<HTMLElement>(null);
+  const revealDecisionRef = useRef(false);
+  const focusTicketIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces[0] ?? null,
@@ -171,12 +187,94 @@ export function InboxView(): ReactElement {
     return visibleItems.find((item) => item.id === selectedId) ?? visibleItems[0] ?? null;
   }, [visibleItems, selectedId]);
 
+  activeCardIdRef.current = activeItem?.card.id ?? null;
+  selectedIdRef.current = selectedId;
+
   useEffect(() => {
-    setDetailError(null);
-    setDirtyConflictPlanId(null);
-    setCopiedCmd(false);
     setStalledSteerOpen(false);
   }, [activeItem?.id]);
+
+  const beginCardRequest = useCallback((key: string): number | null => {
+    if (inFlightByKeyRef.current.has(key)) {
+      return null;
+    }
+    const seq = ++reqSeqRef.current;
+    inFlightByKeyRef.current.set(key, seq);
+    setBusyKeys((prev) => ({ ...prev, [key]: true }));
+    return seq;
+  }, []);
+
+  const isLatestCardRequest = useCallback((key: string, seq: number): boolean => {
+    return inFlightByKeyRef.current.get(key) === seq;
+  }, []);
+
+  const finishCardRequest = useCallback((key: string, seq: number): void => {
+    if (inFlightByKeyRef.current.get(key) === seq) {
+      inFlightByKeyRef.current.delete(key);
+      setBusyKeys((prev) => {
+        if (!(key in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+  }, []);
+
+  const clearCardError = useCallback((cardId: string): void => {
+    setErrorByCardId((prev) => {
+      if (!(cardId in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[cardId];
+      return next;
+    });
+  }, []);
+
+  const setCardError = useCallback((cardId: string, message: string): void => {
+    setErrorByCardId((prev) => ({ ...prev, [cardId]: message }));
+  }, []);
+
+  const requestSelection = useCallback((id: string, focusTicket = false): void => {
+    revealDecisionRef.current = true;
+    focusTicketIdRef.current = focusTicket ? id : null;
+    setSelectedId(id);
+    setSelectionRequest((request) => request + 1);
+  }, []);
+
+  useEffect(() => {
+    if (selectionRequest === 0) {
+      return;
+    }
+    const shouldRevealDecision = revealDecisionRef.current;
+    const focusTicketId = focusTicketIdRef.current;
+    revealDecisionRef.current = false;
+    focusTicketIdRef.current = null;
+    const root = viewRef.current;
+    if (root === null) {
+      return;
+    }
+    const desk = root.querySelector<HTMLElement>('.desk');
+    const deskWidth = desk?.getBoundingClientRect().width ?? 0;
+    const usesSingleColumnQueue =
+      deskWidth > 0
+        ? deskWidth <= 760
+        : typeof globalThis.window !== 'undefined' && globalThis.window.innerWidth < 768;
+    if (shouldRevealDecision && usesSingleColumnQueue) {
+      const decision = root.querySelector<HTMLElement>('.desk-decision');
+      if (typeof decision?.scrollIntoView === 'function') {
+        decision.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    if (focusTicketId !== null && focusTicketId === activeItem?.id) {
+      const ticket = Array.from(
+        root.querySelectorAll<HTMLButtonElement>('[data-ticket-id]'),
+      ).find((element) => element.dataset.ticketId === focusTicketId);
+      ticket?.focus({ preventScroll: true });
+    }
+  }, [activeItem?.id, selectionRequest]);
 
   // Keyboard ↑ / ↓ navigation across queue items
   useEffect(() => {
@@ -216,12 +314,12 @@ export function InboxView(): ReactElement {
       const delta = event.key === 'ArrowDown' ? 1 : -1;
       const nextItem = visibleItems[(idx + delta + visibleItems.length) % visibleItems.length];
       if (nextItem !== undefined) {
-        setSelectedId(nextItem.id);
+        requestSelection(nextItem.id, true);
       }
     };
     globalThis.document.addEventListener('keydown', onKeyDown);
     return () => globalThis.document.removeEventListener('keydown', onKeyDown);
-  }, [activeItem, confirmAction, visibleItems]);
+  }, [activeItem, confirmAction, requestSelection, visibleItems]);
 
   const advanceSelectionAfter = useCallback(
     (resolvedCardId: string) => {
@@ -266,26 +364,29 @@ export function InboxView(): ReactElement {
     card: PermissionInboxCard,
     decision: PermissionDecision,
   ): Promise<void> {
-    if (inFlightRef.current) {
+    const seq = beginCardRequest(card.id);
+    if (seq === null) {
       return;
     }
-    inFlightRef.current = true;
-    setBusyId(card.id);
-    setDetailError(null);
+    clearCardError(card.id);
     try {
       await resolvePermission(card.requestId, decision);
-      advanceSelectionAfter(card.id);
+      if (activeCardIdRef.current === card.id || selectedIdRef.current === card.id) {
+        advanceSelectionAfter(card.id);
+      }
     } catch (err) {
-      setDetailError(
-        isExpiredOrStaleError(err)
-          ? '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。'
-          : err instanceof Error
-            ? err.message
-            : '权限审批失败，请稍后重试。',
-      );
+      if (isLatestCardRequest(card.id, seq)) {
+        setCardError(
+          card.id,
+          isExpiredOrStaleError(err)
+            ? '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。'
+            : err instanceof Error
+              ? err.message
+              : '权限审批失败，请稍后重试。',
+        );
+      }
     } finally {
-      inFlightRef.current = false;
-      setBusyId(null);
+      finishCardRequest(card.id, seq);
     }
   }
 
@@ -293,152 +394,186 @@ export function InboxView(): ReactElement {
     card: PlanInboxCard,
     baselineMode?: 'clean_head' | 'dirty_snapshot',
   ): Promise<void> {
-    if (card.planId === null || inFlightRef.current) {
+    if (card.planId === null) {
       return;
     }
-    inFlightRef.current = true;
-    setBusyId(card.id);
-    setDetailError(null);
+    const planId = card.planId;
+    const seq = beginCardRequest(card.id);
+    if (seq === null) {
+      return;
+    }
+    clearCardError(card.id);
     try {
-      const outcome = await approvePlan(card.planId, baselineMode);
+      const outcome = await approvePlan(planId, baselineMode);
       if (!outcome.ok) {
-        setDirtyConflictPlanId(card.planId);
+        if (isLatestCardRequest(card.id, seq)) {
+          setDirtyConflictByPlanId((prev) => ({ ...prev, [planId]: true }));
+        }
       } else {
-        setDirtyConflictPlanId(null);
-        advanceSelectionAfter(card.id);
+        setDirtyConflictByPlanId((prev) => {
+          if (!(planId in prev)) return prev;
+          const next = { ...prev };
+          delete next[planId];
+          return next;
+        });
+        if (activeCardIdRef.current === card.id || selectedIdRef.current === card.id) {
+          advanceSelectionAfter(card.id);
+        }
       }
     } catch (err) {
-      setDetailError(
-        isExpiredOrStaleError(err)
-          ? '该计划状态已变化或已处理，不可重复审批。请刷新同步状态。'
-          : err instanceof Error
-            ? err.message
-            : '批准计划失败，请重试。',
-      );
+      if (isLatestCardRequest(card.id, seq)) {
+        setCardError(
+          card.id,
+          isExpiredOrStaleError(err)
+            ? '该计划状态已变化或已处理，不可重复审批。请刷新同步状态。'
+            : err instanceof Error
+              ? err.message
+              : '批准计划失败，请重试。',
+        );
+      }
     } finally {
-      inFlightRef.current = false;
-      setBusyId(null);
+      finishCardRequest(card.id, seq);
     }
   }
 
   async function runPlanCancel(card: PlanInboxCard): Promise<void> {
-    if (card.planId === null || inFlightRef.current) {
+    if (card.planId === null) {
       return;
     }
-    inFlightRef.current = true;
-    setBusyId(card.id);
-    setDetailError(null);
+    const seq = beginCardRequest(card.id);
+    if (seq === null) {
+      return;
+    }
+    clearCardError(card.id);
     try {
       await cancelPlan(card.planId);
-      advanceSelectionAfter(card.id);
+      if (activeCardIdRef.current === card.id || selectedIdRef.current === card.id) {
+        advanceSelectionAfter(card.id);
+      }
     } catch (err) {
-      setDetailError(err instanceof Error ? err.message : '取消计划失败，请重试。');
+      if (isLatestCardRequest(card.id, seq)) {
+        setCardError(card.id, err instanceof Error ? err.message : '取消计划失败，请重试。');
+      }
     } finally {
-      inFlightRef.current = false;
-      setBusyId(null);
+      finishCardRequest(card.id, seq);
     }
   }
 
   async function runConflictDelegate(card: ConflictInboxCard): Promise<void> {
-    if (inFlightRef.current) {
+    const seq = beginCardRequest(card.id);
+    if (seq === null) {
       return;
     }
-    inFlightRef.current = true;
-    setBusyId(card.id);
-    setDetailError(null);
+    clearCardError(card.id);
     try {
       await askAgentResolveConflict(card);
-      advanceSelectionAfter(card.id);
+      if (activeCardIdRef.current === card.id || selectedIdRef.current === card.id) {
+        advanceSelectionAfter(card.id);
+      }
     } catch (err) {
-      setDetailError(err instanceof Error ? err.message : '委派解决冲突失败，请重试。');
+      if (isLatestCardRequest(card.id, seq)) {
+        setCardError(card.id, err instanceof Error ? err.message : '委派解决冲突失败，请重试。');
+      }
     } finally {
-      inFlightRef.current = false;
-      setBusyId(null);
+      finishCardRequest(card.id, seq);
     }
   }
 
   async function runOpenReview(card: DeliveryInboxCard | ConflictInboxCard): Promise<void> {
-    if (inFlightRef.current) {
+    const seq = beginCardRequest(card.id);
+    if (seq === null) {
       return;
     }
-    inFlightRef.current = true;
-    setBusyId(card.id);
-    setDetailError(null);
+    clearCardError(card.id);
     try {
       rememberNavigationOrigin();
       await openReview(card);
     } catch (err) {
-      setDetailError(
-        isExpiredOrStaleError(err)
-          ? '该交付目标已不存在或状态已变化，请刷新同步最新状态。'
-          : err instanceof Error
-            ? err.message
-            : '无法打开全宽审阅，请刷新后重试。',
-      );
+      if (isLatestCardRequest(card.id, seq)) {
+        setCardError(
+          card.id,
+          isExpiredOrStaleError(err)
+            ? '该交付目标已不存在或状态已变化，请刷新同步最新状态。'
+            : err instanceof Error
+              ? err.message
+              : '无法打开全宽审阅，请刷新后重试。',
+        );
+      }
     } finally {
-      inFlightRef.current = false;
-      setBusyId(null);
+      finishCardRequest(card.id, seq);
     }
   }
 
   async function runOpenDropDialog(card: DeliveryInboxCard | ConflictInboxCard): Promise<void> {
-    if (inFlightRef.current) {
+    const seq = beginCardRequest(card.id);
+    if (seq === null) {
       return;
     }
-    inFlightRef.current = true;
-    setBusyId(card.id);
-    setDetailError(null);
+    clearCardError(card.id);
     try {
       await openDropDialog(card);
     } catch (err) {
-      setDetailError(
-        isExpiredOrStaleError(err)
-          ? '该交付目标已不存在或状态已变化，请刷新同步最新状态。'
-          : err instanceof Error
-            ? err.message
-            : '无法打开放弃确认，请刷新后重试。',
-      );
+      if (isLatestCardRequest(card.id, seq)) {
+        setCardError(
+          card.id,
+          isExpiredOrStaleError(err)
+            ? '该交付目标已不存在或状态已变化，请刷新同步最新状态。'
+            : err instanceof Error
+              ? err.message
+              : '无法打开放弃确认，请刷新后重试。',
+        );
+      }
     } finally {
-      inFlightRef.current = false;
-      setBusyId(null);
+      finishCardRequest(card.id, seq);
     }
   }
 
-  async function runToggleAutoApprove(channelId: string, enabled: boolean): Promise<void> {
-    setDetailError(null);
+  async function runToggleAutoApprove(
+    cardId: string,
+    channelId: string,
+    enabled: boolean,
+  ): Promise<void> {
+    clearCardError(cardId);
     try {
       await updateChannel(channelId, { autoApprovePlans: enabled });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '更新自动批准设置失败，请重试。';
-      setDetailError(msg);
+      setCardError(cardId, msg);
       pushNotification('error', '更新自动批准失败', msg);
     }
   }
 
   async function runStopChannel(channelId: string): Promise<void> {
-    if (inFlightRef.current) {
+    const key = `stop:${channelId}`;
+    const seq = beginCardRequest(key);
+    if (seq === null) {
       return;
     }
-    inFlightRef.current = true;
-    setBusyId(`stop:${channelId}`);
-    setDetailError(null);
     try {
       await stop(channelId);
     } catch (err) {
-      setDetailError(err instanceof Error ? err.message : '停止回合失败，请重试。');
+      if (isLatestCardRequest(key, seq)) {
+        const msg = err instanceof Error ? err.message : '停止回合失败，请重试。';
+        pushNotification('error', '停止回合失败', msg);
+      }
     } finally {
-      inFlightRef.current = false;
-      setBusyId(null);
+      finishCardRequest(key, seq);
     }
   }
 
-  async function handleCopyCommand(cmd: string): Promise<void> {
+  async function handleCopyCommand(cardId: string, cmd: string): Promise<void> {
     try {
       if (globalThis.navigator?.clipboard?.writeText !== undefined) {
         await globalThis.navigator.clipboard.writeText(cmd);
-        setCopiedCmd(true);
+        if (copyTimerRef.current !== null) {
+          clearTimeout(copyTimerRef.current);
+        }
+        setCopiedCardId(cardId);
         pushNotification('info', '命令已复制', '仅复制文本，未执行命令。');
-        setTimeout(() => setCopiedCmd(false), 1800);
+        copyTimerRef.current = setTimeout(() => {
+          setCopiedCardId((curr) => (curr === cardId ? null : curr));
+          copyTimerRef.current = null;
+        }, 1800);
       }
     } catch {
       pushNotification('warning', '无法访问剪贴板', '请选中命令文本后手动复制。');
@@ -460,6 +595,11 @@ export function InboxView(): ReactElement {
     }
   }
 
+  const hasCompletedInitialScan =
+    lastRefreshedAt !== null || (activeRunsCoverage !== null && !loading);
+  const isInitialLoading =
+    (loading && lastRefreshedAt === null) || (!hasCompletedInitialScan && error === null);
+
   const scanIncomplete =
     error !== null ||
     hasStaleData ||
@@ -472,6 +612,7 @@ export function InboxView(): ReactElement {
 
   return (
     <section
+      ref={viewRef}
       id="view-inbox"
       className="view-panel inbox-desk-shell"
       aria-label="收件箱决策工作区"
@@ -610,18 +751,23 @@ export function InboxView(): ReactElement {
                   <span
                     className={`desk-group-count mono${id === 'now' && group === 'now' ? ' attend-count-inline' : ''}`}
                     title={
-                      id !== 'history' && scanIncomplete
-                        ? `已扫描范围内 ${count} 项，扫描未完成`
-                        : undefined
+                      id !== 'history' && isInitialLoading
+                        ? '正在扫描待处理事项'
+                        : id !== 'history' && scanIncomplete
+                          ? `已扫描范围内 ${count} 项，扫描未完成`
+                          : undefined
                     }
                     aria-label={
-                      id !== 'history' && scanIncomplete
-                        ? `已扫描范围内 ${count} 项，扫描未完成`
-                        : `${count} 项`
+                      id !== 'history' && isInitialLoading
+                        ? '正在扫描待处理事项'
+                        : id !== 'history' && scanIncomplete
+                          ? `已扫描范围内 ${count} 项，扫描未完成`
+                          : `${count} 项`
                     }
                   >
-                    {count}
-                    {id !== 'history' && scanIncomplete && count === 0 ? '?' : ''}
+                    {id !== 'history' && isInitialLoading && count === 0
+                      ? '…'
+                      : `${count}${id !== 'history' && scanIncomplete && count === 0 ? '?' : ''}`}
                   </span>
                 </button>
               ))}
@@ -661,6 +807,7 @@ export function InboxView(): ReactElement {
               error={error}
               hasStaleData={hasStaleData}
               loading={loading}
+              initialLoading={isInitialLoading}
               loadingMoreCoverage={loadingMoreCoverage}
               onSelectGroup={(next) => {
                 setGroup(next);
@@ -682,7 +829,7 @@ export function InboxView(): ReactElement {
                 activeItemId={activeItem.id}
                 group={group}
                 clockDate={clockDate}
-                onSelectItem={setSelectedId}
+                onSelectItem={requestSelection}
               />
 
               <InboxDecisionPanel
@@ -694,17 +841,23 @@ export function InboxView(): ReactElement {
                 permissionLifecycleById={permissionLifecycleById}
                 clockDate={clockDate}
                 autoApproveByChannelId={autoApproveByChannelId}
-                isBusy={busyId === activeItem.card.id}
-                detailError={detailError}
-                dirtyConflictPlanId={dirtyConflictPlanId}
-                copiedCmd={copiedCmd}
+                isBusy={Boolean(busyKeys[activeItem.card.id])}
+                detailError={errorByCardId[activeItem.card.id] ?? null}
+                dirtyConflictPlanId={
+                  activeItem.card.kind === 'plan' &&
+                  activeItem.card.planId !== null &&
+                  dirtyConflictByPlanId[activeItem.card.planId] === true
+                    ? activeItem.card.planId
+                    : null
+                }
+                copiedCmd={copiedCardId === activeItem.card.id}
                 stalledSteerOpen={stalledSteerOpen}
                 onClearDetailErrorAndRefresh={() => {
-                  setDetailError(null);
+                  clearCardError(activeItem.card.id);
                   void refresh();
                 }}
                 onCopyCommand={(cmd) => {
-                  void handleCopyCommand(cmd);
+                  void handleCopyCommand(activeItem.card.id, cmd);
                 }}
                 onNavigateToThread={navigateToThread}
                 onRequestConfirm={setConfirmAction}
@@ -721,9 +874,9 @@ export function InboxView(): ReactElement {
                   });
                 }}
                 onToggleAutoApprove={(channelId, enabled) => {
-                  void runToggleAutoApprove(channelId, enabled);
+                  void runToggleAutoApprove(activeItem.card.id, channelId, enabled);
                 }}
-                onSelectItem={setSelectedId}
+                onSelectItem={requestSelection}
                 onOpenReview={(card) => {
                   requestGuardedAction(() => {
                     void runOpenReview(card);

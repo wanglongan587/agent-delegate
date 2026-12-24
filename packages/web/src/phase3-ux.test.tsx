@@ -354,7 +354,7 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       assert.equal(useAppStore.getState().workspaceImportOpen, true);
 
       const enginesBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('检查引擎管理'),
+        b.textContent?.includes('检查引擎'),
       );
       assert.ok(enginesBtn);
       await dom.click(enginesBtn);

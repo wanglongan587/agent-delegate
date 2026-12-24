@@ -330,6 +330,7 @@ export function restoreFocusAfterOverlayClose(
     currentActive === null ||
     currentActive === doc.body ||
     currentActive === doc.documentElement ||
+    !currentActive.isConnected ||
     (closingRootEl !== null && closingRootEl.contains(currentActive));
 
   if (!lostOrInside) {

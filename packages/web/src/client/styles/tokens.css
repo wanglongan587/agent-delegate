@@ -11,6 +11,8 @@
   interpolate-size: allow-keywords;
   --stream-max-w: 880px;
   --topbar-h: 44px;
+  /* 原型 --fs-title（22px）：记忆与规则等页面级 h1 使用，区别于 --fs-heading(17px) 的区块标题 */
+  --fs-title: 22px;
   --sidebar-w: 260px;
   --diffpane-w: 460px;
 }

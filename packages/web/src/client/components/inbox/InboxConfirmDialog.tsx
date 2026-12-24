@@ -1,5 +1,11 @@
 import { type ReactElement, useEffect, useRef } from 'react';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
+import {
+  isHtmlElementLike,
+  type OverlayLayerHandle,
+  registerOverlayLayer,
+  restoreFocusAfterOverlayClose,
+} from '../ui/dialog-a11y.js';
 import { Button } from '../ui/index.js';
 import type { ConfirmAction } from './inbox-desk-helpers.js';
 
@@ -15,6 +21,11 @@ export function InboxConfirmDialog({
   onAccept,
 }: InboxConfirmDialogProps): ReactElement {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const layerRef = useRef<OverlayLayerHandle | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+
   const queuedCountByChannel = useChatStore((s) => s.queuedCountByChannel);
   const queuedItemsByChannel = useChatStore((s) => s.queuedItemsByChannel);
   const pendingSubmissionByChannelId = useChatStore((s) => s.pendingSubmissionByChannelId);
@@ -23,19 +34,89 @@ export function InboxConfirmDialog({
     (s) => s.queueUnknownAfterReconnectByChannelId,
   );
 
+  const isOpen = action !== null;
+
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (dialog === null) {
+    if (dialog === null || typeof globalThis.document === 'undefined') {
       return;
     }
-    if (action !== null) {
-      if (!dialog.open && typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      }
-    } else if (dialog.open && typeof dialog.close === 'function') {
-      dialog.close();
+    const doc = dialog.ownerDocument ?? globalThis.document;
+    if (!isOpen) {
+      return;
     }
-  }, [action]);
+
+    const rawActive = doc.activeElement;
+    const previouslyFocused =
+      isHtmlElementLike(rawActive) &&
+      rawActive !== doc.body &&
+      rawActive !== doc.documentElement &&
+      !dialog.contains(rawActive)
+        ? rawActive
+        : null;
+    previouslyFocusedRef.current = previouslyFocused;
+
+    const layer = registerOverlayLayer(doc, {
+      kind: 'dialog',
+      getRootElement: () => dialogRef.current,
+      baseZIndex: 85,
+    });
+    layerRef.current = layer;
+
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') {
+        try {
+          dialog.showModal();
+        } catch {
+          dialog.setAttribute('open', '');
+        }
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    }
+
+    dialog.querySelector<HTMLButtonElement>('[data-act="desk-confirm-cancel"]')?.focus();
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      if (!layer.isTopmost()) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        onCancelRef.current();
+      }
+    };
+
+    const win = doc.defaultView ?? globalThis.window;
+    win?.addEventListener('keydown', onKeyDown, true);
+
+    return () => {
+      win?.removeEventListener('keydown', onKeyDown, true);
+      if (dialog.open) {
+        if (typeof dialog.close === 'function') {
+          try {
+            dialog.close();
+          } catch {
+            dialog.removeAttribute('open');
+          }
+        } else {
+          dialog.removeAttribute('open');
+        }
+      } else if (dialog.hasAttribute('open')) {
+        dialog.removeAttribute('open');
+      }
+      layer.dispose();
+      layerRef.current = null;
+      const restoreTarget = previouslyFocusedRef.current;
+      previouslyFocusedRef.current = null;
+      restoreFocusAfterOverlayClose(doc, dialog, restoreTarget);
+    };
+  }, [isOpen]);
 
   const stopQueueKnowledge =
     action?.kind === 'stop-run'
@@ -73,9 +154,11 @@ export function InboxConfirmDialog({
     <dialog
       ref={dialogRef}
       className="desk-confirm-dialog"
+      aria-modal={isOpen ? 'true' : undefined}
       aria-labelledby="desk-confirm-title"
       onCancel={(ev) => {
         ev.preventDefault();
+        ev.stopPropagation();
         onCancel();
       }}
     >
@@ -96,7 +179,7 @@ export function InboxConfirmDialog({
                 : stopDesc}
           </p>
           <div className="desk-confirm-actions">
-            <Button size="sm" autoFocus onClick={onCancel}>
+            <Button size="sm" data-act="desk-confirm-cancel" onClick={onCancel}>
               取消
             </Button>
             <Button

@@ -79,43 +79,10 @@
   box-shadow: var(--shadow-overlay);
 }
 
-/* M17-008 / M17-015 / M17-026: Bottom-right toast stack above CommandPalette + overlay elevation + attend amber bar */
-.toast-stack,
+/* M17-008 / M17-015 / M17-026: Toast stacking above CommandPalette + attend amber indicator
+   (geometry and v6 surface appearance are owned solely by presence-shell.css) */
 .toast-stack.v6-toasts {
-  top: auto;
-  left: auto;
-  right: 16px;
-  bottom: 64px;
-  transform: none;
   z-index: var(--z-toast);
-  max-width: min(360px, calc(100vw - 32px));
-}
-
-.toast-card,
-.toast,
-.v6-toast {
-  background-color: var(--bg-overlay);
-  border: 1px solid var(--border-subtle-emphasis);
-  border-radius: var(--r-sm);
-  box-shadow: var(--shadow-overlay);
-}
-
-.toast[data-level='attend'] {
-  border-left: 3px solid var(--sig-attend);
-  box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-overlay);
-}
-
-@media (max-width: 767px) {
-  .toast-stack,
-  .toast-stack.v6-toasts {
-    top: auto;
-    left: auto;
-    right: 10px;
-    bottom: 16px;
-    width: calc(100vw - 20px);
-    max-width: none;
-    transform: none;
-  }
 }
 
 /* M17-025: Forced-colors high-contrast support for receipts, toasts, popovers & log dock */
@@ -129,7 +96,8 @@
     border: 1px solid CanvasText;
   }
 
-  .toast[data-level='attend'] {
+  .toast[data-level='attend'],
+  .toast.v6-toast[data-level='attend'] {
     border-left: 3px solid Highlight;
   }
 

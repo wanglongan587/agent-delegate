@@ -173,6 +173,48 @@
   color: var(--text-primary);
 }
 
+/* 记忆与规则页在窄屏保留标题，工作区名超长时以省略号收口，避免被视口硬裁切。 */
+.app-shell[data-active-view='assets'] .stage-header__crumb > strong {
+  flex: 0 0 auto;
+}
+
+.app-shell[data-active-view='assets'] .stage-header__crumb .meta-dot {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 设置页顶栏「搜索 ⌘K」带标签入口（原型 .page-head .head-actions 的 ghost 小按钮） */
+.stage-header .stage-search-btn {
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+}
+
+.stage-header .stage-search-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.stage-header .stage-search-btn .kbd {
+  font-family: var(--font-sans);
+  line-height: 18px;
+}
+
+.stage-header__utilities {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stage-header__utilities:empty {
+  display: none;
+}
+
 @media (max-width: 1023px) {
   .left-sidebar {
     width: min(var(--sidebar-w), calc(100vw - 48px));
@@ -209,30 +251,30 @@
 @media (max-width: 720px) {
   .stage-header {
     height: auto;
-    min-height: 48px;
+    min-height: 56px;
     padding: 8px 12px;
     flex-wrap: wrap;
     gap: 6px 8px;
   }
 
   .stage-header__left {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
     min-width: 0;
     flex-wrap: wrap;
     gap: 6px;
   }
 
   .stage-header__right {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 6px;
   }
 
   .center-stream .center-header {
-    height: 52px;
-    min-height: 52px;
-    padding: 6px 10px;
+    height: auto;
+    min-height: 56px;
+    padding: 8px 12px;
     flex-wrap: nowrap;
     gap: 6px;
   }
@@ -326,5 +368,45 @@
 
   .stage-header__repo {
     max-width: 32%;
+  }
+}
+
+/*
+ * 设置页的移动端页头保留两层信息：首行「面包屑 + 返回」，次行「搜索 + 待处理/运行状态」。
+ * 将左组在视觉上拆成父级 flex item，避免产品新增的两个状态 pill 把返回按钮挤到第三行。
+ */
+@media (max-width: 520px) {
+  .app-shell[data-active-view='settings'] .stage-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 12px;
+  }
+
+  .app-shell[data-active-view='settings'] .stage-header__left {
+    display: contents;
+  }
+
+  .app-shell[data-active-view='settings'] .stage-header__crumb {
+    grid-column: 1;
+    grid-row: 1;
+    flex: none;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .app-shell[data-active-view='settings'] .stage-header__right {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .app-shell[data-active-view='settings'] .stage-header__utilities {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }

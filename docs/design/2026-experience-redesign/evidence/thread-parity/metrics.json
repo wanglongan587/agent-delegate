@@ -1,0 +1,294 @@
+{
+  "390": {
+    "reference": {
+      "first": [
+        22,
+        254.5,
+        346,
+        82.734375
+      ],
+      "headGap": 14,
+      "paragraphGap": 16,
+      "turnGap": 27,
+      "fileTop": 820.59375,
+      "composer": [
+        18,
+        732,
+        354,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "650",
+      "codeSize": "13.95px",
+      "lineEnds": [
+        "会",
+        "的",
+        "。"
+      ],
+      "fonts": [
+        "MicrosoftYaHeiUI",
+        "MicrosoftYaHeiUI-Bold",
+        "Segoe-UI-Variable-Text"
+      ],
+      "overflow": 0
+    },
+    "before": {
+      "first": [
+        22,
+        258.1875,
+        346,
+        82.734375
+      ],
+      "headGap": 18,
+      "paragraphGap": 16,
+      "turnGap": 27,
+      "fileTop": 830.28125,
+      "composer": [
+        16,
+        736,
+        358,
+        96
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "600",
+      "codeSize": "13.64px",
+      "overflow": 0
+    },
+    "after": {
+      "first": [
+        22,
+        254.5,
+        346,
+        82.734375
+      ],
+      "headGap": 14,
+      "paragraphGap": 16,
+      "turnGap": 27,
+      "fileTop": 820.59375,
+      "composer": [
+        18,
+        732,
+        354,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "650",
+      "codeSize": "13.95px",
+      "lineEnds": [
+        "会",
+        "的",
+        "。"
+      ],
+      "fonts": [
+        "MicrosoftYaHeiUI",
+        "MicrosoftYaHeiUI-Bold",
+        "Segoe-UI-Variable-Text"
+      ],
+      "overflow": 0
+    }
+  },
+  "1280": {
+    "reference": {
+      "first": [
+        348,
+        207.84375,
+        810,
+        55.15625
+      ],
+      "headGap": 17,
+      "paragraphGap": 16,
+      "turnGap": 27,
+      "fileTop": 632.921875,
+      "composer": [
+        348,
+        690,
+        810,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "650",
+      "codeSize": "13.95px",
+      "lineEnds": [
+        "题",
+        "。"
+      ],
+      "fonts": [
+        "MicrosoftYaHeiUI",
+        "MicrosoftYaHeiUI-Bold",
+        "Segoe-UI-Variable-Text"
+      ],
+      "overflow": 0
+    },
+    "before": {
+      "first": [
+        351,
+        224.84375,
+        810,
+        55.15625
+      ],
+      "headGap": 24,
+      "paragraphGap": 16,
+      "turnGap": 27,
+      "fileTop": 655.921875,
+      "composer": [
+        351,
+        690,
+        810,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "600",
+      "codeSize": "13.64px",
+      "overflow": 0
+    },
+    "after": {
+      "first": [
+        351,
+        207.84375,
+        810,
+        55.15625
+      ],
+      "headGap": 17,
+      "paragraphGap": 16,
+      "turnGap": 27,
+      "fileTop": 632.921875,
+      "composer": [
+        351,
+        690,
+        810,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "650",
+      "codeSize": "13.95px",
+      "lineEnds": [
+        "题",
+        "。"
+      ],
+      "fonts": [
+        "MicrosoftYaHeiUI",
+        "MicrosoftYaHeiUI-Bold",
+        "Segoe-UI-Variable-Text"
+      ],
+      "overflow": 0
+    }
+  },
+  "1440": {
+    "reference": {
+      "first": [
+        441.71875,
+        226.84375,
+        810,
+        55.15625
+      ],
+      "headGap": 17,
+      "paragraphGap": 16,
+      "turnGap": 34,
+      "fileTop": 651.921875,
+      "composer": [
+        441.71875,
+        782,
+        810,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "650",
+      "codeSize": "13.95px",
+      "lineEnds": [
+        "题",
+        "。"
+      ],
+      "fonts": [
+        "MicrosoftYaHeiUI",
+        "MicrosoftYaHeiUI-Bold",
+        "Segoe-UI-Variable-Text"
+      ],
+      "overflow": 0
+    },
+    "before": {
+      "first": [
+        445,
+        243.84375,
+        810,
+        55.15625
+      ],
+      "headGap": 24,
+      "paragraphGap": 16,
+      "turnGap": 34,
+      "fileTop": 674.921875,
+      "composer": [
+        445,
+        782,
+        810,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "600",
+      "codeSize": "13.64px",
+      "overflow": 0
+    },
+    "after": {
+      "first": [
+        445,
+        226.84375,
+        810,
+        55.15625
+      ],
+      "headGap": 17,
+      "paragraphGap": 16,
+      "turnGap": 34,
+      "fileTop": 651.921875,
+      "composer": [
+        445,
+        782,
+        810,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "650",
+      "codeSize": "13.95px",
+      "lineEnds": [
+        "题",
+        "。"
+      ],
+      "fonts": [
+        "MicrosoftYaHeiUI",
+        "MicrosoftYaHeiUI-Bold",
+        "Segoe-UI-Variable-Text"
+      ],
+      "overflow": 0
+    },
+    "webview2": {
+      "first": [
+        445,
+        226.84375,
+        810,
+        55.15625
+      ],
+      "headGap": 17,
+      "paragraphGap": 16,
+      "turnGap": 34,
+      "fileTop": 651.921875,
+      "composer": [
+        445,
+        782,
+        810,
+        98
+      ],
+      "bodySize": "15.5px",
+      "lineHeight": "27.59px",
+      "strongWeight": "650",
+      "codeSize": "13.95px",
+      "overflow": 0
+    }
+  }
+}

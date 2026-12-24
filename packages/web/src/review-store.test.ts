@@ -329,6 +329,9 @@ describe('review-store hardening edges (O-2/CU-10)', () => {
       pending: 0,
       all: 1,
     });
+    assert.deepEqual(mergeGate(), { canMerge: false, reason: '没有可合入的改动' });
+
+    await useReviewStore.getState().setHunkDecision(hunkKey, 'accepted');
     assert.equal(mergeGate().canMerge, true);
   });
 

@@ -494,17 +494,16 @@ describe('Track 1 Polish (F1–F5) regressions', () => {
     }
   });
 
-  it('F3: anchors .toast-stack at the bottom-right away from top-right workbench toolbars and persistent alerts', () => {
+  it('F3: unifies v6 toast positioning in presence-shell.css (desktop top-center, mobile bottom-center) without stale bottom-right override in components.css', () => {
     const componentsCss = readFileSync(path.join(stylesDir, 'components.css'), 'utf8');
+    const shellCss = readFileSync(path.join(stylesDir, 'presence-shell.css'), 'utf8');
     const match = /\.toast-stack\s*\{([\s\S]*?)\}/m.exec(componentsCss);
     assert.ok(match, '.toast-stack rule must exist in components.css');
-    const body = match[1] ?? '';
-    assert.match(body, /bottom\s*:\s*[^;]+;/, '.toast-stack must anchor with bottom offset');
-    assert.equal(
-      /top\s*:\s*calc\(var\(--topbar-h/i.test(body),
-      false,
-      '.toast-stack must no longer anchor at top: calc(var(--topbar-h) + ...) over the diff alert area',
-    );
+    const baseBody = match[1] ?? '';
+    assert.equal(/right\s*:\s*16px/i.test(baseBody), false, 'components.css must not carry stale bottom-right positioning');
+    assert.equal(/bottom\s*:\s*64px/i.test(baseBody), false, 'components.css must not carry stale bottom-right offset');
+    assert.match(shellCss, /\.toast-stack\.v6-toasts[\s\S]*left:\s*50%;[\s\S]*top:\s*calc\(var\(--v6-toast-top-offset,\s*64px\)\s*\+\s*8px\);/);
+    assert.match(shellCss, /@media\s*\(max-width:\s*767px\)[\s\S]*\.toast-stack\.v6-toasts[\s\S]*bottom:\s*calc\(var\(--v6-toast-bottom-offset,\s*0px\)\s*\+\s*10px\);/);
   });
 
   it('F4: allows breadcrumb repo prefix to truncate cleanly with title tooltip so 1024px header title and stat pill stay separated', async () => {

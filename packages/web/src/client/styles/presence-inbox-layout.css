@@ -39,8 +39,8 @@
 .desk-repo {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding-left: 16px;
+  gap: 9px;
+  padding-left: 20px;
   border-left: 1px solid var(--border-subtle-emphasis);
   font-size: var(--fs-ui);
   font-weight: 600;
@@ -72,6 +72,7 @@
 
 .desk-head-actions .btn--icon {
   width: 36px;
+  height: 36px;
   padding: 0;
 }
 
@@ -166,6 +167,8 @@
 .desk-sort {
   margin-left: auto;
   font-size: var(--fs-code);
+  height: 36px;
+  padding: 0 12px;
 }
 
 /* Split Queue + Decision Detail */
@@ -199,15 +202,15 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--v6-paper-shadow);
-  transition: border-color 150ms var(--ease-studio), background-color 150ms var(--ease-studio), transform 120ms var(--ease-studio);
+  transition: border-color 160ms var(--ease-studio), background-color 160ms var(--ease-studio), transform 120ms var(--ease-studio);
 }
 
 .desk-ticket:hover {
-  border-color: var(--border-subtle-emphasis);
+  border-color: var(--text-muted);
 }
 
 .desk-ticket:active {
-  transform: scale(0.99);
+  transform: scale(0.985);
 }
 
 .desk-ticket.is-selected {
@@ -289,9 +292,15 @@
 
 .desk-clear h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.03em;
   color: var(--text-primary);
+}
+
+.desk-clear-icon {
+  color: var(--text-muted);
 }
 
 .desk-clear p {
@@ -326,7 +335,7 @@
 
 @container desk (max-width: 930px) {
   .desk-split {
-    grid-template-columns: 276px minmax(0, 1fr);
+    grid-template-columns: 285px minmax(0, 1fr);
   }
   .desk-ticket {
     padding: 12px;
@@ -335,9 +344,19 @@
 }
 
 @container desk (max-width: 760px) {
+  .desk-bar {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .desk-groups {
+    gap: 0;
+  }
+  .desk-group-btn {
+    padding: 0 8px;
+  }
   .desk-split {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 12px;
   }
   .desk-mobile-select {
     display: block;
@@ -351,6 +370,7 @@
     font-size: var(--fs-ui);
   }
   .desk-tickets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     display: none;
   }
 }
@@ -358,10 +378,10 @@
 @container desk (max-width: 600px) {
   .desk-bar {
     gap: 12px;
-    margin-bottom: 14px;
+    margin-bottom: 13px;
   }
   .desk-bar h1 {
-    font-size: 22px;
+    font-size: 23px;
   }
   .desk-groups {
     order: 3;
@@ -369,8 +389,21 @@
     justify-content: space-between;
   }
   .desk-group-btn {
-    height: 40px;
+    height: 44px;
     padding: 0 8px;
+    gap: 4px;
+    font-size: var(--fs-code);
+  }
+  .desk-tickets {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .desk-ticket {
+    min-height: 58px;
+    padding: 9px 12px;
+  }
+  .desk-ticket-text {
+    gap: 1px;
   }
 }
 
@@ -379,12 +412,19 @@
     padding: 8px 12px;
     min-height: 56px;
     flex-wrap: wrap;
+    gap: 5px;
   }
   .desk-repo {
     display: none;
   }
+  .desk-head-actions {
+    gap: 5px;
+  }
   .desk-scroll {
     padding: 18px 12px 85px;
+  }
+  .desk-head .btn {
+    min-height: 44px;
   }
   .desk-head-actions .btn {
     height: 36px;

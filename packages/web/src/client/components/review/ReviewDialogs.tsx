@@ -26,6 +26,8 @@ export function ReviewDialogs(): ReactElement | null {
   const pendingHunkKeys = useReviewStore((s) => s.pendingHunkKeys);
   const forceMerge = useReviewStore((s) => s.forceMerge);
   const delivery = useReviewStore((s) => s.delivery);
+  const loadStatus = useReviewStore((s) => s.loadStatus);
+  const loading = useReviewStore((s) => s.loading);
   const mergeDialogOpen = useReviewStore((s) => s.mergeDialogOpen);
   const dropDialogOpen = useReviewStore((s) => s.dropDialogOpen);
   const applying = useReviewStore((s) => s.applying);
@@ -149,7 +151,7 @@ export function ReviewDialogs(): ReactElement | null {
         onConfirm={() => { void handleConfirmMerge(); }}
       />
       <DropDeliveryDialog
-        open={dropDialogOpen}
+        open={dropDialogOpen && !loading && loadStatus !== 'loading' && loadStatus !== 'error'}
         applying={applying}
         integrationBranch={plan?.integrationBranch ?? 'integration'}
         targetBranch={plan?.targetBranch ?? 'main'}

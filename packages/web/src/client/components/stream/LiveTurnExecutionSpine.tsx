@@ -1,13 +1,16 @@
 import { ScrollText } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { deriveLiveTurnSpine } from '../../lib/stream-model.js';
 import type { RunStreamBuffer } from '../../stores/types.js';
 import { ExecutionSpine } from '../ui/index.js';
-import { TurnToolGroup, toolCallEntryToTurnToolItem } from './TurnToolGroup.js';
+import { TurnToolGroup, type TurnToolItem } from './TurnToolGroup.js';
 
 export interface LiveTurnExecutionSpineProps {
   readonly stream: RunStreamBuffer;
   readonly thinkingText: string | null;
+  readonly leadingTools?: readonly TurnToolItem[];
+  readonly effectiveRoot?: string | null;
+  readonly onOpenFilePath?: (path: string) => void;
   readonly onOpenSystemLog: () => void;
 }
 
@@ -19,6 +22,9 @@ export interface LiveTurnExecutionSpineProps {
 export function LiveTurnExecutionSpine({
   stream,
   thinkingText,
+  leadingTools = [],
+  effectiveRoot,
+  onOpenFilePath,
   onOpenSystemLog,
 }: LiveTurnExecutionSpineProps): ReactElement | null {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -52,11 +58,6 @@ export function LiveTurnExecutionSpine({
     }
   }, [expanded, trimmedThinking]);
 
-  const liveToolItems = useMemo(
-    () => stream.toolCalls.map((tc) => toolCallEntryToTurnToolItem(tc, stream.runId)),
-    [stream.toolCalls, stream.runId],
-  );
-
   const summary = deriveLiveTurnSpine(stream, thinkingText, nowMs);
   if (!summary.hasProcess) {
     return null;
@@ -74,7 +75,7 @@ export function LiveTurnExecutionSpine({
   }
 
   const hasExpandableDetail =
-    trimmedThinking.length > 0 || stream.status === 'failed' || liveToolItems.length > 0;
+    trimmedThinking.length > 0 || stream.status === 'failed' || leadingTools.length > 0;
 
   return (
     <div className="live-turn-spine-wrap">
@@ -103,13 +104,16 @@ export function LiveTurnExecutionSpine({
                   {trimmedThinking}
                 </div>
               ) : null}
-              {liveToolItems.length > 0 ? (
+              {leadingTools.length > 0 ? (
                 <TurnToolGroup
                   turnKey={`live-${stream.runId}`}
-                  items={liveToolItems}
+                  items={leadingTools}
+                  effectiveRoot={effectiveRoot}
+                  subtaskId={stream.subtaskId}
+                  onOpenFilePath={onOpenFilePath}
                   isRunning={stream.status === 'running'}
                   hasError={stream.status === 'failed'}
-                  defaultOpen
+                  embedded
                   channelId={stream.channelId}
                   workspaceId={stream.workspaceId}
                   runId={stream.runId}

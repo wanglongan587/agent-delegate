@@ -161,7 +161,7 @@ export interface ChatStoreActions {
   ): Promise<QueueChannelMessageResponse>;
   abortChannel(channelId: string): Promise<AbortChannelResponse>;
   pruneTerminalStreams(channelId?: string, options?: { readonly subtaskId?: string }): void;
-  openSubtaskDrawer(subtaskId: string | null): void;
+  openSubtaskDrawer(subtaskId: string | null, intent?: import('./types.js').SubtaskDrawerFocusIntent): void;
   setChannelDraft(channelId: string, draft: string): void;
   clearChannelDraft(channelId: string): void;
   clearChannelDraftIfVersion(channelId: string, expectedVersion: number): boolean;
@@ -431,6 +431,8 @@ function toInitialChatSnapshot(): ChatStoreExtendedSnapshot {
     queuedCountByChannel: {},
     queuedItemsByChannel: {},
     subtaskDrawerId: null,
+    subtaskDrawerFocusIntent: 'default',
+    subtaskDrawerFocusNonce: 0,
     loadingChannels: false,
     loadingMessages: false,
     sendingMessage: false,
@@ -817,8 +819,13 @@ export function createChatStore(deps: ChatStoreDeps) {
       });
     },
 
-    openSubtaskDrawer(subtaskDrawerId) {
-      set({ subtaskDrawerId });
+    openSubtaskDrawer(subtaskDrawerId, intent = 'default') {
+      set((state) => ({
+        subtaskDrawerId,
+        subtaskDrawerFocusIntent: subtaskDrawerId === null ? 'default' : intent,
+        subtaskDrawerFocusNonce:
+          subtaskDrawerId === null ? state.subtaskDrawerFocusNonce : state.subtaskDrawerFocusNonce + 1,
+      }));
     },
 
     setChannelDraft(channelId, draft) {

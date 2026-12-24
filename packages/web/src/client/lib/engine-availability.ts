@@ -292,7 +292,7 @@ export function getAgentAvailability(
       detail: '该角色已停用，请在角色设置中重新启用',
     };
   }
-  if (driversModels === null) {
+  if (driversModels === null || !Array.isArray(driversModels.engines)) {
     return {
       available: true,
       reason: 'ready',
