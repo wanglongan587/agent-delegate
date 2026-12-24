@@ -310,9 +310,12 @@ describe('Composer image input & message image rendering', () => {
     try {
       await dom.render(createElement(CenterStream));
 
-      // Attach image button is visible inline in the footer and Send starts disabled.
-      const attachBtn = dom.container.querySelector('#btn-composer-attach-image') as HTMLButtonElement | null;
-      assert.ok(attachBtn !== null, 'Attach image button should be rendered');
+      // Open unified '+' menu -> attach image button is accessible inside it and Send starts disabled.
+      const moreTrigger = dom.container.querySelector('[data-composer-overflow-trigger="true"]') as HTMLButtonElement | null;
+      assert.ok(moreTrigger !== null, 'Unified + menu trigger should be rendered');
+      await dom.click(moreTrigger);
+      const attachBtn = globalThis.document.querySelector('#btn-composer-attach-image') as HTMLButtonElement | null;
+      assert.ok(attachBtn !== null, 'Attach image button should be rendered inside + menu');
 
       const sendBtn = dom.container.querySelector('.composer-primary-cta') as HTMLButtonElement | null;
       assert.ok(sendBtn !== null);
@@ -345,6 +348,11 @@ describe('Composer image input & message image rendering', () => {
       });
 
       assert.equal(dom.container.querySelectorAll('.composer-attachment-item').length, 1);
+      assert.equal(
+        dom.container.querySelector('.ui-composer-shell__more-badge')?.textContent?.trim(),
+        '1',
+        '+ trigger badge should reflect attached image count',
+      );
       assert.equal(sendBtn.disabled, false);
 
       // Click Send -> uploads image, posts message with attachmentIds, clears preview strip.

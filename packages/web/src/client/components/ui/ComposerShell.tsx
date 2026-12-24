@@ -66,6 +66,14 @@ export interface ComposerShellProps extends HTMLAttributes<HTMLDivElement> {
   readonly overflowLabel?: string;
   /** Accessible label for the overflow trigger button. Default: '更多操作'. */
   readonly overflowAriaLabel?: string;
+  /** Optional custom icon for the overflow trigger button. Defaults to MoreHorizontal. */
+  readonly overflowIcon?: ReactNode;
+  /** Optional compact badge displayed beside the overflow trigger icon. */
+  readonly overflowBadge?: ReactNode;
+  /** Controls whether the overflow trigger renders before ('start') or after ('end') visible actions. Default: 'end'. */
+  readonly overflowPosition?: 'start' | 'end';
+  /** Optional native title tooltip on the overflow trigger button. */
+  readonly overflowTriggerTitle?: string;
   /** Contract notification fired when caller-supplied persistent actions exceed the budget. */
   readonly onBudgetOverflow?: (report: ComposerOverflowReport) => void;
   readonly overflowOpen?: boolean;
@@ -295,6 +303,10 @@ export function ComposerShell({
   maxPersistentActions = DEFAULT_MAX_PERSISTENT_ANCHORS,
   overflowLabel = '更多',
   overflowAriaLabel = '更多操作',
+  overflowIcon,
+  overflowBadge,
+  overflowPosition = 'end',
+  overflowTriggerTitle,
   onBudgetOverflow,
   overflowOpen: controlledOverflowOpen,
   onOverflowOpenChange,
@@ -865,6 +877,124 @@ export function ComposerShell({
     shellClasses.push(className);
   }
 
+  const overflowNode = hasOverflow ? (
+    <Popover
+      open={overflowOpen}
+      onOpenChange={setOverflowOpen}
+      side="top"
+      align="start"
+      width={236}
+      className="ui-composer-shell__overflow-popover"
+      trigger={
+        <button
+          ref={overflowTriggerRef}
+          type="button"
+          className="ui-composer-shell__more-trigger"
+          data-composer-overflow-trigger="true"
+          disabled={disabled}
+          title={overflowTriggerTitle}
+          aria-label={overflowAriaLabel}
+          aria-haspopup="menu"
+          aria-expanded={overflowOpen}
+          aria-controls={overflowOpen ? menuId : undefined}
+          onClick={() => {
+            if (!disabled) {
+              setOverflowOpen((prev) => !prev);
+            }
+          }}
+          onKeyDown={handleTriggerKeyDown}
+        >
+          {overflowIcon ?? <MoreHorizontal size={14} strokeWidth={1.6} aria-hidden="true" />}
+          <span className="ui-composer-shell__more-label">{overflowLabel}</span>
+          {overflowBadge !== undefined && overflowBadge !== null ? (
+            <span className="ui-composer-shell__more-badge">{overflowBadge}</span>
+          ) : null}
+        </button>
+      }
+    >
+      <div
+        ref={overflowMenuRef}
+        id={menuId}
+        role="menu"
+        aria-label={overflowAriaLabel}
+        className="ui-composer-shell__overflow-menu"
+        data-composer-overflow-menu="true"
+        onKeyDown={handleOverflowMenuKeyDown}
+      >
+        {layout.structuredOverflow.map(({ item, fallbackInlineNode }) =>
+          item.renderOverflow !== undefined ? (
+            <div
+              key={item.id}
+              className="ui-composer-shell__overflow-custom-item"
+              data-composer-action-id={item.id}
+            >
+              {item.renderOverflow({ close: () => closeOverflow(true) })}
+            </div>
+          ) : fallbackInlineNode !== undefined && item.onSelect === undefined ? (
+            <div
+              key={item.id}
+              className="ui-composer-shell__overflow-legacy-item"
+              data-composer-action-id={item.id}
+              onKeyDown={handleLegacyOverflowKeyDown}
+              onClick={handleLegacyOverflowClick}
+            >
+              {fallbackInlineNode}
+            </div>
+          ) : (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              className="ui-composer-shell__overflow-item"
+              data-composer-action-id={item.id}
+              disabled={item.disabled}
+              aria-disabled={item.disabled || undefined}
+              title={item.title ?? item.label}
+              aria-label={item.ariaLabel}
+              onClick={() => activateStructuredOverflowItem(item, false)}
+              onKeyDown={(ev) => {
+                if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
+                  return;
+                }
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault();
+                  activateStructuredOverflowItem(item, true);
+                }
+              }}
+            >
+              <span className="ui-composer-shell__overflow-item-main">
+                {item.icon !== undefined ? (
+                  <span className="ui-composer-shell__action-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                ) : null}
+                <span className="ui-composer-shell__overflow-item-label">
+                  {item.label}
+                </span>
+              </span>
+              {item.meta !== undefined ? (
+                <span className="ui-composer-shell__overflow-item-meta">
+                  {item.meta}
+                </span>
+              ) : null}
+            </button>
+          ),
+        )}
+
+        {layout.legacyOverflow.map((entry) => (
+          <div
+            key={entry.id}
+            className="ui-composer-shell__overflow-legacy-item"
+            onKeyDown={handleLegacyOverflowKeyDown}
+            onClick={handleLegacyOverflowClick}
+          >
+            {entry.node}
+          </div>
+        ))}
+      </div>
+    </Popover>
+  ) : null;
+
   return (
     <div className="ui-composer-shell-wrap">
       {autocomplete !== undefined && autocomplete !== null ? (
@@ -886,6 +1016,8 @@ export function ComposerShell({
         <div className="ui-composer-shell__editor">{children}</div>
         <div className="ui-composer-shell__footer">
           <div className="ui-composer-shell__anchors-left">
+            {overflowPosition === 'start' ? overflowNode : null}
+
             {layout.visibleActions.map(({ item, inlineNode }) =>
               inlineNode !== undefined ? (
                 <Fragment key={item.id}>{inlineNode}</Fragment>
@@ -918,119 +1050,7 @@ export function ComposerShell({
               <Fragment key={entry.id}>{entry.node}</Fragment>
             ))}
 
-            {hasOverflow ? (
-              <Popover
-                open={overflowOpen}
-                onOpenChange={setOverflowOpen}
-                side="top"
-                align="start"
-                width={236}
-                className="ui-composer-shell__overflow-popover"
-                trigger={
-                  <button
-                    ref={overflowTriggerRef}
-                    type="button"
-                    className="ui-composer-shell__more-trigger"
-                    data-composer-overflow-trigger="true"
-                    disabled={disabled}
-                    aria-label={overflowAriaLabel}
-                    aria-haspopup="menu"
-                    aria-expanded={overflowOpen}
-                    aria-controls={overflowOpen ? menuId : undefined}
-                    onClick={() => {
-                      if (!disabled) {
-                        setOverflowOpen((prev) => !prev);
-                      }
-                    }}
-                    onKeyDown={handleTriggerKeyDown}
-                  >
-                    <MoreHorizontal size={14} strokeWidth={1.6} aria-hidden="true" />
-                    <span>{overflowLabel}</span>
-                  </button>
-                }
-              >
-                <div
-                  ref={overflowMenuRef}
-                  id={menuId}
-                  role="menu"
-                  aria-label={overflowAriaLabel}
-                  className="ui-composer-shell__overflow-menu"
-                  data-composer-overflow-menu="true"
-                  onKeyDown={handleOverflowMenuKeyDown}
-                >
-                  {layout.structuredOverflow.map(({ item, fallbackInlineNode }) =>
-                    item.renderOverflow !== undefined ? (
-                      <div
-                        key={item.id}
-                        className="ui-composer-shell__overflow-custom-item"
-                        data-composer-action-id={item.id}
-                      >
-                        {item.renderOverflow({ close: () => closeOverflow(true) })}
-                      </div>
-                    ) : fallbackInlineNode !== undefined && item.onSelect === undefined ? (
-                      <div
-                        key={item.id}
-                        className="ui-composer-shell__overflow-legacy-item"
-                        data-composer-action-id={item.id}
-                        onKeyDown={handleLegacyOverflowKeyDown}
-                        onClick={handleLegacyOverflowClick}
-                      >
-                        {fallbackInlineNode}
-                      </div>
-                    ) : (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="menuitem"
-                        className="ui-composer-shell__overflow-item"
-                        data-composer-action-id={item.id}
-                        disabled={item.disabled}
-                        aria-disabled={item.disabled || undefined}
-                        title={item.title ?? item.label}
-                        aria-label={item.ariaLabel}
-                        onClick={() => activateStructuredOverflowItem(item, false)}
-                        onKeyDown={(ev) => {
-                          if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
-                            return;
-                          }
-                          if (ev.key === 'Enter' || ev.key === ' ') {
-                            ev.preventDefault();
-                            activateStructuredOverflowItem(item, true);
-                          }
-                        }}
-                      >
-                        <span className="ui-composer-shell__overflow-item-main">
-                          {item.icon !== undefined ? (
-                            <span className="ui-composer-shell__action-icon" aria-hidden="true">
-                              {item.icon}
-                            </span>
-                          ) : null}
-                          <span className="ui-composer-shell__overflow-item-label">
-                            {item.label}
-                          </span>
-                        </span>
-                        {item.meta !== undefined ? (
-                          <span className="ui-composer-shell__overflow-item-meta">
-                            {item.meta}
-                          </span>
-                        ) : null}
-                      </button>
-                    ),
-                  )}
-
-                  {layout.legacyOverflow.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="ui-composer-shell__overflow-legacy-item"
-                      onKeyDown={handleLegacyOverflowKeyDown}
-                      onClick={handleLegacyOverflowClick}
-                    >
-                      {entry.node}
-                    </div>
-                  ))}
-                </div>
-              </Popover>
-            ) : null}
+            {overflowPosition !== 'start' ? overflowNode : null}
 
             {readonlyMeta !== undefined && readonlyMeta !== null ? (
               <div className="ui-composer-shell__readonly-meta" data-composer-readonly="true">

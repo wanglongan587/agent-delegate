@@ -190,6 +190,15 @@
   --sig-del-soft: var(--diff-del-bg);
   --sig-run: var(--text-primary);
 
+  --engine-claude-bg: #C96A4B;
+  --engine-claude-fg: #FFFFFF;
+  --engine-codex-bg: #363D4A;
+  --engine-codex-fg: #F3F5F8;
+  --engine-opencode-bg: #526487;
+  --engine-opencode-fg: #FFFFFF;
+  --engine-pi-bg: #7C679B;
+  --engine-pi-fg: #FFFFFF;
+
   accent-color: var(--accent-ink-invert-bg);
 }
 
@@ -248,6 +257,15 @@
   --tok-fn: #1D4ED8;
   --tok-attr: #9A3412;
 
+  --engine-claude-bg: #D97757;
+  --engine-claude-fg: #FFFFFF;
+  --engine-codex-bg: #262B35;
+  --engine-codex-fg: #F9FAFB;
+  --engine-opencode-bg: #465675;
+  --engine-opencode-fg: #FFFFFF;
+  --engine-pi-bg: #6E5A8A;
+  --engine-pi-fg: #FFFFFF;
+
   --scrollbar-thumb: rgba(15, 17, 21, 0.46);
   --scrollbar-track: transparent;
 }
@@ -295,6 +313,14 @@
     --tok-type: #0369A1;
     --tok-fn: #1D4ED8;
     --tok-attr: #9A3412;
+    --engine-claude-bg: #D97757;
+    --engine-claude-fg: #FFFFFF;
+    --engine-codex-bg: #262B35;
+    --engine-codex-fg: #F9FAFB;
+    --engine-opencode-bg: #465675;
+    --engine-opencode-fg: #FFFFFF;
+    --engine-pi-bg: #6E5A8A;
+    --engine-pi-fg: #FFFFFF;
     --scrollbar-thumb: rgba(15, 17, 21, 0.46);
     --scrollbar-track: transparent;
   }

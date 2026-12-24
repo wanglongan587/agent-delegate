@@ -1233,9 +1233,9 @@ describe('M2 Stream & Settings Components', () => {
       const effortButtons = Array.from(
         rolePopover.querySelectorAll('[aria-label="本会话推理强度覆盖"] button'),
       ).map((b) => b.textContent?.trim());
-      assert.deepEqual(effortButtons, ['low', 'medium', 'high']);
+      assert.deepEqual(effortButtons, ['低', '中', '高']);
 
-      // Select Pi Fast Explorer -> sets both defaultRoleId and plannerAgentId cleanly
+      // Select Pi Fast Explorer -> sets both defaultRoleId and plannerAgentId cleanly; popover stays open
       const piItem = Array.from(rolePopover.querySelectorAll('button.pop-item')).find((b) =>
         b.textContent?.includes('Pi Fast Explorer'),
       );
@@ -1252,17 +1252,13 @@ describe('M2 Stream & Settings Components', () => {
         ),
       );
 
-      // Reopen role selector -> pi shows xhigh; switch back to Main Planner
-      const piCapsule = Array.from(dom.container.querySelectorAll('button.capsule-btn')).find(
-        (b) => b.textContent?.includes('Pi Fast Explorer'),
-      );
-      assert.ok(piCapsule);
-      await dom.click(piCapsule);
+      // Popover remains open after role click -> pi immediately shows 极高; switch back to Main Planner
       const rolePopover2 = dom.container.querySelector('[aria-label="选择智能体与本会话模型"]')!;
+      assert.ok(rolePopover2, 'Popover stays open after selecting a role chip');
       const piEfforts = Array.from(
         rolePopover2.querySelectorAll('[aria-label="本会话推理强度覆盖"] button'),
       ).map((b) => b.textContent?.trim());
-      assert.deepEqual(piEfforts, ['low', 'medium', 'high', 'xhigh']);
+      assert.deepEqual(piEfforts, ['低', '中', '高', '极高']);
 
       const orchItem = Array.from(rolePopover2.querySelectorAll('button.pop-item')).find((b) =>
         b.textContent?.includes('Main Planner'),

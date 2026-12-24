@@ -18,6 +18,7 @@ export {
   formatMiddleEllipsis,
 } from './EllipsisText.js';
 export { EmptyState, type EmptyStateProps } from './EmptyState.js';
+export { EngineBrandIcon, type EngineBrandIconProps } from './EngineBrandIcon.js';
 export {
   ExecutionSpine,
   type ExecutionSpineProps,

@@ -13,18 +13,19 @@ import {
   type UpdateChannelRequest,
 } from '@agent-delegate/shared';
 import {
-  ArrowRight,
   ArrowUp,
   AtSign,
-  Check,
   ChevronDown,
   CircleAlert,
   CornerDownLeft,
+  Folder,
   GitBranch,
   ImagePlus,
   ListOrdered,
   ListPlus,
   Loader2,
+  MessageSquare,
+  Plus,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -78,10 +79,16 @@ import {
 import {
   Button,
   ComposerShell,
+  EngineBrandIcon,
   Modal,
   PillSelect,
   Popover,
 } from '../ui/index.js';
+import {
+  ComposerAgentModelPopover,
+  effortDisplayLabel,
+  trustModeDisplayLabel,
+} from './ComposerAgentModelPopover.js';
 
 export interface ComposerSubmitOutcome {
   readonly ok: boolean;
@@ -103,21 +110,6 @@ const EMPTY_QUEUED_ITEMS: readonly QueuedMessageItem[] = [];
 const MAX_ATTACHMENTS_ERROR = `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片。`;
 const useIsomorphicLayoutEffect =
   typeof globalThis.window !== 'undefined' ? useLayoutEffect : useEffect;
-
-function effortDisplayLabel(effort: ReasoningEffort | null | undefined): string {
-  switch (effort) {
-    case 'low':
-      return '低';
-    case 'medium':
-      return '中';
-    case 'high':
-      return '高';
-    case 'xhigh':
-      return '极高';
-    default:
-      return '';
-  }
-}
 
 interface StopProgressSnapshot {
   readonly toolCallCount: number;
@@ -342,9 +334,10 @@ export function UnifiedComposer({
   const [dragOver, setDragOver] = useState(false);
   const [overlayPlacement, setOverlayPlacement] = useState<{
     readonly side: 'top' | 'bottom';
+    readonly align: 'start' | 'end';
     readonly offsetX: number;
     readonly maxHeight: number;
-  }>({ side: 'top', offsetX: 0, maxHeight: 320 });
+  }>({ side: 'top', align: 'start', offsetX: 0, maxHeight: 320 });
   const frameRef = useRef<HTMLDivElement | null>(null);
   const roleTriggerRef = useRef<HTMLButtonElement | null>(null);
   const roleMenuRef = useRef<HTMLDivElement | null>(null);
@@ -672,19 +665,28 @@ export function UnifiedComposer({
     const vh = globalThis.window.innerHeight || 900;
     const margin = 8;
     const gap = 6;
-    const defaultCap = rolePopOpen ? 360 : 220;
+    const isRolePicker = !autocompleteOpen && rolePopOpen;
+    const align: 'start' | 'end' = isRolePicker ? 'end' : 'start';
+    const defaultCap = isRolePicker ? 580 : 220;
     const spaceAbove = Math.max(0, anchorRect.top - gap - margin);
     const spaceBelow = Math.max(0, vh - margin - (anchorRect.bottom + gap));
-    const naturalHeight = Math.max(menuEl.scrollHeight, menuRect.height, rolePopOpen ? 240 : 160);
+    const naturalHeight = Math.max(menuEl.scrollHeight, menuRect.height, isRolePicker ? 300 : 160);
     const side: 'top' | 'bottom' =
       naturalHeight > spaceAbove && spaceBelow > spaceAbove ? 'bottom' : 'top';
     const availableHeight = side === 'top' ? spaceAbove : spaceBelow;
     const maxHeight = Math.max(120, Math.min(defaultCap, Math.floor(availableHeight)));
 
-    const measuredWidth = menuRect.width > 0 ? menuRect.width : rolePopOpen ? 400 : 360;
+    const measuredWidth = menuRect.width > 0 ? menuRect.width : isRolePicker ? 380 : 360;
     const effectiveWidth = Math.min(measuredWidth, Math.max(160, vw - margin * 2));
     let offsetX = 0;
-    if (anchorRect.left + effectiveWidth > vw - margin) {
+    if (align === 'end') {
+      const naturalLeft = anchorRect.right - effectiveWidth;
+      if (naturalLeft < margin) {
+        offsetX = Math.round(margin - naturalLeft);
+      } else if (anchorRect.right > vw - margin) {
+        offsetX = Math.round(vw - margin - anchorRect.right);
+      }
+    } else if (anchorRect.left + effectiveWidth > vw - margin) {
       offsetX = Math.round(
         Math.max(margin - anchorRect.left, vw - margin - (anchorRect.left + effectiveWidth)),
       );
@@ -693,9 +695,12 @@ export function UnifiedComposer({
     }
 
     setOverlayPlacement((prev) =>
-      prev.side === side && prev.offsetX === offsetX && prev.maxHeight === maxHeight
+      prev.side === side &&
+      prev.align === align &&
+      prev.offsetX === offsetX &&
+      prev.maxHeight === maxHeight
         ? prev
-        : { side, offsetX, maxHeight },
+        : { side, align, offsetX, maxHeight },
     );
   }, [activeInlineOverlayOpen, autocompleteOpen, rolePopOpen]);
 
@@ -1155,7 +1160,10 @@ export function UnifiedComposer({
   const canSubmitRunAction = primaryBlockedReason === null;
   const canSteerRunAction = hasActiveRun && steerBlockedReason === null;
 
-  async function updateConfiguration(patch: UpdateChannelRequest): Promise<boolean> {
+  async function updateConfiguration(
+    patch: UpdateChannelRequest,
+    options?: { readonly closeAfter?: boolean },
+  ): Promise<boolean> {
     if (configurationSaving) {
       return false;
     }
@@ -1163,7 +1171,14 @@ export function UnifiedComposer({
     setConfigurationError(null);
     try {
       await onUpdateChannel(patch);
-      setRolePopOpen(false);
+      if (options?.closeAfter === true) {
+        setRolePopOpen(false);
+        globalThis.queueMicrotask?.(() => {
+          if (isElementFocusable(roleTriggerRef.current)) {
+            roleTriggerRef.current.focus();
+          }
+        });
+      }
       return true;
     } catch (error) {
       setConfigurationError(error instanceof Error ? error.message : '会话配置保存失败，请重试。');
@@ -1460,6 +1475,8 @@ export function UnifiedComposer({
           : channel.isolationMode === 'worktree'
             ? '工作树隔离'
             : '当前工作区';
+  const effectiveTrustMode =
+    activeRole?.defaultTrustMode ?? workspace?.defaultTrustMode ?? 'sandbox_smart';
   const summaryEngineLabel =
     activeAdapterId !== null
       ? adapterDisplayName(activeAdapterId)
@@ -1554,256 +1571,36 @@ export function UnifiedComposer({
 
   const roleMenuOverlay =
     rolePopOpen && channel.type !== 'group' && !autocompleteOpen ? (
-      <div
-        ref={roleMenuRef}
-        className="mention-popover composer-role-menu"
-        role="menu"
-        aria-label="选择智能体与本会话模型"
-        data-side={overlayPlacement.side}
+      <ComposerAgentModelPopover
+        menuRef={roleMenuRef}
+        side={overlayPlacement.side}
+        align="end"
         style={inlineOverlayStyle}
-        onKeyDown={(event) => {
-          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-            return;
-          }
-          const items = Array.from(
-            roleMenuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [],
-          );
-          if (items.length === 0) {
-            return;
-          }
-          event.preventDefault();
-          const current = items.indexOf(document.activeElement as HTMLButtonElement);
-          const next =
-            event.key === 'Home'
-              ? 0
-              : event.key === 'End'
-                ? items.length - 1
-                : current < 0
-                  ? 0
-                  : (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
-          items[next]?.focus();
+        channel={channel}
+        workspace={workspace}
+        contextKindPrefix={contextKindPrefix}
+        resolvedBranchLabel={resolvedBranchLabel}
+        isHeadError={vocab.headInfo.isError}
+        headDetail={vocab.headInfo.detail}
+        boundaryChipLabel={boundaryChipLabel}
+        effectiveTrustMode={effectiveTrustMode}
+        activeRole={activeRole}
+        enabledAgents={enabledAgents}
+        activeAdapterId={activeAdapterId}
+        activeEngineProbe={activeEngineProbe}
+        driversModels={driversModels}
+        availableModels={availableModels}
+        supportedEfforts={supportedEfforts}
+        effectiveEffort={effectiveEffort}
+        summaryEngineLabel={summaryEngineLabel}
+        configurationSaving={configurationSaving}
+        configurationError={configurationError}
+        onUpdateConfiguration={updateConfiguration}
+        onOpenRosterSettings={() => {
+          setRolePopOpen(false);
+          onOpenSettings('roster');
         }}
-      >
-        <div
-          className="composer-context-summary"
-          data-composer-readonly="true"
-          aria-label="当前会话上下文详情"
-        >
-          <div className="composer-context-summary__row">
-            <span className="composer-context-summary__label">当前分支</span>
-            <span
-              className={`composer-context-summary__value${vocab.headInfo.isError ? ' text-danger' : ''}`}
-              title={vocab.headInfo.detail}
-            >
-              {workspace !== null ? `${workspace.name} · ` : ''}
-              {contextKindPrefix} · {resolvedBranchLabel}
-            </span>
-          </div>
-          {workspace !== null &&
-          workspace.kind === 'git' &&
-          workspace.defaultBranch &&
-          workspace.currentBranch &&
-          workspace.defaultBranch !== workspace.currentBranch ? (
-            <div className="composer-context-summary__row">
-              <span className="composer-context-summary__label">默认分支</span>
-              <span className="composer-context-summary__value">{workspace.defaultBranch}</span>
-            </div>
-          ) : null}
-          <div className="composer-context-summary__row">
-            <span className="composer-context-summary__label">边界</span>
-            <span className="composer-context-summary__value">{boundaryChipLabel}</span>
-          </div>
-          <div className="composer-context-summary__row">
-            <span className="composer-context-summary__label">引擎</span>
-            <span className="composer-context-summary__value">
-              {summaryEngineLabel}
-              {shortModel ? ` · ${shortModel}` : ''}
-              {effortText ? ` · ${effortText}` : ''}
-            </span>
-          </div>
-        </div>
-        <div className="pop-divider" />
-        <div className="pop-section-title">执行引擎（仅影响当前对话）</div>
-        <div role="group" aria-label="选择执行引擎" className="engine-choice-list">
-          {(driversModels?.engines ?? []).map((engine) => {
-            const availability = getEngineAvailability(engine);
-            const selected = activeAdapterId === engine.adapterId;
-            const engineDefaultModel = defaultModelForEngine(engine);
-            return (
-              <button
-                key={engine.adapterId}
-                type="button"
-                className={`pop-item engine-choice${selected ? ' is-selected' : ''}`}
-                data-adapter-id={engine.adapterId}
-                role="menuitemradio"
-                aria-checked={selected}
-                disabled={!availability.usable || configurationSaving}
-                title={engineAvailabilityDetail(engine)}
-                onClick={() => {
-                  void updateConfiguration({
-                    sessionAdapterOverride: engine.adapterId,
-                    sessionModelOverride: defaultModelForEngine(engine),
-                    sessionEffortOverride: engine.defaultEffort,
-                  });
-                }}
-              >
-                <span>
-                  <div>{adapterDisplayName(engine.adapterId)}</div>
-                  <div className="muted">
-                    {engineAvailabilityLabel(availability.reason)}
-                    {engineDefaultModel ? ` · ${engineDefaultModel}` : ''}
-                  </div>
-                </span>
-                {selected ? <Check size={14} strokeWidth={1.5} /> : null}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="pop-divider" />
-        <div className="pop-section-title">选择智能体</div>
-        {enabledAgents.length === 0 ? (
-          <div className="composer-role-menu__empty muted">
-            当前没有已启用的智能体，请先在设置中启用或创建角色。
-          </div>
-        ) : (
-          enabledAgents.map((agent) => {
-            const selected = activeRole?.id === agent.id;
-            const agentEngine = driversModels?.engines.find((e) => e.adapterId === agent.adapterId);
-            const agentAvailability =
-              agentEngine !== undefined ? getEngineAvailability(agentEngine) : null;
-            const agentUnavailable = agentAvailability !== null && !agentAvailability.usable;
-            return (
-              <button
-                key={agent.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={selected}
-                className={`pop-item${selected ? ' is-selected' : ''}${agentUnavailable ? ' is-unavailable' : ''}`}
-                disabled={configurationSaving}
-                title={
-                  agentUnavailable && agentEngine !== undefined
-                    ? `默认引擎不可用：${engineAvailabilityDetail(agentEngine)}`
-                    : undefined
-                }
-                onClick={() => {
-                  void updateConfiguration({
-                    defaultRoleId: agent.id,
-                    plannerAgentId: agent.id,
-                    sessionAdapterOverride: null,
-                    sessionModelOverride: null,
-                    sessionEffortOverride: null,
-                  });
-                }}
-              >
-                <span className="flex-row">
-                  <span>
-                    <div>
-                      {agent.displayName}
-                      {agentUnavailable ? (
-                        <span className="chip chip--del" style={{ marginLeft: 6 }}>
-                          引擎不可用
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="muted mono">
-                      {adapterDisplayName(agent.adapterId)}
-                      {agent.model ? ` · ${agent.model}` : ''}
-                    </div>
-                  </span>
-                </span>
-                {selected ? <Check size={14} strokeWidth={1.5} /> : null}
-              </button>
-            );
-          })
-        )}
-
-        {activeAdapterId !== null || activeRole !== undefined ? (
-          <>
-            <div className="pop-divider" />
-            <div className="pop-section-title">
-              本会话模型与推理强度（
-              {activeAdapterId !== null
-                ? adapterDisplayName(activeAdapterId)
-                : activeRole !== undefined
-                  ? adapterDisplayName(activeRole.adapterId)
-                  : '默认引擎'}
-              ）
-            </div>
-            <div className="stack-sm composer-role-menu__fields">
-              <select
-                id="select-session-model"
-                aria-label="本会话模型覆盖"
-                className="filter-select"
-                value={channel.sessionModelOverride ?? ''}
-                disabled={configurationSaving}
-                onChange={(e) => {
-                  const next = e.target.value.trim();
-                  void updateConfiguration({
-                    sessionModelOverride: next.length > 0 ? next : null,
-                  });
-                }}
-              >
-                <option value="">
-                  跟随当前引擎默认 (
-                  {defaultModelForEngine(activeEngineProbe) ?? activeRole?.model ?? '引擎默认'})
-                </option>
-                {availableModels.map((modelId) => (
-                  <option key={modelId} value={modelId}>
-                    {modelId}
-                  </option>
-                ))}
-              </select>
-
-              <div className="flex-between">
-                <span className="muted">推理强度</span>
-                <div className="composer-effort-inline" role="group" aria-label="本会话推理强度覆盖">
-                  {supportedEfforts.map((ef) => (
-                    <button
-                      key={ef}
-                      type="button"
-                      className={`composer-effort-btn${effectiveEffort === ef ? ' is-active' : ''}`}
-                      aria-pressed={effectiveEffort === ef}
-                      aria-label={`推理强度 ${effortDisplayLabel(ef)}`}
-                      title={`推理强度：${effortDisplayLabel(ef)}`}
-                      disabled={configurationSaving}
-                      onClick={() => {
-                        void updateConfiguration({
-                          sessionEffortOverride: channel.sessionEffortOverride === ef ? null : ef,
-                        });
-                      }}
-                    >
-                      {ef}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </>
-        ) : null}
-
-        <div className="pop-divider" />
-        {configurationError !== null ? (
-          <div className="form-error" role="alert">
-            {configurationError}
-          </div>
-        ) : null}
-        <button
-          type="button"
-          role="menuitem"
-          className="pop-item accent-text"
-          onClick={() => {
-            setRolePopOpen(false);
-            onOpenSettings('roster');
-          }}
-        >
-          <span>前往角色工坊</span>
-          <ArrowRight size={14} strokeWidth={1.5} />
-        </button>
-        <div className="composer-role-menu__persist muted" data-testid="composer-config-persist-note">
-          以上配置仅对当前会话生效并自动保存
-        </div>
-      </div>
+      />
     ) : null;
 
   const bannerNode =
@@ -1930,50 +1727,63 @@ export function UnifiedComposer({
     }
   }, [draft, channel.id, composerRef]);
 
-  // Slot 1: 角色与模型 (single/planner channel) — always accessible even when activeRole is absent
+  // Right-side Agent/Model pill (planner) or Group Mention pill (group) adjacent to Send/Stop
+  let rightContextAnchor: ReactElement | null = null;
   if (channel.type !== 'group') {
     const roleLabel =
       activeRole?.displayName ??
       (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体');
     const engineLabel = summaryEngineLabel;
     const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${roleLabel} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
-    footerActions.push({
-      id: 'role-model',
-      label: roleLabel,
-      priority: 'high',
-      renderInline: () => (
-        <button
-          ref={roleTriggerRef}
-          type="button"
-          className="capsule-btn composer-context-trigger composer-role-trigger"
-          aria-haspopup="menu"
-          aria-expanded={rolePopOpen}
-          title={fullRoleTitle}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              roleOpenFromKeyboardRef.current = true;
-              setRoleMenuOpen(true);
-            }
-          }}
-          onClick={(event) => {
-            roleOpenFromKeyboardRef.current = event.detail === 0;
-            setRoleMenuOpen((p) => !p);
-          }}
-        >
-          <GitBranch size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-          <span className="composer-context-branch">{resolvedBranchLabel}</span>
-          <span className="composer-context-dot" aria-hidden="true">
-            ·
-          </span>
-          <span className="capsule-role-label">{roleLabel}</span>
-          {shortModel ? (
-            <span className="capsule-model-label">· {shortModel}</span>
-          ) : null}
-          <ChevronDown size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-        </button>
-      ),
-    });
+    const isAdapterOverridden =
+      activeRole !== undefined &&
+      activeAdapterId !== null &&
+      activeAdapterId !== activeRole.adapterId;
+    const overrideEngineLabel =
+      isAdapterOverridden && activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : null;
+    rightContextAnchor = (
+      <button
+        ref={roleTriggerRef}
+        type="button"
+        className={`capsule-btn composer-context-trigger composer-role-trigger composer-agent-pill${engineUnavailable ? ' is-unavailable' : ''}`}
+        aria-haspopup="menu"
+        aria-expanded={rolePopOpen}
+        title={fullRoleTitle}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            roleOpenFromKeyboardRef.current = true;
+            setRoleMenuOpen(true);
+          }
+        }}
+        onClick={(event) => {
+          roleOpenFromKeyboardRef.current = event.detail === 0;
+          setRoleMenuOpen((p) => !p);
+        }}
+      >
+        <EngineBrandIcon
+          adapterId={activeAdapterId}
+          size={18}
+          className="composer-agent-pill__icon shrink-0"
+        />
+        <span className="capsule-role-label">{roleLabel}</span>
+        {overrideEngineLabel ? (
+          <span className="capsule-engine-override-label">· {overrideEngineLabel}</span>
+        ) : null}
+        {shortModel ? (
+          <span className="capsule-model-label">{shortModel}</span>
+        ) : null}
+        {engineUnavailable ? (
+          <span className="composer-agent-pill__alert-dot" aria-hidden="true" />
+        ) : null}
+        <ChevronDown
+          size={13}
+          strokeWidth={1.6}
+          className="composer-agent-pill__chevron shrink-0"
+          aria-hidden="true"
+        />
+      </button>
+    );
   } else if (mentionCandidates.length > 0) {
     const groupMentionOptions = [
       { value: '__pick__', label: '圆桌成员', disabled: true },
@@ -1984,83 +1794,92 @@ export function UnifiedComposer({
         meta: adapterDisplayName(a.adapterId),
       })),
     ];
-    footerActions.push({
-      id: 'group-mention',
-      label: '圆桌成员',
-      priority: 'high',
-      renderInline: () => (
-        <div
-          className="composer-pill-wrap"
-          title={`${workspace !== null ? `${workspace.name} · ` : ''}${resolvedBranchLabel} · ${boundaryChipLabel}`}
-          onMouseDown={() => {
-            setRolePopOpen(false);
-            setRunActionsOpen(false);
-            setOverflowMenuOpen(false);
-            if (triggerKey !== null) {
-              setDismissedTriggerKey(triggerKey);
+    rightContextAnchor = (
+      <div
+        className="composer-pill-wrap composer-group-mention-pill"
+        title={`${workspace !== null ? `${workspace.name} · ` : ''}${resolvedBranchLabel} · ${boundaryChipLabel}`}
+        onMouseDown={() => {
+          setRolePopOpen(false);
+          setRunActionsOpen(false);
+          setOverflowMenuOpen(false);
+          if (triggerKey !== null) {
+            setDismissedTriggerKey(triggerKey);
+          }
+        }}
+      >
+        <PillSelect
+          ariaLabel="群聊点名"
+          value="__pick__"
+          prefixIcon={<Users size={14} strokeWidth={1.6} />}
+          options={groupMentionOptions}
+          onChange={(picked) => {
+            if (picked !== '__pick__') {
+              insertGroupMention(picked);
             }
           }}
-        >
-          <PillSelect
-            ariaLabel="群聊点名"
-            value="__pick__"
-            prefixIcon={<Users size={13} strokeWidth={1.6} />}
-            options={groupMentionOptions}
-            onChange={(picked) => {
-              if (picked !== '__pick__') {
-                insertGroupMention(picked);
-              }
-            }}
-          />
-        </div>
-      ),
-    });
+        />
+      </div>
+    );
   }
 
-  // Slot: 添加图片（空闲时常驻，运行中收入溢出菜单以保持 4 目标预算内零警告）
+  // Unified '+' menu holds image upload, / skill, and @ mention in BOTH idle and running states
+  const imageLimitReached = pendingImages.length >= MAX_MESSAGE_ATTACHMENTS;
   const attachImageAction: ComposerActionItem = {
     id: 'attach-image',
     label: pendingImages.length > 0 ? `添加图片 (${pendingImages.length})` : '添加图片',
-    priority: hasActiveRun ? 'overflow' : 'normal',
+    priority: 'overflow',
     icon: <ImagePlus size={14} strokeWidth={1.5} />,
-    disabled: submitting || pendingImages.length >= MAX_MESSAGE_ATTACHMENTS,
-    title:
-      pendingImages.length >= MAX_MESSAGE_ATTACHMENTS
-        ? `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片`
-        : '添加图片（支持选择文件、粘贴或拖拽）',
+    disabled: submitting || imageLimitReached,
+    title: imageLimitReached
+      ? `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片`
+      : '添加图片（支持选择文件、粘贴或拖拽）',
     ariaLabel: '添加图片',
-    onSelect: openImagePicker,
-    renderInline: () => (
+    renderOverflow: ({ close }) => (
       <button
         type="button"
         id="btn-composer-attach-image"
-        className={`btn btn--sm btn--ghost composer-attach-btn${pendingImages.length > 0 ? ' has-attachments' : ''}`}
-        disabled={submitting || pendingImages.length >= MAX_MESSAGE_ATTACHMENTS}
+        role="menuitem"
+        className="ui-composer-shell__overflow-item"
+        data-composer-action-id="attach-image"
+        disabled={submitting || imageLimitReached}
+        aria-disabled={submitting || imageLimitReached || undefined}
+        title={
+          imageLimitReached
+            ? `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片`
+            : '添加图片（支持选择文件、粘贴或拖拽）'
+        }
         aria-label={
           pendingImages.length > 0
             ? `添加图片（已选 ${pendingImages.length} 张）`
             : '添加图片'
         }
-        title={
-          pendingImages.length >= MAX_MESSAGE_ATTACHMENTS
-            ? `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片`
-            : '添加图片（支持选择文件、粘贴或拖拽）'
-        }
-        onClick={openImagePicker}
+        onClick={() => {
+          if (!submitting && !imageLimitReached) {
+            openImagePicker();
+            close();
+          }
+        }}
       >
-        <ImagePlus size={15} strokeWidth={1.6} />
-        {pendingImages.length > 0 ? <span className="mono">{pendingImages.length}</span> : null}
+        <span className="ui-composer-shell__overflow-item-main">
+          <span className="ui-composer-shell__action-icon" aria-hidden="true">
+            <ImagePlus size={14} strokeWidth={1.5} />
+          </span>
+          <span className="ui-composer-shell__overflow-item-label">
+            {pendingImages.length > 0 ? `添加图片 (${pendingImages.length})` : '添加图片'}
+          </span>
+        </span>
+        <span className="ui-composer-shell__overflow-item-meta">
+          {pendingImages.length > 0
+            ? `${pendingImages.length}/${MAX_MESSAGE_ATTACHMENTS}`
+            : '粘贴/拖拽'}
+        </span>
       </button>
     ),
   };
 
-  if (hasActiveRun) {
-    overflowActions.push(attachImageAction);
-  } else {
-    footerActions.push(attachImageAction);
-  }
+  overflowActions.push(attachImageAction);
 
-  // Show read-only workspace/branch/boundary summary inside "更多" popover for group rooms
+  // Show read-only workspace/branch/boundary summary inside "+" popover for group rooms
   if (channel.type === 'group') {
     overflowActions.push({
       id: 'group-context-info',
@@ -2091,7 +1910,7 @@ export function UnifiedComposer({
     });
   }
 
-  // Always keep / skill and @ mention triggers reachable without exceeding the 4-action budget
+  // Always keep / skill and @ mention triggers reachable inside "+" menu without exceeding the 4-action budget
   overflowActions.push(
     {
       id: 'trigger-skill',
@@ -2265,17 +2084,34 @@ export function UnifiedComposer({
     </Button>
   );
 
-  const composerHintNode = (
-    <span className="composer-key-hint">
-      {aborting
-        ? '正在停止当前运行…'
-        : submitting
-          ? '正在发送…'
-          : hasActiveRun
-            ? `Enter 排队 · ${modEnterLabel} 插话`
-            : 'Enter 发送'}
-    </span>
-  );
+  const envReadonlyTitle = `${vocab.headInfo.detail} · ${boundaryChipLabel}${channel.type !== 'group' ? ` · 权限：${trustModeDisplayLabel(effectiveTrustMode)}` : ''}`;
+  const composerReadonlyMetaNode =
+    aborting || submitting || hasActiveRun ? (
+      <span className="composer-key-hint">
+        {aborting
+          ? '正在停止当前运行…'
+          : submitting
+            ? '正在发送…'
+            : `Enter 排队 · ${modEnterLabel} 插话`}
+      </span>
+    ) : (
+      <span
+        className={`composer-env-readonly${vocab.headInfo.isError ? ' text-danger' : ''}`}
+        title={envReadonlyTitle}
+      >
+        {vocab.isVirtual ? (
+          <MessageSquare size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+        ) : vocab.isFolder ? (
+          <Folder size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+        ) : (
+          <GitBranch size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+        )}
+        <span className="composer-context-branch">{resolvedBranchLabel}</span>
+        {channel.type !== 'group' && channel.isolationMode === 'worktree' ? (
+          <span className="composer-env-worktree">· 工作树</span>
+        ) : null}
+      </span>
+    );
 
   const latestQueuedPreview = queuedItems[queuedItems.length - 1]?.preview;
   const hasKnownPendingUnknown =
@@ -2326,9 +2162,16 @@ export function UnifiedComposer({
           autocomplete={autocompleteOverlay ?? roleMenuOverlay ?? undefined}
           actions={footerActions}
           overflowActions={overflowActions}
+          overflowIcon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />}
+          overflowBadge={pendingImages.length > 0 ? pendingImages.length : undefined}
+          overflowPosition="start"
+          overflowLabel="添加"
+          overflowAriaLabel="添加内容或工具"
+          overflowTriggerTitle="添加图片、技能或提及"
           overflowOpen={overflowMenuOpen}
           onOverflowOpenChange={handleOverflowOpenChange}
-          readonlyMeta={composerHintNode}
+          readonlyMeta={composerReadonlyMetaNode}
+          primaryAnchorsRight={rightContextAnchor}
           primaryAction={primaryCta}
           maxPersistentActions={4}
           streaming={hasActiveRun}

@@ -173,28 +173,24 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
     // Desktop header matches prototype 64px / 12px 26px
     assert.match(navCss, /\.stage-header,\s*\.center-header\s*\{[^}]*min-height:\s*64px;[^}]*padding:\s*12px\s+26px;/s);
 
-    // Composer: single blue focus halo (no double outline), transparent context trigger, icon-only overflow trigger, red stop CTA
+    // Composer: single blue focus halo (no double outline), right soft Agent/Model pill with visible model label, '+' overflow trigger, red stop CTA
     assert.match(
       outputCss,
       /\.center-stream\s+\.composer-shell-main:has\(textarea:focus-visible\)\s*\{[^}]*outline:\s*none;/s,
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.composer-context-trigger,\s*\.center-stream\s+\.composer-pill-wrap\s+\.ui-pill-select__trigger\s*\{[^}]*border:\s*none;[^}]*background:\s*transparent;/s,
+      /\.center-stream\s+\.composer-agent-pill,\s*\.center-stream\s+\.composer-group-mention-pill\s+\.ui-pill-select__trigger\s*\{[^}]*background:\s*var\(--bg-sunken\);/s,
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.composer-attach-btn\s*\{[^}]*opacity:\s*0\.75;/s,
-      'composer attach icon must stay subtly visible at rest (opacity: 0.75) for discoverability',
+      /\.center-stream\s+\.ui-composer-shell__more-trigger\s*\{[^}]*opacity:\s*0\.78;/s,
+      'composer "+" overflow trigger must stay subtly visible at rest (opacity: 0.78) for discoverability',
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.ui-composer-shell__more-trigger\s*\{[^}]*opacity:\s*0\.75;/s,
-      'composer overflow trigger must stay subtly visible at rest (opacity: 0.75) for discoverability',
-    );
-    assert.match(
-      outputCss,
-      /\.center-stream\s+\.composer-context-trigger\s+\.capsule-model-label\s*\{[^}]*display:\s*none;/s,
+      /\.center-stream\s+\.composer-agent-pill\s+\.capsule-model-label\s*\{[^}]*display:\s*inline;/s,
+      'composer Agent/Model pill must show the active short model label at desktop widths',
     );
     assert.match(
       composerCss,

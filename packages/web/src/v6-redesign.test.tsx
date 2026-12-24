@@ -1563,12 +1563,22 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       assert.ok(dom.container.querySelector('#btn-toggle-syslog'));
       assert.ok(dom.container.querySelector('.v6-ev-toggle-btn'));
 
-      // 2. Composer renders compact branch · role trigger, Enter 发送 hint, and circular primary CTA
+      // 2. Composer renders quiet left branch label + right Agent/Model pill + circular primary CTA
+      const branchLabel = dom.container.querySelector('.composer-env-readonly .composer-context-branch');
+      assert.ok(branchLabel);
+      assert.match(branchLabel.textContent ?? '', /main/);
       const ctxTrigger = dom.container.querySelector('.composer-context-trigger')!;
       assert.ok(ctxTrigger);
-      assert.match(ctxTrigger.textContent ?? '', /main/);
       assert.match(ctxTrigger.textContent ?? '', /Main Planner/);
-      assert.match(dom.container.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 发送/);
+      assert.equal(
+        dom.container.querySelector('.composer-key-hint'),
+        null,
+        'Idle composer hides redundant static Enter 发送 hint for Ora Desktop–inspired calm',
+      );
+      assert.equal(
+        dom.container.querySelector('.composer-primary-cta')?.getAttribute('aria-label'),
+        '发送',
+      );
 
       // 3. 5-tab Evidence Bench: 计划 | 变更 | 文件 | 终端 | 产物
       const evTabs = Array.from(dom.container.querySelectorAll('.v6-ev-tab')).map((b) =>

@@ -208,7 +208,7 @@ try {
   assert.equal(await codexChoice.isDisabled(), true);
   assert.match(await codexChoice.innerText(), /额度耗尽/);
   assert.equal(await piChoice.isEnabled(), true);
-  assert.equal(await piChoice.getAttribute('aria-pressed'), 'true');
+  assert.equal(await piChoice.getAttribute('aria-checked'), 'true');
   await page.screenshot({ path: path.join(OUT_DIR, '01-new-chat-pi.png'), fullPage: true });
   await page.keyboard.press('Escape');
   await sendHello(page);

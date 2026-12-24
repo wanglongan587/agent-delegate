@@ -1355,62 +1355,97 @@
 }
 
 .center-stream .ui-composer-shell__footer {
-  padding: 4px 12px 10px 17px;
+  padding: 4px 12px 10px 12px;
   border-top: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .center-stream .ui-composer-shell__anchors-left {
   flex: 1 1 auto;
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
-/* Prototype .context-menu summary: borderless, background-less quiet muted trigger (thread & Roundtable) */
-.center-stream .capsule-btn.composer-context-trigger,
-.center-stream .composer-context-trigger,
-.center-stream .composer-pill-wrap .ui-pill-select__trigger {
+.center-stream .ui-composer-shell__anchors-right {
   display: inline-flex;
   align-items: center;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 4px;
-  gap: 6px;
-  border: none;
-  background: transparent;
-  background-color: transparent;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+}
+
+/* Right-anchored soft neutral Agent/Model pill & Group Mention pill (Ora Desktop–inspired, 34px aligned with Send CTA) */
+.center-stream .capsule-btn.composer-context-trigger.composer-agent-pill,
+.center-stream .composer-agent-pill,
+.center-stream .composer-group-mention-pill .ui-pill-select__trigger {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px 0 8px;
+  gap: 7px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-sunken);
+  background-color: var(--bg-sunken);
   box-shadow: none;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-md);
+  color: var(--text-primary);
+  font-size: var(--fs-code);
+  font-weight: 500;
+  min-width: 0;
+  max-width: min(360px, 100%);
+  transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+}
+
+.center-stream .capsule-btn.composer-context-trigger.composer-agent-pill:hover,
+.center-stream .composer-agent-pill:hover,
+.center-stream .composer-agent-pill[aria-expanded='true'],
+.center-stream .composer-group-mention-pill .ui-pill-select__trigger:hover:not(:disabled),
+.center-stream .composer-group-mention-pill .ui-pill-select__trigger[aria-expanded='true'] {
+  color: var(--text-primary);
+  background: var(--bg-intent-hover);
+  background-color: var(--bg-intent-hover);
+  border-color: var(--border-subtle-emphasis);
+}
+
+.center-stream .composer-group-mention-pill .ui-pill-select__prefix,
+.center-stream .composer-group-mention-pill .ui-pill-select__chevron {
   color: var(--text-muted);
+}
+
+.center-stream .composer-agent-pill .capsule-role-label {
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.center-stream .composer-agent-pill .capsule-engine-override-label {
+  font-size: var(--fs-code);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.center-stream .composer-agent-pill .capsule-model-label {
+  display: inline;
+  font-family: var(--font-sans);
   font-size: var(--fs-code);
   font-weight: 400;
-  transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
-}
-
-.center-stream .capsule-btn.composer-context-trigger:hover,
-.center-stream .composer-context-trigger:hover,
-.center-stream .composer-pill-wrap .ui-pill-select__trigger:hover:not(:disabled),
-.center-stream .composer-pill-wrap .ui-pill-select__trigger[aria-expanded='true'] {
-  color: var(--text-primary);
-  background: transparent;
-  background-color: transparent;
-  border-color: transparent;
-}
-
-.center-stream .composer-pill-wrap .ui-pill-select__prefix,
-.center-stream .composer-pill-wrap .ui-pill-select__chevron {
-  color: inherit;
-}
-
-.center-stream .composer-context-trigger .capsule-role-label {
-  font-weight: 400;
-  color: inherit;
-}
-
-.center-stream .composer-context-trigger .capsule-model-label {
-  display: none;
+  color: var(--text-muted);
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .center-stream .composer-attach-btn {
@@ -1444,13 +1479,16 @@
 }
 
 .center-stream .ui-composer-shell__more-trigger {
-  width: 30px;
-  height: 30px;
-  padding: 0;
+  min-width: 32px;
+  width: auto;
+  height: 32px;
+  padding: 0 7px;
+  gap: 4px;
+  border-radius: var(--r-sm);
   justify-content: center;
   border-color: transparent;
   color: var(--text-muted);
-  opacity: 0.75;
+  opacity: 0.78;
   transition: opacity 120ms var(--ease-studio), color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
 }
 
@@ -1471,11 +1509,11 @@
 @media (hover: none), (pointer: coarse) {
   .center-stream .composer-attach-btn:not(:disabled),
   .center-stream .ui-composer-shell__more-trigger:not(:disabled) {
-    opacity: 0.82;
+    opacity: 0.85;
   }
 }
 
-.center-stream .ui-composer-shell__more-trigger > span {
+.center-stream .ui-composer-shell__more-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1487,23 +1525,31 @@
   border: 0;
 }
 
+.center-stream .ui-composer-shell__more-badge {
+  font-size: var(--fs-code);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
 .center-stream .ui-composer-shell__readonly-meta {
-  margin-left: auto;
+  margin-left: 0;
   display: inline-flex;
   align-items: center;
+  min-width: 0;
 }
 
 .center-stream .composer-key-hint {
   color: var(--text-muted);
   font-size: var(--fs-code);
   white-space: nowrap;
-  margin-right: 6px;
+  margin-right: 4px;
 }
 
-/* 尾部有富余空间时不再把角色 chip 截成「Main P…」（覆盖 workbench.css 的 150px 上限） */
 @container composer (max-width: 520px) {
   .center-stream .composer-role-trigger {
-    max-width: min(260px, 100%);
+    max-width: min(240px, 100%);
   }
 }
 

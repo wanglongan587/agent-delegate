@@ -320,5 +320,5 @@ export function shortModelLabel(rawModel: string | null | undefined): string | n
   if (!rawModel) {
     return null;
   }
-  return rawModel.replace(/^claude-/, '').replace(/^[^/]+\//, '');
+  return rawModel.replace(/^[^/]+\//, '').replace(/^claude-/, '');
 }
