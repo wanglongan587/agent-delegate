@@ -1169,31 +1169,24 @@ export function runMigrations(
       }
 
       const appliedAt = new Date().toISOString();
-      if (migration.disableForeignKeys === true) {
-        store.exec('PRAGMA foreign_keys = OFF');
-        try {
-          store.withTransaction(() => {
-            store.exec(migration.sql);
+      let appliedByPeer: AppliedMigrationRecord | undefined;
+      const runMigrationStep = (): void => {
+        store.withTransaction(() => {
+          const race = queryAppliedMigrations(store).find((r) => r.version === migration.version);
+          if (race !== undefined) {
+            verifyAppliedMigrationRecord(race, migration, checksum);
+            appliedByPeer = race;
+            return;
+          }
+          store.exec(migration.sql);
+          if (migration.disableForeignKeys === true) {
             const fkViolations = store.queryAll<Record<string, unknown>>('PRAGMA foreign_key_check');
             if (fkViolations.length > 0) {
               throw new Error(
                 `Foreign key check failed after migration ${migration.version} (${migration.name}): ${JSON.stringify(fkViolations.slice(0, 5))}`,
               );
             }
-            store.run(
-              'INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)',
-              migration.version,
-              migration.name,
-              checksum,
-              appliedAt,
-            );
-          });
-        } finally {
-          store.exec('PRAGMA foreign_keys = ON');
-        }
-      } else {
-        store.withTransaction(() => {
-          store.exec(migration.sql);
+          }
           store.run(
             'INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)',
             migration.version,
@@ -1202,6 +1195,20 @@ export function runMigrations(
             appliedAt,
           );
         });
+      };
+      if (migration.disableForeignKeys === true) {
+        store.exec('PRAGMA foreign_keys = OFF');
+        try {
+          runMigrationStep();
+        } finally {
+          store.exec('PRAGMA foreign_keys = ON');
+        }
+      } else {
+        runMigrationStep();
+      }
+      if (appliedByPeer !== undefined) {
+        appliedByVersion.set(migration.version, appliedByPeer);
+        continue;
       }
 
       const record: AppliedMigrationRecord = {
@@ -1217,25 +1224,19 @@ export function runMigrations(
     return newlyApplied;
   }
 
-  // Acquire BEGIN IMMEDIATE write transaction so concurrent cold-starting processes serialize,
-  // re-read schema_migrations after winning the write lock, and never race on DDL.
   return store.withTransaction(() => {
     store.exec(CREATE_SCHEMA_MIGRATIONS_SQL);
-
     const applied = queryAppliedMigrations(store);
     const appliedByVersion = new Map<number, AppliedMigrationRecord>(
       applied.map((rec) => [rec.version, rec]),
     );
-
     const newlyApplied: AppliedMigrationRecord[] = [];
-
     for (const { migration, checksum } of prepared) {
       const existing = appliedByVersion.get(migration.version);
       if (existing !== undefined) {
         verifyAppliedMigrationRecord(existing, migration, checksum);
         continue;
       }
-
       const appliedAt = new Date().toISOString();
       store.withTransaction(() => {
         store.exec(migration.sql);
@@ -1247,17 +1248,10 @@ export function runMigrations(
           appliedAt,
         );
       });
-
-      const record: AppliedMigrationRecord = {
-        version: migration.version,
-        name: migration.name,
-        checksum,
-        appliedAt,
-      };
+      const record = { version: migration.version, name: migration.name, checksum, appliedAt };
       appliedByVersion.set(migration.version, record);
       newlyApplied.push(record);
     }
-
     return newlyApplied;
   });
 }

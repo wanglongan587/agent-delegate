@@ -28,6 +28,23 @@ function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
+function removeTempDirSync(dir: string): void {
+  const sab = new Int32Array(new SharedArrayBuffer(4));
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if ((code === 'EPERM' || code === 'EBUSY' || code === 'EACCES') && attempt < 14) {
+        Atomics.wait(sab, 0, 0, 60);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 const EXPECTED_TABLES = [
   'asset_sync_ledger',
   'asset_sync_settings',
@@ -147,7 +164,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         );
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -260,7 +277,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         (err: unknown) => err instanceof MigrationChecksumMismatchError && err.version === 1,
       );
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -991,7 +1008,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.equal(modes.shm, PRIVATE_FILE_MODE);
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -1056,7 +1073,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         verifyStore.close();
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -1377,7 +1394,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         }
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -1469,7 +1486,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         v3Store.close();
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -1770,7 +1787,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         reopened.close();
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -1840,7 +1857,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         reopened.close();
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -1944,7 +1961,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         v6Store.close();
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 
@@ -2257,7 +2274,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         v13Store.close();
       }
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTempDirSync(tmp);
     }
   });
 });

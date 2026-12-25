@@ -1,20 +1,5 @@
 {
-  "docAndArtifactExemptions": [
-    "FIX-REPORT.md",
-    "SPEC.md",
-    "docs/design/2026-experience-redesign/CODEX-V6-PROTOTYPE-MIGRATION.md",
-    "docs/design/2026-experience-redesign/ICON-COUNCIL.md",
-    "docs/design/2026-experience-redesign/PI-V6-FINAL-ACCEPTANCE.md",
-    "docs/design/2026-experience-redesign/PI-V6-ROUND2-ACCEPTANCE.md",
-    "docs/design/2026-experience-redesign/PI-V6-ROUND3-ACCEPTANCE.md",
-    "docs/design/2026-experience-redesign/PI-V6-ROUND4-ACCEPTANCE.md",
-    "docs/design/2026-experience-redesign/V6-PARITY-CHECKLIST.md",
-    "docs/design/2026-experience-redesign/V6-PARITY-FIX-ACCEPTANCE.md",
-    "docs/design/2026-experience-redesign/V6-SURFACES-ACCEPTANCE.md",
-    "docs/design/2026-experience-redesign/V6-THREAD-ACCEPTANCE.md",
-    "docs/design/2026-experience-redesign/evidence/",
-    "docs/design/2026-experience-redesign/prototype/dist/"
-  ],
+  "docAndArtifactExemptions": [],
   "legacyNamingExemptions": [
     "packages/daemon/src/cli/commands/m5-shared.ts",
     "packages/daemon/src/cli/commands/m5.ts",

@@ -17,7 +17,7 @@
     },
     "packages/daemon/src/db/migrations.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1263,
+      "lines": 1257,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/db/repositories/channels.ts": {
