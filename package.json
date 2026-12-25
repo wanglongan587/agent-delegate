@@ -22,6 +22,7 @@
     "check:features": "node --disable-warning=ExperimentalWarning tooling/checks/check-feature-interfaces.mjs",
     "check:exports": "node --disable-warning=ExperimentalWarning tooling/checks/check-unused-exports.mjs",
     "check:quality": "node --disable-warning=ExperimentalWarning tooling/checks/check-code-quality.mjs",
+    "check:docs": "node --disable-warning=ExperimentalWarning tooling/checks/check-docs.mjs",
     "check:gates": "node --disable-warning=ExperimentalWarning tooling/checks/run-gates.mjs",
     "check": "pnpm -r build && pnpm -r typecheck && pnpm run check:gates && node tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test tooling/checks/*.test.mjs && pnpm --filter @agent-delegate/shared run test && pnpm --filter @agent-delegate/desktop run test && pnpm --filter @agent-delegate/daemon run test:fast",
     "check:full": "pnpm run check && pnpm run test:worktree && pnpm --filter @agent-delegate/web run test && pnpm --filter @agent-delegate/daemon run test && pnpm run test:resilience",

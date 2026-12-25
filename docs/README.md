@@ -32,7 +32,13 @@
 - [`adr/0004-two-tier-git-worktrees-with-planner-integration-branch.md`](./adr/0004-two-tier-git-worktrees-with-planner-integration-branch.md)：「集成分支 + 子任务」双层 Git Worktree 自动汇流与双重 `allow-paths` 校验
 - [`adr/0005-tiered-group-routing-and-delta-session-envelopes.md`](./adr/0005-tiered-group-routing-and-delta-session-envelopes.md)：多角色群聊三级低延迟主持路由与「房间 × 角色」持久化会话增量信封
 - [`adr/0006-zero-native-workbench-and-runtime-refinements.md`](./adr/0006-zero-native-workbench-and-runtime-refinements.md)：`esbuild-wasm` 零原生前端构建、常驻进程池、`dirty_snapshot` 净增量与群聊 L1 快模型细化
-- [`adr/0007-v4-windows-desktop-unified-workbench.md`](./adr/0007-v4-windows-desktop-unified-workbench.md)：v4 Windows 桌面工作台与运行态叠加综合决策（已拆分细化至后续单一主题 MADR）
+- [`adr/0007-v4-windows-desktop-unified-workbench.md`](./adr/0007-v4-windows-desktop-unified-workbench.md)：v4 Windows 桌面工作台综合历史记录（已标记 `Superseded` 并拆分为 ADR 0008..0012）
+- [`adr/0008-tauri-desktop-host-and-dual-platform-ci-gate.md`](./adr/0008-tauri-desktop-host-and-dual-platform-ci-gate.md)：Tauri 2 原生桌面宿主托管便携 Node 守护进程与双平台 `ci-ok` 聚合门禁
+- [`adr/0009-session-overlay-replacing-legacy-sandbox-gateway.md`](./adr/0009-session-overlay-replacing-legacy-sandbox-gateway.md)：以 `SessionOverlay`（`<stateDir>/sessions/`）取代旧 `sandbox/` 网关及启动期幂等迁移
+- [`adr/0010-unified-thread-triage-and-rfc-review-rooms.md`](./adr/0010-unified-thread-triage-and-rfc-review-rooms.md)：统一对话三级委派分流、盘中实时控制（Steer/Queue/Abort）与结构化 RFC 评审室
+- [`adr/0011-detached-worktree-slots-and-non-git-folder-snapshots.md`](./adr/0011-detached-worktree-slots-and-non-git-folder-snapshots.md)：Detached HEAD 15 槽位滚动工作树、审阅/还原解耦与非 Git 文件夹轻量快照
+- [`adr/0012-readonly-native-session-fts-and-honest-context-receipts.md`](./adr/0012-readonly-native-session-fts-and-honest-context-receipts.md)：六类外部会话只读 FTS5 索引、无损 AST 资产同步与诚实上下文回执
+- [`adr/0013-hexagonal-daemon-feature-sliced-web-and-pure-js-fitness-gates.md`](./adr/0013-hexagonal-daemon-feature-sliced-web-and-pure-js-fitness-gates.md)：Daemon 七层六边形架构、Web Feature-Sliced + CSS `@layer`、测试物理隔离与十道纯 JS 机械门禁
 
 ---
 

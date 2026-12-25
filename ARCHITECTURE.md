@@ -62,13 +62,13 @@
 
 所有架构不变量均由 `pnpm check`（日常提交前快速门禁）与 `pnpm check:full`（CI 全量门禁，汇聚为唯一必过状态检查 `ci-ok`）自动执法：
 
-1. **全语言体量棘轮**（`check-size-ratchet.mjs`）：`.ts/.tsx/.mjs/.css/.rs` 生产文件目标 ≤500 行、硬上限 **800 行**。
-2. **有向无环与分层依赖**（`check-depcruise.mjs` + `.depcruise.cjs`）：`no-circular`（SCC=1）、单向分层矩阵、禁跨包深层导入与孤儿模块。
-3. **前端切片公共接口**（`check-feature-interfaces.mjs`）：`features/*/interface.json` 公共符号 AST 白名单。
-4. **跨文件未用导出**（`check-unused-exports.mjs`）：基于 `ts.createProgram` 的纯 JS 死导出扫描。
-5. **静态代码与样式质量**（`check-code-quality.mjs`）：ESLint 10 + Stylelint `declaration-no-important` + AST 拦截测试读取源码/CSS 文本。
-6. **仓库卫生与零原生二进制**（`check-repo-hygiene.mjs`）：根目录白名单、零 `*.node`/`binding.gyp`、禁里程碑/批次文件名、禁过程报告/截图入库、`dist/` 零测试产物。
-7. **文档鲜活度与符号存活**（`check-docs.mjs`）：站内相对链接与锚点、`docs/README.md` 100% 索引覆盖、MADR 状态演进规则、显式代码符号 AST 存活与 `GLOSSARY.md` 禁用词扫描。
-8. **契约快照与路由覆盖**（`check-contracts.mjs`）：Zod 派生确定性协议快照零漂移与 HTTP 路由正反例契约覆盖。
-9. **洁净标准错误运行器**（`scripts/run-tests.mjs` + `run-with-clean-stderr.mjs`）：运行前强制清空 `dist-test/`，任何子 worker 或主进程异常 `stderr` 告警直接阻断。
-10. **增量覆盖率与变异猎杀**（`c8` + StrykerJS `tap-runner` `--test-isolation=none` + `check-pr-size.mjs`）：保障纯领域与编排逻辑的测试真实有效性及 Small CL 合入粒度。
+1. **全语言体量棘轮**（[`checkSizeRatchet`](./tooling/checks/check-size-ratchet.mjs)）：`.ts/.tsx/.mjs/.css/.rs` 生产文件目标 ≤500 行、硬上限 **800 行**。
+2. **有向无环与分层依赖**（[`checkDepcruise`](./tooling/checks/check-depcruise.mjs) + `.depcruise.cjs`）：`no-circular`（SCC=1）、单向分层矩阵、禁跨包深层导入与孤儿模块。
+3. **前端切片公共接口**（[`checkFeatureInterfaces`](./tooling/checks/check-feature-interfaces.mjs)）：`features/*/interface.json` 公共符号 AST 白名单。
+4. **跨文件未用导出**（[`checkUnusedExports`](./tooling/checks/check-unused-exports.mjs)）：基于 `ts.createProgram` 的纯 JS 死导出扫描。
+5. **静态代码与样式质量**（[`checkCodeQuality`](./tooling/checks/check-code-quality.mjs)）：ESLint 10 + Stylelint `declaration-no-important` + AST 拦截测试读取源码/CSS 文本。
+6. **仓库卫生与零原生二进制**（[`checkRepoHygiene`](./tooling/checks/check-repo-hygiene.mjs)）：根目录白名单、零 `*.node`/`binding.gyp`、禁里程碑/批次文件名、禁过程报告/截图入库、`dist/` 零测试产物。
+7. **文档鲜活度与符号存活**（[`checkDocs`](./tooling/checks/check-docs.mjs)）：站内相对链接与锚点、`docs/README.md` 100% 索引覆盖、MADR 状态演进规则、显式代码符号 AST 存活与 `GLOSSARY.md` 禁用词扫描。
+8. **契约快照与路由覆盖**（`check-contracts.mjs`，阶段 P2 上线）：Zod 派生确定性协议快照零漂移与 HTTP 路由正反例契约覆盖。
+9. **洁净标准错误运行器**（[`compileCleanDistTest`](./scripts/run-tests.mjs) + [`runWithCleanStderr`](./tooling/checks/run-with-clean-stderr.mjs)）：运行前强制清空 `dist-test/`，任何子 worker 或主进程异常 `stderr` 告警直接阻断。
+10. **增量覆盖率与变异猎杀**（`c8` + StrykerJS `tap-runner` `--test-isolation=none` + [`evaluatePrNumstat`](./tooling/checks/check-pr-size.mjs)）：保障纯领域与编排逻辑的测试真实有效性及 Small CL 合入粒度。

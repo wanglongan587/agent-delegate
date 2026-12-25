@@ -1,0 +1,17 @@
+{
+  "adrBodySha256": {
+    "docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md": "daefba615c7daefbba6fe801ac7de9f26818447c3f1fbb72426b3185497ef0b1",
+    "docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md": "60648ab3d8ca28b21d89dda274a5ecac5214fc0e2351fab4bf49433c1b23a7bf",
+    "docs/adr/0003-bidirectional-cli-drivers-and-external-sandbox-injection.md": "9dca0ddc63c86844311ea4392a21a4baa4472672fa0ab2da6a630961b6022805",
+    "docs/adr/0004-two-tier-git-worktrees-with-planner-integration-branch.md": "d066a43e9a41f763bea7d9b7c9d848cac3915c926393c9197b52246c23c2d425",
+    "docs/adr/0005-tiered-group-routing-and-delta-session-envelopes.md": "6b57d8e9a2f3dcd1f6ce9d82a4638b7cd26a923c2b18d8112a8176e75d549817",
+    "docs/adr/0006-zero-native-workbench-and-runtime-refinements.md": "ddaee5efbb69647fa45f25fc185a6d57b6244a0b8ba8e4da66a167e970a38b28",
+    "docs/adr/0007-v4-windows-desktop-unified-workbench.md": "8f916c66efa79e351c0c3c582b2505252e37e769cacf4649ad2f75c049c82623",
+    "docs/adr/0008-tauri-desktop-host-and-dual-platform-ci-gate.md": "02f9916d8d2456a20e7fcdcde00ee299a39811f9d12a138ab94fba397e9a4d63",
+    "docs/adr/0009-session-overlay-replacing-legacy-sandbox-gateway.md": "60d6653b08599c1eb9c0b390b57353213cbfd9616334539f8e4603a646764c83",
+    "docs/adr/0010-unified-thread-triage-and-rfc-review-rooms.md": "7da8987340a583cde5297fdb00dfcdeaf8a7e0262c111ebb53cea014645f5bd8",
+    "docs/adr/0011-detached-worktree-slots-and-non-git-folder-snapshots.md": "b334409784e551878b3d3e7da3178d435d8d171e170b2bccbb98fa0900f4f836",
+    "docs/adr/0012-readonly-native-session-fts-and-honest-context-receipts.md": "36999f1c9a27807847e2d15fe28e1ea1c1ec1715a782938a2ae859c313df66f5",
+    "docs/adr/0013-hexagonal-daemon-feature-sliced-web-and-pure-js-fitness-gates.md": "84e5a7fa2d4d0b66aae94ecef42ac6e254e357e42a964ea3aa1e031e1c7334fe"
+  }
+}

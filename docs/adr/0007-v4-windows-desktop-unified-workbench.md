@@ -1,6 +1,11 @@
 # v4 原生 Windows 桌面工作台、去沙箱化叠加层与统一协同架构决策
 
-本 ADR 在严格保持 [ADR 0001](./0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)–[ADR 0006](./0006-zero-native-workbench-and-runtime-refinements.md) 原文只读不变的前提下，正式记录 **Agent-Delegate** 原生 Windows 桌面工作台与运行态叠加架构演进的全部关键拍板、对历史决策的覆盖/细化边界、兼容契约与依赖红线。视觉与交互唯一权威标准见 [V6-DESIGN-SYSTEM.md](../design/2026-experience-redesign/V6-DESIGN-SYSTEM.md) 与 [V6-FEATURE-MAPPING.md](../design/2026-experience-redesign/V6-FEATURE-MAPPING.md)。
+- **Status**: Superseded by [ADR 0008](./0008-tauri-desktop-host-and-dual-platform-ci-gate.md), [ADR 0009](./0009-session-overlay-replacing-legacy-sandbox-gateway.md), [ADR 0010](./0010-unified-thread-triage-and-rfc-review-rooms.md), [ADR 0011](./0011-detached-worktree-slots-and-non-git-folder-snapshots.md), [ADR 0012](./0012-readonly-native-session-fts-and-honest-context-receipts.md)
+- **Date**: 2026-06-01
+
+> **演进说明**：本综合记录原先合并了 5 项独立架构决策，现已按单一决策 MADR 规范拆分为 [ADR 0008](./0008-tauri-desktop-host-and-dual-platform-ci-gate.md)–[ADR 0012](./0012-readonly-native-session-fts-and-honest-context-receipts.md)，本文件保留作为历史索引快照。
+
+本 ADR 在保持 [ADR 0001](./0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)–[ADR 0006](./0006-zero-native-workbench-and-runtime-refinements.md) 历史正文不变的前提下，记录 **Agent-Delegate** 原生 Windows 桌面工作台与运行态叠加架构演进的关键拍板。视觉与交互唯一权威标准见 [design-system.md](../design/design-system.md) 与 [feature-mapping.md](../design/feature-mapping.md)。
 
 ---
 
@@ -84,6 +89,6 @@
 
 ## Consequences
 
-- `docs/adr/0001`–`0006` 原文保持永久只读不修改；在 **M0** 阶段启动代码迁移时，同步增量更新 [SPEC.md](../../SPEC.md)、[GLOSSARY.md](../../GLOSSARY.md) 与 [packages/daemon/src/index.test.ts](../../packages/daemon/src/index.test.ts) 的基线断言，使合规门禁转而守护 v4 契约与 Node 零原生二进制红线。
+- `docs/adr/0001`–`0006` 原文保持只读不修改；顶层边界与领域词表统一维护于 [ARCHITECTURE.md](../../ARCHITECTURE.md) 与 [GLOSSARY.md](../../GLOSSARY.md)，并由 `tooling/checks/` 纯 JS 机械门禁守护契约与零原生二进制红线。
 - 旧版 Google Doc《多智能体工作台终版重构方案》正式退役，不再作为实现或验收依据。
 - Tauri 2 Rust 工具链仅存在于 `packages/desktop/src-tauri/` 桌面外壳构建层，与 `packages/{shared,daemon,web}` 的纯 JS/TS 零原生依赖门禁清晰解耦。
