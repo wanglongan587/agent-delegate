@@ -24,7 +24,7 @@ import { DagOrchestrator } from '../planner/dag-orchestrator.js';
 import { PlanService } from '../planner/plan-service.js';
 import { WorktreeManager } from '../planner/worktree-manager.js';
 import { SessionOverlay } from './session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));

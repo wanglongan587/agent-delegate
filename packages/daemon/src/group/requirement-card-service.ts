@@ -17,7 +17,7 @@ import type {
 import type { RequirementCardsRepository } from '../db/repositories/requirement-cards.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
-import type { DriverRunService } from '../server/driver-run-service.js';
+import type { DriverRunService } from '../application/runs/index.js';
 import { DaemonServiceError, isSqliteForeignKeyError } from '../services/service-errors.js';
 import {
   DEFAULT_L1_ADAPTER_PREFERENCE,

@@ -47,7 +47,7 @@ import {
   DEFAULT_WORKTREE_MAX_SLOTS,
   type WorktreeSnapshotService,
 } from '../planner/worktree-snapshot-service.js';
-import { type DriverRunService, DriverRunServiceError } from '../server/driver-run-service.js';
+import { type DriverRunService, DriverRunServiceError } from '../application/runs/index.js';
 import {
   DaemonServiceError,
   isSqliteForeignKeyError,

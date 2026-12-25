@@ -26,7 +26,7 @@ import { RosterService } from '../services/roster-service.js';
 import { SkillService } from '../services/skill-service.js';
 import { WorkspaceService } from '../services/workspace-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
-import { DriverRunService, DriverRunServiceError } from './driver-run-service.js';
+import { DriverRunService, DriverRunServiceError } from '../application/runs/index.js';
 import { createTempGitRepo, FAKE_BINS } from '@agent-delegate/test-kit';
 
 const CAPS = {

@@ -40,7 +40,7 @@ import type {
   DriverTurnResult,
 } from '../drivers/core/types.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';

@@ -29,7 +29,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import { PiDriver } from '../drivers/pi/pi-driver.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import {
   buildDeltaTranscript,

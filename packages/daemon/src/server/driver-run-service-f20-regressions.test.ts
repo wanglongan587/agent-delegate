@@ -13,7 +13,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnResult } from '../drivers/core/types.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService, mergeOperatorBinaryOverrides } from './driver-run-service.js';
+import { DriverRunService, mergeOperatorBinaryOverrides } from '../application/runs/index.js';
 
 /**
  * F20 regression tests (additive):

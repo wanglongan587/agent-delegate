@@ -31,7 +31,7 @@ import type {
   DriverTurnResult,
 } from '../drivers/core/types.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
 import { GroupService } from './group-service.js';

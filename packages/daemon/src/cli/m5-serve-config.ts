@@ -21,7 +21,7 @@ import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/index.js';
 import { PiDriver } from '../drivers/pi/index.js';
-import { DriverRunService, INTERRUPTED_RUN_ERROR_MESSAGE } from '../server/driver-run-service.js';
+import { DriverRunService, INTERRUPTED_RUN_ERROR_MESSAGE } from '../application/runs/index.js';
 import { createM3Routes } from '../server/m3-routes.js';
 import { createM4Routes } from '../server/m4-routes.js';
 import { RequirementCardService } from '../group/requirement-card-service.js';

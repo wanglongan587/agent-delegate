@@ -23,7 +23,7 @@ import { GroupRouter } from '../../group/group-router.js';
 import { GroupService } from '../../group/group-service.js';
 import { WorktreeManager } from '../../planner/worktree-manager.js';
 import { SessionOverlay } from '../../overlay/session-overlay.js';
-import { DriverRunService } from '../../server/driver-run-service.js';
+import { DriverRunService } from '../../application/runs/index.js';
 import type { DaemonRequestContext } from '../../server/types.js';
 import { createV4RuntimeRoutes } from '../../server/v4-runtime-routes.js';
 import { ChannelQueueService } from '../../services/channel-queue-service.js';

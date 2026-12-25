@@ -1,26 +1,10 @@
+import type {
+  DriverProcessSpawnInfo,
+  DriverProcessSpawnListener,
+} from '../../ports/agent-driver.js';
 import type { ManagedProcessHandle, ManagedSpawnSpec } from '../../supervisor/process-supervisor.js';
 
-/**
- * Live process identity of a turn's durable managed process (the `process_runs` row key).
- * Reported the moment `ProcessSupervisor.spawnManaged` resolves — the supervisor has already
- * inserted the row AND marked it running (pid/pgid/log paths durable) before its promise
- * settles, so every field here is observable truth, not a prediction.
- */
-export interface DriverProcessSpawnInfo {
-  /**
-   * Supervisor run id of the spawned process — equals the daemon `runId` for single-process
-   * drivers (claude-code, pi, codex exec fallback, opencode run fallback), `${runId}_appsrv`
-   * for the codex app-server transport and `${runId}_serve` for the opencode serve transport.
-   * Consumers must look this id up VERBATIM; never strip or parse suffixes off it.
-   */
-  readonly processRunId: string;
-  /** Optional current daemon driver runId when a persistent process is reused across turns. */
-  readonly driverRunId?: string;
-  readonly logPath: string;
-  readonly stderrPath: string;
-}
-
-export type DriverProcessSpawnListener = (info: DriverProcessSpawnInfo) => void;
+export type { DriverProcessSpawnInfo, DriverProcessSpawnListener };
 
 /** The minimal supervisor surface every driver consumes (`DriverSupervisor` in driver files). */
 export interface SpawnManagedSurface {

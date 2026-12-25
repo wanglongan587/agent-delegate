@@ -29,7 +29,7 @@ import { DeltaEnvelopeRunner } from '../group/delta-envelope.js';
 import { GroupService } from '../group/group-service.js';
 import { RoutingGroupService } from '../routing/routing-group-service.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { ChannelQueueService } from '../services/channel-queue-service.js';
 import { RosterService } from '../services/roster-service.js';
 import {

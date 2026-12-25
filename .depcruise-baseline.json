@@ -1,10 +1,5 @@
 {
   "violations": [
-    "daemon-no-reverse-into-server-or-transport::packages/daemon/src/group/delta-envelope.ts::packages/daemon/src/server/driver-run-service.ts",
-    "daemon-no-reverse-into-server-or-transport::packages/daemon/src/group/group-router.ts::packages/daemon/src/server/driver-run-service.ts",
-    "daemon-no-reverse-into-server-or-transport::packages/daemon/src/group/group-service.ts::packages/daemon/src/server/driver-run-service.ts",
-    "daemon-no-reverse-into-server-or-transport::packages/daemon/src/group/requirement-card-service.ts::packages/daemon/src/server/driver-run-service.ts",
-    "daemon-no-reverse-into-server-or-transport::packages/daemon/src/planner/dag-orchestrator.ts::packages/daemon/src/server/driver-run-service.ts",
     "no-circular::packages/web/src/client/hooks/useStudioNavigation.ts::packages/web/src/client/stores/ui-actions.ts::[packages/web/src/client/stores/ui-actions.ts -> packages/web/src/client/hooks/useStudioNavigation.ts]",
     "no-circular::packages/web/src/client/lib/diff-adapter.ts::packages/web/src/client/stores/workbench-store.ts::[packages/web/src/client/stores/workbench-store.ts -> packages/web/src/client/stores/app-store.ts -> packages/web/src/client/lib/diff-adapter.ts]",
     "no-circular::packages/web/src/client/stores/inbox-store.ts::packages/web/src/client/stores/review-store.ts::[packages/web/src/client/stores/review-store.ts -> packages/web/src/client/stores/inbox-store.ts]",

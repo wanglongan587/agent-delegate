@@ -18,7 +18,7 @@ import type { GroupService } from '../group/index.js';
 import type { DagOrchestrator } from '../planner/dag-orchestrator.js';
 import { DaemonServiceError } from '../services/index.js';
 import type { ChannelQueueService } from '../services/channel-queue-service.js';
-import { DriverRunServiceError, type DriverRunService } from './driver-run-service.js';
+import { DriverRunServiceError, type DriverRunService } from '../application/runs/index.js';
 import { HttpRequestError } from './http-utils.js';
 import type {
   DaemonRequestContext,

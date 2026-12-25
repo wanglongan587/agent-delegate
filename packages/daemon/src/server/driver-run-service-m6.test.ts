@@ -14,7 +14,7 @@ import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult
 import type { DriverProcessSpawnInfo, DriverProcessSpawnListener } from '../drivers/_shared/driver-process-info.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from './driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 
 /**
  * M6 regression: GET /api/driver-runs/:runId must expose the LIVE process identity

@@ -19,7 +19,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService, DriverRunServiceError } from './driver-run-service.js';
+import { DriverRunService, DriverRunServiceError } from '../application/runs/index.js';
 
 const CAPS = {
   interactiveApproval: true,

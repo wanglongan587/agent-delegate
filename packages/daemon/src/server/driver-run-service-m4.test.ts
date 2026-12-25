@@ -19,7 +19,7 @@ import {
   type DriverTurnResult,
 } from '../drivers/core/types.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { type DriverRunCompletion, DriverRunService, DriverRunServiceError } from './driver-run-service.js';
+import { type DriverRunCompletion, DriverRunService, DriverRunServiceError } from '../application/runs/index.js';
 import { createTempGitRepo } from '@agent-delegate/test-kit';
 
 const CAPS = {

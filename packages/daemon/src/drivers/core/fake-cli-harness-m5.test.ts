@@ -15,7 +15,7 @@ import { EventBus } from '../../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/sqlite-store.js';
 import { SessionOverlay } from '../../overlay/session-overlay.js';
-import { DriverRunService } from '../../server/driver-run-service.js';
+import { DriverRunService } from '../../application/runs/index.js';
 import { DaemonServer } from '../../server/daemon-server.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';

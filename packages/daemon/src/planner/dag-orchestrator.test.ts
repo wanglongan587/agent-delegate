@@ -26,7 +26,7 @@ import type {
   DriverTurnResult,
 } from '../drivers/core/types.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import {
   buildPlannerSessionId,

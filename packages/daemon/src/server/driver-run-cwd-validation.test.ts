@@ -23,7 +23,7 @@ import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import {
   DriverRunService,
   DriverRunServiceError,
-} from './driver-run-service.js';
+} from '../application/runs/index.js';
 import { HttpRequestError } from './http-utils.js';
 import { createM5Routes, type M5RouteDeps } from './m5-routes.js';
 import type { DaemonRequestContext, DaemonRouteDefinition, ReadJsonBodyOptions } from './types.js';

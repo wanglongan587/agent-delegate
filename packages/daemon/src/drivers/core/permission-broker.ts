@@ -19,6 +19,7 @@ import type {
 import { createCanonicalEvent, sanitizePlainJson } from './event-stream.js';
 import { assertSafeSessionId } from '../../domain/runs/session-and-failure-policy.js';
 import { extractCwdPathsFromRawInput, extractToolTargets } from '../../domain/tools/tool-categorizer.js';
+import type { BrokerResolveResult } from '../../ports/agent-driver.js';
 
 export type PermissionBrokerEvent = PermissionRequestedEvent | PermissionResolvedEvent;
 export type PermissionEventListener = (event: PermissionBrokerEvent) => void | Promise<void>;
@@ -68,23 +69,6 @@ export interface ApprovalOutcome {
    */
   readonly grantCreated?: boolean;
 }
-
-export type BrokerResolveResult =
-  | {
-      readonly status: 'resolved';
-      readonly outcome: 'resolved';
-      readonly request: PermissionRequest;
-    }
-  | {
-      readonly status: 'already_resolved';
-      readonly outcome: 'already_resolved';
-      readonly request: PermissionRequest;
-    }
-  | {
-      readonly status: 'not_found';
-      readonly outcome: 'not_found';
-      readonly request: null;
-    };
 
 export type BrokerExpireResult =
   | {

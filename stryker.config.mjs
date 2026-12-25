@@ -16,7 +16,7 @@ export default {
   },
   mutate: [
     'packages/daemon/dist-test/domain/**/*.js',
-    'packages/daemon/dist-test/application/**/*.js',
+    'packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.js',
     '!**/*.test.js',
   ],
   tap: {

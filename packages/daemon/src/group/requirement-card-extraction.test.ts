@@ -18,7 +18,7 @@ import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { createM4Routes } from '../server/index.js';
 import { apiHeaders, cleanupDir, FAKE_BINS, makeIsolatedEnv, rawM3HttpRequest } from '@agent-delegate/test-kit';
 import { DaemonServiceError } from '../services/service-errors.js';

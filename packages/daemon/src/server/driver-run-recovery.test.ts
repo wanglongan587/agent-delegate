@@ -28,7 +28,7 @@ import {
   DriverRunService,
   DriverRunServiceError,
   INTERRUPTED_RUN_ERROR_MESSAGE,
-} from './driver-run-service.js';
+} from '../application/runs/index.js';
 import { api, cleanupDir, makeIsolatedEnv } from '@agent-delegate/test-kit';
 
 const T0 = '2026-12-01T00:00:00.000Z';

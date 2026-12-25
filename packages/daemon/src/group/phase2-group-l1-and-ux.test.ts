@@ -27,7 +27,7 @@ import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver } from '../drivers/core/types.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { PresetInitializer } from '../services/preset-initializer.js';
 import { RosterService } from '../services/roster-service.js';
 import { SkillService } from '../services/skill-service.js';

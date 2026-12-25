@@ -32,7 +32,7 @@ import {
   safeBuildTurnMessageMetadata,
   TOOL_ONLY_TURN_CONTENT,
 } from '../planner/turn-timeline.js';
-import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
+import type { DriverRunCompletion, DriverRunService } from '../application/runs/index.js';
 
 export interface GroupParticipant {
   readonly agent: RosterAgent;

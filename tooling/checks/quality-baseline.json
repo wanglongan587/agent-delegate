@@ -21,7 +21,6 @@
     "packages/daemon/src/planner/phase2-worktree-delivery.test.ts": 4,
     "packages/daemon/src/planner/plan-service.ts": 2,
     "packages/daemon/src/planner/worktree-manager.ts": 2,
-    "packages/daemon/src/server/driver-run-service.ts": 2,
     "packages/daemon/src/services/channel-queue-service.ts": 1,
     "packages/daemon/src/supervisor/byte-offset-streamer.ts": 2,
     "packages/daemon/src/supervisor/process-supervisor.ts": 2,

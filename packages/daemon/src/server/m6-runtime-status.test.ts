@@ -21,7 +21,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DaemonServer } from './daemon-server.js';
-import { DriverRunService } from './driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { createM5Routes } from './m5-routes.js';
 import { api, makeIsolatedEnv, rawHttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';

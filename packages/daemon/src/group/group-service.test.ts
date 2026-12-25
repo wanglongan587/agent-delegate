@@ -24,7 +24,7 @@ import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService } from '../application/runs/index.js';
 import { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { DeltaEnvelopeRunner, buildDeltaTranscript, buildGroupSessionId } from './delta-envelope.js';

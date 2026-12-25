@@ -20,7 +20,7 @@ import {
   type TurnTimelineItem,
 } from '@agent-delegate/contracts';
 import { HttpRequestError } from './http-utils.js';
-import { DriverRunServiceError, type DriverRunService } from './driver-run-service.js';
+import { DriverRunServiceError, type DriverRunService } from '../application/runs/index.js';
 import { redactSecrets } from '../domain/security/log-redaction.js';
 import { StateRootSecurityError } from '../config/index.js';
 import type { MessagesRepository } from '../db/repositories/channels.js';

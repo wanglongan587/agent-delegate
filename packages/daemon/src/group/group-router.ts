@@ -14,7 +14,7 @@ import {
 } from '@agent-delegate/contracts';
 import { resolveSessionOverlayDir, type StatePaths } from '../config/index.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
-import type { DriverRunPolicyFailureKind, DriverRunService } from '../server/driver-run-service.js';
+import type { DriverRunPolicyFailureKind, DriverRunService } from '../application/runs/index.js';
 import { hasPiSessionFile, isPolicyFailureCompletion, safeUnlinkPiSessionFile } from './delta-envelope.js';
 
 export const DEFAULT_L1_ADAPTER_PREFERENCE: readonly AdapterId[] = [

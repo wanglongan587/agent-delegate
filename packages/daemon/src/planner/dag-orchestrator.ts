@@ -84,7 +84,7 @@ import {
 import type { DriverImageAttachment } from '../drivers/core/types.js';
 import type { SessionOverlay } from '../overlay/session-overlay.js';
 import type { WorkspaceBaseline } from '../overlay/types.js';
-import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
+import type { DriverRunCompletion, DriverRunService } from '../application/runs/index.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';
 import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
