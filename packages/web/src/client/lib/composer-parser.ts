@@ -320,5 +320,10 @@ export function shortModelLabel(rawModel: string | null | undefined): string | n
   if (!rawModel) {
     return null;
   }
-  return rawModel.replace(/^[^/]+\//, '').replace(/^claude-/, '');
+  const lastSlash = rawModel.lastIndexOf('/');
+  const leaf =
+    lastSlash >= 0 && lastSlash < rawModel.length - 1
+      ? rawModel.slice(lastSlash + 1)
+      : rawModel;
+  return leaf.replace(/^claude-/, '');
 }

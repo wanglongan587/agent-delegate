@@ -471,7 +471,7 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
     }
   });
 
-  it('supports single-column layered popover: role chips, 4-engine tabs (keep open), searchable models + custom model ID, Chinese effort controls, and read-only trust summary', async () => {
+  it('supports Codex-style minimalist two-view popover: main view (engine/model/effort + collapsed context), roles sub-view (keep open), override reset, search + custom model ID', async () => {
     const dom = await createDomCtx();
     useAppStore.setState({ workspaces: [gitWs], selectedWorkspaceId: gitWs.id });
     const patches: UpdateChannelRequest[] = [];
@@ -524,7 +524,11 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
       const menu = dom.container.querySelector('.composer-role-menu')!;
       assert.ok(menu);
       assert.equal(menu.getAttribute('data-align'), 'start');
+      assert.equal(menu.getAttribute('data-picker-view'), 'main');
       assert.equal(menu.querySelector('select'), null, 'Native <select> must be replaced');
+      assert.equal(menu.querySelector('.composer-role-chip'), null, 'Chip cloud must be removed from main view');
+      assert.equal(menu.querySelector('.composer-role-row'), null, 'Role rows belong in roles sub-view');
+      assert.ok(menu.querySelector('[data-testid="composer-role-view-trigger"]'));
       assert.equal(
         menu.querySelectorAll('.composer-engine-tab [data-engine-icon]').length,
         4,
@@ -540,12 +544,15 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
       // Claude has 3 models (< 6) -> search input is hidden
       assert.equal(menu.querySelector('.composer-model-search'), null);
 
-      // Unavailable Pi tab is disabled and shows honest status
+      // Unavailable Pi tab is disabled and keeps honest status accessible
       const piTab = menu.querySelector('button.engine-choice[data-adapter-id="pi"]') as HTMLButtonElement;
       assert.equal(piTab.disabled, true);
       assert.match(piTab.textContent ?? '', /未登录/);
 
-      // Context summary shows live branch, default branch, boundary & read-only trust mode
+      // Context disclosure starts collapsed while preserving live branch, default branch, boundary & persist note
+      const disclosure = menu.querySelector('details.composer-context-disclosure')!;
+      assert.ok(disclosure);
+      assert.equal(disclosure.hasAttribute('open'), false);
       const summaryText = menu.querySelector('.composer-context-summary')?.textContent ?? '';
       assert.match(summaryText, /feat\/composer-picker/);
       assert.match(summaryText, /默认分支[\s\S]*main/);
@@ -555,12 +562,16 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         /仅对当前会话生效并自动保存/,
       );
 
-      // Click role chip -> switches role & clears overrides, KEEPS popover open
-      const reviewerChip = Array.from(menu.querySelectorAll('.composer-role-chip')).find((b) =>
+      // Drill down into roles sub-view -> pick role -> returns to main while KEEPING popover open
+      await dom.click(menu.querySelector('[data-testid="composer-role-view-trigger"]')!);
+      assert.equal(menu.getAttribute('data-picker-view'), 'roles');
+      const reviewerRow = Array.from(menu.querySelectorAll('.composer-role-row')).find((b) =>
         b.textContent?.includes('Security Reviewer'),
       )!;
-      await dom.click(reviewerChip);
-      assert.ok(dom.container.querySelector('.composer-role-menu'), 'Role chip click keeps popover open');
+      assert.ok(reviewerRow);
+      await dom.click(reviewerRow);
+      assert.ok(dom.container.querySelector('.composer-role-menu'), 'Role row click keeps popover open');
+      assert.equal(menu.getAttribute('data-picker-view'), 'main');
       assert.match(
         dom.container.querySelector('.composer-context-summary')?.textContent ?? '',
         /权限：严格/,
@@ -579,6 +590,7 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         '[aria-label="本会话推理强度覆盖"] button[data-effort="xhigh"]',
       ) as HTMLButtonElement;
       assert.equal(xhighBtn.textContent?.trim(), '极高');
+      assert.equal(xhighBtn.getAttribute('aria-label'), null, 'Effort button relies on exact visible text label');
       await dom.click(xhighBtn);
       assert.ok(dom.container.querySelector('.composer-role-menu'), 'Effort click keeps popover open');
       assert.equal(currentChannel.sessionEffortOverride, 'xhigh');
@@ -592,7 +604,7 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
       assert.equal(currentChannel.sessionModelOverride, 'MiniMax-M4');
       assert.equal(globalThis.document.activeElement, trigger);
 
-      // Reopen -> switch to OpenCode (supportsManualModel: false) -> empty filter guidance without banned placeholders
+      // Reopen -> switch to OpenCode (supportsManualModel: false) -> override strip & reset work cleanly
       await dom.click(trigger);
       const ocTab = dom.container.querySelector(
         'button.engine-choice[data-adapter-id="opencode"]',
@@ -609,6 +621,24 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         /sonnet-4-5/,
         'provider/claude-* models must shorten cleanly to sonnet-4-5 in trigger title',
       );
+      const resetBtn = dom.container.querySelector(
+        '[data-testid="composer-reset-adapter-override"]',
+      ) as HTMLButtonElement;
+      assert.ok(resetBtn);
+      await dom.click(resetBtn);
+      assert.equal(currentChannel.sessionAdapterOverride, null);
+      assert.equal(
+        dom.container
+          .querySelector('.composer-engine-tab.is-selected [data-engine-icon]')
+          ?.getAttribute('data-engine-icon'),
+        'codex',
+      );
+      assert.equal(dom.container.querySelector('[data-testid="composer-reset-adapter-override"]'), null);
+
+      // Switch back to OpenCode to verify empty filter guidance when supportsManualModel is false
+      await dom.click(
+        dom.container.querySelector('button.engine-choice[data-adapter-id="opencode"]')!,
+      );
       const ocSearch = dom.container.querySelector('.composer-model-search') as HTMLInputElement;
       await dom.setInputValue(ocSearch, 'nonexistent-model-xyz');
       assert.equal(dom.container.querySelector('[data-custom-model]'), null);
@@ -617,11 +647,152 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         /当前筛选条件下没有探测到的模型/,
       );
 
-      // Manage role link opens roster settings
+      // Roles sub-view footer link opens roster settings
+      await dom.click(dom.container.querySelector('[data-testid="composer-role-view-trigger"]')!);
       const manageBtn = dom.container.querySelector('.composer-picker-manage-link') as HTMLButtonElement;
       await dom.click(manageBtn);
       assert.equal(openedSettings, 'roster');
-      assert.ok(patches.length >= 4);
+      assert.ok(patches.length >= 5);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('deduplicates shared Magpie model prefix, supports ArrowRight/ArrowLeft view drill-down, and Enter quick-select in model search', async () => {
+    const dom = await createDomCtx();
+    useAppStore.setState({ workspaces: [gitWs], selectedWorkspaceId: gitWs.id });
+    const magpieModels = [
+      'magpie/auto/deepseek-v4.1-flash-1214',
+      'magpie/auto/glm-5.4',
+      'magpie/blue/deepseek-v4-flash',
+      'magpie/blue/volcengine/deepseek-v4.1-flash',
+      'magpie/blue/baidu/deepseek-v4.1-flash',
+      'magpie/auto/qwen3-coder',
+    ];
+    const piDrivers: DriversModelsResponse = {
+      ...richDriversModels,
+      engines: richDriversModels.engines.map((e) =>
+        e.adapterId === 'pi'
+          ? {
+              ...e,
+              authStatus: 'authenticated',
+              models: magpieModels,
+              defaultModel: magpieModels[0]!,
+            }
+          : e,
+      ),
+    };
+    const piAgent: RosterAgent = {
+      ...agentPlanner,
+      id: 'ag_pi',
+      displayName: 'Pi Fast',
+      monogram: 'PI',
+      adapterId: 'pi',
+      model: magpieModels[3]!,
+    };
+    let currentChannel: Channel = {
+      ...plannerCh,
+      id: 'ch_magpie',
+      defaultRoleId: piAgent.id,
+      plannerAgentId: piAgent.id,
+      sessionModelOverride: magpieModels[3]!,
+    };
+
+    const render = async () => {
+      await dom.render(
+        createElement(UnifiedComposer, {
+          channel: currentChannel,
+          activeRole: piAgent,
+          rosterAgents: [piAgent, agentReviewer],
+          members: [],
+          skills: [],
+          driversModels: piDrivers,
+          draft: '',
+          hasActiveRun: false,
+          submitting: false,
+          composerError: null,
+          composerRef: { current: null },
+          onChangeDraft: () => {},
+          onUpdateChannel: async (patch) => {
+            currentChannel = { ...currentChannel, ...patch } as Channel;
+            await render();
+          },
+          onOpenSettings: () => {},
+          onSendMessage: async () => ({ ok: true }),
+          onQueue: async () => ({ ok: true }),
+          onSteer: async () => ({ ok: true }),
+          onAbort: async () => true,
+        }),
+      );
+    };
+
+    try {
+      await render();
+      // Capsule trigger title shows leaf segment without nested magpie/blue/volcengine prefix
+      const triggerTitle =
+        dom.container.querySelector('.composer-agent-pill')?.getAttribute('title') ?? '';
+      assert.match(triggerTitle, /deepseek-v4\.1-flash/);
+      assert.equal(triggerTitle.includes('magpie/'), false);
+
+      const trigger = dom.container.querySelector('.composer-agent-pill') as HTMLButtonElement;
+      await dom.click(trigger);
+
+      const menu = dom.container.querySelector('.composer-role-menu')!;
+      const autoRow = menu.querySelector(
+        `[data-model-id="${magpieModels[0]}"]`,
+      ) as HTMLButtonElement;
+      assert.equal(
+        autoRow.querySelector('.composer-model-item__name')?.textContent?.trim(),
+        'deepseek-v4.1-flash-1214',
+      );
+      assert.equal(autoRow.querySelector('.composer-model-item__meta')?.textContent?.trim(), '默认 · auto');
+
+      const volcRow = menu.querySelector(
+        `[data-model-id="${magpieModels[3]}"]`,
+      ) as HTMLButtonElement;
+      assert.equal(
+        volcRow.querySelector('.composer-model-item__name')?.textContent?.trim(),
+        'deepseek-v4.1-flash',
+      );
+      assert.equal(
+        volcRow.querySelector('.composer-model-item__meta')?.textContent?.trim(),
+        'blue/volcengine',
+      );
+      assert.equal(
+        menu.textContent?.includes('magpie'),
+        false,
+        'Shared leading magpie prefix must be deduplicated from visible model rows',
+      );
+
+      // Keyboard ArrowRight drills into roles view; ArrowLeft returns and restores trigger focus
+      const roleViewTrigger = menu.querySelector(
+        '[data-testid="composer-role-view-trigger"]',
+      ) as HTMLButtonElement;
+      roleViewTrigger.focus();
+      await dom.key(roleViewTrigger, 'ArrowRight');
+      assert.equal(menu.getAttribute('data-picker-view'), 'roles');
+
+      await dom.key(menu, 'ArrowLeft');
+      assert.equal(menu.getAttribute('data-picker-view'), 'main');
+      assert.equal(
+        dom.window.document.activeElement,
+        dom.container.querySelector('[data-testid="composer-role-view-trigger"]'),
+      );
+
+      // Search Enter quick-selects single matching model
+      const searchInput = dom.container.querySelector('.composer-model-search') as HTMLInputElement;
+      await dom.setInputValue(searchInput, 'glm-5.4');
+      await dom.key(searchInput, 'Enter');
+      assert.equal(dom.container.querySelector('.composer-role-menu'), null);
+      assert.equal(currentChannel.sessionModelOverride, 'magpie/auto/glm-5.4');
+
+      // Reopen -> Search Enter applies custom model ID when no probed model matches
+      await dom.click(trigger);
+      const searchInput2 = dom.container.querySelector('.composer-model-search') as HTMLInputElement;
+      await dom.setInputValue(searchInput2, 'custom-pi-model');
+      await dom.key(searchInput2, 'Enter');
+      assert.equal(dom.container.querySelector('.composer-role-menu'), null);
+      assert.equal(currentChannel.sessionModelOverride, 'custom-pi-model');
     } finally {
       await dom.cleanup();
     }

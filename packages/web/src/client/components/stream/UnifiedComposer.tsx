@@ -691,7 +691,7 @@ export function UnifiedComposer({
     const gap = 6;
     const isRolePicker = !autocompleteOpen && rolePopOpen;
     const align: 'start' | 'end' = 'start';
-    const defaultCap = isRolePicker ? 580 : 220;
+    const defaultCap = isRolePicker ? 480 : 220;
     const spaceAbove = Math.max(0, anchorRect.top - gap - margin);
     const spaceBelow = Math.max(0, vh - margin - (anchorRect.bottom + gap));
     const naturalHeight = Math.max(menuEl.scrollHeight, menuRect.height, isRolePicker ? 300 : 160);
@@ -700,7 +700,7 @@ export function UnifiedComposer({
     const availableHeight = side === 'top' ? spaceAbove : spaceBelow;
     const maxHeight = Math.max(120, Math.min(defaultCap, Math.floor(availableHeight)));
 
-    const measuredWidth = menuRect.width > 0 ? menuRect.width : isRolePicker ? 380 : 360;
+    const measuredWidth = menuRect.width > 0 ? menuRect.width : isRolePicker ? 336 : 360;
     const effectiveWidth = Math.min(measuredWidth, Math.max(160, vw - margin * 2));
     let offsetX = 0;
     if (anchorRect.left + effectiveWidth > vw - margin) {
@@ -1761,13 +1761,16 @@ export function UnifiedComposer({
   let leftContextTrigger: ReactElement | null = null;
   if (channel.type !== 'group') {
     const roleLabel = isAutoRoutingActive
+      ? '自动派工'
+      : (activeRole?.displayName ??
+        (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体'));
+    const fullRoleTitlePrefix = isAutoRoutingActive
       ? `自动派工 · ${routingMainPlanner?.displayName ?? activeRole?.displayName ?? '主规划器'} (${routingGroupRulesEnabledCount} 条规则)`
       : routingGroupPersisted && activeRole !== undefined
         ? `直连 · ${activeRole.displayName}`
-        : (activeRole?.displayName ??
-          (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体'));
+        : roleLabel;
     const engineLabel = summaryEngineLabel;
-    const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${roleLabel} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
+    const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${fullRoleTitlePrefix} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
     const isAdapterOverridden =
       activeRole !== undefined &&
       activeAdapterId !== null &&
