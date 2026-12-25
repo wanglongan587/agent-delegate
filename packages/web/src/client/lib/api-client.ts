@@ -950,6 +950,7 @@ export class ApiClient {
       channelId: query?.channelId,
       planId: query?.planId,
       snapshotId: query?.snapshotId,
+      runId: query?.runId,
       statOnly: query?.statOnly,
     });
     return this.request<ScopedDiffResponse>(

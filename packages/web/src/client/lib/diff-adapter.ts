@@ -14,6 +14,7 @@ export interface ScopedDiffKeyExtras {
   readonly planId?: string | null;
   readonly subtaskId?: string | null;
   readonly snapshotId?: string | null;
+  readonly runId?: string | null;
 }
 
 export interface DiffRequestIdentity extends ScopedDiffKeyExtras {
@@ -119,11 +120,14 @@ export function makeScopedDiffCacheKey(
   if (extra?.snapshotId) {
     parts.push(`snap=${extra.snapshotId}`);
   }
+  if (extra?.runId) {
+    parts.push(`run=${extra.runId}`);
+  }
   return parts.join(':');
 }
 
 /**
- * Request deduplication key separating workspace, channel, plan, subtask, scope, snapshot, and
+ * Request deduplication key separating workspace, channel, plan, subtask, scope, snapshot, run, and
  * granularity (`stat` vs `full`). Stat and full requests never coalesce or serve each other's cache.
  */
 export function makeDiffInFlightKey(id: DiffRequestIdentity): string {
@@ -135,6 +139,7 @@ export function makeDiffInFlightKey(id: DiffRequestIdentity): string {
     id.planId ?? '',
     id.subtaskId ?? '',
     id.snapshotId ?? '',
+    id.runId ?? '',
   ].join('|');
 }
 

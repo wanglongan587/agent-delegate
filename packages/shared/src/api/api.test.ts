@@ -1660,6 +1660,7 @@ describe('v4-M3 Scoped Diff, Revert/Undo, Apply, Silent Git Init & Worktree Snap
         channelId: 'ch_1',
         planId: 'plan_1',
         snapshotId: 'wts_1',
+        runId: 'run_123',
         statOnly: '1',
       }),
       {
@@ -1667,6 +1668,7 @@ describe('v4-M3 Scoped Diff, Revert/Undo, Apply, Silent Git Init & Worktree Snap
         channelId: 'ch_1',
         planId: 'plan_1',
         snapshotId: 'wts_1',
+        runId: 'run_123',
         statOnly: true,
       },
     );
@@ -1677,6 +1679,7 @@ describe('v4-M3 Scoped Diff, Revert/Undo, Apply, Silent Git Init & Worktree Snap
     assert.equal(GetWorkspaceDiffQuerySchema.safeParse({ statOnly: 'yes' }).success, false);
     assert.equal(GetWorkspaceDiffQuerySchema.safeParse({ scope: 'bad_scope' }).success, false);
     assert.equal(GetWorkspaceDiffQuerySchema.safeParse({ snapshotId: '../bad' }).success, false);
+    assert.equal(GetWorkspaceDiffQuerySchema.safeParse({ runId: '../bad' }).success, false);
   });
 
   it('validates DiffDecision, DiffRevert, DiffUndo, WorkspaceApply, SilentGitInit & WorktreeSnapshot DTOs', () => {

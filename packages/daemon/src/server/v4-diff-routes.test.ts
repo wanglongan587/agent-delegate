@@ -1315,4 +1315,115 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       await cleanupDir(iso.tmp);
     }
   });
+
+  it('serves GET /api/workspaces/:id/diff with runId query parameter for committed turns and unknown runId', async () => {
+    const iso = makeCanonicalIsolatedEnv('ad-v4diff-runid-http-');
+    let bundle: M5RuntimeBundle | undefined;
+
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: iso.env,
+      configureServer: (ctx) => {
+        const configured = m5ConfigureServer({
+          env: iso.env,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 10,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+    try {
+      assert.ok(bundle !== undefined);
+      await bundle.presets.waitForStartup(5000);
+      const repoDir = createTempGitRepo(iso.tmp, 'repo-runid-http', 'main');
+      fs.mkdirSync(path.join(repoDir, 'scripts', 'bot'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 1;\n', 'utf8');
+      gitSync(repoDir, ['add', '-A']);
+      gitSync(repoDir, ['commit', '-m', 'add handle']);
+
+      const ws = WorkspaceResponseSchema.parse(
+        (await m3Api(handle, 'POST', '/api/workspaces', {
+          name: 'HTTP RunId WS',
+          kind: 'git',
+          repoPath: repoDir,
+        })).body,
+      ).workspace;
+      const ch = ChannelResponseSchema.parse(
+        (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+          type: 'group',
+          title: 'HTTP Review Room',
+          plannerAgentId: null,
+        })).body,
+      ).channel;
+
+      fs.writeFileSync(path.join(repoDir, 'cleanup.ts'), 'export const c = 1;\n', 'utf8');
+
+      await bundle.turnSnapshots.captureGitSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'BE',
+        driverRunId: 'run_http_1',
+        targetDir: repoDir,
+      });
+      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 2;\n', 'utf8');
+      gitSync(repoDir, ['add', 'scripts/bot/handle.ts']);
+      gitSync(repoDir, ['commit', '-m', 'commit handle update']);
+      await bundle.turnSnapshots.captureGitPostTurnSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'BE',
+        driverRunId: 'run_http_1',
+        targetDir: repoDir,
+        changedFiles: ['scripts/bot/handle.ts'],
+      });
+
+      await bundle.turnSnapshots.captureGitSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'FE',
+        driverRunId: 'run_http_2',
+        targetDir: repoDir,
+      });
+      fs.writeFileSync(path.join(repoDir, 'after.ts'), 'export const after = 1;\n', 'utf8');
+      await bundle.turnSnapshots.captureGitPostTurnSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'FE',
+        driverRunId: 'run_http_2',
+        targetDir: repoDir,
+        changedFiles: ['after.ts'],
+      });
+
+      const run1Res = await m3Api(
+        handle,
+        'GET',
+        `/api/workspaces/${ws.id}/diff?scope=last_turn&channelId=${encodeURIComponent(ch.id)}&runId=run_http_1`,
+      );
+      assert.equal(run1Res.status, 200);
+      const run1Diff = ScopedDiffResponseSchema.parse(run1Res.body);
+      assert.equal(run1Diff.canApply, false);
+      assert.deepEqual(
+        run1Diff.files.map((f) => f.filePath),
+        ['scripts/bot/handle.ts'],
+      );
+      assert.equal(run1Diff.files[0]!.additions, 1);
+      assert.equal(run1Diff.files[0]!.deletions, 1);
+
+      const unknownRes = await m3Api(
+        handle,
+        'GET',
+        `/api/workspaces/${ws.id}/diff?scope=last_turn&channelId=${encodeURIComponent(ch.id)}&runId=run_unknown`,
+      );
+      assert.equal(unknownRes.status, 200);
+      const unknownDiff = ScopedDiffResponseSchema.parse(unknownRes.body);
+      assert.equal(unknownDiff.canApply, false);
+      assert.deepEqual(unknownDiff.files, []);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
 });

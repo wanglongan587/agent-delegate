@@ -827,10 +827,13 @@ export function createAppStore(deps: AppStoreDeps) {
       const channelKey = opts?.channelId ?? '';
       const isStatOnly = opts?.statOnly === true;
       const keyExtra: ScopedDiffKeyExtras | undefined =
-        opts?.snapshotId !== undefined || opts?.planId !== undefined
+        opts?.snapshotId !== undefined ||
+        opts?.planId !== undefined ||
+        opts?.runId !== undefined
           ? {
               ...(opts?.planId !== undefined ? { planId: opts.planId } : {}),
               ...(opts?.snapshotId !== undefined ? { snapshotId: opts.snapshotId } : {}),
+              ...(opts?.runId !== undefined ? { runId: opts.runId } : {}),
             }
           : undefined;
       const requestedKey = makeScopedDiffKey(workspaceId, scope, channelKey, keyExtra);
@@ -840,6 +843,7 @@ export function createAppStore(deps: AppStoreDeps) {
         channelId: channelKey,
         planId: opts?.planId ?? null,
         snapshotId: opts?.snapshotId ?? null,
+        runId: opts?.runId ?? null,
         granularity: isStatOnly ? 'stat' : 'full',
       });
       return dedupeInFlightDiffRequest(inFlightKey, async () => {

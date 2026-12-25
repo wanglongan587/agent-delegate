@@ -42,7 +42,11 @@ import {
   openExternalEditor,
   revealInFileExplorer,
 } from '../../lib/desktop-bridge.js';
-import { isValidScopedDiffPayload } from '../../lib/diff-adapter.js';
+import {
+  adaptPlanDiffToScopedDiff,
+  isValidPlanDiffPayload,
+  isValidScopedDiffPayload,
+} from '../../lib/diff-adapter.js';
 import {
   isImageFilePath,
   isMarkdownFilePath,
@@ -140,6 +144,7 @@ export interface FileWorkbenchViewerProps {
   readonly onSelectSnapshot?: (snapshotId: string | null) => void;
   readonly onRequestRestoreSnapshot?: (snapshot: WorktreeSnapshot) => void;
   readonly onOpenDiffFile?: (filePath: string) => void;
+  readonly onOpenAllChanges?: () => void;
   readonly onFocusOutlineFile?: (filePath: string) => void;
   readonly onReturnToPlanReview?: (focusFilePath?: string) => void;
   readonly onUndoRevertToast?: () => void;
@@ -192,6 +197,8 @@ interface SingleFilePaneProps {
   readonly channelId: string | null;
   readonly vocab: WorkspaceVocab;
   readonly diffEntry: DiffFileEntry | undefined;
+  readonly activeDiffScope: DiffScope;
+  readonly loadingDiff: boolean;
   readonly diffViewMode: DiffViewMode;
   readonly pendingMarkKey: string | null;
   readonly readOnlyDiffActions?: boolean;
@@ -200,6 +207,7 @@ interface SingleFilePaneProps {
   readonly knownFiles: ReadonlySet<string>;
   readonly knownTopLevelDirs: ReadonlySet<string>;
   readonly onChangeDiffViewMode: (mode: DiffViewMode) => void;
+  readonly onOpenAllChanges?: () => void;
   readonly onReturnToPlanReview?: (focusFilePath?: string) => void;
   readonly onRevertFile: (filePath: string) => void;
   readonly onUndoFile: (filePath: string) => void;
@@ -215,6 +223,8 @@ function SingleFileViewerPane({
   channelId,
   vocab,
   diffEntry,
+  activeDiffScope,
+  loadingDiff,
   diffViewMode,
   pendingMarkKey,
   readOnlyDiffActions = false,
@@ -223,6 +233,7 @@ function SingleFileViewerPane({
   knownFiles,
   knownTopLevelDirs,
   onChangeDiffViewMode,
+  onOpenAllChanges,
   onReturnToPlanReview,
   onRevertFile,
   onUndoFile,
@@ -239,6 +250,12 @@ function SingleFileViewerPane({
   const [fileData, setFileData] = useState<FileContentFileResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fallbackDiff, setFallbackDiff] = useState<{
+    readonly entry: DiffFileEntry;
+    readonly source: 'turn_run' | 'last_turn' | 'subtask';
+    readonly scopeLabel: string;
+  } | null>(null);
+  const [resolvedFallbackKey, setResolvedFallbackKey] = useState<string | null>(null);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [openMenuOpen, setOpenMenuOpen] = useState(false);
   const [copiedFull, setCopiedFull] = useState(false);
@@ -257,6 +274,7 @@ function SingleFileViewerPane({
 
   const shaRef = useRef<string | null>(null);
   const fetchSeqRef = useRef(0);
+  const fallbackFetchSeqRef = useRef(0);
   const tabModeRef = useRef(tab.mode);
   tabModeRef.current = tab.mode;
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -266,6 +284,136 @@ function SingleFileViewerPane({
   const isTauriEnv = isTauriDesktop();
   const isMd = isMarkdownFilePath(tab.path);
   const isImg = isImageFilePath(tab.path) || (fileData?.mimeType?.startsWith('image/') ?? false);
+  const normTabPath = useMemo(() => normalizePath(tab.path), [tab.path]);
+  const canTryFallback =
+    workspace.kind !== 'virtual' &&
+    (tab.runId !== undefined || tab.subtaskId !== undefined || activeDiffScope !== 'last_turn');
+  const fallbackLookupKey =
+    tab.mode === 'diff' && diffEntry === undefined && !loadingDiff && canTryFallback
+      ? `${workspace.id}:${channelId ?? ''}:${tab.id}:${tab.runId ?? ''}:${tab.subtaskId ?? ''}:${activeDiffScope}:${refreshNonce}`
+      : null;
+  const isFallbackPending =
+    fallbackLookupKey !== null && resolvedFallbackKey !== fallbackLookupKey;
+
+  useEffect(() => {
+    if (diffEntry !== undefined) {
+      setFallbackDiff(null);
+      setResolvedFallbackKey(null);
+      return;
+    }
+    if (fallbackLookupKey === null) {
+      return;
+    }
+    let cancelled = false;
+    const seq = ++fallbackFetchSeqRef.current;
+    const api = getSharedApiClient();
+
+    void (async () => {
+      let found: {
+        readonly entry: DiffFileEntry;
+        readonly source: 'turn_run' | 'last_turn' | 'subtask';
+        readonly scopeLabel: string;
+      } | null = null;
+
+      if (tab.runId !== undefined) {
+        try {
+          const turnDiff = await api.getWorkspaceDiff(workspace.id, {
+            scope: 'last_turn',
+            ...(channelId !== null ? { channelId } : {}),
+            runId: tab.runId,
+            statOnly: false,
+          });
+          if (isValidScopedDiffPayload(turnDiff)) {
+            const matched = turnDiff.files.find((f) => normalizePath(f.filePath) === normTabPath);
+            if (matched !== undefined) {
+              found = {
+                entry: matched,
+                source: 'turn_run',
+                scopeLabel: turnDiff.scopeLabel,
+              };
+            }
+          }
+        } catch {
+          // Best-effort historical turn lookup
+        }
+      }
+
+      if (found === null && tab.subtaskId !== undefined) {
+        try {
+          const subtaskPlanDiff = await api.getSubtaskDiff(tab.subtaskId, { statOnly: false });
+          if (isValidPlanDiffPayload(subtaskPlanDiff)) {
+            const adapted = adaptPlanDiffToScopedDiff(
+              workspace.id,
+              workspace.kind,
+              'all_plan',
+              subtaskPlanDiff,
+              {
+                scopeLabel: `子任务 · ${tab.subtaskId}`,
+                targetBranch: workspace.defaultBranch ?? 'main',
+              },
+            );
+            const matched = adapted.files.find((f) => normalizePath(f.filePath) === normTabPath);
+            if (matched !== undefined) {
+              found = {
+                entry: matched,
+                source: 'subtask',
+                scopeLabel: adapted.scopeLabel,
+              };
+            }
+          }
+        } catch {
+          // Best-effort subtask diff lookup
+        }
+      }
+
+      if (found === null && activeDiffScope !== 'last_turn') {
+        try {
+          const lastTurnDiff = await api.getWorkspaceDiff(workspace.id, {
+            scope: 'last_turn',
+            ...(channelId !== null ? { channelId } : {}),
+            statOnly: false,
+          });
+          if (isValidScopedDiffPayload(lastTurnDiff)) {
+            const matched = lastTurnDiff.files.find((f) => normalizePath(f.filePath) === normTabPath);
+            if (matched !== undefined) {
+              found = {
+                entry: matched,
+                source: 'last_turn',
+                scopeLabel: lastTurnDiff.scopeLabel,
+              };
+            }
+          }
+        } catch {
+          // Best-effort last_turn lookup
+        }
+      }
+
+      if (!cancelled && fallbackFetchSeqRef.current === seq) {
+        setFallbackDiff(found);
+        setResolvedFallbackKey(fallbackLookupKey);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    diffEntry,
+    fallbackLookupKey,
+    workspace.id,
+    workspace.kind,
+    workspace.defaultBranch,
+    channelId,
+    tab.runId,
+    tab.subtaskId,
+    activeDiffScope,
+    normTabPath,
+  ]);
+
+  const effectiveDiffEntry = diffEntry ?? fallbackDiff?.entry;
+  const isUsingFallbackDiff = diffEntry === undefined && fallbackDiff !== null;
+  const effectiveReadOnlyDiffActions = readOnlyDiffActions || isUsingFallbackDiff;
+  const effectiveCanWriteWorkspaceDiff = canWriteWorkspaceDiff && !isUsingFallbackDiff;
 
   useEffect(() => {
     return () => {
@@ -367,14 +515,14 @@ function SingleFileViewerPane({
 
   // Ensure focused DiffFileBlock scrolls into view when viewing single-file diff
   useEffect(() => {
-    if (tab.mode !== 'diff' || diffEntry === undefined) {
+    if (tab.mode !== 'diff' || effectiveDiffEntry === undefined) {
       return;
     }
     const el = diffBlockRef.current;
     if (el !== null && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest' });
     }
-  }, [tab.mode, tab.path, diffEntry]);
+  }, [tab.mode, tab.path, effectiveDiffEntry]);
 
   const breadcrumbSegments = useMemo(() => {
     const clean = toPosixSlashes(fileData?.displayPath ?? tab.displayPath);
@@ -398,8 +546,8 @@ function SingleFileViewerPane({
     return tab.path;
   }, [fileData?.resolvedPath, tab.isExternal, tab.path, workspace.repoPath]);
 
-  const hasDiff = diffEntry !== undefined;
-  const isDeleted = fileData?.isDeleted === true || diffEntry?.status === 'deleted';
+  const hasDiff = effectiveDiffEntry !== undefined;
+  const isDeleted = fileData?.isDeleted === true || effectiveDiffEntry?.status === 'deleted';
   const defaultContentMode: FileTabMode = isMd ? 'rendered' : isImg ? 'image' : 'source';
 
   async function handleCopyFullContent(): Promise<void> {
@@ -751,6 +899,25 @@ function SingleFileViewerPane({
       </div>
 
       {/* Contextual Notice Banners */}
+      {tab.mode === 'diff' && isUsingFallbackDiff && fallbackDiff !== null ? (
+        <div className="wb-inline-banner wb-inline-banner--info wb-inline-banner--between" role="status">
+          <span>
+            {fallbackDiff.source === 'subtask'
+              ? '当前展示子任务历史差异（只读）。'
+              : '该文件改动已提交或不在当前未提交工作区中，当前展示本轮历史快照差异（只读）。'}
+          </span>
+          {onOpenAllChanges !== undefined ? (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={onOpenAllChanges}
+            >
+              查看全部变更
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {tab.mode === 'diff' && readOnlyDiffActions && hasActivePlan ? (
         <div className="wb-inline-banner wb-inline-banner--info wb-inline-banner--between" role="status">
           <span>当前为单文件只读对比视图；hunk 接受/拒绝与评论请在「计划总计」进行。</span>
@@ -815,15 +982,15 @@ function SingleFileViewerPane({
 
         <div className="wb-canvas-scroll scroller-xy">
           {tab.mode === 'diff' ? (
-            diffEntry !== undefined ? (
+            effectiveDiffEntry !== undefined ? (
               <DiffFileBlock
-                entry={diffEntry}
+                entry={effectiveDiffEntry}
                 vocab={vocab}
                 viewMode={diffViewMode}
                 isFocused={true}
                 pendingKey={pendingMarkKey}
-                readOnlyActions={readOnlyDiffActions}
-                canWriteWorkspaceDiff={canWriteWorkspaceDiff}
+                readOnlyActions={effectiveReadOnlyDiffActions}
+                canWriteWorkspaceDiff={effectiveCanWriteWorkspaceDiff}
                 blockRef={(el) => {
                   diffBlockRef.current = el;
                 }}
@@ -832,9 +999,15 @@ function SingleFileViewerPane({
                 onRevertHunk={onRevertHunk}
                 onUndoHunk={onUndoHunk}
               />
+            ) : loadingDiff || isFallbackPending ? (
+              <div className="wb-empty-canvas muted">正在加载代码差异…</div>
             ) : (
               <div className="wb-empty-canvas">
-                <p className="muted">该文件当前无未提交的代码差异。</p>
+                <p className="muted">
+                  {tab.runId !== undefined
+                    ? '该文件当前无未提交的代码差异，且未找到对应回合的可对比快照。'
+                    : '该文件当前无未提交的代码差异。'}
+                </p>
                 {!isDeleted ? (
                   <Button
                     size="sm"
@@ -985,6 +1158,7 @@ export function FileWorkbenchViewer({
   onSelectSnapshot,
   onRequestRestoreSnapshot,
   onOpenDiffFile,
+  onOpenAllChanges,
   onFocusOutlineFile,
   onReturnToPlanReview,
   onUndoRevertToast,
@@ -1261,6 +1435,8 @@ export function FileWorkbenchViewer({
         channelId={channelId}
         vocab={vocab}
         diffEntry={matchedDiff}
+        activeDiffScope={activeDiffScope}
+        loadingDiff={loadingDiff}
         diffViewMode={diffViewMode}
         pendingMarkKey={pendingMarkKey}
         readOnlyDiffActions={isReadOnlyDiffScope}
@@ -1269,6 +1445,7 @@ export function FileWorkbenchViewer({
         knownFiles={knownFiles}
         knownTopLevelDirs={knownTopLevelDirs}
         onChangeDiffViewMode={onChangeDiffViewMode}
+        onOpenAllChanges={onOpenAllChanges}
         onReturnToPlanReview={onReturnToPlanReview}
         onRevertFile={onRevertFile}
         onUndoFile={onUndoFile}

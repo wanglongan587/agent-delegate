@@ -636,4 +636,291 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
       await dom.cleanup();
     }
   });
+
+  it('routes ChangedFilesStrip review click in group room to 变更 tab, fetches runId snapshot diff, and supports toggling between 变更/文件/产物', async () => {
+    const requestedDiffUrls: string[] = [];
+    const ws: Workspace = {
+      id: 'ws_grp',
+      name: 'circus',
+      kind: 'git',
+      repoPath: 'D:/project/circus',
+      defaultBranch: 'main',
+      defaultTrustMode: 'sandbox_smart',
+      worktreeInitHook: null,
+      worktreeInclude: [],
+      memoryPath: null,
+      linkedRepoDocPaths: [],
+      createdAt: '2026-12-25T00:00:00.000Z',
+      updatedAt: '2026-12-25T00:00:00.000Z',
+    };
+    const ch: Channel = {
+      id: 'ch_grp',
+      workspaceId: 'ws_grp',
+      type: 'group',
+      title: '各位结合当前项目',
+      defaultResponderMode: 'auto',
+      defaultResponderMemberId: null,
+      pinned: false,
+      isolationMode: 'local',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
+      createdAt: '2026-12-25T00:00:00.000Z',
+      updatedAt: '2026-12-25T00:00:00.000Z',
+    };
+    const msg: Message = {
+      id: 42,
+      channelId: 'ch_grp',
+      senderType: 'agent',
+      senderAgentId: 'ag_be',
+      content: '已完成修改，详情见 `scripts/bot/handle.ts`。',
+      metadata: {
+        runId: 'run_commit_42',
+        changedFiles: [
+          { path: 'scripts/bot/handle.ts', status: 'modified', added: 1, removed: 1 },
+        ],
+      },
+      createdAt: '2026-12-25T00:01:00.000Z',
+    };
+    const workingTreeDiff: ScopedDiffResponse = {
+      workspaceId: 'ws_grp',
+      workspaceKind: 'git',
+      scope: 'working_tree',
+      scopeLabel: 'Working Tree',
+      totalAdditions: 1,
+      totalDeletions: 0,
+      files: [
+        {
+          filePath: 'cleanup.ts',
+          status: 'added',
+          oldPath: null,
+          additions: 1,
+          deletions: 0,
+          isBinary: false,
+          tooLarge: false,
+          skippedReason: null,
+          diskSha256: 'clean1',
+          hunks: [
+            {
+              hunkKey: 'h_clean',
+              oldStart: 0,
+              oldLines: 0,
+              newStart: 1,
+              newLines: 1,
+              header: '@@ -0,0 +1,1 @@',
+              decision: null,
+              lines: [{ kind: 'add', oldLineNo: null, newLineNo: 1, content: 'export const c = 1;' }],
+            },
+          ],
+          fileDecision: null,
+        },
+      ],
+      generatedAt: '2026-12-25T00:01:00.000Z',
+      targetPath: 'D:/project/circus',
+      availableRoleCodes: [],
+      truncated: false,
+    };
+    const handleDiffEntry: DiffFileEntry = {
+      filePath: 'scripts/bot/handle.ts',
+      status: 'modified',
+      oldPath: null,
+      additions: 1,
+      deletions: 1,
+      isBinary: false,
+      tooLarge: false,
+      skippedReason: null,
+      diskSha256: 'handle2',
+      hunks: [
+        {
+          hunkKey: 'h_handle',
+          oldStart: 1,
+          oldLines: 1,
+          newStart: 1,
+          newLines: 1,
+          header: '@@ -1,1 +1,1 @@',
+          decision: null,
+          lines: [
+            { kind: 'remove', oldLineNo: 1, newLineNo: null, content: 'export const v = 1;' },
+            { kind: 'add', oldLineNo: null, newLineNo: 1, content: 'export const v = 2;' },
+          ],
+        },
+      ],
+      fileDecision: null,
+    };
+    const runSnapshotDiff: ScopedDiffResponse = {
+      workspaceId: 'ws_grp',
+      workspaceKind: 'git',
+      scope: 'last_turn',
+      scopeLabel: 'Turn Snapshot',
+      totalAdditions: 1,
+      totalDeletions: 1,
+      files: [handleDiffEntry],
+      generatedAt: '2026-12-25T00:01:00.000Z',
+      targetPath: 'D:/project/circus',
+      availableRoleCodes: [],
+      canApply: false,
+      truncated: false,
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_grp',
+      fetchImpl: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith('/diff')) {
+          requestedDiffUrls.push(url.toString());
+          if (url.searchParams.get('runId') === 'run_commit_42') {
+            return makeJsonResponse(200, runSnapshotDiff);
+          }
+          return makeJsonResponse(200, workingTreeDiff);
+        }
+        if (url.pathname.endsWith('/files/content')) {
+          const fileResp: FileContentResponse = {
+            kind: 'file',
+            relativePath: 'scripts/bot/handle.ts',
+            displayPath: 'scripts/bot/handle.ts',
+            resolvedPath: 'D:/project/circus/scripts/bot/handle.ts',
+            isExternal: false,
+            exists: true,
+            isDeleted: false,
+            isBinary: false,
+            mimeType: 'text/typescript; charset=utf-8',
+            sizeBytes: 20,
+            truncated: false,
+            content: 'export const v = 2;\n',
+            diskSha256: 'handle2',
+            gitStatus: null,
+          };
+          return makeJsonResponse(200, fileResp);
+        }
+        if (url.pathname.includes('requirement-cards')) {
+          return makeJsonResponse(200, { cards: [] });
+        }
+        return makeJsonResponse(404, { code: 'NOT_FOUND', message: 'not found' });
+      },
+    });
+    setSharedApiClient(api);
+
+    useAppStore.setState({
+      authStatus: 'authenticated',
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_grp',
+      diffPaneCollapsed: true,
+      scopedDiffsByKey: {
+        [makeScopedDiffKey('ws_grp', 'working_tree', 'ch_grp')]: workingTreeDiff,
+      },
+      scopedDiffFullByKey: {
+        [makeScopedDiffKey('ws_grp', 'working_tree', 'ch_grp')]: workingTreeDiff,
+      },
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_grp: [ch] },
+      selectedChannelId: 'ch_grp',
+      messagesByChannel: { ch_grp: [msg] },
+    });
+
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement('div', { className: 'view-panel' }, createElement(CenterStream), createElement(RightWorkbench)),
+      );
+      await flushMicrotasks(8);
+
+      // Default group room tab starts on 产物
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="artifacts"]')?.getAttribute('aria-selected'),
+        'true',
+      );
+
+      // 1. Click ChangedFilesStrip row (审阅) -> opens 变更 tab & fetches runId snapshot diff
+      const reviewRow = dom.container.querySelector('button.changed-file-row');
+      assert.ok(reviewRow, 'Expected ChangedFilesStrip row');
+      await dom.click(reviewRow);
+      await flushMicrotasks(16);
+
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="changes"]')?.getAttribute('aria-selected'),
+        'true',
+        'Clicking 审阅 must activate 变更 tab',
+      );
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="files"]')?.getAttribute('aria-selected'),
+        'false',
+      );
+      assert.ok(
+        requestedDiffUrls.some(
+          (u) => u.includes('scope=last_turn') && u.includes('runId=run_commit_42'),
+        ),
+        `Expected runId snapshot diff request, got: ${JSON.stringify(requestedDiffUrls)}`,
+      );
+
+      const wbPane = dom.container.querySelector('#diff-pane')!;
+      const diffBlock = wbPane.querySelector('.diff-file-block[data-diff-path="scripts/bot/handle.ts"]');
+      assert.ok(diffBlock, 'Committed turn diff block must render');
+      assert.match(diffBlock.textContent ?? '', /export const v = 1;/);
+      assert.match(diffBlock.textContent ?? '', /export const v = 2;/);
+      assert.match(wbPane.textContent ?? '', /已提交或不在当前未提交工作区中/);
+
+      // Toggle unified / split view inside the single-file diff pane
+      const splitBtn = [...wbPane.querySelectorAll('button.segmented-btn')].find(
+        (b) => b.textContent?.trim() === '双栏对比',
+      );
+      assert.ok(splitBtn);
+      await dom.click(splitBtn);
+      assert.equal(splitBtn.getAttribute('aria-pressed'), 'true');
+      assert.ok(wbPane.querySelector('.diff-split-grid'));
+
+      // 2. Click 查看文件 -> switches to 文件 tab with source content; click 显示更改 -> back to 变更 tab
+      const viewFileBtn = [...wbPane.querySelectorAll('button')].find((b) =>
+        (b.textContent ?? '').includes('查看文件'),
+      );
+      assert.ok(viewFileBtn, 'Expected 查看文件 button');
+      await dom.click(viewFileBtn);
+      await flushMicrotasks(10);
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="files"]')?.getAttribute('aria-selected'),
+        'true',
+      );
+      assert.ok(wbPane.querySelector('.wb-source-view'));
+
+      const showDiffBtn = [...wbPane.querySelectorAll('button')].find((b) =>
+        (b.textContent ?? '').includes('显示更改'),
+      );
+      assert.ok(showDiffBtn, 'Expected 显示更改 button');
+      await dom.click(showDiffBtn);
+      await flushMicrotasks(10);
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="changes"]')?.getAttribute('aria-selected'),
+        'true',
+      );
+
+      // 3. Switch manually to 产物 and click the SAME ChangedFilesStrip row again -> re-activates 变更 tab
+      await dom.click(dom.container.querySelector('[data-ev-tab="artifacts"]')!);
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="artifacts"]')?.getAttribute('aria-selected'),
+        'true',
+      );
+      await dom.click(reviewRow);
+      await flushMicrotasks(10);
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="changes"]')?.getAttribute('aria-selected'),
+        'true',
+        'Re-clicking the same ChangedFilesStrip file must re-activate 变更 tab',
+      );
+
+      // 4. Clicking a regular Markdown backtick file chip still opens under 文件 tab
+      const chip = dom.container.querySelector('button.md-file-chip');
+      assert.ok(chip, 'Expected clickable markdown file chip');
+      await dom.click(chip);
+      await flushMicrotasks(10);
+      assert.equal(
+        dom.container.querySelector('[data-ev-tab="files"]')?.getAttribute('aria-selected'),
+        'true',
+        'Clicking content file chip must activate 文件 tab',
+      );
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });

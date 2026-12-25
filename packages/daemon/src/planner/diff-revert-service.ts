@@ -541,6 +541,13 @@ export class DiffRevertService {
     return null;
   }
 
+  private async gitTreeOidExists(repoDir: string, oid: string): Promise<boolean> {
+    if (oid === EMPTY_GIT_TREE_OID) {
+      return true;
+    }
+    return (await this.resolveGitTreeOidFromRef(repoDir, oid)) !== null;
+  }
+
   private async resolveEffectiveSubtaskBaseCommit(
     worktreeDir: string,
     baseCommit: string,
@@ -689,6 +696,143 @@ export class DiffRevertService {
             fs.existsSync(activePlan.integrationWorktreePath)
           ? activePlan.integrationWorktreePath
           : workspace.repoPath;
+
+    // 0.5 Explicit runId turn-snapshot override (historical / committed turn inspection)
+    if (query.runId !== undefined) {
+      const targetRunId = query.runId;
+      const matchesRun = (s: TurnFsSnapshot): boolean => {
+        if (s.runId === targetRunId) {
+          return true;
+        }
+        const meta = parseTurnSnapshotMeta(s);
+        return meta?.driverRunId === targetRunId;
+      };
+      let matched = this.turnSnapshotsRepo
+        .listByWorkspace(workspace.id, {
+          ...(query.channelId !== undefined ? { channelId: query.channelId } : {}),
+        })
+        .filter((s) => s.rolledBackAt === null && matchesRun(s));
+      if (matched.length === 0 && query.channelId !== undefined) {
+        matched = this.turnSnapshotsRepo
+          .listByWorkspace(workspace.id)
+          .filter((s) => s.rolledBackAt === null && matchesRun(s));
+      }
+
+      const runScopeLabel = workspace.kind === 'folder' ? '该回合修订' : 'Turn Snapshot';
+      if (workspace.kind === 'folder') {
+        const latestFolder = selectLatestEffectiveTurnSnapshot(
+          matched.filter((s) => s.kind === 'folder_snapshot'),
+        );
+        if (latestFolder === undefined) {
+          return {
+            kind: 'empty',
+            targetPath: workspace.repoPath,
+            activePlan,
+            directWorktree,
+            snapshotId: null,
+            scopeLabel: runScopeLabel,
+          };
+        }
+        const meta = parseTurnSnapshotMeta(latestFolder);
+        const targetDir =
+          meta !== null && fs.existsSync(meta.targetDir) ? meta.targetDir : workspace.repoPath;
+        if (meta?.phase === 'after') {
+          const beforeSnap = meta.beforeSnapshotId
+            ? this.turnSnapshotsRepo.findById(meta.beforeSnapshotId)
+            : null;
+          return {
+            kind: 'folder_snapshot',
+            targetPath: targetDir,
+            baselineSnapshot: beforeSnap ?? latestFolder,
+            afterSnapshot: latestFolder,
+            allowedPaths: parseTurnChangedFilesJson(latestFolder),
+            activePlan,
+            directWorktree,
+            snapshotId: null,
+            scopeLabel: runScopeLabel,
+          };
+        }
+        return {
+          kind: 'folder_snapshot',
+          targetPath: targetDir,
+          baselineSnapshot: latestFolder,
+          activePlan,
+          directWorktree,
+          snapshotId: null,
+          scopeLabel: runScopeLabel,
+        };
+      }
+
+      const latestGit = selectLatestEffectiveTurnSnapshot(
+        matched.filter((s) => s.kind === 'git_tree' && s.treeOid !== null),
+      );
+      if (latestGit === undefined) {
+        return {
+          kind: 'empty',
+          targetPath: activeTargetDir,
+          activePlan,
+          directWorktree,
+          snapshotId: null,
+          scopeLabel: runScopeLabel,
+        };
+      }
+      const meta = parseTurnSnapshotMeta(latestGit);
+      const liveTargetDir =
+        meta !== null && fs.existsSync(meta.targetDir) ? meta.targetDir : null;
+      const repoDir = liveTargetDir ?? workspace.repoPath;
+      const beforeOid = meta?.beforeTreeOid ?? latestGit.treeOid!;
+      if (meta?.phase === 'after' && meta.afterTreeOid) {
+        const [beforeExists, afterExists] = await Promise.all([
+          this.gitTreeOidExists(repoDir, beforeOid),
+          this.gitTreeOidExists(repoDir, meta.afterTreeOid),
+        ]);
+        if (!beforeExists || !afterExists) {
+          return {
+            kind: 'empty',
+            targetPath: liveTargetDir,
+            activePlan,
+            directWorktree,
+            snapshotId: null,
+            scopeLabel: runScopeLabel,
+          };
+        }
+        const recordedPaths = parseTurnChangedFilesJson(latestGit);
+        const isIsolated = this.isWorktreeIsolatedGitSnapshot(workspace, latestGit, meta);
+        const allowedPaths =
+          isIsolated && recordedPaths.length === 0 ? null : recordedPaths;
+        return {
+          kind: 'git_ref_pair',
+          targetPath: liveTargetDir,
+          repoPath: repoDir,
+          beforeTreeOid: beforeOid,
+          afterTreeOid: meta.afterTreeOid,
+          allowedPaths,
+          activePlan,
+          directWorktree,
+          snapshotId: null,
+          scopeLabel: runScopeLabel,
+        };
+      }
+      if (liveTargetDir !== null && (await this.gitTreeOidExists(liveTargetDir, beforeOid))) {
+        return {
+          kind: 'git_tree',
+          targetPath: liveTargetDir,
+          beforeTreeOid: beforeOid,
+          activePlan,
+          directWorktree,
+          snapshotId: null,
+          scopeLabel: runScopeLabel,
+        };
+      }
+      return {
+        kind: 'empty',
+        targetPath: liveTargetDir,
+        activePlan,
+        directWorktree,
+        snapshotId: null,
+        scopeLabel: runScopeLabel,
+      };
+    }
 
     // 1. `last_turn`
     if (query.scope === 'last_turn') {
@@ -1317,12 +1461,14 @@ export class DiffRevertService {
     const query = parsedQuery.data;
 
     const { context, files: liveFiles, truncated } = await this.computeRawScopedDiff(ws, query);
-    const mergedFiles = this.mergeMarksAndReconstructReverted(ws.id, query.scope, liveFiles).map(
-      (f) => ({
-        ...f,
-        diskSha256: computeLiveDiskSha256(context.targetPath, f.filePath),
-      }),
-    );
+    const mergedFiles = (
+      query.runId !== undefined
+        ? liveFiles
+        : this.mergeMarksAndReconstructReverted(ws.id, query.scope, liveFiles)
+    ).map((f) => ({
+      ...f,
+      diskSha256: computeLiveDiskSha256(context.targetPath, f.filePath),
+    }));
 
     let totalAdditions = 0;
     let totalDeletions = 0;
@@ -1338,15 +1484,17 @@ export class DiffRevertService {
     const activeWritableRun = this.isRunActiveForWorkspace?.(ws.id) ?? false;
 
     let canApply = false;
-    const isGitWorktreePlan =
-      ws.kind === 'git' &&
-      context.activePlan !== null &&
-      context.activePlan.baseRef !== null &&
-      (isPlanNonTerminalActiveStatus(context.activePlan.status) || query.planId !== undefined);
-    if (isGitWorktreePlan && context.activePlan !== null) {
-      canApply = context.activePlan.status === 'ready_to_merge';
-    } else if (ws.kind !== 'virtual') {
-      canApply = mergedFiles.length > 0 && !activeWritableRun;
+    if (query.runId === undefined) {
+      const isGitWorktreePlan =
+        ws.kind === 'git' &&
+        context.activePlan !== null &&
+        context.activePlan.baseRef !== null &&
+        (isPlanNonTerminalActiveStatus(context.activePlan.status) || query.planId !== undefined);
+      if (isGitWorktreePlan && context.activePlan !== null) {
+        canApply = context.activePlan.status === 'ready_to_merge';
+      } else if (ws.kind !== 'virtual') {
+        canApply = mergedFiles.length > 0 && !activeWritableRun;
+      }
     }
 
     return ScopedDiffResponseSchema.parse({

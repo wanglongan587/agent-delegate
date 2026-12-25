@@ -218,11 +218,19 @@ export function createV4DiffRoutes(deps: V4DiffRouteDeps): readonly DaemonRouteD
           'channelId',
           'planId',
           'snapshotId',
+          'runId',
           'statOnly',
         ]);
         const workspaceId = requireParamId(ctx, 'id', 'workspace');
         const rawQuery: Record<string, string> = {};
-        for (const key of ['scope', 'channelId', 'planId', 'snapshotId', 'statOnly'] as const) {
+        for (const key of [
+          'scope',
+          'channelId',
+          'planId',
+          'snapshotId',
+          'runId',
+          'statOnly',
+        ] as const) {
           const val = ctx.searchParams.get(key);
           if (val !== null) {
             rawQuery[key] = val;

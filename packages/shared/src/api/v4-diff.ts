@@ -19,6 +19,7 @@ export const GetWorkspaceDiffQuerySchema = z.object({
   channelId: EntityIdSchema.optional(),
   planId: EntityIdSchema.optional(),
   snapshotId: EntityIdSchema.optional(),
+  runId: EntityIdSchema.optional(),
   statOnly: z
     .union([
       z.boolean(),

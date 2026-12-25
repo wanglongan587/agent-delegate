@@ -1857,7 +1857,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     });
   }
 
-  function handleFocusDiffFile(filePath: string): void {
+  function handleFocusDiffFile(
+    filePath: string,
+    context?: { readonly runId?: string; readonly subtaskId?: string },
+  ): void {
     const chKey = activeChannel?.id ?? '__default__';
     setFocusedDiffFilePath(filePath);
     openFileTab({
@@ -1868,6 +1871,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       source: 'chat',
       pin: true,
       effectiveRoot: channelEffectiveRoot,
+      ...(context?.subtaskId !== undefined ? { subtaskId: context.subtaskId } : {}),
+      ...(context?.runId !== undefined ? { runId: context.runId } : {}),
     });
   }
 
@@ -3327,7 +3332,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     <ChangedFilesStrip
                       files={changedFiles}
                       focusedPath={focusedDiffFilePath}
-                      onSelectFile={handleFocusDiffFile}
+                      onSelectFile={(filePath) =>
+                        handleFocusDiffFile(filePath, {
+                          ...(msg.metadata.runId !== undefined ? { runId: msg.metadata.runId } : {}),
+                          ...(msg.metadata.subtaskId !== undefined
+                            ? { subtaskId: msg.metadata.subtaskId }
+                            : {}),
+                        })
+                      }
                     />
                   ) : null}
 

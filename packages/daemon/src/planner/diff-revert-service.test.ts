@@ -1032,4 +1032,149 @@ describe('DiffRevertService', () => {
       store.close();
     }
   });
+
+  it('supports read-only runId turn-snapshot diff after edits are committed and ignores unrelated marks', async () => {
+    const root = createTempDir('ad-diff-runid-');
+    const { paths } = initializeStateRoot(path.join(root, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const wt = new WorktreeManager({ statePaths: paths });
+    const turnSvc = new TurnSnapshotService({
+      statePaths: paths,
+      turnSnapshotsRepo: store.repos.turnSnapshots,
+      worktreeManager: wt,
+    });
+    const folderSvc = new FolderSnapshotService({
+      statePaths: paths,
+      turnSnapshotsRepo: store.repos.turnSnapshots,
+    });
+    const diffSvc = new DiffRevertService({
+      statePaths: paths,
+      workspacesRepo: store.repos.workspaces,
+      channelsRepo: store.repos.channels,
+      turnSnapshotsRepo: store.repos.turnSnapshots,
+      diffMarksRepo: store.repos.diffMarks,
+      worktreeManager: wt,
+      turnSnapshotService: turnSvc,
+      folderSnapshotService: folderSvc,
+      eventBus,
+      isStoreOpen: () => store.isOpen,
+    });
+
+    try {
+      const repoDir = createGitRepo(root, 'committed-turn-repo');
+      fs.mkdirSync(path.join(repoDir, 'scripts', 'bot'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 1;\n', 'utf8');
+      gitSync(repoDir, ['add', '-A']);
+      gitSync(repoDir, ['commit', '-m', 'add handle']);
+
+      const ws = store.repos.workspaces.create({
+        id: 'ws_runid',
+        name: 'Committed Turn WS',
+        repoPath: repoDir,
+        defaultBranch: 'main',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_runid_room',
+        workspaceId: ws.id,
+        type: 'group',
+        title: 'Review Room',
+      });
+
+      // Uncommitted unrelated file remains in working tree throughout both turns
+      fs.writeFileSync(path.join(repoDir, 'cleanup.ts'), 'export const leftover = true;\n', 'utf8');
+
+      // Turn 1 modifies scripts/bot/handle.ts and commits it before finishing
+      await turnSvc.captureGitSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'BE',
+        driverRunId: 'run_commit_1',
+        targetDir: repoDir,
+      });
+      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 2;\n', 'utf8');
+      gitSync(repoDir, ['add', 'scripts/bot/handle.ts']);
+      gitSync(repoDir, ['commit', '-m', 'bump handle to 2']);
+      await turnSvc.captureGitPostTurnSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'BE',
+        driverRunId: 'run_commit_1',
+        targetDir: repoDir,
+        changedFiles: ['scripts/bot/handle.ts'],
+      });
+
+      // Record an unrelated last_turn diff mark that must NOT leak into runId snapshots
+      store.repos.diffMarks.upsert({
+        id: 'mark_unrelated',
+        workspaceId: ws.id,
+        diffScope: 'last_turn',
+        filePath: 'scripts/bot/handle.ts',
+        hunkKey: '__file__',
+        decision: 'reverted',
+        undoPayloadJson: null,
+        updatedAt: new Date().toISOString(),
+      });
+
+      // Turn 2 modifies a completely different file
+      await turnSvc.captureGitSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'FE',
+        driverRunId: 'run_commit_2',
+        targetDir: repoDir,
+      });
+      fs.writeFileSync(path.join(repoDir, 'other.ts'), 'export const other = 1;\n', 'utf8');
+      await turnSvc.captureGitPostTurnSnapshot({
+        workspaceId: ws.id,
+        channelId: ch.id,
+        roleCode: 'FE',
+        driverRunId: 'run_commit_2',
+        targetDir: repoDir,
+        changedFiles: ['other.ts'],
+      });
+
+      // working_tree no longer contains scripts/bot/handle.ts
+      const wtDiff = await diffSvc.getScopedDiff(ws.id, { scope: 'working_tree', channelId: ch.id });
+      assert.deepEqual(
+        wtDiff.files.map((f) => f.filePath),
+        ['cleanup.ts', 'other.ts'],
+      );
+
+      // Historical run_commit_1 snapshot still returns scripts/bot/handle.ts (+1 -1), read-only, clean marks
+      const run1Diff = await diffSvc.getScopedDiff(ws.id, {
+        scope: 'last_turn',
+        channelId: ch.id,
+        runId: 'run_commit_1',
+      });
+      assert.equal(run1Diff.canApply, false);
+      assert.deepEqual(
+        run1Diff.files.map((f) => f.filePath),
+        ['scripts/bot/handle.ts'],
+      );
+      const entry = run1Diff.files[0]!;
+      assert.equal(entry.additions, 1);
+      assert.equal(entry.deletions, 1);
+      assert.equal(entry.fileDecision, null);
+      assert.ok(entry.hunks.length >= 1);
+      assert.ok(
+        entry.hunks[0]!.lines.some((l) => l.kind === 'remove' && l.content.includes('v = 1')),
+      );
+      assert.ok(
+        entry.hunks[0]!.lines.some((l) => l.kind === 'add' && l.content.includes('v = 2')),
+      );
+
+      // Unknown runId returns empty files without throwing or leaking another turn's diff
+      const unknownDiff = await diffSvc.getScopedDiff(ws.id, {
+        scope: 'last_turn',
+        channelId: ch.id,
+        runId: 'run_missing_999',
+      });
+      assert.equal(unknownDiff.canApply, false);
+      assert.deepEqual(unknownDiff.files, []);
+    } finally {
+      await eventBus.close();
+      store.close();
+    }
+  });
 });

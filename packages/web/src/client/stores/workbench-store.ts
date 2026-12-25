@@ -76,6 +76,8 @@ export interface WorkbenchStoreSnapshot {
   readonly revealNonce: number;
   readonly consumedRevealNonce: number;
   readonly refreshNonce: number;
+  readonly tabActivationNonce: number;
+  readonly lastActivatedChannelId: string | null;
   /** Known root-level filenames & dirs per workspace/channel for backtick chip recognition (Q8). */
   readonly rootEntriesByScope: Readonly<
     Record<string, { readonly files: readonly string[]; readonly dirs: readonly string[] }>
@@ -195,6 +197,8 @@ function toInitialWorkbenchSnapshot(): WorkbenchStoreSnapshot {
     revealNonce: 0,
     consumedRevealNonce: 0,
     refreshNonce: 0,
+    tabActivationNonce: 0,
+    lastActivatedChannelId: null,
     rootEntriesByScope: {},
   };
 }
@@ -290,6 +294,8 @@ export function createWorkbenchStore() {
             revealTargetPath: isExternal ? state.revealTargetPath : cleanPath,
             revealTargetIsDir: false,
             revealNonce: isExternal ? state.revealNonce : state.revealNonce + 1,
+            tabActivationNonce: state.tabActivationNonce + 1,
+            lastActivatedChannelId: req.channelId,
           };
         }
 
@@ -355,6 +361,8 @@ export function createWorkbenchStore() {
           revealTargetPath: isExternal ? state.revealTargetPath : cleanPath,
           revealTargetIsDir: false,
           revealNonce: isExternal ? state.revealNonce : state.revealNonce + 1,
+          tabActivationNonce: state.tabActivationNonce + 1,
+          lastActivatedChannelId: req.channelId,
         };
       });
 
@@ -387,6 +395,8 @@ export function createWorkbenchStore() {
             },
           },
           quickOpenPopoverOpen: false,
+          tabActivationNonce: state.tabActivationNonce + 1,
+          lastActivatedChannelId: channelId,
         };
       });
       const appState = useAppStore.getState();
@@ -412,6 +422,8 @@ export function createWorkbenchStore() {
               activeTabId: tabId,
             },
           },
+          tabActivationNonce: state.tabActivationNonce + 1,
+          lastActivatedChannelId: channelId,
           ...(target.kind === 'file' && !target.isExternal
             ? {
                 revealTargetPath: target.path,
@@ -459,6 +471,8 @@ export function createWorkbenchStore() {
               previewTabId: prev.previewTabId === tabId ? null : prev.previewTabId,
             },
           },
+          tabActivationNonce: state.tabActivationNonce + 1,
+          lastActivatedChannelId: channelId,
         };
       });
     },
@@ -511,10 +525,32 @@ export function createWorkbenchStore() {
             quickOpenPopoverOpen: false,
           };
         }
+        const closedTab = prev.tabs[idx]!;
+        const closedIsDiff = closedTab.kind === 'all_changes' || closedTab.mode === 'diff';
+        const isSameGroup = (t: WorkbenchTab): boolean =>
+          closedIsDiff
+            ? t.kind === 'all_changes' || t.mode === 'diff'
+            : t.kind === 'file' && t.mode !== 'diff';
         let nextActiveId = prev.activeTabId;
-        if (prev.activeTabId === tabId) {
+        const activeTabChanged = prev.activeTabId === tabId;
+        if (activeTabChanged) {
           const fallbackIdx = Math.min(idx, nextTabs.length - 1);
-          nextActiveId = nextTabs[fallbackIdx]?.id ?? nextTabs[0]?.id ?? null;
+          let sameGroupMatch: WorkbenchTab | undefined;
+          for (let i = fallbackIdx; i < nextTabs.length; i += 1) {
+            if (isSameGroup(nextTabs[i]!)) {
+              sameGroupMatch = nextTabs[i];
+              break;
+            }
+          }
+          if (sameGroupMatch === undefined) {
+            for (let i = fallbackIdx - 1; i >= 0; i -= 1) {
+              if (isSameGroup(nextTabs[i]!)) {
+                sameGroupMatch = nextTabs[i];
+                break;
+              }
+            }
+          }
+          nextActiveId = sameGroupMatch?.id ?? nextTabs[fallbackIdx]?.id ?? nextTabs[0]?.id ?? null;
         }
         return {
           channels: {
@@ -526,6 +562,12 @@ export function createWorkbenchStore() {
               previewTabId: prev.previewTabId === tabId ? null : prev.previewTabId,
             },
           },
+          ...(activeTabChanged
+            ? {
+                tabActivationNonce: state.tabActivationNonce + 1,
+                lastActivatedChannelId: channelId,
+              }
+            : {}),
         };
       });
       if (collapsedWholeWorkbench) {
@@ -675,11 +717,13 @@ export function createWorkbenchStore() {
         if (prev === undefined) {
           return { refreshNonce: state.refreshNonce + 1 };
         }
+        let anyModeChanged = false;
         const nextTabs = prev.tabs.map((tab) => {
           if (tab.kind !== 'file' || tab.isExternal) {
             return tab;
           }
           if (tab.mode === 'diff') {
+            anyModeChanged = true;
             return {
               ...tab,
               mode: defaultContentModeForPath(tab.path),
@@ -697,6 +741,12 @@ export function createWorkbenchStore() {
             },
           },
           refreshNonce: state.refreshNonce + 1,
+          ...(anyModeChanged
+            ? {
+                tabActivationNonce: state.tabActivationNonce + 1,
+                lastActivatedChannelId: channelId,
+              }
+            : {}),
         };
       });
     },
@@ -734,10 +784,12 @@ export function createWorkbenchStore() {
         if (cur === undefined) {
           return { refreshNonce: state.refreshNonce + 1 };
         }
+        let anyModeChanged = false;
         const nextTabs = cur.tabs
           .filter((tab) => tab.kind !== 'file' || tab.isExternal || survivingIds.has(tab.id))
           .map((tab) => {
             if (tab.kind === 'file' && !tab.isExternal && tab.mode === 'diff') {
+              anyModeChanged = true;
               return {
                 ...tab,
                 mode: defaultContentModeForPath(tab.path),
@@ -768,6 +820,7 @@ export function createWorkbenchStore() {
           cur.activeTabId !== null && nextTabs.some((t) => t.id === cur.activeTabId)
             ? cur.activeTabId
             : (nextTabs[0]?.id ?? null);
+        const activeChanged = nextActive !== cur.activeTabId;
 
         return {
           channels: {
@@ -783,6 +836,12 @@ export function createWorkbenchStore() {
             },
           },
           refreshNonce: state.refreshNonce + 1,
+          ...(anyModeChanged || activeChanged
+            ? {
+                tabActivationNonce: state.tabActivationNonce + 1,
+                lastActivatedChannelId: channelId,
+              }
+            : {}),
         };
       });
 

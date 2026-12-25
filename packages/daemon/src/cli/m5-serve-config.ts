@@ -958,6 +958,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   const getLastTurnChangedFiles = async ({
     workspaceId,
     channelId,
+    runId,
     roleCode,
   }: {
     readonly workspaceId: string;
@@ -968,6 +969,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     const diff = await diffRevert.getScopedDiff(workspaceId, {
       scope: 'last_turn',
       channelId,
+      ...(runId ? { runId } : {}),
       statOnly: true,
     });
     return diff.files.map(

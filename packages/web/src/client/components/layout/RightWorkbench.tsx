@@ -168,6 +168,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const workbenchMaximized = useWorkbenchStore((s) => s.workbenchMaximized);
   const quickOpenPopoverOpen = useWorkbenchStore((s) => s.quickOpenPopoverOpen);
   const rootEntriesByScope = useWorkbenchStore((s) => s.rootEntriesByScope);
+  const tabActivationNonce = useWorkbenchStore((s) => s.tabActivationNonce);
+  const lastActivatedChannelId = useWorkbenchStore((s) => s.lastActivatedChannelId);
 
   const openFileTab = useWorkbenchStore((s) => s.openFileTab);
   const openAllChangesTab = useWorkbenchStore((s) => s.openAllChangesTab);
@@ -226,7 +228,6 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const [draggingOuter, setDraggingOuter] = useState(false);
   const [draggingInner, setDraggingInner] = useState(false);
   const [hasCustomWidth, setHasCustomWidth] = useState(false);
-  const [evidenceTab, setEvidenceTab] = useState<EvidenceTabId>('changes');
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof globalThis.window !== 'undefined' ? globalThis.window.innerWidth : 1440,
   );
@@ -310,18 +311,89 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     [channelWb.tabs],
   );
 
-  // Scroll newly selected tab into view inside horizontal tablist & sync v6 Evidence Tab
+  const [evidenceTab, setEvidenceTab] = useState<EvidenceTabId>(() => {
+    if (activeTab?.kind === 'file') {
+      return activeTab.mode === 'diff' ? 'changes' : 'files';
+    }
+    if (
+      activeTab?.kind === 'all_changes' &&
+      (activeChannel?.type !== 'group' ||
+        (tabActivationNonce > 0 && lastActivatedChannelId === channelKey))
+    ) {
+      return 'changes';
+    }
+    return activeChannel?.type === 'group' ? 'artifacts' : 'changes';
+  });
+  const prevChannelIdRef = useRef<string | undefined>(activeChannel?.id);
+  const lastSyncedActivationNonceRef = useRef<number>(tabActivationNonce);
+  const pendingActivationTab: EvidenceTabId | null =
+    tabActivationNonce !== lastSyncedActivationNonceRef.current &&
+    lastActivatedChannelId === channelKey &&
+    activeTab !== null
+      ? activeTab.kind === 'file'
+        ? activeTab.mode === 'diff'
+          ? 'changes'
+          : 'files'
+        : activeTab.kind === 'all_changes'
+          ? 'changes'
+          : null
+      : null;
+  const activeEvidenceTab: EvidenceTabId = pendingActivationTab ?? evidenceTab;
+
+  // Scroll newly selected tab into view & keep v6 Evidence Tab aligned with active tab intent and channel switches
   useEffect(() => {
     const el = activeTabBtnRef.current;
     if (el !== null && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    if (activeTab?.kind === 'file') {
-      setEvidenceTab('files');
-    } else if (activeTab?.kind === 'all_changes' && activeChannel?.type !== 'group') {
-      setEvidenceTab('changes');
+    const channelChanged = prevChannelIdRef.current !== activeChannel?.id;
+    const activationChanged = tabActivationNonce !== lastSyncedActivationNonceRef.current;
+    prevChannelIdRef.current = activeChannel?.id;
+    lastSyncedActivationNonceRef.current = tabActivationNonce;
+
+    if (activationChanged && lastActivatedChannelId === channelKey && activeTab !== null) {
+      if (activeTab.kind === 'file') {
+        setEvidenceTab(activeTab.mode === 'diff' ? 'changes' : 'files');
+      } else if (activeTab.kind === 'all_changes') {
+        setEvidenceTab('changes');
+      }
+      return;
     }
-  }, [activeTab?.id, activeTab?.kind, activeChannel?.type]);
+
+    if (channelChanged) {
+      if (activeChannel?.type === 'group') {
+        setEvidenceTab('artifacts');
+      } else if (activeTab?.kind === 'file') {
+        setEvidenceTab(activeTab.mode === 'diff' ? 'changes' : 'files');
+      } else {
+        setEvidenceTab((prev) => (prev === 'artifacts' ? 'changes' : prev));
+      }
+    }
+  }, [
+    activeTab,
+    activeChannel?.id,
+    activeChannel?.type,
+    channelKey,
+    tabActivationNonce,
+    lastActivatedChannelId,
+  ]);
+
+  function handleSelectEvidenceTab(nextTab: EvidenceTabId): void {
+    setEvidenceTab(nextTab);
+    if (nextTab === 'changes' && effectiveChannelId !== null) {
+      openAllChangesTab(effectiveChannelId);
+    } else if (nextTab === 'files') {
+      const alreadyViewingContent = activeTab?.kind === 'file' && activeTab.mode !== 'diff';
+      if (!alreadyViewingContent) {
+        const contentTab = [...channelWb.tabs]
+          .reverse()
+          .find((t) => t.kind === 'file' && t.mode !== 'diff');
+        if (contentTab !== undefined) {
+          activateTab(channelKey, contentTab.id);
+        }
+      }
+    }
+  }
 
   useEffect(() => {
     setPendingWorktreeAction(null);
@@ -331,18 +403,9 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     standaloneActionLockRef.current = false;
   }, [selectedWorkspaceId, selectedChannelId]);
 
-  // Reset evidence tab when switching between room and planner threads
-  useEffect(() => {
-    if (activeChannel?.type === 'group') {
-      setEvidenceTab('artifacts');
-    } else {
-      setEvidenceTab((prev) => (prev === 'artifacts' ? 'changes' : prev));
-    }
-  }, [activeChannel?.id, activeChannel?.type]);
-
   // Load requirement cards when viewing Artifacts tab (source for group rooms, target for planner threads)
   useEffect(() => {
-    if (activeChannel === null || !isWorkbenchVisible || evidenceTab !== 'artifacts') {
+    if (activeChannel === null || !isWorkbenchVisible || activeEvidenceTab !== 'artifacts') {
       return;
     }
     const chId = activeChannel.id;
@@ -356,7 +419,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   }, [
     activeChannel,
     isWorkbenchVisible,
-    evidenceTab,
+    activeEvidenceTab,
     roomCardsByChannelId,
     roomCardsLoadingByChannelId,
     roomCardsErrorByChannelId,
@@ -1395,6 +1458,43 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
 
   // Show empty Quick Open only when user explicitly opened workbench with 0 tabs on a clean channel
   const forceEmptyQuickOpen = channelWb.open && channelWb.tabs.length === 0;
+  const visibleSubTabs =
+    activeEvidenceTab === 'changes'
+      ? channelWb.tabs.filter((t) => t.kind === 'all_changes' || t.mode === 'diff')
+      : activeEvidenceTab === 'files'
+        ? channelWb.tabs.filter((t) => t.kind === 'file' && t.mode !== 'diff')
+        : channelWb.tabs;
+  const hideChangesSingleTopbar =
+    activeEvidenceTab === 'changes' &&
+    (visibleSubTabs.length === 0 ||
+      (visibleSubTabs.length === 1 && visibleSubTabs[0]!.kind === 'all_changes'));
+  const showSingleFileDiffInChanges =
+    !workbenchMaximized &&
+    activeEvidenceTab === 'changes' &&
+    activeTab?.kind === 'file' &&
+    activeTab.mode === 'diff';
+  const showSingleFileContentInFiles =
+    !workbenchMaximized &&
+    activeEvidenceTab === 'files' &&
+    activeTab?.kind === 'file' &&
+    activeTab.mode !== 'diff';
+  const resolvedViewerTab = workbenchMaximized
+    ? activeTab
+    : activeEvidenceTab === 'changes'
+      ? showSingleFileDiffInChanges
+        ? activeTab
+        : null
+      : activeEvidenceTab === 'files'
+        ? showSingleFileContentInFiles
+          ? activeTab
+          : null
+        : activeTab;
+  const resolvedForceEmptyQuickOpen =
+    !workbenchMaximized && activeEvidenceTab === 'changes'
+      ? false
+      : !workbenchMaximized && activeEvidenceTab === 'files'
+        ? resolvedViewerTab === null
+        : forceEmptyQuickOpen;
 
   return (
     <>
@@ -1483,15 +1583,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                     type="button"
                     role="tab"
                     className="v6-ev-tab"
-                    aria-selected={evidenceTab === tabId}
-                    tabIndex={evidenceTab === tabId ? 0 : -1}
+                    aria-selected={activeEvidenceTab === tabId}
+                    tabIndex={activeEvidenceTab === tabId ? 0 : -1}
                     data-ev-tab={tabId}
-                    onClick={() => {
-                      setEvidenceTab(tabId);
-                      if (tabId === 'changes' && effectiveChannelId !== null) {
-                        openAllChangesTab(effectiveChannelId);
-                      }
-                    }}
+                    onClick={() => handleSelectEvidenceTab(tabId)}
                     onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
                       let nextIdx: number | null = null;
                       if (ev.key === 'ArrowRight') nextIdx = (tabIndex + 1) % allTabs.length;
@@ -1501,10 +1596,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                       if (nextIdx === null) return;
                       ev.preventDefault();
                       const nextTab = allTabs[nextIdx]![0];
-                      setEvidenceTab(nextTab);
-                      if (nextTab === 'changes' && effectiveChannelId !== null) {
-                        openAllChangesTab(effectiveChannelId);
-                      }
+                      handleSelectEvidenceTab(nextTab);
                       const tablist = ev.currentTarget.closest('[role="tablist"]');
                       tablist?.querySelector<HTMLButtonElement>(`[data-ev-tab="${nextTab}"]`)?.focus();
                     }}
@@ -1597,11 +1689,11 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         </div>
 
         {/* Scope & file tabs sub-bar shown for Changes and Files views */}
-        {!workbenchMaximized && (evidenceTab === 'changes' || evidenceTab === 'files') ? (
+        {!workbenchMaximized && (activeEvidenceTab === 'changes' || activeEvidenceTab === 'files') ? (
           <div
             className={`wb-topbar wb-topbar--files${
-              evidenceTab === 'changes'
-                ? channelWb.tabs.length <= 1
+              activeEvidenceTab === 'changes'
+                ? hideChangesSingleTopbar
                   ? ' wb-topbar--changes wb-topbar--changes-single'
                   : ' wb-topbar--changes'
                 : ''
@@ -1609,7 +1701,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           >
             <div className="wb-tabs-strip">
               <div className="wb-tablist" role="tablist" aria-label="已打开的工作台标签">
-                {channelWb.tabs.map((tab, tabIdx) => {
+                {visibleSubTabs.map((tab, tabIdx) => {
                   const isSelected = activeTab?.id === tab.id;
                   const isPreview = tab.kind === 'file' && !tab.pinned;
                   const label =
@@ -1634,15 +1726,15 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                         data-tab-path={tab.kind === 'file' ? tab.path : undefined}
                         onClick={() => activateTab(channelKey, tab.id)}
                         onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
-                          if (channelWb.tabs.length === 0) return;
+                          if (visibleSubTabs.length === 0) return;
                           let nextIdx: number | null = null;
-                          if (ev.key === 'ArrowRight') nextIdx = (tabIdx + 1) % channelWb.tabs.length;
-                          else if (ev.key === 'ArrowLeft') nextIdx = (tabIdx - 1 + channelWb.tabs.length) % channelWb.tabs.length;
+                          if (ev.key === 'ArrowRight') nextIdx = (tabIdx + 1) % visibleSubTabs.length;
+                          else if (ev.key === 'ArrowLeft') nextIdx = (tabIdx - 1 + visibleSubTabs.length) % visibleSubTabs.length;
                           else if (ev.key === 'Home') nextIdx = 0;
-                          else if (ev.key === 'End') nextIdx = channelWb.tabs.length - 1;
+                          else if (ev.key === 'End') nextIdx = visibleSubTabs.length - 1;
                           if (nextIdx === null) return;
                           ev.preventDefault();
-                          const nextTab = channelWb.tabs[nextIdx]!;
+                          const nextTab = visibleSubTabs[nextIdx]!;
                           activateTab(channelKey, nextTab.id);
                           const tablist = ev.currentTarget.closest('[role="tablist"]');
                           const buttons = tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
@@ -1757,7 +1849,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         {/* Dual-Column Body: Evidence Tab Content / Full-Width Review + File Explorer */}
         <div className="wb-body">
           <div className="wb-viewer-col">
-            {!workbenchMaximized && evidenceTab === 'plan' ? (
+            {!workbenchMaximized && activeEvidenceTab === 'plan' ? (
               <EvidencePlanTab
                 plan={activePlan}
                 detail={activeDetail}
@@ -1789,7 +1881,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                   }
                 }}
               />
-            ) : !workbenchMaximized && evidenceTab === 'terminal' ? (
+            ) : !workbenchMaximized && activeEvidenceTab === 'terminal' ? (
               <EvidenceTerminalTab
                 detail={activeDetail}
                 messages={selectedChannelId !== null ? (messagesByChannel[selectedChannelId] ?? []) : []}
@@ -1797,7 +1889,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                   (s) => s.channelId === selectedChannelId,
                 )}
               />
-            ) : !workbenchMaximized && evidenceTab === 'artifacts' ? (
+            ) : !workbenchMaximized && activeEvidenceTab === 'artifacts' ? (
               <EvidenceArtifactsTab
                 isRoom={activeChannel?.type === 'group'}
                 workspaceId={selectedWorkspaceId}
@@ -1857,15 +1949,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               workspace={selectedWorkspace}
               channelId={effectiveChannelId}
               vocab={vocab}
-              activeTab={!workbenchMaximized && evidenceTab === 'changes' ? null : activeTab}
-              forceEmptyQuickOpen={
-                !workbenchMaximized && evidenceTab === 'changes'
-                  ? false
-                  : !workbenchMaximized && evidenceTab === 'files'
-                    ? (activeTab === null || activeTab.kind === 'all_changes')
-                    : forceEmptyQuickOpen
-              }
-              isCompactSidebar={!workbenchMaximized && evidenceTab === 'changes'}
+              activeTab={resolvedViewerTab}
+              forceEmptyQuickOpen={resolvedForceEmptyQuickOpen}
+              isCompactSidebar={!workbenchMaximized && activeEvidenceTab === 'changes'}
+              onOpenAllChanges={() => openAllChangesTab(channelKey)}
               onEnterFullReview={(focusFilePath) => {
                 if (hasChannelPlan && effectivePlanId !== null && selectedWorkspaceId !== null) {
                   void useReviewStore
@@ -2040,7 +2127,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           </div>
 
           {!workbenchMaximized &&
-          (evidenceTab === 'files' || evidenceTab === 'changes') &&
+          (activeEvidenceTab === 'files' || activeEvidenceTab === 'changes') &&
           explorerOpen ? (
             <>
               {viewportWidth <= 1279 ? (
