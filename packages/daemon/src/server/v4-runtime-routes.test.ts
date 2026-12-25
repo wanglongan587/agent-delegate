@@ -15,7 +15,8 @@ import {
   type Workspace,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
+import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 import type { SqliteStore } from '../db/sqlite-store.js';
 import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { createV4RuntimeRoutes } from './runtime-routes.js';

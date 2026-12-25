@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { EventBusSubscriberSession } from '../bus/event-bus.js';
+import type { EventBusSubscriberSession } from '../bus/event-bus-types.js';
 import type { LoopbackSecurityPolicy } from '../security/headers.js';
 import {
   DEFAULT_WS_AUTH_TIMEOUT_MS,
@@ -222,9 +222,7 @@ export class WsController {
 
       session = this.eventBus.attachSubscriber(ws, {
         afterSeq: effectiveAfterSeq,
-        ...(this.daemonInstanceId !== undefined
-          ? { daemonInstanceId: this.daemonInstanceId }
-          : {}),
+        ...(this.daemonInstanceId !== undefined ? { daemonInstanceId: this.daemonInstanceId } : {}),
         onDetach: () => {
           session = null;
         },

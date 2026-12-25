@@ -14,7 +14,7 @@ import {
 } from '@agent-delegate/contracts';
 import { DriverRunServiceError, type DriverRunService } from '../application/runs/index.js';
 import { StateRootSecurityError } from '../config/index.js';
-import type { MessagesRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 import type { EventsLogRepository } from '../db/repositories/events-log.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';

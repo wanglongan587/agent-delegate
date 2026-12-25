@@ -21,11 +21,8 @@ import {
 import type { DriverRunService } from '../application/runs/index.js';
 import type { EventBus } from '../bus/event-bus.js';
 import type { StatePaths } from '../config/index.js';
-import type {
-  ChannelsRepository,
-  MessagesRepository,
-  RoomAgentSessionsRepository,
-} from '../db/repositories/channels.js';
+import type { ChannelsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/messages.js';
 import type {
   ExecutionPlansRepository,
   SubtaskRunsRepository,
@@ -44,7 +41,7 @@ import type {
   AntigravityCompanionHandoffResult,
 } from '../routing/antigravity-companion.js';
 import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
-import type { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
+import type { stopWin32ProcessTree } from '../supervisor/process-tree-stopper.js';
 import type { WorktreeManager } from './worktree-manager.js';
 import type { WorktreeSnapshotService } from './worktree-snapshot-service.js';
 

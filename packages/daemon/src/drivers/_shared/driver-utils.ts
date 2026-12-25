@@ -9,7 +9,7 @@ import {
   readCurrentProcessPgid,
   readProcStat,
 } from '../../supervisor/proc-identity.js';
-import { stopWin32ProcessTree } from '../../supervisor/process-supervisor.js';
+import { stopWin32ProcessTree } from '../../supervisor/process-tree-stopper.js';
 import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 
 export type { StdoutLineFrame };

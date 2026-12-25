@@ -10,7 +10,7 @@ import {
   WorktreeManagerError,
   type WorktreeManagerErrorCode,
 } from '../ports/workspace-vcs.js';
-import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
+import { stopWin32ProcessTree } from '../supervisor/process-tree-stopper.js';
 import { resolveSpawnTarget } from '../supervisor/win32-spawn.js';
 import {
   appendBoundedOutput,

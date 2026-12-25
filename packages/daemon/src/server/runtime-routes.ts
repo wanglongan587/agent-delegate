@@ -10,7 +10,8 @@ import {
 import type { z } from 'zod/v4';
 import type { EventBus } from '../bus/event-bus.js';
 import { StateRootSecurityError } from '../config/index.js';
-import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
+import type { ChannelsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { ModelProbeService } from '../doctor/model-probe-service.js';

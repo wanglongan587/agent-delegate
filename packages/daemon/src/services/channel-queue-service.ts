@@ -9,10 +9,8 @@ import type {
   ChannelQueueRepository,
   ChannelTurnQueueRow,
 } from '../db/repositories/channel-queue.js';
-import type {
-  ChannelsRepository,
-  MessagesRepository,
-} from '../db/repositories/channels.js';
+import type { ChannelsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 
 export interface QueuedChannelTurn {
   readonly queueItemId: string;

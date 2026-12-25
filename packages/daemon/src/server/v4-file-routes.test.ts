@@ -10,7 +10,8 @@ import {
   WorkspaceResponseSchema,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
+import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { stripWindowsVerbatimPrefix } from '../services/workspace-file-security.js';
 import { WorkspaceFileService } from '../services/workspace-file-service.js';

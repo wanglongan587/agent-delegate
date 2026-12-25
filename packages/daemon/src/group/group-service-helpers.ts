@@ -10,12 +10,8 @@ import {
 } from '@agent-delegate/contracts';
 import type { DriverRunService } from '../application/runs/index.js';
 import type { EventBus } from '../bus/event-bus.js';
-import type {
-  ChannelMembersRepository,
-  ChannelsRepository,
-  MessagesRepository,
-  RoomAgentSessionsRepository,
-} from '../db/repositories/channels.js';
+import type { ChannelMembersRepository, ChannelsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/messages.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';

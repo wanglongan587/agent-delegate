@@ -1,45 +1,5 @@
 {
   "modules": {
-    "packages/daemon/src/bus/event-bus.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1017,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/cli/commands/daemon.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1020,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/composition/create-daemon-runtime.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1558,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/db/migrations.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1257,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/db/repositories/channels.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1027,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/mcp-hub/mcp-hub-service.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 812,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/mcp-hub/mcp-pool.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1331,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/supervisor/process-supervisor.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1219,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
     "packages/web/src/client/components/assets/MemoryRulesView.tsx": {
       "owner": "@agent-delegate/web",
       "lines": 1166,

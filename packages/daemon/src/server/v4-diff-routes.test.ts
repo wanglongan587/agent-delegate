@@ -20,7 +20,8 @@ import {
   WorkspaceWorktreesResponseSchema,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
+import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 import { ChannelsRepository, WorktreeSnapshotsRepository } from '../db/index.js';
 import type { PrCommandInvocation } from '../planner/worktree-types.js';
 import { WorktreeManagerError } from '../ports/workspace-vcs.js';

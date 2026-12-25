@@ -3,7 +3,8 @@ import {
   type Channel,
   type MessageAttachment,
 } from '@agent-delegate/contracts';
-import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
+import type { ChannelsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 
 /**
  * Default placeholder titles created by the UI before a conversation has any content.

@@ -1,9 +1,6 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  EntityIdSchema,
-  NonEmptyStringSchema,
-} from '@agent-delegate/contracts';
+import { EntityIdSchema, NonEmptyStringSchema } from '@agent-delegate/contracts';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -13,7 +10,18 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { McpPoolError } from './mcp-pool.js';
+import {
+  executeInvokeMcpTool,
+  executeSearchMcpTools,
+  INVOKE_MCP_TOOL_SCHEMA,
+  isPlainObjectRecord,
+  isToolPermittedForMount,
+  listPermittedToolsForMount,
+  ON_DEMAND_INVOKE_TOOL_NAME,
+  ON_DEMAND_SEARCH_TOOL_NAME,
+  SEARCH_MCP_TOOLS_SCHEMA,
+  toMcpProtocolError,
+} from './mcp-hub-on-demand.js';
 import {
   type McpHubAuthOutcome,
   type McpHubPoolLike,
@@ -34,62 +42,6 @@ export const DELEGATE_RUN_TOKEN_HEADER = 'x-delegate-run-token';
 const DEFAULT_MAX_REQUEST_BODY_SIZE = 1 * 1024 * 1024; // 1 MiB
 const PRINTABLE_ASCII_TOKEN_REGEX = /^[\x21-\x7e]{1,512}$/;
 
-export const ON_DEMAND_SEARCH_TOOL_NAME = 'search_mcp_tools';
-export const ON_DEMAND_INVOKE_TOOL_NAME = 'invoke_mcp_tool';
-
-const SEARCH_MCP_TOOLS_SCHEMA = {
-  name: ON_DEMAND_SEARCH_TOOL_NAME,
-  title: 'Search MCP Tools',
-  description:
-    'Search permitted MCP tools across scenario-mounted servers by keyword and optional serverName.',
-  inputSchema: {
-    type: 'object' as const,
-    properties: {
-      query: {
-        type: 'string',
-        description:
-          'Search keywords to match against tool names, descriptions, and server names. Pass empty string to list all permitted tools.',
-      },
-      serverName: {
-        type: 'string',
-        description: 'Optional mounted MCP server name to filter results.',
-      },
-    },
-    required: ['query'],
-    additionalProperties: false,
-  },
-};
-
-const INVOKE_MCP_TOOL_SCHEMA = {
-  name: ON_DEMAND_INVOKE_TOOL_NAME,
-  title: 'Invoke MCP Tool',
-  description: 'Invoke a permitted MCP tool on a scenario-mounted server.',
-  inputSchema: {
-    type: 'object' as const,
-    properties: {
-      serverName: {
-        type: 'string',
-        description: 'Mounted MCP server name.',
-      },
-      toolName: {
-        type: 'string',
-        description: 'Tool name on the target mounted server.',
-      },
-      arguments: {
-        type: 'object',
-        additionalProperties: true,
-        description: 'Optional JSON object of arguments to pass to the upstream tool.',
-      },
-    },
-    required: ['serverName', 'toolName'],
-    additionalProperties: false,
-  },
-};
-
-/**
- * Constant-time string comparison hiding length differences via SHA-256 + `crypto.timingSafeEqual`
- * on equal-length buffers.
- */
 function constantTimeEqualStrings(a: string, b: string): boolean {
   const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
   const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
@@ -150,55 +102,6 @@ function readHeaderCaseInsensitive(
   return found;
 }
 
-/**
- * Computes the permitted upstream tool allowlist for a scenario mount:
- * - `null` => all upstream tools on this server are permitted.
- * - `Set<string>` => ONLY tool names in the set are permitted (empty set = zero-tool quarantine).
- */
-export function resolveAllowedToolSet(mount: ScenarioMcpMount): ReadonlySet<string> | null {
-  if (mount.allowedToolsMode === 'allowlist') {
-    return new Set(mount.enabledTools);
-  }
-  if (mount.allowedToolsMode === 'all') {
-    return mount.enabledTools.length > 0 ? new Set(mount.enabledTools) : null;
-  }
-  // Legacy M0-M4 preset compatibility (`allowedToolsMode === undefined`):
-  // empty `enabledTools` allows all tools; non-empty restricts strictly to `enabledTools`.
-  return mount.enabledTools.length > 0 ? new Set(mount.enabledTools) : null;
-}
-
-export function isToolPermittedForMount(mount: ScenarioMcpMount, toolName: string): boolean {
-  const allowed = resolveAllowedToolSet(mount);
-  return allowed === null || allowed.has(toolName);
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function toMcpProtocolError(err: unknown): McpError {
-  if (err instanceof McpError) {
-    return err;
-  }
-  if (err instanceof McpPoolError) {
-    return new McpError(err.code, err.message);
-  }
-  return new McpError(
-    ErrorCode.InternalError,
-    err instanceof Error ? err.message : String(err),
-  );
-}
-
-/**
- * Serves Delegate's unified `/api/mcp/hub` Streamable HTTP MCP endpoint:
- * - Authenticates exclusively via `X-Delegate-Run-Token` using constant-time `crypto.timingSafeEqual`
- *   (never accepting the master `daemonToken`).
- * - Enforces per-run `ScenarioMcpMount` tool allowlists (including zero-tool quarantine when
- *   `allowedToolsMode === 'allowlist' && enabledTools.length === 0`) before touching upstream servers.
- * - Supports both `'eager'` (`<serverName>__<toolName>`) and `'on_demand'` (`search_mcp_tools` +
- *   `invoke_mcp_tool`) exposure modes via `?tools=on_demand|eager` or token default.
- * - Fires synchronous `onToolInvoked` audit callbacks on every completed non-error upstream `tools/call`.
- */
 export class McpHubService {
   private readonly pool: McpHubPoolLike;
   private readonly staticDaemonToken?: string;
@@ -238,7 +141,9 @@ export class McpHubService {
         mcpServerId: mount.mcpServerId,
         name: mount.name,
         enabledTools: [...mount.enabledTools],
-        ...(mount.allowedToolsMode !== undefined ? { allowedToolsMode: mount.allowedToolsMode } : {}),
+        ...(mount.allowedToolsMode !== undefined
+          ? { allowedToolsMode: mount.allowedToolsMode }
+          : {}),
       }),
     );
 
@@ -300,7 +205,9 @@ export class McpHubService {
   }
 
   authenticateRequest(
-    req: Pick<IncomingMessage, 'headers'> | { readonly headers: Readonly<Record<string, string | string[] | undefined>> },
+    req:
+      | Pick<IncomingMessage, 'headers'>
+      | { readonly headers: Readonly<Record<string, string | string[] | undefined>> },
   ): McpHubAuthOutcome {
     const rawHeader = readHeaderCaseInsensitive(req.headers, DELEGATE_RUN_TOKEN_HEADER);
     if (rawHeader === null) {
@@ -329,7 +236,6 @@ export class McpHubService {
       };
     }
 
-    // Constant-time full scan across all active bindings (never short-circuit on first match).
     let matchedBinding: McpHubRunTokenBinding | null = null;
     for (const candidate of this.bindingsByToken.values()) {
       if (constantTimeEqualStrings(presentedToken, candidate.token)) {
@@ -361,7 +267,6 @@ export class McpHubService {
     binding: McpHubRunTokenBinding,
     namespacedToolName: string,
   ): { readonly mount: ScenarioMcpMount; readonly toolName: string } | null {
-    // Prefer longest matching mount name prefix in case a server name contains '__'.
     const sortedMounts = [...binding.mcpMounts].sort((a, b) => b.name.length - a.name.length);
     for (const mount of sortedMounts) {
       const prefix = `${mount.name}__`;
@@ -373,36 +278,6 @@ export class McpHubService {
       }
     }
     return null;
-  }
-
-  private async listPermittedToolsForMount(
-    mount: ScenarioMcpMount,
-    scope: McpPoolAcquireScope,
-  ): Promise<McpToolDescriptor[]> {
-    const allowedSet = resolveAllowedToolSet(mount);
-    if (allowedSet !== null && allowedSet.size === 0) {
-      // Zero-tool quarantine: never even touch upstream server.
-      return [];
-    }
-
-    let upstreamTools: McpToolDescriptor[];
-    try {
-      upstreamTools = await this.pool.listServerTools(mount.mcpServerId, scope);
-    } catch (err) {
-      if (err instanceof McpPoolError && err.code === ErrorCode.ConnectionClosed) {
-        throw toMcpProtocolError(err);
-      }
-      if (err instanceof McpPoolError && err.code === ErrorCode.InvalidParams) {
-        // Server was disabled or deleted after token issuance: expose 0 tools cleanly.
-        return [];
-      }
-      throw toMcpProtocolError(err);
-    }
-
-    if (allowedSet === null) {
-      return upstreamTools;
-    }
-    return upstreamTools.filter((tool) => allowedSet.has(tool.name));
   }
 
   private emitToolInvoked(
@@ -419,10 +294,7 @@ export class McpHubService {
     });
   }
 
-  private createRequestMcpServer(
-    binding: McpHubRunTokenBinding,
-    toolMode: McpHubToolMode,
-  ): Server {
+  private createRequestMcpServer(binding: McpHubRunTokenBinding, toolMode: McpHubToolMode): Server {
     const server = new Server(
       { name: this.serverName, version: this.serverVersion },
       { capabilities: { tools: {} } },
@@ -448,7 +320,7 @@ export class McpHubService {
       }> = [];
 
       for (const mount of binding.mcpMounts) {
-        const permitted = await this.listPermittedToolsForMount(mount, scope);
+        const permitted = await listPermittedToolsForMount(this.pool, mount, scope);
         for (const tool of permitted) {
           exposedTools.push({
             name: `${mount.name}__${tool.name}`,
@@ -471,10 +343,21 @@ export class McpHubService {
 
       if (toolMode === 'on_demand') {
         if (requestedName === ON_DEMAND_SEARCH_TOOL_NAME) {
-          return await this.handleSearchMcpTools(binding, scope, rawArgs);
+          return await executeSearchMcpTools({
+            pool: this.pool,
+            binding,
+            scope,
+            rawArgs,
+          });
         }
         if (requestedName === ON_DEMAND_INVOKE_TOOL_NAME) {
-          return await this.handleInvokeMcpTool(binding, scope, rawArgs);
+          return await executeInvokeMcpTool({
+            pool: this.pool,
+            binding,
+            scope,
+            rawArgs,
+            onToolInvoked: (mount, toolName) => this.emitToolInvoked(binding, mount, toolName),
+          });
         }
         throw new McpError(
           ErrorCode.InvalidParams,
@@ -498,7 +381,7 @@ export class McpHubService {
         );
       }
 
-      if (!isPlainRecord(rawArgs)) {
+      if (!isPlainObjectRecord(rawArgs)) {
         throw new McpError(ErrorCode.InvalidParams, 'Tool arguments must be a JSON object.');
       }
 
@@ -525,151 +408,6 @@ export class McpHubService {
     return server;
   }
 
-  private async handleSearchMcpTools(
-    binding: McpHubRunTokenBinding,
-    scope: McpPoolAcquireScope,
-    rawArgs: unknown,
-  ): Promise<{
-    content: Array<{ type: 'text'; text: string }>;
-    structuredContent: Record<string, unknown>;
-  }> {
-    if (!isPlainRecord(rawArgs) || typeof rawArgs['query'] !== 'string') {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        'search_mcp_tools requires a string "query" parameter.',
-      );
-    }
-    const serverNameFilter = rawArgs['serverName'];
-    if (
-      serverNameFilter !== undefined &&
-      (typeof serverNameFilter !== 'string' || serverNameFilter.trim().length === 0)
-    ) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        'search_mcp_tools "serverName" must be a non-empty string when provided.',
-      );
-    }
-
-    const queryTokens = rawArgs['query']
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((token) => token.length > 0);
-    const trimmedServerFilter =
-      typeof serverNameFilter === 'string' ? serverNameFilter.trim() : null;
-
-    const matches: Array<{
-      serverName: string;
-      mcpServerId: string;
-      toolName: string;
-      description: string;
-      inputSchema: McpToolDescriptor['inputSchema'];
-    }> = [];
-
-    for (const mount of binding.mcpMounts) {
-      if (trimmedServerFilter !== null && mount.name !== trimmedServerFilter) {
-        continue;
-      }
-      const permitted = await this.listPermittedToolsForMount(mount, scope);
-      for (const tool of permitted) {
-        const haystack = `${mount.name} ${tool.name} ${tool.description ?? ''}`.toLowerCase();
-        const isMatch =
-          queryTokens.length === 0 || queryTokens.every((token) => haystack.includes(token));
-        if (isMatch) {
-          matches.push({
-            serverName: mount.name,
-            mcpServerId: mount.mcpServerId,
-            toolName: tool.name,
-            description: tool.description ?? '',
-            inputSchema: tool.inputSchema,
-          });
-        }
-      }
-    }
-
-    const payload = { tools: matches };
-    return {
-      content: [{ type: 'text', text: JSON.stringify(payload) }],
-      structuredContent: payload,
-    };
-  }
-
-  private async handleInvokeMcpTool(
-    binding: McpHubRunTokenBinding,
-    scope: McpPoolAcquireScope,
-    rawArgs: unknown,
-  ): Promise<{
-    content: McpToolCallResult['content'];
-    structuredContent?: Record<string, unknown>;
-    isError?: boolean;
-    _meta?: Record<string, unknown>;
-  }> {
-    if (!isPlainRecord(rawArgs)) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        'invoke_mcp_tool requires an arguments object with serverName and toolName.',
-      );
-    }
-    const serverName = rawArgs['serverName'];
-    const toolName = rawArgs['toolName'];
-    const toolArgs = rawArgs['arguments'] ?? {};
-
-    if (typeof serverName !== 'string' || serverName.trim().length === 0) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        'invoke_mcp_tool requires a non-empty string "serverName".',
-      );
-    }
-    if (typeof toolName !== 'string' || toolName.trim().length === 0) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        'invoke_mcp_tool requires a non-empty string "toolName".',
-      );
-    }
-    if (!isPlainRecord(toolArgs)) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        'invoke_mcp_tool "arguments" must be a JSON object when provided.',
-      );
-    }
-
-    const mount = binding.mcpMounts.find((m) => m.name === serverName);
-    if (mount === undefined) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        `MCP server "${serverName}" is not mounted in this scenario.`,
-      );
-    }
-    if (!isToolPermittedForMount(mount, toolName)) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        `Tool "${toolName}" on server "${mount.name}" is not permitted by scenario policy.`,
-      );
-    }
-
-    let result: McpToolCallResult;
-    try {
-      result = await this.pool.callServerTool(mount.mcpServerId, toolName, toolArgs, scope);
-    } catch (err) {
-      throw toMcpProtocolError(err);
-    }
-
-    if (result.isError !== true) {
-      this.emitToolInvoked(binding, mount, toolName);
-    }
-    return {
-      content: result.content,
-      ...(result.structuredContent !== undefined
-        ? { structuredContent: result.structuredContent }
-        : {}),
-      ...(result.isError !== undefined ? { isError: result.isError } : {}),
-      ...(result._meta !== undefined ? { _meta: result._meta } : {}),
-    };
-  }
-
-  /**
-   * Handles incoming Node.js HTTP requests to `/api/mcp/hub` (`POST` | `GET` | `DELETE`).
-   */
   async handleHttpRequest(
     req: IncomingMessage & { auth?: AuthInfo },
     res: ServerResponse,
@@ -752,13 +490,9 @@ export class McpHubService {
       return;
     }
     if (method !== 'POST') {
-      writeNodeJsonError(
-        res,
-        405,
-        ErrorCode.ConnectionClosed,
-        `Method Not Allowed: ${method}.`,
-        { Allow: 'POST, DELETE' },
-      );
+      writeNodeJsonError(res, 405, ErrorCode.ConnectionClosed, `Method Not Allowed: ${method}.`, {
+        Allow: 'POST, DELETE',
+      });
       return;
     }
 

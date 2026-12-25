@@ -5,16 +5,15 @@ export {
   DEFAULT_MCP_STOP_GRACE_MS,
   DEFAULT_TOOL_CACHE_TTL_MS,
   McpPool,
-  McpPoolError,
 } from './mcp-pool.js';
+export { McpPoolError } from './mcp-stdio-transport.js';
 export {
-  DELEGATE_RUN_TOKEN_HEADER,
   isToolPermittedForMount,
-  McpHubService,
   ON_DEMAND_INVOKE_TOOL_NAME,
   ON_DEMAND_SEARCH_TOOL_NAME,
   resolveAllowedToolSet,
-} from './mcp-hub-service.js';
+} from './mcp-hub-on-demand.js';
+export { DELEGATE_RUN_TOKEN_HEADER, McpHubService } from './mcp-hub-service.js';
 export type {
   McpHubAuthOutcome,
   McpHubPoolLike,

@@ -13,7 +13,7 @@ import {
   type StatePaths,
 } from '../config/index.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
-import type { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
+import type { stopWin32ProcessTree } from '../supervisor/process-tree-stopper.js';
 
 const MAX_VERIFY_CAPTURE_BYTES = 64 * 1024;
 const VERIFY_OUTPUT_TAIL_CHARS = 8192;

@@ -1,14 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type {
-  DaemonInfo,
-  EventsPageResponse,
-  ProcessBackend,
-} from '@agent-delegate/contracts';
+import type { DaemonInfo, EventsPageResponse, ProcessBackend } from '@agent-delegate/contracts';
 import type {
   AttachSubscriberOptions,
   BusSubscriberTransport,
   EventBusSubscriberSession,
-} from '../bus/event-bus.js';
+} from '../bus/event-bus-types.js';
 import type { StatePaths } from '../config/state-paths.js';
 import type { ListEventsAfterSeqOptions } from '../db/repositories/events-log.js';
 import type { LoopbackSecurityPolicy } from '../security/headers.js';

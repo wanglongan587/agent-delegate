@@ -4,7 +4,7 @@ import {
   type TurnTimelineItem,
 } from '@agent-delegate/contracts';
 import type { DriverRunService } from '../application/runs/index.js';
-import type { MessagesRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 import type { EventsLogRepository } from '../db/repositories/events-log.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import { redactSecrets } from '../domain/security/log-redaction.js';

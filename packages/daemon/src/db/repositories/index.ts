@@ -1,19 +1,11 @@
 import type { SqliteStoreLike } from '../row-normalizer.js';
-import {
-  ChannelMembersRepository,
-  ChannelsRepository,
-  MessagesRepository,
-  RoomAgentSessionsRepository,
-} from './channels.js';
+import { ChannelMembersRepository, ChannelsRepository } from './channels.js';
+import { MessagesRepository, RoomAgentSessionsRepository } from './messages.js';
 import { ChannelQueueRepository } from './channel-queue.js';
 import { DiffReviewMarksRepository } from './diff-marks.js';
 import { EventsLogRepository } from './events-log.js';
 import { PermissionRequestsRepository } from './permission-requests.js';
-import {
-  ExecutionPlansRepository,
-  SubtaskRunsRepository,
-  SubtasksRepository,
-} from './plans.js';
+import { ExecutionPlansRepository, SubtaskRunsRepository, SubtasksRepository } from './plans.js';
 import { ProcessRunsRepository } from './process-runs.js';
 import { RequirementCardsRepository } from './requirement-cards.js';
 import { RosterAgentsRepository } from './roster-agents.js';
@@ -31,6 +23,7 @@ export * from './workspaces.js';
 export * from './roster-agents.js';
 export * from './skills-index.js';
 export * from './channels.js';
+export * from './messages.js';
 export * from './channel-queue.js';
 export * from './plans.js';
 export * from './turn-snapshots.js';

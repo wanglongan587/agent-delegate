@@ -18,7 +18,7 @@ import {
   safeUnlinkPiSessionFile,
 } from '../application/runs/index.js';
 import { resolveSessionOverlayDir, type StatePaths } from '../config/index.js';
-import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/messages.js';
 import {
   buildDeltaTranscript,
   buildGroupSessionId,

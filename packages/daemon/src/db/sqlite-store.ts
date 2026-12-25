@@ -13,8 +13,8 @@ import {
   DEFAULT_MIGRATIONS,
   listAppliedMigrations,
   runMigrations,
-  type SqliteMigration,
 } from './migrations.js';
+import type { SqliteMigration } from './schema-foundation-migrations.js';
 import { createRepositories, type SqliteRepositories } from './repositories/index.js';
 import {
   normalizeRow,
@@ -76,7 +76,10 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  * because POSIX `close(fd)` cancels ALL `fcntl(F_SETLK)` WAL-index locks held by the current process
  * on that inode (causing `SIGBUS` / `SQLITE_PROTOCOL` under concurrency).
  */
-function validateAndRepairDbFilePath(filePath: string, enforcePermissions: boolean): fs.Stats | null {
+function validateAndRepairDbFilePath(
+  filePath: string,
+  enforcePermissions: boolean,
+): fs.Stats | null {
   let lst: fs.Stats | null = null;
   try {
     lst = fs.lstatSync(filePath);
@@ -208,7 +211,6 @@ export class SqliteStore implements SqliteStoreLike {
     this.db = new DatabaseSync(this.dbPath);
 
     try {
-
       // 1. PRAGMA busy_timeout FIRST so concurrent WAL openers wait rather than immediately failing with SQLITE_BUSY.
       this.db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
       const busyRow = this.queryOne<Record<string, unknown>>('PRAGMA busy_timeout');
@@ -368,13 +370,8 @@ export class SqliteStore implements SqliteStoreLike {
     }
   }
 
-  queryOne<T extends Record<string, unknown>>(
-    sql: string,
-    ...params: SQLInputValue[]
-  ): T | null {
-    const row = this.db.prepare(sql).get(...params) as
-      | Record<string, SQLOutputValue>
-      | undefined;
+  queryOne<T extends Record<string, unknown>>(sql: string, ...params: SQLInputValue[]): T | null {
+    const row = this.db.prepare(sql).get(...params) as Record<string, SQLOutputValue> | undefined;
     if (row === undefined) {
       return null;
     }
@@ -398,7 +395,9 @@ export class SqliteStore implements SqliteStoreLike {
     this.db.exec(sql);
   }
 
-  runMigrations(migrations: readonly SqliteMigration[] = DEFAULT_MIGRATIONS): AppliedMigrationRecord[] {
+  runMigrations(
+    migrations: readonly SqliteMigration[] = DEFAULT_MIGRATIONS,
+  ): AppliedMigrationRecord[] {
     return runMigrations(this, migrations);
   }
 

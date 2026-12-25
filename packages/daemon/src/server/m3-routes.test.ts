@@ -21,7 +21,8 @@ import {
   WorkspaceResponseSchema,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
+import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 import { createM3Routes, type M3RouteDeps } from './index.js';
 import { cleanupDir, collectWsFrames, createTempGitRepo, isTerminal, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
 import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';

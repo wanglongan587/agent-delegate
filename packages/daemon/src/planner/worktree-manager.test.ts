@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { resolveStatePaths, type StatePaths } from '../config/state-paths.js';
 import { WorktreeManagerError } from '../ports/workspace-vcs.js';
-import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
+import { stopWin32ProcessTree } from '../supervisor/process-tree-stopper.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import type { DagOrchestratorOptions } from './dag-orchestrator-types.js';
 import { buildScrubbedEnv } from './worktree-git-parsers.js';

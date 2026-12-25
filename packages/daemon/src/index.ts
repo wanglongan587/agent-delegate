@@ -19,6 +19,9 @@ export * from './server/index.js';
 export * from './cli/index.js';
 export * from './doctor/index.js';
 export * from './mcp-hub/index.js';
+export * from './composition/runtime-types.js';
+export * from './composition/runtime-env-config.js';
+export * from './composition/startup-run-reconciler.js';
 export * from './composition/create-daemon-runtime.js';
 export {
   type DaemonServeConfigureContext,

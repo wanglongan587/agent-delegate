@@ -12,10 +12,8 @@ import {
 } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
-import {
-  m5ConfigureServer,
-  reconcileInterruptedChannelRunsOnStartup,
-} from '../composition/create-daemon-runtime.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
+import { reconcileInterruptedChannelRunsOnStartup } from '../composition/startup-run-reconciler.js';
 import { initializeStateRoot, type StatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';

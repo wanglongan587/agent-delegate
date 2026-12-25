@@ -7,7 +7,7 @@ import type {
 } from '@agent-delegate/contracts';
 import type { StatePaths } from '../config/index.js';
 import type { WorktreeManagerErrorCode } from '../ports/workspace-vcs.js';
-import type { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
+import type { stopWin32ProcessTree } from '../supervisor/process-tree-stopper.js';
 
 export const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;

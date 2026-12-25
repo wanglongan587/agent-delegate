@@ -16,11 +16,8 @@ import {
   resolveCodexAuthJsonPath,
 } from '../domain/runs/codex-quota-policy.js';
 import { resolveAdapterBinary } from '../drivers/core/types.js';
-import {
-  type ManagedProcessHandle,
-  ProcessSupervisor,
-  stopWin32ProcessTree,
-} from '../supervisor/process-supervisor.js';
+import { type ManagedProcessHandle, ProcessSupervisor } from '../supervisor/process-supervisor.js';
+import { stopWin32ProcessTree } from '../supervisor/process-tree-stopper.js';
 import { resolveSpawnTarget } from '../supervisor/win32-spawn.js';
 
 /** Hard cap for a single JSON-RPC stdout line (defense against runaway CLI output). */

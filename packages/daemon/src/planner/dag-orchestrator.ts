@@ -20,7 +20,7 @@ import type { EventBus } from '../bus/event-bus.js';
 import { computeReadySubtaskIds, selectSchedulableSubtasks } from '../domain/plan/dag-reducer.js';
 import { handoffToAntigravityCompanion } from '../routing/antigravity-companion.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
+import { stopWin32ProcessTree } from '../supervisor/process-tree-stopper.js';
 import {
   type ActiveSubtaskExecution,
   buildSubtaskSessionId,

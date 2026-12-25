@@ -145,7 +145,6 @@
     "packages/daemon/src/drivers/pi/pi-rpc-turn.ts#PiRpcTurnOptions",
     "packages/daemon/src/drivers/pi/pi-rpc-turn.ts#PiRpcTurnStats",
     "packages/daemon/src/drivers/pi/pi-stream-parser.ts#toRawLogPointer",
-    "packages/daemon/src/mcp-hub/mcp-pool.ts#ManagedStdioTransportOptions",
     "packages/daemon/src/mcp-hub/types.ts#AssetsMcpServersRepoLike",
     "packages/daemon/src/mobile/mobile-server.ts#DEFAULT_MAX_PAIR_ATTEMPTS",
     "packages/daemon/src/mobile/mobile-server.ts#DEFAULT_PAIRING_TTL_MS",

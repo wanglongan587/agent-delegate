@@ -21,12 +21,11 @@ import {
 } from '@agent-delegate/contracts';
 import { type DriverRunService, DriverRunServiceError } from '../application/runs/index.js';
 import type { EventBus } from '../bus/event-bus.js';
+import type { ChannelMembersRepository, ChannelsRepository } from '../db/repositories/channels.js';
 import type {
-  ChannelMembersRepository,
-  ChannelsRepository,
   MessagesRepository,
   RoomAgentSessionsRepository,
-} from '../db/repositories/channels.js';
+} from '../db/repositories/messages.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
@@ -127,6 +126,7 @@ export interface AbortChannelTurnResult {
 }
 
 export class GroupService {
+  readonly resolveAgentAvailability: GroupServiceOptions['resolveAgentAvailability'];
   private readonly ctx: GroupServiceContext;
   private readonly eventBus: EventBus;
   private readonly onPlannerMessage: GroupServiceOptions['onPlannerMessage'];
@@ -137,6 +137,7 @@ export class GroupService {
   private disposed = false;
 
   constructor(options: GroupServiceOptions) {
+    this.resolveAgentAvailability = options.resolveAgentAvailability;
     this.eventBus = options.eventBus;
     void (options.isPlannerCompatibleAdapter ?? supportsPlannerMcp);
     this.onPlannerMessage = options.onPlannerMessage;
@@ -165,7 +166,7 @@ export class GroupService {
       now: options.now ?? (() => new Date().toISOString()),
       onBeforeDeletePlannerChannel: options.onBeforeDeletePlannerChannel,
       onBeforeDeleteChannel: options.onBeforeDeleteChannel,
-      resolveAgentAvailability: options.resolveAgentAvailability,
+      resolveAgentAvailability: this.resolveAgentAvailability,
       channelLoops: this.channelLoops,
       isDisposed: () => this.disposed,
       safePublish: (input) => this.safePublish(input),

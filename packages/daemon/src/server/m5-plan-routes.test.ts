@@ -23,7 +23,8 @@ import {
   WorkspaceResponseSchema,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
+import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 import type { PrCommandInvocation } from '../planner/worktree-types.js';
 import { createM5PlanRoutes, type M5PlanRouteDeps } from './index.js';
 import {

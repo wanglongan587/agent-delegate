@@ -35,7 +35,7 @@ import {
   PLANNER_NO_REPO_NOTICE_CODE,
 } from './dag-orchestrator-types.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
-import { reconcileInterruptedChannelRunsOnStartup } from '../composition/create-daemon-runtime.js';
+import { reconcileInterruptedChannelRunsOnStartup } from '../composition/startup-run-reconciler.js';
 import { SkillService } from '../services/skill-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';

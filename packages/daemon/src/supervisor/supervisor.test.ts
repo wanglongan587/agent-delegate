@@ -3252,7 +3252,7 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
   });
 
   it('AUD-P2-07: stopWin32ProcessTree runs graceful taskkill /PID /T then forced taskkill /PID /T /F when child stays open', async () => {
-    const { stopWin32ProcessTree } = await import('./process-supervisor.js');
+    const { stopWin32ProcessTree } = await import('./process-tree-stopper.js');
     const calls: string[][] = [];
     let releaseClose!: () => void;
     const closed = new Promise<void>((resolve) => {
@@ -3274,7 +3274,7 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
   });
 
   it('AD-25: stopWin32ProcessTree budgets slow graceful taskkill strictly inside graceMs and escalates immediately', async () => {
-    const { stopWin32ProcessTree } = await import('./process-supervisor.js');
+    const { stopWin32ProcessTree } = await import('./process-tree-stopper.js');
     const calls: string[][] = [];
     const timers: ReturnType<typeof setTimeout>[] = [];
     let releaseClose!: () => void;

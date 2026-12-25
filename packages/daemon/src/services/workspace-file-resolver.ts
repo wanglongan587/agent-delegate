@@ -6,7 +6,8 @@ import {
   type Workspace,
 } from '@agent-delegate/contracts';
 import type { StatePaths } from '../config/index.js';
-import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
+import type { ChannelsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 import type {
   ExecutionPlansRepository,
   SubtaskRunsRepository,

@@ -8,7 +8,7 @@ import type {
   SubtaskStatus,
   TaskRoutingGroup,
 } from '@agent-delegate/contracts';
-import type { MessagesRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 import type { SubtaskRunsRepository } from '../db/repositories/plans.js';
 import { buildDeltaTranscript } from '../domain/room/room-turn-prompt.js';
 import type { DriverImageAttachment } from '../drivers/core/types.js';

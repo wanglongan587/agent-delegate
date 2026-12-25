@@ -14,7 +14,8 @@ import {
   type WorktreeStatus,
 } from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
-import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
+import type { ChannelsRepository } from '../db/repositories/channels.js';
+import type { MessagesRepository } from '../db/repositories/messages.js';
 import type { PlanHunkDecisionsRepository } from '../db/repositories/plan-hunk-decisions.js';
 import type {
   ExecutionPlansRepository,
