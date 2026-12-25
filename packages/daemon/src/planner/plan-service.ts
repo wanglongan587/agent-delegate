@@ -78,12 +78,10 @@ import {
   isSubtaskReadyByDeps,
 } from '../domain/plan/plan-readiness.js';
 import type { RoutingGroupService } from '../routing/routing-group-service.js';
-import {
-  type DagOrchestrator,
-  isTier1ExecutionPlan,
-} from './dag-orchestrator.js';
-import type { TaskTriageRouter } from './task-triage-router.js';
-import { type WorktreeManager, WorktreeManagerError } from './worktree-manager.js';
+import { type DagOrchestrator, isTier1ExecutionPlan } from './dag-orchestrator.js';
+import type { TaskTriageRouter } from '../routing/task-triage-router.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
+import type { WorktreeManager } from './worktree-manager.js';
 import {
   DEFAULT_WORKTREE_MAX_SLOTS,
   type WorktreeSnapshotService,

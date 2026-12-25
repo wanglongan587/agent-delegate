@@ -32,7 +32,8 @@ import { FolderSnapshotService } from './folder-snapshot-service.js';
 import { PlanService } from './plan-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { TurnSnapshotService } from './turn-snapshot-service.js';
-import { WorktreeManager, WorktreeManagerError } from './worktree-manager.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
+import { WorktreeManager } from './worktree-manager.js';
 import { WorktreeSnapshotService } from './worktree-snapshot-service.js';
 
 const tempRoots: string[] = [];

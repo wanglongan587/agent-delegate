@@ -47,14 +47,12 @@ import {
   FolderSnapshotService,
   PlanService,
   type PrCommandRunner,
-  type SilentGitInitInput,
-  type SilentGitInitResult,
-  TaskTriageRouter,
   TurnSnapshotService,
   WorktreeManager,
   WorktreeSnapshotService,
 } from '../planner/index.js';
-import { RoutingGroupService } from '../routing/index.js';
+import type { SilentGitInitInput, SilentGitInitResult } from '../ports/workspace-vcs.js';
+import { RoutingGroupService, TaskTriageRouter } from '../routing/index.js';
 import { SessionOverlay } from '../overlay/session-overlay.js';
 import {
   ChannelAttachmentService,

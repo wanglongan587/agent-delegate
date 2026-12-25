@@ -17,7 +17,7 @@ import {
 import {
   resolveOpenAiChatCompletionsUrl,
   resolveOpenAiEndpointApiKey,
-} from '../routing/magpie-endpoint.js';
+} from '../domain/routing/magpie-endpoint.js';
 import {
   classifyPromptHeuristically,
   estimateMessageTokens,
@@ -25,7 +25,7 @@ import {
   extractPathCandidatesFromPrompt,
   type HeuristicTaskClassification,
   resolveTargetRoleFromChain,
-} from '../routing/rule-engine.js';
+} from './rule-engine.js';
 
 export interface TaskTriageL2Config {
   readonly endpointUrl: string;
@@ -317,9 +317,6 @@ export class TaskTriageRouter {
       const readOnly =
         params.executionMode === 'planner_dag' ||
         (params.agent.permissionMode ?? 'workspace_write') === 'readonly_review';
-      // Suppress post-delivery verification ONLY for direct read-only specialist turns (no code edits).
-      // Orchestrated planner_dag runs keep readOnly=true on the Main Planner itself, while its delegated
-      // worker subtasks write code and SHOULD trigger post-delivery Maker-Checker verification.
       const allowPostVerify = !(params.executionMode === 'direct_specialist' && readOnly);
       const latencyMs = Math.max(0, Date.now() - startMs);
 
@@ -359,7 +356,6 @@ export class TaskTriageRouter {
       };
     };
 
-    // 1. L0-a: Explicit @mention in message
     for (const mentionedId of input.mentionedAgentIds ?? []) {
       const mentioned = rosterById.get(mentionedId);
       if (mentioned !== undefined && mentioned.enabled) {
@@ -384,7 +380,6 @@ export class TaskTriageRouter {
       }
     }
 
-    // 2. L0-b: Explicit single-agent lock (`explicitRoleId` or `channel.defaultRoleId`)
     const lockedRoleId = input.explicitRoleId ?? input.channel?.defaultRoleId ?? null;
     if (lockedRoleId !== null) {
       const locked = rosterById.get(lockedRoleId);
@@ -413,7 +408,6 @@ export class TaskTriageRouter {
     const hasImage = input.hasImage === true;
     const isSubtaskOrigin = input.isSubtaskOrigin === true;
 
-    // 3. L0-c: Purely deterministic rules (slash prefix, path glob, token_min, has_image, subtask_origin)
     const detMatch = evaluateRoutingRules(
       group.rules,
       {
@@ -461,7 +455,6 @@ export class TaskTriageRouter {
       }
     }
 
-    // 4. L2 (OpenAI-compatible fast JSON endpoint) -> fallback to L1 fast semantic/heuristic classification
     const l2Result = await this.tryL2Classify(input.prompt, group, input.driversModels);
     const heuristic = classifyPromptHeuristically(input.prompt, candidatePaths, hasImage);
     const effectiveClassification: HeuristicTaskClassification =
@@ -528,7 +521,6 @@ export class TaskTriageRouter {
       }
     }
 
-    // 5. Fallback: if cross-domain multi-step, wake Main Planner; otherwise pick first healthy role from candidateRolePoolIds
     if (effectiveClassification.isCrossDomainMultiStep) {
       const plannerResolved = resolveTargetRoleFromChain(
         [group.mainPlannerRoleId, ...group.fallbackPlannerRoleIds],

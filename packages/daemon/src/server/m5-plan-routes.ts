@@ -29,7 +29,8 @@ import {
 } from '@agent-delegate/contracts';
 import type { z } from 'zod/v4';
 import { StateRootSecurityError } from '../config/index.js';
-import { type PlanService, WorktreeManagerError } from '../planner/index.js';
+import type { PlanService } from '../planner/index.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
 import { DaemonServiceError } from '../services/index.js';
 import type { DaemonServer } from './daemon-server.js';
 import { HttpRequestError } from './http-utils.js';

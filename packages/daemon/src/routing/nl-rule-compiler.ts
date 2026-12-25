@@ -26,7 +26,7 @@ import { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
 import {
   resolveOpenAiChatCompletionsUrl,
   resolveOpenAiEndpointApiKey,
-} from './magpie-endpoint.js';
+} from '../domain/routing/magpie-endpoint.js';
 
 export interface NaturalLanguageCompilerOptions {
   readonly instruction: string;

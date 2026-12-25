@@ -12,7 +12,8 @@ import { WorkspaceService } from '../services/workspace-service.js';
 import { DiffRevertService } from './diff-revert-service.js';
 import { FolderSnapshotService } from './folder-snapshot-service.js';
 import { TurnSnapshotService } from './turn-snapshot-service.js';
-import { WorktreeManager, WorktreeManagerError } from './worktree-manager.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
+import { runSilentGitInit, WorktreeManager } from './worktree-manager.js';
 import { WorktreeSnapshotService } from './worktree-snapshot-service.js';
 
 const tempRoots: string[] = [];
@@ -284,6 +285,7 @@ describe('DiffRevertService', () => {
         statePaths: paths,
         workspacesRepo: store.repos.workspaces,
         eventBus,
+        silentGitInitRunner: runSilentGitInit,
         onFolderWorkspaceCreated: (workspace) => {
           folderSvc.captureFolderSnapshot({
             workspaceId: workspace.id,

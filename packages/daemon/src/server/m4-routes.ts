@@ -17,7 +17,7 @@ import {
 import { StateRootSecurityError } from '../config/index.js';
 import type { GroupService } from '../group/index.js';
 import type { RequirementCardService } from '../group/requirement-card-service.js';
-import { WorktreeManagerError } from '../planner/index.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
 import { type ChannelAttachmentService, DaemonServiceError } from '../services/index.js';
 import { HttpRequestError } from './http-utils.js';
 import type {

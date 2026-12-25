@@ -44,7 +44,7 @@ import { SqliteStore } from '../db/index.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { RequirementCardService } from '../group/requirement-card-service.js';
-import { TaskTriageRouter } from '../planner/task-triage-router.js';
+import { TaskTriageRouter } from '../routing/task-triage-router.js';
 import { RoutingGroupService } from '../routing/routing-group-service.js';
 import { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import { RosterService } from '../services/roster-service.js';

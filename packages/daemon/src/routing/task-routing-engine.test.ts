@@ -19,7 +19,7 @@ import {
 import { EventBus } from '../bus/event-bus.js';
 import { ensureStateDirectories, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
-import { TaskTriageRouter } from '../planner/task-triage-router.js';
+import { TaskTriageRouter } from './task-triage-router.js';
 import { DaemonServer } from '../server/daemon-server.js';
 import { createV4RoutingRoutes } from '../server/v4-routing-routes.js';
 import { RosterService } from '../services/roster-service.js';
@@ -28,7 +28,7 @@ import {
   normalizeMagpieOpenAiBaseUrl,
   resolveOpenAiChatCompletionsUrl,
   selectPreferredMagpieOpenAiBaseUrl,
-} from './magpie-endpoint.js';
+} from '../domain/routing/magpie-endpoint.js';
 import { compileNaturalLanguageRouting } from './nl-rule-compiler.js';
 import {
   detectAntigravityCompanion,

@@ -7,10 +7,10 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { QuotaSnapshotSchema } from '@agent-delegate/contracts';
 import {
-  CodexQuotaClient,
   normalizeQuotaResetsAt,
   resolveCodexAuthJsonPath,
-} from './codex-quota-client.js';
+} from '../domain/runs/codex-quota-policy.js';
+import { CodexQuotaClient } from './codex-quota-client.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 

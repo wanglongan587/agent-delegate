@@ -73,18 +73,12 @@ import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
 import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
-import {
-  buildDeltaTranscript,
-  extractInspectedFiles,
-  extractThinkingText,
-  hasPiSessionFile,
-  isPolicyFailureCompletion,
-  safeUnlinkPiSessionFile,
-} from '../group/delta-envelope.js';
+import { type DriverRunCompletion, type DriverRunService, hasPiSessionFile, safeUnlinkPiSessionFile } from '../application/runs/index.js';
+import { buildDeltaTranscript } from '../domain/room/room-turn-prompt.js';
+import { extractInspectedFiles, extractThinkingText, isPolicyFailureCompletion } from '../domain/runs/turn-event-projection.js';
 import type { DriverImageAttachment } from '../drivers/core/types.js';
 import type { SessionOverlay } from '../overlay/session-overlay.js';
 import type { WorkspaceBaseline } from '../overlay/types.js';
-import type { DriverRunCompletion, DriverRunService } from '../application/runs/index.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';
 import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';

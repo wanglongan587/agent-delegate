@@ -19,11 +19,11 @@ import {
 } from '@agent-delegate/contracts';
 import type { z } from 'zod/v4';
 import { StateRootSecurityError } from '../config/index.js';
-import {
-  type DiffRevertService,
-  WorktreeManagerError,
-  type WorktreeSnapshotService,
+import type {
+  DiffRevertService,
+  WorktreeSnapshotService,
 } from '../planner/index.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
 import { DaemonServiceError, type WorkspaceService } from '../services/index.js';
 import { HttpRequestError } from './http-utils.js';
 import type {

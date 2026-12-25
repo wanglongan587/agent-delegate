@@ -19,7 +19,10 @@ import {
 } from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
-import { buildRoomModeInstructions, buildRoomSystemInstructions } from './delta-envelope.js';
+import {
+  buildRoomModeInstructions,
+  buildRoomSystemInstructions,
+} from '../domain/room/room-turn-prompt.js';
 
 const NOW = '2026-12-12T00:00:00.000Z';
 

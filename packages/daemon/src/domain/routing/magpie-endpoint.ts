@@ -120,12 +120,6 @@ export function selectPreferredMagpieOpenAiBaseUrl(candidates: {
 
 /**
  * Normalizes an endpoint URL for OpenAI Chat Completions (`POST .../chat/completions`).
- * - Rewrites `/backend-api/codex` (including `/v1`, `/chat/completions`, or `/responses`)
- *   and `/v1/responses` to `/v1/chat/completions`.
- * - Upgrades bare `/v1` base URLs to `/v1/chat/completions`.
- * - When `treatAsBaseUrl` is true, upgrades bare origins to `/v1/chat/completions` and
- *   appends `/chat/completions` to custom non-empty base paths if not already present.
- * - Preserves custom full paths (e.g., `/route`) when `treatAsBaseUrl` is false.
  */
 export function resolveOpenAiChatCompletionsUrl(
   rawUrl: string,
@@ -172,11 +166,7 @@ export function resolveOpenAiChatCompletionsUrl(
 }
 
 /**
- * Resolves the bearer API key for an OpenAI-compatible HTTP request:
- * - Explicit `explicitApiKey` always wins when non-empty.
- * - Otherwise, when `targetUrl` hits a detected loopback Magpie endpoint (`127.0.0.1` / `localhost` / `::1`)
- *   matching protocol and port, returns `'magpie'`.
- * - Otherwise returns `null` so no `Authorization` header is attached.
+ * Resolves the bearer API key for an OpenAI-compatible HTTP request.
  */
 export function resolveOpenAiEndpointApiKey(params: {
   readonly targetUrl: string;

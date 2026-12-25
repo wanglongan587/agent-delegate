@@ -24,8 +24,7 @@ import type {
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { WorktreeSnapshotsRepository } from '../db/repositories/worktree-snapshots.js';
 import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
-import type { DiffRevertService } from '../planner/diff-revert-service.js';
-import type { WorktreeManager } from '../planner/worktree-manager.js';
+import type { ScopedDiffLookupPort, WorkspaceGitCommandPort } from '../ports/workspace-vcs.js';
 import { DaemonServiceError } from './service-errors.js';
 
 const MAX_FULL_READ_BYTES = 1024 * 1024; // 1 MiB
@@ -164,8 +163,8 @@ export interface WorkspaceFileServiceOptions {
   readonly subtasksRepo?: Pick<SubtasksRepository, 'findById'>;
   readonly subtaskRunsRepo?: Pick<SubtaskRunsRepository, 'listByProcessRunIds'>;
   readonly worktreeSnapshotsRepo?: WorktreeSnapshotsRepository;
-  readonly worktreeManager?: WorktreeManager;
-  readonly diffRevert?: Pick<DiffRevertService, 'getScopedDiff'>;
+  readonly worktreeManager?: WorkspaceGitCommandPort;
+  readonly diffRevert?: ScopedDiffLookupPort;
   readonly getActiveReferencedPaths?: (input: {
     readonly workspaceId: string;
     readonly channelId: string;
@@ -613,8 +612,8 @@ export class WorkspaceFileService {
   private readonly subtasksRepo: Pick<SubtasksRepository, 'findById'> | undefined;
   private readonly subtaskRunsRepo: Pick<SubtaskRunsRepository, 'listByProcessRunIds'> | undefined;
   private readonly worktreeSnapshotsRepo: WorktreeSnapshotsRepository | undefined;
-  private readonly worktreeManager: WorktreeManager | undefined;
-  private readonly diffRevert: Pick<DiffRevertService, 'getScopedDiff'> | undefined;
+  private readonly worktreeManager: WorkspaceGitCommandPort | undefined;
+  private readonly diffRevert: ScopedDiffLookupPort | undefined;
   private readonly getActiveReferencedPaths:
     | ((input: { readonly workspaceId: string; readonly channelId: string }) => ReadonlySet<string>)
     | undefined;

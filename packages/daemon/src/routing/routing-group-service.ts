@@ -29,10 +29,10 @@ import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js
 import type { TaskRoutingGroupsRepository } from '../db/repositories/routing-groups.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
-import type { TaskTriageL2Config, TaskTriageRouter } from '../planner/task-triage-router.js';
+import type { TaskTriageL2Config, TaskTriageRouter } from './task-triage-router.js';
 import type { RosterService } from '../services/roster-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { resolveOpenAiChatCompletionsUrl } from './magpie-endpoint.js';
+import { resolveOpenAiChatCompletionsUrl } from '../domain/routing/magpie-endpoint.js';
 import { compileNaturalLanguageRouting } from './nl-rule-compiler.js';
 import {
   buildDefaultTaskRoutingGroupInput,

@@ -59,15 +59,9 @@ import {
   resolveUniquePlaceholderTitle,
 } from '../services/auto-title.js';
 import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
-import {
-  buildAllGroupSessionIds,
-  buildGroupSessionId,
-  type DeltaEnvelopeRunner,
-  type GroupParticipant,
-  parseAgentMentions,
-  parseEveryoneMention,
-  parseSkillMentions,
-} from './delta-envelope.js';
+import { parseAgentMentions, parseEveryoneMention } from '@agent-delegate/contracts';
+import { buildAllGroupSessionIds, buildGroupSessionId, type GroupParticipant, parseSkillMentions } from '../domain/room/room-turn-prompt.js';
+import type { DeltaEnvelopeRunner } from './delta-envelope.js';
 import type { GroupRouter } from './group-router.js';
 
 export const MAX_GROUP_RELAY_HOPS = 3;

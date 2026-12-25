@@ -3,6 +3,7 @@ export {
   mergeOperatorBinaryOverrides,
 } from '../../domain/runs/run-policy.js';
 export { DriverRunService } from './driver-run-service.js';
+export { hasPiSessionFile, safeUnlinkPiSessionFile } from './pi-session-file.js';
 export {
   ABORT_GRACE_MS,
   type ActiveChannelRunSummary,

@@ -22,7 +22,8 @@ import {
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import { ChannelsRepository, WorktreeSnapshotsRepository } from '../db/index.js';
-import { type PrCommandInvocation, WorktreeManagerError } from '../planner/worktree-manager.js';
+import type { PrCommandInvocation } from '../planner/worktree-manager.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
 import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { createV4DiffRoutes } from './v4-diff-routes.js';
 import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';

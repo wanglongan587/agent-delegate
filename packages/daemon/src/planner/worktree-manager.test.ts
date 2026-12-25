@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { resolveStatePaths, type StatePaths } from '../config/state-paths.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import { DagOrchestrator, type DagOrchestratorOptions } from './dag-orchestrator.js';
 import {
@@ -12,7 +13,6 @@ import {
   type PrCommandInvocation,
   type PrCommandRunner,
   WorktreeManager,
-  WorktreeManagerError,
 } from './worktree-manager.js';
 
 const tempRoots: string[] = [];

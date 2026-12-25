@@ -27,7 +27,8 @@ import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { DeltaEnvelopeRunner, buildDeltaTranscript, buildGroupSessionId } from './delta-envelope.js';
+import { buildDeltaTranscript, buildGroupSessionId } from '../domain/room/room-turn-prompt.js';
+import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
 import { GroupService, type GroupServiceOptions } from './group-service.js';
 

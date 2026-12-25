@@ -26,7 +26,7 @@ import {
   isLoopbackEndpointUrl,
   isOpenAiV1BaseUrl,
   selectPreferredMagpieOpenAiBaseUrl,
-} from '../routing/magpie-endpoint.js';
+} from '../domain/routing/magpie-endpoint.js';
 import { resolveWin32CommandPath } from '../supervisor/win32-spawn.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 import type { DoctorService } from './doctor-service.js';

@@ -38,7 +38,7 @@ import {
 } from './dag-orchestrator.js';
 import { PlanService } from './plan-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
-import { TaskTriageRouter } from './task-triage-router.js';
+import { TaskTriageRouter } from '../routing/task-triage-router.js';
 import { WorktreeManager } from './worktree-manager.js';
 
 const tempRoots: string[] = [];

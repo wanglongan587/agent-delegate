@@ -32,15 +32,17 @@ import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import {
+  parseAgentMentions,
+  parseEveryoneMention,
+} from '@agent-delegate/contracts';
+import {
   buildDeltaTranscript,
   buildGroupSessionId,
   buildRoomSystemInstructions,
-  DeltaEnvelopeRunner,
-  extractInspectedFiles,
-  parseAgentMentions,
-  parseEveryoneMention,
   parseSkillMentions,
-} from './delta-envelope.js';
+} from '../domain/room/room-turn-prompt.js';
+import { extractInspectedFiles } from '../domain/runs/turn-event-projection.js';
+import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { buildL1RouterSessionId, GroupRouter } from './group-router.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));

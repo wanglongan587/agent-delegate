@@ -12,7 +12,7 @@
     },
     "packages/daemon/src/cli/m5-serve-config.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1560,
+      "lines": 1558,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/db/migrations.ts": {
@@ -75,11 +75,6 @@
       "lines": 893,
       "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
     },
-    "packages/daemon/src/group/delta-envelope.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1036,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
     "packages/daemon/src/group/group-router.ts": {
       "owner": "@agent-delegate/daemon",
       "lines": 998,
@@ -87,7 +82,7 @@
     },
     "packages/daemon/src/group/group-service.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 2308,
+      "lines": 2302,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/group/requirement-card-service.ts": {
@@ -117,7 +112,7 @@
     },
     "packages/daemon/src/planner/dag-orchestrator.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 4764,
+      "lines": 4758,
       "splitPlan": "Split into domain/plan/dag-reducer.ts, application/plans/concurrency-admission.ts, and application/plans/dag-effect-runner.ts."
     },
     "packages/daemon/src/planner/diff-revert-service.ts": {
@@ -132,7 +127,7 @@
     },
     "packages/daemon/src/planner/plan-service.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 2595,
+      "lines": 2593,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/planner/planner-mcp-tools.ts": {
@@ -147,7 +142,7 @@
     },
     "packages/daemon/src/planner/worktree-manager.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 4993,
+      "lines": 4950,
       "splitPlan": "Split into adapters/git-overlay/{worktree-lifecycle,worktree-merge-integrator,worktree-snapshot-gc,diff-inspector}.ts (<500 lines each)."
     },
     "packages/daemon/src/routing/nl-rule-compiler.ts": {
@@ -172,12 +167,12 @@
     },
     "packages/daemon/src/services/workspace-file-service.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1647,
+      "lines": 1646,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/services/workspace-service.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1314,
+      "lines": 1306,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/supervisor/process-supervisor.ts": {

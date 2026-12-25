@@ -55,10 +55,10 @@ import {
   parseTurnSnapshotMeta,
   TurnSnapshotService,
 } from './turn-snapshot-service.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
 import {
   EMPTY_GIT_TREE_OID,
   WorktreeManager,
-  WorktreeManagerError,
 } from './worktree-manager.js';
 import type { WorktreeSnapshotService } from './worktree-snapshot-service.js';
 

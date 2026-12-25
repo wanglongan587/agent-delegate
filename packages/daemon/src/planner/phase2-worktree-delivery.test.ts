@@ -19,7 +19,8 @@ import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { PlanService } from './plan-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
-import { WorktreeManager, WorktreeManagerError } from './worktree-manager.js';
+import { WorktreeManagerError } from '../ports/workspace-vcs.js';
+import { WorktreeManager } from './worktree-manager.js';
 
 function git(cwd: string, args: readonly string[]): string {
   return execFileSync('git', [...args], {

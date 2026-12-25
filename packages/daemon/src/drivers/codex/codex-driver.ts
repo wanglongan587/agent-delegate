@@ -14,7 +14,7 @@ import type {
 import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/contracts';
 import { resolveCodexSandboxPolicy, type SessionOverlay, type WorkspaceBaseline } from '../../overlay/index.js';
 import { getErrnoCode } from '../../config/index.js';
-import { resolveCodexAuthJsonPath } from '../../doctor/codex-quota-client.js';
+import { resolveCodexAuthJsonPath } from '../../domain/runs/codex-quota-policy.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { runProbeCommand } from '../_shared/driver-utils.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';

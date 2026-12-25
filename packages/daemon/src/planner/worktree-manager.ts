@@ -20,6 +20,12 @@ import {
   type StatePaths,
 } from '../config/index.js';
 import {
+  type SilentGitInitInput,
+  type SilentGitInitResult,
+  WorktreeManagerError,
+  type WorktreeManagerErrorCode,
+} from '../ports/workspace-vcs.js';
+import {
   isGitMetadataPath,
   isPathAllowedByAllowPaths,
   normalizeAndValidateAllowPaths,
@@ -76,43 +82,6 @@ const FALLBACK_GIT_IDENTITY_ARGS = [
   '-c',
   'user.email=agent-delegate@local',
 ] as const;
-
-export type WorktreeManagerErrorCode =
-  | 'NOT_GIT_BOUND'
-  | 'INVALID_TARGET_BRANCH'
-  | 'DIRTY_WORKING_TREE'
-  | 'MERGE_CONFLICT'
-  | 'WORKTREE_INIT_HOOK_FAILED'
-  | 'VERIFY_COMMAND_FAILED'
-  | 'PR_CREATION_FAILED'
-  | 'INVALID_PATH'
-  | 'GIT_COMMAND_FAILED'
-  | 'GIT_NOT_INSTALLED'
-  | 'ALREADY_GIT_REPO'
-  | 'SNAPSHOT_NOT_FOUND'
-  | 'HUNK_SKIP_APPLY_FAILED';
-
-export class WorktreeManagerError extends Error {
-  readonly statusCode: number;
-  readonly code: WorktreeManagerErrorCode;
-  readonly details?: unknown;
-
-  constructor(
-    statusCode: number,
-    code: WorktreeManagerErrorCode,
-    message: string,
-    details?: unknown,
-    options?: { readonly cause?: unknown },
-  ) {
-    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
-    this.name = 'WorktreeManagerError';
-    this.statusCode = statusCode;
-    this.code = code;
-    if (details !== undefined) {
-      this.details = details;
-    }
-  }
-}
 
 export interface RepoStateInspection {
   readonly gitTopLevel: string;
@@ -407,18 +376,6 @@ export interface RestoreWorktreeFromSnapshotRefInput {
 export interface RestoreWorktreeFromSnapshotRefResult {
   readonly worktreePath: string;
   readonly headCommit: string;
-}
-
-export interface SilentGitInitInput {
-  readonly dirPath: string;
-  readonly defaultBranch?: string;
-  readonly initialCommitMessage?: string;
-}
-
-export interface SilentGitInitResult {
-  readonly gitTopLevel: string;
-  readonly defaultBranch: string;
-  readonly initialCommit: string;
 }
 
 export interface MergeDirectChannelWorktreeInput {

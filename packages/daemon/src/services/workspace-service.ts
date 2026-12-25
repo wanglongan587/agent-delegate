@@ -37,19 +37,8 @@ import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
 import { redactSecrets } from '../domain/security/log-redaction.js';
 import { writeStderrLine } from '../ports/runtime.js';
-import {
-  runSilentGitInit,
-  type SilentGitInitInput,
-  type SilentGitInitResult,
-  type WorktreeManager,
-  WorktreeManagerError,
-} from '../planner/worktree-manager.js';
-import {
-  initializeEmptyMarkdownMemory,
-  readMarkdownMemory,
-  removeMemoryFileIfPresent,
-  writeMarkdownMemory,
-} from './memory-files.js';
+import { type SilentGitInitInput, type SilentGitInitResult, WorktreeManagerError, type WorkspaceWorktreePort } from '../ports/workspace-vcs.js';
+import { initializeEmptyMarkdownMemory, readMarkdownMemory, removeMemoryFileIfPresent, writeMarkdownMemory } from './memory-files.js';
 import { DaemonServiceError } from './service-errors.js';
 
 export interface WorkspaceServiceOptions {
@@ -58,7 +47,7 @@ export interface WorkspaceServiceOptions {
   readonly eventBus: EventBus;
   readonly executionPlansRepo?: ExecutionPlansRepository;
   readonly subtasksRepo?: SubtasksRepository;
-  readonly worktreeManager?: Pick<WorktreeManager, 'cleanupPlanWorktrees'>;
+  readonly worktreeManager?: WorkspaceWorktreePort;
   readonly onBeforeDeleteWorkspace?: (workspace: Workspace) => Promise<void> | void;
   readonly onFolderWorkspaceCreated?: (workspace: Workspace) => Promise<void> | void;
   readonly onBeforeSilentGitInit?: (workspace: Workspace) => Promise<void> | void;
@@ -582,7 +571,7 @@ export class WorkspaceService {
   private readonly eventBus: EventBus;
   private readonly executionPlansRepo: ExecutionPlansRepository | undefined;
   private readonly subtasksRepo: SubtasksRepository | undefined;
-  private readonly worktreeManager: Pick<WorktreeManager, 'cleanupPlanWorktrees'> | undefined;
+  private readonly worktreeManager: WorkspaceWorktreePort | undefined;
   private readonly onBeforeDeleteWorkspace:
     | ((workspace: Workspace) => Promise<void> | void)
     | undefined;
@@ -812,7 +801,10 @@ export class WorkspaceService {
       await this.onBeforeSilentGitInit(existing);
     }
 
-    const runner = this.silentGitInitRunner ?? runSilentGitInit;
+    const runner = this.silentGitInitRunner ?? (this.worktreeManager?.silentGitInit ? (i: SilentGitInitInput) => this.worktreeManager!.silentGitInit!(i) : undefined);
+    if (runner === undefined) {
+      throw new DaemonServiceError(503, 'GIT_NOT_INSTALLED', 'Silent git initialization runner is not configured.');
+    }
     let initRes: SilentGitInitResult;
     try {
       initRes = await runner({

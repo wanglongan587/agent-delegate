@@ -32,7 +32,8 @@ import { PresetInitializer } from '../services/preset-initializer.js';
 import { RosterService } from '../services/roster-service.js';
 import { SkillService } from '../services/skill-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
-import { buildGroupSessionId, DeltaEnvelopeRunner } from './delta-envelope.js';
+import { buildGroupSessionId } from '../domain/room/room-turn-prompt.js';
+import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import {
   buildL1RouterSessionId,
   GroupRouter,
