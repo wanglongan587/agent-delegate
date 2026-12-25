@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  checkCodeQuality,
+  detectSourceTextReadInTest,
+  formatCodeQualityReport,
+} from './check-code-quality.mjs';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REAL_REPO_ROOT = path.resolve(THIS_DIR, '../..');
+
+function makeTempQualityRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-quality-test-'));
+  fs.mkdirSync(path.join(root, 'packages/web/src/styles'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'tooling'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  const baselinePath = path.join(root, 'quality-baseline.json');
+  fs.writeFileSync(
+    baselinePath,
+    JSON.stringify({
+      eslintExemptions: {},
+      stylelintExemptions: {},
+      sourceTextTestExemptions: [],
+    }),
+  );
+  return { root, baselinePath };
+}
+
+describe('tooling/checks/check-code-quality', () => {
+  it('accurately detects readFileSync source/CSS text tests while allowing fixture JSON reads', () => {
+    assert.equal(
+      detectSourceTextReadInTest(
+        'packages/web/src/bad.test.tsx',
+        "import { readFileSync } from 'node:fs';\nconst css = readFileSync('styles/tokens.css', 'utf8');",
+      ),
+      true,
+    );
+    assert.equal(
+      detectSourceTextReadInTest(
+        'packages/daemon/src/ok.test.ts',
+        "import { readFileSync } from 'node:fs';\nconst data = readFileSync('fixtures/sample.json', 'utf8');",
+      ),
+      false,
+    );
+  });
+
+  it('passes clean TS/CSS files and blocks !important + source-text regex tests with fix guidance', async () => {
+    const { root, baselinePath } = makeTempQualityRepo();
+    try {
+      fs.writeFileSync(path.join(root, 'packages/web/src/ok.ts'), 'export const a = 1;\n');
+      fs.writeFileSync(path.join(root, 'packages/web/src/styles/ok.css'), '.card { color: red; }\n');
+
+      const okRes = await checkCodeQuality({
+        repoRoot: root,
+        baselinePath,
+        eslintConfigPath: path.join(REAL_REPO_ROOT, 'eslint.config.mjs'),
+        stylelintConfigPath: path.join(REAL_REPO_ROOT, '.stylelintrc.json'),
+      });
+      assert.equal(okRes.ok, true, formatCodeQualityReport(okRes));
+
+      // Inject !important and a source-text readFileSync test
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/styles/bad.css'),
+        '.card { z-index: 99 !important; }\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/bad.test.ts'),
+        "import { readFileSync } from 'node:fs';\nexport const s = readFileSync('src/ok.ts', 'utf8');\n",
+      );
+
+      const failRes = await checkCodeQuality({
+        repoRoot: root,
+        baselinePath,
+        eslintConfigPath: path.join(REAL_REPO_ROOT, 'eslint.config.mjs'),
+        stylelintConfigPath: path.join(REAL_REPO_ROOT, '.stylelintrc.json'),
+      });
+      assert.equal(failRes.ok, false);
+      const rules = new Set(failRes.violations.map((v) => v.rule));
+      assert.ok(rules.has('stylelint:declaration-no-important'));
+      assert.ok(rules.has('no-source-text-test'));
+      assert.match(formatCodeQualityReport(failRes), /How to fix:/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

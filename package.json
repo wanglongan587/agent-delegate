@@ -7,21 +7,52 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "prepare": "simple-git-hooks",
     "worktree": "node scripts/worktree.mjs",
     "clean": "pnpm -r run clean",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "test:tooling": "node --disable-warning=ExperimentalWarning --test tooling/checks/*.test.mjs scripts/worktree.test.mjs",
+    "test:tooling": "node tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test tooling/checks/*.test.mjs scripts/worktree.test.mjs",
     "test:worktree": "node --test scripts/worktree.test.mjs",
+    "test:mutate": "pnpm exec stryker run stryker.config.mjs",
     "check:hygiene": "node --disable-warning=ExperimentalWarning tooling/checks/check-repo-hygiene.mjs",
+    "check:size": "node --disable-warning=ExperimentalWarning tooling/checks/check-size-ratchet.mjs",
+    "check:depcruise": "node --disable-warning=ExperimentalWarning tooling/checks/check-depcruise.mjs",
+    "check:features": "node --disable-warning=ExperimentalWarning tooling/checks/check-feature-interfaces.mjs",
+    "check:exports": "node --disable-warning=ExperimentalWarning tooling/checks/check-unused-exports.mjs",
+    "check:quality": "node --disable-warning=ExperimentalWarning tooling/checks/check-code-quality.mjs",
+    "check:gates": "node --disable-warning=ExperimentalWarning tooling/checks/run-gates.mjs",
+    "check": "pnpm -r build && pnpm -r typecheck && pnpm run check:gates && node tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test tooling/checks/*.test.mjs && pnpm --filter @agent-delegate/shared run test && pnpm --filter @agent-delegate/desktop run test && pnpm --filter @agent-delegate/daemon run test:fast",
+    "check:full": "pnpm run check && pnpm run test:worktree && pnpm --filter @agent-delegate/web run test && pnpm --filter @agent-delegate/daemon run test && pnpm run test:resilience",
     "test:resilience": "node --disable-warning=ExperimentalWarning scripts/verify-execution-resilience.mjs",
     "desktop:check": "pnpm --filter @agent-delegate/web run build && pnpm --filter @agent-delegate/desktop run desktop:check",
     "desktop:dev": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:dev",
     "desktop:build": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:build"
   },
+  "simple-git-hooks": {
+    "commit-msg": "pnpm exec commitlint --edit $1",
+    "pre-commit": "pnpm run check:gates",
+    "pre-push": "pnpm run check"
+  },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/tap-runner": "^10.2.0",
     "@types/node": "^22.20.7",
-    "typescript": "~5.9.3"
+    "c8": "^12.0.0",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fast-check": "^5.0.1",
+    "prettier": "^3.10.3",
+    "simple-git-hooks": "^2.14.0",
+    "stylelint": "^18.3.0",
+    "stylelint-config-standard": "^41.1.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.77.0"
   }
 }

@@ -2,7 +2,8 @@ packages:
   - "packages/*"
 
 onlyBuiltDependencies: []
-allowBuilds: {}
+allowBuilds:
+  simple-git-hooks: false
 dangerouslyAllowAllBuilds: false
 publicHoistPattern:
   - "highlight.js"

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-test/
+coverage/
+.cache/
+pnpm-lock.yaml
+packages/desktop/src-tauri/target/
+packages/desktop/staging/
+docs/design/2026-experience-redesign/evidence/
+docs/design/2026-experience-redesign/prototype/dist/

@@ -229,7 +229,7 @@ export function checkRepoHygiene(options = {}) {
     const wsYaml = fs.readFileSync(wsYamlPath, 'utf8');
     const checks = [
       [/^\s*onlyBuiltDependencies\s*:\s*\[\s*\]/m, 'onlyBuiltDependencies: []'],
-      [/^\s*allowBuilds\s*:\s*\{\s*\}/m, 'allowBuilds: {}'],
+      [/^\s*allowBuilds\s*:/m, 'allowBuilds policy (all entries must be false or {})'],
       [/^\s*dangerouslyAllowAllBuilds\s*:\s*false\b/m, 'dangerouslyAllowAllBuilds: false'],
       [/bufferutil/, 'ignoredOptionalDependencies entry "bufferutil"'],
       [/utf-8-validate/, 'ignoredOptionalDependencies entry "utf-8-validate"'],
@@ -243,6 +243,15 @@ export function checkRepoHygiene(options = {}) {
           `Add "${label}" to pnpm-workspace.yaml to enforce ADR 0001 zero native build scripts.`,
         );
       }
+    }
+    const allowBuildsMatch = /^allowBuilds\s*:([\s\S]*?)(?=^[A-Za-z0-9_-]+\s*:|\Z)/m.exec(wsYaml);
+    if (allowBuildsMatch && /:\s*true\b/.test(allowBuildsMatch[1])) {
+      pushViolation(
+        'workspace-yaml-policy',
+        'pnpm-workspace.yaml',
+        'pnpm-workspace.yaml allowBuilds must never set any dependency to true',
+        'Set every entry under allowBuilds in pnpm-workspace.yaml to false (or {}).',
+      );
     }
   }
 

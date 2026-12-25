@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { runAllStaticGates } from './run-gates.mjs';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REAL_ROOT = path.resolve(THIS_DIR, '../..');
+
+describe('tooling/checks/run-gates', () => {
+  it('orchestrates all static fitness gates and aggregates results accurately', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-run-gates-'));
+    try {
+      fs.copyFileSync(path.join(REAL_ROOT, '.depcruise.cjs'), path.join(root, '.depcruise.cjs'));
+      fs.writeFileSync(
+        path.join(root, '.depcruise-baseline.json'),
+        JSON.stringify({ violations: [] }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'pnpm-workspace.yaml'),
+        [
+          'packages:',
+          '  - "packages/*"',
+          'onlyBuiltDependencies: []',
+          'allowBuilds: {}',
+          'dangerouslyAllowAllBuilds: false',
+          'ignoredOptionalDependencies:',
+          '  - bufferutil',
+          '  - utf-8-validate',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'package.json'),
+        JSON.stringify({ name: 'test-gates', private: true }),
+      );
+      fs.mkdirSync(path.join(root, 'packages/shared/src'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/shared/package.json'),
+        JSON.stringify({ name: '@agent-delegate/shared', dependencies: { zod: '^3.25.0' } }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/shared/tsconfig.build.json'),
+        JSON.stringify({ compilerOptions: { lib: ['ES2023'], types: [] } }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/shared/src/index.ts'),
+        'export const VERSION = 1;\n',
+      );
+      // Empty baselines in synthetic root
+      const checksDir = path.join(root, 'tooling/checks');
+      fs.mkdirSync(checksDir, { recursive: true });
+
+      // Initialize git index so check-repo-hygiene git ls-files works cleanly
+      const { execFileSync } = await import('node:child_process');
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: root });
+      fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.agents/environment.json'), '{"pm":"pnpm"}\n');
+      fs.writeFileSync(path.join(root, '.gitignore'), '.agents/teamwork/\n.nyc_output/\n');
+      execFileSync('git', ['add', '.'], { cwd: root, stdio: 'pipe' });
+
+      const res = await runAllStaticGates({ repoRoot: root, checksDir });
+      // Note: default baseline paths point to REAL_ROOT baselines, so synthetic repo without legacy baselined files reports stale-exemption violations, proving every gate ran!
+      assert.equal(res.steps.length, 6);
+      assert.deepEqual(
+        res.steps.map((s) => s.name),
+        [
+          'repo-hygiene',
+          'size-ratchet',
+          'depcruise',
+          'feature-interfaces',
+          'unused-exports',
+          'code-quality',
+        ],
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

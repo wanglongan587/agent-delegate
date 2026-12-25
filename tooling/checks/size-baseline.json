@@ -1,0 +1,354 @@
+{
+  "modules": {
+    "packages/daemon/src/bus/event-bus.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1017,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/cli/commands/daemon.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1020,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/cli/m5-serve-config.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1560,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/db/migrations.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1263,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/db/repositories/channels.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1027,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/doctor/model-probe-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1734,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/drivers/antigravity/antigravity-driver.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1408,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/claude-code/claude-code-driver.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1686,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/codex/codex-driver.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1710,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/codex/codex-notification-mapper.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 933,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/core/mcp-permission-server.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1512,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/core/permission-broker.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1246,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/core/tool-categorizer.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 885,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/opencode/opencode-driver.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 2031,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/pi/pi-driver.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 2568,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/drivers/pi/pi-rpc-turn.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 893,
+      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
+    },
+    "packages/daemon/src/group/delta-envelope.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1036,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/group/group-router.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 998,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/group/group-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 2308,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/group/requirement-card-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1113,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/mcp-hub/mcp-hub-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 812,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/mcp-hub/mcp-pool.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1331,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/overlay/allow-paths-verifier.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 5507,
+      "splitPlan": "Split into domain/allow-paths/path-policy.ts, adapters/git-overlay/{baseline-scanner,symlink-reparse-guard}.ts, and application/runs/post-turn-verifier.ts."
+    },
+    "packages/daemon/src/overlay/mcp-config.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1114,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/planner/dag-orchestrator.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 4792,
+      "splitPlan": "Split into domain/plan/dag-reducer.ts, application/plans/concurrency-admission.ts, and application/plans/dag-effect-runner.ts."
+    },
+    "packages/daemon/src/planner/diff-revert-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 2568,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/planner/folder-snapshot-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1273,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/planner/plan-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 2596,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/planner/planner-mcp-tools.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1546,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/planner/turn-snapshot-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1018,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/planner/worktree-manager.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 4993,
+      "splitPlan": "Split into adapters/git-overlay/{worktree-lifecycle,worktree-merge-integrator,worktree-snapshot-gc,diff-inspector}.ts (<500 lines each)."
+    },
+    "packages/daemon/src/routing/nl-rule-compiler.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 994,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/routing/rule-engine.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1028,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/server/driver-run-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 2694,
+      "splitPlan": "Move orchestration logic into application/ use-cases and split HTTP routes by resource under transport/http/*.ts (<500 lines each)."
+    },
+    "packages/daemon/src/server/m5-routes.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 887,
+      "splitPlan": "Move orchestration logic into application/ use-cases and split HTTP routes by resource under transport/http/*.ts (<500 lines each)."
+    },
+    "packages/daemon/src/services/skill-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1530,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/services/workspace-file-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1647,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/services/workspace-service.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1316,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/daemon/src/supervisor/process-supervisor.ts": {
+      "owner": "@agent-delegate/daemon",
+      "lines": 1219,
+      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
+    },
+    "packages/desktop/src-tauri/src/daemon_manager.rs": {
+      "owner": "@agent-delegate/desktop",
+      "lines": 1060,
+      "splitPlan": "Split into src-tauri/src/{instance_lock,window_focus,spawn_paths,process_lifecycle}.rs (<350 lines each)."
+    },
+    "packages/web/src/client/components/assets/MemoryRulesView.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 1166,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/inbox/InboxView.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 945,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/inbox/TodoDrawer.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 1646,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/layout/LeftSidebar.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 1364,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/layout/RightWorkbench.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 2320,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/routing/RoutingGroupEditor.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 1674,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/settings/RosterView.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 1567,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/stream/CenterEditorialStream.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 4293,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/stream/ComposerAgentModelPopover.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 967,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/stream/TurnToolGroup.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 1223,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/stream/UnifiedComposer.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 2384,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/ui/ComposerShell.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 1071,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/workbench/FileExplorerSidebar.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 943,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/components/workbench/FileWorkbenchViewer.tsx": {
+      "owner": "@agent-delegate/web",
+      "lines": 2349,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/lib/api-client.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 1227,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/lib/inbox-model.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 1006,
+      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
+    },
+    "packages/web/src/client/stores/app-store.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 2621,
+      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
+    },
+    "packages/web/src/client/stores/chat-store.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 2055,
+      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
+    },
+    "packages/web/src/client/stores/inbox-store.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 1923,
+      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
+    },
+    "packages/web/src/client/stores/plan-store.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 1771,
+      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
+    },
+    "packages/web/src/client/stores/review-store.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 1454,
+      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
+    },
+    "packages/web/src/client/stores/workbench-store.ts": {
+      "owner": "@agent-delegate/web",
+      "lines": 903,
+      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
+    },
+    "packages/web/src/client/styles/assets.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 813,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    },
+    "packages/web/src/client/styles/components.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 949,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    },
+    "packages/web/src/client/styles/fix-composer.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 862,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    },
+    "packages/web/src/client/styles/presence-output.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 2180,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    },
+    "packages/web/src/client/styles/presence-shell.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 959,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    },
+    "packages/web/src/client/styles/presence-surfaces.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 1872,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    },
+    "packages/web/src/client/styles/primitives.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 1824,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    },
+    "packages/web/src/client/styles/workbench.css": {
+      "owner": "@agent-delegate/web",
+      "lines": 4448,
+      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
+    }
+  }
+}

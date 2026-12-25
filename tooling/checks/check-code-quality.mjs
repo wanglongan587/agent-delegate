@@ -1,0 +1,260 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ESLint } from 'eslint';
+import stylelint from 'stylelint';
+import ts from 'typescript';
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, '../..');
+const DEFAULT_BASELINE_PATH = path.join(SCRIPT_DIR, 'quality-baseline.json');
+
+function collectTestFiles(repoRoot) {
+  const results = [];
+  for (const top of ['packages']) {
+    const base = path.join(repoRoot, top);
+    if (!fs.existsSync(base)) continue;
+    function walk(dir) {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.isSymbolicLink()) continue;
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          if (['node_modules', 'dist', 'dist-test', 'target', 'staging'].includes(ent.name)) {
+            continue;
+          }
+          walk(full);
+        } else if (ent.isFile() && /\.(?:test|spec)\.(?:ts|tsx|mts|mjs)$/.test(ent.name)) {
+          results.push(path.relative(repoRoot, full).replace(/\\/g, '/'));
+        }
+      }
+    }
+    walk(base);
+  }
+  return results.sort();
+}
+
+export function detectSourceTextReadInTest(relPath, content) {
+  if (!/\breadFileSync\b/.test(content)) return false;
+  const scriptKind = relPath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, true, scriptKind);
+
+  let usesReadFileSync = false;
+  let referencesSourceOrCss = false;
+
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      const isReadSync =
+        (ts.isIdentifier(expr) && expr.text === 'readFileSync') ||
+        (ts.isPropertyAccessExpression(expr) && expr.name.text === 'readFileSync');
+      if (isReadSync) {
+        usesReadFileSync = true;
+      }
+    }
+    if (ts.isStringLiteralLike(node)) {
+      if (/\.(?:css|tsx|ts|rs)$/.test(node.text) || /(?:^|\/)(?:styles|components|src)(?:\/|$)/.test(node.text)) {
+        referencesSourceOrCss = true;
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sf);
+  return usesReadFileSync && referencesSourceOrCss;
+}
+
+export async function checkCodeQuality(options = {}) {
+  const repoRoot = path.resolve(options.repoRoot ?? DEFAULT_REPO_ROOT);
+  const baselinePath = options.baselinePath ?? DEFAULT_BASELINE_PATH;
+  const eslintPatterns = options.eslintPatterns ?? [
+    'packages/**/*.{ts,tsx,mjs}',
+    'tooling/**/*.mjs',
+    'scripts/**/*.mjs',
+  ];
+  const cssPattern = options.cssPattern ?? 'packages/**/*.css';
+
+  let baseline = {
+    eslintExemptions: {},
+    stylelintExemptions: {},
+    sourceTextTestExemptions: [],
+  };
+  if (baselinePath && fs.existsSync(baselinePath)) {
+    const parsed = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+    baseline = {
+      eslintExemptions: parsed.eslintExemptions ?? {},
+      stylelintExemptions: parsed.stylelintExemptions ?? {},
+      sourceTextTestExemptions: Array.isArray(parsed.sourceTextTestExemptions)
+        ? parsed.sourceTextTestExemptions
+        : [],
+    };
+  }
+
+  const violations = [];
+
+  // 1. ESLint programmatic check
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    errorOnUnmatchedPattern: false,
+    overrideConfigFile: options.eslintConfigPath ?? path.join(repoRoot, 'eslint.config.mjs'),
+  });
+  const eslintResults = await eslint.lintFiles(eslintPatterns);
+  const actualEslintCounts = new Map();
+
+  for (const fileRes of eslintResults) {
+    const errs = fileRes.messages.filter((m) => m.severity === 2);
+    if (errs.length === 0) continue;
+    const rel = path.relative(repoRoot, fileRes.filePath).replace(/\\/g, '/');
+    actualEslintCounts.set(rel, errs.length);
+    const allowed = Number(baseline.eslintExemptions[rel] ?? 0);
+    if (errs.length > allowed) {
+      const sample = errs[0];
+      violations.push({
+        rule: `eslint:${sample.ruleId ?? 'syntax'}`,
+        path: `${rel}:${sample.line}:${sample.column}`,
+        message: `${sample.message} (file has ${errs.length} ESLint error(s), allowed <= ${allowed})`,
+        fix: `Fix the ESLint [${sample.ruleId ?? 'syntax'}] error at ${rel}:${sample.line} rather than disabling rules.`,
+      });
+    }
+  }
+
+  for (const [rel, allowedCount] of Object.entries(baseline.eslintExemptions)) {
+    const actual = actualEslintCounts.get(rel) ?? 0;
+    if (actual === 0) {
+      violations.push({
+        rule: 'stale-quality-exemption',
+        path: 'tooling/checks/quality-baseline.json',
+        message: `Stale eslintExemptions entry "${rel}" now has 0 ESLint errors`,
+        fix: `Remove "${rel}" from "eslintExemptions" in tooling/checks/quality-baseline.json to lock the ratchet.`,
+      });
+    } else if (actual < Number(allowedCount)) {
+      violations.push({
+        rule: 'ratchet-not-tightened',
+        path: 'tooling/checks/quality-baseline.json',
+        message: `ESLint errors in "${rel}" dropped from ${allowedCount} to ${actual}`,
+        fix: `Lower eslintExemptions["${rel}"] from ${allowedCount} to ${actual} in tooling/checks/quality-baseline.json.`,
+      });
+    }
+  }
+
+  // 2. Stylelint programmatic check (including declaration-no-important)
+  const hasCssFiles = fs.globSync(cssPattern, { cwd: repoRoot }).length > 0;
+  const actualStyleCounts = new Map();
+  if (hasCssFiles) {
+    const styleRes = await stylelint.lint({
+      cwd: repoRoot,
+      files: cssPattern,
+      configFile: options.stylelintConfigPath ?? path.join(repoRoot, '.stylelintrc.json'),
+    });
+
+    for (const fileRes of styleRes.results) {
+      const errs = fileRes.warnings.filter((w) => w.severity === 'error');
+      if (errs.length === 0) continue;
+      const rel = path.relative(repoRoot, fileRes.source).replace(/\\/g, '/');
+      actualStyleCounts.set(rel, errs.length);
+      const allowed = Number(baseline.stylelintExemptions[rel] ?? 0);
+      if (errs.length > allowed) {
+        const sample = errs[0];
+        violations.push({
+          rule: `stylelint:${sample.rule}`,
+          path: `${rel}:${sample.line}:${sample.column}`,
+          message: `${sample.text} (file has ${errs.length} Stylelint error(s), allowed <= ${allowed})`,
+          fix:
+            sample.rule === 'declaration-no-important'
+              ? `Eliminate !important at ${rel}:${sample.line} by ordering styles via CSS @layer (reset, tokens, base, ui, features, utilities).`
+              : `Fix Stylelint [${sample.rule}] error at ${rel}:${sample.line}.`,
+        });
+      }
+    }
+  }
+
+  for (const [rel, allowedCount] of Object.entries(baseline.stylelintExemptions)) {
+    const actual = actualStyleCounts.get(rel) ?? 0;
+    if (actual === 0) {
+      violations.push({
+        rule: 'stale-quality-exemption',
+        path: 'tooling/checks/quality-baseline.json',
+        message: `Stale stylelintExemptions entry "${rel}" now has 0 Stylelint errors`,
+        fix: `Remove "${rel}" from "stylelintExemptions" in tooling/checks/quality-baseline.json to lock the ratchet.`,
+      });
+    } else if (actual < Number(allowedCount)) {
+      violations.push({
+        rule: 'ratchet-not-tightened',
+        path: 'tooling/checks/quality-baseline.json',
+        message: `Stylelint errors in "${rel}" dropped from ${allowedCount} to ${actual}`,
+        fix: `Lower stylelintExemptions["${rel}"] from ${allowedCount} to ${actual} in tooling/checks/quality-baseline.json.`,
+      });
+    }
+  }
+
+  // 3. AST ban on readFileSync source/CSS text regex tests
+  const sourceTextSet = new Set(baseline.sourceTextTestExemptions);
+  const usedSourceText = new Set();
+  const detectedSourceTextTests = [];
+
+  for (const rel of collectTestFiles(repoRoot)) {
+    const content = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+    if (detectSourceTextReadInTest(rel, content)) {
+      detectedSourceTextTests.push(rel);
+      if (sourceTextSet.has(rel)) {
+        usedSourceText.add(rel);
+      } else {
+        violations.push({
+          rule: 'no-source-text-test',
+          path: rel,
+          message: `Test "${rel}" reads .ts/.tsx/.css/.rs source text via readFileSync for string/regex assertions`,
+          fix: `Rewrite "${rel}" to test real behavioral contracts (DOM interaction, API calls, or pure functions), or move static invariants into tooling/checks/.`,
+        });
+      }
+    }
+  }
+
+  for (const entry of baseline.sourceTextTestExemptions) {
+    if (!usedSourceText.has(entry)) {
+      violations.push({
+        rule: 'stale-quality-exemption',
+        path: 'tooling/checks/quality-baseline.json',
+        message: `Stale sourceTextTestExemptions entry "${entry}" no longer reads source/CSS text`,
+        fix: `Remove "${entry}" from "sourceTextTestExemptions" in tooling/checks/quality-baseline.json to lock the ratchet.`,
+      });
+    }
+  }
+
+  return {
+    ok: violations.length === 0,
+    eslintFileCount: eslintResults.length,
+    actualEslintCounts: Object.fromEntries([...actualEslintCounts.entries()].sort()),
+    actualStyleCounts: Object.fromEntries([...actualStyleCounts.entries()].sort()),
+    detectedSourceTextTests,
+    violations,
+  };
+}
+
+export function formatCodeQualityReport(result) {
+  if (result.ok) {
+    return `[check-code-quality] OK: ESLint (${result.eslintFileCount} files), Stylelint (!important gate), and no-source-text-test AST checks passed.\n`;
+  }
+  const lines = [
+    `[check-code-quality] FAILED with ${result.violations.length} violation(s):`,
+    '',
+  ];
+  for (const [idx, v] of result.violations.entries()) {
+    lines.push(`  ${idx + 1}. [${v.rule}] ${v.path}`);
+    lines.push(`     Problem: ${v.message}`);
+    lines.push(`     How to fix: ${v.fix}`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const result = await checkCodeQuality();
+  const report = formatCodeQualityReport(result);
+  if (result.ok) {
+    process.stdout.write(report);
+    process.exit(0);
+  } else {
+    process.stderr.write(report);
+    process.exit(1);
+  }
+}
