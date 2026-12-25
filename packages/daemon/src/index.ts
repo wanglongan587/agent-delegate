@@ -1,4 +1,5 @@
 export * from './config/index.js';
+export * from './domain/allow-paths/path-policy.js';
 export * from './domain/room/room-turn-prompt.js';
 export * from './domain/routing/magpie-endpoint.js';
 export * from './domain/runs/codex-quota-policy.js';

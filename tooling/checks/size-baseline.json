@@ -100,11 +100,6 @@
       "lines": 1331,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
-    "packages/daemon/src/overlay/allow-paths-verifier.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 5507,
-      "splitPlan": "Split into domain/allow-paths/path-policy.ts, adapters/git-overlay/{baseline-scanner,symlink-reparse-guard}.ts, and application/runs/post-turn-verifier.ts."
-    },
     "packages/daemon/src/overlay/mcp-config.ts": {
       "owner": "@agent-delegate/daemon",
       "lines": 1114,

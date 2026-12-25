@@ -15,7 +15,6 @@
     "packages/daemon/src/mobile/m5-mobile-wiring.test.ts": 1,
     "packages/daemon/src/mobile/m5-mobile.test.ts": 1,
     "packages/daemon/src/mobile/mobile-server.ts": 1,
-    "packages/daemon/src/overlay/allow-paths-verifier.ts": 5,
     "packages/daemon/src/planner/dag-orchestrator.ts": 1,
     "packages/daemon/src/planner/diff-revert-service.ts": 1,
     "packages/daemon/src/planner/phase2-worktree-delivery.test.ts": 4,

@@ -13,10 +13,11 @@ import {
 } from '../config/index.js';
 import {
   type AllowPathsVerifierLike,
-  captureWorkspaceBaseline,
-  evaluatePostTurnAllowPaths,
-  verifyAllowPaths,
-} from './allow-paths-verifier.js';
+  evaluatePostTurnAllowPathsWithFs,
+  type PostTurnFsProbe,
+} from '../domain/allow-paths/path-policy.js';
+import { captureWorkspaceBaseline } from './baseline-scanner.js';
+import { verifyAllowPaths } from './workspace-allow-paths-verifier.js';
 import { mountAuthSymlinks } from './auth-symlinks.js';
 import { buildClaudeConfigOverlay } from './claude-config-overlay.js';
 import { sanitizeChildEnv } from './env-sanitizer.js';
@@ -377,13 +378,53 @@ export class SessionOverlay {
     const verifier =
       opts.verifier ??
       (this.verifyAllowPaths.bind(this) as unknown as AllowPathsVerifierLike<TBaseline>);
-    return evaluatePostTurnAllowPaths({
-      cwd: opts.cwd,
-      baseline: opts.baseline,
-      allowPaths: opts.allowPaths,
-      ...(opts.readOnly !== undefined ? { readOnly: opts.readOnly } : {}),
-      ...(opts.disableAllTools !== undefined ? { disableAllTools: opts.disableAllTools } : {}),
-      verifier,
-    });
+    return evaluatePostTurnAllowPathsWithFs(
+      {
+        cwd: opts.cwd,
+        baseline: opts.baseline,
+        allowPaths: opts.allowPaths,
+        ...(opts.readOnly !== undefined ? { readOnly: opts.readOnly } : {}),
+        ...(opts.disableAllTools !== undefined ? { disableAllTools: opts.disableAllTools } : {}),
+        verifier,
+      },
+      overlayPostTurnFsProbe,
+    );
   }
 }
+
+const overlayPostTurnFsProbe: PostTurnFsProbe = {
+  resolveRealDirectory(absPath: string): string | null {
+    try {
+      const canonical = fs.realpathSync(absPath);
+      return fs.statSync(canonical).isDirectory() ? canonical : null;
+    } catch {
+      return null;
+    }
+  },
+  inspectEntry(absPath: string) {
+    let lst: fs.Stats;
+    try {
+      lst = fs.lstatSync(absPath);
+    } catch (err) {
+      return getErrnoCode(err) === 'ENOENT' ? { kind: 'missing' } : { kind: 'error' };
+    }
+    if (lst.isSymbolicLink()) {
+      try {
+        return { kind: 'symlink', realTarget: fs.realpathSync(absPath) };
+      } catch {
+        return { kind: 'symlink', realTarget: null };
+      }
+    }
+    if (lst.isDirectory()) {
+      let hasDotGit: boolean;
+      try {
+        fs.lstatSync(path.join(absPath, '.git'));
+        hasDotGit = true;
+      } catch {
+        hasDotGit = false;
+      }
+      return { kind: 'directory', hasDotGit };
+    }
+    return { kind: 'other' };
+  },
+};

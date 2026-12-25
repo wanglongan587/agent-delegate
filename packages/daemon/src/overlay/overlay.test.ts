@@ -10,9 +10,9 @@ import {
   PRIVATE_FILE_MODE,
   StateRootSecurityError,
 } from '../config/index.js';
+import { evaluatePostTurnAllowPaths } from '../application/runs/post-turn-verifier.js';
 import {
   buildClaudeConfigOverlay,
-  evaluatePostTurnAllowPaths,
   safeRemoveOverlayDir,
   sanitizeChildEnv,
   SessionOverlay,

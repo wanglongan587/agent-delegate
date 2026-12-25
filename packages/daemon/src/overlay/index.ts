@@ -5,5 +5,6 @@ export * from './skill-mounter.js';
 export * from './claude-config-overlay.js';
 export * from './mcp-config.js';
 export * from './prompt-assembler.js';
-export * from './allow-paths-verifier.js';
+export { captureWorkspaceBaseline, checkGitClean } from './baseline-scanner.js';
+export { verifyAllowPaths } from './workspace-allow-paths-verifier.js';
 export * from './session-overlay.js';

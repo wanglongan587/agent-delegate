@@ -15,14 +15,16 @@ import {
   resolveStatePaths,
   StateRootSecurityError,
 } from '../config/index.js';
-import { evaluatePostTurnAllowPaths } from './allow-paths-verifier.js';
+import { evaluatePostTurnAllowPaths } from '../application/runs/post-turn-verifier.js';
+import {
+  isGitMetadataPath,
+  isPathAllowedByAllowPaths,
+} from '../domain/allow-paths/path-policy.js';
 import {
   buildCodexConfigToml,
   buildOpenCodeConfig,
   captureWorkspaceBaseline,
   checkGitClean,
-  isGitMetadataPath,
-  isPathAllowedByAllowPaths,
   resolveCodexSandboxPolicy,
   resolveOpenCodePermissionConfig,
   SandboxError,
