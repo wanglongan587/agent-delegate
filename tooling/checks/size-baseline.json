@@ -52,22 +52,17 @@
     },
     "packages/daemon/src/drivers/core/mcp-permission-server.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1512,
+      "lines": 1508,
       "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
     },
     "packages/daemon/src/drivers/core/permission-broker.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1246,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/core/tool-categorizer.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 885,
+      "lines": 1243,
       "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
     },
     "packages/daemon/src/drivers/opencode/opencode-driver.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 2031,
+      "lines": 2030,
       "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
     },
     "packages/daemon/src/drivers/pi/pi-driver.ts": {

@@ -10,7 +10,7 @@ import {
   type WorkTraceStepMetadata,
 } from '@agent-delegate/contracts';
 import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';
-import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
+import { extractToolTargets } from '../domain/tools/tool-categorizer.js';
 import { redactSecrets } from '../domain/security/log-redaction.js';
 import {
   normalizeToolOutputForPreview,

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { type RawLogPointer } from '@agent-delegate/contracts';
-import type { ExtractedToolTargets } from '../core/tool-categorizer.js';
+import type { ExtractedToolTargets } from '../../domain/tools/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import {
   listProcDescendants,

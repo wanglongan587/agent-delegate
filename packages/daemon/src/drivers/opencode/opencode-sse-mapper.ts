@@ -1,5 +1,5 @@
 import type { CanonicalAgentEvent, PermissionDecision, RawLogPointer, ToolCategory } from '@agent-delegate/contracts';
-import { categorizeTool } from '../core/tool-categorizer.js';
+import { categorizeTool } from '../../domain/tools/tool-categorizer.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
 
 /**

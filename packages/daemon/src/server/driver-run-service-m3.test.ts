@@ -12,7 +12,7 @@ import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../drivers/core/event-stream.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
-import { assertSafeCliFlagValue } from '../drivers/core/tool-categorizer.js';
+import { assertSafeCliFlagValue } from '../domain/runs/session-and-failure-policy.js';
 import {
   type AgentDriver,
   type DriverTurnHandle,

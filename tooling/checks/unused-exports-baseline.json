@@ -98,8 +98,6 @@
     "packages/daemon/src/drivers/core/permission-policy.ts#TrustPolicyInput",
     "packages/daemon/src/drivers/core/permission-policy.ts#evaluateTrustPolicy",
     "packages/daemon/src/drivers/core/session-process-pool.ts#DEFAULT_SESSION_POOL_IDLE_TTL_MS",
-    "packages/daemon/src/drivers/core/tool-categorizer.ts#ClassifyTurnFailureInput",
-    "packages/daemon/src/drivers/core/tool-categorizer.ts#SAFE_ASCII_SESSION_ID_REGEX",
     "packages/daemon/src/drivers/core/types.ts#ADAPTER_BIN_ENV_VARS",
     "packages/daemon/src/drivers/core/types.ts#DEFAULT_ADAPTER_BINARIES",
     "packages/daemon/src/drivers/core/types.ts#DriverRegistryErrorCode",

@@ -30,7 +30,7 @@ import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
-import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
+import { extractToolTargets } from '../domain/tools/tool-categorizer.js';
 import {
   normalizeToolOutputForPreview,
   sliceUtf8HeadFromBuffer,

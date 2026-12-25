@@ -9,7 +9,7 @@ import path from 'node:path';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import { normalizeToolResultContent, toRawLogPointer } from '../_shared/driver-utils.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
-import { categorizeTool } from '../core/tool-categorizer.js';
+import { categorizeTool } from '../../domain/tools/tool-categorizer.js';
 
 export interface AcpPermissionOption {
   readonly optionId: string;

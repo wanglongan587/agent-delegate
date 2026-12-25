@@ -49,7 +49,7 @@ import {
   type DriverTurnResult,
   SteerFallbackError,
 } from '../drivers/core/types.js';
-import { projectToolInputForEvent } from '../drivers/core/tool-categorizer.js';
+import { projectToolInputForEvent } from '../domain/tools/tool-input-projector.js';
 import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
 import type {

@@ -4,12 +4,9 @@ import {
   parseJsonlFrame,
   toRawLogPointer,
 } from '../_shared/driver-utils.js';
-import {
-  categorizeTool,
-  extractToolTargets,
-  projectToolInputForEvent,
-  sanitizeNativeSessionId,
-} from '../core/tool-categorizer.js';
+import { sanitizeNativeSessionId } from '../../domain/runs/session-and-failure-policy.js';
+import { categorizeTool, extractToolTargets } from '../../domain/tools/tool-categorizer.js';
+import { projectToolInputForEvent } from '../../domain/tools/tool-input-projector.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 
 export { toRawLogPointer };

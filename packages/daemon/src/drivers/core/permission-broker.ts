@@ -17,11 +17,8 @@ import type {
   PermissionRequestsRepository,
 } from '../../db/repositories/permission-requests.js';
 import { createCanonicalEvent, sanitizePlainJson } from './event-stream.js';
-import {
-  assertSafeSessionId,
-  extractCwdPathsFromRawInput,
-  extractToolTargets,
-} from './tool-categorizer.js';
+import { assertSafeSessionId } from '../../domain/runs/session-and-failure-policy.js';
+import { extractCwdPathsFromRawInput, extractToolTargets } from '../../domain/tools/tool-categorizer.js';
 
 export type PermissionBrokerEvent = PermissionRequestedEvent | PermissionResolvedEvent;
 export type PermissionEventListener = (event: PermissionBrokerEvent) => void | Promise<void>;

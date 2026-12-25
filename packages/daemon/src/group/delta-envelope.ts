@@ -22,7 +22,7 @@ import {
 } from '@agent-delegate/contracts';
 import { resolveSessionOverlayDir, type StatePaths } from '../config/index.js';
 import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
-import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
+import { extractToolTargets } from '../domain/tools/tool-categorizer.js';
 import type { DriverImageAttachment } from '../drivers/core/types.js';
 import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import {

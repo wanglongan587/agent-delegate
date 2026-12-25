@@ -1,6 +1,6 @@
 import type { CanonicalAgentEvent, RawLogPointer, ToolCategory } from '@agent-delegate/contracts';
 import { toRawLogPointer } from '../_shared/driver-utils.js';
-import { categorizeTool } from '../core/tool-categorizer.js';
+import { categorizeTool } from '../../domain/tools/tool-categorizer.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
 import { parseJsonLineSafe } from './jsonrpc-lines.js';
 

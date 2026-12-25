@@ -23,11 +23,10 @@ import {
   assertSafeNativeSessionId,
   assertSafeSessionId,
   buildSafeResumeArgs,
-  categorizeTool,
   classifyTurnFailure,
-  extractToolTargets,
   sanitizeNativeSessionId,
-} from '../core/tool-categorizer.js';
+} from '../../domain/runs/session-and-failure-policy.js';
+import { categorizeTool, extractToolTargets } from '../../domain/tools/tool-categorizer.js';
 import { evaluatePermissionPolicy, type PermissionPolicyContext } from '../core/permission-policy.js';
 import {
   type DriverProbeOptions,

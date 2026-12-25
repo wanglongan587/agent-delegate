@@ -6,7 +6,8 @@ import {
   safeNonNegativeNumber,
   toRawLogPointer,
 } from '../_shared/driver-utils.js';
-import { categorizeTool, sanitizeNativeSessionId } from '../core/tool-categorizer.js';
+import { sanitizeNativeSessionId } from '../../domain/runs/session-and-failure-policy.js';
+import { categorizeTool } from '../../domain/tools/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 
 export { toRawLogPointer };

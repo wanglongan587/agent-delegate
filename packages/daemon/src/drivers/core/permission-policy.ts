@@ -7,7 +7,7 @@ import {
   TrustModeSchema,
 } from '@agent-delegate/contracts';
 import { isGitMetadataPath } from '../../overlay/allow-paths-verifier.js';
-import { categorizeTool, extractToolTargets } from './tool-categorizer.js';
+import { categorizeTool, extractToolTargets } from '../../domain/tools/tool-categorizer.js';
 
 export type PermissionPolicyAction = 'allow' | 'ask' | 'deny';
 export type TrustPolicyAction = PermissionPolicyAction;

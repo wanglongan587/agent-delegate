@@ -60,19 +60,9 @@ export class DriverNotFoundError extends DriverRegistryError {
   }
 }
 
-export class InvalidSessionIdError extends Error {
-  readonly code = 'INVALID_SESSION_ID' as const;
-  readonly field: 'sessionId' | 'nativeSessionId' | 'cliFlag';
+import { InvalidSessionIdError } from '../../domain/runs/session-and-failure-policy.js';
 
-  constructor(
-    field: 'sessionId' | 'nativeSessionId' | 'cliFlag',
-    message: string,
-  ) {
-    super(message);
-    this.name = 'InvalidSessionIdError';
-    this.field = field;
-  }
-}
+export { InvalidSessionIdError };
 
 export type McpAuthConfigErrorCode =
   | 'MASTER_TOKEN_FORBIDDEN'

@@ -57,12 +57,8 @@ import {
   type PermissionBroker,
   type PermissionEventListener,
 } from './permission-broker.js';
-import {
-  assertSafeSessionId,
-  categorizeTool,
-  type ExtractedToolTargets,
-  extractToolTargets,
-} from './tool-categorizer.js';
+import { assertSafeSessionId } from '../../domain/runs/session-and-failure-policy.js';
+import { categorizeTool, type ExtractedToolTargets, extractToolTargets } from '../../domain/tools/tool-categorizer.js';
 import {
   AMBIGUOUS_RAW_PATH_OPERAND_REASON,
   evaluatePermissionPolicy,

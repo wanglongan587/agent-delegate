@@ -6,7 +6,7 @@ import {
   AdapterIdSchema,
   DriverCapabilitiesSchema,
 } from '@agent-delegate/contracts';
-import { assertSafeSessionId } from './tool-categorizer.js';
+import { assertSafeSessionId } from '../../domain/runs/session-and-failure-policy.js';
 import {
   type AgentDriver,
   DriverNotFoundError,
