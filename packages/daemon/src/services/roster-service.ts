@@ -25,7 +25,7 @@ import {
 } from '../config/index.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
-import { DEFAULT_DAEMON_MCP_SERVER_NAME } from '../overlay/mcp-config.js';
+import { DEFAULT_DAEMON_MCP_SERVER_NAME } from '../overlay/mcp-bridge-paths.js';
 import {
   initializeEmptyMarkdownMemory,
   readMarkdownMemory,
@@ -209,7 +209,12 @@ export class RosterService {
     // Builtin presets are seeded from the doctor report and may legally land on a degraded
     // binding when no Planner-compatible engine is usable; user-facing creates may not.
     if (opts?.isBuiltinPreset !== true) {
-      assertPlannerBindingCompatible(id, canDelegate, input.adapterId, this.getDoctorReport?.() ?? null);
+      assertPlannerBindingCompatible(
+        id,
+        canDelegate,
+        input.adapterId,
+        this.getDoctorReport?.() ?? null,
+      );
     }
 
     ensureAgentMemoryDirectoryHierarchy(this.statePaths);
@@ -284,11 +289,7 @@ export class RosterService {
     return agent;
   }
 
-  updateAgent(
-    id: string,
-    rawPatch: unknown,
-    opts?: MutateRosterAgentServiceOptions,
-  ): RosterAgent {
+  updateAgent(id: string, rawPatch: unknown, opts?: MutateRosterAgentServiceOptions): RosterAgent {
     const existing = this.getAgent(id);
     const oversizedMemo = extractOversizedMemoError(rawPatch, 'memoMarkdown');
     if (oversizedMemo !== null) {
@@ -303,7 +304,9 @@ export class RosterService {
 
     const patch = parsed.data;
     const skillIds =
-      patch.skillIds !== undefined ? this.validateAndDeduplicateSkillIds(patch.skillIds) : undefined;
+      patch.skillIds !== undefined
+        ? this.validateAndDeduplicateSkillIds(patch.skillIds)
+        : undefined;
     if (patch.mcpRefs !== undefined) {
       this.validateMcpRefs(patch.mcpRefs);
     }
@@ -384,10 +387,7 @@ export class RosterService {
     return updated;
   }
 
-  deleteAgent(
-    id: string,
-    opts?: MutateRosterAgentServiceOptions,
-  ): { id: string; deleted: true } {
+  deleteAgent(id: string, opts?: MutateRosterAgentServiceOptions): { id: string; deleted: true } {
     const existing = this.getAgent(id);
 
     let deleted: boolean;
@@ -481,12 +481,9 @@ export class RosterService {
     for (const skillId of deduped) {
       const skill = this.skillsRepo.findById(skillId);
       if (skill === null) {
-        throw new DaemonServiceError(
-          400,
-          'UNKNOWN_SKILL',
-          `Unknown skill id "${skillId}".`,
-          { details: { skillId } },
-        );
+        throw new DaemonServiceError(400, 'UNKNOWN_SKILL', `Unknown skill id "${skillId}".`, {
+          details: { skillId },
+        });
       }
     }
     return deduped;

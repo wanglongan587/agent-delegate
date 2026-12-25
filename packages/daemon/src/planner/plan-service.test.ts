@@ -35,7 +35,8 @@ import { DaemonServiceError } from '../services/service-errors.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
-import { type PrCommandInvocation, WorktreeManager } from './worktree-manager.js';
+import { WorktreeManager } from './worktree-manager.js';
+import type { PrCommandInvocation } from './worktree-types.js';
 
 const tempRoots: string[] = [];
 
@@ -136,7 +137,11 @@ function makeControllableDriver(adapterId: AdapterId = 'claude-code'): {
         const nativeId = `nat_${adapterId}_${idx}`;
         if (status === 'completed') {
           if (req.sessionId.startsWith('sub_') && req.cwd) {
-            fs.writeFileSync(path.join(req.cwd, 'src', 'app.ts'), `export const app = ${idx + 10};\n`, 'utf8');
+            fs.writeFileSync(
+              path.join(req.cwd, 'src', 'app.ts'),
+              `export const app = ${idx + 10};\n`,
+              'utf8',
+            );
           }
           push(
             createCanonicalEvent({
@@ -186,7 +191,12 @@ function makeControllableDriver(adapterId: AdapterId = 'claude-code'): {
           text: status === 'completed' ? `Done #${idx}` : '',
           durationMs: 1,
           exitCode: status === 'completed' ? 0 : 1,
-          ...(status !== 'completed' ? { failureReason: status === 'aborted' ? 'aborted' : 'error', errorMessage: `Turn ${status}` } : {}),
+          ...(status !== 'completed'
+            ? {
+                failureReason: status === 'aborted' ? 'aborted' : 'error',
+                errorMessage: `Turn ${status}`,
+              }
+            : {}),
         });
       };
 
@@ -266,7 +276,10 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -490,7 +503,9 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
         verifyOutputTail: 'verify pass',
       });
 
-      const logsRes = SubtaskLogsResponseSchema.parse(planService.getSubtaskLogs('st_1', { tailLines: 10 }));
+      const logsRes = SubtaskLogsResponseSchema.parse(
+        planService.getSubtaskLogs('st_1', { tailLines: 10 }),
+      );
       assert.equal(logsRes.entries.length, 3);
       assert.deepEqual(
         logsRes.entries.map((e) => e.stream),
@@ -511,7 +526,10 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
         mcpSessionRole: 'planner' as const,
         abortController: new AbortController(),
       };
-      await mcpTools.reviewSubtask({ subtaskId: 'st_1', verdict: 'accept_and_merge' }, plannerSession);
+      await mcpTools.reviewSubtask(
+        { subtaskId: 'st_1', verdict: 'accept_and_merge' },
+        plannerSession,
+      );
       const afterSubMergeDetail = planService.getPlan(plan.id);
       assert.equal(afterSubMergeDetail.subtasks[0]!.status, 'merged');
       assert.ok(afterSubMergeDetail.subtasks[0]!.subtaskWorktreePath !== null);
@@ -530,14 +548,20 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       );
 
       // createPlanPr
-      const prOut = await planService.createPlanPr(plan.id, { draft: true, cleanupWorktrees: false });
+      const prOut = await planService.createPlanPr(plan.id, {
+        draft: true,
+        cleanupWorktrees: false,
+      });
       assert.equal(prOut.prNumber, 42);
       assert.equal(prInvocations.length, 2);
 
       // Phase 2: dirty_snapshot mergePlan applies ONLY net plan delta (src/app.ts) onto main
       // directly while preserving disjoint uncommitted README.md WIP untouched!
       const wipBeforeMerge = fs.readFileSync(path.join(repoPath, 'README.md'), 'utf8');
-      const merged = await planService.mergePlan(plan.id, { strategy: 'merge_commit', cleanupWorktrees: true });
+      const merged = await planService.mergePlan(plan.id, {
+        strategy: 'merge_commit',
+        cleanupWorktrees: true,
+      });
       assert.equal(merged.plan.status, 'merged');
       assert.equal(fs.existsSync(approved.integrationWorktree.worktreePath), false);
       assert.equal((store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId, null);
@@ -583,7 +607,10 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -720,7 +747,10 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -837,7 +867,9 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       ]);
       assert.equal(cancelRes.status, 'fulfilled');
       if (pauseRes.status === 'rejected') {
-        assert.ok(pauseRes.reason instanceof DaemonServiceError && pauseRes.reason.statusCode === 409);
+        assert.ok(
+          pauseRes.reason instanceof DaemonServiceError && pauseRes.reason.statusCode === 409,
+        );
       }
       assert.equal(store.repos.executionPlans.findById(p1.id)?.status, 'cancelled');
       assert.equal(store.repos.subtasks.findById('st_dup_1')?.status, 'cancelled');
@@ -934,7 +966,10 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1035,7 +1070,9 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       const origAbort = orchestrator.abortSubtaskExecution.bind(orchestrator);
       orchestrator.abortSubtaskExecution = async (subtaskId, mode) => {
         claude.finishHeld('st_p203', 'completed');
-        await waitUntil(() => store.repos.subtasks.findById('st_p203')?.status === 'awaiting_review');
+        await waitUntil(
+          () => store.repos.subtasks.findById('st_p203')?.status === 'awaiting_review',
+        );
         return origAbort(subtaskId, mode);
       };
 
@@ -1216,7 +1253,9 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         });
 
         await planService.approvePlan(plan.id, { baselineMode: 'clean_head' });
-        await waitUntil(() => store.repos.subtasks.findById('st_pr_real')?.status === 'awaiting_review');
+        await waitUntil(
+          () => store.repos.subtasks.findById('st_pr_real')?.status === 'awaiting_review',
+        );
 
         const plannerSession = {
           sessionId: 'pln_ch_pr_real_ag_pr_real',
@@ -1231,7 +1270,10 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
           mcpSessionRole: 'planner' as const,
           abortController: new AbortController(),
         };
-        await mcpTools.reviewSubtask({ subtaskId: 'st_pr_real', verdict: 'accept_and_merge' }, plannerSession);
+        await mcpTools.reviewSubtask(
+          { subtaskId: 'st_pr_real', verdict: 'accept_and_merge' },
+          plannerSession,
+        );
         await mcpTools.submitFinalDelivery(
           { summary: 'Ready for PR', verificationNotes: 'Tests green' },
           plannerSession,
@@ -1264,7 +1306,10 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
           bareRemote,
           `delegate/${plan.id}`,
         ]).trim();
-        assert.ok(remoteRefs.startsWith(intBranchSha), `Expected bare remote SHA ${intBranchSha}, got: ${remoteRefs}`);
+        assert.ok(
+          remoteRefs.startsWith(intBranchSha),
+          `Expected bare remote SHA ${intBranchSha}, got: ${remoteRefs}`,
+        );
 
         // Verify fake gh invocation & scrubbed environment.
         const ghInv = JSON.parse(fs.readFileSync(ghLogPath, 'utf8')) as {
@@ -1326,7 +1371,10 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1459,7 +1507,9 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         session,
       );
       await planService.approvePlan(p1.planId, { baselineMode: 'clean_head' });
-      await waitUntil(() => store.repos.subtasks.findById('st_p07_1')?.status === 'awaiting_review');
+      await waitUntil(
+        () => store.repos.subtasks.findById('st_p07_1')?.status === 'awaiting_review',
+      );
       await mcpTools.reviewSubtask({ subtaskId: 'st_p07_1', verdict: 'accept_and_merge' }, session);
       await mcpTools.submitFinalDelivery({ summary: 'Done #1', verificationNotes: 'OK' }, session);
 
@@ -1510,10 +1560,15 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         },
         session,
       );
-      assert.equal((store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId, p2.planId);
+      assert.equal(
+        (store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId,
+        p2.planId,
+      );
       const approved2 = await planService.approvePlan(p2.planId, { baselineMode: 'clean_head' });
       assert.equal(approved2.plan.status, 'running');
-      await waitUntil(() => store.repos.subtasks.findById('st_p07_2')?.status === 'awaiting_review');
+      await waitUntil(
+        () => store.repos.subtasks.findById('st_p07_2')?.status === 'awaiting_review',
+      );
 
       // Plan #1 can still be merged independently using its retained integration worktree
       const merged1 = await planService.mergePlan(p1.planId, {
@@ -1537,7 +1592,10 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1624,7 +1682,12 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         events.push({ event_type: ev.event_type, payload: ev.payload });
       });
 
-      function createReadyPlan(id: string, subtaskId: string, status: 'ready_to_merge' | 'merged' | 'cancelled' | 'paused', subtaskStatus: 'failed' | 'merged') {
+      function createReadyPlan(
+        id: string,
+        subtaskId: string,
+        status: 'ready_to_merge' | 'merged' | 'cancelled' | 'paused',
+        subtaskStatus: 'failed' | 'merged',
+      ) {
         const plan = store.repos.executionPlans.create({
           id,
           workspaceId: ws.id,
@@ -1666,7 +1729,8 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         events.some(
           (e) =>
             e.event_type === 'plan.status_changed' &&
-            (e.payload as { planId?: string; previousStatus?: string; status?: string }).planId === p1.id &&
+            (e.payload as { planId?: string; previousStatus?: string; status?: string }).planId ===
+              p1.id &&
             (e.payload as { previousStatus?: string }).previousStatus === 'ready_to_merge' &&
             (e.payload as { status?: string }).status === 'running',
         ),
@@ -1710,7 +1774,8 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         events.some(
           (e) =>
             e.event_type === 'plan.status_changed' &&
-            (e.payload as { planId?: string; previousStatus?: string; status?: string }).planId === p2.id &&
+            (e.payload as { planId?: string; previousStatus?: string; status?: string }).planId ===
+              p2.id &&
             (e.payload as { previousStatus?: string }).previousStatus === 'ready_to_merge' &&
             (e.payload as { status?: string }).status === 'running',
         ),
@@ -1750,7 +1815,8 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
           err.code === 'INVALID_SUBTASK_STATUS',
       );
       await assert.rejects(
-        () => planService.reassignSubtask('st_merged', { assigneeRosterId: ag2.id, keepChanges: true }),
+        () =>
+          planService.reassignSubtask('st_merged', { assigneeRosterId: ag2.id, keepChanges: true }),
         (err: unknown) =>
           err instanceof DaemonServiceError &&
           err.statusCode === 409 &&
@@ -1772,7 +1838,8 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
             err.code === 'INVALID_PLAN_STATUS',
         );
         await assert.rejects(
-          () => planService.reassignSubtask(subtaskId, { assigneeRosterId: ag2.id, keepChanges: true }),
+          () =>
+            planService.reassignSubtask(subtaskId, { assigneeRosterId: ag2.id, keepChanges: true }),
           (err: unknown) =>
             err instanceof DaemonServiceError &&
             err.statusCode === 409 &&
@@ -1782,7 +1849,12 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       }
 
       // 6) Existing paused-plan semantics preserved: continue still 409, reassign stays paused status.
-      const pPaused = createReadyPlan('plan_paused_illegal', 'st_paused_illegal', 'paused', 'failed');
+      const pPaused = createReadyPlan(
+        'plan_paused_illegal',
+        'st_paused_illegal',
+        'paused',
+        'failed',
+      );
       await assert.rejects(
         () => planService.continueSubtask('st_paused_illegal'),
         (err: unknown) =>

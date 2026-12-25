@@ -22,9 +22,18 @@ import {
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 import { ChannelsRepository, WorktreeSnapshotsRepository } from '../db/index.js';
-import type { PrCommandInvocation } from '../planner/worktree-manager.js';
+import type { PrCommandInvocation } from '../planner/worktree-types.js';
 import { WorktreeManagerError } from '../ports/workspace-vcs.js';
-import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
+import {
+  cleanupDir,
+  collectWsFrames,
+  createTempGitRepo,
+  listEvents,
+  m3Api,
+  makeIsolatedEnv,
+  rawM3HttpRequest,
+  type IsolatedEnv,
+} from '@agent-delegate/test-kit';
 import { createV4DiffRoutes } from './diff-routes.js';
 import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
 
@@ -179,7 +188,8 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       );
       assert.equal(missingWtRestore.status, 404);
       assert.ok(
-        missingWtRestore.body.code === 'NOT_FOUND' || missingWtRestore.body.code === 'SNAPSHOT_NOT_FOUND',
+        missingWtRestore.body.code === 'NOT_FOUND' ||
+          missingWtRestore.body.code === 'SNAPSHOT_NOT_FOUND',
       );
     } finally {
       await handle.shutdown();
@@ -244,40 +254,48 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       fs.writeFileSync(path.join(repoDir, '.env.local'), 'LOCAL_PORT=4000\n', 'utf8');
 
       const ws = WorkspaceResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/workspaces', {
-          name: 'Git Diff WS',
-          repoPath: repoDir,
-          worktreeInclude: ['.env.local'],
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/workspaces', {
+            name: 'Git Diff WS',
+            repoPath: repoDir,
+            worktreeInclude: ['.env.local'],
+          })
+        ).body,
       ).workspace;
 
       const agFs = RosterAgentResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/roster-agents', {
-          displayName: 'Full Stack Spec',
-          monogram: 'FS',
-          adapterId: 'claude-code',
-          canDelegate: false,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'Full Stack Spec',
+            monogram: 'FS',
+            adapterId: 'claude-code',
+            canDelegate: false,
+          })
+        ).body,
       ).agent;
 
       const agQa = RosterAgentResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/roster-agents', {
-          displayName: 'QA Spec',
-          monogram: 'QA',
-          adapterId: 'claude-code',
-          canDelegate: false,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'QA Spec',
+            monogram: 'QA',
+            adapterId: 'claude-code',
+            canDelegate: false,
+          })
+        ).body,
       ).agent;
 
       // Direct channel with FS specialist (explicit worktree isolationMode since M1/M2 default is 'local')
       const chFs = ChannelResponseSchema.parse(
-        (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
-          type: 'planner',
-          title: '# Direct FS',
-          isolationMode: 'worktree',
-          plannerAgentId: null,
-          defaultRoleId: agFs.id,
-        })).body,
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+            type: 'planner',
+            title: '# Direct FS',
+            isolationMode: 'worktree',
+            plannerAgentId: null,
+            defaultRoleId: agFs.id,
+          })
+        ).body,
       ).channel;
 
       // Collect WS events while running turn 1
@@ -318,7 +336,10 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       const filesChangedEvents = wsFrames.filter(
         (ev: EventEnvelope) => ev.event_type === 'workspace.files_changed',
       );
-      assert.ok(filesChangedEvents.length >= 1, 'Expected at least 1 workspace.files_changed WS event');
+      assert.ok(
+        filesChangedEvents.length >= 1,
+        'Expected at least 1 workspace.files_changed WS event',
+      );
       const fcPayload = filesChangedEvents[0]!.payload as {
         workspaceId: string;
         channelId: string | null;
@@ -373,7 +394,11 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       const modifiedMulti = [...lines];
       modifiedMulti[1] = 'line 2 EDITED BY FS';
       modifiedMulti[27] = 'line 28 EDITED BY FS';
-      fs.writeFileSync(path.join(wtFs.worktreePath, 'multi.txt'), `${modifiedMulti.join('\n')}\n`, 'utf8');
+      fs.writeFileSync(
+        path.join(wtFs.worktreePath, 'multi.txt'),
+        `${modifiedMulti.join('\n')}\n`,
+        'utf8',
+      );
 
       // Verify statOnly returns summary metadata without hunks
       const statOnlyDiff = ScopedDiffResponseSchema.parse(
@@ -481,7 +506,9 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       );
       assert.ok(hunkUndoRes.restoredPaths.includes('multi.txt'));
       assert.equal(
-        fs.readFileSync(path.join(wtFs.worktreePath, 'multi.txt'), 'utf8').includes('line 2 EDITED BY FS'),
+        fs
+          .readFileSync(path.join(wtFs.worktreePath, 'multi.txt'), 'utf8')
+          .includes('line 2 EDITED BY FS'),
         true,
       );
 
@@ -528,7 +555,9 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       );
       assert.ok(fileUndoRes.restoredPaths.includes('multi.txt'));
       assert.equal(
-        fs.readFileSync(path.join(wtFs.worktreePath, 'multi.txt'), 'utf8').includes('line 28 EDITED BY FS'),
+        fs
+          .readFileSync(path.join(wtFs.worktreePath, 'multi.txt'), 'utf8')
+          .includes('line 28 EDITED BY FS'),
         true,
       );
 
@@ -546,7 +575,11 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       assert.ok(multiRevert2.revertedPaths.includes('multi.txt'));
       const conflictEdit = [...lines];
       conflictEdit[1] = 'EXTERNALLY MODIFIED CONFLICT';
-      fs.writeFileSync(path.join(wtFs.worktreePath, 'multi.txt'), `${conflictEdit.join('\n')}\n`, 'utf8');
+      fs.writeFileSync(
+        path.join(wtFs.worktreePath, 'multi.txt'),
+        `${conflictEdit.join('\n')}\n`,
+        'utf8',
+      );
 
       const undoConflictRes = await m3Api<ApiErrorBody>(
         handle,
@@ -606,13 +639,15 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
 
       // Run 2 on a second direct channel with QA specialist -> check role:QA isolation & apply squash/create_pr
       const chQa = ChannelResponseSchema.parse(
-        (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
-          type: 'planner',
-          title: '# Direct QA',
-          isolationMode: 'worktree',
-          plannerAgentId: null,
-          defaultRoleId: agQa.id,
-        })).body,
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+            type: 'planner',
+            title: '# Direct QA',
+            isolationMode: 'worktree',
+            plannerAgentId: null,
+            defaultRoleId: agQa.id,
+          })
+        ).body,
       ).channel;
 
       const msg2Res = await m3Api<{ triggeredTurnLoop: boolean }>(
@@ -639,7 +674,10 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
         ).body,
       );
       assert.ok(qaRoleDiff.files.some((f) => f.filePath === 'src/qa_test.ts'));
-      assert.equal(qaRoleDiff.files.some((f) => f.filePath === 'src/fs_feature.ts'), false);
+      assert.equal(
+        qaRoleDiff.files.some((f) => f.filePath === 'src/fs_feature.ts'),
+        false,
+      );
 
       // Apply chFs with create_pr (mocked deterministic git/gh runner)
       const applyPrRes = WorkspaceApplyResponseSchema.parse(
@@ -656,7 +694,10 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       assert.equal(applyPrRes.applied, true);
       assert.equal(applyPrRes.mode, 'create_pr');
       assert.equal(applyPrRes.prUrl, 'https://github.com/example/repo/pull/77');
-      assert.equal(prInvocations.some((inv) => inv.command === 'gh'), true);
+      assert.equal(
+        prInvocations.some((inv) => inv.command === 'gh'),
+        true,
+      );
 
       // Apply chQa with squash + cleanupWorktrees: true -> advances main & marks snapshot merged
       const applySquashRes = WorkspaceApplyResponseSchema.parse(
@@ -746,30 +787,36 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
 
       // Creating folder workspace captures initial FolderSnapshotService baseline automatically
       const ws = WorkspaceResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/workspaces', {
-          name: 'Plain Folder WS',
-          kind: 'folder',
-          repoPath: folderDir,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/workspaces', {
+            name: 'Plain Folder WS',
+            kind: 'folder',
+            repoPath: folderDir,
+          })
+        ).body,
       ).workspace;
       assert.equal(ws.kind, 'folder');
 
       const agSpec = RosterAgentResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/roster-agents', {
-          displayName: 'Folder Editor',
-          monogram: 'FE',
-          adapterId: 'claude-code',
-          canDelegate: false,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'Folder Editor',
+            monogram: 'FE',
+            adapterId: 'claude-code',
+            canDelegate: false,
+          })
+        ).body,
       ).agent;
 
       const ch = ChannelResponseSchema.parse(
-        (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
-          type: 'planner',
-          title: '# Folder Direct',
-          plannerAgentId: null,
-          defaultRoleId: agSpec.id,
-        })).body,
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+            type: 'planner',
+            title: '# Folder Direct',
+            plannerAgentId: null,
+            defaultRoleId: agSpec.id,
+          })
+        ).body,
       ).channel;
 
       // Run 1: writable turn creates folder_added.txt -> captured by TurnSnapshotService/FolderSnapshotService
@@ -788,16 +835,14 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       await bundle.orchestrator.whenIdle();
 
       // Modify notes.txt as well
-      fs.writeFileSync(path.join(folderDir, 'notes.txt'), 'line 1\nline 2 changed\nline 3\n', 'utf8');
+      fs.writeFileSync(
+        path.join(folderDir, 'notes.txt'),
+        'line 1\nline 2 changed\nline 3\n',
+        'utf8',
+      );
 
       const folderDiff = ScopedDiffResponseSchema.parse(
-        (
-          await m3Api(
-            handle,
-            'GET',
-            `/api/workspaces/${ws.id}/diff?scope=working_tree`,
-          )
-        ).body,
+        (await m3Api(handle, 'GET', `/api/workspaces/${ws.id}/diff?scope=working_tree`)).body,
       );
       assert.ok(folderDiff.files.some((f) => f.filePath === 'notes.txt'));
       assert.ok(folderDiff.files.some((f) => f.filePath === 'folder_added.txt'));
@@ -851,9 +896,7 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       assert.equal(archiveRes.mode, 'archive_folder');
 
       const cleanFolderDiff = ScopedDiffResponseSchema.parse(
-        (
-          await m3Api(handle, 'GET', `/api/workspaces/${ws.id}/diff?scope=working_tree`)
-        ).body,
+        (await m3Api(handle, 'GET', `/api/workspaces/${ws.id}/diff?scope=working_tree`)).body,
       );
       assert.equal(cleanFolderDiff.files.length, 0);
 
@@ -897,11 +940,7 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
 
       await m3Api(handle, 'POST', `/api/driver-runs/${hangRunId}/abort`, {});
       await waitUntil(async () => {
-        const res = await m3Api<{ status: string }>(
-          handle,
-          'GET',
-          `/api/driver-runs/${hangRunId}`,
-        );
+        const res = await m3Api<{ status: string }>(handle, 'GET', `/api/driver-runs/${hangRunId}`);
         return res.body.status !== 'running' && res.body.status !== 'queued';
       });
       await bundle.orchestrator.whenIdle();
@@ -990,16 +1029,19 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       const repoDir = createTempGitRepo(iso.tmp, 'lru-repo', 'main');
       const baseCommit = gitSync(repoDir, ['rev-parse', 'HEAD']);
       const ws = WorkspaceResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/workspaces', { name: 'LRU WS', repoPath: repoDir })).body,
+        (await m3Api(handle, 'POST', '/api/workspaces', { name: 'LRU WS', repoPath: repoDir }))
+          .body,
       ).workspace;
 
       const ag = RosterAgentResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/roster-agents', {
-          displayName: 'LRU Agent',
-          monogram: 'LA',
-          adapterId: 'claude-code',
-          canDelegate: false,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'LRU Agent',
+            monogram: 'LA',
+            adapterId: 'claude-code',
+            canDelegate: false,
+          })
+        ).body,
       ).agent;
 
       const channelsRepo = new ChannelsRepository(handle.store);
@@ -1010,12 +1052,14 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       // Create 16 channels & real Detached-HEAD worktrees; pin channel 0 so slot 1 is LRU victim
       for (let i = 0; i < 16; i += 1) {
         const ch = ChannelResponseSchema.parse(
-          (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
-            type: 'planner',
-            title: `# LRU ${i}`,
-            plannerAgentId: null,
-            defaultRoleId: ag.id,
-          })).body,
+          (
+            await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+              type: 'planner',
+              title: `# LRU ${i}`,
+              plannerAgentId: null,
+              defaultRoleId: ag.id,
+            })
+          ).body,
         ).channel;
 
         if (i === 0) {
@@ -1084,7 +1128,9 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       );
       assert.equal(restoreRes.snapshot.state, 'active');
       assert.equal(fs.existsSync(path.join(restoreRes.snapshot.worktreePath, 'file_1.txt')), true);
-      assert.throws(() => gitSync(restoreRes.snapshot.worktreePath, ['symbolic-ref', '-q', 'HEAD']));
+      assert.throws(() =>
+        gitSync(restoreRes.snapshot.worktreePath, ['symbolic-ref', '-q', 'HEAD']),
+      );
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);
@@ -1122,43 +1168,56 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       gitSync(repoDir, ['commit', '-m', 'seed shared.txt']);
 
       const wsGit = WorkspaceResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/workspaces', { name: 'Local Git WS', repoPath: repoDir })).body,
+        (
+          await m3Api(handle, 'POST', '/api/workspaces', {
+            name: 'Local Git WS',
+            repoPath: repoDir,
+          })
+        ).body,
       ).workspace;
 
       const agAA = RosterAgentResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/roster-agents', {
-          displayName: 'Agent AA',
-          monogram: 'AA',
-          adapterId: 'claude-code',
-          canDelegate: false,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'Agent AA',
+            monogram: 'AA',
+            adapterId: 'claude-code',
+            canDelegate: false,
+          })
+        ).body,
       ).agent;
       const agBB = RosterAgentResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/roster-agents', {
-          displayName: 'Agent BB',
-          monogram: 'BB',
-          adapterId: 'claude-code',
-          canDelegate: false,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'Agent BB',
+            monogram: 'BB',
+            adapterId: 'claude-code',
+            canDelegate: false,
+          })
+        ).body,
       ).agent;
 
       const chA = ChannelResponseSchema.parse(
-        (await m3Api(handle, 'POST', `/api/workspaces/${wsGit.id}/channels`, {
-          type: 'planner',
-          title: '# Local A',
-          plannerAgentId: null,
-          defaultRoleId: agAA.id,
-          isolationMode: 'local',
-        })).body,
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${wsGit.id}/channels`, {
+            type: 'planner',
+            title: '# Local A',
+            plannerAgentId: null,
+            defaultRoleId: agAA.id,
+            isolationMode: 'local',
+          })
+        ).body,
       ).channel;
       const chB = ChannelResponseSchema.parse(
-        (await m3Api(handle, 'POST', `/api/workspaces/${wsGit.id}/channels`, {
-          type: 'planner',
-          title: '# Local B',
-          plannerAgentId: null,
-          defaultRoleId: agBB.id,
-          isolationMode: 'local',
-        })).body,
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${wsGit.id}/channels`, {
+            type: 'planner',
+            title: '# Local B',
+            plannerAgentId: null,
+            defaultRoleId: agBB.id,
+            isolationMode: 'local',
+          })
+        ).body,
       ).channel;
 
       // Turn 1 in Ch A edits a.txt
@@ -1187,22 +1246,58 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
 
       // Ch A last_turn & role:AA contain ONLY a.txt; Ch B last_turn & role:BB contain ONLY b.txt
       const chALast = ScopedDiffResponseSchema.parse(
-        (await m3Api(handle, 'GET', `/api/workspaces/${wsGit.id}/diff?scope=last_turn&channelId=${encodeURIComponent(chA.id)}`)).body,
+        (
+          await m3Api(
+            handle,
+            'GET',
+            `/api/workspaces/${wsGit.id}/diff?scope=last_turn&channelId=${encodeURIComponent(chA.id)}`,
+          )
+        ).body,
       );
-      assert.deepEqual(chALast.files.map((f) => f.filePath), ['a.txt']);
+      assert.deepEqual(
+        chALast.files.map((f) => f.filePath),
+        ['a.txt'],
+      );
       const chARole = ScopedDiffResponseSchema.parse(
-        (await m3Api(handle, 'GET', `/api/workspaces/${wsGit.id}/diff?scope=role:AA&channelId=${encodeURIComponent(chA.id)}`)).body,
+        (
+          await m3Api(
+            handle,
+            'GET',
+            `/api/workspaces/${wsGit.id}/diff?scope=role:AA&channelId=${encodeURIComponent(chA.id)}`,
+          )
+        ).body,
       );
-      assert.deepEqual(chARole.files.map((f) => f.filePath), ['a.txt']);
+      assert.deepEqual(
+        chARole.files.map((f) => f.filePath),
+        ['a.txt'],
+      );
 
       const chBLast = ScopedDiffResponseSchema.parse(
-        (await m3Api(handle, 'GET', `/api/workspaces/${wsGit.id}/diff?scope=last_turn&channelId=${encodeURIComponent(chB.id)}`)).body,
+        (
+          await m3Api(
+            handle,
+            'GET',
+            `/api/workspaces/${wsGit.id}/diff?scope=last_turn&channelId=${encodeURIComponent(chB.id)}`,
+          )
+        ).body,
       );
-      assert.deepEqual(chBLast.files.map((f) => f.filePath), ['b.txt']);
+      assert.deepEqual(
+        chBLast.files.map((f) => f.filePath),
+        ['b.txt'],
+      );
       const chBRole = ScopedDiffResponseSchema.parse(
-        (await m3Api(handle, 'GET', `/api/workspaces/${wsGit.id}/diff?scope=role:BB&channelId=${encodeURIComponent(chB.id)}`)).body,
+        (
+          await m3Api(
+            handle,
+            'GET',
+            `/api/workspaces/${wsGit.id}/diff?scope=role:BB&channelId=${encodeURIComponent(chB.id)}`,
+          )
+        ).body,
       );
-      assert.deepEqual(chBRole.files.map((f) => f.filePath), ['b.txt']);
+      assert.deepEqual(
+        chBRole.files.map((f) => f.filePath),
+        ['b.txt'],
+      );
 
       // AD-14 HTTP 409 REVERT_CONFLICT on stale expectedSha (both whole-file and hunk revert)
       const wtDiff = ScopedDiffResponseSchema.parse(
@@ -1252,19 +1347,23 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       fs.writeFileSync(path.join(officeDir, 'tail.dat'), 'gamma\ndelta\n', 'utf8');
 
       const wsOffice = WorkspaceResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/workspaces', {
-          name: 'Office WS',
-          kind: 'folder',
-          repoPath: officeDir,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/workspaces', {
+            name: 'Office WS',
+            kind: 'folder',
+            repoPath: officeDir,
+          })
+        ).body,
       ).workspace;
       const chOffice = ChannelResponseSchema.parse(
-        (await m3Api(handle, 'POST', `/api/workspaces/${wsOffice.id}/channels`, {
-          type: 'planner',
-          title: '# Office Room',
-          plannerAgentId: null,
-          defaultRoleId: agAA.id,
-        })).body,
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${wsOffice.id}/channels`, {
+            type: 'planner',
+            title: '# Office Room',
+            plannerAgentId: null,
+            defaultRoleId: agAA.id,
+          })
+        ).body,
       ).channel;
 
       await m3Api(handle, 'POST', `/api/channels/${chOffice.id}/messages`, {
@@ -1282,9 +1381,18 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       fs.writeFileSync(path.join(officeDir, 'unrelated.txt'), 'manual office\n', 'utf8');
 
       const officeLastTurn = ScopedDiffResponseSchema.parse(
-        (await m3Api(handle, 'GET', `/api/workspaces/${wsOffice.id}/diff?scope=last_turn&channelId=${encodeURIComponent(chOffice.id)}`)).body,
+        (
+          await m3Api(
+            handle,
+            'GET',
+            `/api/workspaces/${wsOffice.id}/diff?scope=last_turn&channelId=${encodeURIComponent(chOffice.id)}`,
+          )
+        ).body,
       );
-      assert.deepEqual(officeLastTurn.files.map((f) => f.filePath), ['office_turn.txt']);
+      assert.deepEqual(
+        officeLastTurn.files.map((f) => f.filePath),
+        ['office_turn.txt'],
+      );
 
       const officeWt = ScopedDiffResponseSchema.parse(
         (await m3Api(handle, 'GET', `/api/workspaces/${wsOffice.id}/diff?scope=working_tree`)).body,
@@ -1343,23 +1451,31 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
       await bundle.presets.waitForStartup(5000);
       const repoDir = createTempGitRepo(iso.tmp, 'repo-runid-http', 'main');
       fs.mkdirSync(path.join(repoDir, 'scripts', 'bot'), { recursive: true });
-      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoDir, 'scripts', 'bot', 'handle.ts'),
+        'export const v = 1;\n',
+        'utf8',
+      );
       gitSync(repoDir, ['add', '-A']);
       gitSync(repoDir, ['commit', '-m', 'add handle']);
 
       const ws = WorkspaceResponseSchema.parse(
-        (await m3Api(handle, 'POST', '/api/workspaces', {
-          name: 'HTTP RunId WS',
-          kind: 'git',
-          repoPath: repoDir,
-        })).body,
+        (
+          await m3Api(handle, 'POST', '/api/workspaces', {
+            name: 'HTTP RunId WS',
+            kind: 'git',
+            repoPath: repoDir,
+          })
+        ).body,
       ).workspace;
       const ch = ChannelResponseSchema.parse(
-        (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
-          type: 'group',
-          title: 'HTTP Review Room',
-          plannerAgentId: null,
-        })).body,
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+            type: 'group',
+            title: 'HTTP Review Room',
+            plannerAgentId: null,
+          })
+        ).body,
       ).channel;
 
       fs.writeFileSync(path.join(repoDir, 'cleanup.ts'), 'export const c = 1;\n', 'utf8');
@@ -1371,7 +1487,11 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
         driverRunId: 'run_http_1',
         targetDir: repoDir,
       });
-      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 2;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoDir, 'scripts', 'bot', 'handle.ts'),
+        'export const v = 2;\n',
+        'utf8',
+      );
       gitSync(repoDir, ['add', 'scripts/bot/handle.ts']);
       gitSync(repoDir, ['commit', '-m', 'commit handle update']);
       await bundle.turnSnapshots.captureGitPostTurnSnapshot({

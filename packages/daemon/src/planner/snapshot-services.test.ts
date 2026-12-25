@@ -7,13 +7,12 @@ import { afterEach, describe, it } from 'node:test';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot, type StatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
-import {
-  computeLineDiffHunks,
-  FolderSnapshotService,
-  MAX_FOLDER_FILE_BYTES,
-} from './folder-snapshot-service.js';
-import { parseTurnSnapshotMeta, TurnSnapshotService } from './turn-snapshot-service.js';
-import { EMPTY_GIT_TREE_OID, WorktreeManager } from './worktree-manager.js';
+import { computeLineDiffHunks, MAX_FOLDER_FILE_BYTES } from './folder-line-diff.js';
+import { FolderSnapshotService } from './folder-snapshot-service.js';
+import { parseTurnSnapshotMeta } from './snapshot-diff-helpers.js';
+import { TurnSnapshotService } from './turn-snapshot-service.js';
+import { WorktreeManager } from './worktree-manager.js';
+import { EMPTY_GIT_TREE_OID } from './worktree-types.js';
 import {
   DEFAULT_WORKTREE_MAX_SLOTS,
   WorktreeSnapshotService,
@@ -179,7 +178,10 @@ describe('TurnSnapshotService', () => {
       // Verify line-shift-invariant hunkKey
       gitSync(emptyRepo, ['add', '-A']);
       gitSync(emptyRepo, ['-c', 'user.name=T', '-c', 'user.email=t@e', 'commit', '-m', 'init']);
-      const baseSnap = await turnSvc.captureGitSnapshot({ workspaceId: ws.id, targetDir: emptyRepo });
+      const baseSnap = await turnSvc.captureGitSnapshot({
+        workspaceId: ws.id,
+        targetDir: emptyRepo,
+      });
 
       const baseLines = Array.from({ length: 25 }, (_, i) => `line-${i + 1}`);
       const edit2Only = [...baseLines];
@@ -245,7 +247,10 @@ describe('FolderSnapshotService', () => {
       // Modify notes.md (CRLF), add binary, modify huge.bin, delete keep.txt
       fs.writeFileSync(path.join(docDir, 'notes.md'), 'alpha\r\nbeta-edited\r\ngamma\r\n', 'utf8');
       fs.writeFileSync(path.join(docDir, 'img.png'), Buffer.from([0x89, 0x50, 0x00, 0x01]));
-      fs.writeFileSync(path.join(docDir, 'huge.bin'), Buffer.alloc(MAX_FOLDER_FILE_BYTES + 128, 0x42));
+      fs.writeFileSync(
+        path.join(docDir, 'huge.bin'),
+        Buffer.alloc(MAX_FOLDER_FILE_BYTES + 128, 0x42),
+      );
       fs.rmSync(path.join(docDir, 'keep.txt'));
 
       const diff = folderSvc.computeFolderDiff({
@@ -253,7 +258,12 @@ describe('FolderSnapshotService', () => {
         targetDir: docDir,
       });
       assert.deepEqual(
-        diff.files.map((f) => ({ path: f.filePath, status: f.status, isBinary: f.isBinary, tooLarge: f.tooLarge })),
+        diff.files.map((f) => ({
+          path: f.filePath,
+          status: f.status,
+          isBinary: f.isBinary,
+          tooLarge: f.tooLarge,
+        })),
         [
           { path: 'huge.bin', status: 'modified', isBinary: false, tooLarge: true },
           { path: 'img.png', status: 'added', isBinary: true, tooLarge: false },
@@ -293,9 +303,18 @@ describe('FolderSnapshotService', () => {
       }
       const remaining = store.repos.turnSnapshots.listByWorkspace(ws.id);
       assert.equal(remaining.length, 50);
-      assert.ok(remaining.some((s) => s.id === initSnap.id), 'initialBaseline must be protected');
-      assert.ok(remaining.some((s) => s.id === roleSnap.id), 'latest per roleCode must be protected');
-      assert.ok(remaining.some((s) => s.id === allPlanStart.id), 'earliest unconfirmed all_plan baseline must be protected');
+      assert.ok(
+        remaining.some((s) => s.id === initSnap.id),
+        'initialBaseline must be protected',
+      );
+      assert.ok(
+        remaining.some((s) => s.id === roleSnap.id),
+        'latest per roleCode must be protected',
+      );
+      assert.ok(
+        remaining.some((s) => s.id === allPlanStart.id),
+        'earliest unconfirmed all_plan baseline must be protected',
+      );
     } finally {
       store.close();
     }
@@ -414,7 +433,10 @@ describe('FolderSnapshotService', () => {
         gitScoped.files.map((f) => f.filePath),
         ['a.txt'],
       );
-      assert.ok(typeof gitScoped.files[0]!.diskSha256 === 'string' && gitScoped.files[0]!.diskSha256.length === 64);
+      assert.ok(
+        typeof gitScoped.files[0]!.diskSha256 === 'string' &&
+          gitScoped.files[0]!.diskSha256.length === 64,
+      );
     } finally {
       store.close();
     }
@@ -431,7 +453,11 @@ describe('FolderSnapshotService', () => {
       execFileSync('git', ['init', '-q'], { cwd: nestedDir, stdio: 'ignore' });
       fs.writeFileSync(path.join(repoDir, 'normal.txt'), 'hello\n', 'utf8');
 
-      const ws = store.repos.workspaces.create({ id: 'ws_unborn_nested', name: 'Unborn Nested', repoPath: repoDir });
+      const ws = store.repos.workspaces.create({
+        id: 'ws_unborn_nested',
+        name: 'Unborn Nested',
+        repoPath: repoDir,
+      });
       const wt = new WorktreeManager({ statePaths: paths });
       const turnSvc = new TurnSnapshotService({
         statePaths: paths,
@@ -464,7 +490,11 @@ describe('FolderSnapshotService', () => {
         fs.writeFileSync(path.join(bulkDir, `u_${i}.txt`), 'x', 'utf8');
       }
 
-      const ws = store.repos.workspaces.create({ id: 'ws_bulk_snap', name: 'Bulk Snap', repoPath: repoDir });
+      const ws = store.repos.workspaces.create({
+        id: 'ws_bulk_snap',
+        name: 'Bulk Snap',
+        repoPath: repoDir,
+      });
       const wt = new WorktreeManager({ statePaths: paths });
       const turnSvc = new TurnSnapshotService({
         statePaths: paths,
@@ -498,10 +528,10 @@ describe('FolderSnapshotService', () => {
         allowedPaths: ['README.md', 'agent-created.txt'],
         liveDiskDir: repoDir,
       });
-      assert.deepEqual(
-        diff.files.map((f) => f.filePath).sort(),
-        ['README.md', 'agent-created.txt'],
-      );
+      assert.deepEqual(diff.files.map((f) => f.filePath).sort(), [
+        'README.md',
+        'agent-created.txt',
+      ]);
     } finally {
       store.close();
     }
@@ -513,7 +543,10 @@ describe('WorktreeSnapshotService', () => {
     const root = createTempDir('wts-lru-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const repoDir = createGitRepo(root);
       fs.writeFileSync(path.join(repoDir, '.worktreeinclude'), '.env.local\n', 'utf8');
@@ -611,8 +644,16 @@ describe('WorktreeSnapshotService', () => {
         channelId: evictCh.id,
         repoPath: repoDir,
       });
-      fs.writeFileSync(path.join(evictWt.worktreePath, 'src', 'a.ts'), 'export const a = 777;\n', 'utf8');
-      fs.writeFileSync(path.join(evictWt.worktreePath, 'untracked-edit.txt'), 'preserved in archive\n', 'utf8');
+      fs.writeFileSync(
+        path.join(evictWt.worktreePath, 'src', 'a.ts'),
+        'export const a = 777;\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(evictWt.worktreePath, 'untracked-edit.txt'),
+        'preserved in archive\n',
+        'utf8',
+      );
       const evictSnap = snapSvc.registerOrTouchWorktreeSnapshot({
         workspaceId: ws.id,
         channelId: evictCh.id,
@@ -695,7 +736,10 @@ describe('WorktreeSnapshotService', () => {
     const root = createTempDir('wt-hook-events-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
 
     const repoDir = createGitRepo(root);
     const ws = store.repos.workspaces.create({
@@ -744,12 +788,15 @@ describe('WorktreeSnapshotService', () => {
       store.repos.eventsLog
         .listAfterSeq(0)
         .filter((ev) => ev.event_type === 'worktree.snapshot_updated')
-        .map((ev) => ev.payload as {
-          workspaceId: string;
-          snapshotId?: string;
-          activeCount: number;
-          state?: string;
-        });
+        .map(
+          (ev) =>
+            ev.payload as {
+              workspaceId: string;
+              snapshotId?: string;
+              activeCount: number;
+              state?: string;
+            },
+        );
 
     try {
       const ch1 = store.repos.channels.create({
@@ -860,7 +907,11 @@ describe('WorktreeSnapshotService', () => {
         baseCommit: wt2.baseCommit,
       });
 
-      fs.writeFileSync(path.join(wt1.worktreePath, 'keep-check.txt'), 'present before hook\n', 'utf8');
+      fs.writeFileSync(
+        path.join(wt1.worktreePath, 'keep-check.txt'),
+        'present before hook\n',
+        'utf8',
+      );
       const ch3 = store.repos.channels.create({
         id: 'ch_hook_3',
         workspaceId: ws.id,
@@ -886,7 +937,11 @@ describe('WorktreeSnapshotService', () => {
       assert.equal(hookCalls.length, 1);
       assert.equal(hookCalls[0]!.id, s1.id);
       assert.equal(hookCalls[0]!.existedDuringHook, true);
-      assert.equal(fs.existsSync(wt1.worktreePath), false, 's1 worktree should be removed after hook & archive');
+      assert.equal(
+        fs.existsSync(wt1.worktreePath),
+        false,
+        's1 worktree should be removed after hook & archive',
+      );
       assert.deepEqual(hookOrder, [`hook:${s1.id}`]);
 
       const prunedEv = getSnapshotEvents().find(

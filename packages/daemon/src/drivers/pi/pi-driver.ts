@@ -8,11 +8,8 @@ import {
   PRIVATE_FILE_MODE,
   writePrivateFileAtomic,
 } from '../../config/index.js';
-import {
-  buildPiMcpConfig,
-  DEFAULT_DAEMON_MCP_SERVER_NAME,
-  resolveDaemonMcpTransport,
-} from '../../overlay/mcp-config.js';
+import { DEFAULT_DAEMON_MCP_SERVER_NAME, resolveDaemonMcpTransport } from '../../overlay/mcp-bridge-paths.js';
+import { buildPiMcpConfig } from '../../overlay/mcp-config.js';
 import {
   type AdapterDoctorStatus,
   type CanonicalAgentEvent,

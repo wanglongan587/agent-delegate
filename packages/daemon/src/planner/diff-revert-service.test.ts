@@ -13,7 +13,8 @@ import { DiffRevertService } from './diff-revert-service.js';
 import { FolderSnapshotService } from './folder-snapshot-service.js';
 import { TurnSnapshotService } from './turn-snapshot-service.js';
 import { WorktreeManagerError } from '../ports/workspace-vcs.js';
-import { runSilentGitInit, WorktreeManager } from './worktree-manager.js';
+import { runSilentGitInit } from './worktree-git-runner.js';
+import { WorktreeManager } from './worktree-manager.js';
 import { WorktreeSnapshotService } from './worktree-snapshot-service.js';
 
 const tempRoots: string[] = [];
@@ -62,7 +63,10 @@ describe('DiffRevertService', () => {
     const root = createTempDir('drs-git-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const repoDir = createGitRepo(root);
       const ws = store.repos.workspaces.create({
@@ -115,7 +119,11 @@ describe('DiffRevertService', () => {
         'export const line22 = 222;',
         ...lines.slice(22),
       ];
-      fs.writeFileSync(path.join(repoDir, 'src', 'multi.ts'), editedLines.join('\r\n') + '\r\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoDir, 'src', 'multi.ts'),
+        editedLines.join('\r\n') + '\r\n',
+        'utf8',
+      );
       fs.renameSync(
         path.join(repoDir, 'src', 'rename-me.ts'),
         path.join(repoDir, 'src', 'renamed.ts'),
@@ -145,7 +153,8 @@ describe('DiffRevertService', () => {
             filePath: 'src/icon.bin',
             hunkKey: 'some_hunk',
           }),
-        (err: unknown) => err instanceof DaemonServiceError && err.code === 'BINARY_FILE_UNSUPPORTED',
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.code === 'BINARY_FILE_UNSUPPORTED',
       );
 
       // Keep hunk2 (non-blocking), then revert hunk1
@@ -165,7 +174,10 @@ describe('DiffRevertService', () => {
       // B1: hunk1 MUST still appear as reconstructed with decision === 'reverted', and hunk2 remains live & 'kept'!
       const multiAfterRev1 = rev1.diff.files.find((f) => f.filePath === 'src/multi.ts')!;
       assert.equal(multiAfterRev1.hunks.length, 2);
-      assert.equal(multiAfterRev1.hunks.find((h) => h.hunkKey === hunk1.hunkKey)?.decision, 'reverted');
+      assert.equal(
+        multiAfterRev1.hunks.find((h) => h.hunkKey === hunk1.hunkKey)?.decision,
+        'reverted',
+      );
       assert.equal(multiAfterRev1.hunks.find((h) => h.hunkKey === hunk2.hunkKey)?.decision, 'kept');
 
       // Verify CRLF preserved on disk
@@ -196,7 +208,10 @@ describe('DiffRevertService', () => {
       assert.ok(!diskAfterUndo1.includes('line22 = 222'), 'sibling hunk2 revert must stay intact');
       const multiAfterUndo1 = undo1.diff.files.find((f) => f.filePath === 'src/multi.ts')!;
       assert.equal(multiAfterUndo1.hunks.find((h) => h.hunkKey === hunk1.hunkKey)?.decision, null);
-      assert.equal(multiAfterUndo1.hunks.find((h) => h.hunkKey === hunk2.hunkKey)?.decision, 'reverted');
+      assert.equal(
+        multiAfterUndo1.hunks.find((h) => h.hunkKey === hunk2.hunkKey)?.decision,
+        'reverted',
+      );
 
       // File-level revert on src/multi.ts clears child hunk marks and enforces 409 FILE_ALREADY_REVERTED
       await diffSvc.revertDiff(ws.id, {
@@ -242,7 +257,10 @@ describe('DiffRevertService', () => {
         diffScope: 'last_turn',
         filePath: 'src/icon.bin',
       });
-      assert.equal(Buffer.compare(fs.readFileSync(path.join(repoDir, 'src', 'icon.bin')), rawBin), 0);
+      assert.equal(
+        Buffer.compare(fs.readFileSync(path.join(repoDir, 'src', 'icon.bin')), rawBin),
+        0,
+      );
 
       // Path traversal / .git guard
       await assert.rejects(
@@ -263,7 +281,10 @@ describe('DiffRevertService', () => {
     const root = createTempDir('drs-folder-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const folderDir = path.join(root, 'docs-folder');
       fs.mkdirSync(folderDir, { recursive: true });
@@ -330,7 +351,10 @@ describe('DiffRevertService', () => {
       // User manually creates a draft edit before any agent turn: shows in working_tree, NOT yet in all_plan!
       fs.writeFileSync(path.join(folderDir, 'user-note.md'), 'manual\n', 'utf8');
       const wtDiffBeforeTurn = await diffSvc.getScopedDiff(ws.id, { scope: 'working_tree' });
-      assert.deepEqual(wtDiffBeforeTurn.files.map((f) => f.filePath), ['user-note.md']);
+      assert.deepEqual(
+        wtDiffBeforeTurn.files.map((f) => f.filePath),
+        ['user-note.md'],
+      );
       const allPlanBeforeTurn = await diffSvc.getScopedDiff(ws.id, { scope: 'all_plan' });
       assert.deepEqual(allPlanBeforeTurn.files, []);
 
@@ -343,7 +367,10 @@ describe('DiffRevertService', () => {
       fs.writeFileSync(path.join(folderDir, 'draft.md'), '# V1\nline 2 edited\nline 3\n', 'utf8');
 
       const allPlanAfterTurn = await diffSvc.getScopedDiff(ws.id, { scope: 'all_plan' });
-      assert.deepEqual(allPlanAfterTurn.files.map((f) => f.filePath), ['draft.md']);
+      assert.deepEqual(
+        allPlanAfterTurn.files.map((f) => f.filePath),
+        ['draft.md'],
+      );
 
       // Confirm all revisions via archive_folder
       const archived = await diffSvc.applyWorkspaceChanges(ws.id, { mode: 'archive_folder' });
@@ -355,7 +382,8 @@ describe('DiffRevertService', () => {
       activeRunFlag = true;
       await assert.rejects(
         () => wsSvc.silentGitInit(ws.id, {}),
-        (err: unknown) => err instanceof DaemonServiceError && err.code === 'ACTIVE_RUN_IN_PROGRESS',
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.code === 'ACTIVE_RUN_IN_PROGRESS',
       );
       activeRunFlag = false;
 
@@ -381,7 +409,8 @@ describe('DiffRevertService', () => {
       assert.equal(upgraded.workspace.kind, 'git');
       assert.equal(upgraded.workspace.defaultBranch, 'main');
       assert.equal(
-        store.repos.turnSnapshots.listByWorkspace(ws.id).filter((s) => s.kind === 'folder_snapshot').length,
+        store.repos.turnSnapshots.listByWorkspace(ws.id).filter((s) => s.kind === 'folder_snapshot')
+          .length,
         0,
       );
     } finally {
@@ -394,7 +423,10 @@ describe('DiffRevertService', () => {
     const root = createTempDir('drs-plan-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const repoDir = createGitRepo(root);
       const ws = store.repos.workspaces.create({
@@ -489,7 +521,11 @@ describe('DiffRevertService', () => {
         integrationWorktreePath: integ.integrationWorktreePath,
         integrationBranch: integ.integrationBranch,
       });
-      fs.writeFileSync(path.join(subWt.subtaskWorktreePath, 'src', 'fe.ts'), 'export const fe = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(subWt.subtaskWorktreePath, 'src', 'fe.ts'),
+        'export const fe = 1;\n',
+        'utf8',
+      );
       const mergeRes = await wt.acceptAndMergeSubtask({
         planId: 'plan_d1',
         subtaskId: 'st_fe',
@@ -523,7 +559,10 @@ describe('DiffRevertService', () => {
         scope: 'role:FE',
         planId: 'plan_d1',
       });
-      assert.deepEqual(roleDiff.files.map((f) => f.filePath), ['src/fe.ts']);
+      assert.deepEqual(
+        roleDiff.files.map((f) => f.filePath),
+        ['src/fe.ts'],
+      );
 
       // Snapshot archive + restore + snapshotId inspection
       const directCh = store.repos.channels.create({
@@ -537,7 +576,11 @@ describe('DiffRevertService', () => {
         channelId: directCh.id,
         repoPath: repoDir,
       });
-      fs.writeFileSync(path.join(directWt.worktreePath, 'src', 'chat.ts'), 'export const chat = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(directWt.worktreePath, 'src', 'chat.ts'),
+        'export const chat = 1;\n',
+        'utf8',
+      );
       const wts = snapSvc.registerOrTouchWorktreeSnapshot({
         workspaceId: ws.id,
         channelId: directCh.id,
@@ -563,7 +606,10 @@ describe('DiffRevertService', () => {
       });
       assert.equal(snapDiff.snapshotId, wts.id);
       assert.equal(snapDiff.targetPath, fs.realpathSync.native(restored.worktreePath));
-      assert.deepEqual(snapDiff.files.map((f) => f.filePath), ['src/chat.ts']);
+      assert.deepEqual(
+        snapDiff.files.map((f) => f.filePath),
+        ['src/chat.ts'],
+      );
 
       // Clean up active plan so direct/local apply can be tested cleanly
       store.repos.executionPlans.update('plan_d1', { status: 'cancelled' });
@@ -590,7 +636,10 @@ describe('DiffRevertService', () => {
     const root = createTempDir('drs-bug-m3-01-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const repoDir = createGitRepo(root);
       const headSha = gitSync(repoDir, ['rev-parse', 'HEAD']).trim();
@@ -731,7 +780,10 @@ describe('DiffRevertService', () => {
       // Post-merge local edits without channelId (and on ch_old itself) also yield canApply: true
       fs.writeFileSync(path.join(repoDir, 'post-merge.txt'), 'local edit\n', 'utf8');
       const localWorkingDiff = await diffSvc.getScopedDiff(ws.id, { scope: 'working_tree' });
-      assert.equal(localWorkingDiff.files.some((f) => f.filePath === 'post-merge.txt'), true);
+      assert.equal(
+        localWorkingDiff.files.some((f) => f.filePath === 'post-merge.txt'),
+        true,
+      );
       assert.equal(localWorkingDiff.activePlanId, null);
       assert.equal(localWorkingDiff.planStatus, null);
       assert.equal(localWorkingDiff.canApply, true);
@@ -762,7 +814,10 @@ describe('DiffRevertService', () => {
     const root = createTempDir('drs-ad14-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const repoDir = createGitRepo(root);
       const ws = store.repos.workspaces.create({
@@ -821,7 +876,10 @@ describe('DiffRevertService', () => {
             hunkKey: capturedHunkKey,
             expectedSha: capturedSha,
           }),
-        (err: unknown) => err instanceof DaemonServiceError && err.statusCode === 409 && err.code === 'REVERT_CONFLICT',
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'REVERT_CONFLICT',
       );
       assert.equal(fs.readFileSync(multiPath, 'utf8'), externalContent);
 
@@ -833,7 +891,10 @@ describe('DiffRevertService', () => {
             filePath: 'src/multi.ts',
             expectedSha: capturedSha,
           }),
-        (err: unknown) => err instanceof DaemonServiceError && err.statusCode === 409 && err.code === 'REVERT_CONFLICT',
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'REVERT_CONFLICT',
       );
       assert.equal(fs.readFileSync(multiPath, 'utf8'), externalContent);
 
@@ -848,7 +909,10 @@ describe('DiffRevertService', () => {
             hunkKey: 'nonexistent_hunk',
             expectedSha: freshSha,
           }),
-        (err: unknown) => err instanceof DaemonServiceError && err.statusCode === 404 && err.code === 'HUNK_NOT_FOUND',
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 404 &&
+          err.code === 'HUNK_NOT_FOUND',
       );
 
       // 4. Matching expectedSha on whole-file revert succeeds
@@ -868,7 +932,10 @@ describe('DiffRevertService', () => {
     const root = createTempDir('drs-ad03-ad05-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const wt = new WorktreeManager({ statePaths: paths });
       const turnSvc = new TurnSnapshotService({
@@ -905,33 +972,95 @@ describe('DiffRevertService', () => {
         kind: 'folder',
         repoPath: folderDir,
       });
-      const chFA = store.repos.channels.create({ id: 'ch_fa', workspaceId: wsFolder.id, type: 'group', title: 'FA' });
-      const chFB = store.repos.channels.create({ id: 'ch_fb', workspaceId: wsFolder.id, type: 'group', title: 'FB' });
+      const chFA = store.repos.channels.create({
+        id: 'ch_fa',
+        workspaceId: wsFolder.id,
+        type: 'group',
+        title: 'FA',
+      });
+      const chFB = store.repos.channels.create({
+        id: 'ch_fb',
+        workspaceId: wsFolder.id,
+        type: 'group',
+        title: 'FB',
+      });
 
-      folderSvc.captureFolderSnapshot({ workspaceId: wsFolder.id, isInitialBaseline: true, confirmedBaseline: true, targetDir: folderDir });
+      folderSvc.captureFolderSnapshot({
+        workspaceId: wsFolder.id,
+        isInitialBaseline: true,
+        confirmedBaseline: true,
+        targetDir: folderDir,
+      });
 
       // Turn 1 in chFA (role AA) modifies eol.dat (EOL) and tail.dat (trailing newline)
-      folderSvc.captureFolderSnapshot({ workspaceId: wsFolder.id, channelId: chFA.id, roleCode: 'AA', driverRunId: 'r_f1', targetDir: folderDir });
+      folderSvc.captureFolderSnapshot({
+        workspaceId: wsFolder.id,
+        channelId: chFA.id,
+        roleCode: 'AA',
+        driverRunId: 'r_f1',
+        targetDir: folderDir,
+      });
       fs.writeFileSync(path.join(folderDir, 'eol.dat'), 'one\r\ntwo\r\n', 'utf8');
       fs.writeFileSync(path.join(folderDir, 'tail.dat'), 'one\ntwo', 'utf8');
-      folderSvc.captureFolderPostTurnSnapshot({ workspaceId: wsFolder.id, channelId: chFA.id, roleCode: 'AA', driverRunId: 'r_f1', targetDir: folderDir, changedFiles: ['eol.dat', 'tail.dat'] });
+      folderSvc.captureFolderPostTurnSnapshot({
+        workspaceId: wsFolder.id,
+        channelId: chFA.id,
+        roleCode: 'AA',
+        driverRunId: 'r_f1',
+        targetDir: folderDir,
+        changedFiles: ['eol.dat', 'tail.dat'],
+      });
 
       // Turn 2 in chFB (role BB) creates b.txt
-      folderSvc.captureFolderSnapshot({ workspaceId: wsFolder.id, channelId: chFB.id, roleCode: 'BB', driverRunId: 'r_f2', targetDir: folderDir });
+      folderSvc.captureFolderSnapshot({
+        workspaceId: wsFolder.id,
+        channelId: chFB.id,
+        roleCode: 'BB',
+        driverRunId: 'r_f2',
+        targetDir: folderDir,
+      });
       fs.writeFileSync(path.join(folderDir, 'b.txt'), 'from B\n', 'utf8');
-      folderSvc.captureFolderPostTurnSnapshot({ workspaceId: wsFolder.id, channelId: chFB.id, roleCode: 'BB', driverRunId: 'r_f2', targetDir: folderDir, changedFiles: ['b.txt'] });
+      folderSvc.captureFolderPostTurnSnapshot({
+        workspaceId: wsFolder.id,
+        channelId: chFB.id,
+        roleCode: 'BB',
+        driverRunId: 'r_f2',
+        targetDir: folderDir,
+        changedFiles: ['b.txt'],
+      });
 
       // Manual edit creates unrelated.txt
       fs.writeFileSync(path.join(folderDir, 'unrelated.txt'), 'manual\n', 'utf8');
 
-      const faLast = await diffSvc.getScopedDiff(wsFolder.id, { scope: 'last_turn', channelId: chFA.id });
-      assert.deepEqual(faLast.files.map((f) => f.filePath), ['eol.dat', 'tail.dat']);
-      const fbLast = await diffSvc.getScopedDiff(wsFolder.id, { scope: 'last_turn', channelId: chFB.id });
-      assert.deepEqual(fbLast.files.map((f) => f.filePath), ['b.txt']);
-      const aaRole = await diffSvc.getScopedDiff(wsFolder.id, { scope: 'role:AA', channelId: chFB.id });
-      assert.deepEqual(aaRole.files.map((f) => f.filePath), ['eol.dat', 'tail.dat']);
+      const faLast = await diffSvc.getScopedDiff(wsFolder.id, {
+        scope: 'last_turn',
+        channelId: chFA.id,
+      });
+      assert.deepEqual(
+        faLast.files.map((f) => f.filePath),
+        ['eol.dat', 'tail.dat'],
+      );
+      const fbLast = await diffSvc.getScopedDiff(wsFolder.id, {
+        scope: 'last_turn',
+        channelId: chFB.id,
+      });
+      assert.deepEqual(
+        fbLast.files.map((f) => f.filePath),
+        ['b.txt'],
+      );
+      const aaRole = await diffSvc.getScopedDiff(wsFolder.id, {
+        scope: 'role:AA',
+        channelId: chFB.id,
+      });
+      assert.deepEqual(
+        aaRole.files.map((f) => f.filePath),
+        ['eol.dat', 'tail.dat'],
+      );
       const wtAll = await diffSvc.getScopedDiff(wsFolder.id, { scope: 'working_tree' });
-      assert.deepEqual(wtAll.files.map((f) => f.filePath), ['b.txt', 'eol.dat', 'tail.dat', 'unrelated.txt']);
+      assert.deepEqual(
+        wtAll.files.map((f) => f.filePath),
+        ['b.txt', 'eol.dat', 'tail.dat', 'unrelated.txt'],
+      );
 
       // Hunk-level revert & undo on EOL-only file (eol.dat)
       const eolEntry = faLast.files.find((f) => f.filePath === 'eol.dat')!;
@@ -953,30 +1082,98 @@ describe('DiffRevertService', () => {
 
       // Part B: Local Git AD-05 (F02 isolation)
       const repoDir = createGitRepo(root, 'local-git');
-      const wsGit = store.repos.workspaces.create({ id: 'ws_git_local', name: 'Local Git', repoPath: repoDir, defaultBranch: 'main' });
-      const chGA = store.repos.channels.create({ id: 'ch_ga', workspaceId: wsGit.id, type: 'group', title: 'GA' });
-      const chGB = store.repos.channels.create({ id: 'ch_gb', workspaceId: wsGit.id, type: 'group', title: 'GB' });
+      const wsGit = store.repos.workspaces.create({
+        id: 'ws_git_local',
+        name: 'Local Git',
+        repoPath: repoDir,
+        defaultBranch: 'main',
+      });
+      const chGA = store.repos.channels.create({
+        id: 'ch_ga',
+        workspaceId: wsGit.id,
+        type: 'group',
+        title: 'GA',
+      });
+      const chGB = store.repos.channels.create({
+        id: 'ch_gb',
+        workspaceId: wsGit.id,
+        type: 'group',
+        title: 'GB',
+      });
 
-      await turnSvc.captureGitSnapshot({ workspaceId: wsGit.id, channelId: chGA.id, roleCode: 'AA', driverRunId: 'rg_1', targetDir: repoDir });
+      await turnSvc.captureGitSnapshot({
+        workspaceId: wsGit.id,
+        channelId: chGA.id,
+        roleCode: 'AA',
+        driverRunId: 'rg_1',
+        targetDir: repoDir,
+      });
       fs.writeFileSync(path.join(repoDir, 'a.txt'), 'turn A\n', 'utf8');
-      await turnSvc.captureGitPostTurnSnapshot({ workspaceId: wsGit.id, channelId: chGA.id, roleCode: 'AA', driverRunId: 'rg_1', targetDir: repoDir, changedFiles: ['a.txt'] });
+      await turnSvc.captureGitPostTurnSnapshot({
+        workspaceId: wsGit.id,
+        channelId: chGA.id,
+        roleCode: 'AA',
+        driverRunId: 'rg_1',
+        targetDir: repoDir,
+        changedFiles: ['a.txt'],
+      });
 
-      await turnSvc.captureGitSnapshot({ workspaceId: wsGit.id, channelId: chGB.id, roleCode: 'BB', driverRunId: 'rg_2', targetDir: repoDir });
+      await turnSvc.captureGitSnapshot({
+        workspaceId: wsGit.id,
+        channelId: chGB.id,
+        roleCode: 'BB',
+        driverRunId: 'rg_2',
+        targetDir: repoDir,
+      });
       fs.writeFileSync(path.join(repoDir, 'b.txt'), 'turn B\n', 'utf8');
-      await turnSvc.captureGitPostTurnSnapshot({ workspaceId: wsGit.id, channelId: chGB.id, roleCode: 'BB', driverRunId: 'rg_2', targetDir: repoDir, changedFiles: ['b.txt'] });
+      await turnSvc.captureGitPostTurnSnapshot({
+        workspaceId: wsGit.id,
+        channelId: chGB.id,
+        roleCode: 'BB',
+        driverRunId: 'rg_2',
+        targetDir: repoDir,
+        changedFiles: ['b.txt'],
+      });
 
       fs.writeFileSync(path.join(repoDir, 'unrelated.txt'), 'manual\n', 'utf8');
 
-      const gaLast = await diffSvc.getScopedDiff(wsGit.id, { scope: 'last_turn', channelId: chGA.id });
-      assert.deepEqual(gaLast.files.map((f) => f.filePath), ['a.txt']);
-      const gaRoleAA = await diffSvc.getScopedDiff(wsGit.id, { scope: 'role:AA', channelId: chGA.id });
-      assert.deepEqual(gaRoleAA.files.map((f) => f.filePath), ['a.txt']);
-      const gbLast = await diffSvc.getScopedDiff(wsGit.id, { scope: 'last_turn', channelId: chGB.id });
-      assert.deepEqual(gbLast.files.map((f) => f.filePath), ['b.txt']);
-      const gbRoleAA = await diffSvc.getScopedDiff(wsGit.id, { scope: 'role:AA', channelId: chGB.id });
-      assert.deepEqual(gbRoleAA.files.map((f) => f.filePath), ['a.txt']);
+      const gaLast = await diffSvc.getScopedDiff(wsGit.id, {
+        scope: 'last_turn',
+        channelId: chGA.id,
+      });
+      assert.deepEqual(
+        gaLast.files.map((f) => f.filePath),
+        ['a.txt'],
+      );
+      const gaRoleAA = await diffSvc.getScopedDiff(wsGit.id, {
+        scope: 'role:AA',
+        channelId: chGA.id,
+      });
+      assert.deepEqual(
+        gaRoleAA.files.map((f) => f.filePath),
+        ['a.txt'],
+      );
+      const gbLast = await diffSvc.getScopedDiff(wsGit.id, {
+        scope: 'last_turn',
+        channelId: chGB.id,
+      });
+      assert.deepEqual(
+        gbLast.files.map((f) => f.filePath),
+        ['b.txt'],
+      );
+      const gbRoleAA = await diffSvc.getScopedDiff(wsGit.id, {
+        scope: 'role:AA',
+        channelId: chGB.id,
+      });
+      assert.deepEqual(
+        gbRoleAA.files.map((f) => f.filePath),
+        ['a.txt'],
+      );
       const gitWtAll = await diffSvc.getScopedDiff(wsGit.id, { scope: 'working_tree' });
-      assert.deepEqual(gitWtAll.files.map((f) => f.filePath), ['a.txt', 'b.txt', 'unrelated.txt']);
+      assert.deepEqual(
+        gitWtAll.files.map((f) => f.filePath),
+        ['a.txt', 'b.txt', 'unrelated.txt'],
+      );
 
       // Revert a.txt from local git last_turn works cleanly!
       await diffSvc.revertDiff(wsGit.id, {
@@ -991,8 +1188,18 @@ describe('DiffRevertService', () => {
 
       // Part C: Isolated worktree channel last_turn includes post-turn edits in its dedicated worktree (w2-09 parity)
       const wtRepoDir = createGitRepo(root, 'wt-git-w209');
-      const wsWt = store.repos.workspaces.create({ id: 'ws_git_wt_w209', name: 'WT Git', repoPath: wtRepoDir, defaultBranch: 'main' });
-      const chWt = store.repos.channels.create({ id: 'ch_wt_be', workspaceId: wsWt.id, type: 'group', title: 'BE WT' });
+      const wsWt = store.repos.workspaces.create({
+        id: 'ws_git_wt_w209',
+        name: 'WT Git',
+        repoPath: wtRepoDir,
+        defaultBranch: 'main',
+      });
+      const chWt = store.repos.channels.create({
+        id: 'ch_wt_be',
+        workspaceId: wsWt.id,
+        type: 'group',
+        title: 'BE WT',
+      });
       const directWt = await wt.ensureDirectChannelWorktree({
         workspaceId: wsWt.id,
         channelId: chWt.id,
@@ -1014,7 +1221,11 @@ describe('DiffRevertService', () => {
         worktreeSnapshotId: 'wts_be_w209',
         targetDir: directWt.worktreePath,
       });
-      fs.writeFileSync(path.join(directWt.worktreePath, 'src', 'be.ts'), 'export const be = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(directWt.worktreePath, 'src', 'be.ts'),
+        'export const be = 1;\n',
+        'utf8',
+      );
       await turnSvc.captureGitPostTurnSnapshot({
         workspaceId: wsWt.id,
         channelId: chWt.id,
@@ -1025,10 +1236,20 @@ describe('DiffRevertService', () => {
         changedFiles: ['src/be.ts'],
       });
       // Manual edit inside the dedicated worktree after turn completion
-      fs.writeFileSync(path.join(directWt.worktreePath, 'src', 'multi-wt.txt'), 'wt edit\n', 'utf8');
+      fs.writeFileSync(
+        path.join(directWt.worktreePath, 'src', 'multi-wt.txt'),
+        'wt edit\n',
+        'utf8',
+      );
 
-      const wtLast = await diffSvc.getScopedDiff(wsWt.id, { scope: 'last_turn', channelId: chWt.id });
-      assert.deepEqual(wtLast.files.map((f) => f.filePath), ['src/be.ts', 'src/multi-wt.txt']);
+      const wtLast = await diffSvc.getScopedDiff(wsWt.id, {
+        scope: 'last_turn',
+        channelId: chWt.id,
+      });
+      assert.deepEqual(
+        wtLast.files.map((f) => f.filePath),
+        ['src/be.ts', 'src/multi-wt.txt'],
+      );
     } finally {
       await eventBus.close();
       store.close();
@@ -1039,7 +1260,10 @@ describe('DiffRevertService', () => {
     const root = createTempDir('ad-diff-runid-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const wt = new WorktreeManager({ statePaths: paths });
     const turnSvc = new TurnSnapshotService({
       statePaths: paths,
@@ -1066,7 +1290,11 @@ describe('DiffRevertService', () => {
     try {
       const repoDir = createGitRepo(root, 'committed-turn-repo');
       fs.mkdirSync(path.join(repoDir, 'scripts', 'bot'), { recursive: true });
-      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoDir, 'scripts', 'bot', 'handle.ts'),
+        'export const v = 1;\n',
+        'utf8',
+      );
       gitSync(repoDir, ['add', '-A']);
       gitSync(repoDir, ['commit', '-m', 'add handle']);
 
@@ -1094,7 +1322,11 @@ describe('DiffRevertService', () => {
         driverRunId: 'run_commit_1',
         targetDir: repoDir,
       });
-      fs.writeFileSync(path.join(repoDir, 'scripts', 'bot', 'handle.ts'), 'export const v = 2;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoDir, 'scripts', 'bot', 'handle.ts'),
+        'export const v = 2;\n',
+        'utf8',
+      );
       gitSync(repoDir, ['add', 'scripts/bot/handle.ts']);
       gitSync(repoDir, ['commit', '-m', 'bump handle to 2']);
       await turnSvc.captureGitPostTurnSnapshot({
@@ -1137,7 +1369,10 @@ describe('DiffRevertService', () => {
       });
 
       // working_tree no longer contains scripts/bot/handle.ts
-      const wtDiff = await diffSvc.getScopedDiff(ws.id, { scope: 'working_tree', channelId: ch.id });
+      const wtDiff = await diffSvc.getScopedDiff(ws.id, {
+        scope: 'working_tree',
+        channelId: ch.id,
+      });
       assert.deepEqual(
         wtDiff.files.map((f) => f.filePath),
         ['cleanup.ts', 'other.ts'],
@@ -1162,9 +1397,7 @@ describe('DiffRevertService', () => {
       assert.ok(
         entry.hunks[0]!.lines.some((l) => l.kind === 'remove' && l.content.includes('v = 1')),
       );
-      assert.ok(
-        entry.hunks[0]!.lines.some((l) => l.kind === 'add' && l.content.includes('v = 2')),
-      );
+      assert.ok(entry.hunks[0]!.lines.some((l) => l.kind === 'add' && l.content.includes('v = 2')));
 
       // Unknown runId returns empty files without throwing or leaking another turn's diff
       const unknownDiff = await diffSvc.getScopedDiff(ws.id, {

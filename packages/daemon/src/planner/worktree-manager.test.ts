@@ -8,12 +8,9 @@ import { resolveStatePaths, type StatePaths } from '../config/state-paths.js';
 import { WorktreeManagerError } from '../ports/workspace-vcs.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import { DagOrchestrator, type DagOrchestratorOptions } from './dag-orchestrator.js';
-import {
-  buildScrubbedEnv,
-  type PrCommandInvocation,
-  type PrCommandRunner,
-  WorktreeManager,
-} from './worktree-manager.js';
+import { buildScrubbedEnv } from './worktree-git-parsers.js';
+import { WorktreeManager } from './worktree-manager.js';
+import type { PrCommandInvocation, PrCommandRunner } from './worktree-types.js';
 
 const tempRoots: string[] = [];
 
@@ -56,21 +53,22 @@ function createGitRepo(
   fs.writeFileSync(path.join(repoPath, 'README.md'), '# Initial Repo\n', 'utf8');
   fs.mkdirSync(path.join(repoPath, 'src'), { recursive: true });
   fs.writeFileSync(path.join(repoPath, 'src', 'app.ts'), 'export const app = 1;\n', 'utf8');
-  fs.writeFileSync(path.join(repoPath, 'src', 'remove-me.ts'), 'export const old = true;\n', 'utf8');
+  fs.writeFileSync(
+    path.join(repoPath, 'src', 'remove-me.ts'),
+    'export const old = true;\n',
+    'utf8',
+  );
   fs.writeFileSync(path.join(repoPath, '.gitignore'), 'ignored-dir/\n*.log\n', 'utf8');
   gitSync(repoPath, ['add', '-A']);
-  gitSync(
-    repoPath,
-    [
-      '-c',
-      'user.name=Repo Tester',
-      '-c',
-      'user.email=tester@example.com',
-      'commit',
-      '-m',
-      'initial commit',
-    ],
-  );
+  gitSync(repoPath, [
+    '-c',
+    'user.name=Repo Tester',
+    '-c',
+    'user.email=tester@example.com',
+    'commit',
+    '-m',
+    'initial commit',
+  ]);
   const initialCommit = gitSync(repoPath, ['rev-parse', '--verify', 'HEAD']).trim();
   return { repoPath, initialCommit };
 }
@@ -222,11 +220,19 @@ describe('WorktreeManager', () => {
         'HEAD',
       );
       assert.equal(
-        gitSync(repoPath, ['for-each-ref', '--format=%(refname)', 'refs/heads/integration/']).trim(),
+        gitSync(repoPath, [
+          'for-each-ref',
+          '--format=%(refname)',
+          'refs/heads/integration/',
+        ]).trim(),
         '',
       );
       assert.equal(
-        gitSync(repoPath, ['rev-parse', '--verify', 'refs/delegate/plans/plan-clean-1/integration']).trim(),
+        gitSync(repoPath, [
+          'rev-parse',
+          '--verify',
+          'refs/delegate/plans/plan-clean-1/integration',
+        ]).trim(),
         initialCommit,
       );
     });
@@ -243,7 +249,11 @@ describe('WorktreeManager', () => {
 
       fs.writeFileSync(path.join(repoPath, 'src', 'app.ts'), 'export const app = 42;\n', 'utf8');
       fs.rmSync(path.join(repoPath, 'src', 'remove-me.ts'));
-      fs.writeFileSync(path.join(repoPath, 'src', 'untracked.ts'), 'export const u = true;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoPath, 'src', 'untracked.ts'),
+        'export const u = true;\n',
+        'utf8',
+      );
       fs.mkdirSync(path.join(repoPath, 'ignored-dir'), { recursive: true });
       fs.writeFileSync(path.join(repoPath, 'ignored-dir', 'secret.txt'), 'keep-ignored\n', 'utf8');
       const indexTreeBefore = readIndexTreeSha(repoPath);
@@ -327,7 +337,7 @@ describe('WorktreeManager', () => {
           planId: 'plan-hook-1',
           repoPath,
           worktreeInitHook:
-            'node -e "const fs = require(\'fs\'); fs.writeFileSync(\'.hook.log\', String(process.env.AGENT_DELEGATE_DAEMON_TOKEN || \'SCRUBBED\'))"',
+            "node -e \"const fs = require('fs'); fs.writeFileSync('.hook.log', String(process.env.AGENT_DELEGATE_DAEMON_TOKEN || 'SCRUBBED'))\"",
         });
         assert.equal(
           fs.readFileSync(path.join(integration.integrationWorktreePath, '.hook.log'), 'utf8'),
@@ -350,7 +360,11 @@ describe('WorktreeManager', () => {
             err.code === 'WORKTREE_INIT_HOOK_FAILED',
         );
 
-        const failedSubtaskDir = path.join(statePaths.subtaskWorktreesDir, 'plan-hook-1', 'task-fail');
+        const failedSubtaskDir = path.join(
+          statePaths.subtaskWorktreesDir,
+          'plan-hook-1',
+          'task-fail',
+        );
         assert.equal(fs.existsSync(failedSubtaskDir), false);
         const branchList = gitSync(repoPath, ['branch', '--list', 'subtask/plan-hook-1/task-fail']);
         assert.equal(branchList.trim(), '');
@@ -389,7 +403,11 @@ describe('WorktreeManager', () => {
       fs.writeFileSync(path.join(sub1.subtaskWorktreePath, 'src', 'discard.ts'), 'dirty\n', 'utf8');
 
       // Advance integration HEAD directly (simulating another subtask merged).
-      fs.writeFileSync(path.join(integration.integrationWorktreePath, 'src', 'upstream.ts'), 'v2\n', 'utf8');
+      fs.writeFileSync(
+        path.join(integration.integrationWorktreePath, 'src', 'upstream.ts'),
+        'v2\n',
+        'utf8',
+      );
       gitSync(integration.integrationWorktreePath, ['add', 'src/upstream.ts']);
       gitSync(integration.integrationWorktreePath, ['commit', '-m', 'upstream change']);
       const newIntHead = gitSync(integration.integrationWorktreePath, ['rev-parse', 'HEAD']).trim();
@@ -403,8 +421,14 @@ describe('WorktreeManager', () => {
       });
 
       assert.equal(resetRes.baseCommit, newIntHead);
-      assert.equal(fs.existsSync(path.join(resetRes.subtaskWorktreePath, 'src', 'discard.ts')), false);
-      assert.equal(fs.existsSync(path.join(resetRes.subtaskWorktreePath, 'src', 'upstream.ts')), true);
+      assert.equal(
+        fs.existsSync(path.join(resetRes.subtaskWorktreePath, 'src', 'discard.ts')),
+        false,
+      );
+      assert.equal(
+        fs.existsSync(path.join(resetRes.subtaskWorktreePath, 'src', 'upstream.ts')),
+        true,
+      );
     });
   });
 
@@ -475,7 +499,11 @@ describe('WorktreeManager', () => {
       const outsideFile = path.join(outsideDir, 'outside.txt');
       fs.writeFileSync(outsideFile, 'secret\n', 'utf8');
       if (process.platform === 'win32') {
-        fs.symlinkSync(outsideDir, path.join(sub.subtaskWorktreePath, 'src', 'escape-dir'), 'junction');
+        fs.symlinkSync(
+          outsideDir,
+          path.join(sub.subtaskWorktreePath, 'src', 'escape-dir'),
+          'junction',
+        );
         const escaped = await manager.verifySubtaskAllowPaths({
           subtaskWorktreePath: sub.subtaskWorktreePath,
           baseCommit: sub.baseCommit,
@@ -535,8 +563,16 @@ describe('WorktreeManager', () => {
       ]);
 
       // Leave changes uncommitted in t1 and t2; leave t3 completely clean (no-op).
-      fs.writeFileSync(path.join(sub1.subtaskWorktreePath, 'src', 'one.ts'), 'export const one = 1;\n', 'utf8');
-      fs.writeFileSync(path.join(sub2.subtaskWorktreePath, 'src', 'two.ts'), 'export const two = 2;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub1.subtaskWorktreePath, 'src', 'one.ts'),
+        'export const one = 1;\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(sub2.subtaskWorktreePath, 'src', 'two.ts'),
+        'export const two = 2;\n',
+        'utf8',
+      );
 
       const [res1, res2, res3] = await Promise.all([
         manager.acceptAndMergeSubtask({
@@ -581,8 +617,14 @@ describe('WorktreeManager', () => {
       assert.equal(res2.worktreeCleaned, true);
       assert.equal(res3.worktreeCleaned, true);
 
-      assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, 'src', 'one.ts')), true);
-      assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, 'src', 'two.ts')), true);
+      assert.equal(
+        fs.existsSync(path.join(integration.integrationWorktreePath, 'src', 'one.ts')),
+        true,
+      );
+      assert.equal(
+        fs.existsSync(path.join(integration.integrationWorktreePath, 'src', 'two.ts')),
+        true,
+      );
       assert.equal(fs.existsSync(sub1.subtaskWorktreePath), false);
       assert.equal(fs.existsSync(sub2.subtaskWorktreePath), false);
       assert.equal(fs.existsSync(sub3.subtaskWorktreePath), false);
@@ -615,8 +657,16 @@ describe('WorktreeManager', () => {
         integrationBranch: integration.integrationBranch,
       });
 
-      fs.writeFileSync(path.join(sub1.subtaskWorktreePath, 'src', 'app.ts'), 'export const app = "from-t1";\n', 'utf8');
-      fs.writeFileSync(path.join(sub2.subtaskWorktreePath, 'src', 'app.ts'), 'export const app = "from-t2";\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub1.subtaskWorktreePath, 'src', 'app.ts'),
+        'export const app = "from-t1";\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(sub2.subtaskWorktreePath, 'src', 'app.ts'),
+        'export const app = "from-t2";\n',
+        'utf8',
+      );
 
       const merged1 = await manager.acceptAndMergeSubtask({
         planId: 'plan-conf-1',
@@ -648,11 +698,17 @@ describe('WorktreeManager', () => {
       assert.equal(fs.existsSync(sub2.subtaskWorktreePath), true);
 
       // Integration worktree must have no lingering merge conflict state.
-      assert.equal(gitSync(integration.integrationWorktreePath, ['status', '--porcelain']).trim(), '');
+      assert.equal(
+        gitSync(integration.integrationWorktreePath, ['status', '--porcelain']).trim(),
+        '',
+      );
       assert.equal(
         fs.existsSync(
           path.join(
-            gitSync(integration.integrationWorktreePath, ['rev-parse', '--absolute-git-dir']).trim(),
+            gitSync(integration.integrationWorktreePath, [
+              'rev-parse',
+              '--absolute-git-dir',
+            ]).trim(),
             'MERGE_HEAD',
           ),
         ),
@@ -677,7 +733,11 @@ describe('WorktreeManager', () => {
         integrationWorktreePath: integration.integrationWorktreePath,
         integrationBranch: integration.integrationBranch,
       });
-      fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'feature.ts'), 'export const f = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub.subtaskWorktreePath, 'src', 'feature.ts'),
+        'export const f = 1;\n',
+        'utf8',
+      );
 
       await assert.rejects(
         () =>
@@ -696,7 +756,10 @@ describe('WorktreeManager', () => {
         (err: unknown) =>
           err instanceof WorktreeManagerError && err.code === 'VERIFY_COMMAND_FAILED',
       );
-      assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, 'src', 'feature.ts')), false);
+      assert.equal(
+        fs.existsSync(path.join(integration.integrationWorktreePath, 'src', 'feature.ts')),
+        false,
+      );
       assert.equal(fs.existsSync(sub.subtaskWorktreePath), true);
     });
   });
@@ -725,14 +788,25 @@ describe('WorktreeManager', () => {
       });
 
       // One committed file and one untracked file in subtask worktree.
-      fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'app.ts'), 'export const app = 200;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub.subtaskWorktreePath, 'src', 'app.ts'),
+        'export const app = 200;\n',
+        'utf8',
+      );
       gitSync(sub.subtaskWorktreePath, ['add', 'src/app.ts']);
       gitSync(sub.subtaskWorktreePath, ['commit', '-m', 'update app']);
-      fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'untracked-new.ts'), 'export const n = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub.subtaskWorktreePath, 'src', 'untracked-new.ts'),
+        'export const n = 1;\n',
+        'utf8',
+      );
 
       // Live subtask diff includes both committed and untracked edits without mutating index.
       const subIndexBefore = fs.readFileSync(
-        path.join(gitSync(sub.subtaskWorktreePath, ['rev-parse', '--absolute-git-dir']).trim(), 'index'),
+        path.join(
+          gitSync(sub.subtaskWorktreePath, ['rev-parse', '--absolute-git-dir']).trim(),
+          'index',
+        ),
       );
       const liveDiff = await manager.getSubtaskDiff({
         repoPath,
@@ -742,13 +816,16 @@ describe('WorktreeManager', () => {
         integrationBranch: integration.integrationBranch,
       });
       const subIndexAfter = fs.readFileSync(
-        path.join(gitSync(sub.subtaskWorktreePath, ['rev-parse', '--absolute-git-dir']).trim(), 'index'),
+        path.join(
+          gitSync(sub.subtaskWorktreePath, ['rev-parse', '--absolute-git-dir']).trim(),
+          'index',
+        ),
       );
       assert.equal(Buffer.compare(subIndexBefore, subIndexAfter), 0);
-      assert.deepEqual(
-        liveDiff.files.map((f) => f.path).sort(),
-        ['src/app.ts', 'src/untracked-new.ts'],
-      );
+      assert.deepEqual(liveDiff.files.map((f) => f.path).sort(), [
+        'src/app.ts',
+        'src/untracked-new.ts',
+      ]);
       assert.ok((liveDiff.unifiedDiff ?? '').includes('src/untracked-new.ts'));
 
       const merged = await manager.acceptAndMergeSubtask({
@@ -777,10 +854,10 @@ describe('WorktreeManager', () => {
       });
       assert.equal(postGcDiff.unifiedDiff, null);
       assert.equal(postGcDiff.truncated, false);
-      assert.deepEqual(
-        postGcDiff.files.map((f) => f.path).sort(),
-        ['src/app.ts', 'src/untracked-new.ts'],
-      );
+      assert.deepEqual(postGcDiff.files.map((f) => f.path).sort(), [
+        'src/app.ts',
+        'src/untracked-new.ts',
+      ]);
 
       // Plan diff diffs dirtySnapshotCommit..integrationBranch, so README.md is excluded!
       const planDiff = await manager.getPlanDiff({
@@ -791,10 +868,10 @@ describe('WorktreeManager', () => {
         integrationBranch: integration.integrationBranch,
       });
       assert.equal(planDiff.dirtySnapshotCommit, integration.dirtySnapshotCommit);
-      assert.deepEqual(
-        planDiff.files.map((f) => f.path).sort(),
-        ['src/app.ts', 'src/untracked-new.ts'],
-      );
+      assert.deepEqual(planDiff.files.map((f) => f.path).sort(), [
+        'src/app.ts',
+        'src/untracked-new.ts',
+      ]);
       // maxDiffBytes: 256 triggers truncation on full diff.
       assert.equal(planDiff.truncated, true);
       assert.ok((planDiff.unifiedDiff ?? '').length <= 256);
@@ -819,7 +896,11 @@ describe('WorktreeManager', () => {
         integrationWorktreePath: integration.integrationWorktreePath,
         integrationBranch: integration.integrationBranch,
       });
-      fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'delivered.ts'), 'export const d = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub.subtaskWorktreePath, 'src', 'delivered.ts'),
+        'export const d = 1;\n',
+        'utf8',
+      );
       const mergedSub = await manager.acceptAndMergeSubtask({
         planId: 'plan-merge-1',
         subtaskId: 't1',
@@ -900,7 +981,11 @@ describe('WorktreeManager', () => {
       assert.equal(gitSync(repoPath, ['branch', '--list', 'integration/plan-merge-1']).trim(), '');
       assert.equal(gitSync(repoPath, ['branch', '--list', 'subtask/plan-merge-1/*']).trim(), '');
       assert.equal(
-        gitSync(repoPath, ['for-each-ref', '--format=%(refname)', 'refs/delegate/plans/plan-merge-1/']).trim(),
+        gitSync(repoPath, [
+          'for-each-ref',
+          '--format=%(refname)',
+          'refs/delegate/plans/plan-merge-1/',
+        ]).trim(),
         '',
       );
     });
@@ -922,7 +1007,11 @@ describe('WorktreeManager', () => {
         integrationWorktreePath: integration.integrationWorktreePath,
         integrationBranch: integration.integrationBranch,
       });
-      fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'ff.ts'), 'export const ff = true;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub.subtaskWorktreePath, 'src', 'ff.ts'),
+        'export const ff = true;\n',
+        'utf8',
+      );
       await manager.acceptAndMergeSubtask({
         planId: 'plan-ff-1',
         subtaskId: 't1',
@@ -973,7 +1062,11 @@ describe('WorktreeManager', () => {
         integrationBranch: integration.integrationBranch,
       });
 
-      fs.writeFileSync(path.join(sub1.subtaskWorktreePath, 'src', 'mc.ts'), 'export const mc = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub1.subtaskWorktreePath, 'src', 'mc.ts'),
+        'export const mc = 1;\n',
+        'utf8',
+      );
       await manager.acceptAndMergeSubtask({
         planId: 'plan-mc-1',
         subtaskId: 't1',
@@ -1037,7 +1130,9 @@ describe('WorktreeManager', () => {
         planId: 'plan-mc-1',
         repoPath,
       });
-      assert.ok(planClean.cleanedWorktreePaths.includes(path.resolve(integration.integrationWorktreePath)));
+      assert.ok(
+        planClean.cleanedWorktreePaths.includes(path.resolve(integration.integrationWorktreePath)),
+      );
       assert.ok(planClean.cleanedWorktreePaths.includes(path.resolve(sub2.subtaskWorktreePath)));
       assert.equal(fs.existsSync(integration.integrationWorktreePath), false);
       assert.equal(fs.existsSync(sub2.subtaskWorktreePath), false);
@@ -1093,7 +1188,11 @@ describe('WorktreeManager', () => {
       assert.ok(recorded[1]?.args.includes('--draft'));
       assert.equal(fs.existsSync(integration.integrationWorktreePath), false);
       assert.equal(
-        gitSync(repoPath, ['for-each-ref', '--format=%(refname)', 'refs/delegate/plans/plan-pr-1/']).trim(),
+        gitSync(repoPath, [
+          'for-each-ref',
+          '--format=%(refname)',
+          'refs/delegate/plans/plan-pr-1/',
+        ]).trim(),
         '',
       );
 
@@ -1368,7 +1467,11 @@ describe('WorktreeManager', () => {
       assert.deepEqual(cleanAllow.changedPaths, []);
 
       // Subtask edits allowed src/app.ts -> getSubtaskDiff and acceptAndMergeSubtask exclude hook artifacts!
-      fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'app.ts'), 'export const app = 99;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub.subtaskWorktreePath, 'src', 'app.ts'),
+        'export const app = 99;\n',
+        'utf8',
+      );
       const diff = await restartedManager.getSubtaskDiff({
         repoPath,
         integrationWorktreePath: integration.integrationWorktreePath,
@@ -1405,8 +1508,14 @@ describe('WorktreeManager', () => {
         allowPaths: ['src/app.ts'],
       });
       assert.equal(mergeRes.outcome, 'merged');
-      assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, '.hook-artifact')), false);
-      assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, 'ext-cache')), false);
+      assert.equal(
+        fs.existsSync(path.join(integration.integrationWorktreePath, '.hook-artifact')),
+        false,
+      );
+      assert.equal(
+        fs.existsSync(path.join(integration.integrationWorktreePath, 'ext-cache')),
+        false,
+      );
       assert.equal(fs.existsSync(baselineFile), false);
     });
 
@@ -1456,7 +1565,11 @@ describe('WorktreeManager', () => {
       assert.equal(fs.existsSync(b3), true);
 
       // Merge st_1 -> st_1 baseline removed, sibling st_2 and st_3 baselines preserved.
-      fs.writeFileSync(path.join(sub1.subtaskWorktreePath, 'src', 'a.ts'), 'export const a = 2;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub1.subtaskWorktreePath, 'src', 'a.ts'),
+        'export const a = 2;\n',
+        'utf8',
+      );
       const merge1 = await manager.acceptAndMergeSubtask({
         planId: 'plan_hook_multi',
         subtaskId: 'st_1',
@@ -1502,7 +1615,11 @@ describe('WorktreeManager', () => {
       assert.equal(fs.existsSync(b2), true);
 
       // st_2 edits allowed src/b.ts -> verifySubtaskAllowPaths ignores .hook-cache and merges cleanly.
-      fs.writeFileSync(path.join(sub2.subtaskWorktreePath, 'src', 'b.ts'), 'export const b = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub2.subtaskWorktreePath, 'src', 'b.ts'),
+        'export const b = 1;\n',
+        'utf8',
+      );
       const allow2 = await manager.verifySubtaskAllowPaths({
         subtaskWorktreePath: sub2.subtaskWorktreePath,
         baseCommit: sub2.baseCommit,
@@ -1627,10 +1744,18 @@ describe('WorktreeManager', () => {
         if (fs.existsSync(pidFile)) {
           grandchildPid = Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
           const deadline = Date.now() + 3_000;
-          while (Number.isFinite(grandchildPid) && isPidAlive(grandchildPid) && Date.now() < deadline) {
+          while (
+            Number.isFinite(grandchildPid) &&
+            isPidAlive(grandchildPid) &&
+            Date.now() < deadline
+          ) {
             await new Promise((r) => setTimeout(r, 50));
           }
-          assert.equal(isPidAlive(grandchildPid), false, 'Grandchild process must be terminated on win32 hook timeout');
+          assert.equal(
+            isPidAlive(grandchildPid),
+            false,
+            'Grandchild process must be terminated on win32 hook timeout',
+          );
         }
       } finally {
         if (grandchildPid !== null && Number.isFinite(grandchildPid) && isPidAlive(grandchildPid)) {
@@ -1692,7 +1817,11 @@ describe('WorktreeManager', () => {
           while (Number.isFinite(timeoutPid) && isPidAlive(timeoutPid) && Date.now() < deadline) {
             await new Promise((r) => setTimeout(r, 50));
           }
-          assert.equal(isPidAlive(timeoutPid), false, 'Verify grandchild must be killed on timeout');
+          assert.equal(
+            isPidAlive(timeoutPid),
+            false,
+            'Verify grandchild must be killed on timeout',
+          );
         }
 
         // 2. AbortSignal path kills grandchild tree (use a generous timeout so abort does not race verifyTimeoutMs)
@@ -1710,7 +1839,11 @@ describe('WorktreeManager', () => {
         } as unknown as DagOrchestratorOptions);
         const abortPidFile = path.join(root, 'verify-abort.pid');
         const ac = new AbortController();
-        const verifyPromise = abortOrchestrator.runVerifyCommand(makeSpawnCmd(abortPidFile), root, ac.signal);
+        const verifyPromise = abortOrchestrator.runVerifyCommand(
+          makeSpawnCmd(abortPidFile),
+          root,
+          ac.signal,
+        );
         const rawAbortPid = await waitForFile(abortPidFile);
         abortPid = Number.parseInt(rawAbortPid, 10);
         ac.abort();
@@ -1760,11 +1893,7 @@ describe('WorktreeManager', () => {
         'console.log("https://github.com/acme/agent-delegate/pull/777");\n',
         'utf8',
       );
-      fs.writeFileSync(
-        ghCmd,
-        '@ECHO off\r\n"%_prog%" "%dp0%\\gh.mjs" %*\r\n',
-        'utf8',
-      );
+      fs.writeFileSync(ghCmd, '@ECHO off\r\n"%_prog%" "%dp0%\\gh.mjs" %*\r\n', 'utf8');
 
       const manager = new WorktreeManager({ statePaths });
       const integration = await manager.createIntegrationWorktree({
@@ -1812,7 +1941,10 @@ describe('WorktreeManager', () => {
       process.env['MSYSTEM'] = 'MINGW64';
       try {
         const env = buildScrubbedEnv();
-        assert.equal(Object.keys(env).some((key) => key.toUpperCase() === 'MSYSTEM'), false);
+        assert.equal(
+          Object.keys(env).some((key) => key.toUpperCase() === 'MSYSTEM'),
+          false,
+        );
         assert.equal(env['GIT_TERMINAL_PROMPT'], '0');
         const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH');
         assert.ok(pathKey !== undefined && (env[pathKey] ?? '').length > 0);
@@ -1831,7 +1963,10 @@ describe('WorktreeManager', () => {
       process.env['msystem'] = 'MINGW64';
       try {
         const env = buildScrubbedEnv();
-        assert.equal(Object.keys(env).some((key) => key.toUpperCase() === 'MSYSTEM'), false);
+        assert.equal(
+          Object.keys(env).some((key) => key.toUpperCase() === 'MSYSTEM'),
+          false,
+        );
       } finally {
         delete process.env['msystem'];
         if (prevMsystem === undefined) {
@@ -2061,8 +2196,14 @@ describe('WorktreeManager', () => {
         created.worktreePath,
         path.resolve(path.join(statePaths.worktreesDir, 'ws_1', 'direct_ch_direct_1')),
       );
-      assert.equal(gitSync(created.worktreePath, ['rev-parse', '--verify', 'HEAD']).trim(), initialCommit);
-      assert.equal(fs.readFileSync(path.join(created.worktreePath, 'README.md'), 'utf8'), '# Initial Repo\n');
+      assert.equal(
+        gitSync(created.worktreePath, ['rev-parse', '--verify', 'HEAD']).trim(),
+        initialCommit,
+      );
+      assert.equal(
+        fs.readFileSync(path.join(created.worktreePath, 'README.md'), 'utf8'),
+        '# Initial Repo\n',
+      );
 
       // Verify HEAD is detached (no symbolic-ref).
       assert.throws(() => gitSync(created.worktreePath, ['symbolic-ref', '--short', 'HEAD']));
@@ -2075,7 +2216,10 @@ describe('WorktreeManager', () => {
       });
       assert.equal(reused.created, false);
       assert.equal(reused.worktreePath, created.worktreePath);
-      assert.equal(fs.readFileSync(path.join(reused.worktreePath, 'local-note.txt'), 'utf8'), 'keep me\n');
+      assert.equal(
+        fs.readFileSync(path.join(reused.worktreePath, 'local-note.txt'), 'utf8'),
+        'keep me\n',
+      );
 
       // 3. Default baseCommit (omitted) tracks current HEAD on a fresh channel.
       const headChannel = await manager.ensureDirectChannelWorktree({
@@ -2137,7 +2281,10 @@ describe('WorktreeManager', () => {
         repoPath,
       });
       assert.equal(reusedSame.created, false);
-      assert.equal(fs.readFileSync(path.join(reusedSame.worktreePath, 'keep-on-turn2.txt'), 'utf8'), 'alive\n');
+      assert.equal(
+        fs.readFileSync(path.join(reusedSame.worktreePath, 'keep-on-turn2.txt'), 'utf8'),
+        'alive\n',
+      );
 
       let altStateDir: string;
       let altRepoPath: string;
@@ -2162,7 +2309,10 @@ describe('WorktreeManager', () => {
         fs.realpathSync.native(reusedAlt.worktreePath),
         fs.realpathSync.native(first.worktreePath),
       );
-      assert.equal(fs.readFileSync(path.join(reusedAlt.worktreePath, 'keep-on-turn2.txt'), 'utf8'), 'alive\n');
+      assert.equal(
+        fs.readFileSync(path.join(reusedAlt.worktreePath, 'keep-on-turn2.txt'), 'utf8'),
+        'alive\n',
+      );
 
       await manager.removeDirectChannelWorktree({
         workspaceId: 'ws_short',
@@ -2180,7 +2330,11 @@ describe('WorktreeManager', () => {
       const { repoPath } = createGitRepo(root);
       const manager = new WorktreeManager({ statePaths });
 
-      fs.writeFileSync(path.join(repoPath, '.gitignore'), '.env*\nconfig/local/\nbig.dat\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoPath, '.gitignore'),
+        '.env*\nconfig/local/\nbig.dat\n',
+        'utf8',
+      );
       gitSync(repoPath, ['add', '.gitignore']);
       gitSync(repoPath, ['commit', '-m', 'gitignore']);
 
@@ -2200,9 +2354,15 @@ describe('WorktreeManager', () => {
         repoPath,
         baselineMode: 'dirty_snapshot',
       });
-      assert.equal(fs.readFileSync(path.join(integration.integrationWorktreePath, '.env'), 'utf8'), 'API_KEY=123\n');
       assert.equal(
-        fs.readFileSync(path.join(integration.integrationWorktreePath, 'config', 'local', 'dev.json'), 'utf8'),
+        fs.readFileSync(path.join(integration.integrationWorktreePath, '.env'), 'utf8'),
+        'API_KEY=123\n',
+      );
+      assert.equal(
+        fs.readFileSync(
+          path.join(integration.integrationWorktreePath, 'config', 'local', 'dev.json'),
+          'utf8',
+        ),
         '{"ok":true}\n',
       );
       assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, 'big.dat')), false);
@@ -2217,7 +2377,10 @@ describe('WorktreeManager', () => {
         integrationBranch: integration.integrationBranch,
         worktreeInclude: ['.env.extra'],
       });
-      assert.equal(fs.readFileSync(path.join(sub.subtaskWorktreePath, '.env.extra'), 'utf8'), 'EXTRA=1\n');
+      assert.equal(
+        fs.readFileSync(path.join(sub.subtaskWorktreePath, '.env.extra'), 'utf8'),
+        'EXTRA=1\n',
+      );
       const allowRes = await manager.verifySubtaskAllowPaths({
         subtaskWorktreePath: sub.subtaskWorktreePath,
         baseCommit: sub.baseCommit,
@@ -2229,11 +2392,17 @@ describe('WorktreeManager', () => {
 
       // Traversal / .git patterns must be rejected with 400 INVALID_PATH
       await assert.rejects(
-        () => manager.syncWorktreeIncludes(repoPath, integration.integrationWorktreePath, ['../escape']),
+        () =>
+          manager.syncWorktreeIncludes(repoPath, integration.integrationWorktreePath, [
+            '../escape',
+          ]),
         (err: unknown) => err instanceof WorktreeManagerError && err.code === 'INVALID_PATH',
       );
       await assert.rejects(
-        () => manager.syncWorktreeIncludes(repoPath, integration.integrationWorktreePath, ['.git/config']),
+        () =>
+          manager.syncWorktreeIncludes(repoPath, integration.integrationWorktreePath, [
+            '.git/config',
+          ]),
         (err: unknown) => err instanceof WorktreeManagerError && err.code === 'INVALID_PATH',
       );
 
@@ -2266,7 +2435,11 @@ describe('WorktreeManager', () => {
         channelId: 'ch_arch',
         repoPath,
       });
-      fs.writeFileSync(path.join(direct.worktreePath, 'src', 'app.ts'), 'export const app = 88;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(direct.worktreePath, 'src', 'app.ts'),
+        'export const app = 88;\n',
+        'utf8',
+      );
       fs.writeFileSync(path.join(direct.worktreePath, 'notes.txt'), 'untracked note\n', 'utf8');
 
       const archived = await manager.archiveWorktreeToSnapshotRef({
@@ -2406,7 +2579,11 @@ describe('WorktreeManager', () => {
           integrationWorktreePath: integ.integrationWorktreePath,
           integrationBranch: integ.integrationBranch,
         });
-        fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'plan-clean.ts'), 'export const c = 1;\n', 'utf8');
+        fs.writeFileSync(
+          path.join(sub.subtaskWorktreePath, 'src', 'plan-clean.ts'),
+          'export const c = 1;\n',
+          'utf8',
+        );
         await manager.acceptAndMergeSubtask({
           planId: 'plan_ad19_clean',
           subtaskId: 'st_1',
@@ -2436,7 +2613,9 @@ describe('WorktreeManager', () => {
           cleanupWorktrees: true,
         });
 
-        const parents = gitSync(repoPath, ['rev-list', '--parents', '-n', '1', 'HEAD']).trim().split(/\s+/);
+        const parents = gitSync(repoPath, ['rev-list', '--parents', '-n', '1', 'HEAD'])
+          .trim()
+          .split(/\s+/);
         assert.deepEqual(parents, [res.mergedCommit, preHead, integHead]);
         assert.equal(fs.existsSync(path.join(repoPath, 'src', 'plan-clean.ts')), true);
         assert.equal(fs.existsSync(path.join(repoPath, 'wip-snap.txt')), false);
@@ -2459,7 +2638,11 @@ describe('WorktreeManager', () => {
           integrationWorktreePath: integ.integrationWorktreePath,
           integrationBranch: integ.integrationBranch,
         });
-        fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'plan-squash.ts'), 'export const s = 1;\n', 'utf8');
+        fs.writeFileSync(
+          path.join(sub.subtaskWorktreePath, 'src', 'plan-squash.ts'),
+          'export const s = 1;\n',
+          'utf8',
+        );
         await manager.acceptAndMergeSubtask({
           planId: 'plan_ad19_squash',
           subtaskId: 'st_1',
@@ -2485,10 +2668,15 @@ describe('WorktreeManager', () => {
           cleanupWorktrees: true,
         });
 
-        const parents = gitSync(repoPath, ['rev-list', '--parents', '-n', '1', 'HEAD']).trim().split(/\s+/);
+        const parents = gitSync(repoPath, ['rev-list', '--parents', '-n', '1', 'HEAD'])
+          .trim()
+          .split(/\s+/);
         assert.deepEqual(parents, [res.mergedCommit, preHead]);
         assert.equal(fs.existsSync(path.join(repoPath, 'src', 'plan-squash.ts')), true);
-        assert.equal(fs.readFileSync(path.join(repoPath, 'local-wip.txt'), 'utf8'), 'untracked wip\n');
+        assert.equal(
+          fs.readFileSync(path.join(repoPath, 'local-wip.txt'), 'utf8'),
+          'untracked wip\n',
+        );
       }
     });
   });

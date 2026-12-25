@@ -5,11 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { clampEffortToSupported } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
-import {
-  ensureStateDirectories,
-  initializeStateRoot,
-  resolveStatePaths,
-} from '../config/index.js';
+import { ensureStateDirectories, initializeStateRoot, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
 import { ModelProbeService } from '../doctor/model-probe-service.js';
 import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-code-driver.js';
@@ -17,7 +13,7 @@ import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { buildPiRpcArgs, buildPiTurnPlan } from '../drivers/pi/pi-driver.js';
 import { SessionOverlay } from '../overlay/index.js';
 import { RosterService } from '../services/roster-service.js';
-import { buildCodexConfigToml } from './mcp-config.js';
+import { buildCodexConfigToml } from './codex-config-builder.js';
 
 function makeTempDir(prefix: string): string {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -85,7 +81,10 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
 
       const generatedToml = fs.readFileSync(mounted.codexConfigPath, 'utf8');
       assert.match(generatedToml, /sandbox_mode = "read-only"/);
-      assert.match(generatedToml, /openai_base_url = "http:\/\/127\.0\.0\.1:3425\/backend-api\/codex"/);
+      assert.match(
+        generatedToml,
+        /openai_base_url = "http:\/\/127\.0\.0\.1:3425\/backend-api\/codex"/,
+      );
       assert.match(generatedToml, /model_provider = "magpie"/);
       assert.match(generatedToml, /\[model_providers\.magpie\]/);
       assert.match(generatedToml, /base_url = "http:\/\/127\.0\.0\.1:28765\/v1"/);
@@ -107,7 +106,8 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
         systemPromptPath: '/tmp/sys.md',
         systemPromptContent: 'You are a reviewer.',
         readOnly: true,
-        userCodexConfigRaw: 'model_provider = "magpie"\n[model_providers.magpie]\nbase_url = "http://127.0.0.1:28765/v1"\n',
+        userCodexConfigRaw:
+          'model_provider = "magpie"\n[model_providers.magpie]\nbase_url = "http://127.0.0.1:28765/v1"\n',
       });
       assert.match(pureToml, /model_provider = "magpie"/);
       assert.match(pureToml, /\[model_providers\.magpie\]/);
@@ -211,7 +211,10 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
       assert.ok(piEngine.models.includes('magpie/group/dynamic'));
       assert.equal(piEngine.defaultModel, 'magpie/blue/volcengine/deepseek-v4.1-flash');
       assert.equal(piEngine.defaultEffort, 'max');
-      assert.ok(piEngine.supportedEfforts.includes('max'), 'Pi supportedEfforts must include max when configured');
+      assert.ok(
+        piEngine.supportedEfforts.includes('max'),
+        'Pi supportedEfforts must include max when configured',
+      );
 
       // Pi CLI natively accepts --thinking max (and clamps ultra -> max); Claude keeps xhigh->high and supports max
       const piMaxPlan = buildPiTurnPlan(
@@ -322,7 +325,10 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
       });
       assert.equal(reviewer.reasoningEffort, 'ultra');
       assert.equal(reviewer.permissionMode, 'readonly_review');
-      assert.match(roster.getAgentMemo(reviewer.id).contentMarkdown, /Always check race conditions/);
+      assert.match(
+        roster.getAgentMemo(reviewer.id).contentMarkdown,
+        /Always check race conditions/,
+      );
 
       const updated = roster.updateAgent(reviewer.id, {
         reasoningEffort: 'max',
@@ -517,10 +523,7 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
     const resNonMagpie = await runProbe(({ codexDir }) => {
       fs.writeFileSync(
         path.join(codexDir, 'config.toml'),
-        [
-          'model = "gpt-5.3-codex"',
-          'openai_base_url = "https://api.openai.com/v1"',
-        ].join('\n'),
+        ['model = "gpt-5.3-codex"', 'openai_base_url = "https://api.openai.com/v1"'].join('\n'),
       );
     });
     assert.equal(resNonMagpie.magpieCatalog, undefined);
