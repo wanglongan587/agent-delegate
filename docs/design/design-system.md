@@ -2,7 +2,7 @@
 
 > 对应重构任务 §4.1、§10 #8、§14 #2。本文件记录正式生产实现（`packages/web/src/client/styles/` 与 `packages/web/src/client/components/ui/`）的设计令牌、语义约束、排版基准、信息密度分层、动效纪律及响应式断点。
 
-对话验收请同时查阅[页面与状态规范](V6-THREAD-SPEC.md)、[二级工作表面规范](V6-SURFACES-SPEC.md)及[原型对照检查表](V6-PARITY-CHECKLIST.md)。本文件中的产品值不代表所有版本的单文件原型都使用相同数值。
+对话验收请同时查阅[页面与状态规范](./thread-spec.md)、[二级工作表面规范](./surfaces-spec.md)及[功能映射清单](./feature-mapping.md)。本文件中的产品值不代表所有版本的单文件原型都使用相同数值。
 
 ## 1. 核心理念与视觉原则
 
@@ -19,7 +19,7 @@
 
 ## 2. 样式架构（按职责拆分）
 
-客户端[入口](../../../packages/web/src/client/main.tsx)先导入 `workbench.css`（内部 `@import` 旧版领域样式表）、`primitives.css`，再依次加载 `presence-shell`、`presence-inbox-layout`、`presence-inbox-detail`、`presence-output`、`presence-surfaces` 五份 CSS，最后加载下表的五份 `fix-*`。验收时先检查媒体与容器条件、选择器优先级、继承和值的来源，同等条件下后声明的规则才胜出。
+客户端[入口](../../packages/web/src/client/main.tsx)按确定性顺序加载全局令牌、基础原语与 Presence v6 各表面样式（P4 演进为顶层声明 `@layer reset, tokens, base, ui, features, utilities;` 并清零历史 `fix-*.css` 补丁层）。验收时先检查媒体与容器条件、选择器优先级、继承和值的来源，同等条件下后声明的规则才胜出。
 
 | 样式文件 | 加载方式 | 职责 |
 | --- | --- | --- |
@@ -83,7 +83,7 @@
 | 运行中 | 中性前景色 + 轻微呼吸动效（`presence-pulse` / `dot-pulse`） | 继承 `--text-primary` | 正在执行的智能体与子任务（不滥用彩色） |
 | 语法高亮 | `--tok-kw` / `--tok-str` / `--tok-cmt` / `--tok-num,type,fn,attr` | 蓝 / 绿 / 弱化文字 / 次级文字 | 代码块只用语义色（无紫、无霓虹） |
 
-品牌标记使用独立的恒极性纸墨 token（`--brand-ink: #1b2029`、`--brand-paper: #f9fafb`、`--brand-rim: #68717f`），不随明暗主题反相，也不得占用 verify 蓝或 needs-you 琥珀。图标议会决策、业界证据与最终图形规范见 [ICON-COUNCIL.md](./ICON-COUNCIL.md)。
+品牌标记使用独立的恒极性纸墨 token（`--brand-ink: #1b2029`、`--brand-paper: #f9fafb`、`--brand-rim: #68717f`），不随明暗主题反相，也不得占用 verify 蓝或 needs-you 琥珀。
 
 ### 3.4 字体与排版基准
 
@@ -92,7 +92,7 @@
 - **等宽代码字体 (`--font-mono`)**：`"Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace`
 - **根字号基线（v6 生效层 `presence-shell.css`）**：`html, body, #root` 采用 `14px / 1.5`（对齐原型 `styles.css:166-167`）；`tokens.css` 保留 `--fs-body: 15px; --lh-body: 1.7;` 兼容旧组件与契约测试。
 - **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`、`--fs-title: 22px`。`--fs-title` 用于记忆与规则页 `h1`，对齐原型 `--fs-title`；设置正文 `h2` 使用 `--fs-heading`（17px）
-- **Agent 输出阅读基准（产品层 `presence-output.css`）**。用 [T2](V6-THREAD-SPEC.md) 对照具体元素。正文强调和行内代码的[实测结果](V6-THREAD-ACCEPTANCE.md)见 D04。
+- **Agent 输出阅读基准（产品层 `presence-output.css`）**。用 [T2](./thread-spec.md) 对照具体元素。
   - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(28px, 4vw, 56px)`）
   - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`（每行计算行高约 `27.59px`）
   - 段落间距：`16px`；加粗 `strong` / `b` 字重统一 `650`（`strong code` 维持 `500`）
@@ -150,8 +150,24 @@
 
 ---
 
-`desk` 与 `reading` 均按各自容器宽度判断，桌面打开右栏也可能命中。阅读区在 ≤760px 先收窄边距并隐藏计划标题，≤580px 再切换回合密度。完整临界值组合见 [T1](V6-THREAD-SPEC.md)。
+`desk` 与 `reading` 均按各自容器宽度判断，桌面打开右栏也可能命中。阅读区在 ≤760px 先收窄边距并隐藏计划标题，≤580px 再切换回合密度。完整临界值组合见 [T1](./thread-spec.md)。
 
 ## 6. 公共基础组件（`packages/web/src/client/components/ui/`）
 
 `Button`、`Badge`、`DiffStatBadge`、`PresenceMark`、`Surface`、`SegmentedTabs`、`PillSelect`、`Modal`、`Drawer`、`Popover`、`CommandDialog`、`ComposerShell`、`EmptyState`、`EllipsisText`、`ExecutionSpine`、`MarkdownView`、`ResizableSplit`。
+
+---
+
+## 7. 原型演示简化 vs 生产正式契约显式裁决（`ADJ-01..07`）
+
+以下 7 项生产交互与视觉裁决为唯一权威验收标准，不视为偏离离线原型：
+
+| 编号 | 界面位置 | 生产正式契约 | 裁决依据 |
+| --- | --- | --- | --- |
+| **ADJ-01** | 频道顶栏右侧 · 「证据台」按钮 | 收起态统一使用次级描边表面按钮 `.btn.btn--sm`（禁止纯黑实心 `.btn--primary`）；当前作用域有改动（`changedFileCount > 0`）时内联展示 `+<add> −<del>` 差异统计；展开态切为 `--bg-sunken` 底并显示 `收起证据台` | 消除日常问答右上角常驻黑块噪音，同时自然传达存在未审变更 |
+| **ADJ-02** | 频道顶栏右侧 · 状态胶囊 | `需要你` 与 `进行中` 常显；`已完成` 胶囊仅在线程绑定了 `ExecutionPlan` 且计划已完结时展示，无计划自由问答空闲态隐藏 | 普通对话可随时追问，常驻「已完成」易造成会话已关闭误导 |
+| **ADJ-03** | 输入框右下角 · 发送圆钮禁用态 | 空输入且无附件或当前引擎不可用时，`disabled` 呈现明确禁用灰态（`background: var(--bg-sunken); color: var(--text-disabled); cursor: not-allowed; opacity: 1`） | 防止黑底圆钮诱导用户误点无响应 |
+| **ADJ-04** | 输入框底栏 · 添加附件与更多入口 | 空闲静止态保持安静可见（`opacity: 0.72; color: var(--text-muted)`），悬停/聚焦/激活时 `opacity: 1` | 废除 `opacity: 0` 隐形反模式，兼顾桌面与触屏可发现性 |
+| **ADJ-05** | 设置页（`SettingsView`）导航外壳 | 进入设置隐藏应用左侧主导航栏，顶栏右侧提供 `Esc 返回` 精确回到来源视图；正文采用 `200px` 三分类（`引擎 / 角色工坊 / 通用`）+ 右侧内容区 | 避免「应用左栏 + 设置分类栏 + 角色列表栏」三栏并列挤压表单 |
+| **ADJ-06** | 空白新线程引导（`EmptyThreadStarter`） | 展示 1–2 个高信息量示例按钮，下方常显 `13px` 说明「点击示例仅填入下方输入框，不会自动发送」；已有草稿时点击不静默覆盖 | 保障键盘与触屏无悬停场景的知情安全 |
+| **ADJ-07** | 桌面端 Toast 通知定位 | 桌面端固定于视口顶部居中（`pointer-events: none`，内部按钮 `auto`），窄屏置于底部 | 避免右下角 Toast 遮挡输入框发送圆钮或证据台底栏合入按钮 |

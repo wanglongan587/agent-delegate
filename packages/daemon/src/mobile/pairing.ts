@@ -1,5 +1,5 @@
 // M5 ⑦（07 §9 / §12.4）：一次性配对码 + 短时效 token（安全评审见
-// docs/design/2026-experience-redesign/M5-MOBILE-SECURITY-REVIEW.md）。
+// docs/design/mobile-security.md）。
 // 全部状态只在内存：daemon 重启即全部失效（最省事的全局吊销）。
 import crypto from 'node:crypto';
 

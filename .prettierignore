@@ -6,3 +6,4 @@ coverage/
 pnpm-lock.yaml
 packages/desktop/src-tauri/target/
 packages/desktop/staging/
+tooling/prototype/

@@ -1,8 +1,8 @@
 # Presence v6 · 二级工作表面与交互验收规范
 
-本规范覆盖左侧导航、收件箱、证据台、圆桌、记忆与规则、设置六个工作表面，配合[对话页面与交互验收规范](V6-THREAD-SPEC.md)使用。页面顺序和视觉基准来自 [Agent-Delegate.html](prototype/dist/Agent-Delegate.html?proto=0)，真实数据、键盘操作和产品保留能力以当前主干实现为准。先按本规范核对结构与状态，再按[对照检查表](V6-PARITY-CHECKLIST.md)记录差异和证据。
+本规范覆盖左侧导航、收件箱、证据台、圆桌、记忆与规则、设置六个工作表面，配合[对话页面与交互验收规范](./thread-spec.md)使用。页面顺序和视觉基准来自离线原型（[`tooling/prototype/index.html`](../../tooling/prototype/index.html)），真实数据、键盘操作和产品保留能力以当前主干实现为准。
 
-**读表约定**　「原型」指离线 HTML、`styles.css`、`presence.css` 和 `inbox.js` 共有的可观察设计。「产品」指生产组件、真实后端契约、可访问性及原型未覆盖的流程。「保留差异」是经过评审保留的产品架构，验收时记录理由，不按视觉误差处理。除非另写「目标值」，尺寸均为当前代码最终生效的 CSS px，四边按上、右、下、左排列。圆角、颜色、字体栈和缓动均使用[设计系统说明](V6-DESIGN-SYSTEM.md)的语义令牌。
+**读表约定**　「原型」指离线 HTML、`styles.css`、`presence.css` 和 `inbox.js` 共有的可观察设计。「产品」指生产组件、真实后端契约、可访问性及原型未覆盖的流程。「保留差异」是经过评审保留的产品架构，验收时记录理由，不按视觉误差处理。除非另写「目标值」，尺寸均为当前代码最终生效的 CSS px，四边按上、右、下、左排列。圆角、颜色、字体栈和缓动均使用[设计系统说明](./design-system.md)的语义令牌。
 
 **采样基线**　同一浏览器分别测 `1440 × 900`、`1100 × 800`、`900 × 800`、`390 × 844`，明暗主题各走一遍。每页先量 `document.documentElement.scrollWidth - innerWidth === 0`，再量实际滚动容器、导航宽度和各栏 `clientWidth`。`1100` 命中紧凑桌面宽度，`900` 命中抽屉与单栏规则，`390` 同时命中收件箱 `600` 容器规则和设置 `520` 页头规则。只截整窗不足以判断容器断点，桌面打开证据台后仍要重新量中栏和 `desk`。
 
@@ -35,7 +35,7 @@
 | 工作区加载异常 | 次级工作区展开后显示真实的未加载、加载中或失败状态，失败行提供重试 | 不显示过期线程为当前内容。重试成功后恢复列表和原滚动位置 |
 | 底部设置入口 | 仍显示真实引擎可用摘要并进入设置 · 引擎 | 记忆与规则使用顶部面按钮，不把两入口合并成无数据菜单 |
 
-卡片、按钮和焦点环的通用实现见[设计系统 §6](V6-DESIGN-SYSTEM.md)。侧栏的待办、运行、简报和稍后状态属于产品扩展，原型只提供视觉基准。
+卡片、按钮和焦点环的通用实现见[设计系统](./design-system.md)。侧栏的待办、运行、简报和稍后状态属于产品扩展，原型只提供视觉基准。
 
 ## N2　收件箱
 
@@ -110,7 +110,7 @@
 | 历史上方出现陈旧提示 | `role="alert"` 条显示错误或「部分数据源上次刷新未完成」，附上次同步相对时间 | 重试期间保持旧快照可读。恢复后清除提示和 `?` 计数 |
 | 获得焦点或初始加载 | 不把尚未返回的数据渲染成空集合 | 加载完成后才决定完整空态、局部空态或错误态。旧快照尚在时优先显示快照并标陈旧 |
 
-收件箱的离开简报条、自动批准设置、脏工作树基线与队列清空提示属于真实产品流程，具体文案和门禁以[功能映射](V6-FEATURE-MAPPING.md)为准。
+收件箱的离开简报条、自动批准设置、脏工作树基线与队列清空提示属于真实产品流程，具体文案和门禁以[功能映射](./feature-mapping.md)为准。
 
 ## N3　证据台
 
@@ -149,9 +149,13 @@
 | 需求卡字段 | 流内完整卡显示标题、背景目标、已敲定决策、排除范围、未决和相关路径。产物页签的精简卡显示标题、背景目标、真实存在的相关路径与未决，已转交时显示状态与目标频道入口 | 各结构化数组允许为空。空数组显示真实缺失或继续讨论提示，不根据标题或讨论文本编造内容 |
 | 验证记录 | 已有计划时显示计划标题与真实验证说明、子任务验证命令和退出码汇总。没有绑定时说明未绑定 | 只展示真实结果。未采集退出码与成功分开表达，运行中不提前显示通过 |
 | 内容状态 | 加载中、读取失败可重试、真实空态、已就绪、已转交 | 加载中占位使用状态语义。失败显示 `role="alert"` 与真实错误。旧卡尚在时可在刷新失败后保留并标明陈旧，不能新造一张空卡覆盖 |
-| 组件落点 | 生产圆桌产物路径为 [EvidenceArtifactsTab](../../../packages/web/src/client/components/workbench/EvidenceTabsBody.tsx)。流内完整需求卡由 [RoomRequirementCard](../../../packages/web/src/client/components/room/RoomRequirementCard.tsx) 渲染 | [RoomProductsPanel](../../../packages/web/src/client/components/room/RoomProductsPanel.tsx) 虽存在并被单测引用，目前没有接入生产渲染。验收实际界面以 `RightWorkbench` 和流内卡片为准 |
+| 组件落点 | 生产圆桌产物路径为 `RightWorkbench -> EvidenceArtifactsTab`。流内完整需求卡由 `RoomRequirementCard` 渲染 | `RoomProductsPanel` 未接入生产主渲染路径，验收实际界面以 `RightWorkbench` 和流内卡片为准 |
 
-计划、变更、文件、终端的具体真实门禁和操作在[功能映射 §4](V6-FEATURE-MAPPING.md)中展开。证据台只负责显示与发起真实操作，不模拟合入、接受或运行成功。
+**停靠窄栏 vs 全宽审阅作用域铁律**：
+- 在 `!workbenchMaximized`（停靠侧栏模式，宽 `390px–460px`）下，无论当前处于计划交付作用域（`all_plan` / `subtask`）还是无计划工作区实时变更作用域（`working_tree` / `last_turn` / `role:*`），`变更` 页签一律渲染 `.v6-ev-compact` 单列文件摘要卡，严禁在停靠窄栏塞入 `200px` 粘性文件大纲双栏网格（`.v6-ev-full`）或多文件内联 Diff。
+- **决策 vs 物理写磁盘边界**：计划全宽审阅中的「接受 / 拒绝」仅改变合入前审阅决策状态机（可逆，不删除集成工作树磁盘代码）；工作区 `working_tree` 作用域下的「还原 / 还原此块」直接修改本地磁盘文件，必须前置确认弹窗、携带 `expectedSha` 并发冲突保护并在还原后提供顶部「撤销还原」恢复入口。
+
+计划、变更、文件、终端的具体真实门禁和操作在[功能映射](./feature-mapping.md)中展开。证据台只负责显示与发起真实操作，不模拟合入、接受或运行成功。
 
 ## N4　圆桌
 
@@ -161,7 +165,7 @@
 
 | 区域 | 当前生效值 | 状态与验收 |
 | --- | --- | --- |
-| 阅读列 | 默认最大宽 `810px`，与[对话规范 T1](V6-THREAD-SPEC.md)共用滚动边距、正文和输入框对齐。Markdown 标题、段落、列表、表格、代码与引用的内部规则沿用该规范 | 从普通线程切到圆桌时，正文轨不无故抖动。屏幕可读主体仍应保持 `15px` 左右正文与 `1.7–1.78` 行高 |
+| 阅读列 | 默认最大宽 `810px`，与[对话规范](./thread-spec.md)共用滚动边距、正文和输入框对齐。Markdown 标题、段落、列表、表格、代码与引用的内部规则沿用该规范 | 从普通线程切到圆桌时，正文轨不无故抖动。屏幕可读主体仍应保持 `15px` 左右正文与 `1.7–1.78` 行高 |
 | 圆桌发言轨 `.v6-speech-layout` | `grid-template-columns: 28px minmax(0, 1fr)`，列距 `14px`，顶部对齐 | 所有参与者共用一个徽标列和正文列。长姓名和附件不得把正文挤成窄列 |
 | 发言徽标 `.v6-speech-mono` | `28px` 轨内放 `25 × 25px` 徽标，内距 `0`，溢出隐藏，不换行 | 当前一般解析为角色 `monogram`，缺失时回退显示名称前两个字符的大写。历史消息没有发送时徽标快照，因此刷新后角色改名或改徽标可能让旧消息显示新值，不能声称历史冻结 |
 | 发言主体 `.v6-speech-body` | 网格间隔 `9px`，`min-width: 0` | 署名、Markdown、附件、未回应标记和操作按真实顺序排列。悬停复制工具条不占文档流，避免每条回合多出突兀空白 |
@@ -184,7 +188,7 @@
 ### N4.3　未回应、需求卡与数据边界
 
 1. **未回应与未决。** `.room-unresolved` 只在真实数据存在时出现，使用 attend 浅底、内距 `18px 20px`、圆角 `--r-sm`、`15px / 1.8`，图标 `16px` 上移 `5px` 对齐首行。顶部未决区块已经逐字说明同一问题时，用户气泡内只保留「未回应」chip，避免重复整句。不能由前端按关键词自行虚构质问或回应关系。
-2. **流内需求卡。** [RoomRequirementCard](../../../packages/web/src/client/components/room/RoomRequirementCard.tsx) 展示背景目标、已敲定决策、排除范围、未决和相关路径。空数组分别显示「本轮未能从对话中确定」「没有未回应的点名」「本轮没有记录到相关路径」。缺少可靠结构化字段时显示中性说明与「重新提炼 / 继续讨论」，不填充演示文案。
+2. **流内需求卡。** `RoomRequirementCard` 展示背景目标、已敲定决策、排除范围、未决和相关路径。空数组分别显示「本轮未能从对话中确定」「没有未回应的点名」「本轮没有记录到相关路径」。缺少可靠结构化字段时显示中性说明与「重新提炼 / 继续讨论」，不填充演示文案。
 3. **圆桌产物。** 实际「产物」页签走 `RightWorkbench -> EvidenceArtifactsTab`，与 N3 共用加载、失败、就绪和已转交状态。`RoomProductsPanel` 是保留但未接入生产渲染的组件，不作为当前主界面验收入口。
 4. **路由真实记录。** 存在上次真实路由时，可在路由区下方显示上次发言者、原因词与可展开原话。原话来自持久化路由记录，缺失时不补写。
 5. **能力边界表。**
@@ -322,14 +326,17 @@
 | 记忆规则开关 | 演示新增、启用、停用 | 没有独立规则实体契约 | 只编辑真实文档和角色备忘，不画假规则开关 |
 | 原型演示控件 | 布局切换、模拟控制台、固定数据 | 不属于生产功能 | 不实现，不以演示文案作为产品断言 |
 
-任何新差异先归到三类。布局或 token 偏差回填本规范和实现，真实能力缺口回填[功能映射](V6-FEATURE-MAPPING.md)，需要人工判断的页面截图、计算样式、交互结果和浏览器错误写入对应验收记录。禁止用遮罩、省略或隐藏按钮掩盖节点重叠、焦点丢失、错误状态误报与数据伪造。
+任何新差异先归到三类。布局或 token 偏差回填本规范和实现，真实能力缺口回填[功能映射](./feature-mapping.md)，过程验证记录与截图归入 PR 描述或 CI Artifacts（严禁合入主仓 `docs/`）。禁止用遮罩、省略或隐藏按钮掩盖节点重叠、焦点丢失、错误状态误报与数据伪造。
 
-## N8　实现定位与复核入口
+## N8　全局 7 层 LIFO `Esc` 浮层栈与复核入口
 
-- **导航**　[LeftSidebar](../../../packages/web/src/client/components/layout/LeftSidebar.tsx)、[presence-shell.css](../../../packages/web/src/client/styles/presence-shell.css)、[fix-navigation.css](../../../packages/web/src/client/styles/fix-navigation.css)。
-- **收件箱**　[InboxView](../../../packages/web/src/client/components/inbox/InboxView.tsx)、[InboxQueueList](../../../packages/web/src/client/components/inbox/InboxQueueList.tsx)、[InboxDecisionPanel](../../../packages/web/src/client/components/inbox/InboxDecisionPanel.tsx)、[InboxConfirmDialog](../../../packages/web/src/client/components/inbox/InboxConfirmDialog.tsx)、[presence-inbox-layout.css](../../../packages/web/src/client/styles/presence-inbox-layout.css)、[presence-inbox-detail.css](../../../packages/web/src/client/styles/presence-inbox-detail.css)。
-- **证据台**　[RightWorkbench](../../../packages/web/src/client/components/layout/RightWorkbench.tsx)、[EvidenceTabsBody](../../../packages/web/src/client/components/workbench/EvidenceTabsBody.tsx)、[presence-surfaces.css](../../../packages/web/src/client/styles/presence-surfaces.css)、[fix-evidence.css](../../../packages/web/src/client/styles/fix-evidence.css)。
-- **圆桌**　[CenterEditorialStream](../../../packages/web/src/client/components/stream/CenterEditorialStream.tsx)、[RoomRoutingSpine](../../../packages/web/src/client/components/room/RoomRoutingSpine.tsx)、[RoomRequirementCard](../../../packages/web/src/client/components/room/RoomRequirementCard.tsx)。
-- **记忆与规则**　[MemoryRulesView](../../../packages/web/src/client/components/assets/MemoryRulesView.tsx)、[assets.css](../../../packages/web/src/client/styles/assets.css)。
-- **设置**　[StageHeader](../../../packages/web/src/client/components/layout/StageHeader.tsx)、[SettingsView](../../../packages/web/src/client/components/views/SettingsView.tsx)、[EnginesView](../../../packages/web/src/client/components/settings/EnginesView.tsx)、[RosterView](../../../packages/web/src/client/components/settings/RosterView.tsx)、[GeneralView](../../../packages/web/src/client/components/settings/GeneralView.tsx)。
-- **自动化与截图**　[surfaces-parity.mjs](../../../tests/e2e-wave2/surfaces-parity.mjs) 采集各断点的尺寸与关键交互，[m3-roundtable-assets.mjs](../../../tests/e2e-wave2/m3-roundtable-assets.mjs) 覆盖圆桌路由、记忆编辑与角色设置。自动断言通过后仍需按 N1–N6 的实际页面逐项看视觉、焦点、滚动和真实空错态。
+1. **`Esc` 与外点（PointerDown Outside）严格后开先关（LIFO）栈**：
+   非 IME 组合期内，每次按 `Escape` 仅关闭最顶层的一个交互层并将焦点归还触发控件（父容器收起时必须同步重置内部子菜单展开态）：
+   - **L1 局部内联菜单与气泡弹层**：输入框 `@`/`/` 补全、角色/模型弹层、更多菜单、证据台打开编辑器菜单、侧栏 `···` 菜单、圆桌点名面板、侧栏行内重命名/删除确认条；
+   - **L2 模态确认框与图片灯箱**：图片预览灯箱、收件箱确认 `<dialog>`、合入回执/放弃交付/工作树操作/还原确认/未保存改动保护弹窗；
+   - **L3 全局命令面板**：`WorkspaceCommandPalette`（`Mod+K`）；
+   - **L4 侧滑抽屉**：`SubtaskDetailDrawer`、`TodoDrawer`、窄屏侧栏抽屉；
+   - **L5 全宽审阅 / 证据台最大化**：退回常规对话视图并保留原滚动位置；
+   - **L6 底部系统日志面板**：`SystemLogDock`；
+   - **L7 全屏二级表面**：`SettingsView`（退回进入设置前的来源表面）。
+2. **自动化回归入口**：前端架构边界、行为单测与 Playwright 浏览器冒烟命令详见 [`../development/testing.md`](../development/testing.md)。

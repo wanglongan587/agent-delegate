@@ -13,7 +13,7 @@ export default tseslint.config(
       '**/.cache/**',
       'packages/desktop/src-tauri/target/**',
       'packages/desktop/staging/**',
-      'docs/design/2026-experience-redesign/prototype/**',
+      'tooling/prototype/**',
       '.depcruise.cjs',
     ],
   },

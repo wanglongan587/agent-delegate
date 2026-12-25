@@ -2,7 +2,7 @@
 
 > 对应重构任务 §10、§14 #3。本清单系统核对正式产品中所有既有业务能力在新版前端中的入口、组件位置与安全边界，特别标记了「v6 静态原型未完整展示、但正式产品已具备并完整保留」的能力。
 
-「原型是否覆盖」只标识演示范围。操作目标、状态切换和异常分支见[对话规范 T1–T6](V6-THREAD-SPEC.md)及[对照检查表 C01–C11、S01–S09](V6-PARITY-CHECKLIST.md)。组件路径以 `packages/web/src/client/components/` 为基准，`lib/`、`stores/`、`hooks/` 位于 `client/` 下。
+「原型是否覆盖」只标识演示范围。操作目标、状态切换和异常分支见[对话规范](./thread-spec.md)与[二级工作表面规范](./surfaces-spec.md)。组件按业务职责分布在 `packages/web/src/client/` 下（P4 归入 `features/*` 与 `shared/*`）。
 
 ## 1. 全局导航、认证与系统级能力
 
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | Daemon Token 认证门禁 | 启动未鉴权时自动拦截 / URL `#token=` 引导 | `auth/TokenGate.tsx`、`App.tsx` | 未覆盖（生产独有） | 保留 `sessionStorage` 与 hash 引导及失败重试 |
 | 首次启动引导 | 无工作区时自动进入 | `firstrun/FirstRunView.tsx` | 部分覆盖 | 零配置导入本地项目/目录并检测 4 个本地引擎就绪状态 |
-| 左侧四表面导航 | 左栏顶部分类：收件箱 / 线程 / 圆桌 / 记忆与规则 | `layout/LeftSidebar.tsx` | 已覆盖 | 快捷键 `⌘/Ctrl+1/2/3/4`，保持待处理数字仅统计阻塞项。表面按钮与线程行共用左对齐基准；当前线程只用表面底、细描边与在场标记表达选中，不额外加粗标题。悬停、键盘聚焦或展开操作簇时为标题预留净空（常规行 `82px`、置顶行 `32px`），标题靠自身省略号截断，不被绝对定位的操作簇遮挡。几何与焦点规则见[二级工作表面规范 N1](V6-SURFACES-SPEC.md) |
+| 左侧四表面导航 | 左栏顶部分类：收件箱 / 线程 / 圆桌 / 记忆与规则 | `layout/LeftSidebar.tsx` | 已覆盖 | 快捷键 `⌘/Ctrl+1/2/3/4`，保持待处理数字仅统计阻塞项。表面按钮与线程行共用左对齐基准；当前线程只用表面底、细描边与在场标记表达选中，不额外加粗标题。悬停、键盘聚焦或展开操作簇时为标题预留净空（常规行 `82px`、置顶行 `32px`），标题靠自身省略号截断，不被绝对定位的操作簇遮挡。几何与焦点规则见[二级工作表面规范](./surfaces-spec.md) |
 | 搜索与命令面板 | 左栏 `#btn-sidebar-search` 或 `Ctrl/⌘K` | `command/WorkspaceCommandPalette.tsx` | 已覆盖 | 统一检索待办、线程、文件、工作区与动作；保留中文 IME 护栏 |
 | 左栏顶部待处理/运行胶囊 | 左栏 `#btn-sidebar-attend` / `#btn-sidebar-activity` | `layout/LeftSidebar.tsx`、`inbox/TodoDrawer.tsx` | 生产增强 | 点击直达阻塞待办或 `TodoDrawer`；收起按钮移至 `.v6-brand` 防截断 |
 | 工作区导入与树管理 | 左栏「工作区 + 导入」及各工作区菜单 | `layout/LeftSidebar.tsx`、`layout/WorkspaceImportDialog.tsx` | 已覆盖 | 保留本地工作区 / Git 仓库、新建本地对话、新建工作树对话、新建圆桌、置顶/重命名/删除确认 |
@@ -69,9 +69,9 @@
 
 | 原有功能 | 新版入口 | 核心组件 / 状态 | 原型是否覆盖 | 备注与安全边界 |
 | --- | --- | --- | --- | --- |
-| 证据台（计划 / 变更 / 文件 / 终端 / 产物） | 线程顶栏「证据台」切换；宽屏 (`≥1660px`) 待验收线程自动展开 | `layout/RightWorkbench.tsx`、`workbench/EvidenceTabsBody.tsx`（含 `EvidenceArtifactsTab`）、`workbench/FileExplorerSidebar.tsx`、`workbench/FileWorkbenchViewer.tsx` | 已覆盖 | 严格绑定当前 `workspaceId`/`channelId`/`planId`/`subtaskId` 作用域；「终端」按来源展示（实时运行/计划验证/对话终端），解析 `[exit N]`，无退出码时明示「已结束（退出码未采集）」（不把「已执行」等同成功），支持折叠、限高与复制；「产物」由 `RightWorkbench -> EvidenceArtifactsTab` 渲染，空态说明来源与生成条件；「文件」明确多标签、预览/源代码/变更对比与外部打开边界。圆桌保留固定五签（原型仅产物），页签、关闭按钮与产物卡几何见[规范 N3](V6-SURFACES-SPEC.md) |
+| 证据台（计划 / 变更 / 文件 / 终端 / 产物） | 线程顶栏「证据台」切换；宽屏 (`≥1660px`) 待验收线程自动展开 | `layout/RightWorkbench.tsx`、`workbench/EvidenceTabsBody.tsx`（含 `EvidenceArtifactsTab`）、`workbench/FileExplorerSidebar.tsx`、`workbench/FileWorkbenchViewer.tsx` | 已覆盖 | 严格绑定当前 `workspaceId`/`channelId`/`planId`/`subtaskId` 作用域；「终端」按来源展示（实时运行/计划验证/对话终端），解析 `[exit N]`，无退出码时明示「已结束（退出码未采集）」（不把「已执行」等同成功），支持折叠、限高与复制；「产物」由 `RightWorkbench -> EvidenceArtifactsTab` 渲染，空态说明来源与生成条件；「文件」明确多标签、预览/源代码/变更对比与外部打开边界。圆桌保留固定五签（原型仅产物），页签、关闭按钮与产物卡几何见[二级工作表面规范](./surfaces-spec.md) |
 | 工作区级内联变更与还原边界 | 非计划作用域（`working_tree` / `last_turn` / `role:*`）下侧栏变更视图 | `workbench/FileWorkbenchViewer.tsx`、`layout/RightWorkbench.tsx` | 生产增强 | 明确展示来源提示条（工作区全部未提交更改不一定由本对话产生）与独立「全宽查看」入口（区别于外部编辑器「打开」菜单）；点击「还原」/「还原此块」必须经确认弹窗（注明直接修改磁盘且不同于计划审阅「拒绝」），成功后提供「撤销还原」并处理 `409 REVERT_CONFLICT` 自动刷新 |
-| 独立全宽代码审阅视图 | PlanDock / 交付卡 / 证据台「全宽审阅」 | `layout/RightWorkbench.tsx`、`diff/DiffFileBlock.tsx`、`diff/UnifiedDiffTable.tsx`、`diff/SplitDiffGrid.tsx` | 已覆盖 | 状态机：未审 ↔ 已接受 / 已拒绝（再次点击同状态回退未审），跨文件与筛选保留全计划进度计数；「接受全部未审改动」仅在「计划总计」且无筛选词时可用（禁用给出明确原因）；文件级评论绑定当前文件并作为下一轮 steer 输入；代码行永不折行；合入门禁校验冲突、验证失败确认、批量接受确认、无有效改动与截断状态。全部拒绝与零改动须分开验，前端拦截与恢复见[实测 D09](V6-THREAD-ACCEPTANCE.md) |
+| 独立全宽代码审阅视图 | PlanDock / 交付卡 / 证据台「全宽审阅」 | `layout/RightWorkbench.tsx`、`diff/DiffFileBlock.tsx`、`diff/UnifiedDiffTable.tsx`、`diff/SplitDiffGrid.tsx` | 已覆盖 | 状态机：未审 ↔ 已接受 / 已拒绝（再次点击同状态回退未审），跨文件与筛选保留全计划进度计数；「接受全部未审改动」仅在「计划总计」且无筛选词时可用（禁用给出明确原因）；文件级评论绑定当前文件并作为下一轮 steer 输入；代码行永不折行；合入门禁校验冲突、验证失败确认、批量接受确认、无有效改动与截断状态（全部拒绝与零改动严格分开校验） |
 | 弹层后开先关与 Esc 优先级 | 变更/文件「打开」「视图模式」、侧栏与页头菜单 | `ui/Popover.tsx`、`hooks/useStudioNavigation.ts`、`FileWorkbenchViewer.tsx`、`LeftSidebar.tsx`、`CenterEditorialStream.tsx` | 生产增强 | 全部菜单接入 `registerOverlayLayer`（LIFO）：首次 `Esc` 仅关闭最上层弹层并归还焦点至触发按钮，保留证据台；再次 `Esc` 才收起证据台；外点关闭、父面板关闭/切频道自动复位，支持 `↑/↓/Home/End` 键盘导航 |
 | 安全合入、放弃交付与回执 | 全宽审阅底栏操作触发 | `review/ReviewDialogs.tsx`、`review/MergeReceiptDialog.tsx`、`review/DropDeliveryDialog.tsx`、`lib/merge-gate.ts` | 已覆盖 | 严格遵守后端合入条件与 `expectedSha` / `409 REVERT_CONFLICT` 校验；展示最终处理回执 |
 
@@ -81,7 +81,7 @@
 
 | 原有功能 | 新版入口 | 核心组件 / 状态 | 原型是否覆盖 | 备注与安全边界 |
 | --- | --- | --- | --- | --- |
-| 多 Agent 讨论流 | 左栏「圆桌」或各工作区圆桌线程 | `stream/CenterEditorialStream.tsx` (`data-channel-type="group"`) | 已覆盖 | 810px 舒适阅读排版，字母徽标 + 名称区分参与者，无聊天气泡卡片堆砌。圆桌内用户消息与 Agent 共用同一发言轨道（徽标「我」、署名「你」）；单人线程继续使用右对齐用户气泡。轨道几何见[规范 N4](V6-SURFACES-SPEC.md) |
+| 多 Agent 讨论流 | 左栏「圆桌」或各工作区圆桌线程 | `stream/CenterEditorialStream.tsx` (`data-channel-type="group"`) | 已覆盖 | 810px 舒适阅读排版，字母徽标 + 名称区分参与者，无聊天气泡卡片堆砌。圆桌内用户消息与 Agent 共用同一发言轨道（徽标「我」、署名「你」）；单人线程继续使用右对齐用户气泡。轨道几何见[二级工作表面规范](./surfaces-spec.md) |
 | 路由与下一位发言者说明 | 圆桌顶部单行路由条 | `room/RoomRoutingSpine.tsx` | 已覆盖 | 宽屏单行展示「下一位 + 选择理由 + 预测标记 + 点名」；预测如实标注为预测，不伪造排队（`RoomQueueBar.tsx` 已删除，无引用） |
 | 未回应问题追踪 | 发言下方 `.room-unanswered` 标记 | `stream/CenterEditorialStream.tsx`、`lib/room-model.ts` | 已覆盖 | 自动标出尚未得到回应的质疑点 |
 | 成员管理与默认回复策略 | 圆桌顶栏成员入口 | `modals/RoomMembersModal.tsx` | 生产保留 | 管理成员列表、角色分工与自动/指定回复策略 |

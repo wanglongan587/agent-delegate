@@ -1,6 +1,6 @@
 // M5 ⑦（07 §9「移动端：本轮只留『只读 + 批准』最小面（本地 HTTPS + 一次性配对码）」）：
 // 独立的 HTTPS listener + 路由白名单。安全评审见
-// docs/design/2026-experience-redesign/M5-MOBILE-SECURITY-REVIEW.md。
+// docs/design/mobile-security.md。
 //
 // 铁律：
 //  - 主 daemon token 在这里**不被接受**；移动端 token 在主 listener **不被接受**（两个独立 listener）。

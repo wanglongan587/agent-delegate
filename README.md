@@ -6,7 +6,7 @@
 
 ## Architecture & Engineering Guardrails
 
-Per [SPEC.md](./SPEC.md), [GLOSSARY.md](./GLOSSARY.md), [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md), and [ADR 0006](./docs/adr/0006-zero-native-workbench-and-runtime-refinements.md):
+Per [ARCHITECTURE.md](./ARCHITECTURE.md), [GLOSSARY.md](./GLOSSARY.md), [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md), and [ADR 0006](./docs/adr/0006-zero-native-workbench-and-runtime-refinements.md):
 
 - **Pure TypeScript `pnpm` Monorepo**:
   - `@agent-delegate/shared` (`packages/shared`): Isomorphic TypeScript + Zod domain, event, WebSocket cursor bus, driver capability, Doctor/Quota, REST DTO, and Planner MCP contracts (zero `node:*` or DOM runtime dependencies).
@@ -95,25 +95,31 @@ For each ready adapter, the suite validates 5 end-to-end loops:
 
 ```text
 agent-delegate/
-├── SPEC.md                     # Architecture index & v0.1/v2 compatibility baseline
-├── GLOSSARY.md                 # Ubiquitous domain language (17 core concepts)
+├── AGENTS.md                   # Global coding-agent navigation map & hard guardrails
+├── ARCHITECTURE.md             # Package topology, unidirectional layers & 10 fitness gates
+├── GLOSSARY.md                 # Ubiquitous domain language & avoided legacy terms
 ├── docs/
-│   ├── adr/                    # Architecture Decision Records (0001..0007)
-│   └── design/
-│       └── 2026-experience-redesign/  # Presence v6 design system, feature mapping & prototype
+│   ├── README.md               # Authoritative documentation index & 5 maintenance rules
+│   ├── adr/                    # Architecture Decision Records (MADR)
+│   ├── design/                 # Presence v6 design system, thread/surfaces specs & mobile security
+│   └── development/            # Code change checklists, testing & desktop releasing guides
+├── tooling/
+│   ├── checks/                 # 10 pure-JS mechanical fitness gates, baselines & unit tests
+│   └── prototype/              # Offline Presence v6 reference HTML/CSS/JS prototype
 ├── scripts/
+│   ├── worktree.mjs            # Managed git worktree isolation CLI
 │   ├── real-cli-smoke.mjs      # Standalone real-CLI end-to-end verification suite
-│   ├── run-tests.mjs           # Compiled Node test runner
+│   ├── run-tests.mjs           # Isolated dist-test/ compiled Node test runner
 │   └── verify-execution-resilience.mjs # Execution resilience gate runner
 ├── pnpm-workspace.yaml         # Workspace packages & zero-build security policy
 ├── tsconfig.base.json          # Shared TypeScript (~5.9.3, ES2023, NodeNext) config
 ├── tests/
-│   ├── e2e/                    # Wave 1 contract & daemon E2E suite (276 tests)
-│   └── e2e-wave2/              # Wave 2 multi-agent E2E suites & Chromium browser smoke
+│   ├── e2e/                    # Contract & daemon E2E suites
+│   └── e2e-wave2/              # Multi-agent E2E suites & Chromium browser resilience smoke
 └── packages/
-    ├── shared/                 # @agent-delegate/shared isomorphic Zod contracts
+    ├── shared/                 # Isomorphic Zod contracts (evolving to @agent-delegate/contracts)
     ├── daemon/                 # @agent-delegate/daemon local daemon & CLI drivers
-    ├── web/                    # @agent-delegate/web browser workspace (esbuild-wasm SPA)
+    ├── web/                    # @agent-delegate/web browser/desktop UI (esbuild-wasm SPA)
     └── desktop/                # @agent-delegate/desktop Tauri 2 native desktop shell
 ```
 
