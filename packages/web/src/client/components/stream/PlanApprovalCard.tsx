@@ -37,7 +37,6 @@ export function PlanApprovalCard({
   onRequestAdjust,
   onCancel,
   onClearDirtyConflict,
-  onInspectRight,
 }: PlanApprovalCardProps): ReactElement {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const dirtyAlertRef = useRef<HTMLDivElement | null>(null);
@@ -104,14 +103,7 @@ export function PlanApprovalCard({
     >
       <div className="flat-section-head">
         <strong>执行计划：{plan.title}</strong>
-        <div className="row-sm">
-          {!isReadOnly ? (
-            <Button size="sm" variant="ghost" onClick={() => onInspectRight(plan.id)}>
-              全宽审阅
-            </Button>
-          ) : null}
-          {statusBadge}
-        </div>
+        <div className="row-sm">{statusBadge}</div>
       </div>
 
       <div className="secondary text-base">{plan.summary}</div>
@@ -142,7 +134,7 @@ export function PlanApprovalCard({
                     </span>
                   ) : null}
                   {st.allowPaths.length > 0 ? (
-                    <span className="mono">{st.allowPaths.join('、')}</span>
+                    <span className="mono">{st.allowPaths.join(' · ')}</span>
                   ) : null}
                   {explicitAssigneeName !== null && st.allowPaths.length === 0 ? (
                     <span>{explicitAssigneeName}</span>
@@ -162,7 +154,7 @@ export function PlanApprovalCard({
               ? '执行失败 · 查看子任务日志或重试'
               : plan.status === 'merged'
                 ? '已批准 · 已完成合入'
-                : `已批准 · 子任务已派工（${planStatusWord(plan.status)}）`}
+                : '已批准 · 子任务已派工'}
         </div>
       ) : (
         <>
@@ -226,6 +218,7 @@ export function PlanApprovalCard({
           ) : (
             <div className="plan-approval-actions row-wrap">
               <Button
+                size="sm"
                 variant="primary"
                 loading={mutating}
                 onClick={() => onApprove(plan.id)}

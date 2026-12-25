@@ -79,7 +79,6 @@ import {
 import {
   Button,
   ComposerShell,
-  EngineBrandIcon,
   Modal,
   PillSelect,
   Popover,
@@ -691,7 +690,7 @@ export function UnifiedComposer({
     const margin = 8;
     const gap = 6;
     const isRolePicker = !autocompleteOpen && rolePopOpen;
-    const align: 'start' | 'end' = isRolePicker ? 'end' : 'start';
+    const align: 'start' | 'end' = 'start';
     const defaultCap = isRolePicker ? 580 : 220;
     const spaceAbove = Math.max(0, anchorRect.top - gap - margin);
     const spaceBelow = Math.max(0, vh - margin - (anchorRect.bottom + gap));
@@ -704,14 +703,7 @@ export function UnifiedComposer({
     const measuredWidth = menuRect.width > 0 ? menuRect.width : isRolePicker ? 380 : 360;
     const effectiveWidth = Math.min(measuredWidth, Math.max(160, vw - margin * 2));
     let offsetX = 0;
-    if (align === 'end') {
-      const naturalLeft = anchorRect.right - effectiveWidth;
-      if (naturalLeft < margin) {
-        offsetX = Math.round(margin - naturalLeft);
-      } else if (anchorRect.right > vw - margin) {
-        offsetX = Math.round(vw - margin - anchorRect.right);
-      }
-    } else if (anchorRect.left + effectiveWidth > vw - margin) {
+    if (anchorRect.left + effectiveWidth > vw - margin) {
       offsetX = Math.round(
         Math.max(margin - anchorRect.left, vw - margin - (anchorRect.left + effectiveWidth)),
       );
@@ -1599,7 +1591,7 @@ export function UnifiedComposer({
       <ComposerAgentModelPopover
         menuRef={roleMenuRef}
         side={overlayPlacement.side}
-        align="end"
+        align={overlayPlacement.align}
         style={inlineOverlayStyle}
         channel={channel}
         workspace={workspace}
@@ -1765,8 +1757,8 @@ export function UnifiedComposer({
     }
   }, [draft, channel.id, composerRef]);
 
-  // Right-side Agent/Model pill (planner) or Group Mention pill (group) adjacent to Send/Stop
-  let rightContextAnchor: ReactElement | null = null;
+  // Left-side quiet context/role trigger (planner) or Group Mention pill (group) matching Prototype .composer-foot
+  let leftContextTrigger: ReactElement | null = null;
   if (channel.type !== 'group') {
     const roleLabel = isAutoRoutingActive
       ? `自动派工 · ${routingMainPlanner?.displayName ?? activeRole?.displayName ?? '主规划器'} (${routingGroupRulesEnabledCount} 条规则)`
@@ -1782,11 +1774,11 @@ export function UnifiedComposer({
       activeAdapterId !== activeRole.adapterId;
     const overrideEngineLabel =
       isAdapterOverridden && activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : null;
-    rightContextAnchor = (
+    leftContextTrigger = (
       <button
         ref={roleTriggerRef}
         type="button"
-        className={`capsule-btn composer-context-trigger composer-role-trigger composer-agent-pill${engineUnavailable ? ' is-unavailable' : ''}`}
+        className={`capsule-btn composer-context-trigger composer-role-trigger composer-agent-pill${engineUnavailable ? ' is-unavailable' : ''}${vocab.headInfo.isError ? ' text-danger' : ''}`}
         aria-haspopup="menu"
         aria-expanded={rolePopOpen}
         title={fullRoleTitle}
@@ -1802,17 +1794,21 @@ export function UnifiedComposer({
           setRoleMenuOpen((p) => !p);
         }}
       >
-        <EngineBrandIcon
-          adapterId={activeAdapterId}
-          size={18}
-          className="composer-agent-pill__icon shrink-0"
-        />
+        {vocab.isVirtual ? (
+          <MessageSquare size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+        ) : vocab.isFolder ? (
+          <Folder size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+        ) : (
+          <GitBranch size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+        )}
+        <span className="composer-context-branch">{resolvedBranchLabel}</span>
+        {channel.isolationMode === 'worktree' ? (
+          <span className="composer-env-worktree">· 工作树</span>
+        ) : null}
+        <span className="composer-context-sep" aria-hidden="true">·</span>
         <span className="capsule-role-label">{roleLabel}</span>
         {overrideEngineLabel ? (
           <span className="capsule-engine-override-label">· {overrideEngineLabel}</span>
-        ) : null}
-        {shortModel ? (
-          <span className="capsule-model-label">{shortModel}</span>
         ) : null}
         {engineUnavailable ? (
           <span className="composer-agent-pill__alert-dot" aria-hidden="true" />
@@ -1835,7 +1831,7 @@ export function UnifiedComposer({
         meta: adapterDisplayName(a.adapterId),
       })),
     ];
-    rightContextAnchor = (
+    leftContextTrigger = (
       <div
         className="composer-pill-wrap composer-group-mention-pill"
         title={`${workspace !== null ? `${workspace.name} · ` : ''}${resolvedBranchLabel} · ${boundaryChipLabel}`}
@@ -1861,6 +1857,15 @@ export function UnifiedComposer({
         />
       </div>
     );
+  }
+
+  if (leftContextTrigger !== null) {
+    footerActions.push({
+      id: channel.type === 'group' ? 'group-mention' : 'context-role',
+      label: channel.type === 'group' ? '圆桌成员' : '分支与角色',
+      priority: 'high',
+      renderInline: () => leftContextTrigger,
+    });
   }
 
   // Unified '+' menu holds image upload, / skill, and @ mention in BOTH idle and running states
@@ -2125,34 +2130,17 @@ export function UnifiedComposer({
     </Button>
   );
 
-  const envReadonlyTitle = `${vocab.headInfo.detail} · ${boundaryChipLabel}${channel.type !== 'group' ? ` · 权限：${trustModeDisplayLabel(effectiveTrustMode)}` : ''}`;
-  const composerReadonlyMetaNode =
-    aborting || submitting || hasActiveRun ? (
-      <span className="composer-key-hint">
-        {aborting
-          ? '正在停止当前运行…'
-          : submitting
-            ? '正在发送…'
-            : `Enter 排队 · ${modEnterLabel} 插话`}
-      </span>
-    ) : (
-      <span
-        className={`composer-env-readonly${vocab.headInfo.isError ? ' text-danger' : ''}`}
-        title={envReadonlyTitle}
-      >
-        {vocab.isVirtual ? (
-          <MessageSquare size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-        ) : vocab.isFolder ? (
-          <Folder size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-        ) : (
-          <GitBranch size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-        )}
-        <span className="composer-context-branch">{resolvedBranchLabel}</span>
-        {channel.type !== 'group' && channel.isolationMode === 'worktree' ? (
-          <span className="composer-env-worktree">· 工作树</span>
-        ) : null}
-      </span>
-    );
+  const composerReadonlyMetaNode = (
+    <span className="composer-key-hint" data-composer-readonly="true">
+      {aborting
+        ? '正在停止当前运行…'
+        : submitting
+          ? '正在发送…'
+          : hasActiveRun
+            ? `Enter 排队 · ${modEnterLabel} 插话`
+            : 'Enter 发送'}
+    </span>
+  );
 
   const latestQueuedPreview = queuedItems[queuedItems.length - 1]?.preview;
   const hasKnownPendingUnknown =
@@ -2241,14 +2229,13 @@ export function UnifiedComposer({
           overflowActions={overflowActions}
           overflowIcon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />}
           overflowBadge={pendingImages.length > 0 ? pendingImages.length : undefined}
-          overflowPosition="start"
+          overflowPosition="end"
           overflowLabel="添加"
           overflowAriaLabel="添加内容或工具"
           overflowTriggerTitle="添加图片、技能或提及"
           overflowOpen={overflowMenuOpen}
           onOverflowOpenChange={handleOverflowOpenChange}
-          readonlyMeta={composerReadonlyMetaNode}
-          primaryAnchorsRight={rightContextAnchor}
+          primaryAnchorsRight={composerReadonlyMetaNode}
           primaryAction={primaryCta}
           maxPersistentActions={4}
           streaming={hasActiveRun}

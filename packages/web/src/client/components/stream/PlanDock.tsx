@@ -1,11 +1,9 @@
 import type { ExecutionPlan, PlanDetailResponse, RosterAgent } from '@agent-delegate/shared';
 import {
-  CheckCircle2,
+  Check,
   ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  Clock,
   ListChecks,
+  X,
 } from 'lucide-react';
 import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 'react';
 import { countVerifyFailures, getLatestSubtaskRun } from '../../lib/merge-gate.js';
@@ -145,9 +143,6 @@ export function PlanDock({
         {verifyFailedCount > 0 ? (
           <span className="v6-plan-dock-fail mono">· {verifyFailedCount} 失败</span>
         ) : null}
-        {subtasks.length > 0 && plan.status !== 'running' ? (
-          <span className="v6-plan-dock-stat">· {planStatusWord(plan.status)}</span>
-        ) : null}
 
         {hasDeliverySection && onJumpToDelivery !== undefined ? (
           <button
@@ -157,11 +152,12 @@ export function PlanDock({
             onClick={handleToggleJump}
           >
             <span>{jumpedToDelivery ? '回到分析' : '查看交付'}</span>
-            {jumpedToDelivery ? (
-              <ChevronUp size={13} strokeWidth={1.7} aria-hidden="true" />
-            ) : (
-              <ChevronDown size={13} strokeWidth={1.7} aria-hidden="true" />
-            )}
+            <ChevronDown
+              size={13}
+              strokeWidth={1.7}
+              className="v6-plan-dock-jump-chev"
+              aria-hidden="true"
+            />
           </button>
         ) : null}
 
@@ -225,16 +221,14 @@ export function PlanDock({
                       data-state={isDone ? 'done' : isFailed ? 'failed' : isRunning ? 'running' : 'pending'}
                       onClick={() => onOpenSubtask(st.id)}
                     >
-                      <span className="v6-plan-dock-step-ic" aria-hidden="true">
+                      <span className="v6-plan-dock-tick" aria-hidden="true">
                         {isDone ? (
-                          <CheckCircle2 size={14} strokeWidth={1.7} className="text-success" />
+                          <Check size={10} strokeWidth={2.6} />
                         ) : isFailed ? (
-                          <CircleAlert size={14} strokeWidth={1.7} className="text-danger" />
+                          <X size={10} strokeWidth={2.6} />
                         ) : isRunning ? (
                           <PresenceMark state="run" />
-                        ) : (
-                          <Clock size={14} strokeWidth={1.6} className="muted" />
-                        )}
+                        ) : null}
                       </span>
                       <span className="desk-mono-badge v6-plan-dock-mono">
                         {monogramOf(agent, st.ephemeralSpec?.displayName ?? st.id)}

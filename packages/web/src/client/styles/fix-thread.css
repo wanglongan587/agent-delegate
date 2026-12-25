@@ -55,15 +55,17 @@
   min-width: 25px;
   width: auto;
   height: 25px;
-  padding: 0 4px;
+  padding: 0 2px;
   white-space: nowrap;
-  line-height: 1;
+  line-height: 1.5;
+  font-family: var(--font-sans);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .turn-thinking-chev {
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: currentColor;
   transition: transform 180ms var(--ease-studio);
 }
 
@@ -103,7 +105,7 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin-top: 2px;
+  margin-top: 0;
   border-left: 0;
   padding-left: 0;
 }
@@ -111,9 +113,10 @@
 .plan-approval-subtask-row,
 .plan-approval-card .delegation-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 12px 0;
   border-radius: 0;
   background: transparent;
@@ -140,18 +143,35 @@
   color: var(--semantic-danger-fg, var(--sig-del));
 }
 
-/* M09-012 / M09-034 / M09-048: Inline permission surface */
+/* M09-012 / M09-034 / M09-048: Inline permission surface (Prototype .perm-card) */
 .center-stream .perm-surface {
+  gap: 12px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-subtle-emphasis, var(--border-subtle));
-  border-radius: var(--r-md);
-  padding: 14px 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xl);
+  padding: 16px;
+  box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-raised);
+}
+
+.center-stream .perm-surface.perm-surface--resolved {
+  box-shadow: inset 3px 0 0 0 var(--sig-add), var(--shadow-raised);
+}
+
+.center-stream .perm-surface.perm-surface--denied {
+  box-shadow: inset 3px 0 0 0 var(--sig-del), var(--shadow-raised);
 }
 
 .center-stream .perm-surface.is-targeted {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
-  box-shadow: 0 0 0 3px var(--sig-attend-soft);
+  box-shadow: inset 3px 0 0 0 var(--sig-attend), 0 0 0 3px var(--sig-attend-soft);
+}
+
+.center-stream .perm-surface .why {
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui);
 }
 
 .center-stream .perm-surface .why[data-outside='false'] {
@@ -164,7 +184,24 @@
   background: var(--sig-attend-soft);
 }
 
+.center-stream .perm-surface .inbox-kv {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+  font-size: var(--fs-ui);
+}
+
+.center-stream .perm-surface .inbox-note {
+  font-size: var(--fs-code);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
 .center-stream .perm-cmd {
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
   white-space: pre;
   overflow-x: auto;
   font-family: var(--font-mono);
@@ -177,15 +214,15 @@
 
 /* M09-018 / M02-027: Delivery receipt & ceremony transitions (no @keyframes) */
 .center-stream .delivery-receipt {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--r-md);
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
   border: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-sm, 13px);
-  white-space: nowrap;
+  font-size: var(--fs-code);
 }
 
 .center-stream .delivery-receipt--merged {

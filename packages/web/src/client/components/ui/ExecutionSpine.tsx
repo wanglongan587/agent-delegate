@@ -131,7 +131,7 @@ export function ExecutionSpine({
       ) : null}
       {onToggle !== undefined ? (
         <ChevronRight
-          size={14}
+          size={12}
           strokeWidth={1.6}
           className="ui-execution-spine__chevron"
           aria-hidden="true"

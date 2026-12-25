@@ -47,6 +47,11 @@
   max-width: min(360px, calc(100vw - 16px));
 }
 
+.ui-composer-shell__autocomplete .composer-role-menu[data-align='start'] {
+  align-self: flex-start;
+  margin-left: 0;
+}
+
 .ui-composer-shell__autocomplete .composer-role-menu[data-align='end'] {
   align-self: flex-end;
   margin-left: auto;
@@ -653,10 +658,10 @@
 
 /* 6. Prototype circular send CTA & red stop circle */
 .center-stream .ui-btn.composer-primary-cta:disabled {
-  background-color: var(--bg-sunken);
-  border-color: var(--border-hairline);
-  color: var(--text-disabled);
-  opacity: 1;
+  background-color: var(--text-primary);
+  border-color: transparent;
+  color: var(--bg-surface);
+  opacity: 0.45;
   cursor: not-allowed;
 }
 

@@ -1,5 +1,5 @@
 import type { Channel, Workspace } from '@agent-delegate/shared';
-import { ArrowRight, FolderOpen } from 'lucide-react';
+import { ArrowRight, FolderOpen, ListChecks, Users } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { getThreadStarterPrompts } from '../../lib/starter-intents.js';
 import { getVocab } from '../../lib/vocab.js';
@@ -107,10 +107,8 @@ export function EmptyThreadStarter({
       <p className="v6-start-desc">
         {isRoom
           ? '规划者、架构师和安全评审员将参与讨论。提炼需求卡后，可转交给新的规划线程。'
-          : '描述目标、可修改的范围和验收方式。任务会自动按派工路由组交由最合适的专职角色或主规划器执行。'}
+          : '描述目标、可修改的范围和验收方式。先审阅执行计划，批准后再动文件。'}
       </p>
-
-      {!isRoom ? <TeamQuickSetupCard workspaceId={workspace.id} compactOnly /> : null}
 
       <div className="v6-start-actions">
         {starterPrompts.map((st) => (
@@ -125,6 +123,11 @@ export function EmptyThreadStarter({
             }
             onClick={() => onSelectStarterPrompt(st.prompt)}
           >
+            {isRoom ? (
+              <Users size={15} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
+            ) : (
+              <ListChecks size={15} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
+            )}
             <span>{st.title}</span>
             <ArrowRight size={14} strokeWidth={1.6} className="v6-start-arrow shrink-0" />
           </button>

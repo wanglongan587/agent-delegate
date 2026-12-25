@@ -609,7 +609,7 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       const chipsText = dom.container.querySelector('.composer-context-chips')?.textContent ?? '';
       assert.match(chipsText, /Free Space/);
       assert.match(chipsText, /纯对话 · 无本地目录/);
-      assert.match(dom.container.querySelector('.composer-env-readonly .composer-context-branch')?.textContent ?? '', /自由空间 · 无本地目录/);
+      assert.match(dom.container.querySelector('.composer-role-trigger .composer-context-branch')?.textContent ?? '', /自由空间 · 无本地目录/);
       assert.match(dom.container.querySelector('.composer-role-trigger')?.textContent ?? '', /选择智能体/);
       assert.ok(dom.container.querySelector('#btn-composer-open-engines'), 'Engine recovery check button must be accessible when activeRole is missing and all engines are unavailable');
 

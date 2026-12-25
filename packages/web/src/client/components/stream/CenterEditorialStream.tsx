@@ -11,6 +11,7 @@ import {
   type TurnTimelineItem,
 } from '@agent-delegate/shared';
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -20,10 +21,11 @@ import {
   FileCode2,
   FileText,
   Gauge,
+  GitBranch,
   KeyRound,
   Lock,
+  Menu,
   MoreHorizontal,
-  PanelLeft,
   PanelRight,
   RotateCcw,
   ShieldAlert,
@@ -187,7 +189,7 @@ import {
   type RoomMemberLike,
 } from '../../lib/room-model.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
-import { Badge, Button, MarkdownView } from '../ui/index.js';
+import { Button, MarkdownView } from '../ui/index.js';
 import { isNodeLike, registerOverlayLayer } from '../ui/dialog-a11y.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 import type { MarkdownLocalImageRenderProps } from '../ui/MarkdownView.js';
@@ -421,7 +423,7 @@ function CenterSidebarToggleButton({ id }: { readonly id?: string }): ReactEleme
       aria-expanded={isExpanded}
       onClick={handleToggleSidebar}
     >
-      <PanelLeft size={14} strokeWidth={1.5} />
+      <Menu size={19} strokeWidth={1.6} aria-hidden="true" />
     </button>
   );
 }
@@ -2305,6 +2307,19 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
   }
 
+  const channelNeedsActionItems = useMemo(() => {
+    if (activeChannel === null) {
+      return [];
+    }
+    return inboxModel.blocking.filter(
+      (card) =>
+        card.channelId === activeChannel.id &&
+        card.kind !== 'permission' &&
+        card.kind !== 'plan' &&
+        card.kind !== 'delivery',
+    );
+  }, [inboxModel.blocking, activeChannel]);
+
   const centerPaneInert = workbenchMaximized && !diffPaneCollapsed;
 
   if (workspaces.length === 0 || activeChannel === null) {
@@ -3973,10 +3988,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       <PresenceMark state="attend" />
                       <ShieldAlert size={14} strokeWidth={1.5} className="text-warning" />
                       <strong>需要权限审批：{req.toolName}</strong>
-                      <Badge variant="warning">{permissionCategoryLabel(req.category)}</Badge>
-                      {agentLabel ? <Badge>{agentLabel}</Badge> : null}
-                      {isResolved ? <Badge>已处理</Badge> : null}
-                      {isExpired ? <Badge>已失效</Badge> : null}
+                      <span className="chip chip--attend">{permissionCategoryLabel(req.category)}</span>
+                      {agentLabel ? <span className="chip">{agentLabel}</span> : null}
+                      {isResolved ? <span className="chip">已处理</span> : null}
+                      {isExpired ? <span className="chip">已失效</span> : null}
                     </div>
                     <time
                       className="muted mono text-xs"
@@ -4087,6 +4102,39 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     </Button>
                   </div>
                 </section>
+              );
+            })}
+
+            {channelNeedsActionItems.map((card) => {
+              const label =
+                card.kind === 'conflict'
+                  ? `合并冲突 · ${card.title}`
+                  : card.kind === 'stalled'
+                    ? `无进展 · ${card.threadTitle ?? '当前会话'}`
+                    : card.kind === 'escape'
+                      ? `越界写入 · ${card.subtaskTitle}`
+                      : '需要你处理';
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  className="btn needs-action inbox-card--needs-action"
+                  data-needs-action-kind={card.kind}
+                  onClick={() => openTodoDrawer(card.id)}
+                >
+                  {card.kind === 'conflict' ? (
+                    <GitBranch size={16} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle size={16} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="v6-needs-action-label">{label}</span>
+                  <ArrowRight
+                    size={15}
+                    strokeWidth={1.7}
+                    className="v6-needs-action-arrow"
+                    aria-hidden="true"
+                  />
+                </button>
               );
             })}
 

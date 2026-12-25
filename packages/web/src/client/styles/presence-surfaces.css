@@ -594,7 +594,8 @@
   padding: 0;
   overflow: hidden;
   white-space: nowrap;
-  line-height: 1;
+  font-family: var(--font-sans);
+  line-height: 1.5;
 }
 
 .center-stream[data-channel-type='group'] .v6-speech-body {
@@ -603,9 +604,20 @@
   min-width: 0;
 }
 
+.center-stream[data-channel-type='group'] .v6-speech-body .turn-thinking-header,
+.center-stream[data-channel-type='group'] .v6-speech-body .turn-tool-group-toggle,
+.center-stream[data-channel-type='group'] .v6-speech-body .live-turn-spine-wrap .ui-execution-spine {
+  margin-left: -4px;
+}
+
+.center-stream[data-channel-type='group'] .v6-speech-body .v6-fold > .v6-fold-inner > :is(.turn-thinking-body, .turn-tool-group-body, .live-turn-spine-detail) {
+  margin-top: 6px;
+}
+
 .center-stream[data-channel-type='group'] .turn-header--group {
   margin-bottom: 0;
   min-height: 26px;
+  gap: 12px;
 }
 
 .center-stream[data-channel-type='group'] .turn-author {
@@ -628,6 +640,21 @@
   margin: 0;
   padding: 12px var(--v6-reading-gutter);
   background: var(--bg-surface);
+}
+
+.center-stream #room-queue .room-queue__badge {
+  min-width: 25px;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-code);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .center-stream #room-queue .room-queue__why {

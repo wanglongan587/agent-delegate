@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from '../../lib/motion.js';
 
 export interface TurnThinkingHeaderProps {
   readonly turnKey?: string | number;
@@ -53,6 +54,7 @@ export function TurnThinkingHeader({
   defaultOpen = false,
 }: TurnThinkingHeaderProps): ReactElement | null {
   const [open, setOpen] = useState(defaultOpen);
+  const [bodyMounted, setBodyMounted] = useState(defaultOpen);
   const fallbackStartTsRef = useRef<{ readonly key: string | number | undefined; readonly ts: number }>({
     key: turnKey,
     ts: parseExplicitTimestamp(startedAt) ?? Date.now(),
@@ -71,7 +73,26 @@ export function TurnThinkingHeader({
 
   useEffect(() => {
     setOpen(defaultOpen);
+    setBodyMounted(defaultOpen);
   }, [turnKey, defaultOpen]);
+
+  useEffect(() => {
+    if (open) {
+      setBodyMounted(true);
+      return;
+    }
+    if (!bodyMounted) {
+      return;
+    }
+    if (prefersReducedMotion()) {
+      setBodyMounted(false);
+      return;
+    }
+    const timer = setTimeout(() => setBodyMounted(false), 190);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [open, bodyMounted]);
 
   useEffect(() => {
     if (!isRunning) {
@@ -106,8 +127,19 @@ export function TurnThinkingHeader({
 
   const formatted = formatThinkingDuration(resolvedDurationMs, isRunning);
 
+  if (isRunning && !hasThinking) {
+    return (
+      <div className="turn-thinking-wrap">
+        <div className="turn-thinking-header">
+          <span>
+            执行中 · <span className="mono tabular-nums">{formatted}</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (isRunning) {
-    const prefix = hasThinking ? '思考中 · ' : '执行中 · ';
     return (
       <div className="turn-thinking-wrap">
         <button
@@ -118,17 +150,27 @@ export function TurnThinkingHeader({
           onClick={() => setOpen((v) => !v)}
         >
           <ChevronRight
-            size={14}
-            strokeWidth={1.5}
+            size={12}
+            strokeWidth={1.6}
             className="turn-thinking-chev"
             aria-hidden="true"
           />
           <span>
-            {prefix}
-            <span className="mono tabular-nums">{formatted}</span>
+            思考中 · <span className="mono tabular-nums">{formatted}</span>
           </span>
         </button>
-        {open && hasThinking ? <div className="turn-thinking-body">{trimmedThinking}</div> : null}
+        <div
+          className="v6-fold v6-thinking-fold"
+          data-open={open ? 'true' : 'false'}
+          aria-hidden={!open || undefined}
+          inert={!open ? true : undefined}
+        >
+          <div className="v6-fold-inner">
+            {open || bodyMounted ? (
+              <div className="turn-thinking-body">{trimmedThinking}</div>
+            ) : null}
+          </div>
+        </div>
       </div>
     );
   }
@@ -138,7 +180,7 @@ export function TurnThinkingHeader({
       <div className="turn-thinking-wrap">
         <div className="turn-thinking-header">
           <span>
-            用时 <span className="mono tabular-nums">{formatted}</span>
+            用时 <span className="tabular-nums">{formatted}</span>
           </span>
         </div>
       </div>
@@ -155,16 +197,25 @@ export function TurnThinkingHeader({
         onClick={() => setOpen((v) => !v)}
       >
         <ChevronRight
-          size={14}
-          strokeWidth={1.5}
+          size={12}
+          strokeWidth={1.6}
           className="turn-thinking-chev"
           aria-hidden="true"
         />
         <span>
-          思考过程 · 用时 <span className="mono tabular-nums">{formatted}</span>
+          思考过程 · 用时 <span className="tabular-nums">{formatted}</span>
         </span>
       </button>
-      {open ? <div className="turn-thinking-body">{trimmedThinking}</div> : null}
+      <div
+        className="v6-fold v6-thinking-fold"
+        data-open={open ? 'true' : 'false'}
+        aria-hidden={!open || undefined}
+        inert={!open ? true : undefined}
+      >
+        <div className="v6-fold-inner">
+          {open || bodyMounted ? <div className="turn-thinking-body">{trimmedThinking}</div> : null}
+        </div>
+      </div>
     </div>
   );
 }

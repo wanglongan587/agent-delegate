@@ -440,30 +440,25 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
 
           const left = dom.container.querySelector('.ui-composer-shell__anchors-left')!;
           const right = dom.container.querySelector('.ui-composer-shell__anchors-right')!;
-          assert.ok(left.firstElementChild?.querySelector('[data-composer-overflow-trigger="true"]'));
+          assert.ok(left.querySelector('[data-composer-overflow-trigger="true"]'));
 
           if (ch.type === 'planner') {
-            const pill = right.querySelector('.composer-agent-pill')!;
-            assert.ok(pill, 'Planner Agent/Model pill must render in right anchors beside Send/Stop');
-            assert.equal(
-              pill.querySelector('[data-engine-icon]')?.getAttribute('data-engine-icon'),
-              'claude-code',
-            );
+            const pill = left.querySelector('.composer-agent-pill')!;
+            assert.ok(pill, 'Planner context/role trigger must render in left anchors matching prototype');
+            assert.equal(left.firstElementChild, pill, 'Context/role trigger must sit flush first on left');
+            assert.match(pill.querySelector('.composer-context-branch')?.textContent ?? '', /feat\/composer-picker/);
+            assert.match(pill.querySelector('.composer-env-worktree')?.textContent ?? '', /工作树/);
             assert.match(pill.querySelector('.capsule-role-label')?.textContent ?? '', /Main Planner/);
-            assert.match(pill.querySelector('.capsule-model-label')?.textContent ?? '', /sonnet-4-5/);
             if (!running) {
-              const envText = left.querySelector('.composer-env-readonly')?.textContent ?? '';
-              assert.match(envText, /feat\/composer-picker/);
-              assert.match(envText, /工作树/);
-              assert.equal(dom.container.querySelector('.composer-key-hint'), null);
+              assert.match(right.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 发送/);
             } else {
               assert.ok(left.querySelector('#btn-composer-run-actions'));
-              assert.match(left.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 排队/);
+              assert.match(right.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 排队/);
             }
           } else {
             assert.ok(
-              right.querySelector('.composer-group-mention-pill'),
-              'Group mention pill must align to right anchors beside Send/Stop',
+              left.querySelector('.composer-group-mention-pill'),
+              'Group mention pill must render in left anchors matching prototype',
             );
           }
         }
@@ -528,8 +523,19 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
 
       const menu = dom.container.querySelector('.composer-role-menu')!;
       assert.ok(menu);
-      assert.equal(menu.getAttribute('data-align'), 'end');
+      assert.equal(menu.getAttribute('data-align'), 'start');
       assert.equal(menu.querySelector('select'), null, 'Native <select> must be replaced');
+      assert.equal(
+        menu.querySelectorAll('.composer-engine-tab [data-engine-icon]').length,
+        4,
+        'All 4 engine tabs inside opened popover must render EngineBrandIcon',
+      );
+      assert.equal(
+        menu
+          .querySelector('.composer-engine-tab.is-selected [data-engine-icon]')
+          ?.getAttribute('data-engine-icon'),
+        'claude-code',
+      );
 
       // Claude has 3 models (< 6) -> search input is hidden
       assert.equal(menu.querySelector('.composer-model-search'), null);
@@ -560,7 +566,9 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         /权限：严格/,
       );
       assert.equal(
-        dom.container.querySelector('.composer-agent-pill [data-engine-icon]')?.getAttribute('data-engine-icon'),
+        dom.container
+          .querySelector('.composer-engine-tab.is-selected [data-engine-icon]')
+          ?.getAttribute('data-engine-icon'),
         'codex',
       );
 
@@ -596,10 +604,10 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         dom.container.querySelector('.composer-agent-pill .capsule-engine-override-label')?.textContent ?? '',
         /OpenCode/,
       );
-      assert.equal(
-        dom.container.querySelector('.composer-agent-pill .capsule-model-label')?.textContent?.trim(),
-        'sonnet-4-5',
-        'provider/claude-* models must shorten cleanly to sonnet-4-5',
+      assert.match(
+        dom.container.querySelector('.composer-agent-pill')?.getAttribute('title') ?? '',
+        /sonnet-4-5/,
+        'provider/claude-* models must shorten cleanly to sonnet-4-5 in trigger title',
       );
       const ocSearch = dom.container.querySelector('.composer-model-search') as HTMLInputElement;
       await dom.setInputValue(ocSearch, 'nonexistent-model-xyz');

@@ -691,7 +691,7 @@ function ShellItemRow({
           <ChevronDown
             size={12}
             strokeWidth={1.6}
-            className="shrink-0 muted"
+            className="shrink-0 muted turn-tool-row-chev"
             style={cardOpen ? undefined : { transform: 'rotate(-90deg)' }}
             aria-hidden="true"
           />
@@ -923,7 +923,7 @@ function GenericToolItemRow({
           <ChevronDown
             size={12}
             strokeWidth={1.6}
-            className="shrink-0 muted"
+            className="shrink-0 muted turn-tool-row-chev"
             style={expanded ? undefined : { transform: 'rotate(-90deg)' }}
             aria-hidden="true"
           />
@@ -1128,7 +1128,12 @@ export function TurnToolGroup({
         </button>
       ) : null}
 
-      <div className="v6-fold v6-process-fold" data-open={isOpen ? 'true' : 'false'}>
+      <div
+        className="v6-fold v6-process-fold"
+        data-open={isOpen ? 'true' : 'false'}
+        aria-hidden={!isOpen || undefined}
+        inert={!isOpen ? true : undefined}
+      >
         <div className="v6-fold-inner">
           {isOpen ? (
             <div className="turn-tool-group-body">

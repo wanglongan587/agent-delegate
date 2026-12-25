@@ -32,6 +32,12 @@ export function LiveTurnExecutionSpine({
   const thinkingBodyRef = useRef<HTMLDivElement | null>(null);
   const stickThinkingRef = useRef(true);
 
+  const trimmedThinking = thinkingText?.trim() ?? '';
+  const hasExpandableDetail =
+    trimmedThinking.length > 0 || stream.status === 'failed' || leadingTools.length > 0;
+  const isFoldOpen =
+    expanded && hasExpandableDetail && stream.status !== 'completed_pending_persist';
+
   useEffect(() => {
     setExpanded(false);
     stickThinkingRef.current = true;
@@ -50,13 +56,12 @@ export function LiveTurnExecutionSpine({
     };
   }, [stream.status, stream.startedAt]);
 
-  const trimmedThinking = thinkingText?.trim() ?? '';
   useEffect(() => {
     const el = thinkingBodyRef.current;
-    if (expanded && el !== null && stickThinkingRef.current) {
+    if (isFoldOpen && el !== null && stickThinkingRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [expanded, trimmedThinking]);
+  }, [isFoldOpen, trimmedThinking]);
 
   const summary = deriveLiveTurnSpine(stream, thinkingText, nowMs);
   if (!summary.hasProcess) {
@@ -74,9 +79,6 @@ export function LiveTurnExecutionSpine({
     );
   }
 
-  const hasExpandableDetail =
-    trimmedThinking.length > 0 || stream.status === 'failed' || leadingTools.length > 0;
-
   return (
     <div className="live-turn-spine-wrap">
       <ExecutionSpine
@@ -84,13 +86,18 @@ export function LiveTurnExecutionSpine({
         headline={summary.headline}
         elapsedSeconds={summary.elapsedSeconds}
         toolCallCount={summary.toolCallCount}
-        expanded={expanded}
+        expanded={isFoldOpen}
         onToggle={hasExpandableDetail ? () => setExpanded((prev) => !prev) : undefined}
       />
 
-      <div className="v6-fold v6-live-spine-fold" data-open={expanded && hasExpandableDetail ? 'true' : 'false'}>
+      <div
+        className="v6-fold v6-live-spine-fold"
+        data-open={isFoldOpen ? 'true' : 'false'}
+        aria-hidden={!isFoldOpen || undefined}
+        inert={!isFoldOpen ? true : undefined}
+      >
         <div className="v6-fold-inner">
-          {expanded && hasExpandableDetail ? (
+          {isFoldOpen ? (
             <div className="live-turn-spine-detail">
               {trimmedThinking.length > 0 ? (
                 <div

@@ -1563,17 +1563,17 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       assert.ok(dom.container.querySelector('#btn-toggle-syslog'));
       assert.ok(dom.container.querySelector('.v6-ev-toggle-btn'));
 
-      // 2. Composer renders quiet left branch label + right Agent/Model pill + circular primary CTA
-      const branchLabel = dom.container.querySelector('.composer-env-readonly .composer-context-branch');
-      assert.ok(branchLabel);
-      assert.match(branchLabel.textContent ?? '', /main/);
+      // 2. Composer renders quiet left branch·role trigger + right Enter 发送 hint + circular primary CTA
       const ctxTrigger = dom.container.querySelector('.composer-context-trigger')!;
       assert.ok(ctxTrigger);
+      const branchLabel = ctxTrigger.querySelector('.composer-context-branch');
+      assert.ok(branchLabel);
+      assert.match(branchLabel.textContent ?? '', /main/);
       assert.match(ctxTrigger.textContent ?? '', /Main Planner/);
-      assert.equal(
-        dom.container.querySelector('.composer-key-hint'),
-        null,
-        'Idle composer hides redundant static Enter 发送 hint for Ora Desktop–inspired calm',
+      assert.match(
+        dom.container.querySelector('.composer-key-hint')?.textContent ?? '',
+        /Enter 发送/,
+        'Idle composer displays quiet prototype Enter 发送 hint beside circular send CTA',
       );
       assert.equal(
         dom.container.querySelector('.composer-primary-cta')?.getAttribute('aria-label'),

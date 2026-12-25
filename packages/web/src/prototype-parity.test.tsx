@@ -187,24 +187,29 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
     // Desktop header matches prototype 64px / 12px 26px
     assert.match(navCss, /\.stage-header,\s*\.center-header\s*\{[^}]*min-height:\s*64px;[^}]*padding:\s*12px\s+26px;/s);
 
-    // Composer: single blue focus halo (no double outline), right soft Agent/Model pill with visible model label, '+' overflow trigger, red stop CTA
+    // Composer: single blue focus halo (no double outline), quiet borderless left trigger, subtle '+' overflow trigger, prototype disabled send & red stop CTA
     assert.match(
       outputCss,
       /\.center-stream\s+\.composer-shell-main:has\(textarea:focus-visible\)\s*\{[^}]*outline:\s*none;/s,
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.composer-agent-pill,\s*\.center-stream\s+\.composer-group-mention-pill\s+\.ui-pill-select__trigger\s*\{[^}]*background:\s*var\(--bg-sunken\);/s,
+      /\.center-stream\s+\.composer-agent-pill,\s*\.center-stream\s+\.composer-group-mention-pill\s+\.ui-pill-select__trigger\s*\{[^}]*border:\s*none;[^}]*background:\s*transparent;/s,
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.ui-composer-shell__more-trigger\s*\{[^}]*opacity:\s*0\.78;/s,
-      'composer "+" overflow trigger must stay subtly visible at rest (opacity: 0.78) for discoverability',
+      /\.center-stream\s+\.ui-composer-shell__more-trigger\s*\{[^}]*opacity:\s*0\.68;/s,
+      'composer "+" overflow trigger must stay subtly visible at rest (opacity: 0.68) without cluttering the prototype footer',
     );
     assert.match(
       outputCss,
-      /\.center-stream\s+\.composer-agent-pill\s+\.capsule-model-label\s*\{[^}]*display:\s*inline;/s,
-      'composer Agent/Model pill must show the active short model label at desktop widths',
+      /\.center-stream\s+\.ui-btn\.composer-primary-cta:disabled\s*\{[^}]*background-color:\s*var\(--text-primary\);[^}]*opacity:\s*0\.45;/s,
+      'disabled send button must match prototype dark circle at opacity 0.45',
+    );
+    assert.match(
+      composerCss,
+      /\.center-stream\s+\.ui-btn\.composer-primary-cta:disabled\s*\{[^}]*background-color:\s*var\(--text-primary\);[^}]*opacity:\s*0\.45;/s,
+      'fix-composer.css must not override prototype disabled send circle back to pale grey',
     );
     assert.match(
       composerCss,
@@ -990,5 +995,495 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       /\.v6-dag-node-top\s+\.diffnum\s*\{[^}]*white-space:\s*nowrap;/s,
       'DAG diffnum badge must stay on a single line',
     );
+  });
+
+  it('enforces conversation prototype parity across typography, thinking fold, tool rows, spacing, dark tokens, room, and system log dock', async () => {
+    const shellCss = readFileSync(join(stylesDir, 'presence-shell.css'), 'utf8');
+    const outputCss = readFileSync(join(stylesDir, 'presence-output.css'), 'utf8');
+    const surfacesCss = readFileSync(join(stylesDir, 'presence-surfaces.css'), 'utf8');
+    const threadCss = readFileSync(join(stylesDir, 'fix-thread.css'), 'utf8');
+    const workbenchCss = readFileSync(join(stylesDir, 'workbench.css'), 'utf8');
+
+    // Light & Dark prototype inverted CTA tokens + calm scrollbars + .stream-scroll inclusion
+    assert.match(shellCss, /:root\[data-theme='light'\][\s\S]*--accent-ink-invert-bg:\s*#1b2029;/);
+    assert.match(shellCss, /:root\[data-theme='dark'\][\s\S]*--accent-ink-invert-bg:\s*#f3f5f8;/);
+    assert.match(shellCss, /:root\[data-theme='light'\][\s\S]*--scrollbar-thumb:\s*rgba\(100,\s*116,\s*139,\s*0\.35\);/);
+    assert.match(shellCss, /:root\[data-theme='dark'\][\s\S]*--scrollbar-thumb:\s*rgba\(148,\s*163,\s*184,\s*0\.3\);/);
+    assert.match(shellCss, /\.stream-scroll,\s*\.turn-thinking-body,/);
+
+    // Header title & empty-thread heading use prototype --font-sans (not display font leak)
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.center-header-title\s+h1,\s*\.center-stream\s+\.center-header-context\s+h1\s*\{[^}]*font-family:\s*var\(--font-sans\);[^}]*letter-spacing:\s*normal;/s,
+    );
+    assert.match(outputCss, /\.v6-start-state\s+h2\s*\{[^}]*font-family:\s*var\(--font-sans\);/s);
+
+    // Solo user bubble reading rhythm & group-channel reset so room speaker header keeps 1.5 line-height
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-entry--user\s*\{[^}]*font-size:\s*var\(--v6-reading-fs\);[^}]*line-height:\s*1\.7;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\[data-channel-type='group'\]\s+\.turn-entry--user\s*\{[^}]*font-size:\s*var\(--fs-ui\);[^}]*line-height:\s*1\.5;/s,
+    );
+
+    // Single-owner prototype response spacing + filecard bottom rhythm + markdown list 1.78 line-height
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-entry:not\(\.turn-entry--user\):not\(\.turn-entry--system\)\s*\{[^}]*gap:\s*0;/s,
+    );
+    assert.match(outputCss, /\.v6-agent-turn-head\s*\{[^}]*margin-bottom:\s*17px;/s);
+    assert.match(
+      outputCss,
+      /\.v6-agent-turn-head:has\(>\s*\*\s*>\s*\.v6-fold\[data-open='true'\]\)\s*\{[^}]*margin-bottom:\s*16px;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-entry:not\(\.turn-entry--user\):has\(\.v6-inline-filecards\)\s*\{[^}]*margin-bottom:\s*14px;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.markdown-view\s+li\s*\{[^}]*margin:\s*4px\s+0;[^}]*line-height:\s*var\(--v6-reading-lh\);/s,
+    );
+
+    // Unified prototype thinking & tool rail styling + quiet resting tool-row chevrons + 400 weight paths
+    assert.match(
+      workbenchCss,
+      /\.turn-thinking-body\s*\{[^}]*border-left:\s*1px\s+solid\s+var\(--border-hairline\);[^}]*font-family:\s*var\(--font-sans\);[^}]*font-size:\s*var\(--fs-code\);[^}]*line-height:\s*1\.65;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.live-turn-spine-wrap\s+\.ui-execution-spine\[aria-expanded='true'\]\s*\{[^}]*color:\s*var\(--text-secondary\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-tool-row-file\s*\{[^}]*font-weight:\s*400;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-tool-row-chev\s*\{[^}]*opacity:\s*0;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.v6-process-thinking:has\(~\s*\.turn-tool-list-scroll\),[\s\S]*border-bottom:\s*1px\s+solid\s+var\(--border-hairline\);/,
+    );
+
+    // Byline monogram, room queue badge, delivery card, and system log dock parity
+    assert.match(threadCss, /\.v6-byline-mono\s*\{[^}]*line-height:\s*1\.5;[^}]*font-family:\s*var\(--font-sans\);/s);
+    assert.match(threadCss, /\.turn-thinking-chev\s*\{[^}]*color:\s*currentColor;/s);
+    assert.match(
+      threadCss,
+      /\.center-stream\s+\.perm-surface\s*\{[^}]*border-radius:\s*var\(--r-xl\);[^}]*box-shadow:\s*inset\s+3px\s+0\s+0\s+0\s+var\(--sig-attend\),\s*var\(--shadow-raised\);/s,
+    );
+    assert.match(
+      threadCss,
+      /\.center-stream\s+\.perm-cmd\s*\{[^}]*border:\s*none;[^}]*background:\s*var\(--bg-sunken\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream:not\(\[data-channel-type='group'\]\)\s+\.turn-entry--user\s+\.markdown-view\s+:not\(pre\)\s*>\s*code\s*\{[^}]*background:\s*var\(--bg-hover\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-thinking-wrap,\s*\.center-stream\s+\.turn-tool-group,\s*\.center-stream\s+\.live-turn-spine-wrap\s*\{[^}]*gap:\s*0;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-thinking-body\s*\{[^}]*width:\s*auto;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-tool-row-chev\s*\{[^}]*display:\s*none;[^}]*opacity:\s*0;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.live-turn-spine-wrap\s+\.ui-execution-spine__chevron\s*\{[^}]*color:\s*currentColor;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.live-turn-spine-wrap\s+\.ui-execution-spine__dot--streaming\s*\{[^}]*background-color:\s*transparent;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.live-turn-spine-detail\s*>\s*\.turn-thinking-body:has\(~\s*\.turn-tool-group\)\s*\{[^}]*border-bottom:\s*1px\s+solid\s+var\(--border-hairline\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.v6-speech-stance\s*\{[^}]*font-weight:\s*400;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.plan-approval-card\s+\.delegation-row-title\s*\{[^}]*font-weight:\s*400;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.v6-plan-dock-mono\s*\{[^}]*min-width:\s*22px;[^}]*width:\s*22px;[^}]*height:\s*22px;/s,
+    );
+    assert.match(
+      surfacesCss,
+      /\.center-stream\[data-channel-type='group'\]\s+\.v6-speech-mono\s*\{[^}]*line-height:\s*1\.5;/s,
+    );
+    assert.match(
+      surfacesCss,
+      /\.center-stream\s+#room-queue\s+\.room-queue__badge\s*\{[^}]*border:\s*none;[^}]*background:\s*var\(--bg-sunken\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.delivery-card\s*\{[^}]*border-radius:\s*var\(--r-xl\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.delivery-card\s+\.delivery-note\s*\{[^}]*font-size:\s*var\(--fs-ui\);[^}]*line-height:\s*1\.7;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.system-log-dock\s*\{[^}]*background:\s*var\(--bg-surface\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.system-log-head\s+input,\s*\.center-stream\s+\.system-log-head\s+select\s*\{[^}]*height:\s*26px;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.system-log-empty\s*\{[^}]*font-family:\s*var\(--font-sans\);/s,
+    );
+
+    // DOM contract: TurnThinkingHeader uses smooth .v6-fold wrapper & 12px chevron, sans settled duration, and unmounts body when collapsed
+    const ctx = await createDomCtx();
+    try {
+      await ctx.render(
+        createElement(TurnThinkingHeader, {
+          turnKey: 'turn-parity-1',
+          thinkingText: '核对行尾归一化边界',
+          durationMs: 6000,
+        }),
+      );
+      const toggle = ctx.container.querySelector('button.turn-thinking-header');
+      assert.ok(toggle, 'standalone TurnThinkingHeader must render toggle button');
+      const chev = toggle.querySelector('svg.turn-thinking-chev');
+      assert.equal(chev?.getAttribute('width'), '12', 'thinking chevron must match prototype 12px size');
+      assert.equal(
+        toggle.querySelector('.mono'),
+        null,
+        'settled thinking duration must use sans tabular-nums like prototype .progress-row (not .mono)',
+      );
+      const fold = ctx.container.querySelector('.v6-fold.v6-thinking-fold');
+      assert.ok(fold, 'TurnThinkingHeader must render prototype .v6-fold wrapper');
+      assert.equal(fold.getAttribute('data-open'), 'false');
+      assert.equal(ctx.container.querySelector('.turn-thinking-body'), null);
+
+      await ctx.click(toggle);
+      assert.equal(fold.getAttribute('data-open'), 'true');
+      assert.equal(ctx.container.querySelector('.turn-thinking-body')?.textContent, '核对行尾归一化边界');
+
+      await ctx.click(toggle);
+      assert.equal(fold.getAttribute('data-open'), 'false');
+      assert.equal(fold.getAttribute('aria-hidden'), 'true');
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 230));
+      });
+      assert.equal(
+        ctx.container.querySelector('.turn-thinking-body'),
+        null,
+        'TurnThinkingHeader must unmount body after 180ms collapse fold finishes',
+      );
+
+      // Running TurnThinkingHeader keeps mono tabular-nums live timer
+      await ctx.render(
+        createElement(TurnThinkingHeader, {
+          turnKey: 'turn-parity-live',
+          isRunning: true,
+          thinkingText: '正在检查行尾',
+          durationMs: 3000,
+        }),
+      );
+      const liveToggle = ctx.container.querySelector('button.turn-thinking-header');
+      assert.ok(liveToggle?.querySelector('.mono.tabular-nums'), 'live thinking timer must use monospace tabular-nums');
+
+      // DOM contract: TurnToolGroup marks interactive tool-row chevrons with .turn-tool-row-chev
+      await ctx.render(
+        createElement(TurnToolGroup, {
+          turnKey: 'turn-parity-2',
+          defaultOpen: true,
+          items: [
+            {
+              toolCallId: 'tc_read',
+              toolName: 'Read',
+              category: 'read',
+              summary: 'src/engine/parser.ts',
+              targetPaths: ['src/engine/parser.ts'],
+              isError: false,
+              status: 'finished',
+            },
+            {
+              toolCallId: 'tc_bash',
+              toolName: 'Bash',
+              category: 'bash',
+              summary: 'pnpm test',
+              command: 'pnpm test',
+              isError: false,
+              status: 'finished',
+            },
+          ],
+        }),
+      );
+      const rowChevs = ctx.container.querySelectorAll('.turn-tool-row .turn-tool-row-chev');
+      assert.equal(rowChevs.length, 2, 'both generic and shell tool rows must mark right chevron with .turn-tool-row-chev');
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it('enforces full-row routing receipt, non-interactive running thinking without content, smooth inert live-spine/tool folds, theme fallback, and multiline user text', async () => {
+    const shellCss = readFileSync(join(stylesDir, 'presence-shell.css'), 'utf8');
+    const outputCss = readFileSync(join(stylesDir, 'presence-output.css'), 'utf8');
+    const routingCss = readFileSync(join(stylesDir, 'routing.css'), 'utf8');
+    const threadCss = readFileSync(join(stylesDir, 'fix-thread.css'), 'utf8');
+
+    // 1. TaskRoutingReceiptBar occupies a full row cleanly above .v6-agent-byline
+    assert.match(routingCss, /\.task-routing-receipt\s*\{[^}]*flex:\s*1\s+0\s+100%;/s);
+    assert.match(
+      outputCss,
+      /\.v6-agent-turn-head\s*>\s*\.task-routing-receipt\s*\{[^}]*flex:\s*1\s+0\s+100%;[^}]*order:\s*-1;/s,
+    );
+
+    // 2. Live execution spine separator inherits color with trigger
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.live-turn-spine-wrap\s+\.ui-execution-spine__metrics,\s*\.center-stream\s+\.live-turn-spine-wrap\s+\.ui-execution-spine__sep\s*\{[^}]*color:\s*inherit;/s,
+    );
+
+    // 3. Theme fallback without data-theme (light default + prefers-color-scheme: dark)
+    assert.match(
+      shellCss,
+      /:root,\s*:root\[data-theme='light'\],\s*:root:not\(\[data-theme='dark'\]\):not\(\[data-theme='light'\]\)\s*\{[^}]*--bg-canvas:\s*#f9fafb;[^}]*--bg-sunken:\s*#f2f4f6;/s,
+    );
+    assert.match(
+      shellCss,
+      /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme='dark'\]\):not\(\[data-theme='light'\]\)\s*\{[^}]*--bg-canvas:\s*#111317;[^}]*--bg-sunken:\s*#17191e;[^}]*--bg-surface:\s*#1e2127;/s,
+    );
+
+    // 4. Multiline user text preserves newlines, trailing markdown blocks trim bottom margin, PlanDock & delivery receipt parity
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.turn-entry--user\s+\.markdown-view\s+p\s*\{[^}]*white-space:\s*pre-wrap;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.markdown-view\s+:is\(\.md-table-wrapper,\s*\.md-code-card,\s*blockquote\):last-child\s*\{[^}]*margin-bottom:\s*0;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.v6-plan-dock-stat\s*\{[^}]*font-family:\s*var\(--font-sans\);[^}]*font-variant-numeric:\s*tabular-nums;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.v6-plan-dock-step\[data-state='running'\]\s+\.v6-plan-dock-step-title\s*\{[^}]*font-weight:\s*600;/s,
+    );
+    assert.match(
+      threadCss,
+      /\.center-stream\s+\.delivery-receipt\s*\{[^}]*flex-wrap:\s*wrap;[^}]*border-radius:\s*var\(--r-sm\);/s,
+    );
+
+    const ctx = await createDomCtx();
+    try {
+      // Running TurnThinkingHeader WITHOUT thinkingText must NOT render an interactive button or chevron
+      await ctx.render(
+        createElement(TurnThinkingHeader, {
+          turnKey: 'turn-running-no-thinking',
+          isRunning: true,
+          thinkingText: '   ',
+          durationMs: 4000,
+        }),
+      );
+      assert.equal(
+        ctx.container.querySelector('button.turn-thinking-header'),
+        null,
+        'running TurnThinkingHeader without thinking content must not render a clickable button',
+      );
+      assert.equal(
+        ctx.container.querySelector('.turn-thinking-chev'),
+        null,
+        'running TurnThinkingHeader without thinking content must not render an empty disclosure chevron',
+      );
+      const plainHeader = ctx.container.querySelector('div.turn-thinking-header');
+      assert.ok(plainHeader, 'running TurnThinkingHeader without thinking content must render a non-interactive status row');
+      assert.match(plainHeader.textContent ?? '', /执行中/);
+      assert.ok(plainHeader.querySelector('.mono.tabular-nums'), 'running timer must stay monospace tabular-nums');
+
+      // When thinking arrives on the same turn, it upgrades in place to an interactive disclosure button
+      await ctx.render(
+        createElement(TurnThinkingHeader, {
+          turnKey: 'turn-running-no-thinking',
+          isRunning: true,
+          thinkingText: '开始检查解析器',
+          durationMs: 5000,
+        }),
+      );
+      assert.ok(
+        ctx.container.querySelector('button.turn-thinking-header .turn-thinking-chev'),
+        'running TurnThinkingHeader must become expandable with chevron once thinking text arrives',
+      );
+
+      // LiveTurnExecutionSpine folds smoothly on collapse and marks collapsed fold aria-hidden + inert
+      const liveStream: RunStreamBuffer = {
+        runId: 'run_fold_smooth',
+        sessionId: 'sess_fold_smooth',
+        channelId: 'ch_1',
+        workspaceId: 'ws_1',
+        status: 'running',
+        startedAt: new Date(Date.now() - 4000).toISOString(),
+        finishedAt: null,
+        text: '',
+        thinking: 'Checking smooth live-spine fold collapse',
+        toolCalls: [],
+        inspectedFiles: [],
+        usage: null,
+        errorMessage: null,
+        failureReason: null,
+      };
+      await ctx.render(
+        createElement(LiveTurnExecutionSpine, {
+          stream: liveStream,
+          thinkingText: liveStream.thinking,
+          onOpenSystemLog: () => {},
+        }),
+      );
+      const spineBtn = ctx.container.querySelector('button.ui-execution-spine');
+      const spineFold = ctx.container.querySelector('.v6-fold.v6-live-spine-fold');
+      assert.ok(spineBtn && spineFold);
+      assert.equal(spineFold.getAttribute('data-open'), 'false');
+      assert.equal(spineFold.getAttribute('aria-hidden'), 'true');
+      assert.ok(spineFold.hasAttribute('inert'), 'collapsed live spine fold must be inert');
+      assert.equal(ctx.container.querySelector('.live-turn-spine-detail'), null);
+
+      await ctx.click(spineBtn);
+      assert.equal(spineFold.getAttribute('data-open'), 'true');
+      assert.equal(spineFold.getAttribute('aria-hidden'), null);
+      assert.equal(spineFold.hasAttribute('inert'), false);
+      assert.ok(ctx.container.querySelector('.live-turn-spine-detail'));
+
+      await ctx.click(spineBtn);
+      assert.equal(spineFold.getAttribute('data-open'), 'false');
+      assert.equal(spineFold.getAttribute('aria-hidden'), 'true');
+      assert.ok(spineFold.hasAttribute('inert'), 're-collapsed live spine fold must immediately become inert');
+      assert.equal(
+        ctx.container.querySelector('.live-turn-spine-detail'),
+        null,
+        'LiveTurnExecutionSpine unmounts detail on collapse matching existing TurnToolGroup / v6-visual-align contract',
+      );
+
+      // TurnToolGroup .v6-process-fold sets aria-hidden & inert when collapsed and clears them when expanded
+      await ctx.render(
+        createElement(TurnToolGroup, {
+          turnKey: 'turn-inert-check',
+          items: [
+            {
+              toolCallId: 'tc_1',
+              toolName: 'Read',
+              category: 'read',
+              summary: 'src/engine/parser.ts',
+              targetPaths: ['src/engine/parser.ts'],
+              isError: false,
+              status: 'finished',
+            },
+          ],
+        }),
+      );
+      const toolBtn = ctx.container.querySelector('button.turn-tool-group-toggle');
+      const toolFold = ctx.container.querySelector('.v6-fold.v6-process-fold');
+      assert.ok(toolBtn && toolFold);
+      assert.equal(toolFold.getAttribute('data-open'), 'false');
+      assert.equal(toolFold.getAttribute('aria-hidden'), 'true');
+      assert.ok(toolFold.hasAttribute('inert'), 'collapsed tool group fold must be inert');
+
+      await ctx.click(toolBtn);
+      assert.equal(toolFold.getAttribute('data-open'), 'true');
+      assert.equal(toolFold.getAttribute('aria-hidden'), null);
+      assert.equal(toolFold.hasAttribute('inert'), false);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it('aligns inline cites, hamburger header toggle, needs-action rows, PlanApprovalCard, PlanDock ticks, EmptyThreadStarter, and focus-visible spine with prototype', () => {
+    const outputCss = readFileSync(join(stylesDir, 'presence-output.css'), 'utf8');
+    const navCss = readFileSync(join(stylesDir, 'fix-navigation.css'), 'utf8');
+    const threadCss = readFileSync(join(stylesDir, 'fix-thread.css'), 'utf8');
+    const streamSrc = readFileSync(
+      join(__dirname, '..', 'src', 'client', 'components', 'stream', 'CenterEditorialStream.tsx'),
+      'utf8',
+    );
+    const planCardSrc = readFileSync(
+      join(__dirname, '..', 'src', 'client', 'components', 'stream', 'PlanApprovalCard.tsx'),
+      'utf8',
+    );
+    const planDockSrc = readFileSync(
+      join(__dirname, '..', 'src', 'client', 'components', 'stream', 'PlanDock.tsx'),
+      'utf8',
+    );
+    const starterSrc = readFileSync(
+      join(__dirname, '..', 'src', 'client', 'components', 'stream', 'EmptyThreadStarter.tsx'),
+      'utf8',
+    );
+
+    // Inline citations match prototype .prose .cite (visible ‹/› glyph, transparent bg, verify blue text)
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.markdown-view\s+\.codex-file-glyph\s*\{[^}]*display:\s*inline;/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.markdown-view\s+\.codex-file-link\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--sig-verify\);/s,
+    );
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.markdown-view\s+\.md-file-chip\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--sig-verify\);/s,
+    );
+
+    // Header uses 19px Menu hamburger toggle matching prototype renderThread/renderRoom
+    assert.match(streamSrc, /<Menu size=\{19\} strokeWidth=\{1\.6\}/);
+    assert.match(
+      navCss,
+      /\.stage-header\s+\.btn--icon\s+svg,\s*\.center-header\s+\.btn--icon\s+svg\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s,
+    );
+
+    // Inline permission card uses borderless chips & prototype kv layout; blocking rows use .inbox-card--needs-action
+    assert.match(streamSrc, /className="chip chip--attend">\{permissionCategoryLabel/);
+    assert.match(streamSrc, /className="btn needs-action inbox-card--needs-action"/);
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.inbox-card--needs-action\s*\{[^}]*border:\s*1px\s+solid\s+var\(--sig-attend-soft\);[^}]*color:\s*var\(--sig-attend-ink\);/s,
+    );
+    assert.match(
+      threadCss,
+      /\.center-stream\s+\.perm-surface\s+\.inbox-kv\s*\{[^}]*grid-template-columns:\s*76px\s+minmax\(0,\s*1fr\);/s,
+    );
+
+    // Live spine focus-visible resets grey background fill
+    assert.match(
+      outputCss,
+      /\.center-stream\s+\.live-turn-spine-wrap\s+\.ui-execution-spine:focus-visible\s*\{[^}]*background-color:\s*transparent;/s,
+    );
+
+    // PlanApprovalCard parity: dot separator, no 全宽审阅 in awaiting header, clean readonly copy, uniform sm button
+    assert.match(planCardSrc, /allowPaths\.join\(' · '\)/);
+    assert.equal(planCardSrc.includes('全宽审阅'), false);
+    assert.match(planCardSrc, /: '已批准 · 子任务已派工'/);
+    assert.match(planCardSrc, /size="sm"\s+variant="primary"[\s\S]*?批准执行计划/);
+
+    // PlanDock parity: circular 16px tick badges, rotating ChevronDown, no redundant status word beside N/M 完成
+    assert.match(planDockSrc, /className="v6-plan-dock-tick"/);
+    assert.match(planDockSrc, /className="v6-plan-dock-jump-chev"/);
+    assert.equal(planDockSrc.includes('subtasks.length > 0 && plan.status !== \'running\''), false);
+    assert.match(
+      outputCss,
+      /\.v6-plan-dock-tick\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*border-radius:\s*50%;/s,
+    );
+
+    // EmptyThreadStarter hero matches prototype renderStart() without boxy TeamQuickSetupCard strip
+    assert.equal(starterSrc.includes('compactOnly'), false);
+    assert.match(starterSrc, /先审阅执行计划，批准后再动文件。/);
   });
 });
