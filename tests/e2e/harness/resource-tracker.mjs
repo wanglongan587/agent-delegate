@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,6 +78,18 @@ function safeKill(pid, signal) {
 export async function killProcessTree(pid, { pgid = null, graceMs = 1200 } = {}) {
   const numericPid = Number(pid);
   if (!Number.isInteger(numericPid) || numericPid <= 0) return;
+
+  if (process.platform === 'win32') {
+    spawnSync('taskkill.exe', ['/PID', String(numericPid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    const deadline = Date.now() + graceMs;
+    while (Date.now() < deadline && !isProcessFullyReaped(numericPid)) {
+      await sleep(25);
+    }
+    return;
+  }
 
   const knownPids = new Set([numericPid]);
   const expandKnownPids = () => {

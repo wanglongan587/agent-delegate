@@ -13,13 +13,31 @@ const DEFAULT_E2E_CONCURRENCY = Math.min(
 const DEFAULT_E2E_TIMEOUT_MS = 240_000;
 
 export const VALID_TIERS = new Set(['1', '2', '3', '4', 'all']);
+export const VALID_PLATFORMS = new Set(['auto', 'all', 'cross']);
 
-export function resolveTierTestFiles(tier = 'all', e2eRoot = E2E_ROOT) {
+const POSIX_ONLY_FILE_PATTERNS = [
+  /f04-f06-state-db-supervisor/,
+  /f07-f08-streamer-reconciler/,
+  /f09-f12-security-bus-cli/,
+  /f13-f15-sandbox-core-fakecli/,
+  /f18-f20-opencode-pi-doctor/,
+  /t3-01-concurrency-sandbox-permissions/,
+  /t3-02-recovery-replay-supervisor-cli/,
+  /t4-01-workbench-vertical-scenarios/,
+  /t4-02-resilience-and-lifecycle-scenarios/,
+];
+
+export function resolveTierTestFiles(tier = 'all', e2eRoot = E2E_ROOT, platform = 'all') {
   const normalized = String(tier);
   if (!VALID_TIERS.has(normalized)) {
     throw new Error(
       `Invalid --tier "${tier}". Expected one of: 1, 2, 3, 4, all.`
     );
+  }
+  const effectivePlatform =
+    platform === 'auto' ? (process.platform === 'win32' ? 'cross' : 'all') : platform;
+  if (!VALID_PLATFORMS.has(platform)) {
+    throw new Error(`Invalid --platform "${platform}". Expected one of: auto, all, cross.`);
   }
 
   const tierNums = normalized === 'all' ? ['1', '2', '3', '4'] : [normalized];
@@ -31,6 +49,11 @@ export function resolveTierTestFiles(tier = 'all', e2eRoot = E2E_ROOT) {
     const entries = fs
       .readdirSync(dir, { withFileTypes: true })
       .filter((ent) => ent.isFile() && ent.name.endsWith('.test.mjs'))
+      .filter(
+        (ent) =>
+          effectivePlatform !== 'cross' ||
+          !POSIX_ONLY_FILE_PATTERNS.some((re) => re.test(ent.name)),
+      )
       .map((ent) => ent.name)
       .sort();
     for (const name of entries) {
@@ -211,6 +234,7 @@ async function main() {
     parsed = parseArgs({
       options: {
         tier: { type: 'string', default: 'all' },
+        platform: { type: 'string', default: 'auto' },
         filter: { type: 'string' },
         concurrency: {
           type: 'string',
@@ -230,14 +254,14 @@ async function main() {
   const { values } = parsed;
   if (values.help) {
     process.stdout.write(
-      'Usage: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs [--tier 1|2|3|4|all] [--filter <regex>] [--concurrency <n>] [--timeout <ms>] [--list]\n'
+      'Usage: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs [--tier 1|2|3|4|all] [--platform auto|all|cross] [--filter <regex>] [--concurrency <n>] [--timeout <ms>] [--list]\n'
     );
     process.exit(0);
   }
 
   let selectedFiles;
   try {
-    selectedFiles = resolveTierTestFiles(values.tier, E2E_ROOT);
+    selectedFiles = resolveTierTestFiles(values.tier, E2E_ROOT, values.platform);
   } catch (err) {
     process.stderr.write(`[run-e2e] ${err.message}\n`);
     process.exit(1);
@@ -285,9 +309,15 @@ async function main() {
   const allowPerTierZeroMatches = values.tier === 'all' && Boolean(values.filter);
 
   for (const tierNum of tiersToRun) {
-    const tierFiles = resolveTierTestFiles(tierNum, E2E_ROOT);
+    const tierFiles = resolveTierTestFiles(tierNum, E2E_ROOT, values.platform);
     if (tierFiles.length === 0) {
-      if (values.tier === 'all') {
+      const effectivePlatform =
+        values.platform === 'auto'
+          ? process.platform === 'win32'
+            ? 'cross'
+            : 'all'
+          : values.platform;
+      if (values.tier === 'all' && effectivePlatform !== 'cross') {
         process.stderr.write(`[run-e2e] Error: Tier ${tierNum} has 0 test files.\n`);
         overallOk = false;
         break;

@@ -1,5 +1,12 @@
 {
   "extends": ["stylelint-config-standard"],
+  "ignoreFiles": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/dist-test/**",
+    "**/staging/**",
+    "**/target/**"
+  ],
   "rules": {
     "declaration-no-important": true,
     "selector-class-pattern": null,

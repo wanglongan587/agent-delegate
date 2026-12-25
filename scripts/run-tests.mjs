@@ -117,7 +117,13 @@ const nodeArgs = [
   ...testFiles,
 ];
 
-const result = spawnSync(process.execPath, nodeArgs, { stdio: 'inherit' });
+const childEnv = { ...process.env };
+delete childEnv.NODE_TEST_CONTEXT;
+
+const result = spawnSync(process.execPath, nodeArgs, {
+  stdio: 'inherit',
+  env: childEnv,
+});
 if (result.error) {
   process.stderr.write(`[run-tests] Failed to spawn test runner: ${result.error.message}\n`);
   process.exit(1);

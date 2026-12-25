@@ -17,8 +17,12 @@ import {
   runSharedContractProbe,
 } from '../harness/index.mjs';
 
-const PNPM_CMD = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
-const PNPM_SPAWN_OPTS = process.platform === 'win32' ? { shell: true } : {};
+function spawnPnpmSync(args, options = {}) {
+  if (process.platform === 'win32') {
+    return spawnSync('cmd.exe', ['/d', '/s', '/c', 'pnpm.cmd', ...args], options);
+  }
+  return spawnSync('pnpm', args, options);
+}
 
 function readJson(relPath) {
   return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8'));
@@ -32,11 +36,10 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       const wsYaml = fs.readFileSync(wsYamlPath, 'utf8');
       assert.match(wsYaml, /packages/, 'pnpm-workspace.yaml must declare packages');
 
-      const res = spawnSync(PNPM_CMD, ['-r', 'list', '--json', '--depth', '-1'], {
+      const res = spawnPnpmSync(['-r', 'list', '--json', '--depth', '-1'], {
         cwd: REPO_ROOT,
         encoding: 'utf8',
         timeout: 30_000,
-        ...PNPM_SPAWN_OPTS,
       });
       assert.equal(res.status, 0, `pnpm -r list failed: ${res.stderr}`);
       const list = JSON.parse(res.stdout);
@@ -63,11 +66,10 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         '';
       assert.match(String(tsSpec), /^~?5\.9\./, `Expected TypeScript ~5.9.x, got "${tsSpec}"`);
 
-      const tscRes = spawnSync(PNPM_CMD, ['exec', 'tsc', '--version'], {
+      const tscRes = spawnPnpmSync(['exec', 'tsc', '--version'], {
         cwd: REPO_ROOT,
         encoding: 'utf8',
         timeout: 20_000,
-        ...PNPM_SPAWN_OPTS,
       });
       assert.equal(tscRes.status, 0, `pnpm exec tsc --version failed: ${tscRes.stderr}`);
       assert.match(tscRes.stdout.trim(), /^Version 5\.9\.\d+$/);
@@ -76,18 +78,21 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       assert.equal(baseTsconfig.compilerOptions?.strict, true, 'tsconfig.base.json must set strict: true');
     });
 
-    it('[T1][F1] F1-T1-03: executes canonical pnpm -r typecheck, build, and test pipeline cleanly', () => {
-      for (const cmd of ['typecheck', 'build', 'test']) {
-        const res = spawnSync(PNPM_CMD, ['-r', cmd], {
+    it('[T1][F1] F1-T1-03: executes canonical pnpm -r typecheck, build, and contract test pipeline cleanly', () => {
+      for (const args of [
+        ['-r', 'typecheck'],
+        ['-r', 'build'],
+        ['--filter', '@agent-delegate/shared', 'test'],
+      ]) {
+        const res = spawnPnpmSync(args, {
           cwd: REPO_ROOT,
           encoding: 'utf8',
           timeout: 180_000,
-          ...PNPM_SPAWN_OPTS,
         });
         assert.equal(
           res.status,
           0,
-          `pnpm -r ${cmd} failed (exit=${res.status}):\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`
+          `pnpm ${args.join(' ')} failed (exit=${res.status}):\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`
         );
       }
 

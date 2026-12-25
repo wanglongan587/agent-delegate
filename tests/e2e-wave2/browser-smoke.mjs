@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
@@ -112,6 +113,7 @@ async function runBrowserSmoke() {
     d = await startWave2Daemon({
       label: 'browser-smoke',
       seedAuth: true,
+      env: { FAKE_PI_RPC: '1' },
     });
     const pageErrors = [];
     const consoleErrors = [];
@@ -181,8 +183,8 @@ async function runBrowserSmoke() {
     const settingsNav = page.locator('nav[aria-label="设置分类"]');
     await settingsNav.waitFor({ state: 'visible', timeout: 10_000 });
     const navItems = await settingsNav.locator('.settings-category-tab').allTextContents();
-    // Presence v6：设置页顶部 4 项水平分类 tab（引擎管理 / 智能体角色 / 记忆与规则 / 通用）
-    assert.deepEqual(navItems.map((s) => s.trim()), ['引擎管理', '智能体角色', '记忆与规则', '通用']);
+    // Presence v6：设置页 3 项分类 tab（引擎 / 角色工坊 / 通用；记忆与规则独立为左侧第四主表面）
+    assert.deepEqual(navItems.map((s) => s.trim()), ['引擎', '角色工坊', '通用']);
 
     // 07 §8.2 #17 / A12：设置页「运行态总览」裸指标行（WebSocket/并发/轮次/Token）已移除；
     // 引擎卡保留额度与并发，这里改为断言引擎卡本身的内容。
@@ -210,8 +212,8 @@ async function runBrowserSmoke() {
       'EnginesView must NOT contain "沙箱" wording',
     );
 
-    // Switch to 智能体角色 (2nd Settings tab) -> 5-field RosterView & zero "沙箱"
-    await settingsNav.locator('button', { hasText: '智能体角色' }).click();
+    // Switch to 角色工坊 (2nd Settings tab) -> RosterView & zero "沙箱"
+    await settingsNav.locator('button', { hasText: '角色工坊' }).click();
     await page.locator('#view-settings').getByRole('heading', { name: 'Main Planner' }).waitFor({ state: 'visible', timeout: 10_000 });
     await page.locator('#roster-name-input').waitFor({ state: 'visible', timeout: 10_000 });
     assert.equal(
@@ -283,12 +285,13 @@ async function runBrowserSmoke() {
     // Presence v6：页头面包屑显示 repo，工作树隔离态在 .center-header-repo 的 title 属性中体现
     await page.locator('#topbar-breadcrumb .center-header-repo[title*="工作树"]').waitFor({ state: 'visible', timeout: 10_000 });
 
-    // UnifiedComposer selector hides xhigh on claude-code (default Architect/Main Planner) and shows xhigh on codex (Backend Executor)
+    // UnifiedComposer selector hides xhigh on claude-code and shows xhigh on codex
     const roleCapsuleBtn = page.locator('#composer-mount button.capsule-btn').first();
     await roleCapsuleBtn.waitFor({ state: 'visible', timeout: 10_000 });
     await roleCapsuleBtn.click();
     const roleMenu = page.locator('[role="menu"][aria-label="选择智能体与本会话模型"]');
     await roleMenu.waitFor({ state: 'visible', timeout: 10_000 });
+    await roleMenu.locator('button.engine-choice[data-adapter-id="claude-code"]').click();
     const effortGroup = roleMenu.locator('[role="group"][aria-label="本会话推理强度覆盖"]');
     await effortGroup.getByRole('button', { name: '高', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
     assert.equal(await effortGroup.getByRole('button', { name: '极高', exact: true }).count(), 0);
@@ -309,12 +312,14 @@ async function runBrowserSmoke() {
         capsule: await page.locator('#composer-mount button.capsule-btn').first().innerText(),
         title: await smokeSendButton.getAttribute('title'),
       };
+      const smokeDiagDir = path.join(os.tmpdir(), 'ad-browser-smoke-e2e');
+      fs.mkdirSync(smokeDiagDir, { recursive: true });
       fs.writeFileSync(
-        path.join(REPO_ROOT, 'dist', 'qa', 'browser-smoke-disabled.json'),
+        path.join(smokeDiagDir, 'browser-smoke-disabled.json'),
         JSON.stringify(diagnostics, null, 2),
       );
       await page.screenshot({
-        path: path.join(REPO_ROOT, 'dist', 'qa', 'browser-smoke-disabled.png'),
+        path: path.join(smokeDiagDir, 'browser-smoke-disabled.png'),
         fullPage: true,
       });
     }
@@ -324,14 +329,19 @@ async function runBrowserSmoke() {
     const toggleDiffBtn = page.locator('#btn-toggle-diff');
     await toggleDiffBtn.waitFor({ state: 'visible', timeout: 15_000 });
     const shellGroupToggle = page
-      .locator('#center-stream .turn-tool-group-toggle[aria-expanded="false"]', { hasText: '运行了命令' })
+      .locator('#center-stream .turn-tool-group-toggle[aria-expanded="false"]', { hasText: /1 条命令|运行了命令/ })
       .first();
     await shellGroupToggle.waitFor({ state: 'visible', timeout: 15_000 });
     await shellGroupToggle.click();
+    const shellRow = page.locator('#center-stream .turn-tool-row', { hasText: 'Bash' }).first();
+    await shellRow.waitFor({ state: 'visible', timeout: 10_000 });
+    if ((await shellRow.getAttribute('aria-expanded')) !== 'true') {
+      await shellRow.click();
+    }
     const shellCard = page.locator('#center-stream .codex-shell-card').first();
     await shellCard.waitFor({ state: 'visible', timeout: 10_000 });
     await shellCard.locator('.codex-shell-card-cmd').getByText('$ write src/smoke-m3.ts').waitFor({ state: 'visible', timeout: 10_000 });
-    await shellCard.locator('.codex-shell-card-foot').getByText('成功', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    await shellCard.locator('.codex-shell-card-foot').getByText(/完成|exit 0|成功/).waitFor({ state: 'visible', timeout: 10_000 });
 
     // Diff pane stays collapsed by default, conditional 查看变更 appears in topbar
     const diffPane = page.locator('#diff-pane');
@@ -360,10 +370,14 @@ async function runBrowserSmoke() {
     await diffPane.getByRole('button', { name: '合入主分支' }).waitFor({ state: 'visible', timeout: 10_000 });
     await diffPane.getByRole('button', { name: '丢弃变更' }).waitFor({ state: 'visible', timeout: 10_000 });
 
-    // File-level 还原 + 撤销
+    // File-level 还原 (with disk-write confirmation dialog) + 撤销还原
     await smokeFileBlock.locator('.diff-file-head').getByRole('button', { name: '还原' }).click();
-    await smokeFileBlock.locator('.diff-file-head').getByRole('button', { name: '撤销' }).waitFor({ state: 'visible', timeout: 10_000 });
-    await smokeFileBlock.locator('.diff-file-head').getByRole('button', { name: '撤销' }).click();
+    const confirmRevertBtn = page.locator('[data-act="confirm-revert"]');
+    await confirmRevertBtn.waitFor({ state: 'visible', timeout: 10_000 });
+    await confirmRevertBtn.click();
+    const undoRevertToastBtn = diffPane.locator('[data-act="toast-undo-revert"]');
+    await undoRevertToastBtn.waitFor({ state: 'visible', timeout: 10_000 });
+    await undoRevertToastBtn.click();
     await smokeFileBlock.locator('.diff-file-head').getByRole('button', { name: '还原' }).waitFor({ state: 'visible', timeout: 10_000 });
 
     // Return from Full-Width Review and collapse before responsive 900x800 check
@@ -390,6 +404,9 @@ async function runBrowserSmoke() {
     await diffPane.waitFor({ state: 'visible', timeout: 10_000 });
     await maximizeBtn.click();
     await diffPane.getByRole('button', { name: '合入主分支' }).click();
+    const confirmMergeBtn = page.locator('#worktree-action-dialog #btn-worktree-confirm');
+    await confirmMergeBtn.waitFor({ state: 'visible', timeout: 10_000 });
+    await confirmMergeBtn.click();
     // M0（07 §4 S4）：无计划线程空态改为「这个线程还没有计划，也没有改动」
     await diffPane.getByText(/这个线程还没有计划/).waitFor({ state: 'visible', timeout: 15_000 });
     await maximizeBtn.click();
@@ -404,6 +421,9 @@ async function runBrowserSmoke() {
     await diffPane.locator('[data-diff-path="src/smoke-discard.ts"]').waitFor({ state: 'visible', timeout: 10_000 });
     await maximizeBtn.click();
     await diffPane.getByRole('button', { name: '丢弃变更' }).click();
+    const confirmDiscardBtn = page.locator('#worktree-action-dialog #btn-worktree-confirm');
+    await confirmDiscardBtn.waitFor({ state: 'visible', timeout: 10_000 });
+    await confirmDiscardBtn.click();
     // M0（07 §4 S4）：无计划线程空态改为「这个线程还没有计划，也没有改动」
     await diffPane.getByText(/这个线程还没有计划/).waitFor({ state: 'visible', timeout: 15_000 });
     await maximizeBtn.click();
@@ -444,7 +464,7 @@ async function runBrowserSmoke() {
     await membersModal.waitFor({ state: 'visible', timeout: 10_000 });
     await membersModal.getByText('Auto 智能路由').waitFor({ state: 'visible', timeout: 10_000 });
     await membersModal.getByText('指定成员回复').waitFor({ state: 'visible', timeout: 10_000 });
-    await membersModal.getByText('Lead', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    await membersModal.getByText('主责 Lead', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
     await membersModal.getByRole('button', { name: '完成' }).click();
     await membersModal.waitFor({ state: 'hidden', timeout: 10_000 });
 

@@ -37,7 +37,6 @@
     "tooling/checks/check-repo-hygiene.mjs": 1
   },
   "stylelintExemptions": {
-    "packages/web/dist/client/assets/app-GK7LLGR2.css": 523,
     "packages/web/src/client/styles/components.css": 2,
     "packages/web/src/client/styles/fix-navigation.css": 2,
     "packages/web/src/client/styles/inbox.css": 4,

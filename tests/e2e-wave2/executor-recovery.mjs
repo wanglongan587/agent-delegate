@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '../..');
-const OUT_DIR = path.join(ROOT, 'dist', 'qa', 'executor-recovery-e2e');
+const OUT_DIR = path.join(os.tmpdir(), 'ad-executor-recovery-e2e');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 function findPlaywright() {
+  if (process.env.PLAYWRIGHT_MODULE_PATH && fs.existsSync(process.env.PLAYWRIGHT_MODULE_PATH)) {
+    return path.resolve(process.env.PLAYWRIGHT_MODULE_PATH);
+  }
   const candidates = [];
   const localAppData = process.env.LOCALAPPDATA;
   if (localAppData) {
@@ -26,9 +29,13 @@ function findPlaywright() {
     candidates.push(path.join(process.env.APPDATA, 'npm', 'node_modules', 'playwright', 'index.mjs'));
     candidates.push(path.join(process.env.APPDATA, 'npm', 'node_modules', 'playwright-core', 'index.mjs'));
   }
+  for (const sysRoot of ['/usr/local/lib/node_modules', '/usr/lib/node_modules']) {
+    candidates.push(path.join(sysRoot, 'playwright', 'index.mjs'));
+    candidates.push(path.join(sysRoot, 'playwright-core', 'index.mjs'));
+  }
   const found = candidates.find((candidate) => fs.existsSync(candidate));
   if (!found) throw new Error('Playwright not found; set PLAYWRIGHT_MODULE_PATH.');
-  return process.env.PLAYWRIGHT_MODULE_PATH || found;
+  return found;
 }
 
 function blockedScenario() {
@@ -54,17 +61,22 @@ async function waitForTurnIdle(page) {
 }
 
 async function waitForGlobalIdle(page) {
-  await page.waitForFunction(() => {
-    const status = document.querySelector('.sidebar-health-trigger')?.textContent ?? '';
-    return !status.includes('运行中');
-  }, null, { timeout: 15000 });
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    const rt = await d.api('GET', '/api/runtime/status');
+    if (rt.status === 200 && rt.json?.activeRuns === 0) {
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  await waitForTurnIdle(page);
 }
 
 async function newChannel(page) {
   // 07 §8.2 #19：侧栏常驻「新建对话」已移除；新建对话改走 ⌘N（与命令面板/收件箱同源）。
   await page.waitForFunction(() => {
-    const status = document.querySelector('.sidebar-health-trigger')?.textContent ?? '';
-    return !status.includes('加载');
+    const status = document.querySelector('button.v6-engine-pill')?.textContent ?? '';
+    return status.length > 0 && !status.includes('加载');
   });
   await page.keyboard.press('Control+n');
   await page.locator('#composer-input').waitFor({ state: 'visible' });
@@ -94,8 +106,17 @@ try {
     label: 'executor-recovery',
     seedAuth: true,
     initialScenario: blockedScenario(),
+    env: { FAKE_PI_RPC: '1' },
   });
   const repo = d.createGitRepo({ label: 'executor-recovery' });
+  // Wait for any background startup Doctor/Pi-RPC scan to settle first, then isolate auth
+  // strictly to blocked Codex + healthy Pi and pin every preset agent to Codex.
+  await d.api('POST', '/api/doctor/scan', { includeQuota: true });
+  fs.rmSync(path.join(d.fakeHome, '.claude', '.credentials.json'), { force: true });
+  fs.rmSync(path.join(d.fakeHome, '.local', 'share', 'opencode', 'auth.json'), { force: true });
+  fs.rmSync(path.join(d.fakeHome, '.gemini', 'antigravity-cli', 'auth.json'), { force: true });
+  const scan = await d.api('POST', '/api/doctor/scan', { includeQuota: true });
+  assert.equal(scan.status, 200);
   const roster = await d.api('GET', '/api/roster-agents');
   assert.equal(roster.status, 200);
   for (const agent of roster.json.agents) {
@@ -105,10 +126,6 @@ try {
     });
     assert.equal(updated.status, 200, `Failed to bind ${agent.id} to Codex: ${updated.text}`);
   }
-  fs.rmSync(path.join(d.fakeHome, '.claude', '.credentials.json'), { force: true });
-  fs.rmSync(path.join(d.fakeHome, '.local', 'share', 'opencode', 'auth.json'), { force: true });
-  const scan = await d.api('POST', '/api/doctor/scan', { includeQuota: true });
-  assert.equal(scan.status, 200);
   const modelRefresh = await d.api('GET', '/api/drivers/models?refresh=1');
   assert.equal(modelRefresh.status, 200);
   report.fixtureEngines = modelRefresh.json.engines.map((engine) => ({
@@ -237,7 +254,7 @@ try {
   await failure.getByText('Codex 额度已用完或触发限流', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
   const runtimeDuringFailure = await d.api('GET', '/api/runtime/status');
   report.runtimeDuringFailure = runtimeDuringFailure.json;
-  report.uiHealthDuringFailure = await page.locator('.sidebar-health-trigger').innerText();
+  report.uiHealthDuringFailure = await page.locator('button.v6-engine-pill').innerText();
   const eventsDuringFailure = await d.api('GET', '/api/events?after_seq=0&limit=500');
   report.runEventsDuringFailure = eventsDuringFailure.json.events
     .filter((event) => event.event_type.startsWith('run.'))
@@ -253,20 +270,28 @@ try {
 
   d.setScenario({});
   await alternativeRetry.click();
-  await page.locator('#center-stream .turn-entry:not(.turn-entry--user):not(.turn-entry--system) .turn-body').last().waitFor({ state: 'visible', timeout: 30000 });
-  await waitForTurnIdle(page);
-  await page.waitForFunction(() => {
-    const text = document.querySelector('#center-stream')?.textContent ?? '';
-    return (text.match(/你好/g) ?? []).length >= 2 && !text.includes('生成中');
-  });
   const workspaces = await d.api('GET', '/api/workspaces');
   const wsId = workspaces.json.workspaces.find((w) => w.repoPath === repo.repoDir)?.id;
-  const channelList = await d.api('GET', `/api/workspaces/${wsId}/channels`);
-  const current = channelList.json.channels.at(-1);
+  let current = null;
+  let messages = null;
+  let agentMessages = [];
+  const recoveryDeadline = Date.now() + 30_000;
+  while (Date.now() < recoveryDeadline) {
+    const channelList = await d.api('GET', `/api/workspaces/${wsId}/channels`);
+    current = channelList.json.channels.at(-1);
+    if (current) {
+      messages = await d.api('GET', `/api/channels/${current.id}/messages?limit=50`);
+      agentMessages = (messages.json?.messages ?? []).filter((m) => m.senderType === 'agent');
+      if (agentMessages.length >= 1) {
+        break;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await waitForGlobalIdle(page);
+  assert.ok(current, 'Expected recovered channel');
   assert.equal(current.sessionAdapterOverride, expectedAdapter);
   assert.ok(current.sessionModelOverride, 'Engine retry must pin a model for the selected engine');
-  const messages = await d.api('GET', `/api/channels/${current.id}/messages?limit=50`);
-  const agentMessages = messages.json.messages.filter((m) => m.senderType === 'agent');
   report.recoveredMessages = messages.json.messages.map((m) => ({
     senderType: m.senderType,
     content: m.content.slice(0, 80),
