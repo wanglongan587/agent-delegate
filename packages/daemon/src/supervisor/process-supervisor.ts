@@ -8,7 +8,7 @@ import {
   type ProcessBackend,
   ProcessBackendSchema,
   type SupervisorBackendConfig,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { StatePaths } from '../config/state-paths.js';
 import type { EventsLogRepository } from '../db/repositories/events-log.js';
 import type {

@@ -6,7 +6,7 @@ import {
   SAFE_SKILL_NAME_REGEX,
   SafeSessionIdSchema,
   SafeSkillNameSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertPathContained,
   assertValidPathInput,

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { EventEnvelopeSchema } from '@agent-delegate/shared';
+import { EventEnvelopeSchema } from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
 import {

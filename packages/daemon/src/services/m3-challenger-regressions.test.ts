@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {
   type RawLogPointer,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../config/index.js';
 import { toRawLogPointer } from '../drivers/_shared/driver-utils.js';
 import { ClaudeStreamParser } from '../drivers/claude-code/claude-stream-parser.js';

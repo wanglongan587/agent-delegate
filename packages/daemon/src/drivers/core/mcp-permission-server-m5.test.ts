@@ -15,7 +15,7 @@ import {
   type ReviewSubtaskOutput,
   type SubmitFinalDeliveryOutput,
   type UpdatePlanDagOutput,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SqliteStore } from '../../db/index.js';

@@ -11,7 +11,7 @@ import {
   type RosterAgent,
   type Skill,
   type UpdateChannelRequest,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   ArrowUp,
   AtSign,

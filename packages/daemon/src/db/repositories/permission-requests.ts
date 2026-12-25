@@ -13,7 +13,7 @@ import {
   PositiveSafeIntSchema,
   SafeSessionIdSchema,
   type ToolCategory,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectNullableString,
   expectString,

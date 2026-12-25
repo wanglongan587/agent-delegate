@@ -45,7 +45,7 @@ function resolveContractsDistTestPath() {
   if (fs.existsSync(path.resolve('packages/contracts/package.json'))) {
     return 'packages/contracts/dist-test/drivers/availability.test.js';
   }
-  return 'packages/shared/dist-test/drivers/availability.test.js';
+  return 'packages/contracts/dist-test/drivers/availability.test.js';
 }
 
 test(
@@ -53,7 +53,7 @@ test(
   { timeout: 300_000 },
   () => {
     runPnpm(['-r', 'build']);
-    runPnpm(['--filter', '@agent-delegate/shared', 'run', 'test:compile']);
+    runPnpm(['--filter', '@agent-delegate/contracts', 'run', 'test:compile']);
     runPnpm(['--filter', '@agent-delegate/daemon', 'run', 'test:compile']);
     runPnpm(['--filter', '@agent-delegate/web', 'run', 'test:compile']);
 

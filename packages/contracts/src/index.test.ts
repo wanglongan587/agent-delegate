@@ -46,7 +46,7 @@ const FORBIDDEN_GLOSSARY_AVOID_SYNONYMS = [
   'RegexConfigOverwrite',
 ] as const;
 
-describe('@agent-delegate/shared barrel integrity & GLOSSARY compliance', () => {
+describe('@agent-delegate/contracts barrel integrity & GLOSSARY compliance', () => {
   it('re-exports all canonical schemas, constants, and helpers with zero GLOSSARY Avoid synonyms', () => {
     const exportedKeys = Object.keys(sharedExports);
     assert.ok(

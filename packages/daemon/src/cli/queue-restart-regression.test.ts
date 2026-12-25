@@ -7,7 +7,7 @@ import {
   type PlannerChannel,
   QueueChannelMessageResponseSchema,
   type RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { SqliteStore } from '../db/sqlite-store.js';
 import {
   cleanupDir,

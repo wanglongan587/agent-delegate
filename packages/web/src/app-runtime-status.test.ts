@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { EventEnvelope, RuntimeStatusResponse } from '@agent-delegate/shared';
+import type { EventEnvelope, RuntimeStatusResponse } from '@agent-delegate/contracts';
 import { createAppStore } from './client/stores/app-store.js';
 import type { ApiClient } from './client/lib/api-client.js';
 

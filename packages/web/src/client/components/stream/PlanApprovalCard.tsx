@@ -1,4 +1,4 @@
-import type { ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/shared';
+import type { ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/contracts';
 import { AlertTriangle, Pencil, Square } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { planStatusWord, STATUS_DICT } from '../../lib/status-dict.js';

@@ -7,7 +7,7 @@ import type {
   ScopedDiffResponse,
   Workspace,
   WorktreeSnapshot,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   AlertTriangle,
   Check,

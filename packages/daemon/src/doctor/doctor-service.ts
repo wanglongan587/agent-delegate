@@ -8,7 +8,7 @@ import {
   type GitDoctorStatus,
   type ProcessBackend,
   getEngineAvailability,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { awaitAbortedProbes, runProbeCommand, withProbeAbortSignal } from '../drivers/_shared/driver-utils.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';

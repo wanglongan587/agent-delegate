@@ -1,5 +1,5 @@
 {
-  "name": "@agent-delegate/shared",
+  "name": "@agent-delegate/contracts",
   "version": "0.1.0",
   "private": true,
   "type": "module",

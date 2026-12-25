@@ -1,4 +1,4 @@
-import type { ToolCategory, TurnTimelineToolCallItem } from '@agent-delegate/shared';
+import type { ToolCategory, TurnTimelineToolCallItem } from '@agent-delegate/contracts';
 import {
   Check,
   ChevronDown,

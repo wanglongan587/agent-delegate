@@ -11,7 +11,7 @@ import {
   HealthResponseSchema,
   type WsServerFrame,
   WsServerFrameSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { WebSocket } from 'ws';
 import { EventBus } from '../bus/event-bus.js';
 import {

@@ -1,4 +1,4 @@
-import type { Workspace } from '@agent-delegate/shared';
+import type { Workspace } from '@agent-delegate/contracts';
 
 export type StarterIntentKind = 'review' | 'plan' | 'ask';
 

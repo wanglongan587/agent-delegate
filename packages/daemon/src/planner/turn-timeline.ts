@@ -8,7 +8,7 @@ import {
   type TurnTimelineItem,
   type TurnTimelineToolCallItem,
   type WorkTraceStepMetadata,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';
 import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
 import { redactSecrets } from '../server/log-redaction.js';

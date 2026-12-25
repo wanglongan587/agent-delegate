@@ -14,7 +14,7 @@ import type {
   RosterAgent,
   Subtask,
   SubtaskRun,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   INBOX_KINDS,
   INBOX_KIND_SPECS,

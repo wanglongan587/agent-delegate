@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { DriverRunDetailResponseSchema } from '@agent-delegate/shared';
+import { DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
 import {
   api,
   cleanupDir,

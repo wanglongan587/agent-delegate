@@ -1,4 +1,4 @@
-import type { GroupRoutingReasonCode } from '@agent-delegate/shared';
+import type { GroupRoutingReasonCode } from '@agent-delegate/contracts';
 import { Sparkles, UserCheck } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {

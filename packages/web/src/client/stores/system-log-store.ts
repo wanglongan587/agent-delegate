@@ -1,7 +1,7 @@
 // M0 / Wave B8 系统日志停靠面板的数据层（07-FINAL-DESIGN §8.2 #14：浮层 → 停靠；S2：内部事件只在这里出现）。
 // 同时汇聚：① 对话流/思考流的内部文本分类条目；② 经归属校验并按 seq_id 去重的领域内部事件（不假定 kind=internal），
 // 并在具备真实 diff / A6 回执数据时附带同源 +N −M 统计。
-import type { EventEnvelope, ExecutionPlan } from '@agent-delegate/shared';
+import type { EventEnvelope, ExecutionPlan } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import type { InternalTextKind } from '../lib/internal-text.js';
 import { computeRawDiffTotals, computeReviewTotals } from '../lib/merge-gate.js';

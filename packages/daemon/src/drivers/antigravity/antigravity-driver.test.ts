@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { CanonicalAgentEvent } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { SandboxMounter } from '../../sandbox/sandbox-mounter.js';

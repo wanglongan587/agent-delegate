@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { DoctorReport, DriversModelsResponse, RosterAgent } from '@agent-delegate/shared';
+import type { DoctorReport, DriversModelsResponse, RosterAgent } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';

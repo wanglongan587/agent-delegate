@@ -9,7 +9,7 @@ import {
   type PermissionRequestRecord,
   type RosterAgent,
   type TurnTimelineItem,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   AlertTriangle,
   Check,
@@ -2089,7 +2089,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
   async function handleRetryWithEngine(
     message: Message,
-    adapterId: import('@agent-delegate/shared').AdapterId,
+    adapterId: import('@agent-delegate/contracts').AdapterId,
   ): Promise<void> {
     if (activeChannel === null) {
       return;

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getUtf8ByteLength, MAX_MEMORY_MARKDOWN_BYTES } from '@agent-delegate/shared';
+import { getUtf8ByteLength, MAX_MEMORY_MARKDOWN_BYTES } from '@agent-delegate/contracts';
 import {
   assertOwnedByCurrentUid,
   assertPathContained,

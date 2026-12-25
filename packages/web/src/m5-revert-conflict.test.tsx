@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
-import type { Channel, DiffFileEntry, ScopedDiffResponse, Workspace } from '@agent-delegate/shared';
+import type { Channel, DiffFileEntry, ScopedDiffResponse, Workspace } from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { ApiClient } from './client/lib/api-client.js';

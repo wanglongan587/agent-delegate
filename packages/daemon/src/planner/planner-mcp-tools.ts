@@ -32,7 +32,7 @@ import {
   validateFinalDeliveryReadiness,
   validatePlanDagUpdate,
   validateSubtaskDag,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
 import type {
   ChannelsRepository,

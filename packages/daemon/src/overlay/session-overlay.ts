@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { AdapterIdSchema, SafeSessionIdSchema } from '@agent-delegate/shared';
+import { AdapterIdSchema, SafeSessionIdSchema } from '@agent-delegate/contracts';
 import {
   assertOwnedByCurrentUid,
   assertPathContained,

@@ -13,7 +13,7 @@ import type {
   Subtask,
   SubtaskLogsResponse,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';

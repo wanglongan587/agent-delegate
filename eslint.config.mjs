@@ -27,7 +27,7 @@ export default tseslint.config(
     },
     settings: {
       'boundaries/elements': [
-        { type: 'contracts', pattern: 'packages/(shared|contracts)/src/**' },
+        { type: 'contracts', pattern: 'packages/contracts/src/**' },
         { type: 'daemon-domain', pattern: 'packages/daemon/src/domain/**' },
         { type: 'daemon-ports', pattern: 'packages/daemon/src/ports/**' },
         { type: 'daemon-application', pattern: 'packages/daemon/src/application/**' },

@@ -13,7 +13,7 @@ import {
   RemoveChannelMemberResponseSchema,
   RequirementCardResponseSchema,
   UploadChannelAttachmentResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { StateRootSecurityError } from '../config/index.js';
 import type { GroupService } from '../group/index.js';
 import type { RequirementCardService } from '../group/requirement-card-service.js';

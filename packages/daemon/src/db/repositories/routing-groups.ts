@@ -8,7 +8,7 @@ import {
   TaskRoutingGroupRevisionSchema,
   TaskRoutingGroupSchema,
   type TaskRoutingRule,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectInt,
   expectNullableString,

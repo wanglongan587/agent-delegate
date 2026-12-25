@@ -5,7 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { RawLogPointerSchema } from '@agent-delegate/shared';
+import { RawLogPointerSchema } from '@agent-delegate/contracts';
 import {
   initializeStateRoot,
   isPosixPlatform,

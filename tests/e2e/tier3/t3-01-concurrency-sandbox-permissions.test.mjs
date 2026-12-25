@@ -753,7 +753,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
     );
   });
 
-  it('[T3][F3][F7][F11][F16][F17][F18][F19][F20] T3-11: validates live Daemon REST DTOs and WS frames against @agent-delegate/shared Zod schemas', async () => {
+  it('[T3][F3][F7][F11][F16][F17][F18][F19][F20] T3-11: validates live Daemon REST DTOs and WS frames against @agent-delegate/contracts Zod schemas', async () => {
     const { daemon, world } = suiteCtl;
     const repo = world.createGitRepo({ label: 't3-11-schemas' });
     const seqBefore = await daemon.latestSeqId();

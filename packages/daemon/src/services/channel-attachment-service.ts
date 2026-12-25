@@ -9,7 +9,7 @@ import {
   type MessageAttachment,
   MessageAttachmentSchema,
   UploadChannelAttachmentRequestSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertPathContained,
   ensurePrivateDirectory,

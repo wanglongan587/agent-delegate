@@ -1,4 +1,4 @@
-import type { Workspace, WorktreeSnapshot } from '@agent-delegate/shared';
+import type { Workspace, WorktreeSnapshot } from '@agent-delegate/contracts';
 import { AlertTriangle } from 'lucide-react';
 import { type ReactElement, useRef } from 'react';
 import { useDialogAccessibility } from '../ui/dialog-a11y.js';

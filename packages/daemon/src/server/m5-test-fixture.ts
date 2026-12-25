@@ -9,7 +9,7 @@ import {
   DriverRunDetailResponseSchema,
   type EventEnvelope,
   EventEnvelopeSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../cli/m5-serve-config.js';
 

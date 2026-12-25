@@ -11,7 +11,7 @@ import type {
   RosterAgent,
   Subtask,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
 import { AwayLandingBanner } from './client/components/inbox/AwayLandingBanner.js';
 import { InboxView } from './client/components/inbox/InboxView.js';

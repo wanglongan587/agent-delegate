@@ -11,7 +11,7 @@ import type {
   TaskRoutingGroupRevision,
   TaskRoutingReceipt,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { MemoryRulesView } from './client/components/assets/MemoryRulesView.js';
 import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesDialog.js';
 import { RoutingGroupEditor } from './client/components/routing/RoutingGroupEditor.js';

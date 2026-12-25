@@ -9,7 +9,7 @@ import type {
   RosterAgent,
   Skill,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { App } from './client/App.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';

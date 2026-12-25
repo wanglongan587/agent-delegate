@@ -13,7 +13,7 @@ import {
   type TaskRoutingGroup,
   type TaskRoutingReceipt,
   TaskRoutingReceiptSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   resolveOpenAiChatCompletionsUrl,
   resolveOpenAiEndpointApiKey,

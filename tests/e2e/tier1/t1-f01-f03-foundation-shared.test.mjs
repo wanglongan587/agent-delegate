@@ -30,7 +30,7 @@ function readJson(relPath) {
 
 describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => {
   describe('[T1][F1] Pure pnpm Workspace Monorepo & Preservation', () => {
-    it('[T1][F1] F1-T1-01: discovers workspace packages (@agent-delegate/shared, daemon, web, desktop)', () => {
+    it('[T1][F1] F1-T1-01: discovers workspace packages (@agent-delegate/contracts, daemon, web, desktop)', () => {
       const wsYamlPath = path.join(REPO_ROOT, 'pnpm-workspace.yaml');
       assert.equal(fs.existsSync(wsYamlPath), true, 'pnpm-workspace.yaml must exist');
       const wsYaml = fs.readFileSync(wsYamlPath, 'utf8');
@@ -48,7 +48,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       const byName = new Map(
         list.map((pkg) => [pkg.name, path.relative(REPO_ROOT, pkg.path).replace(/\\/g, '/')])
       );
-      assert.equal(byName.get('@agent-delegate/shared'), 'packages/shared');
+      assert.equal(byName.get('@agent-delegate/contracts'), 'packages/contracts');
       assert.equal(byName.get('@agent-delegate/daemon'), 'packages/daemon');
       assert.equal(byName.get('@agent-delegate/web'), 'packages/web');
       assert.equal(byName.get('@agent-delegate/desktop'), 'packages/desktop');
@@ -62,7 +62,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       const tsSpec =
         rootPkg.devDependencies?.typescript ??
         rootPkg.dependencies?.typescript ??
-        readJson('packages/shared/package.json').devDependencies?.typescript ??
+        readJson('packages/contracts/package.json').devDependencies?.typescript ??
         '';
       assert.match(String(tsSpec), /^~?5\.9\./, `Expected TypeScript ~5.9.x, got "${tsSpec}"`);
 
@@ -82,7 +82,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       for (const args of [
         ['-r', 'typecheck'],
         ['-r', 'build'],
-        ['--filter', '@agent-delegate/shared', 'test'],
+        ['--filter', '@agent-delegate/contracts', 'test'],
       ]) {
         const res = spawnPnpmSync(args, {
           cwd: REPO_ROOT,
@@ -96,8 +96,8 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         );
       }
 
-      assert.equal(fs.existsSync(SHARED_DIST_INDEX), true, 'packages/shared/dist/index.js must exist');
-      assert.equal(fs.existsSync(SHARED_DIST_DTS), true, 'packages/shared/dist/index.d.ts must exist');
+      assert.equal(fs.existsSync(SHARED_DIST_INDEX), true, 'packages/contracts/dist/index.js must exist');
+      assert.equal(fs.existsSync(SHARED_DIST_DTS), true, 'packages/contracts/dist/index.d.ts must exist');
       assert.equal(fs.existsSync(DAEMON_DIST_INDEX), true, 'packages/daemon/dist/index.js must exist');
       assert.equal(fs.existsSync(WEB_DIST_INDEX), true, 'packages/web/dist/index.js must exist');
     });
@@ -168,19 +168,19 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       assert.match(ciYaml, /test/, 'ci.yml must run test');
 
       const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
-      assert.match(readme, /packages\/shared|@agent-delegate\/shared/);
+      assert.match(readme, /packages\/contracts|@agent-delegate\/contracts/);
       assert.match(readme, /packages\/daemon|@agent-delegate\/daemon/);
       assert.match(readme, /packages\/web|@agent-delegate\/web/);
     });
 
-    it('[T1][F1] F1-T1-06: resolves @agent-delegate/shared via workspace:* from both daemon and web packages', () => {
+    it('[T1][F1] F1-T1-06: resolves @agent-delegate/contracts via workspace:* from both daemon and web packages', () => {
       const daemonPkg = readJson('packages/daemon/package.json');
       const webPkg = readJson('packages/web/package.json');
 
-      assert.equal(daemonPkg.dependencies?.['@agent-delegate/shared'], 'workspace:*');
+      assert.equal(daemonPkg.dependencies?.['@agent-delegate/contracts'], 'workspace:*');
       const webDep =
-        webPkg.dependencies?.['@agent-delegate/shared'] ??
-        webPkg.devDependencies?.['@agent-delegate/shared'];
+        webPkg.dependencies?.['@agent-delegate/contracts'] ??
+        webPkg.devDependencies?.['@agent-delegate/contracts'];
       assert.equal(webDep, 'workspace:*');
       assert.equal(
         String(daemonPkg.bin?.['agent-delegate'] || '').replace(/^\.\//, ''),
@@ -193,13 +193,13 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
           [
             '--input-type=module',
             '-e',
-            "const m = await import('@agent-delegate/shared'); console.log(JSON.stringify({ keys: Object.keys(m).length }));",
+            "const m = await import('@agent-delegate/contracts'); console.log(JSON.stringify({ keys: Object.keys(m).length }));",
           ],
           { cwd: path.join(REPO_ROOT, pkgSubdir), encoding: 'utf8', timeout: 10_000 }
         );
-        assert.equal(res.status, 0, `Importing @agent-delegate/shared from ${pkgSubdir} failed: ${res.stderr}`);
+        assert.equal(res.status, 0, `Importing @agent-delegate/contracts from ${pkgSubdir} failed: ${res.stderr}`);
         const parsed = JSON.parse(res.stdout.trim());
-        assert.ok(parsed.keys > 0, `Expected non-empty exports from @agent-delegate/shared in ${pkgSubdir}`);
+        assert.ok(parsed.keys > 0, `Expected non-empty exports from @agent-delegate/contracts in ${pkgSubdir}`);
       }
     });
   });
@@ -314,7 +314,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
     });
 
     it('[T1][F2] F2-T1-05: uses built-in node:test (--test) across workspace package test scripts', () => {
-      const sharedPkg = readJson('packages/shared/package.json');
+      const sharedPkg = readJson('packages/contracts/package.json');
       const daemonPkg = readJson('packages/daemon/package.json');
 
       const sharedTest = String(sharedPkg.scripts?.test || '');
@@ -372,7 +372,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
     });
   });
 
-  describe('[T1][F3] @agent-delegate/shared Zod Contracts (Subprocess Opaque-Box)', () => {
+  describe('[T1][F3] @agent-delegate/contracts Zod Contracts (Subprocess Opaque-Box)', () => {
     it('[T1][F3] F3-T1-01: validates all 8 core enums, DriverCapabilities, and RawLogPointer schemas', () => {
       const probe = runSharedContractProbe(`
         const mod = await import(SHARED_ENTRY_URL);

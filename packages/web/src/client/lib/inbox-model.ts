@@ -18,7 +18,7 @@ import type {
   PlanReviewStateResponse,
   RosterAgent,
   Subtask,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { adapterDisplayName } from './engine-availability.js';
 import {
   computeReviewTotals,

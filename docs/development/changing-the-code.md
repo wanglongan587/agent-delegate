@@ -7,7 +7,7 @@
 ## 1. 新增或修改协议契约与 HTTP / WS / MCP 端点
 
 1. **契约先行（Contract-First）**：
-   - 先在契约包（`packages/shared`，演进目标 `@agent-delegate/contracts`）中定义或演进 Zod Schema 与推导 TypeScript 类型；严禁在契约包引入任何 `node:*` 或 DOM 依赖，严禁使用 [`../../GLOSSARY.md`](../../GLOSSARY.md) 中列为 `Avoid` 的废弃词汇。
+   - 先在契约包 `packages/contracts`（`@agent-delegate/contracts`）中定义或演进 Zod Schema 与推导 TypeScript 类型；严禁在契约包引入任何 `node:*` 或 DOM 依赖，严禁使用 [`../../GLOSSARY.md`](../../GLOSSARY.md) 中列为 `Avoid` 的废弃词汇。
 2. **Daemon 分层落位**：
    - 纯状态校验与状态转移写入 `domain/`（零 I/O）；
    - 需要持久化或外部交互时先在 `ports/` 扩展端口接口，在 `application/` 编排业务用例，再在 `adapters/sqlite/` 实现具体 SQL；

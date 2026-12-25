@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { AdapterId, Channel, DoctorReport, GroupRoom, RequirementCard } from '@agent-delegate/shared';
+import type { AdapterId, Channel, DoctorReport, GroupRoom, RequirementCard } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, resolveL1ConfigFromEnv, type M5RuntimeBundle } from '../cli/m5-serve-config.js';

@@ -16,7 +16,7 @@ import {
   type RosterAgent,
   type Workspace,
   UpdateGroupRoomRequestSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { buildRoomModeInstructions, buildRoomSystemInstructions } from './delta-envelope.js';

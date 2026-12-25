@@ -1,8 +1,8 @@
 // M1 验收台（07-FINAL-DESIGN §5.3 合入五道 gate / §4 S3 hunk 真状态 / §5.4 可撤销语义）。
 // 纯函数：hunk 决定态、文件态推导、总计（只统计未拒绝 hunk）、五道合入 gate。
 // 数字同源：交付卡 / 全宽审阅 / 回执 / 侧栏摘要共用 computeReviewTotals。
-import type { DiffFileEntry, ExecutionPlanStatus } from '@agent-delegate/shared';
-import { hunkLineStats } from '@agent-delegate/shared';
+import type { DiffFileEntry, ExecutionPlanStatus } from '@agent-delegate/contracts';
+import { hunkLineStats } from '@agent-delegate/contracts';
 
 export type HunkDecisionState = 'accepted' | 'rejected' | 'pending';
 export type FileDecisionState = 'accepted' | 'rejected' | 'partial' | 'pending';

@@ -1,4 +1,4 @@
-import type { MagpieCatalogProbe } from '@agent-delegate/shared';
+import type { MagpieCatalogProbe } from '@agent-delegate/contracts';
 
 export const DEFAULT_LOCAL_MAGPIE_API_KEY = 'magpie';
 

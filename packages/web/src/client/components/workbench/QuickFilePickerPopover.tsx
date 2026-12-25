@@ -1,4 +1,4 @@
-import type { FileSearchEntry } from '@agent-delegate/shared';
+import type { FileSearchEntry } from '@agent-delegate/contracts';
 import { FileCode, FileText, Search, X } from 'lucide-react';
 import {
   type KeyboardEvent,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { EventEnvelope, Message, Workspace } from '@agent-delegate/shared';
+import type { EventEnvelope, Message, Workspace } from '@agent-delegate/contracts';
 import { ApiClient } from './client/lib/api-client.js';
 import { DaemonWsClient, type WebSocketLike } from './client/lib/ws-client.js';
 import { createAppStore, getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';

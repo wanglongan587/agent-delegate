@@ -24,7 +24,7 @@ import {
   RoomAgentSessionSchema,
   type RoomMode,
   RoomModeSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectInt,
   expectNullableString,

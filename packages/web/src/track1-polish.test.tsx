@@ -13,7 +13,7 @@ import type {
   ScopedDiffResponse,
   Subtask,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { StageHeader } from './client/components/layout/StageHeader.js';

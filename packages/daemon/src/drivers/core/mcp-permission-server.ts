@@ -47,7 +47,7 @@ import {
   UpdatePlanDagInputSchema,
   type UpdatePlanDagOutput,
   UpdatePlanDagOutputSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';

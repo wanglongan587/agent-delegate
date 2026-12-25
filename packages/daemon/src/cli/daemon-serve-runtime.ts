@@ -1,5 +1,5 @@
 import type { Writable } from 'node:stream';
-import type { DaemonInfo } from '@agent-delegate/shared';
+import type { DaemonInfo } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { readDaemonInfo, removeDaemonInfoIfMatches } from '../config/daemon-info.js';
 import { readDaemonToken } from '../config/daemon-token.js';

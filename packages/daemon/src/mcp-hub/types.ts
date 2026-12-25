@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { EntityIdSchema, NonEmptyStringSchema } from '@agent-delegate/shared';
+import { EntityIdSchema, NonEmptyStringSchema } from '@agent-delegate/contracts';
 
 export const McpHubToolModeSchema = z.enum(['eager', 'on_demand']);
 export type McpHubToolMode = z.infer<typeof McpHubToolModeSchema>;

@@ -12,7 +12,7 @@ import {
   type Message,
   parseAgentMentions,
   type RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { getAgentAvailability } from './engine-availability.js';
 
 export interface RoomMemberLike {

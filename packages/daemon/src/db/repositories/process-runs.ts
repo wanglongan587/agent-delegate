@@ -10,7 +10,7 @@ import {
   ProcessRunStatusSchema,
   SafeIntSchema,
   TERMINAL_PROCESS_RUN_STATUSES,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectNullableInt,
   expectNullableString,

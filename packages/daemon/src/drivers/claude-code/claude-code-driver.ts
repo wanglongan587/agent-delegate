@@ -10,7 +10,7 @@ import {
   type DriverCapabilities,
   type PermissionDecision,
   type TurnFailureReason,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';

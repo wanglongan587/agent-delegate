@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import type { CanonicalAgentEvent, TrustMode } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent, TrustMode } from '@agent-delegate/contracts';
 import { SqliteStore } from '../../db/index.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import { computeSessionGrantKey, PermissionBroker } from '../core/index.js';

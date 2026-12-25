@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { ChannelResponseSchema, WorkspaceResponseSchema } from '@agent-delegate/shared';
+import { ChannelResponseSchema, WorkspaceResponseSchema } from '@agent-delegate/contracts';
 import {
   cleanupDir,
   m3Api,

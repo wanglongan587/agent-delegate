@@ -1,4 +1,4 @@
-import type { DiffScope, ScopedDiffResponse, WorktreeSnapshot } from '@agent-delegate/shared';
+import type { DiffScope, ScopedDiffResponse, WorktreeSnapshot } from '@agent-delegate/contracts';
 import {
   ChevronLeft,
   FileCode,

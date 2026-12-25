@@ -10,7 +10,7 @@ import {
   type WorktreeSnapshotState,
   type WorkspaceWorktreesResponse,
   WorkspaceWorktreesResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
 import { assertPathContained, type StatePaths } from '../config/index.js';
 import type { ChannelsRepository } from '../db/repositories/channels.js';

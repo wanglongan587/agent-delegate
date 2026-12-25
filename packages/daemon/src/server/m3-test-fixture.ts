@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocket } from 'ws';
-import { type EventEnvelope, WsServerFrameSchema } from '@agent-delegate/shared';
+import { type EventEnvelope, WsServerFrameSchema } from '@agent-delegate/contracts';
 import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
 import {
   apiHeaders,

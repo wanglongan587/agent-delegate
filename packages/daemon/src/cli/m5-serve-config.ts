@@ -7,7 +7,7 @@ import {
   type MessageChangedFileRef,
   type SafeSessionId,
   SafeSessionIdSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { DaemonServeConfigureContext, DaemonServeConfigureResult } from './daemon-serve-runtime.js';
 import { assertPathContained } from '../config/index.js';
 import { CodexQuotaClient, DoctorService, ModelProbeService } from '../doctor/index.js';

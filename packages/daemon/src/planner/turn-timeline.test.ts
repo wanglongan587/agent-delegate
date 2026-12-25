@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { CanonicalAgentEvent, MessageMetadata } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent, MessageMetadata } from '@agent-delegate/contracts';
 import { projectToolInputForEvent, MAX_TOOL_INPUT_EVENT_BYTES } from '../drivers/core/tool-categorizer.js';
 import { normalizeToolOutputForPreview, truncateToolOutputForPreview } from './tool-output-normalizer.js';
 import {

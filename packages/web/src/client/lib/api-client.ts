@@ -131,8 +131,8 @@ import type {
   WorkspaceMemorySyncDirection,
   WorkspaceResponse,
   WorkspaceWorktreesResponse,
-} from '@agent-delegate/shared';
-import { encodeHunkId } from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
+import { encodeHunkId } from '@agent-delegate/contracts';
 
 export interface CreateWorkspaceInput {
   readonly name?: string;

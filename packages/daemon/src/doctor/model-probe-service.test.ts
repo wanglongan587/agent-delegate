@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   DriversModelsResponseSchema,
   type AdapterId,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { ClaudeCodeDriver } from '../drivers/claude-code/claude-code-driver.js';
 import { CodexDriver } from '../drivers/codex/codex-driver.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';

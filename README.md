@@ -9,7 +9,7 @@
 Per [ARCHITECTURE.md](./ARCHITECTURE.md), [GLOSSARY.md](./GLOSSARY.md), [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md), and [ADR 0006](./docs/adr/0006-zero-native-workbench-and-runtime-refinements.md):
 
 - **Pure TypeScript `pnpm` Monorepo**:
-  - `@agent-delegate/shared` (`packages/shared`): Isomorphic TypeScript + Zod domain, event, WebSocket cursor bus, driver capability, Doctor/Quota, REST DTO, and Planner MCP contracts (zero `node:*` or DOM runtime dependencies).
+  - `@agent-delegate/contracts` (`packages/contracts`): Isomorphic TypeScript + Zod domain, event, WebSocket cursor bus, driver capability, Doctor/Quota, REST DTO, and Planner MCP contracts (zero `node:*` or DOM runtime dependencies).
   - `@agent-delegate/daemon` (`packages/daemon`): Single-port loopback (`127.0.0.1:<port>`) `node:http` + `DaemonRouter` + WebSocket + Streamable HTTP `/mcp` (plus `<100`-line zero-dependency `mcp-stdio-bridge.mjs`) daemon, `node:sqlite` WAL storage engine, 3-tier process tree supervisor, `SessionProcessPool` persistent driver pools, zero-pollution external sandbox mounter, unified CLI drivers, and thin `agent-delegate` CLI client.
   - `@agent-delegate/web` (`packages/web`): Three-column collaborative workbench SPA built with `React 19` + `TypeScript` + `esbuild-wasm` + modular Design Tokens (`tokens.css` / `components.css` / `workbench.css`) + custom accessible `ui/*` components (zero Vite, zero Tailwind CSS), compiled to `packages/web/dist/client` and served on the daemon's single loopback port.
 - **Zero `node-gyp` & Zero Native Binary Addons**:

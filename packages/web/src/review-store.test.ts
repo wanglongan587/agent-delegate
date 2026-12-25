@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { decodeHunkId, type ExecutionPlan } from '@agent-delegate/shared';
+import { decodeHunkId, type ExecutionPlan } from '@agent-delegate/contracts';
 import { ApiClient, ApiClientError } from './client/lib/api-client.js';
 import { clearInFlightDiffRequests } from './client/lib/diff-adapter.js';
 import { setSharedApiClient, useAppStore } from './client/stores/app-store.js';

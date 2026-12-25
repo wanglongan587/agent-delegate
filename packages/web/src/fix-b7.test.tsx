@@ -13,7 +13,7 @@ import {
   type RuntimeStatusResponse,
   type Skill,
   type Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { App } from './client/App.js';
 import { MemoryRulesView } from './client/components/assets/MemoryRulesView.js';
 import { EnginesView } from './client/components/settings/EnginesView.js';

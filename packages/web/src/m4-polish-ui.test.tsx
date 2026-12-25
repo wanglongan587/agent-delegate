@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
-import type { Channel, RosterAgent, Workspace } from '@agent-delegate/shared';
+import type { Channel, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { WorkspaceCommandPalette as CommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
 import { SettingsView } from './client/components/views/SettingsView.js';

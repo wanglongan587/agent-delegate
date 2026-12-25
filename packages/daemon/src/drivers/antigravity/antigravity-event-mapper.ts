@@ -4,7 +4,7 @@ import {
   type PermissionDecision,
   type RawLogPointer,
   type ToolCategory,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import path from 'node:path';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import { normalizeToolResultContent, toRawLogPointer } from '../_shared/driver-utils.js';

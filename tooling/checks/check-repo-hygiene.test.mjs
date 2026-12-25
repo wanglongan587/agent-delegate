@@ -31,12 +31,12 @@ function makeCleanSyntheticRepo() {
   fs.writeFileSync(path.join(root, 'GLOSSARY.md'), '# Glossary\n');
   fs.writeFileSync(path.join(root, 'README.md'), '# Readme\n');
 
-  const sharedDir = path.join(root, 'packages/shared');
+  const sharedDir = path.join(root, 'packages/contracts');
   fs.mkdirSync(path.join(sharedDir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(sharedDir, 'dist'), { recursive: true });
   fs.writeFileSync(
     path.join(sharedDir, 'package.json'),
-    JSON.stringify({ name: '@agent-delegate/shared', dependencies: { zod: '^3.25.0' } }),
+    JSON.stringify({ name: '@agent-delegate/contracts', dependencies: { zod: '^3.25.0' } }),
   );
   fs.writeFileSync(
     path.join(sharedDir, 'tsconfig.build.json'),
@@ -65,9 +65,9 @@ function makeCleanSyntheticRepo() {
     'README.md',
     'package.json',
     'pnpm-workspace.yaml',
-    'packages/shared/package.json',
-    'packages/shared/tsconfig.build.json',
-    'packages/shared/src/index.ts',
+    'packages/contracts/package.json',
+    'packages/contracts/tsconfig.build.json',
+    'packages/contracts/src/index.ts',
     'tooling/checks/hygiene-baseline.json',
   ];
 
@@ -196,15 +196,15 @@ describe('tooling/checks/check-repo-hygiene', () => {
       fs.mkdirSync(path.join(root, 'node_modules/fake-native'), { recursive: true });
       fs.writeFileSync(path.join(root, 'node_modules/fake-native/addon.node'), 'binary');
       fs.writeFileSync(
-        path.join(root, 'packages/shared/src/bad.ts'),
+        path.join(root, 'packages/contracts/src/bad.ts'),
         "import fs from 'node:fs';\nexport enum BadEnum { A = 1 }\n// 工单\nexport const p = process.pid;\n",
       );
-      fs.writeFileSync(path.join(root, 'packages/shared/dist/index.test.js'), '// leaked test');
+      fs.writeFileSync(path.join(root, 'packages/contracts/dist/index.test.js'), '// leaked test');
 
       const res = checkRepoHygiene({
         repoRoot: root,
         baselinePath,
-        trackedFiles: [...trackedFiles, 'packages/shared/src/bad.ts'],
+        trackedFiles: [...trackedFiles, 'packages/contracts/src/bad.ts'],
         checkRuntime: false,
         checkGitIgnore: false,
       });

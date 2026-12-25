@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
-import type { DoctorReport, Workspace } from '@agent-delegate/shared';
+import type { DoctorReport, Workspace } from '@agent-delegate/contracts';
 import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
 import { ApiClient } from './client/lib/api-client.js';
 import {

@@ -11,7 +11,7 @@ import type {
   PlanDetailResponse,
   ScopedDiffResponse,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { makeScopedDiffKey, setSharedApiClient, useAppStore } from './client/stores/app-store.js';

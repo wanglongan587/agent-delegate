@@ -11,7 +11,7 @@ import {
   normalizeAllowPath,
   type Workspace,
   type WorktreeBaselineMode,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertPathContained,
   getErrnoCode,

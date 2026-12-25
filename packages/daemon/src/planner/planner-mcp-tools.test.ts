@@ -18,7 +18,7 @@ import {
   ReviewSubtaskOutputSchema,
   SubmitFinalDeliveryOutputSchema,
   UpdatePlanDagOutputSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { EventBus } from '../bus/event-bus.js';

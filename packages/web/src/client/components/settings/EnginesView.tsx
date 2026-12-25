@@ -4,8 +4,8 @@ import type {
   QuotaSnapshot,
   QuotaWindow,
   ReadonlyEngineProbe,
-} from '@agent-delegate/shared';
-import { getEngineAvailability } from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
+import { getEngineAvailability } from '@agent-delegate/contracts';
 import { AlertTriangle, Check, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {

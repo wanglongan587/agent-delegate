@@ -75,16 +75,16 @@ function stageProductionDependencies(options) {
   const topLevelVersions = new Map();
   const visited = new Set();
 
-  // Dereference @agent-delegate/shared into daemon/node_modules/@agent-delegate/shared
-  // (in addition to runtime/packages/shared) with zero symlinks.
-  const stagedSharedInNm = path.join(runtimeDaemonNodeModules, '@agent-delegate', 'shared');
+  // Dereference @agent-delegate/contracts into daemon/node_modules/@agent-delegate/contracts
+  // (in addition to runtime/packages/contracts) with zero symlinks.
+  const stagedSharedInNm = path.join(runtimeDaemonNodeModules, '@agent-delegate', 'contracts');
   copyDereferencedTree(runtimeSharedDir, stagedSharedInNm);
   const sharedPkg = readJson(path.join(runtimeSharedDir, 'package.json'));
-  topLevelVersions.set('@agent-delegate/shared', sharedPkg.version ?? '0.1.0');
+  topLevelVersions.set('@agent-delegate/contracts', sharedPkg.version ?? '0.1.0');
 
   const queue = [];
   for (const depName of Object.keys(daemonPkg.dependencies ?? {})) {
-    if (depName === '@agent-delegate/shared') {
+    if (depName === '@agent-delegate/contracts') {
       continue;
     }
     queue.push({
@@ -96,7 +96,7 @@ function stageProductionDependencies(options) {
   for (const depName of Object.keys(sharedPkg.dependencies ?? {})) {
     queue.push({
       depName,
-      fromDir: path.join(repoRoot, 'packages', 'shared'),
+      fromDir: path.join(repoRoot, 'packages', 'contracts'),
       consumerNodeModulesDir: runtimeDaemonNodeModules,
     });
   }
@@ -269,14 +269,14 @@ export function bundlePortableNode(options = {}) {
     `Node executable not found at ${nodeExePath}`,
   );
 
-  const sharedRoot = path.join(repoRoot, 'packages', 'shared');
+  const sharedRoot = path.join(repoRoot, 'packages', 'contracts');
   const daemonRoot = path.join(repoRoot, 'packages', 'daemon');
   const webDistClientDir = path.join(repoRoot, 'packages', 'web', 'dist', 'client');
 
   assert.equal(
     fs.existsSync(path.join(sharedRoot, 'dist', 'index.js')),
     true,
-    'packages/shared/dist/index.js is missing; run build first',
+    'packages/contracts/dist/index.js is missing; run build first',
   );
   assert.equal(
     fs.existsSync(path.join(daemonRoot, 'dist', 'cli', 'main.js')),
@@ -300,8 +300,8 @@ export function bundlePortableNode(options = {}) {
   // 1. Copy portable node.exe
   fs.copyFileSync(nodeExePath, path.join(runtimeDir, 'node.exe'));
 
-  // 2. Stage packages/shared/{package.json, dist/**}
-  const runtimeSharedDir = path.join(runtimeDir, 'packages', 'shared');
+  // 2. Stage packages/contracts/{package.json, dist/**}
+  const runtimeSharedDir = path.join(runtimeDir, 'packages', 'contracts');
   fs.mkdirSync(runtimeSharedDir, { recursive: true });
   fs.copyFileSync(
     path.join(sharedRoot, 'package.json'),
@@ -362,12 +362,12 @@ export function bundlePortableNode(options = {}) {
   const treeMetrics = assertCleanRuntimeTree(runtimeDir);
   for (const requiredRel of [
     'node.exe',
-    'packages/shared/package.json',
-    'packages/shared/dist/index.js',
+    'packages/contracts/package.json',
+    'packages/contracts/dist/index.js',
     'packages/daemon/package.json',
     'packages/daemon/bin/agent-delegate.js',
     'packages/daemon/dist/cli/main.js',
-    'packages/daemon/node_modules/@agent-delegate/shared/package.json',
+    'packages/daemon/node_modules/@agent-delegate/contracts/package.json',
     'packages/daemon/node_modules/@decimalturn/toml-patch/package.json',
     'packages/daemon/node_modules/@modelcontextprotocol/sdk/package.json',
     'packages/daemon/node_modules/jsonc-parser/package.json',

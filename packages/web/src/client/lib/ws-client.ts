@@ -1,4 +1,4 @@
-import type { EventEnvelope, EventsPageResponse, WsServerFrame } from '@agent-delegate/shared';
+import type { EventEnvelope, EventsPageResponse, WsServerFrame } from '@agent-delegate/contracts';
 import {
   applyWsServerFrame,
   buildWsAuthFrame,

@@ -10,7 +10,7 @@ import {
   type PermissionRequestedEvent,
   type PermissionResolvedEvent,
   type ToolCategory,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { getErrnoCode } from '../../config/index.js';
 import type {
   ListPermissionRequestsFilter,

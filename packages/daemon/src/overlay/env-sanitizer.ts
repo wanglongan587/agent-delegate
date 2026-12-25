@@ -1,4 +1,4 @@
-import type { AdapterId } from '@agent-delegate/shared';
+import type { AdapterId } from '@agent-delegate/contracts';
 
 export const FORBIDDEN_TOKEN_ENV_KEYS = [
   'AGENT_DELEGATE_DAEMON_TOKEN',

@@ -1,4 +1,4 @@
-import type { DiffFileEntry } from '@agent-delegate/shared';
+import type { DiffFileEntry } from '@agent-delegate/contracts';
 import { ChevronDown, ChevronRight, MessageSquare, RotateCcw, Undo2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import {

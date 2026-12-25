@@ -5,7 +5,7 @@ import {
   PROCESS_RUN_STATUSES,
   SUBTASK_RUN_STATUSES,
   SUBTASK_STATUSES,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   STATUS_DICT,
   planStatusWord,

@@ -11,8 +11,8 @@ import type {
   RosterAgent,
   Subtask,
   Workspace,
-} from '@agent-delegate/shared';
-import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
+import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';

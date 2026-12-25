@@ -3,7 +3,7 @@ import type {
   Message,
   Subtask,
   TurnTimelineItem,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { ExecutionSpineStatus, ExecutionSubtaskStats } from '../components/ui/ExecutionSpine.js';
 import {
   timelineItemToTurnToolItem,

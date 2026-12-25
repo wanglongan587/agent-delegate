@@ -6,7 +6,7 @@ import {
   PositiveSafeIntSchema,
   type ReasoningEffort,
   ReasoningEffortSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { z } from 'zod/v4';
 import {
   expectInt,

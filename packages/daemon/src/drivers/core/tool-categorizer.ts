@@ -10,7 +10,7 @@ import {
   SafeSessionIdSchema,
   type ToolCategory,
   type TurnFailureReason,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { InvalidSessionIdError } from './types.js';
 
 export const SAFE_ASCII_SESSION_ID_REGEX = /^[A-Za-z0-9_][A-Za-z0-9._:-]{0,255}$/;

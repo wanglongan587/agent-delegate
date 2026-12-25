@@ -1,6 +1,10 @@
 {
   "docAndArtifactExemptions": [],
   "legacyNamingExemptions": [
+    "packages/contracts/src/api/v4-diff.ts",
+    "packages/contracts/src/api/v4-files.ts",
+    "packages/contracts/src/api/v4-runtime.ts",
+    "packages/contracts/src/m3-room-contracts.test.ts",
     "packages/daemon/src/cli/commands/m5-shared.ts",
     "packages/daemon/src/cli/commands/m5.ts",
     "packages/daemon/src/cli/m5-commands.test.ts",
@@ -65,10 +69,6 @@
     "packages/daemon/src/server/v4-runtime-routes.ts",
     "packages/daemon/src/services/m3-challenger-regressions.test.ts",
     "packages/desktop/scripts/track3-desktop-dialog.test.mjs",
-    "packages/shared/src/api/v4-diff.ts",
-    "packages/shared/src/api/v4-files.ts",
-    "packages/shared/src/api/v4-runtime.ts",
-    "packages/shared/src/m3-room-contracts.test.ts",
     "packages/web/src/client/styles/fix-composer.css",
     "packages/web/src/client/styles/fix-evidence.css",
     "packages/web/src/client/styles/fix-navigation.css",

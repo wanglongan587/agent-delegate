@@ -32,7 +32,7 @@ import {
   type Workspace,
   type WorkspaceKind,
   isTerminalDriverRunStatus,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertPathContained,
   resolveAgentMemoryPath,

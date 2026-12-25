@@ -1,4 +1,4 @@
-import type { PermissionDecision, Workspace } from '@agent-delegate/shared';
+import type { PermissionDecision, Workspace } from '@agent-delegate/contracts';
 import {
   AlertTriangle,
   Check,

@@ -3,7 +3,7 @@ import type {
   DaemonInfo,
   EventsPageResponse,
   ProcessBackend,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type {
   AttachSubscriberOptions,
   BusSubscriberTransport,

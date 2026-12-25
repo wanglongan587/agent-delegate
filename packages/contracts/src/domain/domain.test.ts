@@ -816,7 +816,7 @@ describe('All 17 GLOSSARY.md Domain Models & Relational Bridge Schemas', () => {
       assigneeRosterId: 'agent_arch' as string | null,
       ephemeralSpec: null,
       allowPaths: ['packages/shared'],
-      verifyCommand: 'pnpm --filter @agent-delegate/shared test',
+      verifyCommand: 'pnpm --filter @agent-delegate/contracts test',
       optional: false,
       status: 'ready' as const,
       baseCommit: null,

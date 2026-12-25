@@ -1,7 +1,7 @@
 // M0 计划作用域与合入 gate（07-FINAL-DESIGN §7 P0 / §5.3 的 M0 最小子集）。
 // 完整的五道合入 gate（冲突 / hunk 决定 / override / 批量确认）属 M1，需要 daemon 契约；
 // 这里只实现"计划状态"这一道，且理由必须诚实、中文、可上屏。
-import type { ExecutionPlanStatus } from '@agent-delegate/shared';
+import type { ExecutionPlanStatus } from '@agent-delegate/contracts';
 
 export type PlanMergeGate = {
   readonly canMerge: boolean;

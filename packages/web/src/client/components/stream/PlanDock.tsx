@@ -1,4 +1,4 @@
-import type { ExecutionPlan, PlanDetailResponse, RosterAgent } from '@agent-delegate/shared';
+import type { ExecutionPlan, PlanDetailResponse, RosterAgent } from '@agent-delegate/contracts';
 import {
   Check,
   ChevronDown,

@@ -9,7 +9,7 @@ import {
   DriverRunDetailResponseSchema,
   type DriverRunDetailResponse,
   type EventEnvelope,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
 import {

@@ -13,7 +13,7 @@ import {
   DaemonStatusResponseSchema,
   EventEnvelopeSchema,
   HealthResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   initializeStateRoot,
   isPosixPlatform,

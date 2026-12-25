@@ -11,7 +11,7 @@ import {
   MessageSchema,
   PlanProposalRejectedPayloadSchema,
   type RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { ActiveMcpSession } from '../drivers/core/mcp-permission-server.js';
 import {
   AllowPathOverlapError,

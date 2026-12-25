@@ -1,4 +1,4 @@
-import type { AgentMemo, McpServerRef, RosterAgent, Workspace, WorkspaceMemory } from '@agent-delegate/shared';
+import type { AgentMemo, McpServerRef, RosterAgent, Workspace, WorkspaceMemory } from '@agent-delegate/contracts';
 import { AlertTriangle, BookOpen, Check, Copy, FileText, Pencil, RefreshCw, Save, Undo2 } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';

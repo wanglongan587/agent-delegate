@@ -1,4 +1,4 @@
-import type { RawLogPointer } from '@agent-delegate/shared';
+import type { RawLogPointer } from '@agent-delegate/contracts';
 
 /**
  * A single newline-delimited stdout frame handed over by the supervisor's

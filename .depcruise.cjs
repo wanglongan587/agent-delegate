@@ -31,9 +31,9 @@ module.exports = {
       name: 'contracts-isomorphic-isolation',
       severity: 'error',
       comment:
-        'Isomorphic contract package (shared / contracts) must not depend on daemon, web, desktop, test-kit, or Node built-in modules.',
+        'Isomorphic contract package (packages/contracts) must not depend on daemon, web, desktop, test-kit, or Node built-in modules.',
       from: {
-        path: '^packages/(shared|contracts)/src/',
+        path: '^packages/contracts/src/',
         pathNot: '\\.(test|spec)\\.[cm]?[jt]sx?$',
       },
       to: {

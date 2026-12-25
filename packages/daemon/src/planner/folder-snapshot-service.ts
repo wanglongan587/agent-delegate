@@ -8,7 +8,7 @@ import {
   EntityIdSchema,
   normalizeAllowPath,
   type TurnFsSnapshot,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertPathContained,
   getErrnoCode,

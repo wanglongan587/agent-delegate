@@ -9,7 +9,7 @@ import {
   DriverRunDetailResponseSchema,
   type EventEnvelope,
   EventEnvelopeSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';

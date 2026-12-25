@@ -14,7 +14,7 @@ import {
   type RosterAgent,
   SafeSessionIdSchema,
   type Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot, isPosixPlatform, resolveSandboxDir } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';

@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import type { CanonicalAgentEvent } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../sandbox/index.js';
 import { buildSystemdUnitName, inspectSystemdUnit, type ManagedProcessHandle, type ManagedSpawnSpec } from '../../supervisor/index.js';
 import type { DriverTurnRequest, DriverTurnResult } from '../core/index.js';

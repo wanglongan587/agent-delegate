@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { RawLogPointer } from '@agent-delegate/shared';
+import type { RawLogPointer } from '@agent-delegate/contracts';
 import { createCodexExecState, parseCodexExecLine } from './codex-exec-parser.js';
 import { buildCodexExecLines, type ExecLine } from './codex-test-fixtures.js';
 

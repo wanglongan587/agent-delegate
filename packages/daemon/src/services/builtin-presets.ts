@@ -8,7 +8,7 @@ import {
   type RolePermissionMode,
   supportsPlannerMcp,
   type TrustMode,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export interface BuiltinSkillSpec {
   readonly id: string;

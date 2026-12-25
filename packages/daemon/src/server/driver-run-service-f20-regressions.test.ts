@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import type { CanonicalAgentEvent } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';

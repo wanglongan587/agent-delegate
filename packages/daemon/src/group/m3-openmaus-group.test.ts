@@ -9,7 +9,7 @@ import {
   type CanonicalAgentEvent,
   GROUP_ROUTE_EVERYONE,
   type GroupRoom,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';

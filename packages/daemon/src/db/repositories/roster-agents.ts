@@ -14,7 +14,7 @@ import {
   type RosterAgent,
   RosterAgentSchema,
   type TrustMode,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectNullableString,
   expectString,

@@ -1,4 +1,4 @@
-import type { CanonicalAgentEvent, RawLogPointer, ToolCategory } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent, RawLogPointer, ToolCategory } from '@agent-delegate/contracts';
 import { toRawLogPointer } from '../_shared/driver-utils.js';
 import { categorizeTool } from '../core/tool-categorizer.js';
 import { createCanonicalEvent } from '../core/event-stream.js';

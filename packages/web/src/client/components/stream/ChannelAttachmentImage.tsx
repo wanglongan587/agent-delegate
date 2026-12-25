@@ -1,4 +1,4 @@
-import type { MessageAttachment } from '@agent-delegate/shared';
+import type { MessageAttachment } from '@agent-delegate/contracts';
 import { type ReactElement, useEffect, useState } from 'react';
 import {
   getCachedBlobObjectUrl,

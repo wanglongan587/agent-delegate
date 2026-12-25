@@ -1,4 +1,4 @@
-import type { AdapterId, ReasoningEffort, RosterAgent, Skill } from '@agent-delegate/shared';
+import type { AdapterId, ReasoningEffort, RosterAgent, Skill } from '@agent-delegate/contracts';
 
 export interface AutocompleteTrigger {
   readonly kind: 'mention' | 'skill';

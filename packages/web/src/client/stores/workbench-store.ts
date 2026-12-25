@@ -1,4 +1,4 @@
-import type { EventEnvelope } from '@agent-delegate/shared';
+import type { EventEnvelope } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import {
   foldPathToWorkspaceRelative,

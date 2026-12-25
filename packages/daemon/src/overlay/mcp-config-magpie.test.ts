@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { clampEffortToSupported } from '@agent-delegate/shared';
+import { clampEffortToSupported } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import {
   ensureStateDirectories,

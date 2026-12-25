@@ -608,7 +608,7 @@ export function checkDocs(options = {}) {
   const glossaryPath = path.join(repoRoot, 'GLOSSARY.md');
   if (fs.existsSync(glossaryPath)) {
     const avoidTerms = parseGlossaryAvoidTerms(fs.readFileSync(glossaryPath, 'utf8'));
-    for (const contractPkg of ['packages/contracts/src', 'packages/shared/src']) {
+    for (const contractPkg of ['packages/contracts/src', 'packages/contracts/src']) {
       const absSrc = path.join(repoRoot, contractPkg);
       if (!fs.existsSync(absSrc)) continue;
 

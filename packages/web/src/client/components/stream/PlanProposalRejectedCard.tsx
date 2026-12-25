@@ -1,7 +1,7 @@
 import {
   type PlanProposalRejectedMetadata,
   formatAllowPathOverlaps,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { AlertTriangle, GitMerge, Link2, Minimize2 } from 'lucide-react';
 import { type ReactElement, useRef, useState } from 'react';
 import { Badge, Button } from '../ui/index.js';

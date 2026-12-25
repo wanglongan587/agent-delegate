@@ -10,7 +10,7 @@ import {
   type DriverCapabilities,
   type PermissionDecision,
   type ReasoningEffort,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/index.js';
 import type { JsonRpcNotification, JsonRpcServerRequest } from '../codex/jsonrpc-lines.js';

@@ -12,7 +12,7 @@ import {
   type WsServerFrame,
   WsServerFrameSchema,
   WsServerReplayTruncatedFrameSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { WebSocket, WebSocketServer } from 'ws';
 import { SqliteStore } from '../db/sqlite-store.js';
 import {

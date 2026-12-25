@@ -1,6 +1,6 @@
 import { STATUS_CODES, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { ApiErrorResponseSchema } from '@agent-delegate/shared';
+import { ApiErrorResponseSchema } from '@agent-delegate/contracts';
 import type { ReadJsonBodyOptions } from './types.js';
 
 export const DEFAULT_MAX_JSON_BODY_BYTES = 1_048_576; // 1 MiB

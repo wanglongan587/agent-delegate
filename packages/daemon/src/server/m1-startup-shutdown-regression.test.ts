@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   ListRosterAgentsResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from './m5-test-fixture.js';
 
 function childAlive(pid: number): boolean {

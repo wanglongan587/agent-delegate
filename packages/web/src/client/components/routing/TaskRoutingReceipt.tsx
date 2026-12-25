@@ -1,4 +1,4 @@
-import type { TaskRoutingReceipt } from '@agent-delegate/shared';
+import type { TaskRoutingReceipt } from '@agent-delegate/contracts';
 import { ChevronDown, ChevronRight, GitBranch, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 import { adapterDisplayName } from '../../lib/engine-availability.js';

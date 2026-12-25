@@ -6,7 +6,7 @@ import {
   PositiveSafeIntSchema,
   type RawLogPointer,
   RawLogPointerSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertOwnedByCurrentUid,
   assertPathContained,

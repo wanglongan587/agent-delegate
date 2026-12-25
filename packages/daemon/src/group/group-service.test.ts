@@ -12,7 +12,7 @@ import {
   type IsolationMode,
   type PlannerChannel,
   type ReasoningEffort,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot, type StatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';

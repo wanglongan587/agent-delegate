@@ -4,7 +4,7 @@ import {
   DEFAULT_DRIVER_CAPABILITIES,
   type DoctorReport,
   getEngineAvailability,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { resolveConfiguredAgentAvailability } from './agent-availability.js';
 
 function makeReport(

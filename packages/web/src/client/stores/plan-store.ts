@@ -40,7 +40,7 @@ import type {
   WorktreeIntegrationCreatedPayload,
   WorktreeMergeConflictPayload,
   WorktreeSubtaskCreatedPayload,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import { ApiClient, ApiClientError } from '../lib/api-client.js';
 import {

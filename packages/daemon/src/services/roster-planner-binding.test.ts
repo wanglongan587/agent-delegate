@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { ADAPTER_IDS } from '@agent-delegate/shared';
+import { ADAPTER_IDS } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { ensureStateDirectories, resolveStatePaths, type StatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';

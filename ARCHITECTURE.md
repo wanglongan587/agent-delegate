@@ -10,7 +10,7 @@
 
 | 工作区包 / 目录 | 运行时角色与职责边界 | 依赖约束与产物隔离 |
 |---|---|---|
-| `packages/shared`（演进为 `@agent-delegate/contracts`） | 全栈共享单一契约真源：纯 TypeScript + Zod 领域实体、事件信封（`CanonicalAgentEvent` / `EventEnvelope`）、REST DTO、WebSocket 游标协议、驱动能力与 Planner MCP 工具 Schema | **100% 同构纯净**：零 `node:*`、零 DOM API、零业务包反向依赖；生产输出至 `dist/`，测试输出至 `dist-test/` |
+| `packages/contracts`（`@agent-delegate/contracts`） | 全栈共享单一契约真源：纯 TypeScript + Zod 领域实体、事件信封（`CanonicalAgentEvent` / `EventEnvelope`）、REST DTO、WebSocket 游标协议、驱动能力、OpenAPI 快照与 Planner MCP 工具 Schema | **100% 同构纯净**：零 `node:*`、零 DOM API、零业务包反向依赖；生产输出至 `dist/`，测试输出至 `dist-test/` |
 | `packages/daemon`（`@agent-delegate/daemon`） | 单端口 Loopback 守护进程（HTTP + WS + `/mcp` + 可选独立 HTTPS 移动端最小面）、SQLite WAL 仓储、进程树监管器、五类 CLI 驱动、双层 Git Worktree 与薄 CLI 客户端 | 仅依赖契约包与纯 JS 基础设施库；严格遵守内部 **7 层六边形单向依赖**；生产 `dist/` 零测试与夹具 |
 | `packages/web`（`@agent-delegate/web`） | React 19 + Zustand + `esbuild-wasm` + 原生 CSS `@layer` 工作台前端（收件箱、对话流、证据台/全宽审阅、圆桌、记忆与规则、设置） | 仅依赖契约包与前端基础库（严禁 import `daemon` 或 `node:*`）；严格遵守 **Feature-Sliced 单向分层** 与 `interface.json` 符号可见性门禁 |
 | `packages/desktop`（`@agent-delegate/desktop`） | Tauri 2 Windows 原生外壳（Rust 单实例锁、窗口唤醒、便携 Node 运行时托管与系统托盘生命周期） | 打包脚本 `bundle-portable-node.mjs` 对 `staging/runtime` 执行零 `*.test.*`、`*fixture*`、`*.map` 硬断言 |
@@ -69,6 +69,6 @@
 5. **静态代码与样式质量**（[`checkCodeQuality`](./tooling/checks/check-code-quality.mjs)）：ESLint 10 + Stylelint `declaration-no-important` + AST 拦截测试读取源码/CSS 文本。
 6. **仓库卫生与零原生二进制**（[`checkRepoHygiene`](./tooling/checks/check-repo-hygiene.mjs)）：根目录白名单、零 `*.node`/`binding.gyp`、禁里程碑/批次文件名、禁过程报告/截图入库、`dist/` 零测试产物。
 7. **文档鲜活度与符号存活**（[`checkDocs`](./tooling/checks/check-docs.mjs)）：站内相对链接与锚点、`docs/README.md` 100% 索引覆盖、MADR 状态演进规则、显式代码符号 AST 存活与 `GLOSSARY.md` 禁用词扫描。
-8. **契约快照与路由覆盖**（`check-contracts.mjs`，阶段 P2 上线）：Zod 派生确定性协议快照零漂移与 HTTP 路由正反例契约覆盖。
+8. **契约快照与路由覆盖**（[`checkContracts`](./tooling/checks/check-contracts.mjs)）：Zod 派生确定性 `openapi.snapshot.json` 零漂移与 HTTP `(method, path)` 路由 `2xx`/`4xx` 契约 100% 覆盖。
 9. **洁净标准错误运行器**（[`compileCleanDistTest`](./scripts/run-tests.mjs) + [`runWithCleanStderr`](./tooling/checks/run-with-clean-stderr.mjs)）：运行前强制清空 `dist-test/`，任何子 worker 或主进程异常 `stderr` 告警直接阻断。
 10. **增量覆盖率与变异猎杀**（`c8` + StrykerJS `tap-runner` `--test-isolation=none` + [`evaluatePrNumstat`](./tooling/checks/check-pr-size.mjs)）：保障纯领域与编排逻辑的测试真实有效性及 Small CL 合入粒度。

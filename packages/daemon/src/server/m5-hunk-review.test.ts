@@ -26,7 +26,7 @@ import {
   WorkspaceResponseSchema,
   parsePlanDiffToScopedDiff,
   encodeHunkId,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import {

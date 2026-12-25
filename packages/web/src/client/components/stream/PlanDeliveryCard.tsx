@@ -1,6 +1,6 @@
 import { AlertTriangle, Check, CheckCircle2, Expand, RefreshCw, X } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/shared';
+import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import {

@@ -29,7 +29,7 @@ import {
   type WorkspaceApplyResponse,
   WorkspaceApplyResponseSchema,
   type WorktreeSnapshot,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
 import { assertPathContained, getErrnoCode, type StatePaths } from '../config/index.js';
 import type { DiffReviewMarksRepository } from '../db/repositories/diff-marks.js';
@@ -1552,7 +1552,7 @@ export class DiffRevertService {
 
   async markDecision(workspaceId: string, rawBody: unknown): Promise<DiffDecisionResponse> {
     const ws = this.requireWorkspace(workspaceId);
-    const { DiffDecisionRequestSchema } = await import('@agent-delegate/shared');
+    const { DiffDecisionRequestSchema } = await import('@agent-delegate/contracts');
     const parsed = DiffDecisionRequestSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid diff decision request.', {
@@ -1640,7 +1640,7 @@ export class DiffRevertService {
 
   async revertDiff(workspaceId: string, rawBody: unknown): Promise<DiffRevertResponse> {
     const ws = this.requireWorkspace(workspaceId);
-    const { DiffRevertRequestSchema } = await import('@agent-delegate/shared');
+    const { DiffRevertRequestSchema } = await import('@agent-delegate/contracts');
     const parsed = DiffRevertRequestSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid diff revert request.', {
@@ -1925,7 +1925,7 @@ export class DiffRevertService {
 
   async undoRevert(workspaceId: string, rawBody: unknown): Promise<DiffUndoResponse> {
     const ws = this.requireWorkspace(workspaceId);
-    const { DiffUndoRequestSchema } = await import('@agent-delegate/shared');
+    const { DiffUndoRequestSchema } = await import('@agent-delegate/contracts');
     const parsed = DiffUndoRequestSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid diff undo request.', {

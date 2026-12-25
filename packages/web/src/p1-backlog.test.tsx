@@ -9,7 +9,7 @@ import type {
   Message,
   RosterAgent,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
 import { RoomMembersModal } from './client/components/modals/RoomMembersModal.js';

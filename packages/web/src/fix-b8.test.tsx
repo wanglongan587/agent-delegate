@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { Channel, EventEnvelope, ExecutionPlan, RosterAgent, Workspace } from '@agent-delegate/shared';
+import type { Channel, EventEnvelope, ExecutionPlan, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { App } from './client/App.js';

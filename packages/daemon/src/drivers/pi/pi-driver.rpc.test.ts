@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import type { CanonicalAgentEvent } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import {
   collect,
   createHarness,

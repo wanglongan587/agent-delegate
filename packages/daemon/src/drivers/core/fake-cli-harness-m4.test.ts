@@ -9,7 +9,7 @@ import {
   type CanonicalAgentEvent,
   OpenMausRouteModelOutputSchema,
   SafeNativeSessionIdSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/sqlite-store.js';
 import { SandboxMounter } from '../../sandbox/sandbox-mounter.js';

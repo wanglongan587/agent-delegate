@@ -1,4 +1,4 @@
-import { supportsPlannerMcp } from '@agent-delegate/shared';
+import { supportsPlannerMcp } from '@agent-delegate/contracts';
 import { Check, Plus, SlidersHorizontal, Sparkles, Wand2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import { adapterDisplayName } from '../../lib/engine-availability.js';

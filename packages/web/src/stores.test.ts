@@ -27,7 +27,7 @@ import type {
   WorkspaceApplyResponse,
   WorkspaceMemory,
   WorkspaceWorktreesResponse,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { ApiClient, ApiClientError } from './client/lib/api-client.js';
 import {
   getTauriDaemonConnection,

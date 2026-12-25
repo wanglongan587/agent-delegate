@@ -5,7 +5,7 @@ import {
   type ToolCategory,
   type TrustMode,
   TrustModeSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { isGitMetadataPath } from '../../overlay/allow-paths-verifier.js';
 import { categorizeTool, extractToolTargets } from './tool-categorizer.js';
 

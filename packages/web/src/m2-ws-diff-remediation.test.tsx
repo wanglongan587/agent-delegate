@@ -11,7 +11,7 @@ import type {
   ScopedDiffResponse,
   Workspace,
   WorkspaceWorktreesResponse,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { ApiClient } from './client/lib/api-client.js';
 import {

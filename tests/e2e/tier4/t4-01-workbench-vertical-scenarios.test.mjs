@@ -147,7 +147,7 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
 
   it('[T4][F1][F2][F3][F4][F9][F12][F20] T4-01: first-run onboarding journey (monorepo guardrail -> daemon start -> 0700/0600 init -> Doctor + auth -> daemon stop)', async () => {
     // 1. Pure-Node 3-package workspace & zero legacy/native checks
-    for (const pkg of ['packages/shared', 'packages/daemon', 'packages/web']) {
+    for (const pkg of ['packages/contracts', 'packages/daemon', 'packages/web']) {
       assert.equal(fs.existsSync(path.join(REPO_ROOT, pkg, 'package.json')), true, `Missing ${pkg}/package.json`);
     }
     for (const legacy of REMOVED_LEGACY_FILES) {

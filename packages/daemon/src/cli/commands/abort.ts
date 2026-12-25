@@ -1,4 +1,4 @@
-import { AbortDriverRunResponseSchema } from '@agent-delegate/shared';
+import { AbortDriverRunResponseSchema } from '@agent-delegate/contracts';
 import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';

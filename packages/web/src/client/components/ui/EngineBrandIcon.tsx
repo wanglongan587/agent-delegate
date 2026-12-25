@@ -1,4 +1,4 @@
-import type { AdapterId } from '@agent-delegate/shared';
+import type { AdapterId } from '@agent-delegate/contracts';
 import type { ReactElement } from 'react';
 
 export interface EngineBrandIconProps {

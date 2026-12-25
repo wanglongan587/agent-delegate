@@ -4,7 +4,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { DoctorReportSchema } from '@agent-delegate/shared';
+import { DoctorReportSchema } from '@agent-delegate/contracts';
 import { isPosixPlatform } from '../config/index.js';
 import { resolveWin32CommandPath } from '../supervisor/win32-spawn.js';
 import { runCli } from './main.js';

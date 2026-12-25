@@ -10,7 +10,7 @@ import {
   type CanonicalAgentEvent,
   type ListRosterAgentsOutput,
   type ProposePlanOutput,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import {
   buildClaudeMcpConfig,

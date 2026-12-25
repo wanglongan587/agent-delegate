@@ -15,7 +15,7 @@ import {
   ListRoutingGroupRevisionsResponseSchema,
   RollbackRoutingGroupResponseSchema,
   RoutingCompilationPreviewSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { ensureStateDirectories, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';

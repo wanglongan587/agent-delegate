@@ -14,7 +14,7 @@ import {
   type TaskRoutingReceipt,
   type TaskRoutingRule,
   supportsPlannerMcp,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   ArrowDown,
   ArrowRight,

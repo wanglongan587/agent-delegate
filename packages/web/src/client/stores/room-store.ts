@@ -2,7 +2,7 @@
 // 只做三件事：① 按频道角色（source=圆桌 / target=转交后的新频道）拉真实卡片；
 // ② 创建（服务端从 transcript 真实派生，客户端不传内容）；③ 转交（新建干净规划频道）。
 // 不缓存假数据：拉取失败就显示错误态，不写「未生成」之外的假状态。
-import type { Channel, RequirementCard, RequirementCardListRole } from '@agent-delegate/shared';
+import type { Channel, RequirementCard, RequirementCardListRole } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import { getSharedApiClient, useAppStore } from './app-store.js';
 import { useChatStore } from './chat-store.js';

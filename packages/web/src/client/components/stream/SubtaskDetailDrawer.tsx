@@ -1,4 +1,4 @@
-import type { ExecutionPlanStatus, RosterAgent, Subtask } from '@agent-delegate/shared';
+import type { ExecutionPlanStatus, RosterAgent, Subtask } from '@agent-delegate/contracts';
 import { RefreshCw } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { adapterDisplayName } from '../../lib/engine-availability.js';

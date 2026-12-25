@@ -51,7 +51,7 @@ import {
   type WorkspaceMemory,
   type WorkspaceWorktreesResponse,
   getEngineAvailability,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import {
   ApiClient,

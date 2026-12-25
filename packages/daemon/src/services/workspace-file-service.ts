@@ -13,7 +13,7 @@ import {
   type FileTreeEntry,
   type FileTreeResponse,
   type Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { getErrnoCode, type StatePaths } from '../config/index.js';
 import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
 import type {

@@ -5,9 +5,9 @@ import {
   type ModelProbeEngineEntry,
   type RosterAgent,
   getEngineAvailability,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
-export { getEngineAvailability, selectAlternativeEngine, selectAvailableEngine } from '@agent-delegate/shared';
+export { getEngineAvailability, selectAlternativeEngine, selectAvailableEngine } from '@agent-delegate/contracts';
 
 export function adapterDisplayName(adapterId: AdapterId): string {
   switch (adapterId) {

@@ -14,7 +14,7 @@ import {
   type SubtaskStatus,
   type TurnFailureReason,
   type WorktreeBaselineMode,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectInt,
   expectNullableInt,

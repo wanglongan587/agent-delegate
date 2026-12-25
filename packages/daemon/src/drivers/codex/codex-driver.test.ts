@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CreateDriverRunResponseSchema, DaemonListeningBannerSchema, type CanonicalAgentEvent } from '@agent-delegate/shared';
+import { CreateDriverRunResponseSchema, DaemonListeningBannerSchema, type CanonicalAgentEvent } from '@agent-delegate/contracts';
 import { isPosixPlatform } from '../../config/index.js';
 import { readRawLogPointerUtf8, resolveSpawnTarget } from '../../supervisor/index.js';
 import { cleanupDir, makeIsolatedEnv } from '../../server/m5-test-fixture.js';

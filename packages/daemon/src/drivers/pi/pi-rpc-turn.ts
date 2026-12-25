@@ -1,4 +1,4 @@
-import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/contracts';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import { buildToolDescription, toRawLogPointer } from '../_shared/driver-utils.js';
 import {

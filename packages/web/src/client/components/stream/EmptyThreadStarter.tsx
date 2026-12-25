@@ -1,4 +1,4 @@
-import type { Channel, Workspace } from '@agent-delegate/shared';
+import type { Channel, Workspace } from '@agent-delegate/contracts';
 import { ArrowRight, FolderOpen, ListChecks, Users } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { getThreadStarterPrompts } from '../../lib/starter-intents.js';

@@ -1,5 +1,5 @@
-import type { HunkDecision, HunkDecisionEntry } from '@agent-delegate/shared';
-import { HunkDecisionEntrySchema } from '@agent-delegate/shared';
+import type { HunkDecision, HunkDecisionEntry } from '@agent-delegate/contracts';
+import { HunkDecisionEntrySchema } from '@agent-delegate/contracts';
 import { expectString, type SqliteStoreLike } from '../row-normalizer.js';
 
 const SELECT_COLUMNS = 'plan_id, hunk_key, decision, updated_at';

@@ -14,7 +14,7 @@ import type {
   Subtask,
   Workspace,
   WorktreeSnapshot,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { WorkspaceCommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';

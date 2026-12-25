@@ -103,7 +103,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         '.github/workflows/ci.yml',
         '.agents/environment.json',
         'package.json',
-        'packages/shared/package.json',
+        'packages/contracts/package.json',
         'packages/daemon/package.json',
         'packages/web/package.json',
       ];
@@ -131,7 +131,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
     });
 
     it('[T2][F1] F1-T2-04: enforces unidirectional workspace dependency graph (shared <- daemon/web, web -/-> daemon)', () => {
-      const sharedPkg = readJson('packages/shared/package.json');
+      const sharedPkg = readJson('packages/contracts/package.json');
       const webPkg = readJson('packages/web/package.json');
 
       const sharedAllDeps = {
@@ -330,7 +330,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
       }
     });
 
-    it('[T2][F2] F2-T2-05: prohibits any node:* or Node core module imports inside isomorphic @agent-delegate/shared', () => {
+    it('[T2][F2] F2-T2-05: prohibits any node:* or Node core module imports inside isomorphic @agent-delegate/contracts', () => {
       const scanTree = (dir) => {
         const hits = [];
         if (!fs.existsSync(dir)) return hits;
@@ -352,8 +352,8 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         return hits;
       };
 
-      assert.deepEqual(scanTree(path.join(REPO_ROOT, 'packages/shared/src')), []);
-      assert.deepEqual(scanTree(path.join(REPO_ROOT, 'packages/shared/dist')), []);
+      assert.deepEqual(scanTree(path.join(REPO_ROOT, 'packages/contracts/src')), []);
+      assert.deepEqual(scanTree(path.join(REPO_ROOT, 'packages/contracts/dist')), []);
 
       const sharedUrl = pathToFileURL(SHARED_DIST_INDEX).href;
       const hookProbe = spawnSync(
@@ -377,13 +377,13 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         ],
         { cwd: REPO_ROOT, encoding: 'utf8' }
       );
-      assert.equal(hookProbe.status, 0, `@agent-delegate/shared imported a Node built-in: ${hookProbe.stderr}`);
+      assert.equal(hookProbe.status, 0, `@agent-delegate/contracts imported a Node built-in: ${hookProbe.stderr}`);
     });
 
     it('[T2][F2] F2-T2-06: defines zero native compilation or remote binary download lifecycle hooks in package.json files', () => {
       const manifests = [
         'package.json',
-        'packages/shared/package.json',
+        'packages/contracts/package.json',
         'packages/daemon/package.json',
         'packages/web/package.json',
       ];
@@ -402,7 +402,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
     });
   });
 
-  describe('[T2][F3] @agent-delegate/shared Negative Boundary & Isolation Validation', () => {
+  describe('[T2][F3] @agent-delegate/contracts Negative Boundary & Isolation Validation', () => {
     it('[T2][F3] F3-T2-01: rejects invalid and legacy v1 enum literals with structured ZodError issues', () => {
       const probe = runSharedContractProbe(`
         const mod = await import(SHARED_ENTRY_URL);
@@ -618,7 +618,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
       assert.equal(probe.json?.ok, true);
     });
 
-    it('[T2][F3] F3-T2-06: imports @agent-delegate/shared with zero globalThis pollution or environment side effects', () => {
+    it('[T2][F3] F3-T2-06: imports @agent-delegate/contracts with zero globalThis pollution or environment side effects', () => {
       const probe = runSharedContractProbe(`
         const savedUrl = SHARED_ENTRY_URL;
         process.env = {};

@@ -1,4 +1,4 @@
-import type { Channel, ExecutionPlan, PlanDetailResponse } from '@agent-delegate/shared';
+import type { Channel, ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
 
 export interface ResolveChannelPlanInput {
   readonly workspaceId: string | null;

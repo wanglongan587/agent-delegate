@@ -5,7 +5,7 @@ import {
   type AdapterId,
   AdapterIdSchema,
   DriverCapabilitiesSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { assertSafeSessionId } from './tool-categorizer.js';
 import {
   type AgentDriver,

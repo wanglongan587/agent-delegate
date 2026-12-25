@@ -36,17 +36,17 @@ describe('tooling/checks/run-gates', () => {
         path.join(root, 'package.json'),
         JSON.stringify({ name: 'test-gates', private: true }),
       );
-      fs.mkdirSync(path.join(root, 'packages/shared/src'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/contracts/src'), { recursive: true });
       fs.writeFileSync(
-        path.join(root, 'packages/shared/package.json'),
-        JSON.stringify({ name: '@agent-delegate/shared', dependencies: { zod: '^3.25.0' } }),
+        path.join(root, 'packages/contracts/package.json'),
+        JSON.stringify({ name: '@agent-delegate/contracts', dependencies: { zod: '^3.25.0' } }),
       );
       fs.writeFileSync(
-        path.join(root, 'packages/shared/tsconfig.build.json'),
+        path.join(root, 'packages/contracts/tsconfig.build.json'),
         JSON.stringify({ compilerOptions: { lib: ['ES2023'], types: [] } }),
       );
       fs.writeFileSync(
-        path.join(root, 'packages/shared/src/index.ts'),
+        path.join(root, 'packages/contracts/src/index.ts'),
         'export const VERSION = 1;\n',
       );
       // Empty baselines in synthetic root

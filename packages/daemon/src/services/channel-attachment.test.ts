@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { IMAGE_ONLY_FALLBACK_CONTENT } from '@agent-delegate/shared';
+import { IMAGE_ONLY_FALLBACK_CONTENT } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/index.js';
 import { ensureStateDirectories, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';

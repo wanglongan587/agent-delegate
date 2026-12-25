@@ -2,7 +2,7 @@
 // 只测「真实状态 → 用户看到的字」这条推导链；断言查推导结果，不查数据源形状。
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { DriversModelsResponse, Message, RosterAgent } from '@agent-delegate/shared';
+import type { DriversModelsResponse, Message, RosterAgent } from '@agent-delegate/contracts';
 import {
   deriveNextSpeaker,
   derivePickedAgentFromDraft,

@@ -3,7 +3,7 @@ import {
   getUtf8ByteLength,
   MAX_MEMORY_MARKDOWN_BYTES,
   type WorkspaceMemory,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export interface MemoryMarkdownValidation {
   readonly bytes: number;

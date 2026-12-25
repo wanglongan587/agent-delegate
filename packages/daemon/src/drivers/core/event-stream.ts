@@ -1,7 +1,7 @@
 import {
   type CanonicalAgentEvent,
   CanonicalAgentEventSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 const MAX_JSON_SANITIZE_DEPTH = 64;
 

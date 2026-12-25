@@ -185,7 +185,7 @@ describe('packages/desktop manifest & portable node staging', () => {
   it('stages portable Node runtime layout cleanly with zero symlinks and zero native addons', () => {
     const tmpStaging = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-desktop-staging-'));
     try {
-      const sharedReady = fs.existsSync(path.join(REPO_ROOT, 'packages/shared/dist/index.js'));
+      const sharedReady = fs.existsSync(path.join(REPO_ROOT, 'packages/contracts/dist/index.js'));
       const daemonReady = fs.existsSync(path.join(REPO_ROOT, 'packages/daemon/dist/cli/main.js'));
       const webReady = fs.existsSync(path.join(REPO_ROOT, 'packages/web/dist/client/index.html'));
 
@@ -222,7 +222,7 @@ describe('packages/desktop manifest & portable node staging', () => {
           [
             '--input-type=module',
             '-e',
-            "import '@agent-delegate/shared'; import 'ws'; import 'zod'; import '@modelcontextprotocol/sdk/server/mcp.js'; import 'jsonc-parser'; import '@decimalturn/toml-patch';",
+            "import '@agent-delegate/contracts'; import 'ws'; import 'zod'; import '@modelcontextprotocol/sdk/server/mcp.js'; import 'jsonc-parser'; import '@decimalturn/toml-patch';",
           ],
           { cwd: stagedDaemonDir, stdio: 'pipe' },
         );
@@ -230,14 +230,14 @@ describe('packages/desktop manifest & portable node staging', () => {
         // Synthetic monorepo fallback when run standalone before `pnpm -r build`
         const synRoot = path.join(tmpStaging, 'repo');
         const synDesktop = path.join(synRoot, 'packages/desktop');
-        const synShared = path.join(synRoot, 'packages/shared');
+        const synShared = path.join(synRoot, 'packages/contracts');
         const synDaemon = path.join(synRoot, 'packages/daemon');
         const synWebDist = path.join(synRoot, 'packages/web/dist/client');
 
         fs.mkdirSync(path.join(synShared, 'dist'), { recursive: true });
         fs.writeFileSync(
           path.join(synShared, 'package.json'),
-          JSON.stringify({ name: '@agent-delegate/shared', version: '0.1.0', type: 'module', main: './dist/index.js', dependencies: { zod: '1.0.0' } }),
+          JSON.stringify({ name: '@agent-delegate/contracts', version: '0.1.0', type: 'module', main: './dist/index.js', dependencies: { zod: '1.0.0' } }),
         );
         fs.writeFileSync(path.join(synShared, 'dist/index.js'), 'export const OK = true;\n');
 
@@ -250,7 +250,7 @@ describe('packages/desktop manifest & portable node staging', () => {
             version: '0.1.0',
             type: 'module',
             dependencies: {
-              '@agent-delegate/shared': 'workspace:*',
+              '@agent-delegate/contracts': 'workspace:*',
               '@decimalturn/toml-patch': '1.0.0',
               '@modelcontextprotocol/sdk': '1.0.0',
               'jsonc-parser': '1.0.0',
@@ -308,7 +308,7 @@ describe('packages/desktop manifest & portable node staging', () => {
       // Hard-assertion check: any *.test.* or *fixture* leaked into dist/ must fail staging immediately.
       const leakRoot = path.join(tmpStaging, 'leak-repo');
       const leakDesktop = path.join(leakRoot, 'packages/desktop');
-      const leakShared = path.join(leakRoot, 'packages/shared');
+      const leakShared = path.join(leakRoot, 'packages/contracts');
       const leakDaemon = path.join(leakRoot, 'packages/daemon');
       const leakWebDist = path.join(leakRoot, 'packages/web/dist/client');
 
@@ -316,7 +316,7 @@ describe('packages/desktop manifest & portable node staging', () => {
       fs.writeFileSync(
         path.join(leakShared, 'package.json'),
         JSON.stringify({
-          name: '@agent-delegate/shared',
+          name: '@agent-delegate/contracts',
           version: '0.1.0',
           type: 'module',
           main: './dist/index.js',
@@ -334,7 +334,7 @@ describe('packages/desktop manifest & portable node staging', () => {
           version: '0.1.0',
           type: 'module',
           dependencies: {
-            '@agent-delegate/shared': 'workspace:*',
+            '@agent-delegate/contracts': 'workspace:*',
             '@decimalturn/toml-patch': '1.0.0',
             '@modelcontextprotocol/sdk': '1.0.0',
             'jsonc-parser': '1.0.0',

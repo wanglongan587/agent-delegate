@@ -15,7 +15,7 @@ import {
   type ReadonlyEngineProbe,
   type ReasoningEffort,
   ReasoningEffortSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
 import { CLAUDE_CODE_KNOWN_MODELS } from '../drivers/claude-code/claude-code-driver.js';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';

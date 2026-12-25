@@ -21,7 +21,7 @@ import {
   type TaskRoutingGroup,
   type TaskRoutingRule,
   TaskRoutingRuleSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
 import {
   resolveOpenAiChatCompletionsUrl,

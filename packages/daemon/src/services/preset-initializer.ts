@@ -7,7 +7,7 @@ import {
   type InitPresetsResponse,
   InitPresetsResponseSchema,
   supportsPlannerMcp,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
 import {
   assertPathContained,

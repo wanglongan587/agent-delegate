@@ -10,7 +10,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import type { CanonicalAgentEvent } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import { fileURLToPath } from 'node:url';
 import { getErrnoCode, initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';

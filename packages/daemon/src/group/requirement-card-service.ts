@@ -8,7 +8,7 @@ import {
   type RequirementCard,
   type RequirementCardListRole,
   type RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type {
   ChannelMembersRepository,
   ChannelsRepository,

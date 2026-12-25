@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { RawLogPointer } from '@agent-delegate/shared';
+import type { RawLogPointer } from '@agent-delegate/contracts';
 import { evaluatePermissionPolicy } from '../core/permission-policy.js';
 import {
   CODEX_APP_SERVER_MCP_ELICITATION_METHOD,

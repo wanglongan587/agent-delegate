@@ -7,7 +7,7 @@ import {
   WorktreeSnapshotSchema,
   type WorktreeSnapshotState,
   WorktreeSnapshotStateSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectInt,
   expectNullableString,

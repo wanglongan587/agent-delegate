@@ -3,7 +3,7 @@ import type {
   DefaultResponderMode,
   GroupRoom,
   RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';

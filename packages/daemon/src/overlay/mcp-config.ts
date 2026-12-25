@@ -12,7 +12,7 @@ import {
   McpServerRefSchema,
   PERMISSION_MCP_TOOL_NAME,
   type TrustMode,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertOwnedByCurrentUid,
   assertPathContained,

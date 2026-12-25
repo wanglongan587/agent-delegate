@@ -19,7 +19,7 @@ import {
   SafeSessionIdSchema,
   type Skill,
   type Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
 import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
@@ -39,8 +39,8 @@ export interface GroupParticipant {
   readonly roleInRoom: string | null;
 }
 
-export type { MentionableMember } from '@agent-delegate/shared';
-export { parseAgentMentions, parseEveryoneMention } from '@agent-delegate/shared';
+export type { MentionableMember } from '@agent-delegate/contracts';
+export { parseAgentMentions, parseEveryoneMention } from '@agent-delegate/contracts';
 
 function isSafeSkillStartBoundary(content: string, slashIndex: number): boolean {
   if (slashIndex === 0) {

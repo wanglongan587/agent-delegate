@@ -5,7 +5,7 @@ import {
   PositiveSafeIntSchema,
   type TurnFsSnapshot,
   TurnFsSnapshotSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectNullableString,
   expectString,

@@ -6,7 +6,7 @@ import type {
   RequirementCard,
   RosterAgent,
   ScopedDiffResponse,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Check, ChevronDown, Copy, GitBranch, RotateCcw, Terminal } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { planStatusWord, subtaskStatusWord } from '../../lib/status-dict.js';

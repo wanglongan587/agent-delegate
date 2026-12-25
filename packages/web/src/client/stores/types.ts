@@ -30,7 +30,7 @@ import type {
   WorkspaceMemory,
   WorkspaceWorktreesResponse,
   WorktreeMergeConflictPayload,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { ApiClientError } from '../lib/api-client.js';
 import type { WsConnectionStatus } from '../lib/ws-client.js';
 

@@ -1,5 +1,5 @@
 // 新建对话 / 新圆桌的共享动作（07 §5.7 ⌘N、命令面板、收件箱头部三处同源，不各写一份）
-import type { AdapterId, ReasoningEffort } from '@agent-delegate/shared';
+import type { AdapterId, ReasoningEffort } from '@agent-delegate/contracts';
 import {
   defaultModelForEngine,
   getAgentAvailability,

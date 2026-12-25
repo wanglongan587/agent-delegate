@@ -26,7 +26,7 @@ import {
   SubtaskLogsResponseSchema,
   SubtaskMutationResponseSchema,
   decodeHunkId,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { z } from 'zod/v4';
 import { StateRootSecurityError } from '../config/index.js';
 import { type PlanService, WorktreeManagerError } from '../planner/index.js';

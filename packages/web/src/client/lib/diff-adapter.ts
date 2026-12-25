@@ -5,7 +5,7 @@ import {
   type ScopedDiffResponse,
   type WorkspaceKind,
   parsePlanDiffToScopedDiff,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { WorkbenchTab } from '../stores/workbench-store.js';
 
 export type DiffGranularity = 'stat' | 'full';

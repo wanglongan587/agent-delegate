@@ -12,7 +12,7 @@ import {
   WsClientFrameSchema,
   type WsServerFrame,
   WsServerFrameSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type {
   EventSequenceBounds,
   EventsLogRepository,

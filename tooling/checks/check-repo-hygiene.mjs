@@ -331,11 +331,11 @@ export function checkRepoHygiene(options = {}) {
     });
   }
 
-  // 5. Isomorphic contract package purity (packages/contracts or packages/shared)
+  // 5. Isomorphic contract package purity (packages/contracts or packages/contracts)
   const contractPkgRel = fs.existsSync(path.join(repoRoot, 'packages/contracts/package.json'))
     ? 'packages/contracts'
-    : fs.existsSync(path.join(repoRoot, 'packages/shared/package.json'))
-      ? 'packages/shared'
+    : fs.existsSync(path.join(repoRoot, 'packages/contracts/package.json'))
+      ? 'packages/contracts'
       : null;
 
   if (contractPkgRel) {
@@ -515,8 +515,9 @@ export function checkRepoHygiene(options = {}) {
     const ext = path.extname(rel).toLowerCase();
     const isAllowedIcon = rel.startsWith('packages/desktop/src-tauri/icons/');
     const isLockfile = rel === 'pnpm-lock.yaml';
+    const isContractSnapshot = rel === 'packages/contracts/openapi.snapshot.json';
 
-    if (!isAllowedIcon && !isLockfile) {
+    if (!isAllowedIcon && !isLockfile && !isContractSnapshot) {
       const st = fs.statSync(abs);
       sizeBytes = st.size;
       if (BINARY_EXTENSIONS.has(ext) || sizeBytes > MAX_TRACKED_FILE_BYTES) {

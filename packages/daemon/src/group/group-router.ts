@@ -11,7 +11,7 @@ import {
   OpenMausRouteModelOutputSchema,
   parseSafeNativeSessionId,
   type RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { DriverRunPolicyFailureKind, DriverRunService } from '../server/driver-run-service.js';

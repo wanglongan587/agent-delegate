@@ -8,7 +8,7 @@ import {
   isValidRelativeAllowPath,
   normalizeAllowPath,
   RelativeAllowPathSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   assertValidPathInput,
   getErrnoCode,
@@ -139,7 +139,7 @@ const GIT_ENV_VARS_TO_UNSET = [
 
 /**
  * macOS HFS+ default-ignorable Unicode characters that filesystems may silently ignore
- * (CVE-2014-9390), matching `@agent-delegate/shared`'s `isValidRelativeAllowPath`.
+ * (CVE-2014-9390), matching `@agent-delegate/contracts`'s `isValidRelativeAllowPath`.
  */
 const HFS_IGNORABLE_CHAR_REGEX =
   /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]/g;
@@ -194,7 +194,7 @@ function isGitMetadataSegmentFast(name: string): boolean {
 }
 
 /**
- * Validates and normalizes an `allowPaths` list using `@agent-delegate/shared`
+ * Validates and normalizes an `allowPaths` list using `@agent-delegate/contracts`
  * `RelativeAllowPathSchema` (rejecting `.git`, traversal, absolute paths, control chars).
  */
 export function normalizeAndValidateAllowPaths(allowPaths: readonly string[]): string[] {

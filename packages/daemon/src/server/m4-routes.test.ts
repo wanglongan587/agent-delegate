@@ -17,7 +17,7 @@ import {
   RemoveChannelMemberResponseSchema,
   RosterAgentResponseSchema,
   WorkspaceResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, resolveL2ConfigFromEnv, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import { buildGroupSessionId } from '../group/delta-envelope.js';

@@ -11,7 +11,7 @@ import {
   type TrustMode,
   getEngineAvailability,
   supportsPlannerMcp,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { AlertTriangle, ArrowLeft, Check, ChevronRight, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   type FormEvent,

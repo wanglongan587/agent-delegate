@@ -1,4 +1,4 @@
-import type { DiffHunkLine } from '@agent-delegate/shared';
+import type { DiffHunkLine } from '@agent-delegate/contracts';
 import { Fragment, type ReactElement, useMemo } from 'react';
 import {
   MAX_HIGHLIGHT_TOTAL_LINES,

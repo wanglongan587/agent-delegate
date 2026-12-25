@@ -2,7 +2,7 @@ import {
   IMAGE_ONLY_FALLBACK_CONTENT,
   type Channel,
   type MessageAttachment,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
 
 /**

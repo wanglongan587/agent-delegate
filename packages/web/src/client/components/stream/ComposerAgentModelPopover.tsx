@@ -8,7 +8,7 @@ import type {
   TrustMode,
   UpdateChannelRequest,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   Check,
   ChevronLeft,

@@ -8,7 +8,7 @@ import {
   DoctorReportSchema,
   DriverRunDetailResponseSchema,
   ResolvePermissionResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { runCli } from './main.js';
 import { M5_CLI_COMMANDS } from './commands/m5.js';
 import { RUN_WAIT_EXIT_CODES } from './commands/run.js';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CanonicalAgentEventSchema } from '@agent-delegate/shared';
+import { CanonicalAgentEventSchema } from '@agent-delegate/contracts';
 import {
   claudeFailureMessage,
   ClaudeStreamParser,

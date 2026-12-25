@@ -10,7 +10,7 @@ import type {
   RosterAgent,
   Subtask,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import { CenterStream } from './client/components/layout/CenterStream.js';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { Channel, Message, RosterAgent, ScopedDiffResponse, Skill, Workspace } from '@agent-delegate/shared';
+import type { Channel, Message, RosterAgent, ScopedDiffResponse, Skill, Workspace } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { App } from './client/App.js';

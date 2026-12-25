@@ -6,7 +6,7 @@ import {
   GetWorkspaceFileContentQuerySchema,
   GetWorkspaceFileTreeQuerySchema,
   SearchWorkspaceFilesQuerySchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { z } from 'zod/v4';
 import { StateRootSecurityError } from '../config/index.js';
 import { DaemonServiceError, type WorkspaceFileService } from '../services/index.js';

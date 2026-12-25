@@ -2,7 +2,7 @@ import {
   type PermissionDecision,
   PERMISSION_DECISIONS,
   ResolvePermissionResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';

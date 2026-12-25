@@ -11,7 +11,7 @@ import {
   EventEnvelopeSchema,
   M3DomainEventSchema,
   MAX_MEMORY_MARKDOWN_BYTES,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import {
   ensureStateDirectories,

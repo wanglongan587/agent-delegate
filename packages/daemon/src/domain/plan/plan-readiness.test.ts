@@ -6,7 +6,7 @@ import {
   validateFinalDeliveryReadiness,
   type ExecutionPlanStatus,
   type SubtaskStatus,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import * as fc from 'fast-check';
 import {
   isPlanNonTerminalActiveStatus,

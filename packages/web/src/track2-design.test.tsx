@@ -12,7 +12,7 @@ import type {
   PermissionRequestRecord,
   RosterAgent,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { ApiClient } from './client/lib/api-client.js';
 import {

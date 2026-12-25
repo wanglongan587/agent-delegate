@@ -8,7 +8,7 @@ import {
   NonEmptyStringSchema,
   NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectInt,
   expectNullableInt,

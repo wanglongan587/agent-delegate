@@ -14,7 +14,7 @@ import type {
   Subtask,
   SubtaskRun,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { ChangedFilesStrip } from './client/components/stream/ChangedFilesStrip.js';
 import { DelegationList } from './client/components/stream/DelegationList.js';

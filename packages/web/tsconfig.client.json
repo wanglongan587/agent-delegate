@@ -12,7 +12,7 @@
     "types": []
   },
   "references": [
-    { "path": "../shared/tsconfig.build.json" },
+    { "path": "../contracts/tsconfig.build.json" },
     { "path": "./tsconfig.build.json" }
   ],
   "include": ["src/client/**/*.ts", "src/client/**/*.tsx", "src/client/**/*.d.ts"],

@@ -8,7 +8,7 @@ import {
   type AdapterId,
   ADAPTER_IDS,
   DoctorReportSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { AgentDriver, DriverProbeOptions } from '../drivers/core/types.js';
 import { probeCliVersion } from '../drivers/_shared/driver-utils.js';

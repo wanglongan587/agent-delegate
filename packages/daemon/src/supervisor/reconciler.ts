@@ -1,4 +1,4 @@
-import type { ProcessBackend, ProcessRunRecord, ProcessRunStatus } from '@agent-delegate/shared';
+import type { ProcessBackend, ProcessRunRecord, ProcessRunStatus } from '@agent-delegate/contracts';
 import type { EventsLogRepository } from '../db/repositories/events-log.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import {

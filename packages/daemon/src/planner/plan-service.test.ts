@@ -12,7 +12,7 @@ import {
   PlanDetailResponseSchema,
   type PlannerChannel,
   SubtaskLogsResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot, resolveRunLogPaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';

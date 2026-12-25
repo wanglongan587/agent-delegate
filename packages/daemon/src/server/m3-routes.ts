@@ -17,7 +17,7 @@ import {
   SyncWorkspaceMemoryResponseSchema,
   WorkspaceMemoryResponseSchema,
   WorkspaceResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { StateRootSecurityError } from '../config/index.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import {

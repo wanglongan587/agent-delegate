@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { QuotaSnapshotSchema } from '@agent-delegate/shared';
+import { QuotaSnapshotSchema } from '@agent-delegate/contracts';
 import {
   CodexQuotaClient,
   normalizeQuotaResetsAt,

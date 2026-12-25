@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Channel } from '@agent-delegate/shared';
+import type { Channel } from '@agent-delegate/contracts';
 import { SqliteStore } from '../db/sqlite-store.js';
 import {
   deriveChannelTitle,

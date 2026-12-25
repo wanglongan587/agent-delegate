@@ -1,7 +1,7 @@
 import {
   type Channel,
   type Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   AlertCircle,
   BookOpen,

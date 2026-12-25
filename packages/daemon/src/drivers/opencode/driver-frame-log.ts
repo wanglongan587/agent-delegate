@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { RawLogPointer } from '@agent-delegate/shared';
+import type { RawLogPointer } from '@agent-delegate/contracts';
 import { RAW_LOG_POINTER_HEADER_MAX_BYTES } from '../../supervisor/byte-offset-streamer.js';
 
 /**

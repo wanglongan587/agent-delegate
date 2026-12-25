@@ -9,7 +9,7 @@ import {
   type CanonicalAgentEvent,
   DEFAULT_DRIVER_CAPABILITIES,
   type PlannerChannel,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';

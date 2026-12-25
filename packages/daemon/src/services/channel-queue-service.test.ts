@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { ChannelQueueUpdatedPayloadSchema } from '@agent-delegate/shared';
+import { ChannelQueueUpdatedPayloadSchema } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { ChannelQueueService, type QueuedChannelTurn } from './channel-queue-service.js';

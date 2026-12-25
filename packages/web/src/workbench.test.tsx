@@ -16,7 +16,7 @@ import type {
   SubtaskRun,
   Workspace,
   WorkspaceWorktreesResponse,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { App } from './client/App.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';

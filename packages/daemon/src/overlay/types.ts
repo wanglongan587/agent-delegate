@@ -1,4 +1,4 @@
-import type { AdapterId, McpServerRef, McpSessionRole, TrustMode } from '@agent-delegate/shared';
+import type { AdapterId, McpServerRef, McpSessionRole, TrustMode } from '@agent-delegate/contracts';
 import type { SessionOverlayRootKind, StatePaths } from '../config/index.js';
 
 export type SandboxErrorCode =

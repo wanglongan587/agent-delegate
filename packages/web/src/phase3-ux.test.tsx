@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
-import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/shared';
+import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/contracts';
 import type {
   Channel,
   ChannelMember,
@@ -13,7 +13,7 @@ import type {
   RosterAgent,
   Subtask,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { App } from './client/App.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';

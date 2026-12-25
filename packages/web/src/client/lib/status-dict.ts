@@ -6,7 +6,7 @@ import type {
   ProcessRunStatus,
   SubtaskRunStatus,
   SubtaskStatus,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export interface StatusDictEntry {
   readonly word: string;

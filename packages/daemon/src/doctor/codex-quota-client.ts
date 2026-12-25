@@ -8,7 +8,7 @@ import {
   QuotaSnapshotSchema,
   type QuotaSnapshot,
   SupervisorBackendConfigSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { resolveAdapterBinary } from '../drivers/core/types.js';

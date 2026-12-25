@@ -58,7 +58,7 @@ import {
   SetHunkDecisionRequestSchema,
   extractRejectedHunksPatch,
   parsePlanDiffToScopedDiff,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
 import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
 import type {

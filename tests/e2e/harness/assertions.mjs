@@ -244,7 +244,7 @@ function resolveZodSchema(mod, names) {
 
 /**
  * Ambiguity Guard #3: Spawns an isolated child `node --input-type=module` process
- * to dynamically probe `packages/shared/dist/index.js` without any static import
+ * to dynamically probe `packages/contracts/dist/index.js` without any static import
  * coupling inside `tests/e2e/**`.
  */
 export function runSharedContractProbe(

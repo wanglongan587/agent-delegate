@@ -8,7 +8,7 @@ import {
   EventsQuerySchema,
   HealthResponseSchema,
   type ProcessBackend,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { removeDaemonInfoIfMatches, writeDaemonInfo } from '../config/daemon-info.js';
 import type { StatePaths } from '../config/state-paths.js';
 import { LoopbackSecurityError } from '../security/errors.js';

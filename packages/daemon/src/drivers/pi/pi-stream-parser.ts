@@ -1,4 +1,4 @@
-import type { CanonicalAgentEvent, ToolCategory } from '@agent-delegate/shared';
+import type { CanonicalAgentEvent, ToolCategory } from '@agent-delegate/contracts';
 import {
   normalizeToolResultContent,
   parseJsonlFrame,

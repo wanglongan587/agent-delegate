@@ -3,7 +3,7 @@ import type {
   FileGitStatus,
   FileSearchEntry,
   FileTreeEntry,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   ChevronDown,
   ChevronRight,

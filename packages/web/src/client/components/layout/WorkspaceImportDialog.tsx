@@ -1,4 +1,4 @@
-import type { Workspace } from '@agent-delegate/shared';
+import type { Workspace } from '@agent-delegate/contracts';
 import { FolderOpen } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { isTauriDesktop, pickLocalFolder } from '../../lib/desktop-bridge.js';

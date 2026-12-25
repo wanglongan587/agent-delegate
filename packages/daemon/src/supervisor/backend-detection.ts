@@ -4,7 +4,7 @@ import {
   type ProcessBackend,
   type SupervisorBackendConfig,
   SupervisorBackendConfigSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { resolveSubreaperWrapperPath } from './subreaper.js';
 
 export const ENV_SUPERVISOR_BACKEND = 'AGENT_DELEGATE_SUPERVISOR_BACKEND';

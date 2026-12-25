@@ -1,5 +1,5 @@
 import { type ReactElement, useRef } from 'react';
-import type { ExecutionPlanStatus } from '@agent-delegate/shared';
+import type { ExecutionPlanStatus } from '@agent-delegate/contracts';
 import { useDialogAccessibility } from '../ui/dialog-a11y.js';
 import {
   isBulkAckSatisfied,

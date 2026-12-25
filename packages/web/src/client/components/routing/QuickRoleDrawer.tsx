@@ -5,7 +5,7 @@ import {
   type RoleExecutionTarget,
   type RolePermissionMode,
   type RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Check, Info, Shield, Terminal, Wrench } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
 import { adapterDisplayName } from '../../lib/engine-availability.js';

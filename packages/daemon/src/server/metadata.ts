@@ -4,7 +4,7 @@ import {
   type HealthResponse,
   HealthResponseSchema,
   type ProcessBackend,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export const DAEMON_VERSION = '0.1.0';
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type DaemonInfo, DaemonInfoSchema } from '@agent-delegate/shared';
+import { type DaemonInfo, DaemonInfoSchema } from '@agent-delegate/contracts';
 import {
   assertOwnedByCurrentUid,
   ensurePrivateDirectory,

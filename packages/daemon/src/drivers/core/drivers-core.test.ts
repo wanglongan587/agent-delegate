@@ -17,7 +17,7 @@ import {
   PermissionRequestRecordSchema,
   PLANNER_MCP_TOOL_NAMES,
   toPermissionRequestRecord,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { resolveStatePaths } from '../../config/index.js';

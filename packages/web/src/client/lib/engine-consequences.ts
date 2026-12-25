@@ -1,4 +1,4 @@
-import type { AdapterId } from '@agent-delegate/shared';
+import type { AdapterId } from '@agent-delegate/contracts';
 
 // M3 引擎后果 chip（07 §4 S7；M3-WORKNOTES §4 C6-A）。
 //

@@ -18,7 +18,7 @@ import {
   RuntimeStatusResponseSchema,
   ToolCallFullOutputResponseSchema,
   type TurnTimelineItem,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { HttpRequestError } from './http-utils.js';
 import { DriverRunServiceError, type DriverRunService } from './driver-run-service.js';
 import { redactSecrets } from './log-redaction.js';

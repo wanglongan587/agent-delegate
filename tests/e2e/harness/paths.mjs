@@ -19,8 +19,8 @@ export const FAKE_BINS = Object.freeze({
   agy: path.join(TEST_HARNESS_DIR, 'fake-agy'),
 });
 
-export const SHARED_DIST_INDEX = path.join(REPO_ROOT, 'packages/shared/dist/index.js');
-export const SHARED_DIST_DTS = path.join(REPO_ROOT, 'packages/shared/dist/index.d.ts');
+export const SHARED_DIST_INDEX = path.join(REPO_ROOT, 'packages/contracts/dist/index.js');
+export const SHARED_DIST_DTS = path.join(REPO_ROOT, 'packages/contracts/dist/index.d.ts');
 export const DAEMON_DIST_INDEX = path.join(REPO_ROOT, 'packages/daemon/dist/index.js');
 export const WEB_DIST_INDEX = path.join(REPO_ROOT, 'packages/web/dist/index.js');
 

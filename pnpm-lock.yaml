@@ -66,11 +66,17 @@ importers:
         specifier: ^8.77.0
         version: 8.77.0(eslint@10.17.0(jiti@2.7.0))(typescript@5.9.3)
 
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+
   packages/daemon:
     dependencies:
-      '@agent-delegate/shared':
+      '@agent-delegate/contracts':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../contracts
       '@decimalturn/toml-patch':
         specifier: ^3.3.5
         version: 3.3.5
@@ -99,17 +105,11 @@ importers:
 
   packages/desktop: {}
 
-  packages/shared:
-    dependencies:
-      zod:
-        specifier: ^3.25.76
-        version: 3.25.76
-
   packages/web:
     dependencies:
-      '@agent-delegate/shared':
+      '@agent-delegate/contracts':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../contracts
       lowlight:
         specifier: 3.3.0
         version: 3.3.0

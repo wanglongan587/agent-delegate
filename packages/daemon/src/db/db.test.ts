@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
 import { promisify } from 'node:util';
-import { EventEnvelopeSchema } from '@agent-delegate/shared';
+import { EventEnvelopeSchema } from '@agent-delegate/contracts';
 import { PRIVATE_FILE_MODE, isPosixPlatform, StateRootSecurityError } from '../config/fs-security.js';
 import {
   DEFAULT_MIGRATIONS,

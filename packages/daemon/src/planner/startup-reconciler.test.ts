@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { DomainEventSchema } from '@agent-delegate/shared';
+import { DomainEventSchema } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { type M5RuntimeBundle, m5ConfigureServer } from '../cli/m5-serve-config.js';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';

@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import { WsClientAuthFrameSchema } from '@agent-delegate/shared';
+import { WsClientAuthFrameSchema } from '@agent-delegate/contracts';
 import type WebSocket from 'ws';
 import { timingSafeTokenEqual } from './auth.js';
 import {

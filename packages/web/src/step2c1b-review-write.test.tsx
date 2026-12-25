@@ -5,7 +5,7 @@ import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
-import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
+import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import type {
   Channel,
   DiffRevertResponse,
@@ -14,7 +14,7 @@ import type {
   PlanDetailResponse,
   ScopedDiffResponse,
   Workspace,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { ReviewDialogs } from './client/components/review/ReviewDialogs.js';
 import { ApiClient } from './client/lib/api-client.js';

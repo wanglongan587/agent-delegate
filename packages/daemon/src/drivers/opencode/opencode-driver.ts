@@ -6,12 +6,12 @@ import type {
   CanonicalAgentEvent,
   PermissionDecision,
   ReasoningEffort,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   DEFAULT_TRUST_MODE,
   DEFAULT_DRIVER_CAPABILITIES,
   OPENCODE_RUN_FALLBACK_CAPABILITIES,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import { getErrnoCode, readJsoncFileSafe } from '../../config/index.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';

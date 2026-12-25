@@ -8,7 +8,7 @@ import {
   EntityIdSchema,
   normalizeAllowPath,
   type TurnFsSnapshot,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { assertPathContained, getErrnoCode, type StatePaths } from '../config/index.js';
 import type { TurnFsSnapshotsRepository } from '../db/repositories/turn-snapshots.js';
 import { DaemonServiceError } from '../services/service-errors.js';

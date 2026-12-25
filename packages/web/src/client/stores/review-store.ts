@@ -6,8 +6,8 @@ import type {
   MergePlanResponse,
   PlanMergeReadiness,
   ScopedDiffResponse,
-} from '@agent-delegate/shared';
-import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
+import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import { ApiClientError } from '../lib/api-client.js';
 import { getSharedApiClient, useAppStore } from './app-store.js';

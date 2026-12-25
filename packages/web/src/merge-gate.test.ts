@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { DiffFileEntry } from '@agent-delegate/shared';
+import type { DiffFileEntry } from '@agent-delegate/contracts';
 import {
   computeDecisionSetFingerprint,
   computeReviewTotals,

@@ -12,7 +12,7 @@ import {
   type TaskCategory,
   type TaskDifficulty,
   type TaskRoutingRule,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { SaveTaskRoutingGroupInput } from '../db/repositories/routing-groups.js';
 
 export interface HeuristicTaskClassification {

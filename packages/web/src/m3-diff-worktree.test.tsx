@@ -18,7 +18,7 @@ import type {
   ScopedDiffResponse,
   Workspace,
   WorkspaceApplyResponse,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { ApiClient } from './client/lib/api-client.js';

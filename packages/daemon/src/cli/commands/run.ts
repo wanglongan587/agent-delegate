@@ -6,7 +6,7 @@ import {
   DriverRunDetailResponseSchema,
   isTerminalDriverRunStatus,
   type TrustMode,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { CliUsageError } from '../args.js';
 import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';

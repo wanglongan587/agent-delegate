@@ -8,7 +8,7 @@
     "types": ["node"]
   },
   "references": [
-    { "path": "../shared/tsconfig.build.json" }
+    { "path": "../contracts/tsconfig.build.json" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": [

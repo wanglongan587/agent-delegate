@@ -1,4 +1,4 @@
-import type { RequirementCard } from '@agent-delegate/shared';
+import type { RequirementCard } from '@agent-delegate/contracts';
 import { AlertTriangle, CircleAlert, FileText, RefreshCw, Undo2 } from 'lucide-react';
 import { type ReactElement } from 'react';
 import { Button } from '../ui/index.js';

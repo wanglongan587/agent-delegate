@@ -2,7 +2,7 @@ import {
   type DoctorReport,
   getEngineAvailability,
   type RosterAgent,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export interface AgentAvailabilityResolution {
   readonly available: boolean;

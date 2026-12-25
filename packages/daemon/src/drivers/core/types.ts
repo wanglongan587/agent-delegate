@@ -10,7 +10,7 @@ import {
   type ReasoningEffort,
   type TrustMode,
   type TurnFailureReason,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export const ADAPTER_BIN_ENV_VARS: Readonly<Record<AdapterId, string>> = {
   'claude-code': 'AGENT_DELEGATE_CLAUDE_BIN',

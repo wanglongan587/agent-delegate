@@ -42,7 +42,7 @@
 pnpm check
 
 # 2. 单包完整单元测试（均带 Clean-Stderr 零告警校验）
-pnpm --filter @agent-delegate/shared test
+pnpm --filter @agent-delegate/contracts test
 pnpm --filter @agent-delegate/daemon test
 pnpm --filter @agent-delegate/web test
 pnpm --filter @agent-delegate/desktop test

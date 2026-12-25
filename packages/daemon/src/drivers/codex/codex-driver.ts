@@ -10,8 +10,8 @@ import type {
   ReasoningEffort,
   ToolCategory,
   TrustMode,
-} from '@agent-delegate/shared';
-import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
+import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/contracts';
 import { resolveCodexSandboxPolicy, type SandboxMounter, type WorkspaceBaseline } from '../../sandbox/index.js';
 import { getErrnoCode } from '../../config/index.js';
 import { resolveCodexAuthJsonPath } from '../../doctor/codex-quota-client.js';

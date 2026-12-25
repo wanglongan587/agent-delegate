@@ -23,7 +23,7 @@ import {
   TaskRoutingGroupSchema,
   type TaskRoutingRule,
   type UpsertRoutingGroupRequest,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { TaskRoutingGroupsRepository } from '../db/repositories/routing-groups.js';

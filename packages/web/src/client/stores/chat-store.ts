@@ -21,7 +21,7 @@ import type {
   UpdateChannelMemberRequest,
   UpdateChannelRequest,
   UpdateGroupRoomRequest,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import type { ApiClient } from '../lib/api-client.js';
 import { foldPathToWorkspaceRelative } from '../lib/path-linkifier.js';

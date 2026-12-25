@@ -22,7 +22,7 @@ import type {
   Subtask,
   Workspace,
   WorkspaceMemory,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { TokenGate } from './client/components/auth/TokenGate.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';

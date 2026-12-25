@@ -1,4 +1,4 @@
-import type { PermissionDecision } from '@agent-delegate/shared';
+import type { PermissionDecision } from '@agent-delegate/contracts';
 import {
   AlertTriangle,
   ArrowLeft,

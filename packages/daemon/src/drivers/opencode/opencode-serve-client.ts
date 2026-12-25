@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import type { ReasoningEffort } from '@agent-delegate/shared';
+import type { ReasoningEffort } from '@agent-delegate/contracts';
 import type { DriverImageAttachment } from '../core/types.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { SseFrameParser, parseSseJson, type SseFrame } from './sse-parser.js';

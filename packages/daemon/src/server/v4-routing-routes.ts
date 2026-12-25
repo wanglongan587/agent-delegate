@@ -7,7 +7,7 @@ import {
   EntityIdSchema,
   RollbackRoutingGroupRequestSchema,
   UpsertRoutingGroupRequestSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import type { z } from 'zod/v4';
 import type { RoutingGroupService } from '../routing/routing-group-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';

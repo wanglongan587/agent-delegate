@@ -1,4 +1,4 @@
-import type { ExecutionPlan, RosterAgent, Subtask, SubtaskRun } from '@agent-delegate/shared';
+import type { ExecutionPlan, RosterAgent, Subtask, SubtaskRun } from '@agent-delegate/contracts';
 import { Pause, Play, ScrollText } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 import { shortModelLabel } from '../../lib/composer-parser.js';

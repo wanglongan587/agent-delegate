@@ -2,7 +2,7 @@ import {
   validateFinalDeliveryReadiness,
   type ExecutionPlan,
   type Subtask,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export type SubtaskDeliveryNode = Pick<Subtask, 'id' | 'optional' | 'status'>;
 

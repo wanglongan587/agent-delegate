@@ -20,7 +20,7 @@ import {
   SubmitFinalDeliveryOutputSchema,
   UpdatePlanDagInputSchema,
   UpdatePlanDagOutputSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -28,7 +28,7 @@ import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-sc
 import { createHealthSnapshot, createListeningBanner, DAEMON_VERSION } from './index.js';
 
 describe('Daemon Scaffold & MCP Contract Integration Suite', () => {
-  it('validates daemon scaffold helpers with @agent-delegate/shared schemas', () => {
+  it('validates daemon scaffold helpers with @agent-delegate/contracts schemas', () => {
     const health = createHealthSnapshot({
       pid: process.pid,
       uptimeMs: 125.5,

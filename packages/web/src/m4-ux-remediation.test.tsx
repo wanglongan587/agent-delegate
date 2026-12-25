@@ -13,7 +13,7 @@ import type {
   SkillDetail,
   Workspace,
   WorkspaceWorktreesResponse,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { App } from './client/App.js';

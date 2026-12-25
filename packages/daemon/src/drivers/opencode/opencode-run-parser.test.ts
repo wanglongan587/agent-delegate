@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { RawLogPointer } from '@agent-delegate/shared';
+import type { RawLogPointer } from '@agent-delegate/contracts';
 import { createOpenCodeRunState, parseOpenCodeRunLine, parseOpenCodeJsonLine } from './opencode-run-parser.js';
 import { buildOpenCodeRunLines } from './opencode-test-fixtures.js';
 

@@ -8,7 +8,7 @@ import {
   DiffScopeSchema,
   EntityIdSchema,
   NonEmptyStringSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import {
   expectNullableString,
   expectString,

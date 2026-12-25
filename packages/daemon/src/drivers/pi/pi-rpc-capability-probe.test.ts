@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_DRIVER_CAPABILITIES, DriverRunDetailResponseSchema } from '@agent-delegate/shared';
+import { DEFAULT_DRIVER_CAPABILITIES, DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
 import { createHarness, FAKE_PI, type Harness } from '../_shared/driver-test-harness.js';
 import { getStartupToolPolicy } from '../core/index.js';
 import { PiDriver, PI_DRIVER_CAPABILITIES, buildPiRpcArgs, buildPiTurnPlan } from './pi-driver.js';

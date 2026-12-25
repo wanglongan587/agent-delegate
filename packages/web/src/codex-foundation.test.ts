@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { EventEnvelope, Message, ToolCallFullOutputResponse } from '@agent-delegate/shared';
+import type { EventEnvelope, Message, ToolCallFullOutputResponse } from '@agent-delegate/contracts';
 import { ApiClient } from './client/lib/api-client.js';
 import { isClickableBacktickPath, isLocalFileHref } from './client/lib/path-linkifier.js';
 import {

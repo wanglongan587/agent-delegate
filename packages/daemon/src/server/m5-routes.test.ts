@@ -14,7 +14,7 @@ import {
   type EventEnvelope,
   ToolCallFullOutputResponseSchema,
   WsServerFrameSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { HttpRequestError } from './http-utils.js';
