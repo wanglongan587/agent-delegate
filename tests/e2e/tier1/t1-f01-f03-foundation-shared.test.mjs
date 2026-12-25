@@ -7,10 +7,8 @@ import { pathToFileURL } from 'node:url';
 
 import {
   DAEMON_DIST_INDEX,
-  FORBIDDEN_SPEC_LEGACY_TOKENS,
   LEGACY_V1_TAG,
   LEGACY_V1_TAG_COMMIT,
-  PRESERVED_READONLY_FILES,
   REMOVED_PROCESS_FILES,
   REPO_ROOT,
   SHARED_DIST_DTS,
@@ -99,7 +97,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       assert.equal(fs.existsSync(WEB_DIST_INDEX), true, 'packages/web/dist/index.js must exist');
     });
 
-    it('[T1][F1] F1-T1-04: preserves read-only ADR/GLOSSARY/.gitattributes hashes, aligns SPEC.md, removes process files, and verifies v1.0.0 tag when available', () => {
+    it('[T1][F1] F1-T1-04: enforces repository hygiene via tooling/checks/check-repo-hygiene.mjs and verifies v1.0.0 tag archive when available', () => {
       const tagRes = spawnSync(
         'git',
         ['rev-parse', '--verify', '--quiet', `refs/tags/${LEGACY_V1_TAG}^{commit}`],
@@ -127,32 +125,19 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         );
       }
 
-      for (const { relPath, sha1 } of PRESERVED_READONLY_FILES) {
-        const absPath = path.join(REPO_ROOT, relPath);
-        assert.equal(fs.existsSync(absPath), true, `Read-only file missing: ${relPath}`);
-        const hashRes = spawnSync('git', ['hash-object', relPath], {
-          cwd: REPO_ROOT,
-          encoding: 'utf8',
-        });
-        assert.equal(hashRes.status, 0);
-        assert.equal(
-          hashRes.stdout.trim(),
-          sha1,
-          `Read-only file ${relPath} was modified (expected blob ${sha1}, got ${hashRes.stdout.trim()})`
-        );
-      }
-
-      const specPath = path.join(REPO_ROOT, 'SPEC.md');
-      assert.equal(fs.existsSync(specPath), true, 'Missing required SPEC.md');
-      const specText = fs.readFileSync(specPath, 'utf8');
-      assert.ok(specText.trim().length > 0, 'SPEC.md must not be empty');
-      for (const legacyToken of FORBIDDEN_SPEC_LEGACY_TOKENS) {
-        assert.equal(
-          specText.includes(legacyToken),
-          false,
-          `SPEC.md must not contain legacy wording "${legacyToken}"`
-        );
-      }
+      const hygieneRes = spawnSync(
+        process.execPath,
+        [
+          '--disable-warning=ExperimentalWarning',
+          path.join(REPO_ROOT, 'tooling/checks/check-repo-hygiene.mjs'),
+        ],
+        { cwd: REPO_ROOT, encoding: 'utf8', timeout: 30_000 }
+      );
+      assert.equal(
+        hygieneRes.status,
+        0,
+        `check-repo-hygiene failed (exit=${hygieneRes.status}):\n${hygieneRes.stderr || hygieneRes.stdout}`
+      );
 
       for (const relPath of REMOVED_PROCESS_FILES) {
         assert.equal(
