@@ -32,10 +32,8 @@ import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import { ChannelQueueService } from '../services/channel-queue-service.js';
 import { RosterService } from '../services/roster-service.js';
-import {
-  buildPlannerSessionId,
-  DagOrchestrator,
-} from './dag-orchestrator.js';
+import { buildPlannerSessionId } from './dag-orchestrator-types.js';
+import { DagOrchestrator } from './dag-orchestrator.js';
 import { PlanService } from './plan-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { TaskTriageRouter } from '../routing/task-triage-router.js';
@@ -67,8 +65,16 @@ function createGitRepo(parentDir: string, name = 'repo'): string {
   fs.writeFileSync(path.join(repoPath, 'README.md'), '# Repo\nPort: 3000\n', 'utf8');
   fs.mkdirSync(path.join(repoPath, 'src', 'web'), { recursive: true });
   fs.mkdirSync(path.join(repoPath, 'src', 'server'), { recursive: true });
-  fs.writeFileSync(path.join(repoPath, 'src', 'web', 'Button.tsx'), 'export const Button = () => null;\n', 'utf8');
-  fs.writeFileSync(path.join(repoPath, 'src', 'server', 'api.ts'), 'export const api = () => 1;\n', 'utf8');
+  fs.writeFileSync(
+    path.join(repoPath, 'src', 'web', 'Button.tsx'),
+    'export const Button = () => null;\n',
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(repoPath, 'src', 'server', 'api.ts'),
+    'export const api = () => 1;\n',
+    'utf8',
+  );
   gitSync(repoPath, ['add', '-A']);
   gitSync(repoPath, ['commit', '-m', 'init']);
   return repoPath;
@@ -87,7 +93,9 @@ async function waitUntil(pred: () => boolean, timeoutMs = 8000): Promise<void> {
 
 interface TurnControl {
   readonly req: DriverTurnRequest;
-  readonly finish: (res: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] }) => void;
+  readonly finish: (
+    res: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] },
+  ) => void;
 }
 
 function makeScriptedDriver(
@@ -132,7 +140,9 @@ function makeScriptedDriver(
         }
       };
 
-      const finish = (partial: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] }) => {
+      const finish = (
+        partial: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] },
+      ) => {
         if (settled) return;
         settled = true;
         const ts = new Date().toISOString();
@@ -195,7 +205,10 @@ function makeScriptedDriver(
 
       queueMicrotask(() => {
         void Promise.resolve(handler({ req, finish })).catch((err) => {
-          finish({ status: 'failed', errorMessage: err instanceof Error ? err.message : String(err) });
+          finish({
+            status: 'failed',
+            errorMessage: err instanceof Error ? err.message : String(err),
+          });
         });
       });
 
@@ -291,7 +304,10 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
 
     const claudeMock = makeScriptedDriver('claude-code', (ctrl) => {
       if (ctrl.req.sessionId.startsWith('sub_')) {
-        ctrl.finish({ status: 'completed', text: `Subtask done for ${ctrl.req.allowPaths?.join(',')}` });
+        ctrl.finish({
+          status: 'completed',
+          text: `Subtask done for ${ctrl.req.allowPaths?.join(',')}`,
+        });
         return;
       }
       ctrl.finish({ status: 'completed', text: 'Main Planner orchestrated cross-domain plan' });
@@ -303,7 +319,10 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         return;
       }
       if (ctrl.req.sessionId.startsWith('sub_')) {
-        ctrl.finish({ status: 'completed', text: `Codex subtask done for ${ctrl.req.allowPaths?.join(',')}` });
+        ctrl.finish({
+          status: 'completed',
+          text: `Codex subtask done for ${ctrl.req.allowPaths?.join(',')}`,
+        });
         return;
       }
       ctrl.finish({ status: 'completed', text: 'GPT CR read-only review complete.' });
@@ -609,7 +628,11 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         content: '把 README 里的端口号示例改成 4310',
       });
       await waitUntil(() => piMock.started.length === 1 && !orchestrator.isChannelBusy(ch.id));
-      assert.equal(claudeMock.started.length, 0, 'Main Planner must NOT be woken for simple Pi task');
+      assert.equal(
+        claudeMock.started.length,
+        0,
+        'Main Planner must NOT be woken for simple Pi task',
+      );
       assert.equal(piMock.started[0]?.readOnly, false);
       const msgsAfterSimple = store.repos.messages.listByChannel(ch.id);
       const piReply = msgsAfterSimple.find((m) => m.senderAgentId === qk.id);
@@ -634,7 +657,11 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
       });
       releaseFirstTurnGates.shift()!();
       await waitUntil(() => codexMock.started.length === 1 && !orchestrator.isChannelBusy(ch.id));
-      assert.equal(codexMock.started[0]?.readOnly, true, 'CR reviewer must be enforced readOnly: true');
+      assert.equal(
+        codexMock.started[0]?.readOnly,
+        true,
+        'CR reviewer must be enforced readOnly: true',
+      );
       assert.equal(claudeMock.started.length, 0, 'Queued @CR mention must bypass Main Planner');
 
       // 3. Frontend task -> FE runs R/W, then Maker-Checker automatically wakes CR in a brand-new clean ver_* read-only session!
@@ -648,13 +675,23 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
           !orchestrator.isChannelBusy(ch.id),
       );
       const verifyReq = codexMock.started[1]!;
-      assert.ok(verifyReq.sessionId.startsWith('ver_'), `Expected fresh ver_* sessionId, got ${verifyReq.sessionId}`);
+      assert.ok(
+        verifyReq.sessionId.startsWith('ver_'),
+        `Expected fresh ver_* sessionId, got ${verifyReq.sessionId}`,
+      );
       assert.equal(verifyReq.readOnly, true);
-      assert.equal(verifyReq.resumeNativeSessionId, undefined, 'Maker-Checker must start with clean context');
+      assert.equal(
+        verifyReq.resumeNativeSessionId,
+        undefined,
+        'Maker-Checker must start with clean context',
+      );
       const verifyMsg = store.repos.messages
         .listByChannel(ch.id)
         .find((m) => m.metadata.routingReceipt?.isVerificationTurn === true);
-      assert.ok(verifyMsg !== undefined, 'Expected Maker-Checker verification message with isVerificationTurn receipt');
+      assert.ok(
+        verifyMsg !== undefined,
+        'Expected Maker-Checker verification message with isVerificationTurn receipt',
+      );
       assert.equal(verifyMsg.senderAgentId, cr.id);
       assert.equal(verifyMsg.metadata.routingReceipt?.readOnly, true);
 
@@ -664,7 +701,11 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
       });
       await waitUntil(() => claudeMock.started.length === 1 && !orchestrator.isChannelBusy(ch.id));
       const plannerReq = claudeMock.started[0]!;
-      assert.equal(plannerReq.readOnly, true, 'Main Planner MUST be readOnly: true in orchestration mode');
+      assert.equal(
+        plannerReq.readOnly,
+        true,
+        'Main Planner MUST be readOnly: true in orchestration mode',
+      );
       assert.equal(plannerReq.allowWholeWorkspace, false);
       assert.match(plannerReq.prompt, /Available Team Specialists/);
       assert.match(plannerReq.prompt, /Active Task Routing Group/);
@@ -732,7 +773,9 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         },
         plannerSession,
       );
-      await waitUntil(() => orchestrator.isSubtaskActive(t1Held.subtaskId) && releaseFirstTurnGates.length > 0);
+      await waitUntil(
+        () => orchestrator.isSubtaskActive(t1Held.subtaskId) && releaseFirstTurnGates.length > 0,
+      );
       await assert.rejects(
         () =>
           mcpTools.delegateSubtask!(
@@ -758,7 +801,11 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         content: '用前端页面布局优化导航栏样式',
       });
       await waitUntil(() => handoffCalls.length === 1 && !orchestrator.isChannelBusy(ch.id));
-      assert.equal(opencodeMock.started.length, opencodeCountBeforeCompanion, 'Companion handoff should not spawn headless CLI when IDE handoff succeeds');
+      assert.equal(
+        opencodeMock.started.length,
+        opencodeCountBeforeCompanion,
+        'Companion handoff should not spawn headless CLI when IDE handoff succeeds',
+      );
       const handoffMsg = store.repos.messages
         .listByChannel(ch.id)
         .find((m) => m.content.includes('Antigravity IDE 伴生窗口'));
@@ -768,12 +815,20 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
       await groupService.postMessage(ch.id, {
         content: '继续微调前端弹窗布局样式',
       });
-      await waitUntil(() => handoffCalls.length === 2 && opencodeMock.started.length === opencodeCountBeforeCompanion + 1 && !orchestrator.isChannelBusy(ch.id));
+      await waitUntil(
+        () =>
+          handoffCalls.length === 2 &&
+          opencodeMock.started.length === opencodeCountBeforeCompanion + 1 &&
+          !orchestrator.isChannelBusy(ch.id),
+      );
       const fallbackMsg = store.repos.messages
         .listByChannel(ch.id)
         .filter((m) => m.senderAgentId === fe.id)
         .pop();
-      assert.match(fallbackMsg?.metadata.routingReceipt?.usedFallbackReason ?? '', /自动回退至无头 CLI/);
+      assert.match(
+        fallbackMsg?.metadata.routingReceipt?.usedFallbackReason ?? '',
+        /自动回退至无头 CLI/,
+      );
 
       // 7. Auto-routed specialists ignore stale channel-level sessionAdapterOverride/sessionModelOverride
       store.repos.channels.update(ch.id, {
@@ -786,7 +841,9 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         content: '帮我把 README 里的端口号改成 5432',
       });
       await waitUntil(
-        () => piMock.started.length === piCountBeforeOverrideTest + 1 && !orchestrator.isChannelBusy(ch.id),
+        () =>
+          piMock.started.length === piCountBeforeOverrideTest + 1 &&
+          !orchestrator.isChannelBusy(ch.id),
       );
       assert.equal(
         codexMock.started.length,
@@ -809,12 +866,26 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         content: '请完成跨模块前后端联调开发：同时修改前端组件和后端 API',
       });
       await waitUntil(
-        () => claudeMock.started.length === claudeCountBeforeCross + 1 && !orchestrator.isChannelBusy(ch.id),
+        () =>
+          claudeMock.started.length === claudeCountBeforeCross + 1 &&
+          !orchestrator.isChannelBusy(ch.id),
       );
       const crossReq = claudeMock.started[claudeMock.started.length - 1]!;
-      assert.equal(crossReq.readOnly, true, 'Cross-domain Main Planner must stay readOnly even when stale sessionAdapterOverride is pi');
-      assert.equal(crossReq.model, 'claude-sonnet-4-5', 'Main Planner must ignore stale channel sessionModelOverride');
-      assert.equal(crossReq.reasoningEffort, 'high', 'Main Planner must use clamped rule effort (high for claude-code) and ignore stale channel sessionEffortOverride (low)');
+      assert.equal(
+        crossReq.readOnly,
+        true,
+        'Cross-domain Main Planner must stay readOnly even when stale sessionAdapterOverride is pi',
+      );
+      assert.equal(
+        crossReq.model,
+        'claude-sonnet-4-5',
+        'Main Planner must ignore stale channel sessionModelOverride',
+      );
+      assert.equal(
+        crossReq.reasoningEffort,
+        'high',
+        'Main Planner must use clamped rule effort (high for claude-code) and ignore stale channel sessionEffortOverride (low)',
+      );
 
       // 9. Deleting/disabling stale channel.plannerAgentId does NOT block auto-routed messages when active TaskRoutingGroup exists
       const orphanPlanner = rosterService.createAgent({
@@ -837,7 +908,9 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         content: '把 README 里的端口号改成 9000',
       });
       await waitUntil(
-        () => piMock.started.length === piCountBeforeOrphan + 1 && !orchestrator.isChannelBusy(chOrphan.id),
+        () =>
+          piMock.started.length === piCountBeforeOrphan + 1 &&
+          !orchestrator.isChannelBusy(chOrphan.id),
       );
 
       // 10. Tier-2 propose_plan DAG + submit_final_delivery triggers clean Maker-Checker read-only review on integration worktree!
@@ -875,7 +948,9 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         content: '请完成跨模块前后端联调开发：实现用户配置页并同步更新后端 API',
       });
       await waitUntil(
-        () => claudeMock.started.length === claudeCountBeforeTier2 + 1 && !orchestrator.isChannelBusy(chTier2.id),
+        () =>
+          claudeMock.started.length === claudeCountBeforeTier2 + 1 &&
+          !orchestrator.isChannelBusy(chTier2.id),
       );
       // Simulate a Tier-2 propose_plan reaching ready_to_merge and triggering planner delivery summary
       const tier2Plan = store.repos.executionPlans.create({
@@ -902,7 +977,9 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         immediate: true,
       });
       await waitUntil(
-        () => codexMock.started.length === codexCountBeforeTier2Verify + 1 && !orchestrator.isChannelBusy(chTier2.id),
+        () =>
+          codexMock.started.length === codexCountBeforeTier2Verify + 1 &&
+          !orchestrator.isChannelBusy(chTier2.id),
       );
       const tier2VerifyReq = codexMock.started[codexMock.started.length - 1]!;
       assert.ok(tier2VerifyReq.sessionId.startsWith('ver_'));
@@ -919,7 +996,9 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         immediate: true,
       });
       await waitUntil(
-        () => claudeMock.started.length === claudeCountBeforeLegacy + 1 && !orchestrator.isChannelBusy(chTier2.id),
+        () =>
+          claudeMock.started.length === claudeCountBeforeLegacy + 1 &&
+          !orchestrator.isChannelBusy(chTier2.id),
       );
       const legacyReq = claudeMock.started[claudeMock.started.length - 1]!;
       assert.equal(

@@ -16,11 +16,8 @@ import {
   type RosterAgent,
 } from '@agent-delegate/contracts';
 import type { ActiveMcpSession } from '../drivers/core/mcp-permission-server.js';
-import {
-  AllowPathOverlapError,
-  createPlannerMcpToolHandlers,
-  type PlannerMcpToolsDeps,
-} from './planner-mcp-tools.js';
+import { AllowPathOverlapError, type PlannerMcpToolsDeps } from './planner-mcp-shared.js';
+import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 
 const channel = {
   id: 'ch_plan',
@@ -140,7 +137,8 @@ function overlappingPlan(): {
   };
 }
 
-const INTERNAL_TEXT = /allow_paths_overlap|proposal_rejected|ALLOW_PATHS_OVERLAP|planProposalRejected|\{|\}|"|\[/;
+const INTERNAL_TEXT =
+  /allow_paths_overlap|proposal_rejected|ALLOW_PATHS_OVERLAP|planProposalRejected|\{|\}|"|\[/;
 
 describe('M5 ① 提案被拦卡片持久化（system 消息）', () => {
   it('被拒 → 恰好一条 system 消息，metadata 与事件载荷同一组冲突对，且走 message.created 上屏', async () => {

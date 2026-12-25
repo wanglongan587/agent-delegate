@@ -26,7 +26,8 @@ import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import { ChannelQueueService } from '../services/channel-queue-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { DagOrchestrator, MAX_AUTO_VERIFY_FAILURES } from './dag-orchestrator.js';
+import { MAX_AUTO_VERIFY_FAILURES } from '../domain/plan/dag-reducer.js';
+import { DagOrchestrator } from './dag-orchestrator.js';
 import { DiffRevertService } from './diff-revert-service.js';
 import { FolderSnapshotService } from './folder-snapshot-service.js';
 import { PlanService } from './plan-service.js';
@@ -93,7 +94,10 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
     const root = createTempDir('m2-ad14-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const repoDir = createGitRepo(root);
       const ws = store.repos.workspaces.create({
@@ -151,7 +155,9 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
             expectedSha: 'MISSING',
           }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 409 && err.code === 'REVERT_CONFLICT',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'REVERT_CONFLICT',
       );
       assert.equal(
         fs.readFileSync(path.join(repoDir, 'src', 'del-me.ts'), 'utf8'),
@@ -178,7 +184,9 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
             expectedSha: addedEntry.diskSha256!,
           }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 409 && err.code === 'REVERT_CONFLICT',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'REVERT_CONFLICT',
       );
 
       // 3. Stale expectedSha + drifted/missing hunkKey triggers 409 REVERT_CONFLICT (not 404 HUNK_NOT_FOUND)
@@ -193,7 +201,9 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
             expectedSha: appEntry.diskSha256!,
           }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 409 && err.code === 'REVERT_CONFLICT',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'REVERT_CONFLICT',
       );
 
       // 4. Refresh -> revert with current SHA -> undo restores post-conflict content
@@ -205,13 +215,21 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         hunkKey: freshApp.hunks[0]!.hunkKey,
         expectedSha: freshApp.diskSha256!,
       });
-      assert.ok(fs.readFileSync(path.join(repoDir, 'src', 'app.ts'), 'utf8').includes('export const v1 = 1;'));
+      assert.ok(
+        fs
+          .readFileSync(path.join(repoDir, 'src', 'app.ts'), 'utf8')
+          .includes('export const v1 = 1;'),
+      );
       await diffSvc.undoRevert(ws.id, {
         diffScope: 'working_tree',
         filePath: 'src/app.ts',
         hunkKey: freshApp.hunks[0]!.hunkKey,
       });
-      assert.ok(fs.readFileSync(path.join(repoDir, 'src', 'app.ts'), 'utf8').includes('export const v1 = 999;'));
+      assert.ok(
+        fs
+          .readFileSync(path.join(repoDir, 'src', 'app.ts'), 'utf8')
+          .includes('export const v1 = 999;'),
+      );
     } finally {
       await eventBus.close();
       store.close();
@@ -221,11 +239,19 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
   it('AD-02: reconciles dispatching rows (with/without agent reply & pre-persistence FIFO) and preserves rows when pauseForShutdown races with dispatch abort', async () => {
     const root = createTempDir('m2-ad02-');
     const store = new SqliteStore({ dbPath: path.join(root, 'state.sqlite') });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const ws = store.repos.workspaces.create({ id: 'ws_q', name: 'Q' });
       const ag = store.repos.rosterAgents.create({ id: 'ag_q', displayName: 'Q', adapterId: 'pi' });
-      const ch = store.repos.channels.create({ id: 'ch_q', workspaceId: ws.id, type: 'group', title: 'Q' });
+      const ch = store.repos.channels.create({
+        id: 'ch_q',
+        workspaceId: ws.id,
+        type: 'group',
+        title: 'Q',
+      });
 
       // 1. Persisted user message WITH agent reply -> consumed without interrupted notice
       const u1 = store.repos.messages.create({
@@ -406,7 +432,10 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
     assert.deepEqual(parentsA, [mergeA.mergedCommit, preHeadA, integHeadA]);
     assert.equal(fs.readFileSync(path.join(repoA, 'wip-tracked.txt'), 'utf8'), 'dirty tracked\n');
     assert.equal(fs.readFileSync(path.join(repoA, 'wip-staged.txt'), 'utf8'), 'dirty staged\n');
-    assert.equal(fs.readFileSync(path.join(repoA, 'wip-untracked.txt'), 'utf8'), 'dirty untracked\n');
+    assert.equal(
+      fs.readFileSync(path.join(repoA, 'wip-untracked.txt'), 'utf8'),
+      'dirty untracked\n',
+    );
     assert.equal(
       fs.readFileSync(path.join(repoA, 'src', 'plan-file.ts'), 'utf8'),
       'export const p = 1;\n',
@@ -446,7 +475,9 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
           cleanupWorktrees: false,
         }),
       (err: unknown) =>
-        err instanceof WorktreeManagerError && err.statusCode === 409 && err.code === 'MERGE_CONFLICT',
+        err instanceof WorktreeManagerError &&
+        err.statusCode === 409 &&
+        err.code === 'MERGE_CONFLICT',
     );
     assert.equal(gitSync(repoB, ['rev-parse', 'HEAD']).trim(), preHeadB);
     assert.equal(fs.readFileSync(path.join(repoB, 'wip.txt'), 'utf8'), 'dirty\n');
@@ -460,7 +491,10 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
     const root = createTempDir('m2-ad03-ad05-');
     const { paths, daemonToken } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const folderDir = path.join(root, 'office');
       fs.mkdirSync(folderDir, { recursive: true });
@@ -493,10 +527,30 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         monogram: 'BB',
         adapterId: 'pi',
       });
-      const chFA = store.repos.channels.create({ id: 'ch_fa', workspaceId: wsFolder.id, type: 'group', title: 'FA' });
-      const chFB = store.repos.channels.create({ id: 'ch_fb', workspaceId: wsFolder.id, type: 'group', title: 'FB' });
-      const chGA = store.repos.channels.create({ id: 'ch_ga', workspaceId: wsGit.id, type: 'group', title: 'GA' });
-      const chGB = store.repos.channels.create({ id: 'ch_gb', workspaceId: wsGit.id, type: 'group', title: 'GB' });
+      const chFA = store.repos.channels.create({
+        id: 'ch_fa',
+        workspaceId: wsFolder.id,
+        type: 'group',
+        title: 'FA',
+      });
+      const chFB = store.repos.channels.create({
+        id: 'ch_fb',
+        workspaceId: wsFolder.id,
+        type: 'group',
+        title: 'FB',
+      });
+      const chGA = store.repos.channels.create({
+        id: 'ch_ga',
+        workspaceId: wsGit.id,
+        type: 'group',
+        title: 'GA',
+      });
+      const chGB = store.repos.channels.create({
+        id: 'ch_gb',
+        workspaceId: wsGit.id,
+        type: 'group',
+        title: 'GB',
+      });
 
       const wt = new WorktreeManager({ statePaths: paths });
       const turnSvc = new TurnSnapshotService({
@@ -652,7 +706,13 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         },
       });
 
-      const runTurn = async (wsId: string, chId: string, agId: string, cwd: string, prompt: string) => {
+      const runTurn = async (
+        wsId: string,
+        chId: string,
+        agId: string,
+        cwd: string,
+        prompt: string,
+      ) => {
         const res = await runs.create({
           sessionId: `sess_${chId}_${agId}`,
           adapterId: 'pi',
@@ -673,12 +733,30 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       await runTurn(wsFolder.id, chFB.id, agB.id, folderDir, 'F_TURN_B');
       fs.writeFileSync(path.join(folderDir, 'unrelated.txt'), 'unrelated\n', 'utf8');
 
-      const faDiff = await diffSvc.getScopedDiff(wsFolder.id, { scope: 'last_turn', channelId: chFA.id });
-      const fbDiff = await diffSvc.getScopedDiff(wsFolder.id, { scope: 'last_turn', channelId: chFB.id });
-      const faRole = await diffSvc.getScopedDiff(wsFolder.id, { scope: 'role:AA', channelId: chFB.id });
-      assert.deepEqual(faDiff.files.map((f) => f.filePath), ['both.txt']);
-      assert.deepEqual(fbDiff.files.map((f) => f.filePath), ['b_doc.txt']);
-      assert.deepEqual(faRole.files.map((f) => f.filePath), ['both.txt']);
+      const faDiff = await diffSvc.getScopedDiff(wsFolder.id, {
+        scope: 'last_turn',
+        channelId: chFA.id,
+      });
+      const fbDiff = await diffSvc.getScopedDiff(wsFolder.id, {
+        scope: 'last_turn',
+        channelId: chFB.id,
+      });
+      const faRole = await diffSvc.getScopedDiff(wsFolder.id, {
+        scope: 'role:AA',
+        channelId: chFB.id,
+      });
+      assert.deepEqual(
+        faDiff.files.map((f) => f.filePath),
+        ['both.txt'],
+      );
+      assert.deepEqual(
+        fbDiff.files.map((f) => f.filePath),
+        ['b_doc.txt'],
+      );
+      assert.deepEqual(
+        faRole.files.map((f) => f.filePath),
+        ['both.txt'],
+      );
 
       const bothEntry = faDiff.files[0]!;
       assert.equal(bothEntry.eolChanged, true);
@@ -706,12 +784,30 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       await runTurn(wsGit.id, chGB.id, agB.id, gitDir, 'G_TURN_B');
       fs.writeFileSync(path.join(gitDir, 'unrelated.txt'), 'unrelated\n', 'utf8');
 
-      const gaDiff = await diffSvc.getScopedDiff(wsGit.id, { scope: 'last_turn', channelId: chGA.id });
-      const gbDiff = await diffSvc.getScopedDiff(wsGit.id, { scope: 'last_turn', channelId: chGB.id });
-      const gaRole = await diffSvc.getScopedDiff(wsGit.id, { scope: 'role:AA', channelId: chGB.id });
-      assert.deepEqual(gaDiff.files.map((f) => f.filePath), ['a.txt']);
-      assert.deepEqual(gbDiff.files.map((f) => f.filePath), ['b.txt']);
-      assert.deepEqual(gaRole.files.map((f) => f.filePath), ['a.txt']);
+      const gaDiff = await diffSvc.getScopedDiff(wsGit.id, {
+        scope: 'last_turn',
+        channelId: chGA.id,
+      });
+      const gbDiff = await diffSvc.getScopedDiff(wsGit.id, {
+        scope: 'last_turn',
+        channelId: chGB.id,
+      });
+      const gaRole = await diffSvc.getScopedDiff(wsGit.id, {
+        scope: 'role:AA',
+        channelId: chGB.id,
+      });
+      assert.deepEqual(
+        gaDiff.files.map((f) => f.filePath),
+        ['a.txt'],
+      );
+      assert.deepEqual(
+        gbDiff.files.map((f) => f.filePath),
+        ['b.txt'],
+      );
+      assert.deepEqual(
+        gaRole.files.map((f) => f.filePath),
+        ['a.txt'],
+      );
 
       await runs.disposeAll();
       mcpServer.close();
@@ -726,7 +822,10 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
     const root = createTempDir('m2-ad28-');
     const { paths, daemonToken } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const repoDir = createGitRepo(root);
       const ws = store.repos.workspaces.create({
@@ -1022,7 +1121,10 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         plannerSession,
       );
       const p2Diff = await planService.getPlanDiff(p2.planId);
-      assert.equal(p2Diff.files.some((f) => f.path === 'src/work.ts'), true);
+      assert.equal(
+        p2Diff.files.some((f) => f.path === 'src/work.ts'),
+        true,
+      );
       const p2Merge = await planService.mergePlan(p2.planId, {
         strategy: 'merge_commit',
         cleanupWorktrees: true,
@@ -1049,11 +1151,14 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       }
       await waitUntil(
         () =>
-          store.repos.subtaskRuns.listBySubtask('st_p3_after').length === MAX_AUTO_VERIFY_FAILURES &&
+          store.repos.subtaskRuns.listBySubtask('st_p3_after').length ===
+            MAX_AUTO_VERIFY_FAILURES &&
           store.repos.subtasks.findById('st_p3_after')?.status === 'failed',
       );
 
-      await planService.continueSubtask('st_p3_after', { feedback: 'Manual continue after 5 failures' });
+      await planService.continueSubtask('st_p3_after', {
+        feedback: 'Manual continue after 5 failures',
+      });
       await waitUntil(
         () =>
           store.repos.subtaskRuns.listBySubtask('st_p3_after').length === 6 &&

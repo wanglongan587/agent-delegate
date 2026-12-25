@@ -9,10 +9,8 @@ import {
   type RosterAgent,
 } from '@agent-delegate/contracts';
 import type { ActiveMcpSession } from '../drivers/core/mcp-permission-server.js';
-import {
-  createPlannerMcpToolHandlers,
-  type PlannerMcpToolsDeps,
-} from './planner-mcp-tools.js';
+import type { PlannerMcpToolsDeps } from './planner-mcp-shared.js';
+import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 
 const NOW = '2026-12-12T00:00:00.000Z';
 
@@ -79,7 +77,10 @@ function makeHandlers(
   const unexpected = (what: string) => (): never => {
     throw new Error(`UNEXPECTED: ${what}`);
   };
-  const plan = overrides.isGitPlan === false ? { ...runningPlan, integrationBranch: null, baseRef: null } : runningPlan;
+  const plan =
+    overrides.isGitPlan === false
+      ? { ...runningPlan, integrationBranch: null, baseRef: null }
+      : runningPlan;
   let readinessCalls = 0;
   const deps = {
     store: {},
@@ -116,11 +117,13 @@ function makeHandlers(
   return createPlannerMcpToolHandlers(deps);
 }
 
-function readyToMergeEvent(
-  published: Array<{ event_type?: string; payload?: unknown }>,
-): { payload: unknown } {
+function readyToMergeEvent(published: Array<{ event_type?: string; payload?: unknown }>): {
+  payload: unknown;
+} {
   const event = published.find(
-    (e) => e.event_type === 'plan.status_changed' && (e.payload as { status?: string })?.status === 'ready_to_merge',
+    (e) =>
+      e.event_type === 'plan.status_changed' &&
+      (e.payload as { status?: string })?.status === 'ready_to_merge',
   );
   assert.ok(event !== undefined, '必须发出 status=ready_to_merge 的 plan.status_changed');
   return event as { payload: unknown };
@@ -135,7 +138,10 @@ describe('M5 ② plan.status_changed readiness（07 §7）', () => {
       conflictCheckSupported: true,
     });
 
-    await handlers.submitFinalDelivery({ summary: 'done', verificationNotes: 'ok' } as never, session);
+    await handlers.submitFinalDelivery(
+      { summary: 'done', verificationNotes: 'ok' } as never,
+      session,
+    );
 
     const payload = PlanStatusChangedPayloadSchema.parse(readyToMergeEvent(published).payload);
     assert.deepEqual(payload.readiness, {
@@ -153,7 +159,10 @@ describe('M5 ② plan.status_changed readiness（07 §7）', () => {
       { readinessThrows: true },
     );
 
-    await handlers.submitFinalDelivery({ summary: 'done', verificationNotes: 'ok' } as never, session);
+    await handlers.submitFinalDelivery(
+      { summary: 'done', verificationNotes: 'ok' } as never,
+      session,
+    );
 
     const payload = PlanStatusChangedPayloadSchema.parse(readyToMergeEvent(published).payload);
     assert.equal(payload.readiness, undefined);
@@ -167,7 +176,10 @@ describe('M5 ② plan.status_changed readiness（07 §7）', () => {
       { isGitPlan: false },
     );
 
-    await handlers.submitFinalDelivery({ summary: 'done', verificationNotes: 'ok' } as never, session);
+    await handlers.submitFinalDelivery(
+      { summary: 'done', verificationNotes: 'ok' } as never,
+      session,
+    );
 
     const payload = PlanStatusChangedPayloadSchema.parse(readyToMergeEvent(published).payload);
     assert.equal(payload.readiness, undefined);

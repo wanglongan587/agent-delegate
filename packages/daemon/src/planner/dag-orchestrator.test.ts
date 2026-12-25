@@ -28,13 +28,13 @@ import type {
 import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import { DaemonServiceError } from '../services/service-errors.js';
+import { MAX_AUTO_VERIFY_FAILURES } from '../domain/plan/dag-reducer.js';
 import {
   buildPlannerSessionId,
   buildSubtaskSessionId,
-  DagOrchestrator,
-  MAX_AUTO_VERIFY_FAILURES,
   PLANNER_NO_REPO_NOTICE_CODE,
-} from './dag-orchestrator.js';
+} from './dag-orchestrator-types.js';
+import { DagOrchestrator } from './dag-orchestrator.js';
 import { reconcileInterruptedChannelRunsOnStartup } from '../composition/create-daemon-runtime.js';
 import { SkillService } from '../services/skill-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
@@ -85,7 +85,9 @@ async function waitUntil(pred: () => boolean, timeoutMs = 6000): Promise<void> {
 interface TurnControl {
   readonly req: DriverTurnRequest;
   readonly pushEvent: (ev: CanonicalAgentEvent) => void;
-  readonly finish: (res: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] }) => void;
+  readonly finish: (
+    res: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] },
+  ) => void;
 }
 
 function makeScriptedDriver(
@@ -130,7 +132,9 @@ function makeScriptedDriver(
         }
       };
 
-      const finish = (partial: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] }) => {
+      const finish = (
+        partial: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] },
+      ) => {
         if (settled) return;
         settled = true;
         const ts = new Date().toISOString();
@@ -251,7 +255,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -478,7 +485,9 @@ describe('W2-M5 DagOrchestrator', () => {
       await orchestrator.scheduleReadySubtasks(plan.id);
       await waitUntil(() => store.repos.subtasks.findById('st_rate')?.status === 'rate_limited');
       const rateSubtask = store.repos.subtasks.findById('st_rate')!;
-      assert.ok(rateSubtask.subtaskWorktreePath !== null && fs.existsSync(rateSubtask.subtaskWorktreePath));
+      assert.ok(
+        rateSubtask.subtaskWorktreePath !== null && fs.existsSync(rateSubtask.subtaskWorktreePath),
+      );
       assert.ok(rateSubtask.subtaskBranch !== null);
       assert.ok(rateSubtask.baseCommit !== null);
       assert.ok(rateSubtask.sandboxPath !== null);
@@ -545,7 +554,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -822,7 +834,9 @@ describe('W2-M5 DagOrchestrator', () => {
         .filter((e) => e.event_type === 'plan.planner_wakeup');
       assert.ok(wakeupEvents.length >= 2);
       const msgs = store.repos.messages.listByChannel(ch.id);
-      assert.ok(msgs.some((m) => m.senderType === 'agent' && m.content.includes('Planner response #3')));
+      assert.ok(
+        msgs.some((m) => m.senderType === 'agent' && m.content.includes('Planner response #3')),
+      );
     } finally {
       orchestrator.abortAll();
       await orchestrator.whenIdle();
@@ -839,7 +853,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1159,7 +1176,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1287,11 +1307,11 @@ describe('W2-M5 DagOrchestrator', () => {
       assert.equal(store.repos.executionPlans.findById(planCancel.id)?.status, 'cancelled');
       assert.equal(store.repos.subtasks.findById('st_sr_2')?.status, 'cancelled');
       assert.equal(store.repos.subtaskRuns.listBySubtask('st_sr_2').length, 0);
+      assert.equal(startedSessionIds.filter((s) => s.includes('st_sr_2')).length, 0);
       assert.equal(
-        startedSessionIds.filter((s) => s.includes('st_sr_2')).length,
-        0,
+        gitSync(repoPath, ['worktree', 'list', '--porcelain']).includes(planCancel.id),
+        false,
       );
-      assert.equal(gitSync(repoPath, ['worktree', 'list', '--porcelain']).includes(planCancel.id), false);
       assert.equal(gitSync(repoPath, ['branch', '--list', `*${planCancel.id}*`]).trim(), '');
 
       // Scenario 2 (AUD-P1-01d-pause): scheduleAllRunningPlans() in createSubtaskWorktree raced with pauseSubtask
@@ -1340,11 +1360,11 @@ describe('W2-M5 DagOrchestrator', () => {
       assert.equal(pauseRes.subtask.status, 'paused');
       assert.equal(store.repos.subtasks.findById('st_sp_2')?.status, 'paused');
       assert.equal(store.repos.subtaskRuns.listBySubtask('st_sp_2').length, 0);
+      assert.equal(startedSessionIds.filter((s) => s.includes('st_sp_2')).length, 0);
       assert.equal(
-        startedSessionIds.filter((s) => s.includes('st_sp_2')).length,
-        0,
+        gitSync(repoPath, ['worktree', 'list', '--porcelain']).includes('st_sp_2'),
+        false,
       );
-      assert.equal(gitSync(repoPath, ['worktree', 'list', '--porcelain']).includes('st_sp_2'), false);
       assert.equal(gitSync(repoPath, ['branch', '--list', '*st_sp_2*']).trim(), '');
     } finally {
       planService.abortAll();
@@ -1362,7 +1382,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1543,7 +1566,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1555,7 +1581,11 @@ describe('W2-M5 DagOrchestrator', () => {
         attemptCount += 1;
         // Write src/a.ts inside worktree; create verify-ok.txt only once allowVerifyPass is true.
         if (ctrl.req.cwd) {
-          fs.writeFileSync(path.join(ctrl.req.cwd, 'src', 'a.ts'), `export const a = ${attemptCount};\n`, 'utf8');
+          fs.writeFileSync(
+            path.join(ctrl.req.cwd, 'src', 'a.ts'),
+            `export const a = ${attemptCount};\n`,
+            'utf8',
+          );
           if (allowVerifyPass) {
             fs.writeFileSync(path.join(ctrl.req.cwd, 'verify-ok.txt'), 'ok\n', 'utf8');
           }
@@ -1681,7 +1711,8 @@ describe('W2-M5 DagOrchestrator', () => {
         prompt: 'Create verify-ok.txt',
         assigneeRosterId: ag.id,
         allowPaths: ['src/a.ts', 'verify-ok.txt'],
-        verifyCommand: 'node -e "const fs = require(\'fs\'); if (!fs.existsSync(\'verify-ok.txt\')) { console.error(\'missing verify-ok\'); process.exit(2); }"',
+        verifyCommand:
+          "node -e \"const fs = require('fs'); if (!fs.existsSync('verify-ok.txt')) { console.error('missing verify-ok'); process.exit(2); }\"",
         status: 'ready',
       });
 
@@ -1731,7 +1762,8 @@ describe('W2-M5 DagOrchestrator', () => {
       );
       const fifthSubtask = store.repos.subtasks.findById('st_cap')!;
       assert.equal(fifthSubtask.status, 'failed');
-      const fifthRun = store.repos.subtaskRuns.listBySubtask('st_cap')[MAX_AUTO_VERIFY_FAILURES - 1]!;
+      const fifthRun =
+        store.repos.subtaskRuns.listBySubtask('st_cap')[MAX_AUTO_VERIFY_FAILURES - 1]!;
       assert.equal(fifthRun.status, 'failed');
       assert.equal(fifthRun.verifyExitCode, 2);
       assert.match(fifthRun.verifyOutputTail ?? '', /missing verify-ok/);
@@ -1801,7 +1833,10 @@ describe('W2-M5 DagOrchestrator', () => {
 
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -2074,7 +2109,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const root = createTempDir('m4-ad31-a01-');
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -2164,7 +2202,10 @@ describe('W2-M5 DagOrchestrator', () => {
 
   it('AD-04: reconcileInterruptedChannelRunsOnStartup terminates leftover non-plan process_runs and emits terminal events idempotently', async () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     try {
       const ws = store.repos.workspaces.create({ id: 'ws_ad04', name: 'AD04 WS' });
       const chDir = store.repos.channels.create({
@@ -2263,7 +2304,9 @@ describe('W2-M5 DagOrchestrator', () => {
       const events = store.repos.eventsLog.listAfterSeq(0);
       assert.ok(events.some((e) => e.event_type === 'run.failed' && e.run_id === 'run_ad04_dir'));
       assert.ok(events.some((e) => e.event_type === 'run.aborted' && e.run_id === 'run_ad04_grp'));
-      assert.ok(events.some((e) => e.event_type === 'agent.turn_failed' && e.run_id === 'run_ad04_dir'));
+      assert.ok(
+        events.some((e) => e.event_type === 'agent.turn_failed' && e.run_id === 'run_ad04_dir'),
+      );
       assert.ok(
         events.some(
           (e) =>
@@ -2296,7 +2339,10 @@ describe('W2-M5 DagOrchestrator', () => {
     fs.writeFileSync(path.join(repoPath, 'src', 'index.ts'), 'export const x = 1;\n', 'utf8');
     const { paths, daemonToken } = initializeStateRoot(path.join(root, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -2493,11 +2539,17 @@ describe('W2-M5 DagOrchestrator', () => {
         senderType: 'user',
         content: 'Run tests',
       });
-      orchestrator.enqueueDirectSpecialistTurn({ channel: directChannel, agent: piAgent, message: u1 });
+      orchestrator.enqueueDirectSpecialistTurn({
+        channel: directChannel,
+        agent: piAgent,
+        message: u1,
+      });
       await waitUntil(() =>
         store.repos.messages.listByChannel(directChannel.id).some((m) => m.senderType === 'agent'),
       );
-      const dirMsg = store.repos.messages.listByChannel(directChannel.id).find((m) => m.senderType === 'agent')!;
+      const dirMsg = store.repos.messages
+        .listByChannel(directChannel.id)
+        .find((m) => m.senderType === 'agent')!;
       assert.equal(dirMsg.content, '已完成 1 项工具操作。');
       assert.equal(dirMsg.metadata.toolOnlyTurn, true);
       assert.equal(dirMsg.metadata.timeline?.length, 1);
@@ -2515,7 +2567,11 @@ describe('W2-M5 DagOrchestrator', () => {
         senderType: 'user',
         content: 'Follow up',
       });
-      orchestrator.enqueueDirectSpecialistTurn({ channel: directChannel, agent: piAgent, message: u2 });
+      orchestrator.enqueueDirectSpecialistTurn({
+        channel: directChannel,
+        agent: piAgent,
+        message: u2,
+      });
       await waitUntil(() => directPrompts.length >= 2);
       assert.ok(directPrompts[1]!.includes('（本轮仅执行了工具操作，无自然语言输出）'));
       assert.equal(directPrompts[1]!.includes('已完成 1 项工具操作。'), false);
@@ -2534,7 +2590,9 @@ describe('W2-M5 DagOrchestrator', () => {
       await waitUntil(() =>
         store.repos.messages.listByChannel(plannerChannel.id).some((m) => m.senderType === 'agent'),
       );
-      const plnMsg = store.repos.messages.listByChannel(plannerChannel.id).find((m) => m.senderType === 'agent')!;
+      const plnMsg = store.repos.messages
+        .listByChannel(plannerChannel.id)
+        .find((m) => m.senderType === 'agent')!;
       assert.equal(plnMsg.content, '已完成 1 项工具操作。');
       assert.equal(plnMsg.metadata.toolOnlyTurn, true);
       assert.equal(plnMsg.metadata.timeline?.length, 1);
@@ -2558,7 +2616,10 @@ describe('W2-M5 DagOrchestrator', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -2648,7 +2709,10 @@ describe('W2-M5 DagOrchestrator', () => {
       assert.equal(/no MCP server configuration/i.test(notice.content), false);
       assert.equal(notice.metadata.adapterId, 'claude-code');
       assert.equal(claude.started.length, 0);
-      assert.equal(store.repos.messages.listByChannel(ch.id).some((m) => m.senderType === 'agent'), false);
+      assert.equal(
+        store.repos.messages.listByChannel(ch.id).some((m) => m.senderType === 'agent'),
+        false,
+      );
       assert.equal(store.repos.executionPlans.listByWorkspace(ws.id).length, 0);
 
       const noticeEvents = store.repos.eventsLog
@@ -2660,8 +2724,8 @@ describe('W2-M5 DagOrchestrator', () => {
         );
       assert.equal(noticeEvents.length, 1);
       assert.equal(
-        (noticeEvents[0]!.payload as { message: { metadata: { noticeCode?: string } } }).message.metadata
-          .noticeCode,
+        (noticeEvents[0]!.payload as { message: { metadata: { noticeCode?: string } } }).message
+          .metadata.noticeCode,
         PLANNER_NO_REPO_NOTICE_CODE,
       );
 
@@ -2731,7 +2795,10 @@ describe('W2-M5 DagOrchestrator', () => {
       assert.equal(claude.started.length, 1);
       assert.equal(claude.started[0]!.cwd, repoPath);
       const gitMessages = store.repos.messages.listByChannel(chGit.id);
-      assert.equal(gitMessages.some((m) => m.metadata.noticeCode === PLANNER_NO_REPO_NOTICE_CODE), false);
+      assert.equal(
+        gitMessages.some((m) => m.metadata.noticeCode === PLANNER_NO_REPO_NOTICE_CODE),
+        false,
+      );
       assert.equal(gitMessages.find((m) => m.senderType === 'agent')!.content, 'Planner ack.');
       assert.equal(store.repos.executionPlans.listByWorkspace(wsGit.id).length, 0);
     } finally {
@@ -2751,7 +2818,10 @@ describe('W2-M5 DagOrchestrator', () => {
     fs.mkdirSync(folderPath, { recursive: true });
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });

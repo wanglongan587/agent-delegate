@@ -100,21 +100,6 @@
       "lines": 1331,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
-    "packages/daemon/src/planner/dag-orchestrator.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 4758,
-      "splitPlan": "Split into domain/plan/dag-reducer.ts, application/plans/concurrency-admission.ts, and application/plans/dag-effect-runner.ts."
-    },
-    "packages/daemon/src/planner/plan-service.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 2593,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/planner/planner-mcp-tools.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1542,
-      "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
     "packages/daemon/src/routing/nl-rule-compiler.ts": {
       "owner": "@agent-delegate/daemon",
       "lines": 994,

@@ -29,12 +29,9 @@ import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import { ChannelQueueService } from '../services/channel-queue-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import {
-  buildDirectSpecialistSessionId,
-  buildPlannerSessionId,
-  DagOrchestrator,
-  isTier1ExecutionPlan,
-} from './dag-orchestrator.js';
+import { isTier1ExecutionPlan } from '../domain/plan/dag-reducer.js';
+import { buildDirectSpecialistSessionId, buildPlannerSessionId } from './dag-orchestrator-types.js';
+import { DagOrchestrator } from './dag-orchestrator.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
 import { WorktreeManager } from './worktree-manager.js';
@@ -84,7 +81,9 @@ async function waitUntil(pred: () => boolean, timeoutMs = 6000): Promise<void> {
 interface TurnControl {
   readonly req: DriverTurnRequest;
   readonly pushEvent: (ev: CanonicalAgentEvent) => void;
-  readonly finish: (res: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] }) => void;
+  readonly finish: (
+    res: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] },
+  ) => void;
 }
 
 function makeScriptedDriver(
@@ -134,7 +133,9 @@ function makeScriptedDriver(
         }
       };
 
-      const finish = (partial: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] }) => {
+      const finish = (
+        partial: Partial<DriverTurnResult> & { status: DriverTurnResult['status'] },
+      ) => {
         if (settled) return;
         settled = true;
         const ts = new Date().toISOString();
@@ -265,7 +266,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const root = createTempDir('m2-drs-');
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -405,7 +409,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -581,9 +588,8 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       assert.equal(
         eventBus
           .listEventsAfter(0)
-          .events.filter(
-            (ev) => ev.event_type === 'channel.updated' && ev.channel_id === ch.id,
-          ).length,
+          .events.filter((ev) => ev.event_type === 'channel.updated' && ev.channel_id === ch.id)
+          .length,
         1,
       );
       const msgs = store.repos.messages.listByChannel(ch.id);
@@ -607,7 +613,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       assert.equal(fs.existsSync(piDriver.started[0]!.cwd!), true);
       // Turn 2 resumed native session from Turn 1
       assert.equal(piDriver.started[1]?.resumeNativeSessionId, 'pi_nat_turn_1');
-      assert.equal(piDriver.started[0]?.sessionId, buildDirectSpecialistSessionId(ch.id, piSpecialist.id));
+      assert.equal(
+        piDriver.started[0]?.sessionId,
+        buildDirectSpecialistSessionId(ch.id, piSpecialist.id),
+      );
 
       const sessionRow = store.repos.roomAgentSessions.find(ch.id, piSpecialist.id);
       assert.equal(sessionRow?.cliSessionId, 'pi_nat_' + piDriver.started[1]!.runId);
@@ -632,7 +641,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -646,7 +658,11 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       });
     });
     const piDriver = makeScriptedDriver('pi', (ctrl) => {
-      ctrl.finish({ status: 'completed', text: 'pi reply', nativeSessionId: `pi_nat_${ctrl.req.runId}` });
+      ctrl.finish({
+        status: 'completed',
+        text: 'pi reply',
+        nativeSessionId: `pi_nat_${ctrl.req.runId}`,
+      });
     });
     registry.register(claudeDriver.driver);
     registry.register(piDriver.driver);
@@ -766,7 +782,9 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       const autoTitled = store.repos.channels.findById(plannerCh.id);
       assert.ok(autoTitled !== null);
       assert.notEqual(autoTitled!.title, '新对话');
-      assert.ok(Array.from(autoTitled!.title).length >= 3 && Array.from(autoTitled!.title).length <= 8);
+      assert.ok(
+        Array.from(autoTitled!.title).length >= 3 && Array.from(autoTitled!.title).length <= 8,
+      );
       assert.equal(
         eventBus
           .listEventsAfter(0)
@@ -858,7 +876,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1018,7 +1039,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       assert.equal(store.repos.subtasks.findById(del1.subtaskId)?.status, 'merged');
       assert.equal(store.repos.channels.findById(ch.id)?.type === 'planner', true);
       assert.equal((store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId, null);
-      assert.equal(fs.readFileSync(path.join(folderPath, 'docs', 'spec.md'), 'utf8'), '# Updated\n');
+      assert.equal(
+        fs.readFileSync(path.join(folderPath, 'docs', 'spec.md'), 'utf8'),
+        '# Updated\n',
+      );
 
       // 2. Out-of-scope edit in local Tier-1 fails allowPaths via SessionOverlay
       const del2 = await mcpTools.delegateSubtask!(
@@ -1054,7 +1078,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1222,11 +1249,16 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       assert.equal(tier2Out.status, 'awaiting_approval');
       assert.equal(store.repos.executionPlans.findById(t1Plan.id)?.status, 'cancelled');
       assert.equal(fs.existsSync(t1Plan.integrationWorktreePath!), false);
-      assert.equal(store.repos.executionPlans.findById(tier2Out.planId)?.status, 'awaiting_approval');
+      assert.equal(
+        store.repos.executionPlans.findById(tier2Out.planId)?.status,
+        'awaiting_approval',
+      );
 
       // System notice was emitted for 409 DIRTY_WORKING_TREE
       const notices = store.repos.messages.listByChannel(ch.id);
-      assert.ok(notices.some((m) => m.senderType === 'system' && m.content.includes('dirty_snapshot')));
+      assert.ok(
+        notices.some((m) => m.senderType === 'system' && m.content.includes('dirty_snapshot')),
+      );
 
       // 3. Active Tier-2 plan MUST still block channel deletion with 409 CHANNEL_IN_USE
       await assert.rejects(
@@ -1293,7 +1325,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1474,7 +1509,10 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
       const mergeRes = await planService.mergePlan(proposed.planId);
       assert.equal(mergeRes.plan.status, 'merged');
-      assert.equal(fs.readFileSync(path.join(folderPath, 'reports', 'q1.md'), 'utf8'), '# Q1 Final\n');
+      assert.equal(
+        fs.readFileSync(path.join(folderPath, 'reports', 'q1.md'), 'utf8'),
+        '# Q1 Final\n',
+      );
     } finally {
       planService.abortAll();
       await planService.whenIdle();

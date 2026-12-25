@@ -1,0 +1,210 @@
+import {
+  type AllowPathOverlapPair,
+  type EphemeralAgentSpec,
+  type ExecutionPlan,
+  formatAllowPathOverlaps,
+  type PlannerChannel,
+  type Subtask,
+} from '@agent-delegate/contracts';
+import type { EventBus } from '../bus/event-bus.js';
+import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
+import type {
+  ExecutionPlansRepository,
+  SubtaskRunsRepository,
+  SubtasksRepository,
+} from '../db/repositories/plans.js';
+import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
+import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
+import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
+import type { SqliteStoreLike } from '../db/row-normalizer.js';
+import type { DoctorService } from '../doctor/doctor-service.js';
+import { isTier1ExecutionPlan } from '../domain/plan/dag-reducer.js';
+import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
+import type { ActiveMcpSession } from '../drivers/core/mcp-permission-server.js';
+import type { DagOrchestrator } from './dag-orchestrator.js';
+import type { WorktreeManager } from './worktree-manager.js';
+
+export class AllowPathOverlapError extends Error {
+  readonly code = 'ALLOW_PATHS_OVERLAP';
+
+  constructor(readonly overlaps: readonly AllowPathOverlapPair[]) {
+    super(formatAllowPathOverlaps(overlaps));
+    this.name = 'AllowPathOverlapError';
+  }
+}
+
+export interface PlannerMcpToolsDeps {
+  readonly store: SqliteStoreLike;
+  readonly workspacesRepo: WorkspacesRepository;
+  readonly rosterAgentsRepo: RosterAgentsRepository;
+  readonly skillsIndexRepo: SkillsIndexRepository;
+  readonly channelsRepo: ChannelsRepository;
+  readonly messagesRepo: MessagesRepository;
+  readonly executionPlansRepo: ExecutionPlansRepository;
+  readonly subtasksRepo: SubtasksRepository;
+  readonly subtaskRunsRepo: SubtaskRunsRepository;
+  readonly eventBus: EventBus;
+  readonly worktreeManager: WorktreeManager;
+  readonly orchestrator: DagOrchestrator;
+  readonly doctorService?: DoctorService;
+  readonly onPlanProposed?: (
+    planId: string,
+    context: { readonly plan: ExecutionPlan; readonly channel: PlannerChannel },
+  ) => Promise<void> | void;
+  readonly now?: () => string;
+  readonly idGenerator?: () => string;
+}
+
+export interface PlannerMcpRuntimeContext {
+  readonly deps: PlannerMcpToolsDeps;
+  readonly now: () => string;
+  readonly idGenerator: () => string;
+}
+
+export function rejectProposalForAllowPathOverlap(
+  deps: PlannerMcpToolsDeps,
+  input: {
+    readonly channelId: string;
+    readonly workspaceId: string;
+    readonly plannerAgentId: string | null;
+    readonly overlaps: readonly AllowPathOverlapPair[];
+    readonly planStillExists: boolean;
+    readonly now: () => string;
+  },
+): never {
+  const message = formatAllowPathOverlaps(input.overlaps);
+  const timestamp = input.now();
+  deps.eventBus.publish({
+    event_type: 'plan.proposal_rejected',
+    workspace_id: input.workspaceId,
+    channel_id: input.channelId,
+    created_at: timestamp,
+    payload: {
+      channelId: input.channelId,
+      plannerAgentId: input.plannerAgentId,
+      reason: 'allow_paths_overlap',
+      overlaps: input.overlaps,
+      message,
+    },
+  });
+
+  const cardMessage = deps.messagesRepo.create({
+    channelId: input.channelId,
+    senderType: 'system',
+    senderAgentId: null,
+    content: `提案被拦：${message}。${input.planStillExists ? '计划没有改动。' : '计划没有创建。'}`,
+    metadata: {
+      planProposalRejected: {
+        reason: 'allow_paths_overlap',
+        overlaps: input.overlaps.map((pair) => ({
+          subtaskIds: [pair.subtaskIds[0], pair.subtaskIds[1]] as [string, string],
+          paths: pair.paths.map((p) => [p[0], p[1]] as [string, string]),
+        })),
+        plannerAgentId: input.plannerAgentId,
+        planStillExists: input.planStillExists,
+      },
+    },
+    createdAt: timestamp,
+  });
+  deps.eventBus.publish({
+    event_type: 'message.created',
+    workspace_id: input.workspaceId,
+    channel_id: input.channelId,
+    created_at: cardMessage.createdAt,
+    payload: { message: cardMessage },
+  });
+
+  throw new AllowPathOverlapError(input.overlaps);
+}
+
+export function isNonBlockingDeliveredPrPlan(plan: ExecutionPlan): boolean {
+  return plan.status === 'ready_to_merge' && (plan.prUrl ?? null) !== null;
+}
+
+export function isUnstartedAwaitingApprovalPlan(plan: ExecutionPlan): boolean {
+  return (
+    !isTier1ExecutionPlan(plan) &&
+    plan.status === 'awaiting_approval' &&
+    plan.approvedAt === null &&
+    plan.integrationWorktreePath === null
+  );
+}
+
+export function formatPlanProposalMessage(
+  plan: ExecutionPlan,
+  subtasks: readonly Subtask[],
+): string {
+  const lines: string[] = [
+    `## Proposed Execution Plan: ${plan.title}`,
+    `- Plan ID: \`${plan.id}\``,
+    `- Status: \`${plan.status}\``,
+    '',
+    plan.summary,
+    '',
+    '### Subtasks',
+  ];
+  for (const st of subtasks) {
+    const deps = st.dependsOn.length > 0 ? ` (depends on: ${st.dependsOn.join(', ')})` : '';
+    const opt = st.optional ? ' [optional]' : '';
+    lines.push(`- \`${st.id}\`: ${st.title}${opt}${deps}`);
+  }
+  return lines.join('\n');
+}
+
+export function validateAssigneeSpec(
+  deps: PlannerMcpToolsDeps,
+  spec: {
+    readonly assigneeRosterId?: string | null;
+    readonly ephemeralSpec?: EphemeralAgentSpec | null;
+  },
+): void {
+  if (spec.assigneeRosterId !== undefined && spec.assigneeRosterId !== null) {
+    const agent = deps.rosterAgentsRepo.findById(spec.assigneeRosterId);
+    if (agent === null) {
+      throw new Error(`Assigned RosterAgent "${spec.assigneeRosterId}" does not exist.`);
+    }
+    if (!agent.enabled) {
+      throw new Error(`Assigned RosterAgent "${spec.assigneeRosterId}" is disabled.`);
+    }
+  }
+  if (spec.ephemeralSpec !== undefined && spec.ephemeralSpec !== null) {
+    for (const skillId of spec.ephemeralSpec.skillIds) {
+      if (deps.skillsIndexRepo.findById(skillId) === null) {
+        throw new Error(`Ephemeral skillId "${skillId}" does not exist.`);
+      }
+    }
+  }
+}
+
+export function resolveActivePlanForSession(
+  deps: PlannerMcpToolsDeps,
+  session: ActiveMcpSession,
+): ExecutionPlan {
+  if (session.channelId === null) {
+    throw new Error('Planner MCP session is not bound to a planner channel.');
+  }
+  const channel = deps.channelsRepo.findById(session.channelId);
+  if (channel === null || channel.type !== 'planner') {
+    throw new Error(`Planner channel "${session.channelId}" was not found.`);
+  }
+  if (channel.activePlanId !== null) {
+    const activePlan = deps.executionPlansRepo.findById(channel.activePlanId);
+    if (activePlan !== null) {
+      return activePlan;
+    }
+  }
+  const candidates = deps.executionPlansRepo
+    .listByChannel(channel.id)
+    .filter((p) => isPlanNonTerminalActiveStatus(p.status));
+  if (candidates.length === 0) {
+    throw new Error(`Planner channel "${channel.id}" has no active execution plan.`);
+  }
+  return candidates[candidates.length - 1]!;
+}
+
+export function resolveSkillNames(
+  deps: PlannerMcpToolsDeps,
+  skillIds: readonly string[],
+): string[] {
+  return skillIds.map((skillId) => deps.skillsIndexRepo.findById(skillId)?.name ?? skillId);
+}

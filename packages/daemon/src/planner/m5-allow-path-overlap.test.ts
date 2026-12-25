@@ -13,11 +13,8 @@ import {
   type RosterAgent,
 } from '@agent-delegate/contracts';
 import type { ActiveMcpSession } from '../drivers/core/mcp-permission-server.js';
-import {
-  AllowPathOverlapError,
-  createPlannerMcpToolHandlers,
-  type PlannerMcpToolsDeps,
-} from './planner-mcp-tools.js';
+import { AllowPathOverlapError, type PlannerMcpToolsDeps } from './planner-mcp-shared.js';
+import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 
 const channel: PlannerChannel = {
   id: 'ch_plan',
@@ -100,7 +97,10 @@ interface TestSubtask {
   optional: boolean;
 }
 
-function proposeInput(allowPathsA: string[], allowPathsB: string[]): {
+function proposeInput(
+  allowPathsA: string[],
+  allowPathsB: string[],
+): {
   title: string;
   summary: string;
   subtasks: TestSubtask[];
@@ -137,7 +137,13 @@ const plan = {
   plannerChannelId: channel.id,
   plannerAgentId: agent.id,
   status: 'awaiting_approval',
-} as unknown as { id: string; workspaceId: string; plannerChannelId: string; plannerAgentId: string; status: string };
+} as unknown as {
+  id: string;
+  workspaceId: string;
+  plannerChannelId: string;
+  plannerAgentId: string;
+  status: string;
+};
 
 function makeUpdateHandlers(
   published: unknown[],
@@ -151,7 +157,9 @@ function makeUpdateHandlers(
     workspacesRepo: { findById: unexpected('workspacesRepo.findById') },
     rosterAgentsRepo: { findById: (id: string) => (id === agent.id ? agent : null) },
     skillsIndexRepo: { findById: unexpected('skillsIndexRepo.findById') },
-    channelsRepo: { findById: (id: string) => (id === channel.id ? { ...channel, activePlanId: plan.id } : null) },
+    channelsRepo: {
+      findById: (id: string) => (id === channel.id ? { ...channel, activePlanId: plan.id } : null),
+    },
     messagesRepo: {
       create: (input: Record<string, unknown>) => {
         const message = MessageSchema.parse({ ...input, id: 600 });
@@ -211,7 +219,10 @@ describe('M5 ① update_plan_dag · 不得绕过计划期拦截', () => {
         );
       },
       (err: unknown) => {
-        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
+        assert.ok(
+          err instanceof AllowPathOverlapError,
+          `期望 AllowPathOverlapError，实际 ${String(err)}`,
+        );
         assert.deepEqual(err.overlaps[0]?.subtaskIds, ['st_a', 'st_b']);
         return true;
       },
@@ -277,7 +288,10 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
         await handlers.proposePlan(proposeInput(['src/a.ts'], ['src/a.ts']), session);
       },
       (err: unknown) => {
-        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
+        assert.ok(
+          err instanceof AllowPathOverlapError,
+          `期望 AllowPathOverlapError，实际 ${String(err)}`,
+        );
         assert.equal(err.code, 'ALLOW_PATHS_OVERLAP');
         assert.equal(err.overlaps.length, 1);
         assert.deepEqual(err.overlaps[0]?.subtaskIds, ['st_a', 'st_b']);
@@ -297,7 +311,9 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
 
     const event = published.find(
       (e) => (e as { event_type?: string }).event_type === 'plan.proposal_rejected',
-    ) as { event_type: string; channel_id?: string; workspace_id?: string; payload: unknown } | undefined;
+    ) as
+      | { event_type: string; channel_id?: string; workspace_id?: string; payload: unknown }
+      | undefined;
     assert.ok(event !== undefined, '必须发布 plan.proposal_rejected');
     assert.equal(event.channel_id, channel.id);
     assert.equal(event.workspace_id, channel.workspaceId);
@@ -322,10 +338,7 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
       (err: unknown) => {
         // 若实现把检查放在副作用之后，这里会拿到 UNEXPECTED 而不是 AllowPathOverlapError。
         // （卡片消息写入是**唯一**允许的副作用，由 m5-proposal-rejected-card.test.ts 单独约束。）
-        assert.ok(
-          err instanceof AllowPathOverlapError,
-          `被拒提案不应触碰后续依赖：${String(err)}`,
-        );
+        assert.ok(err instanceof AllowPathOverlapError, `被拒提案不应触碰后续依赖：${String(err)}`);
         return true;
       },
     );
@@ -342,7 +355,10 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
         await handlers.proposePlan(input, session);
       },
       (err: unknown) => {
-        assert.ok(!(err instanceof AllowPathOverlapError), `串行子任务不应被判重叠：${String(err)}`);
+        assert.ok(
+          !(err instanceof AllowPathOverlapError),
+          `串行子任务不应被判重叠：${String(err)}`,
+        );
         // 走到「列出现有计划」即证明重叠检查已放行
         assert.match(String(err), /UNEXPECTED: executionPlansRepo\.listByChannel/);
         return true;
@@ -363,10 +379,7 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
         await handlers.proposePlan(proposeInput(['src/a.ts'], ['src/b.ts']), session);
       },
       (err: unknown) => {
-        assert.ok(
-          !(err instanceof AllowPathOverlapError),
-          '不重叠的提案不应被重叠检查拒绝',
-        );
+        assert.ok(!(err instanceof AllowPathOverlapError), '不重叠的提案不应被重叠检查拒绝');
         // 走到「列出现有计划」这一步即证明重叠检查已通过（该 fake 故意抛 UNEXPECTED）
         assert.match(String(err), /UNEXPECTED: executionPlansRepo\.listByChannel/);
         return true;
