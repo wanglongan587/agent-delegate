@@ -8,10 +8,10 @@ import { DoctorReportSchema } from '@agent-delegate/contracts';
 import { isPosixPlatform } from '../config/index.js';
 import { resolveWin32CommandPath } from '../supervisor/win32-spawn.js';
 import { runCli } from './main.js';
-import { M5_CLI_COMMANDS } from './commands/m5.js';
+import { M5_CLI_COMMANDS } from './commands/client-commands.js';
 import { api, cleanupDir, makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { startDaemonRuntime, type RunningDaemonHandle } from './daemon-serve-runtime.js';
-import { m5ConfigureServer } from './m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({

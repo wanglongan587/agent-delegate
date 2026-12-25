@@ -19,7 +19,7 @@ import {
   WorkspaceResponseSchema,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, resolveL2ConfigFromEnv, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer, resolveL2ConfigFromEnv, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 import { buildGroupSessionId } from '../domain/room/room-turn-prompt.js';
 import { resolveSessionOverlayDir } from '../config/state-paths.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';

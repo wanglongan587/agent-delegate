@@ -27,7 +27,7 @@ import {
   type StdoutLineFrame,
 } from '../supervisor/byte-offset-streamer.js';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({

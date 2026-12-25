@@ -10,10 +10,10 @@ import { SandboxError } from '../overlay/types.js';
 import type { DaemonRequestContext, DaemonRouteDefinition, ReadJsonBodyOptions } from './types.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { HttpRequestError } from './http-utils.js';
-import { createM5Routes, type M5RouteDeps } from './m5-routes.js';
+import { createRunsRoutes, type RunsRouteDeps } from './runs-routes.js';
 import { api, cleanupDir, makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({
@@ -58,13 +58,13 @@ function unusedMember(name: string): never {
   throw new Error(`${name} must not be called by POST /api/driver-runs in this harness`);
 }
 
-const unusedDoctor: M5RouteDeps['doctor'] = {
+const unusedDoctor: RunsRouteDeps['doctor'] = {
   getCachedReport: () => unusedMember('doctor.getCachedReport'),
   getOrScan: () => unusedMember('doctor.getOrScan'),
   scan: () => unusedMember('doctor.scan'),
 };
 
-const unusedMcpServer: M5RouteDeps['mcpServer'] = {
+const unusedMcpServer: RunsRouteDeps['mcpServer'] = {
   handleNodeRequest: () => unusedMember('mcpServer.handleNodeRequest'),
 };
 
@@ -100,7 +100,7 @@ async function invokeCreateRoute(
   createError: unknown,
   body: unknown,
 ): Promise<{ thrown: unknown; sentStatus: number | null }> {
-  const runs: M5RouteDeps['runs'] = {
+  const runs: RunsRouteDeps['runs'] = {
     create: async () => {
       throw createError;
     },
@@ -109,7 +109,7 @@ async function invokeCreateRoute(
     listPermissions: () => unusedMember('runs.listPermissions'),
     resolvePermission: () => unusedMember('runs.resolvePermission'),
   };
-  const route = findRoute(createM5Routes({ doctor: unusedDoctor, runs, mcpServer: unusedMcpServer }), 'POST', '/api/driver-runs');
+  const route = findRoute(createRunsRoutes({ doctor: unusedDoctor, runs, mcpServer: unusedMcpServer }), 'POST', '/api/driver-runs');
   let thrown: unknown = null;
   let sentStatus: number | null = null;
   const ctx = buildRequestContext(body, (statusCode) => {

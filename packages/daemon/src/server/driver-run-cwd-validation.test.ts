@@ -25,7 +25,7 @@ import {
   DriverRunServiceError,
 } from '../application/runs/index.js';
 import { HttpRequestError } from './http-utils.js';
-import { createM5Routes, type M5RouteDeps } from './m5-routes.js';
+import { createRunsRoutes, type RunsRouteDeps } from './runs-routes.js';
 import type { DaemonRequestContext, DaemonRouteDefinition, ReadJsonBodyOptions } from './types.js';
 
 const CAPS = {
@@ -99,13 +99,13 @@ function unusedMember(name: string): never {
   throw new Error(`${name} must not be called by this harness`);
 }
 
-const unusedDoctor: M5RouteDeps['doctor'] = {
+const unusedDoctor: RunsRouteDeps['doctor'] = {
   getCachedReport: () => unusedMember('doctor.getCachedReport'),
   getOrScan: () => unusedMember('doctor.getOrScan'),
   scan: () => unusedMember('doctor.scan'),
 };
 
-const unusedMcpServer: M5RouteDeps['mcpServer'] = {
+const unusedMcpServer: RunsRouteDeps['mcpServer'] = {
   handleNodeRequest: () => unusedMember('mcpServer.handleNodeRequest'),
 };
 
@@ -196,7 +196,7 @@ function makeCwdFixture(): CwdFixture {
     idGenerator: () => `id_${++idCalls.count}`,
   });
   const route = findRoute(
-    createM5Routes({
+    createRunsRoutes({
       doctor: unusedDoctor,
       runs: service,
       mcpServer: unusedMcpServer,

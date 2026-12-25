@@ -5,7 +5,7 @@ import { ChannelResponseSchema, WorkspaceResponseSchema } from '@agent-delegate/
 import { cleanupDir, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
 import path from 'node:path';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({

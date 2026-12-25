@@ -21,7 +21,7 @@ import { ensureStateDirectories, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
 import { TaskTriageRouter } from './task-triage-router.js';
 import { DaemonServer } from '../server/daemon-server.js';
-import { createV4RoutingRoutes } from '../server/v4-routing-routes.js';
+import { createV4RoutingRoutes } from '../server/routing-routes.js';
 import { RosterService } from '../services/roster-service.js';
 import {
   isOpenAiV1BaseUrl,

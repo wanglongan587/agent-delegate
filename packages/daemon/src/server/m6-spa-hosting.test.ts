@@ -9,7 +9,7 @@ import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 import { DaemonServer, DaemonRouter, registerStaticSpaRoutes, resolveWebDistDir } from './index.js';
 import { makeIsolatedEnv } from '@agent-delegate/test-kit';
 

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { type M5RuntimeBundle, m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { type M5RuntimeBundle, m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 import {
   reconcilePendingPermissionsOnStartup,
   reconcilePlansOnStartup,

@@ -35,7 +35,7 @@ import {
   MAX_AUTO_VERIFY_FAILURES,
   PLANNER_NO_REPO_NOTICE_CODE,
 } from './dag-orchestrator.js';
-import { reconcileInterruptedChannelRunsOnStartup } from '../cli/m5-serve-config.js';
+import { reconcileInterruptedChannelRunsOnStartup } from '../composition/create-daemon-runtime.js';
 import { SkillService } from '../services/skill-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';

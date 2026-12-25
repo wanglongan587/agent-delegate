@@ -50,11 +50,11 @@ import { ChannelAttachmentService } from '../services/channel-attachment-service
 import { RosterService } from '../services/roster-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { DaemonServer } from './daemon-server.js';
-import { createM4Routes, type M4RouteDeps } from './m4-routes.js';
-import { createM5Routes } from './m5-routes.js';
-import { createV4DiffRoutes } from './v4-diff-routes.js';
-import { createV4RoutingRoutes } from './v4-routing-routes.js';
-import { createV4RuntimeRoutes, type V4RuntimeRouteDeps } from './v4-runtime-routes.js';
+import { createM4Routes, type M4RouteDeps } from './rooms-routes.js';
+import { createRunsRoutes } from './runs-routes.js';
+import { createV4DiffRoutes } from './diff-routes.js';
+import { createV4RoutingRoutes } from './routing-routes.js';
+import { createV4RuntimeRoutes, type V4RuntimeRouteDeps } from './runtime-routes.js';
 
 // Minimal valid 1x1 transparent PNG (67 bytes)
 const TINY_PNG_BASE64 =
@@ -298,7 +298,7 @@ async function createContractHarness() {
     server.registerRoute(route);
   }
 
-  for (const route of createM5Routes({
+  for (const route of createRunsRoutes({
     doctor: {
       getCachedReport: () => makeStubDoctorReport(),
       getOrScan: async () => makeStubDoctorReport(),

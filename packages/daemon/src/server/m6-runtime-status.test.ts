@@ -22,10 +22,10 @@ import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult
 import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DaemonServer } from './daemon-server.js';
 import { DriverRunService } from '../application/runs/index.js';
-import { createM5Routes } from './m5-routes.js';
+import { createRunsRoutes } from './runs-routes.js';
 import { api, makeIsolatedEnv, rawHttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({
@@ -286,7 +286,7 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
       host: '127.0.0.1',
       port: 0,
       statePaths: paths,
-      routes: createM5Routes({
+      routes: createRunsRoutes({
         doctor: doctorStub,
         runs,
         mcpServer,

@@ -110,8 +110,8 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
     const mainModulePath = path.resolve(THIS_DIR, './main.js');
     const indexModulePath = path.resolve(THIS_DIR, './index.js');
     // M5 thin-CLI command modules must also stay sqlite-free (doctor/run/abort/approve + shared helpers).
-    const m5ModulePath = path.resolve(THIS_DIR, './commands/m5.js');
-    const m5SharedModulePath = path.resolve(THIS_DIR, './commands/m5-shared.js');
+    const m5ModulePath = path.resolve(THIS_DIR, './commands/client-commands.js');
+    const m5SharedModulePath = path.resolve(THIS_DIR, './commands/command-helpers.js');
     const hookProbe = spawnSync(
       process.execPath,
       [

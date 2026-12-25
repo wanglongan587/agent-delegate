@@ -23,7 +23,7 @@ import {
   WorkspaceResponseSchema,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 import type { PrCommandInvocation } from '../planner/worktree-manager.js';
 import { createM5PlanRoutes, type M5PlanRouteDeps } from './index.js';
 import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';

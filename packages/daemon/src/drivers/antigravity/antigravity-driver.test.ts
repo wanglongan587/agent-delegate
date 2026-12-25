@@ -11,7 +11,7 @@ import { SqliteStore } from '../../db/index.js';
 import { SessionOverlay } from '../../overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { startDaemonRuntime } from '../../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 import {
   AntigravityDriver,

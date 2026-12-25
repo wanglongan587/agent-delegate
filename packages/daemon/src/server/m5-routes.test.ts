@@ -17,11 +17,11 @@ import {
 import { SqliteStore } from '../db/sqlite-store.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { HttpRequestError } from './http-utils.js';
-import { createM5Routes, type M5RouteDeps } from './m5-routes.js';
+import { createRunsRoutes, type RunsRouteDeps } from './runs-routes.js';
 import type { DaemonRequestContext } from './types.js';
 import { api, cleanupDir, getRun, isTerminal, listEvents, makeIsolatedEnv, rawHttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({
@@ -256,7 +256,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
     // 503 case: unregister the pi driver at runtime through the M5 bundle's registry.
     const iso2 = makeIsolatedEnv('ad-m5routes-503-');
     const { startDaemonRuntime } = await import('../cli/daemon-serve-runtime.js');
-    const { m5ConfigureServer } = await import('../cli/m5-serve-config.js');
+    const { m5ConfigureServer } = await import('../composition/create-daemon-runtime.js');
     let registry: DriverRegistry | null = null;
     const handle2 = await startDaemonRuntime({
       stateDir: path.join(iso2.tmp, 'state'),
@@ -512,12 +512,12 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
     const store = new SqliteStore({ dbPath: ':memory:' });
     try {
       const invokeOutputRoute = async (
-        depsOverride: Partial<M5RouteDeps>,
+        depsOverride: Partial<RunsRouteDeps>,
         runId: string,
         toolCallId: string,
         search = '',
       ): Promise<{ statusCode: number; body: unknown }> => {
-        const stubDoctor: M5RouteDeps['doctor'] = {
+        const stubDoctor: RunsRouteDeps['doctor'] = {
           getCachedReport: () => null,
           getOrScan: async () => {
             throw new Error('unused');
@@ -526,12 +526,12 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
             throw new Error('unused');
           },
         };
-        const stubMcp: M5RouteDeps['mcpServer'] = {
+        const stubMcp: RunsRouteDeps['mcpServer'] = {
           handleNodeRequest: () => {
             throw new Error('unused');
           },
         };
-        const stubRuns: M5RouteDeps['runs'] = depsOverride.runs ?? {
+        const stubRuns: RunsRouteDeps['runs'] = depsOverride.runs ?? {
           abort: async () => {
             throw new Error('unused');
           },
@@ -542,7 +542,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
           listPermissions: () => [],
           resolvePermission: () => ({ status: 'not_found', outcome: 'not_found', request: null }),
         };
-        const routes = createM5Routes({
+        const routes = createRunsRoutes({
           doctor: stubDoctor,
           runs: stubRuns,
           mcpServer: stubMcp,

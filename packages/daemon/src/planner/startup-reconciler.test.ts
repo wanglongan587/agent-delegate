@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DomainEventSchema } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
-import { type M5RuntimeBundle, m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { type M5RuntimeBundle, m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';

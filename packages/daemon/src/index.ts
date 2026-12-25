@@ -17,7 +17,7 @@ export * from './server/index.js';
 export * from './cli/index.js';
 export * from './doctor/index.js';
 export * from './mcp-hub/index.js';
-export * from './cli/m5-serve-config.js';
+export * from './composition/create-daemon-runtime.js';
 export {
   type DaemonServeConfigureContext,
   type DaemonServeConfigureResult,

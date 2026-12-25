@@ -14,7 +14,7 @@ import {
   WorkspaceWorktreesResponseSchema,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 import { cleanupDir, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv } from '@agent-delegate/test-kit';
 
 function gitSync(cwd: string, args: readonly string[]): string {

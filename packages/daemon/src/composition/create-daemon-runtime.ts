@@ -8,7 +8,7 @@ import {
   type SafeSessionId,
   SafeSessionIdSchema,
 } from '@agent-delegate/contracts';
-import type { DaemonServeConfigureContext, DaemonServeConfigureResult } from './daemon-serve-runtime.js';
+import type { DaemonServeConfigureContext, DaemonServeConfigureResult } from '../cli/daemon-serve-runtime.js';
 import { assertPathContained } from '../config/index.js';
 import { CodexQuotaClient, DoctorService, ModelProbeService } from '../doctor/index.js';
 import { AntigravityDriver } from '../drivers/antigravity/index.js';
@@ -22,16 +22,16 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/index.js';
 import { PiDriver } from '../drivers/pi/index.js';
 import { DriverRunService, INTERRUPTED_RUN_ERROR_MESSAGE } from '../application/runs/index.js';
-import { createM3Routes } from '../server/m3-routes.js';
-import { createM4Routes } from '../server/m4-routes.js';
+import { createM3Routes } from '../server/workspaces-routes.js';
+import { createM4Routes } from '../server/rooms-routes.js';
 import { RequirementCardService } from '../group/requirement-card-service.js';
 import { startMobileServer, type RunningMobileServer } from '../mobile/mobile-server.js';
-import { createM5PlanRoutes } from '../server/m5-plan-routes.js';
-import { createM5Routes } from '../server/m5-routes.js';
-import { createV4DiffRoutes } from '../server/v4-diff-routes.js';
-import { createV4FileRoutes } from '../server/v4-file-routes.js';
-import { createV4RoutingRoutes } from '../server/v4-routing-routes.js';
-import { createV4RuntimeRoutes } from '../server/v4-runtime-routes.js';
+import { createM5PlanRoutes } from '../server/plans-routes.js';
+import { createRunsRoutes } from '../server/runs-routes.js';
+import { createV4DiffRoutes } from '../server/diff-routes.js';
+import { createV4FileRoutes } from '../server/files-routes.js';
+import { createV4RoutingRoutes } from '../server/routing-routes.js';
+import { createV4RuntimeRoutes } from '../server/runtime-routes.js';
 import { registerStaticSpaRoutes } from '../server/static-spa.js';
 import {
   DeltaEnvelopeRunner,
@@ -1230,7 +1230,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
 
   let startupRebindPromise: Promise<unknown> = Promise.resolve();
 
-  for (const route of createM5Routes({
+  for (const route of createRunsRoutes({
     doctor,
     runs,
     mcpServer,

@@ -9,11 +9,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeDaemonInfo } from '../config/daemon-info.js';
 import { initializeStateRoot, isPosixPlatform } from '../config/index.js';
 import { makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
-import { M5_CLI_COMMANDS } from './commands/m5.js';
+import { M5_CLI_COMMANDS } from './commands/client-commands.js';
 import { resolveBrowserLaunchCommand, resolveDesktopExecutablePath } from './commands/ui.js';
 import { runCli } from './main.js';
 import { startDaemonRuntime, type RunningDaemonHandle } from './daemon-serve-runtime.js';
-import { m5ConfigureServer } from './m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({
@@ -76,7 +76,7 @@ function runBinAsync(
 describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
   it('verifies commands/ui.js and commands/m5.js remain 100% free of node:sqlite imports', () => {
     const uiModulePath = path.resolve(THIS_DIR, './commands/ui.js');
-    const m5ModulePath = path.resolve(THIS_DIR, './commands/m5.js');
+    const m5ModulePath = path.resolve(THIS_DIR, './commands/client-commands.js');
     const hookProbe = spawnSync(
       process.execPath,
       [

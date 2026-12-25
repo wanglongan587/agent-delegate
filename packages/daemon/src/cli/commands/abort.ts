@@ -2,7 +2,7 @@ import { AbortDriverRunResponseSchema } from '@agent-delegate/contracts';
 import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
-import { describeDaemonHttpError, resolveDaemonTarget } from './m5-shared.js';
+import { describeDaemonHttpError, resolveDaemonTarget } from './command-helpers.js';
 
 async function handleAbortCommand(ctx: CliExecutionContext): Promise<number> {
   const runId = ctx.positionals[0];

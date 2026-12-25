@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { startDaemonRuntime } from './daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from './m5-serve-config.js';
+import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 
 
 const T = { timeout: 60_000 };

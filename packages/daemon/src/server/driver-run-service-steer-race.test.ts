@@ -25,7 +25,7 @@ import {
 import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import type { DaemonRequestContext } from './types.js';
-import { createV4RuntimeRoutes } from './v4-runtime-routes.js';
+import { createV4RuntimeRoutes } from './runtime-routes.js';
 
 const CAPS = {
   interactiveApproval: true,

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { AdapterId, Channel, DoctorReport, GroupRoom, RequirementCard } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, resolveL1ConfigFromEnv, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer, resolveL1ConfigFromEnv, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { CodexQuotaClient } from '../doctor/codex-quota-client.js';

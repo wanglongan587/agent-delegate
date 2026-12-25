@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
 import { api, cleanupDir, getRun, isTerminal, listEvents, makeIsolatedEnv, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
 import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
   return startDaemonRuntime({

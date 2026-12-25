@@ -251,7 +251,7 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
     const { runDaemonServe } = await import('../daemon-serve-runtime.js');
     // M5 wiring (drivers, doctor, run service, /mcp) is heavy and driver-adjacent; load lazily so
     // this module stays sqlite-free for the other daemon subcommands.
-    const { m5ConfigureServer } = await import('../m5-serve-config.js');
+    const { m5ConfigureServer } = await import('../../composition/create-daemon-runtime.js');
     return await runDaemonServe({
       stateDir: ctx.global.stateDir,
       host: listenConfig.host,

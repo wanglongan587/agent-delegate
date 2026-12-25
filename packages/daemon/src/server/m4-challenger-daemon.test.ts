@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { EventBus } from '../bus/event-bus.js';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { configureM5Server } from '../cli/m5-serve-config.js';
+import { configureM5Server } from '../composition/create-daemon-runtime.js';
 import { initializeStateRoot, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { GroupService } from '../group/group-service.js';

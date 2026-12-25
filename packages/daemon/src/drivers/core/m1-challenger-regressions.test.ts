@@ -25,7 +25,7 @@ import { WorktreeManager } from '../../planner/worktree-manager.js';
 import { SessionOverlay } from '../../overlay/session-overlay.js';
 import { DriverRunService } from '../../application/runs/index.js';
 import type { DaemonRequestContext } from '../../server/types.js';
-import { createV4RuntimeRoutes } from '../../server/v4-runtime-routes.js';
+import { createV4RuntimeRoutes } from '../../server/runtime-routes.js';
 import { ChannelQueueService } from '../../services/channel-queue-service.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';

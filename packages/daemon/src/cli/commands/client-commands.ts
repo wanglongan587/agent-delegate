@@ -20,6 +20,6 @@ export const M5_CLI_COMMANDS: readonly CliCommandSpec[] = [
 export * from './abort.js';
 export * from './approve.js';
 export * from './doctor.js';
-export * from './m5-shared.js';
+export * from './command-helpers.js';
 export * from './run.js';
 export * from './ui.js';

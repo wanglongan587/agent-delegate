@@ -28,7 +28,7 @@ import {
   encodeHunkId,
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 import { cleanupDir, createTempGitRepo, m3Api, makeIsolatedEnv } from '@agent-delegate/test-kit';
 
 interface ApiErrorBody {

@@ -15,7 +15,7 @@ import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serv
 import {
   m5ConfigureServer,
   reconcileInterruptedChannelRunsOnStartup,
-} from '../cli/m5-serve-config.js';
+} from '../composition/create-daemon-runtime.js';
 import { initializeStateRoot, type StatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';

@@ -11,7 +11,7 @@ import { CliUsageError } from '../args.js';
 import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
-import { type DaemonTarget, describeDaemonHttpError, resolveDaemonTarget, sleepMs } from './m5-shared.js';
+import { type DaemonTarget, describeDaemonHttpError, resolveDaemonTarget, sleepMs } from './command-helpers.js';
 
 const DEFAULT_POLL_MS = 250;
 const HTTP_TIMEOUT_MS = 15_000;

@@ -10,7 +10,7 @@
       "lines": 1020,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
-    "packages/daemon/src/cli/m5-serve-config.ts": {
+    "packages/daemon/src/composition/create-daemon-runtime.ts": {
       "owner": "@agent-delegate/daemon",
       "lines": 1558,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
@@ -154,11 +154,6 @@
       "owner": "@agent-delegate/daemon",
       "lines": 1028,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
-    },
-    "packages/daemon/src/server/m5-routes.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 887,
-      "splitPlan": "Move orchestration logic into application/ use-cases and split HTTP routes by resource under transport/http/*.ts (<500 lines each)."
     },
     "packages/daemon/src/services/skill-service.ts": {
       "owner": "@agent-delegate/daemon",
