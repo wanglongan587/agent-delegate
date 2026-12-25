@@ -113,6 +113,10 @@ export function verifyDesktopManifest(options = {}) {
     'src/main.rs',
     'src/lib.rs',
     'src/daemon_manager.rs',
+    'src/instance_lock.rs',
+    'src/window_focus.rs',
+    'src/spawn_paths.rs',
+    'src/process_lifecycle.rs',
     'src/tray.rs',
     'src/commands.rs',
   ]) {

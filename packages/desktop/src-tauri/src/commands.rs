@@ -1,4 +1,5 @@
-use crate::daemon_manager::{DaemonConnectionPayload, DaemonManager};
+use crate::daemon_manager::DaemonManager;
+use crate::process_lifecycle::DaemonConnectionPayload;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
-use crate::daemon_manager::CREATE_NO_WINDOW;
+use crate::process_lifecycle::CREATE_NO_WINDOW;
 
 pub struct AppState {
     pub daemon: DaemonManager,

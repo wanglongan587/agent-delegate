@@ -65,7 +65,17 @@ describe('packages/desktop manifest & portable node staging', () => {
         path.join(DESKTOP_ROOT, 'src-tauri/build.rs'),
         path.join(tmpDesktop, 'src-tauri/build.rs'),
       );
-      for (const f of ['main.rs', 'lib.rs', 'daemon_manager.rs', 'tray.rs', 'commands.rs']) {
+      for (const f of [
+        'main.rs',
+        'lib.rs',
+        'daemon_manager.rs',
+        'instance_lock.rs',
+        'window_focus.rs',
+        'spawn_paths.rs',
+        'process_lifecycle.rs',
+        'tray.rs',
+        'commands.rs',
+      ]) {
         fs.copyFileSync(
           path.join(DESKTOP_ROOT, 'src-tauri/src', f),
           path.join(tmpDesktop, 'src-tauri/src', f),
@@ -292,7 +302,7 @@ describe('packages/desktop manifest & portable node staging', () => {
         fs.mkdirSync(path.join(synDesktop, 'src-tauri/src'), { recursive: true });
         fs.mkdirSync(path.join(synDesktop, 'src-tauri/capabilities'), { recursive: true });
         copyDirSync(path.join(DESKTOP_ROOT, 'src-tauri/icons'), path.join(synDesktop, 'src-tauri/icons'));
-        for (const f of ['package.json', 'src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.bundle.conf.json', 'src-tauri/capabilities/default.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs', 'src-tauri/src/daemon_manager.rs', 'src-tauri/src/tray.rs', 'src-tauri/src/commands.rs']) {
+        for (const f of ['package.json', 'src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.bundle.conf.json', 'src-tauri/capabilities/default.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs', 'src-tauri/src/daemon_manager.rs', 'src-tauri/src/instance_lock.rs', 'src-tauri/src/window_focus.rs', 'src-tauri/src/spawn_paths.rs', 'src-tauri/src/process_lifecycle.rs', 'src-tauri/src/tray.rs', 'src-tauri/src/commands.rs']) {
           fs.copyFileSync(path.join(DESKTOP_ROOT, f), path.join(synDesktop, f));
         }
 
@@ -393,6 +403,10 @@ describe('packages/desktop manifest & portable node staging', () => {
         'src-tauri/src/main.rs',
         'src-tauri/src/lib.rs',
         'src-tauri/src/daemon_manager.rs',
+        'src-tauri/src/instance_lock.rs',
+        'src-tauri/src/window_focus.rs',
+        'src-tauri/src/spawn_paths.rs',
+        'src-tauri/src/process_lifecycle.rs',
         'src-tauri/src/tray.rs',
         'src-tauri/src/commands.rs',
       ]) {

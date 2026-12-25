@@ -175,11 +175,6 @@
       "lines": 1219,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
-    "packages/desktop/src-tauri/src/daemon_manager.rs": {
-      "owner": "@agent-delegate/desktop",
-      "lines": 1060,
-      "splitPlan": "Split into src-tauri/src/{instance_lock,window_focus,spawn_paths,process_lifecycle}.rs (<350 lines each)."
-    },
     "packages/web/src/client/components/assets/MemoryRulesView.tsx": {
       "owner": "@agent-delegate/web",
       "lines": 1166,
