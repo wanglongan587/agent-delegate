@@ -5,6 +5,7 @@ import './styles/presence-inbox-layout.css';
 import './styles/presence-inbox-detail.css';
 import './styles/presence-output.css';
 import './styles/presence-surfaces.css';
+import './styles/presence-settings.css';
 import './styles/fix-navigation.css';
 import './styles/fix-thread.css';
 import './styles/fix-composer.css';

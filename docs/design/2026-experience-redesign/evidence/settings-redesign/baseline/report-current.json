@@ -1,0 +1,1805 @@
+{
+  "startedAt": "2026-12-25T07:19:35.007Z",
+  "args": {
+    "port": 9333,
+    "out": "D:/project/ad-worktrees/e2e-evidence/baseline",
+    "plan": null,
+    "theme": null,
+    "sections": [
+      "engines",
+      "roster",
+      "general"
+    ]
+  },
+  "steps": [
+    {
+      "step": "open-settings",
+      "ok": true
+    },
+    {
+      "step": "section-engines",
+      "ok": true
+    },
+    {
+      "step": "section-roster",
+      "ok": true
+    },
+    {
+      "step": "section-general",
+      "ok": true
+    }
+  ],
+  "metrics": {
+    "engines": {
+      "activeSection": "engines",
+      "theme": "light",
+      "docOverflowX": 0,
+      "shellRect": {
+        "x": 0,
+        "y": 64,
+        "w": 1440,
+        "h": 836
+      },
+      "shellStyle": {
+        "display": "grid",
+        "grid-template-columns": "200px 772px",
+        "gap": "28px",
+        "padding": "24px 220px 48px",
+        "background-color": "rgb(249, 250, 251)",
+        "max-width": "none"
+      },
+      "scrollHeight": 836,
+      "clientHeight": 836,
+      "tabs": [
+        {
+          "id": "engines",
+          "text": "引擎",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 88,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "true"
+        },
+        {
+          "id": "roster",
+          "text": "角色工坊",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 124,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "false"
+        },
+        {
+          "id": "general",
+          "text": "通用",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 160,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "false"
+        }
+      ],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "本地引擎",
+          "rect": {
+            "x": 448,
+            "y": 90,
+            "w": 68,
+            "h": 26
+          },
+          "style": {
+            "font-size": "17px",
+            "font-weight": "600",
+            "line-height": "25.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        },
+        {
+          "tag": "H3",
+          "text": "本地 CLI 引擎与模型探测",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+          },
+          "style": {
+            "font-size": "15px",
+            "font-weight": "600",
+            "line-height": "22.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        }
+      ],
+      "buttons": [
+        {
+          "text": "引擎",
+          "cls": "settings-category-tab is-active",
+          "rect": {
+            "x": 220,
+            "y": 88,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "角色工坊",
+          "cls": "settings-category-tab",
+          "rect": {
+            "x": 220,
+            "y": 124,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "通用",
+          "cls": "settings-category-tab",
+          "rect": {
+            "x": 220,
+            "y": 160,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "刷新运行态",
+          "cls": "ui-btn ui-btn--ghost btn ui-btn--sm btn-sm btn-ghost",
+          "rect": {
+            "x": 961,
+            "y": 88,
+            "w": 107,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        },
+        {
+          "text": "重新扫描本地环境",
+          "cls": "ui-btn ui-btn--ghost btn ui-btn--sm btn-sm btn-ghost",
+          "rect": {
+            "x": 1074,
+            "y": 88,
+            "w": 146,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        },
+        {
+          "text": "重新探测",
+          "cls": "ui-btn ui-btn--ghost btn ui-btn--sm btn-sm btn-ghost",
+          "rect": {
+            "x": 870,
+            "y": 378,
+            "w": 74,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        }
+      ],
+      "cards": [
+        {
+          "cls": "engine-row v6-engine-card",
+          "rect": {
+            "x": 448,
+            "y": 164,
+            "w": 381,
+            "h": 192
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "14px 16px",
+            "box-shadow": "none",
+            "gap": "10px"
+          }
+        },
+        {
+          "cls": "engine-row v6-engine-card",
+          "rect": {
+            "x": 839,
+            "y": 164,
+            "w": 381,
+            "h": 305
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "14px 16px",
+            "box-shadow": "none",
+            "gap": "10px"
+          }
+        },
+        {
+          "cls": "engine-row v6-engine-card",
+          "rect": {
+            "x": 448,
+            "y": 479,
+            "w": 381,
+            "h": 192
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "14px 16px",
+            "box-shadow": "none",
+            "gap": "10px"
+          }
+        },
+        {
+          "cls": "engine-row v6-engine-card",
+          "rect": {
+            "x": 839,
+            "y": 479,
+            "w": 381,
+            "h": 192
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "14px 16px",
+            "box-shadow": "none",
+            "gap": "10px"
+          }
+        },
+        {
+          "cls": "engine-row engine-row--compact",
+          "rect": {
+            "x": 448,
+            "y": 729,
+            "w": 381,
+            "h": 126
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "14px 16px",
+            "box-shadow": "none",
+            "gap": "8px"
+          }
+        },
+        {
+          "cls": "engine-row engine-row--compact",
+          "rect": {
+            "x": 839,
+            "y": 729,
+            "w": 381,
+            "h": 145
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "14px 16px",
+            "box-shadow": "none",
+            "gap": "8px"
+          }
+        }
+      ],
+      "smallText": [],
+      "contrastRisk": []
+    },
+    "roster": {
+      "activeSection": "roster",
+      "theme": "light",
+      "docOverflowX": 0,
+      "shellRect": {
+        "x": 0,
+        "y": 64,
+        "w": 1440,
+        "h": 836
+      },
+      "shellStyle": {
+        "display": "grid",
+        "grid-template-columns": "200px 762px",
+        "gap": "28px",
+        "padding": "24px 220px 48px",
+        "background-color": "rgb(249, 250, 251)",
+        "max-width": "none"
+      },
+      "scrollHeight": 1557,
+      "clientHeight": 836,
+      "tabs": [
+        {
+          "id": "engines",
+          "text": "引擎",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 88,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "false"
+        },
+        {
+          "id": "roster",
+          "text": "角色工坊",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 124,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "true"
+        },
+        {
+          "id": "general",
+          "text": "通用",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 160,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "false"
+        }
+      ],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "角色工坊",
+          "rect": {
+            "x": 448,
+            "y": 90,
+            "w": 68,
+            "h": 26
+          },
+          "style": {
+            "font-size": "17px",
+            "font-weight": "600",
+            "line-height": "25.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        },
+        {
+          "tag": "H3",
+          "text": "主规划器",
+          "rect": {
+            "x": 761,
+            "y": 181,
+            "w": 205,
+            "h": 26
+          },
+          "style": {
+            "font-size": "17px",
+            "font-weight": "600",
+            "line-height": "25.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        }
+      ],
+      "buttons": [
+        {
+          "text": "引擎",
+          "cls": "settings-category-tab",
+          "rect": {
+            "x": 220,
+            "y": 88,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "角色工坊",
+          "cls": "settings-category-tab is-active",
+          "rect": {
+            "x": 220,
+            "y": 124,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "通用",
+          "cls": "settings-category-tab",
+          "rect": {
+            "x": 220,
+            "y": 160,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "新建角色",
+          "cls": "ui-btn ui-btn--primary btn ui-btn--sm btn-sm btn-primary",
+          "rect": {
+            "x": 1116,
+            "y": 88,
+            "w": 94,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(250, 250, 251)",
+            "background-color": "rgb(20, 21, 24)",
+            "border-color": "rgb(20, 21, 24)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        },
+        {
+          "text": "MP主规划器OpenAI Codex · gpt-5.6-s",
+          "cls": "session-row roster-role-row is-active",
+          "rect": {
+            "x": 456,
+            "y": 172,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(27, 32, 41)",
+            "border-radius": "14px",
+            "height": "87px"
+          }
+        },
+        {
+          "text": "BABackend ExecutorPi Coding Ag",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 265,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "FRFrontend ExecutorPi Coding A",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 334,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "COCode ReviewerPi Coding Agent",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 402,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "TETest ExpertPi Coding Agent ·",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 471,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "PIPi 极速助手Pi Coding Agent · mag",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 539,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "PIPi 架构顾问Pi Coding Agent · mag",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 608,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "MAMain Planner (codex)OpenAI C",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 676,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "87px"
+          }
+        },
+        {
+          "text": "ARArchitectOpenAI Codex · gpt-",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 769,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "87px"
+          }
+        },
+        {
+          "text": "PMProduct StrategistOpenAI Cod",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 862,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "87px"
+          }
+        },
+        {
+          "text": "DAData & ComplianceOpenAI Code",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 955,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "87px"
+          }
+        },
+        {
+          "text": "AR方案架构师OpenAI Codex · gpt-5.6-",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1048,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "87px"
+          }
+        },
+        {
+          "text": "CR方案与代码审核员OpenAI Codex · gpt-5",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1141,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "87px"
+          }
+        },
+        {
+          "text": "FE前端页面开发OpenCode · bluezone/Mi",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1234,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "BE核心功能开发Claude Code · zhipu/gl",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1303,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "QK轻量快修助手Pi Coding Agent · magp",
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1371,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "height": "62.5px"
+          }
+        },
+        {
+          "text": "停用角色",
+          "cls": "ui-btn ui-btn--secondary btn ui-btn--sm btn-sm",
+          "rect": {
+            "x": 1119,
+            "y": 189,
+            "w": 74,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        },
+        {
+          "text": "前往引擎",
+          "cls": "ui-btn ui-btn--ghost btn ui-btn--sm btn-sm btn-ghost",
+          "rect": {
+            "x": 776,
+            "y": 302,
+            "w": 74,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        },
+        {
+          "text": "切至 Claude Code",
+          "cls": "ui-btn ui-btn--secondary btn ui-btn--sm btn-sm",
+          "rect": {
+            "x": 854,
+            "y": 302,
+            "w": 126,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        },
+        {
+          "text": "low",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 987,
+            "y": 567,
+            "w": 40,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "medium",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 1027,
+            "y": 567,
+            "w": 69,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "high",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 1096,
+            "y": 567,
+            "w": 45,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "xhigh",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 1141,
+            "y": 567,
+            "w": 53,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(27, 32, 41)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "max",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 1195,
+            "y": 567,
+            "w": 44,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "ultra",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 1238,
+            "y": 567,
+            "w": 46,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "只读设计 / 审核",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 764,
+            "y": 715,
+            "w": 108,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "代码读写开发",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 872,
+            "y": 715,
+            "w": 95,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(27, 32, 41)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "正方",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 764,
+            "y": 789,
+            "w": 46,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "反方",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 810,
+            "y": 789,
+            "w": 46,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "中立",
+          "cls": "segmented-btn",
+          "rect": {
+            "x": 856,
+            "y": 789,
+            "w": 46,
+            "h": 26
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "500",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(27, 32, 41)",
+            "border-radius": "6px",
+            "height": "26px"
+          }
+        },
+        {
+          "text": "",
+          "cls": "roster-skill-chip__remove",
+          "rect": {
+            "x": 837,
+            "y": 862,
+            "w": 20,
+            "h": 20
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "400",
+            "color": "rgb(104, 113, 127)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(104, 113, 127)",
+            "border-radius": "6px",
+            "height": "20px"
+          }
+        },
+        {
+          "text": "",
+          "cls": "roster-skill-chip__remove",
+          "rect": {
+            "x": 973,
+            "y": 862,
+            "w": 20,
+            "h": 20
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "400",
+            "color": "rgb(104, 113, 127)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(104, 113, 127)",
+            "border-radius": "6px",
+            "height": "20px"
+          }
+        },
+        {
+          "text": "删除角色",
+          "cls": "ui-btn ui-btn--danger btn ui-btn--sm btn-sm btn-danger",
+          "rect": {
+            "x": 761,
+            "y": 1574,
+            "w": 94,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(180, 35, 24)",
+            "background-color": "rgba(180, 35, 24, 0.08)",
+            "border-color": "rgba(203, 36, 49, 0.24)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        },
+        {
+          "text": "保存修改",
+          "cls": "ui-btn ui-btn--primary btn ui-btn--sm btn-sm btn-primary",
+          "rect": {
+            "x": 1119,
+            "y": 1574,
+            "w": 74,
+            "h": 30
+          },
+          "style": {
+            "font-size": "13px",
+            "font-weight": "500",
+            "color": "rgb(250, 250, 251)",
+            "background-color": "rgb(20, 21, 24)",
+            "border-color": "rgb(20, 21, 24)",
+            "border-radius": "8px",
+            "height": "30px"
+          }
+        }
+      ],
+      "cards": [
+        {
+          "cls": "session-row roster-role-row is-active",
+          "rect": {
+            "x": 456,
+            "y": 172,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(27, 32, 41)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "rgba(15, 23, 42, 0.06) 0px 1px 2px 0px, rgba(15, 23, 42, 0.18) 0px 8px 24px -12px",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 265,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 334,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 402,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 471,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 539,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 608,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 676,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 769,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 862,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 955,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1048,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1141,
+            "w": 264,
+            "h": 87
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1234,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1303,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "session-row roster-role-row",
+          "rect": {
+            "x": 456,
+            "y": 1371,
+            "w": 264,
+            "h": 63
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "10px 12px",
+            "box-shadow": "none",
+            "gap": "5px"
+          }
+        },
+        {
+          "cls": "detail-column scroller roster-detail-column",
+          "rect": {
+            "x": 744,
+            "y": 164,
+            "w": 466,
+            "h": 1457
+          },
+          "style": {
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "14px",
+            "padding": "16px",
+            "box-shadow": "none",
+            "gap": "normal"
+          }
+        }
+      ],
+      "smallText": [],
+      "contrastRisk": []
+    },
+    "general": {
+      "activeSection": "general",
+      "theme": "light",
+      "docOverflowX": 0,
+      "shellRect": {
+        "x": 0,
+        "y": 64,
+        "w": 1440,
+        "h": 836
+      },
+      "shellStyle": {
+        "display": "grid",
+        "grid-template-columns": "200px 772px",
+        "gap": "28px",
+        "padding": "24px 220px 48px",
+        "background-color": "rgb(249, 250, 251)",
+        "max-width": "none"
+      },
+      "scrollHeight": 836,
+      "clientHeight": 836,
+      "tabs": [
+        {
+          "id": "engines",
+          "text": "引擎",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 88,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "false"
+        },
+        {
+          "id": "roster",
+          "text": "角色工坊",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 124,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "false"
+        },
+        {
+          "id": "general",
+          "text": "通用",
+          "hasSvg": false,
+          "rect": {
+            "x": 220,
+            "y": 160,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-radius": "8px",
+            "height": "34px",
+            "padding": "0px 10px"
+          },
+          "selected": "true"
+        }
+      ],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "通用",
+          "rect": {
+            "x": 448,
+            "y": 88,
+            "w": 182,
+            "h": 26
+          },
+          "style": {
+            "font-size": "17px",
+            "font-weight": "600",
+            "line-height": "25.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        },
+        {
+          "tag": "H3",
+          "text": "主题",
+          "rect": {
+            "x": 467,
+            "y": 177,
+            "w": 30,
+            "h": 23
+          },
+          "style": {
+            "font-size": "15px",
+            "font-weight": "600",
+            "line-height": "22.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        },
+        {
+          "tag": "H3",
+          "text": "快捷键",
+          "rect": {
+            "x": 467,
+            "y": 234,
+            "w": 45,
+            "h": 23
+          },
+          "style": {
+            "font-size": "15px",
+            "font-weight": "600",
+            "line-height": "22.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        },
+        {
+          "tag": "H3",
+          "text": "版本",
+          "rect": {
+            "x": 467,
+            "y": 577,
+            "w": 30,
+            "h": 23
+          },
+          "style": {
+            "font-size": "15px",
+            "font-weight": "600",
+            "line-height": "22.5px",
+            "color": "rgb(27, 32, 41)",
+            "letter-spacing": "normal"
+          }
+        }
+      ],
+      "buttons": [
+        {
+          "text": "引擎",
+          "cls": "settings-category-tab",
+          "rect": {
+            "x": 220,
+            "y": 88,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "角色工坊",
+          "cls": "settings-category-tab",
+          "rect": {
+            "x": 220,
+            "y": 124,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgba(0, 0, 0, 0)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "通用",
+          "cls": "settings-category-tab is-active",
+          "rect": {
+            "x": 220,
+            "y": 160,
+            "w": 200,
+            "h": 34
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(228, 231, 235)",
+            "border-radius": "8px",
+            "height": "34px"
+          }
+        },
+        {
+          "text": "跟随系统（当前亮色）随系统外观切换",
+          "cls": "general-theme-option is-active",
+          "rect": {
+            "x": 938,
+            "y": 174,
+            "w": 160,
+            "h": 28
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "600",
+            "color": "rgb(27, 32, 41)",
+            "background-color": "rgb(255, 255, 255)",
+            "border-color": "rgb(27, 32, 41)",
+            "border-radius": "6px",
+            "height": "28px"
+          }
+        },
+        {
+          "text": "亮色始终使用亮色",
+          "cls": "general-theme-option",
+          "rect": {
+            "x": 1100,
+            "y": 174,
+            "w": 48,
+            "h": 28
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "28px"
+          }
+        },
+        {
+          "text": "暗色始终使用暗色",
+          "cls": "general-theme-option",
+          "rect": {
+            "x": 1150,
+            "y": 174,
+            "w": 48,
+            "h": 28
+          },
+          "style": {
+            "font-size": "14px",
+            "font-weight": "400",
+            "color": "rgb(72, 80, 93)",
+            "background-color": "rgba(0, 0, 0, 0)",
+            "border-color": "rgb(72, 80, 93)",
+            "border-radius": "6px",
+            "height": "28px"
+          }
+        }
+      ],
+      "cards": [],
+      "smallText": [],
+      "contrastRisk": []
+    }
+  },
+  "consoleErrors": [],
+  "exceptions": [],
+  "appUrl": "http://tauri.localhost/",
+  "viewport": {
+    "w": 1440,
+    "h": 900,
+    "dpr": 1,
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+  },
+  "isTauri": true,
+  "initialActiveView": "workspaces",
+  "afterEscActiveView": "workspaces",
+  "finishedAt": "2026-12-25T07:19:42.791Z"
+}

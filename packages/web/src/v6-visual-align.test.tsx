@@ -550,7 +550,7 @@ describe('Presence v6 visual alignment regressions', () => {
 
   it('D-37: settings vertical nav stacks tabs to 100% width on desktop and supports ArrowDown/ArrowUp', async () => {
     const css = readFileSync(
-      join(__dirname, '..', 'src', 'client', 'styles', 'presence-surfaces.css'),
+      join(__dirname, '..', 'src', 'client', 'styles', 'presence-settings.css'),
       'utf8',
     );
     assert.match(
@@ -852,11 +852,16 @@ describe('Presence v6 visual alignment regressions', () => {
       join(__dirname, '..', 'src', 'client', 'styles', 'presence-surfaces.css'),
       'utf8',
     );
+    const settingsCss = readFileSync(
+      join(__dirname, '..', 'src', 'client', 'styles', 'presence-settings.css'),
+      'utf8',
+    );
     const navCss = readFileSync(
       join(__dirname, '..', 'src', 'client', 'styles', 'fix-navigation.css'),
       'utf8',
     );
-    assert.match(surfacesCss, /\.settings-shell\s+\.engine-list\s*\{[^}]*align-items:\s*start/s);
+    // 引擎行改为单列 inset group（SETTINGS-REDESIGN-PLAN §3.2），行必须撑满分组宽度
+    assert.match(settingsCss, /\.settings-shell\s+\.engine-list\s*\{[^}]*align-items:\s*stretch/s);
     assert.match(
       navCss,
       /@media\s*\(max-width:\s*720px\)[\s\S]*\.center-stream\s+\.center-header\s*\{[^}]*flex-wrap:\s*nowrap/s,

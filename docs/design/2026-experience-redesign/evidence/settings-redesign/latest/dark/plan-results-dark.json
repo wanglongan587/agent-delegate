@@ -1,0 +1,575 @@
+{
+  "plan": "Settings Redesign v1 (Presence v6 · 分组行 + inset group + 粘性动作条)",
+  "summary": {
+    "total": 29,
+    "passed": 29,
+    "failed": 0,
+    "failures": []
+  },
+  "results": [
+    {
+      "id": "A1",
+      "title": "零横向溢出；外壳 200px 导航 + 内容；gap 28px；padding-top 24px",
+      "ok": true,
+      "detail": {
+        "overflowX": 0,
+        "cols": "200px 762px",
+        "gap": "28px",
+        "paddingTop": "24px"
+      }
+    },
+    {
+      "id": "A2",
+      "title": "3 个分类 tab 纯文字、高 36px、14px；选中项白底 600 字重 + 非透明描边；未选中透明底",
+      "ok": true,
+      "detail": [
+        {
+          "text": "引擎",
+          "hasSvg": false,
+          "h": 36,
+          "fs": "14px",
+          "bg": "rgb(30, 33, 39)",
+          "weight": "600",
+          "borderColor": "rgba(255, 255, 255, 0.08)"
+        },
+        {
+          "text": "角色工坊",
+          "hasSvg": false,
+          "h": 36,
+          "fs": "14px",
+          "bg": "rgba(0, 0, 0, 0)",
+          "weight": "400",
+          "borderColor": "rgba(0, 0, 0, 0)"
+        },
+        {
+          "text": "通用",
+          "hasSvg": false,
+          "h": 36,
+          "fs": "14px",
+          "bg": "rgba(0, 0, 0, 0)",
+          "weight": "400",
+          "borderColor": "rgba(0, 0, 0, 0)"
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "页标题 20px/600；副标题 14px",
+      "ok": true,
+      "detail": {
+        "text": "本地引擎",
+        "fs": "20px",
+        "weight": "600"
+      }
+    },
+    {
+      "id": "A4",
+      "title": "页头两个操作为次级表面按钮（1px 描边 + surface 底 + 30px 高）",
+      "ok": true,
+      "detail": [
+        {
+          "text": "刷新运行态",
+          "cls": "ui-btn ui-btn--secondary btn ui-btn--sm btn-sm",
+          "border": "1px",
+          "bg": "rgb(30, 33, 39)",
+          "h": 30
+        },
+        {
+          "text": "重新扫描本地环境",
+          "cls": "ui-btn ui-btn--secondary btn ui-btn--sm btn-sm",
+          "border": "1px",
+          "bg": "rgb(30, 33, 39)",
+          "h": 30
+        }
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "4 个引擎行同宽（±1px）、同一 inset group（1px 描边 + 圆角 token）、行间 hairline",
+      "ok": true,
+      "detail": {
+        "widths": [
+          760,
+          760,
+          760,
+          760
+        ],
+        "parentBorder": "1px",
+        "parentRadius": "14px",
+        "rowBorderTops": [
+          "0px",
+          "1px",
+          "1px",
+          "1px"
+        ]
+      }
+    },
+    {
+      "id": "A6",
+      "title": "每行有状态胶囊（图标+文字）：可用=--sig-add，不可用=--sig-del（不可用行存在时必验红态）",
+      "ok": true,
+      "detail": {
+        "readyPills": 4,
+        "badPills": 0,
+        "pills": [
+          "ready:可接受新任务:rgb(74, 222, 128)",
+          "ready:可接受新任务:rgb(74, 222, 128)",
+          "ready:可接受新任务:rgb(74, 222, 128)",
+          "ready:可接受新任务:rgb(74, 222, 128)"
+        ]
+      }
+    },
+    {
+      "id": "A7",
+      "title": "唯一一条共享能力注释；每行 chip ≤2",
+      "ok": true,
+      "detail": {
+        "sharedNotes": 1,
+        "chipsPerRow": [
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "A8",
+      "title": "额度条 6px + role=progressbar；额度耗尽但读数<100% 时有诚实说明",
+      "ok": true,
+      "detail": [
+        {
+          "status": "ready",
+          "barH": null,
+          "role": null,
+          "valueNow": null,
+          "hasValueMax": false,
+          "contradiction": false
+        },
+        {
+          "status": "ready",
+          "barH": null,
+          "role": null,
+          "valueNow": null,
+          "hasValueMax": false,
+          "contradiction": false
+        },
+        {
+          "status": "ready",
+          "barH": null,
+          "role": null,
+          "valueNow": null,
+          "hasValueMax": false,
+          "contradiction": false
+        },
+        {
+          "status": "ready",
+          "barH": null,
+          "role": null,
+          "valueNow": null,
+          "hasValueMax": false,
+          "contradiction": false
+        }
+      ]
+    },
+    {
+      "id": "A9",
+      "title": "不可用行的告警框：3px 左条 + 内含 .btn 动作按钮（全部可用时跳过并记录）",
+      "ok": true,
+      "detail": {
+        "skipped": "all engines ready in this run"
+      }
+    },
+    {
+      "id": "A10",
+      "title": "详情默认收起；展开后行宽不变（±1px），详情为 96px 标签列两列 dl",
+      "ok": true,
+      "detail": {
+        "detailsClosed": true,
+        "before": 760,
+        "after": 760,
+        "listCols": "96px 616px"
+      }
+    },
+    {
+      "id": "A11",
+      "title": "本地集成探测：details 默认收起，含 2 行且每行有状态文字",
+      "ok": true,
+      "detail": {
+        "exists": true,
+        "open": false,
+        "summary": "本地集成探测（只读） · Cursor / Antigravity",
+        "rows": [
+          {
+            "text": "Cursor IDE本地配置探测（只读）未检测到C:\\Users\\wanglongan\\.cursor\\mcp.json（未配置）C:\\Users\\wanglo",
+            "pill": "未检测到"
+          },
+          {
+            "text": "Google Antigravity本地配置探测（只读）已检测到C:\\Users\\wanglongan\\.gemini\\config\\mcp_config.js",
+            "pill": "已检测到"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B1",
+      "title": "角色工坊两栏：列表 280px + 详情自适应，无第三栏，零横向溢出",
+      "ok": true,
+      "detail": {
+        "overflowX": 0,
+        "splitCols": "280px 458px",
+        "listWidth": 280,
+        "detailWidth": 458,
+        "splitChildren": 2,
+        "filterExists": true,
+        "filterAria": "搜索角色",
+        "rowCount": 16,
+        "sections": [
+          "identity",
+          "capability",
+          "persona",
+          "trust"
+        ],
+        "groupBorders": [
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          }
+        ]
+      }
+    },
+    {
+      "id": "B2",
+      "title": "角色列表有过滤输入框（aria-label=搜索角色），输入 codex 后列表收窄且只留匹配项，清空可恢复",
+      "ok": true,
+      "detail": {
+        "before": 16,
+        "after": 6,
+        "value": "codex"
+      }
+    },
+    {
+      "id": "B3",
+      "title": "详情表单分 4 组（身份与引擎 / 能力与范围 / 人设与备忘 / 信任档位），每组为 inset group",
+      "ok": true,
+      "detail": {
+        "sections": [
+          "identity",
+          "capability",
+          "persona",
+          "trust"
+        ],
+        "groupBorders": [
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          }
+        ]
+      }
+    },
+    {
+      "id": "B4",
+      "title": "角色表单行上下堆叠：控件列 ≥ 420px；分段按钮不折行不裁切（scrollWidth ≤ clientWidth+1，高 ≤34px）",
+      "ok": true,
+      "detail": {
+        "minControl": 424,
+        "btns": [
+          {
+            "text": "low",
+            "sw": 40,
+            "cw": 40,
+            "h": 28
+          },
+          {
+            "text": "medium",
+            "sw": 67,
+            "cw": 67,
+            "h": 28
+          },
+          {
+            "text": "high",
+            "sw": 46,
+            "cw": 46,
+            "h": 28
+          },
+          {
+            "text": "xhigh",
+            "sw": 51,
+            "cw": 51,
+            "h": 28
+          },
+          {
+            "text": "max",
+            "sw": 45,
+            "cw": 45,
+            "h": 28
+          },
+          {
+            "text": "只读设计 / 审核",
+            "sw": 110,
+            "cw": 110,
+            "h": 28
+          },
+          {
+            "text": "代码读写开发",
+            "sw": 98,
+            "cw": 98,
+            "h": 28
+          },
+          {
+            "text": "正方",
+            "sw": 46,
+            "cw": 46,
+            "h": 28
+          },
+          {
+            "text": "反方",
+            "sw": 46,
+            "cw": 46,
+            "h": 28
+          },
+          {
+            "text": "中立",
+            "sw": 46,
+            "cw": 46,
+            "h": 28
+          }
+        ],
+        "selects": [
+          {
+            "id": "roster-adapter-select",
+            "w": 424,
+            "sw": 422,
+            "cw": 422
+          },
+          {
+            "id": "roster-model-select",
+            "w": 424,
+            "sw": 422,
+            "cw": 422
+          },
+          {
+            "id": "roster-exec-target-select",
+            "w": 424,
+            "sw": 422,
+            "cw": 422
+          },
+          {
+            "id": "roster-skill-add-select",
+            "w": 424,
+            "sw": 422,
+            "cw": 422
+          }
+        ]
+      }
+    },
+    {
+      "id": "B5",
+      "title": "适用任务范围为多行 textarea（不再单行裁切）",
+      "ok": true,
+      "detail": {
+        "tag": "TEXTAREA",
+        "rows": "2",
+        "h": 96
+      }
+    },
+    {
+      "id": "B6",
+      "title": "底部动作条 position:sticky / bottom:0 / 有 border-top，且首屏无需滚动即可见（bottom ≤ innerHeight+1）",
+      "ok": true,
+      "detail": {
+        "exists": true,
+        "position": "sticky",
+        "bottom": "0px",
+        "borderTop": "1px",
+        "bg": "rgb(30, 33, 39)",
+        "rectBottom": 844,
+        "innerH": 900,
+        "saveBtn": "保存修改",
+        "saveDisabled": false
+      }
+    },
+    {
+      "id": "B7",
+      "title": "破坏性操作分级：删除角色与停用角色带 btn--danger（启用为次级）",
+      "ok": true,
+      "detail": {
+        "deleteCls": "ui-btn ui-btn--danger btn ui-btn--sm btn-sm btn-danger",
+        "disableCls": "ui-btn ui-btn--danger btn ui-btn--sm btn-sm btn-danger",
+        "disableText": "停用角色"
+      }
+    },
+    {
+      "id": "B9",
+      "title": "滚到底时粘性动作条不与末尾表单内容重叠（信任档位说明完整可见）",
+      "ok": true,
+      "detail": {
+        "scroller": "view-panel settings-shell",
+        "barTop": 780,
+        "lastRowBottom": 763,
+        "hintBottom": 417,
+        "hintVisible": true
+      }
+    },
+    {
+      "id": "B8",
+      "title": "引擎不可用横幅：图标 + 标题 + 说明 + 2 个动作按钮（前往引擎 / 切至可用引擎）",
+      "ok": true,
+      "detail": {
+        "skipped": "no role bound to an unavailable engine in this run"
+      }
+    },
+    {
+      "id": "C1",
+      "title": "通用页 3 个分组（外观 / 快捷键 / 版本），区标题在分组外，分组为 1px 描边 + 圆角 token",
+      "ok": true,
+      "detail": {
+        "titles": [
+          "外观",
+          "快捷键",
+          "版本"
+        ],
+        "groups": [
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          },
+          {
+            "border": "1px",
+            "radius": 14
+          }
+        ]
+      }
+    },
+    {
+      "id": "C2",
+      "title": "主题分段 3 项等宽（±1px），选项文案不含动态「当前」",
+      "ok": true,
+      "detail": [
+        {
+          "text": "跟随系统随系统外观切换",
+          "w": 88
+        },
+        {
+          "text": "亮色始终使用亮色",
+          "w": 88
+        },
+        {
+          "text": "暗色始终使用暗色",
+          "w": 88
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "快捷键说明起始 x 极差 ≤1px；键帽列等宽（固定 200px 列）",
+      "ok": true,
+      "detail": {
+        "descX": [
+          681,
+          681,
+          681,
+          681,
+          681,
+          681,
+          681,
+          681,
+          681,
+          681
+        ],
+        "spread": 0,
+        "kbdW": [
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112
+        ]
+      }
+    },
+    {
+      "id": "C4",
+      "title": "通用页无开发术语（本轮 / 不占首屏 / 来自本地守护进程）",
+      "ok": true,
+      "detail": {
+        "found": []
+      }
+    },
+    {
+      "id": "D1",
+      "title": "设置页所有可见文本字号 ≥13px（三页全量扫描）",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "D2",
+      "title": "非禁用文本节点 opacity ≥ 0.55（三页全量扫描）",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "D6",
+      "title": "暗色主题下结构断言成立：data-theme=dark、分组为深色 surface、零横向溢出",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "bg": "rgb(17, 19, 23)",
+        "groupBg": "rgb(30, 33, 39)",
+        "groupBorder": "rgba(255, 255, 255, 0.08)",
+        "text": "rgb(243, 245, 248)",
+        "overflowX": 0,
+        "pillBg": null
+      }
+    },
+    {
+      "id": "D3",
+      "title": "全流程零 console.error / 未捕获异常",
+      "ok": true,
+      "detail": {
+        "consoleErrors": [],
+        "exceptions": []
+      }
+    },
+    {
+      "id": "D4",
+      "title": "Esc 从设置返回进入前的来源视图",
+      "ok": true,
+      "detail": {
+        "afterEsc": "workspaces"
+      }
+    }
+  ]
+}

@@ -58,6 +58,7 @@ export function SettingsView(): ReactElement {
       aria-label="工作台配置与设置"
     >
       <div className="settings-category-bar">
+        <div className="settings-category-head">设置</div>
         <nav
           ref={tablistRef}
           className="settings-category-tabs"

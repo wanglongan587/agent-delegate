@@ -33,7 +33,8 @@
 | `presence-inbox-layout.css` | `main.tsx` 直接导入 | v6 方案 A 收件箱外壳、顶栏、分类标签栏、双栏队列网格、左侧待办票据与空状态 |
 | `presence-inbox-detail.css` | `main.tsx` 直接导入 | v6 收件箱右侧单事项决策卡片、命令预览盒、风险清单、计划步骤、底部运行中智能体条、原生确认 `<dialog>` 与 `@starting-style` 入场 |
 | `presence-output.css` | `main.tsx` 直接导入 | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
-| `presence-surfaces.css` | `main.tsx` 直接导入 | v6 证据台与全宽审阅外框、圆桌下一位单行路由条、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口 |
+| `presence-surfaces.css` | `main.tsx` 直接导入 | v6 证据台与全宽审阅外框、圆桌下一位单行路由条、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态收口（设置页规则已迁至 `presence-settings.css`） |
+| `presence-settings.css` | `main.tsx` 紧随 `presence-surfaces.css` 导入 | 设置页（引擎 / 角色工坊 / 通用）：200px 竖排分类导航 + 1000px 内容、区标题在分组外的 inset group（`.v6-set-group` / `.v6-set-row`）、引擎单列分行与状态胶囊、额度进度条、角色两栏 master-detail + 分组堆叠表单 + 粘性动作条（设计依据见 `SETTINGS-REDESIGN-PLAN.md`） |
 | `primitives.css` | `main.tsx` 直接导入 | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark`、命令面板等） |
 | `fix-navigation.css` → `fix-thread.css` → `fix-composer.css` → `fix-evidence.css` → `fix-overlays.css` | `main.tsx` 最后依次导入 | 导航、回合与计划、输入框窄屏与停止态、证据台、浮层的修正规则。排查思考箭头、触屏工具条和输入区时重点核对 |
 
@@ -130,7 +131,7 @@
 | **Agent 对话区** | 长文阅读舒适 | `810px` 居中阅读画布，无外层卡片，Agent 署名与折叠过程摘要合一为单行轻量头（`.v6-agent-turn-head`），用户消息右对齐浅气泡 |
 | **圆桌讨论** | 讨论连贯性 | 与对话区共用 `810px` 排版基准，通过字母徽标、名称、未回应标记和下一位路由条区隔发言，不做聊天气泡卡片堆砌。圆桌内用户消息与 Agent 共用发言轨道（`28px` 徽标列 + `14px` 列距，`<=580px` 容器列距 `8px`），徽标写「我」、署名写「你」；单人线程仍用右对齐浅气泡，两种形态不可混用 |
 | **代码审阅区** | 代码信息完整 | 全宽独立审阅工作区，代码不强制折行（容器内横向滚动），保留文件列表、范围切换、统一/双栏 Diff、逐块/逐文件审阅与合入门禁 |
-| **设置与记忆/规则** | 可理解与可维护 | 主干原型与产品的设置页均隐藏应用左侧栏，顶部保留带标签的搜索入口（`Mod+K`，快捷键文案由 `formatModShortcut` 按平台生成）和 `Esc 返回`，退出回到进入前的视图。待办/运行胶囊是产品扩展；`<=520px` 页头排成两行（首行面包屑 + 返回，次行搜索 + 状态胶囊）。产品正文采用 200px 竖排分类导航 + 772px 正文（总宽 1000px，≤860px 自动切横排）。记忆与规则保留应用侧栏，标题 `--fs-title: 22px`，内容列 `880px`，卡片 `--r-xl` + 纸面阴影；审计字段缺口说明用默认收起的 `<details>`，路径复制按钮在窄屏换行且文案不折行 |
+| **设置与记忆/规则** | 可理解与可维护 | 主干原型与产品的设置页均隐藏应用左侧栏，顶部保留带标签的搜索入口（`Mod+K`，快捷键文案由 `formatModShortcut` 按平台生成）和 `Esc 返回`，退出回到进入前的视图。待办/运行胶囊是产品扩展；`<=520px` 页头排成两行（首行面包屑 + 返回，次行搜索 + 状态胶囊）。产品正文采用 200px 竖排分类导航 + 772px 正文（总宽 1000px，≤860px 自动切横排）。**设置页重设计（2026-12-25）**：引擎页改为单列 inset group 引擎行（区标题外置 + 状态胶囊带语义色与图标 + 三列事实栅格 + 可访问额度进度条 + 共享能力注释 + 详情 disclosure）；角色工坊为 280px 列表（带过滤框）+ 详情分组堆叠表单（4 组）+ 粘性动作条（`margin-bottom: 64px` 避免滚到底遮挡）；通用页为 3 组行式设置 + 固定键帽列 + 等宽主题分段；分类导航保持纯文字。约束与机检断言见 `SETTINGS-REDESIGN-PLAN.md`。记忆与规则保留应用侧栏，标题 `--fs-title: 22px`，内容列 `880px`，卡片 `--r-xl` + 纸面阴影；审计字段缺口说明用默认收起的 `<details>`，路径复制按钮在窄屏换行且文案不折行 |
 
 ---
 

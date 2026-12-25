@@ -1,0 +1,14 @@
+{
+  "name": "Settings Redesign v1 (Presence v6 · 分组行 + inset group + 粘性动作条)",
+  "planDoc": "docs/design/2026-experience-redesign/SETTINGS-REDESIGN-PLAN.md",
+  "expect": {
+    "shell": { "navWidth": 200, "gap": 28, "paddingTop": 24 },
+    "tabs": { "count": 3, "height": 36, "fontSize": "14px", "activeWeight": 600 },
+    "title": { "fontSize": "20px", "weight": 600 },
+    "roster": { "listWidth": 280, "minDetailWidth": 450, "minControlWidth": 420, "maxSegmentedHeight": 34 },
+    "shortcuts": { "keyColumnWidth": 200, "maxDescriptionXSpread": 1 },
+    "general": { "themeOptionWidthSpread": 1 },
+    "minFontSize": 13,
+    "minTextOpacity": 0.55
+  }
+}

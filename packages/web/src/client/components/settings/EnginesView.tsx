@@ -20,23 +20,7 @@ import {
 } from '../../lib/engine-availability.js';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import { useAppStore } from '../../stores/app-store.js';
-import { Button } from '../ui/index.js';
-
-function adapterMonogram(adapterId: string): string {
-  switch (adapterId) {
-    case 'claude-code':
-    case 'claude':
-      return 'CC';
-    case 'codex':
-      return 'CX';
-    case 'opencode':
-      return 'OC';
-    case 'pi':
-      return 'PI';
-    default:
-      return adapterId.slice(0, 2).toUpperCase();
-  }
-}
+import { Button, EngineBrandIcon } from '../ui/index.js';
 
 function authLabel(status: ModelProbeEngineEntry['authStatus']): string {
   switch (status) {
@@ -145,7 +129,15 @@ function renderQuotaWindowRow(
   const resetLabel = formatQuotaResetLabel(win.resetsAt);
   return (
     <div key={kind} className="engine-quota" data-quota={kind}>
-      <div className="engine-quota__bar">
+      <div
+        className="engine-quota__bar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        aria-label={`${windowLabel}已用 ${pct}%`}
+        data-level={pct >= 90 ? 'critical' : 'normal'}
+      >
         <i style={{ width: `${pct}%` }} />
       </div>
       <div className="engine-quota__label tabular-nums">
@@ -184,7 +176,7 @@ export function EnginesView(): ReactElement {
   const [highlightedAdapter, setHighlightedAdapter] = useState<string | null>(
     () => pendingEngineAdapterId,
   );
-  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   useEffect(() => {
     if (driversModels === null && authStatus === 'authenticated') {
@@ -314,332 +306,384 @@ export function EnginesView(): ReactElement {
       },
     ];
 
+  const readyCount = probedEngines.filter((engine) => getEngineAvailability(engine).usable).length;
+  const probedAt = driversModels?.probedAt ?? doctorReport?.scannedAt ?? null;
+
   return (
-    <div className="full-view">
+    <div className="full-view v6-settings-view">
       <div className="view-header v6-settings-view-header">
         <div className="v6-settings-head-row">
           <h2>本地引擎</h2>
-          <div className="row-sm shrink-0">
+          <div className="v6-settings-head-actions">
             <Button
               size="sm"
-              variant="ghost"
+              variant="secondary"
               loading={quotaRefreshing}
               onClick={() => {
                 void handleRefreshQuota();
               }}
             >
-              <RefreshCw size={14} strokeWidth={1.5} />
+              <RefreshCw size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>刷新运行态</span>
             </Button>
             <Button
               size="sm"
-              variant="ghost"
+              variant="secondary"
               loading={doctorScanning || modelsLoading}
               onClick={() => {
                 void handleScanAll();
               }}
             >
-              <ShieldCheck size={14} strokeWidth={1.5} />
+              <ShieldCheck size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>重新扫描本地环境</span>
             </Button>
           </div>
         </div>
-        <div className="view-subtitle">
-          用你已经装好并登录的 CLI。只有“可接受新任务”的引擎会被派活。四个 CLI 的权限模型不同，边界能力也不同。
-        </div>
+        <p className="view-subtitle">
+          用已装好并登录的 CLI 派活：只有「可接受新任务」的引擎会被激活；权限模型与边界能力因引擎而异。
+        </p>
       </div>
 
-      <div className="scroller" style={{ flex: 1 }}>
-        <div className="studio-content">
-          <section className="studio-section" aria-label="本地 CLI 引擎与模型探测">
-            <div className="studio-section-head">
-              <h3>本地 CLI 引擎与模型探测</h3>
-              <span className="muted mono text-xs">Claude Code · OpenAI Codex · OpenCode · Pi Coding Agent</span>
+      <section className="v6-set-section" aria-label="本地 CLI 引擎与模型探测">
+        <div className="v6-set-section__head">
+          <h3 className="v6-set-section__title">本地 CLI 引擎</h3>
+          <span className="v6-set-section__hint" data-engines-overview="true">
+            {probedEngines.length === 0
+              ? '尚未探测'
+              : `${readyCount} / ${probedEngines.length} 可接受新任务`}
+            {probedAt !== null && probedAt.length > 0
+              ? ` · 最近探测 ${formatRelativeTime(probedAt)}`
+              : ''}
+          </span>
+        </div>
+
+        <div className="v6-set-group">
+          <div className="engine-list" role="list">
+          {probedEngines.length === 0 ? (
+            <div className="v6-set-row" role="listitem">
+              <div className="v6-set-row__label">
+                <span className="v6-set-row__title">还没有探测结果</span>
+                <span className="v6-set-row__hint">
+                  点右上角「重新扫描本地环境」后，这里会列出本机已安装的 CLI 引擎、登录状态与额度窗口。
+                </span>
+              </div>
+              <div className="v6-set-row__control" />
             </div>
+          ) : (
+            probedEngines.map((engine) => {
+              const availability = getEngineAvailability(engine);
+              const ready = availability.usable;
+              const models = engine.models ?? [];
+              const variantCount = Object.keys(engine.modelVariants ?? {}).length;
+              const ollamaCount = models.filter((m) => m.startsWith('ollama/')).length;
+              const lmStudioCount = models.filter((m) => m.startsWith('lmstudio/')).length;
+              const doctorAdapter = doctorReport?.adapters.find(
+                (a) => a.adapterId === engine.adapterId,
+              );
+              const capabilities =
+                doctorAdapter !== undefined ? doctorAdapter.capabilities : null;
+              const capabilityFacts =
+                capabilities !== null
+                  ? {
+                      interactiveApproval: capabilities.interactiveApproval,
+                      adapterId: engine.adapterId,
+                    }
+                  : null;
+              const chips = capabilityFacts !== null ? engineConsequenceChips(capabilityFacts) : null;
+              const shortChips =
+                capabilityFacts !== null ? engineConsequenceShortChips(capabilityFacts) : null;
+              const isNoSuspend = capabilities !== null && !capabilities.interactiveApproval;
+              const isHighlighted = highlightedAdapter === engine.adapterId;
+              const displayName =
+                engine.displayName || engineDisplayName(engine.adapterId) || engine.adapterId;
+              const quotaResolution =
+                engine.adapterId === 'codex'
+                  ? codexQuotaResolution
+                  : selectLatestValidQuota(engine.adapterId, engine.quota, null, null, false);
+              const effectiveQuota = quotaResolution.quota;
+              const recoverySummary =
+                availability.reason === 'probe_error'
+                  ? '本地引擎探测失败，请展开下方「详情」查看诊断信息或重新探测'
+                  : engineAvailabilityDetail(engine);
+              const activeRunCount = activeRunsByAdapter[engine.adapterId] ?? 0;
+              const primaryUsedPercent =
+                effectiveQuota?.primary != null ? clampPercent(effectiveQuota.primary.usedPercent) : null;
+              const quotaContradiction =
+                availability.reason === 'quota_blocked' &&
+                primaryUsedPercent !== null &&
+                primaryUsedPercent < 100;
 
-            <div className="engine-list">
-              {probedEngines.length === 0 ? (
-                <div className="engine-row">
-                  <span className="muted text-base">
-                    尚未获取环境体检报告，请点击上方「重新扫描本地环境」。
-                  </span>
-                </div>
-              ) : (
-                probedEngines.map((engine) => {
-                  const availability = getEngineAvailability(engine);
-                  const ready = availability.usable;
-                  const models = engine.models ?? [];
-                  const variantCount = Object.keys(engine.modelVariants ?? {}).length;
-                  const ollamaCount = models.filter((m) => m.startsWith('ollama/')).length;
-                  const lmStudioCount = models.filter((m) =>
-                    m.startsWith('lmstudio/'),
-                  ).length;
-                  const doctorAdapter = doctorReport?.adapters.find(
-                    (a) => a.adapterId === engine.adapterId,
-                  );
-                  const capabilities =
-                    doctorAdapter !== undefined ? doctorAdapter.capabilities : null;
-                  const capabilityFacts =
-                    capabilities !== null
-                      ? { interactiveApproval: capabilities.interactiveApproval, adapterId: engine.adapterId }
-                      : null;
-                  const chips = capabilityFacts !== null ? engineConsequenceChips(capabilityFacts) : null;
-                  const shortChips =
-                    capabilityFacts !== null ? engineConsequenceShortChips(capabilityFacts) : null;
-                  const isNoSuspend = capabilities !== null && !capabilities.interactiveApproval;
-                  const isHighlighted = highlightedAdapter === engine.adapterId;
-                  const displayName =
-                    engine.displayName || engineDisplayName(engine.adapterId) || engine.adapterId;
-                  const quotaResolution =
-                    engine.adapterId === 'codex'
-                      ? codexQuotaResolution
-                      : selectLatestValidQuota(
-                          engine.adapterId,
-                          engine.quota,
-                          null,
-                          null,
-                          false,
-                        );
-                  const effectiveQuota = quotaResolution.quota;
-                  const recoverySummary =
-                    availability.reason === 'probe_error'
-                      ? '本地引擎探测失败，请展开下方「详情」查看诊断信息或重新探测'
-                      : engineAvailabilityDetail(engine);
-
-                  const activeRunCount = activeRunsByAdapter[engine.adapterId] ?? 0;
-
-                  return (
-                    <div
-                      key={engine.adapterId}
-                      ref={(el) => {
-                        if (el !== null) {
-                          rowRefs.current.set(engine.adapterId, el);
-                        } else {
-                          rowRefs.current.delete(engine.adapterId);
-                        }
-                      }}
-                      data-engine-row={engine.adapterId}
-                      className={`engine-row v6-engine-card${isHighlighted ? ' is-highlighted' : ''}${isNoSuspend ? ' v6-engine-card--no-suspend' : ''}`}
-                    >
-                      <div className="engine-row__head v6-engine-card-top">
-                        <div className="row-sm min-w-0">
-                          <span className="desk-mono-badge v6-engine-mono" aria-hidden="true">
-                            {adapterMonogram(engine.adapterId)}
-                          </span>
-                          <strong className="v6-engine-name truncate">{displayName}</strong>
-                        </div>
-                        <div className="row-sm shrink-0">
-                          {ready ? (
-                            <Check size={16} strokeWidth={2} className="v6-engine-check" aria-label="可接受新任务" />
-                          ) : (
-                            <span
-                              className={`status-dot ${engine.installed ? 'status-dot--warn' : 'status-dot--err'}`}
-                              aria-label={engineAvailabilityLabel(availability.reason)}
-                            />
-                          )}
+              return (
+                <article
+                  key={engine.adapterId}
+                  ref={(el) => {
+                    if (el !== null) {
+                      rowRefs.current.set(engine.adapterId, el);
+                    } else {
+                      rowRefs.current.delete(engine.adapterId);
+                    }
+                  }}
+                  role="listitem"
+                  data-engine-row={engine.adapterId}
+                  data-engine-status={availability.reason}
+                  className={`engine-row v6-engine-card${isHighlighted ? ' is-highlighted' : ''}${isNoSuspend ? ' v6-engine-card--no-suspend' : ''}`}
+                >
+                  <div className="v6-engine-card-top">
+                    <div className="v6-engine-id">
+                      <EngineBrandIcon adapterId={engine.adapterId} size={20} />
+                      <div className="v6-engine-id__text">
+                        <strong className="v6-engine-name">{displayName}</strong>
+                        <div className="v6-engine-cap">
+                          <span>{authLabel(engine.authStatus)}</span>
+                          {activeRunCount > 0 ? (
+                            <>
+                              <span className="muted"> · </span>
+                              <span>运行中 {activeRunCount} 个回合</span>
+                            </>
+                          ) : null}
+                          {engine.version ? (
+                            <>
+                              <span className="muted"> · </span>
+                              <span className="mono">{engine.version}</span>
+                            </>
+                          ) : null}
                         </div>
                       </div>
-
-                      <div className="v6-engine-cap">
-                        <span>
-                          {ready ? '可接受新任务' : engineAvailabilityLabel(availability.reason)}
-                        </span>
-                        <span className="muted"> · </span>
-                        <span>{authLabel(engine.authStatus)}</span>
-                        {activeRunCount > 0 ? (
-                          <>
-                            <span className="muted"> · </span>
-                            <span>运行中 {activeRunCount}</span>
-                          </>
-                        ) : null}
-                      </div>
-
-                      {effectiveQuota?.primary ? (
-                        <div className="engine-quota-group">
-                          {renderQuotaWindowRow(effectiveQuota.primary, 'primary', '主额度窗口')}
-                        </div>
-                      ) : (
-                        <div className="muted text-xs">
-                          {quotaResolution.stale
-                            ? '最近一次刷新失败，尚未获取到可用的额度快照'
-                            : '该引擎不提供额度窗口'}
-                        </div>
-                      )}
-
-                      {capabilities !== null ? (
-                        <div className="engine-consequence-list engine-chips v6-cap-chips" id={`engine-chips-${engine.adapterId}`}>
-                          {/* 卡面只放短 chip：完整诚实句子与长风险说明在 title 与下方「详情」里。 */}
-                          <span
-                            className={`chip engine-consequence-item${isNoSuspend ? ' engine-consequence-item--warn-neutral' : ''}`}
-                            data-chip="can-suspend"
-                            title={chips!.canSuspend}
-                          >
-                            {isNoSuspend ? (
-                              <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
-                            ) : null}
-                            <span>{shortChips!.canSuspend}</span>
-                          </span>
-                          <span
-                            className="chip engine-consequence-item"
-                            data-chip="on-escape"
-                            title={chips!.onEscape}
-                          >
-                            {shortChips!.onEscape}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="muted text-xs" data-chip="unknown">
-                          能力信息未扫描：点「重新扫描本地环境」后显示后果说明。
-                        </div>
-                      )}
-
-                      {!ready ? (
-                        <div className="engine-recovery-row" role="status">
-                          <span className="text-danger text-xs">{recoverySummary}</span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            loading={doctorScanning || modelsLoading}
-                            onClick={() => {
-                              void handleScanAll();
-                            }}
-                          >
-                            重新探测
-                          </Button>
-                        </div>
-                      ) : null}
-
-                      <details className="engine-details">
-                        <summary>详情</summary>
-                        {effectiveQuota?.secondary || quotaResolution.stale ? (
-                          <div className="engine-details__quota">
-                            {effectiveQuota?.secondary
-                              ? renderQuotaWindowRow(effectiveQuota.secondary, 'secondary', '次额度窗口')
-                              : null}
-                            {quotaResolution.stale && effectiveQuota?.primary ? (
-                              <div className="muted text-xs" data-quota-stale="true">
-                                最近一次刷新失败，当前显示 {formatRelativeTime(effectiveQuota.fetchedAt)} 的有效读数
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : null}
-                        {isNoSuspend ? (
-                          <div className="engine-nosuspend-note text-xs" data-nosuspend-warning={engine.adapterId}>
-                            风险提示：该引擎无执行前裁决，无法在运行前挂起等你批准高危操作。
-                          </div>
-                        ) : null}
-                        <dl className="engine-details__list">
-                          <dt>版本</dt>
-                          <dd className="mono">{engine.version ?? '未检测到'}</dd>
-                          <dt>当前并发</dt>
-                          <dd className="mono" data-engine-concurrency={engine.adapterId}>
-                            当前并发 {activeRunCount} 个回合
-                          </dd>
-                          <dt>模型</dt>
-                          <dd className="mono">
-                            已探测 {engine.models.length} 个
-                            {engine.defaultModel ? ` · 默认 ${engine.defaultModel}` : ''}
-                          </dd>
-                          <dt>推理强度</dt>
-                          <dd className="mono">{engine.supportedEfforts.join(' / ')}</dd>
-                          {engine.credentialSource ? (
-                            <>
-                              <dt>凭证来源</dt>
-                              <dd className="mono" title={engine.credentialSource}>
-                                {formatCredentialSource(engine.credentialSource)}
-                              </dd>
-                            </>
-                          ) : null}
-                          <dt>路径</dt>
-                          <dd className="mono">{engine.executablePath ?? '未检测到可执行文件'}</dd>
-                          {engine.adapterId === 'opencode' &&
-                          (variantCount > 0 || ollamaCount > 0 || lmStudioCount > 0) ? (
-                            <>
-                              <dt>模型来源</dt>
-                              <dd className="mono">
-                                {`变体 ${variantCount} 组 · Ollama ${ollamaCount} · LM Studio ${lmStudioCount}`}
-                              </dd>
-                            </>
-                          ) : null}
-                          <dt>探测时间</dt>
-                          <dd className="mono">{engine.probedAt}</dd>
-                          {engine.error ? (
-                            <>
-                              <dt>诊断信息</dt>
-                              <dd className="mono text-danger">{engine.error}</dd>
-                            </>
-                          ) : null}
-                          {capabilities !== null ? (
-                            <>
-                              <dt>Planner MCP</dt>
-                              <dd>
-                                {capabilities.mcpStreamableHttp || capabilities.mcpStdio
-                                  ? '支持（Streamable HTTP / stdio）'
-                                  : '不支持'}
-                              </dd>
-                              <dt>后果</dt>
-                              <dd>
-                                <div>{chips!.canSuspend}</div>
-                                <div>{chips!.onEscape}</div>
-                              </dd>
-                              <dt>备注</dt>
-                              <dd>
-                                {engineConsequenceDetailLines(capabilityFacts!).map((line) => (
-                                  <div key={line}>{line}</div>
-                                ))}
-                              </dd>
-                            </>
-                          ) : null}
-                        </dl>
-                      </details>
                     </div>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          <details className="v6-engines-readonly-details" aria-label="本地只读集成探测">
-            <summary className="v6-engines-readonly-summary">
-              本地集成探测（只读） · Cursor / Antigravity
-            </summary>
-            <div className="engine-list v6-engines-readonly-list">
-              {readonlyIntegrations.map((ro) => (
-                <div key={ro.source} className="engine-row engine-row--compact">
-                  <div className="engine-row__head">
-                    <div className="row-sm">
+                    <div className="v6-engine-card__actions">
                       <span
-                        className={`status-dot ${ro.detected ? 'status-dot--ok' : 'status-dot--muted'}`}
-                      />
-                      <strong style={{ fontSize: '14px' }}>{ro.displayName}</strong>
-                      <span className="secondary text-xs">本地配置探测（只读）</span>
+                        className={`v6-status-pill ${ready ? 'v6-status-pill--ok' : 'v6-status-pill--bad'}`}
+                        data-engine-pill={availability.reason}
+                      >
+                        {ready ? (
+                          <Check size={13} strokeWidth={2.2} aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle size={13} strokeWidth={1.9} aria-hidden="true" />
+                        )}
+                        <span>{ready ? '可接受新任务' : engineAvailabilityLabel(availability.reason)}</span>
+                      </span>
                     </div>
-                    <span className="mono text-xs muted">
-                      {ro.version ?? (ro.detected ? '已检测到' : '未检测到')}
-                    </span>
                   </div>
-                  <div
-                    className="muted mono text-xs"
-                    style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                  >
-                    {ro.configPath
-                      ? `${ro.configPath} (${ro.configExists ? '配置存在' : '未配置'})`
-                      : '配置路径：待扫描'}
-                  </div>
-                  {ro.dbPath ? (
+
+                  <dl className="v6-engine-facts">
+                    <div className="v6-engine-fact">
+                      <dt>模型</dt>
+                      <dd>
+                        已探测 {engine.models.length} 个
+                        {engine.defaultModel ? ` · 默认 ${engine.defaultModel}` : ''}
+                      </dd>
+                    </div>
+                    <div className="v6-engine-fact">
+                      <dt>推理强度</dt>
+                      <dd>{engine.supportedEfforts.join(' / ')}</dd>
+                    </div>
+                    <div className="v6-engine-fact">
+                      <dt>路径</dt>
+                      <dd>{engine.executablePath ?? '未检测到可执行文件'}</dd>
+                    </div>
+                  </dl>
+
+                  {effectiveQuota?.primary ? (
+                    <div className="engine-quota-group">
+                      {renderQuotaWindowRow(effectiveQuota.primary, 'primary', '主额度窗口')}
+                      {quotaContradiction ? (
+                        <p className="v6-quota-note" data-quota-contradiction="true">
+                          读数显示已用 {primaryUsedPercent}%，与「额度耗尽」状态不一致：可能是订阅级限流或账号级限制，请以引擎返回的状态为准。
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="v6-quota-note">
+                      {quotaResolution.stale
+                        ? '最近一次刷新失败，尚未获取到可用的额度快照'
+                        : '该引擎不提供额度窗口'}
+                    </p>
+                  )}
+
+                  {capabilities !== null ? (
                     <div
-                      className="muted mono text-xs"
-                      style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                      className="engine-consequence-list engine-chips v6-cap-chips"
+                      id={`engine-chips-${engine.adapterId}`}
                     >
-                      {ro.dbPath} ({ro.dbExists ? '索引库就绪' : '未发现'})
+                      {/* 卡面只放短 chip：完整诚实句子与长风险说明在 title 与下方「详情」里。 */}
+                      <span
+                        className={`chip engine-consequence-item${isNoSuspend ? ' engine-consequence-item--warn-neutral' : ''}`}
+                        data-chip="can-suspend"
+                        title={chips!.canSuspend}
+                      >
+                        {isNoSuspend ? (
+                          <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
+                        ) : null}
+                        <span>{shortChips!.canSuspend}</span>
+                      </span>
+                      <span
+                        className="chip engine-consequence-item"
+                        data-chip="on-escape"
+                        title={chips!.onEscape}
+                      >
+                        {shortChips!.onEscape}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="v6-quota-note" data-chip="unknown">
+                      能力信息未扫描：点「重新扫描本地环境」后显示后果说明。
+                    </p>
+                  )}
+
+                  {!ready ? (
+                    <div className="engine-recovery-row" role="status">
+                      <div className="engine-recovery-row__body">
+                        <AlertTriangle size={14} strokeWidth={1.8} aria-hidden="true" />
+                        <span>{recoverySummary}</span>
+                      </div>
+                      <div className="engine-recovery-row__actions">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={doctorScanning || modelsLoading}
+                          onClick={() => {
+                            void handleScanAll();
+                          }}
+                        >
+                          重新探测
+                        </Button>
+                      </div>
                     </div>
                   ) : null}
-                </div>
-              ))}
-            </div>
-          </details>
+
+                  <details className="engine-details">
+                    <summary>详情</summary>
+                    {effectiveQuota?.secondary || quotaResolution.stale ? (
+                      <div className="engine-details__quota">
+                        {effectiveQuota?.secondary
+                          ? renderQuotaWindowRow(effectiveQuota.secondary, 'secondary', '次额度窗口')
+                          : null}
+                        {quotaResolution.stale && effectiveQuota?.primary ? (
+                          <div className="v6-quota-note" data-quota-stale="true">
+                            最近一次刷新失败，当前显示 {formatRelativeTime(effectiveQuota.fetchedAt)} 的有效读数
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {isNoSuspend ? (
+                      <div className="engine-nosuspend-note" data-nosuspend-warning={engine.adapterId}>
+                        风险提示：该引擎无执行前裁决，无法在运行前挂起等你批准高危操作。
+                      </div>
+                    ) : null}
+                    <dl className="engine-details__list">
+                      <dt>版本</dt>
+                      <dd className="mono">{engine.version ?? '未检测到'}</dd>
+                      <dt>当前并发</dt>
+                      <dd className="mono" data-engine-concurrency={engine.adapterId}>
+                        当前并发 {activeRunCount} 个回合
+                      </dd>
+                      <dt>模型</dt>
+                      <dd className="mono">
+                        已探测 {engine.models.length} 个
+                        {engine.defaultModel ? ` · 默认 ${engine.defaultModel}` : ''}
+                      </dd>
+                      <dt>推理强度</dt>
+                      <dd className="mono">{engine.supportedEfforts.join(' / ')}</dd>
+                      {engine.credentialSource ? (
+                        <>
+                          <dt>凭证来源</dt>
+                          <dd className="mono" title={engine.credentialSource}>
+                            {formatCredentialSource(engine.credentialSource)}
+                          </dd>
+                        </>
+                      ) : null}
+                      <dt>路径</dt>
+                      <dd className="mono">{engine.executablePath ?? '未检测到可执行文件'}</dd>
+                      {engine.adapterId === 'opencode' &&
+                      (variantCount > 0 || ollamaCount > 0 || lmStudioCount > 0) ? (
+                        <>
+                          <dt>模型来源</dt>
+                          <dd className="mono">
+                            {`变体 ${variantCount} 组 · Ollama ${ollamaCount} · LM Studio ${lmStudioCount}`}
+                          </dd>
+                        </>
+                      ) : null}
+                      <dt>探测时间</dt>
+                      <dd className="mono">{engine.probedAt}</dd>
+                      {engine.error ? (
+                        <>
+                          <dt>诊断信息</dt>
+                          <dd className="mono text-danger">{engine.error}</dd>
+                        </>
+                      ) : null}
+                      {capabilities !== null ? (
+                        <>
+                          <dt>后果</dt>
+                          <dd>
+                            <div>{chips!.canSuspend}</div>
+                            <div>{chips!.onEscape}</div>
+                          </dd>
+                          <dt>备注</dt>
+                          <dd>
+                            {engineConsequenceDetailLines(capabilityFacts!).map((line) => (
+                              <div key={line}>{line}</div>
+                            ))}
+                          </dd>
+                        </>
+                      ) : null}
+                    </dl>
+                  </details>
+                </article>
+              );
+            })
+          )}
+          </div>
         </div>
-      </div>
+
+        <p className="v6-set-note" data-engines-shared-note="true">
+          能力标签因引擎而异：能否挂起等你裁决、越界（超出子任务允许路径）如何处理，以每行标签与「详情」里的后果说明为准。
+        </p>
+      </section>
+
+      <details className="v6-engines-readonly-details" aria-label="本地只读集成探测">
+        <summary className="v6-engines-readonly-summary">
+          本地集成探测（只读） · Cursor / Antigravity
+        </summary>
+        <div className="v6-set-group">
+          <div className="engine-list v6-engines-readonly-list" role="list">
+          {readonlyIntegrations.map((ro) => (
+            <div
+              key={ro.source}
+              role="listitem"
+              data-integration-row={ro.source}
+              className="engine-row engine-row--compact"
+            >
+              <div className="v6-integration-row__head">
+                <span className="v6-integration-row__id">
+                  <span
+                    className={`status-dot ${ro.detected ? 'status-dot--ok' : 'status-dot--muted'}`}
+                    aria-hidden="true"
+                  />
+                  <span>{ro.displayName}</span>
+                  {ro.version ? <span className="mono v6-set-row__hint">{ro.version}</span> : null}
+                  <span className="v6-set-row__hint">本地配置探测（只读）</span>
+                </span>
+                <span
+                  className={`v6-status-pill ${ro.detected ? 'v6-status-pill--ok' : 'v6-status-pill--muted'}`}
+                >
+                  {ro.detected ? '已检测到' : '未检测到'}
+                </span>
+              </div>
+              <div className="v6-integration-row__path">
+                {ro.configPath
+                  ? `${ro.configPath}（${ro.configExists ? '配置存在' : '未配置'}）`
+                  : '配置路径：待扫描'}
+              </div>
+              {ro.dbPath ? (
+                <div className="v6-integration-row__path">
+                  {ro.dbPath}（{ro.dbExists ? '索引库就绪' : '未发现'}）
+                </div>
+              ) : null}
+            </div>
+          ))}
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

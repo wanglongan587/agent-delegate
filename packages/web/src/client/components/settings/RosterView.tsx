@@ -12,7 +12,7 @@ import {
   getEngineAvailability,
   supportsPlannerMcp,
 } from '@agent-delegate/shared';
-import { AlertTriangle, ArrowLeft, Check, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import {
   type FormEvent,
   type ReactElement,
@@ -125,6 +125,7 @@ export function RosterView(): ReactElement {
 
   const isNarrowViewport = useIsNarrowViewport();
 
+  const [roleFilter, setRoleFilter] = useState('');
   const [selectedRosterId, setSelectedRosterId] = useState<string | null>(
     () => pendingRosterAgentId,
   );
@@ -236,6 +237,25 @@ export function RosterView(): ReactElement {
     () => rosterAgents.find((a) => a.id === selectedRosterId) ?? rosterAgents[0] ?? null,
     [rosterAgents, selectedRosterId],
   );
+
+  const filteredRosterAgents = useMemo(() => {
+    const q = roleFilter.trim().toLowerCase();
+    if (q.length === 0) {
+      return rosterAgents;
+    }
+    return rosterAgents.filter((agent) => {
+      const haystack = [
+        agent.displayName,
+        agent.monogram ?? '',
+        engineDisplayName(agent.adapterId),
+        agent.model ?? '',
+        agent.specialtySummary ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [rosterAgents, roleFilter]);
 
   const skillById = useMemo(() => {
     const map = new Map<string, (typeof skills)[number]>();
@@ -846,7 +866,7 @@ export function RosterView(): ReactElement {
       <div className="view-header v6-settings-view-header">
         <div className="v6-settings-head-row">
           <h2>角色工坊</h2>
-          <div className="row-sm shrink-0">
+          <div className="v6-settings-head-actions">
             <Button
               id="btn-roster-create"
               size="sm"
@@ -854,26 +874,42 @@ export function RosterView(): ReactElement {
               disabled={rosterBusy}
               onClick={startNewRosterForm}
             >
-              <Plus size={14} strokeWidth={1.5} />
+              <Plus size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>新建角色</span>
             </Button>
           </div>
         </div>
-        <div className="view-subtitle">
+        <p className="view-subtitle">
           角色 = 人设（怎么说话、干什么）+ 备忘（事实性偏好）+ 引擎 + 技能 + 信任档 + 默认立场。
-        </div>
+        </p>
       </div>
 
-      <div className="split-view roster-split-view" style={{ flex: 1, minHeight: 0 }}>
+      <div className="split-view roster-split-view">
         {showListColumn ? (
           <div className="list-column roster-list-column" aria-label="角色列表">
-            <div ref={listScrollerRef} className="scroller roster-list-scroller" style={{ flex: 1 }}>
+            <div className="roster-filter">
+              <Search size={14} strokeWidth={1.6} aria-hidden="true" />
+              <input
+                id="roster-filter-input"
+                className="input"
+                type="search"
+                aria-label="搜索角色"
+                placeholder="搜索角色、引擎或模型"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+              />
+            </div>
+            <div ref={listScrollerRef} className="scroller roster-list-scroller">
               {rosterAgents.length === 0 ? (
-                <div className="muted text-base" style={{ padding: '24px 16px' }}>
-                  当前角色列表为空，点击右上角「新建角色」创建智能体。
+                <div className="v6-set-note" style={{ padding: '12px' }}>
+                  还没有角色：点右上角「新建角色」，这里就会列出可委派的智能体。
+                </div>
+              ) : filteredRosterAgents.length === 0 ? (
+                <div className="v6-set-note" style={{ padding: '12px' }}>
+                  没有符合「{roleFilter}」的角色，清空搜索框可恢复完整列表。
                 </div>
               ) : (
-                rosterAgents.map((agent) => {
+                filteredRosterAgents.map((agent) => {
                   const isActive = !creatingRoster && selectedAgent?.id === agent.id;
                   const probe = engineProbeByAdapter.get(agent.adapterId);
                   const avail = probe !== undefined ? getEngineAvailability(probe) : null;
@@ -916,7 +952,8 @@ export function RosterView(): ReactElement {
                       </div>
                       {engineWarn !== null ? (
                         <div className="roster-role-row__warn" role="status">
-                          {engineWarn}
+                          <span className="status-dot status-dot--err" aria-hidden="true" />
+                          <span>{engineWarn}</span>
                         </div>
                       ) : null}
                     </button>
@@ -928,10 +965,7 @@ export function RosterView(): ReactElement {
         ) : null}
 
         {showDetailColumn ? (
-          <div
-            ref={detailScrollerRef}
-            className="detail-column scroller roster-detail-column"
-          >
+          <div ref={detailScrollerRef} className="detail-column roster-detail-column">
             {isNarrowViewport ? (
               <div className="roster-narrow-bar">
                 <Button
@@ -941,28 +975,38 @@ export function RosterView(): ReactElement {
                   disabled={rosterBusy}
                   onClick={handleNarrowBackToList}
                 >
-                  <ArrowLeft size={14} strokeWidth={1.5} />
+                  <ArrowLeft size={14} strokeWidth={1.6} aria-hidden="true" />
                   <span>返回角色列表</span>
                 </Button>
               </div>
             ) : null}
 
             {!creatingRoster && selectedAgent === null ? (
-              <div className="muted text-base">请选择左侧角色，或点击「新建角色」。</div>
+              <div className="v6-set-group">
+                <div className="v6-set-row">
+                  <div className="v6-set-row__label">
+                    <span className="v6-set-row__title">还没有选中角色</span>
+                    <span className="v6-set-row__hint">
+                      从左侧选择一个角色开始编辑，或点右上角「新建角色」。
+                    </span>
+                  </div>
+                  <div className="v6-set-row__control" />
+                </div>
+              </div>
             ) : (
               <form
                 id="roster-editor-form"
-                className="stack-md roster-editor-form"
+                className="roster-editor-form"
                 onSubmit={(e) => {
                   void handleSaveRoster(e);
                 }}
               >
-                <div className="flex-between" style={{ flexWrap: 'wrap', gap: '10px' }}>
+                <div className="roster-editor-head">
                   <div>
-                    <h3 id="roster-editor-heading" style={{ margin: 0, fontSize: '17px', fontWeight: 600 }}>
+                    <h3 id="roster-editor-heading">
                       {creatingRoster ? '新建智能体角色' : selectedAgent?.displayName}
                     </h3>
-                    <div id="roster-editor-subtitle" className="secondary text-xs">
+                    <div id="roster-editor-subtitle" className="v6-set-row__hint">
                       {creatingRoster
                         ? '填写角色名称、CLI 引擎、模型、技能、提示词与信任档位'
                         : `${selectedAgent?.isBuiltinPreset ? '内置预置角色' : '自定义智能体角色'} · 当前档位：${TRUST_MODE_SPECS[rosterTrustMode].label}${isDirty ? '（草稿未保存）' : ''}`}
@@ -972,6 +1016,7 @@ export function RosterView(): ReactElement {
                   {!creatingRoster && selectedAgent !== null ? (
                     <Button
                       size="sm"
+                      variant={selectedAgent.enabled ? 'danger' : 'secondary'}
                       disabled={rosterBusy}
                       onClick={() => {
                         void handleToggleRosterEnabled(selectedAgent);
@@ -984,16 +1029,19 @@ export function RosterView(): ReactElement {
 
                 {boundEngineUnavailable && engineProbe !== undefined ? (
                   <div className="roster-engine-alert" role="status">
-                    <div className="stack-xs min-w-0">
-                      <strong className="text-sm">
-                        绑定引擎 {engineDisplayName(engineProbe.adapterId)} 当前不可用（
-                        {engineAvailabilityLabel(engineAvailability!.reason)}）
-                      </strong>
-                      <span className="secondary text-xs">
-                        {engineAvailabilityDetail(engineProbe)}
+                    <div className="roster-engine-alert__body">
+                      <AlertTriangle size={16} strokeWidth={1.8} aria-hidden="true" />
+                      <span className="min-w-0">
+                        <strong className="roster-engine-alert__title">
+                          绑定引擎 {engineDisplayName(engineProbe.adapterId)} 当前不可用（
+                          {engineAvailabilityLabel(engineAvailability!.reason)}）
+                        </strong>
+                        <span className="roster-engine-alert__detail">
+                          {engineAvailabilityDetail(engineProbe)}
+                        </span>
                       </span>
                     </div>
-                    <div className="row-xs shrink-0">
+                    <div className="v6-settings-head-actions">
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1008,6 +1056,7 @@ export function RosterView(): ReactElement {
                       {fallbackEngine !== null ? (
                         <Button
                           size="sm"
+                          variant="secondary"
                           onClick={() => {
                             setRosterAdapter(fallbackEngine.adapterId);
                             setRosterModel('');
@@ -1041,437 +1090,489 @@ export function RosterView(): ReactElement {
                   </div>
                 ) : null}
 
-                <div className="form-grid">
-                  {/* 1. 角色名称 */}
-                  <div className="field">
-                    <label htmlFor="roster-name-input">角色名称</label>
-                    <input
-                      id="roster-name-input"
-                      className="input"
-                      placeholder="例如：架构师 / 前端工程师"
-                      value={rosterName}
-                      onChange={(e) => setRosterName(e.target.value)}
-                      required
-                    />
+                {/* 1. 身份与引擎 */}
+                <section className="v6-set-section" data-settings-group="identity" aria-label="身份与引擎">
+                  <div className="v6-set-section__head">
+                    <h4 className="v6-set-section__title">身份与引擎</h4>
                   </div>
-
-                  {/* 2. 绑定 CLI 引擎 */}
-                  <div className="field">
-                    <label htmlFor="roster-adapter-select">绑定 CLI 引擎</label>
-                    <select
-                      id="roster-adapter-select"
-                      className="select"
-                      value={rosterAdapter}
-                      onChange={(e) => {
-                        const nextAdapter = e.target.value as AdapterId;
-                        if (nextAdapter !== rosterAdapter) {
-                          setRosterAdapter(nextAdapter);
-                          setRosterModel('');
-                          setUseCustomModelInput(false);
-                        }
-                      }}
-                    >
-                      {ADAPTER_IDS.map((id) => (
-                        <option key={id} value={id}>
-                          {engineDisplayName(id)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* 2b. Planner 权限勾选独占整行，避免左侧「角色名称」下方出现大片留白 */}
-                  <div className="field roster-planner-field">
-                    <label className="checkbox-label roster-checkbox-label" htmlFor="roster-can-delegate">
-                      <input
-                        id="roster-can-delegate"
-                        type="checkbox"
-                        checked={rosterCanDelegate}
-                        onChange={(e) => setRosterCanDelegate(e.target.checked)}
-                      />
-                      <span>可担任 Planner（可委派）</span>
-                    </label>
-                    {plannerCapabilityChecking ? (
-                      <div className="field-hint" role="status">
-                        正在检测本地引擎的 Planner MCP 能力…
+                  <div className="v6-set-group">
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-name-input">角色名称</label>
+                        <span className="v6-set-row__hint">在对话、圆桌与委派列表里显示的名字。</span>
                       </div>
-                    ) : plannerIncompatible ? (
-                      <div
-                        id="roster-planner-incompat-warning"
-                        role="alert"
-                        className="form-error"
-                      >
-                        {plannerIncompatibleMessage(rosterAdapter)}
-                      </div>
-                    ) : (
-                      <div className="field-hint">
-                        Planner 角色需要支持 MCP 工具的引擎（Claude Code / OpenAI Codex / OpenCode / 支持内置 MCP 的 Pi Coding Agent）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 3. 默认模型（支持下拉与手动输入） */}
-                  <div className="field">
-                    <label htmlFor="roster-model-select">默认模型</label>
-                    <div className="stack-xs">
-                      <select
-                        id="roster-model-select"
-                        className="select"
-                        value={selectValue}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === CUSTOM_MODEL_OPTION) {
-                            setUseCustomModelInput(true);
-                          } else {
-                            setUseCustomModelInput(false);
-                            setRosterModel(val);
-                          }
-                        }}
-                      >
-                        <option value="">
-                          {engineProbe?.defaultModel
-                            ? `跟随引擎默认 (${engineProbe.defaultModel})`
-                            : '跟随引擎默认'}
-                        </option>
-                        {probedModels.map((modelId) => (
-                          <option key={modelId} value={modelId}>
-                            {modelId}
-                          </option>
-                        ))}
-                        <option value={CUSTOM_MODEL_OPTION}>手动输入自定义模型 ID…</option>
-                      </select>
-
-                      {useCustomModelInput ? (
+                      <div className="v6-set-row__control">
                         <input
-                          id="roster-model-input"
-                          aria-label="自定义模型 ID"
-                          className="input mono"
-                          placeholder="输入自定义模型 ID，例如 claude-sonnet-4-5"
-                          value={rosterModel}
-                          onChange={(e) => setRosterModel(e.target.value)}
+                          id="roster-name-input"
+                          className="input"
+                          placeholder="例如：架构师 / 前端工程师"
+                          value={rosterName}
+                          onChange={(e) => setRosterName(e.target.value)}
+                          required
                         />
-                      ) : null}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* 4. 推理强度 */}
-                  <div className="field">
-                    <label>推理强度</label>
-                    <div className="segmented" role="radiogroup" aria-label="推理强度">
-                      {supportedEfforts.map((ef) => (
-                        <button
-                          key={ef}
-                          type="button"
-                          role="radio"
-                          aria-checked={effectiveRosterEffort === ef}
-                          className="segmented-btn"
-                          onClick={() => setRosterEffort(ef)}
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-adapter-select">绑定 CLI 引擎</label>
+                        <span className="v6-set-row__hint">切换引擎会清空下方已选模型。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <select
+                          id="roster-adapter-select"
+                          className="select"
+                          value={rosterAdapter}
+                          onChange={(e) => {
+                            const nextAdapter = e.target.value as AdapterId;
+                            if (nextAdapter !== rosterAdapter) {
+                              setRosterAdapter(nextAdapter);
+                              setRosterModel('');
+                              setUseCustomModelInput(false);
+                            }
+                          }}
                         >
-                          {ef}
-                        </button>
-                      ))}
+                          {ADAPTER_IDS.map((id) => (
+                            <option key={id} value={id}>
+                              {engineDisplayName(id)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
-                  </div>
-                  {/* 4b. 适用任务范围（whenToUse）与权限/执行通道 */}
-                  <div className="field roster-planner-field">
-                    <label htmlFor="roster-specialty-input">适用任务范围（whenToUse）</label>
-                    <input
-                      id="roster-specialty-input"
-                      className="input"
-                      placeholder="例如：负责前端页面开发、组件样式与交互体验，或高难方案审核"
-                      value={rosterSpecialty}
-                      onChange={(e) => setRosterSpecialty(e.target.value)}
-                    />
-                  </div>
 
-                  <div className="field">
-                    <label>权限模式</label>
-                    <div className="segmented" role="radiogroup" aria-label="角色权限模式">
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={rosterPermissionMode === 'readonly_review'}
-                        className="segmented-btn"
-                        onClick={() => setRosterPermissionMode('readonly_review')}
-                      >
-                        只读设计 / 审核
-                      </button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={rosterPermissionMode === 'workspace_write'}
-                        className="segmented-btn"
-                        onClick={() => setRosterPermissionMode('workspace_write')}
-                      >
-                        代码读写开发
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor="roster-exec-target-select">执行通道</label>
-                    <select
-                      id="roster-exec-target-select"
-                      className="select"
-                      value={rosterExecutionTarget}
-                      onChange={(e) =>
-                        setRosterExecutionTarget(e.target.value as RoleExecutionTarget)
-                      }
-                    >
-                      <option value="headless_cli">无头 CLI 模型执行（支持并发工作树）</option>
-                      <option value="antigravity_ide">唤起 Antigravity IDE 伴生窗口</option>
-                    </select>
-                  </div>
-
-                  {/* 4c. 圆桌默认立场 */}
-                  <div className="field">
-                    <label>圆桌默认立场</label>
-                    <div
-                      className="segmented"
-                      role="group"
-                      aria-label="圆桌默认立场"
-                      style={{ justifySelf: 'start' }}
-                    >
-                      {(
-                        [
-                          ['pro', '正方'],
-                          ['con', '反方'],
-                          ['neutral', '中立'],
-                        ] as const
-                      ).map(([stanceValue, label]) => (
-                        <button
-                          key={stanceValue}
-                          type="button"
-                          className="segmented-btn"
-                          data-stance-option={stanceValue}
-                          aria-pressed={rosterStance === stanceValue}
-                          onClick={() => setRosterStance(stanceValue)}
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-model-select">默认模型</label>
+                        <span className="v6-set-row__hint">留空跟随引擎默认，也可手动输入模型 ID。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <select
+                          id="roster-model-select"
+                          className="select"
+                          value={selectValue}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === CUSTOM_MODEL_OPTION) {
+                              setUseCustomModelInput(true);
+                            } else {
+                              setUseCustomModelInput(false);
+                              setRosterModel(val);
+                            }
+                          }}
                         >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 5. 已绑定技能（真实绑定与解除 skillIds） */}
-                <div className="field" id="roster-skills-section">
-                  <label htmlFor="roster-skill-add-select">已绑定技能（{rosterSkillIds.length}）</label>
-                  <div className="roster-skill-row">
-                    {rosterSkillIds.length === 0 ? (
-                      <span className="muted text-xs">未绑定技能，可从右侧选择绑定。</span>
-                    ) : (
-                      rosterSkillIds.map((skillId) => {
-                        const sk = skillById.get(skillId);
-                        const label = sk?.name ?? skillId;
-                        return (
-                          <span
-                            key={skillId}
-                            className="roster-skill-chip"
-                            data-bound-skill-id={skillId}
-                          >
-                            <span className="mono">{label}</span>
-                            <button
-                              type="button"
-                              className="roster-skill-chip__remove"
-                              data-unbind-skill-id={skillId}
-                              aria-label={`解除绑定技能 ${label}`}
-                              title={`解除绑定 ${label}`}
-                              onClick={() => handleUnbindSkill(skillId)}
-                            >
-                              <X size={12} strokeWidth={1.7} />
-                            </button>
-                          </span>
-                        );
-                      })
-                    )}
-
-                    {skills.length > 0 ? (
-                      <select
-                        id="roster-skill-add-select"
-                        aria-label="绑定技能"
-                        className="select roster-skill-select"
-                        value=""
-                        disabled={unboundSkills.length === 0}
-                        onChange={(e) => {
-                          handleBindSkill(e.target.value);
-                        }}
-                      >
-                        <option value="">
-                          {unboundSkills.length > 0 ? '+ 绑定技能…' : '已绑定全部可用技能'}
-                        </option>
-                        {unboundSkills.map((sk) => (
-                          <option key={sk.id} value={sk.id}>
-                            {sk.name}
+                          <option value="">
+                            {engineProbe?.defaultModel
+                              ? `跟随引擎默认 (${engineProbe.defaultModel})`
+                              : '跟随引擎默认'}
                           </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="muted text-xs">当前工作台还没有已登记的技能。</span>
-                    )}
-                  </div>
-                </div>
+                          {probedModels.map((modelId) => (
+                            <option key={modelId} value={modelId}>
+                              {modelId}
+                            </option>
+                          ))}
+                          <option value={CUSTOM_MODEL_OPTION}>手动输入自定义模型 ID…</option>
+                        </select>
 
-                {/* 6. 人设与系统提示词 */}
-                <div className="field">
-                  <label htmlFor="roster-prompt-input">人设与系统提示词</label>
-                  <textarea
-                    id="roster-prompt-input"
-                    className="textarea textarea-tall"
-                    placeholder="含一句话职责简介与协作指令，例如：资深全栈工程师，负责代码实现与单元测试，确保改动简洁可靠。"
-                    value={rosterPrompt}
-                    onChange={(e) => setRosterPrompt(e.target.value)}
-                  />
-                </div>
-
-                {/* 7. 备忘（事实性偏好；独立契约，会注入每轮上下文） */}
-                <div className="field">
-                  <label htmlFor="roster-memo-input">备忘（事实性偏好，会注入每轮上下文）</label>
-                  <textarea
-                    id="roster-memo-input"
-                    className="textarea"
-                    readOnly={memoLoading}
-                    placeholder={memoLoading ? '正在读取角色备忘…' : '例如：任何网络写操作都必须显式授权。'}
-                    value={rosterMemo}
-                    onChange={(e) => setRosterMemo(e.target.value)}
-                  />
-                  <div className="field-hint">
-                    {memoLoading ? (
-                      <span>正在读取备忘…</span>
-                    ) : memoError !== null ? (
-                      <span className="text-danger">{memoError}</span>
-                    ) : memoExternalNotice !== null ? (
-                      <span className="text-secondary">{memoExternalNotice}</span>
-                    ) : memoUpdatedAt !== null ? (
-                      <span title={formatFullTimestamp(memoUpdatedAt)}>
-                        最后修改：{formatRelativeTime(memoUpdatedAt)} · 保存后下一轮起生效
-                      </span>
-                    ) : (
-                      <span>保存后下一轮起生效</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 8. 信任档 radio 组（M3 C7-A；三档后果并排可比较） */}
-                <div className="field">
-                  <label id="roster-trust-label">信任档位</label>
-                  <div className="trust-radios" role="radiogroup" aria-labelledby="roster-trust-label">
-                    {TRUST_MODES.map((mode) => {
-                      const spec = TRUST_MODE_SPECS[mode];
-                      return (
-                        <label
-                          key={mode}
-                          className={`trust-radio${rosterTrustMode === mode ? ' is-on' : ''}`}
-                        >
+                        {useCustomModelInput ? (
                           <input
-                            type="radio"
-                            name="roster-trust"
-                            value={mode}
-                            checked={rosterTrustMode === mode}
-                            onChange={() => setRosterTrustMode(mode)}
+                            id="roster-model-input"
+                            aria-label="自定义模型 ID"
+                            className="input mono"
+                            placeholder="输入自定义模型 ID，例如 claude-sonnet-4-5"
+                            value={rosterModel}
+                            onChange={(e) => setRosterModel(e.target.value)}
                           />
-                          <span className="trust-radio__name">{spec.label}</span>
-                          <span className="trust-radio__effect">{spec.effect}</span>
-                          <span className="trust-radio__when">{spec.when}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  <div className="field-hint">
-                    只读不是角色档位：它由任务或子任务决定。越界（超出子任务允许路径）不会在这里被拦，
-                    四个引擎都在回合结束后校验。
-                  </div>
-                </div>
-
-                {/* 9. 底部保存反馈与操作栏 */}
-                <div className="roster-save-bar">
-                  <div className="roster-save-bar__status">
-                    {partialMemoWarning !== null ? (
-                      <div
-                        className="roster-partial-warning"
-                        role="alert"
-                        data-roster-save-status="partial"
-                      >
-                        <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
-                        <span>{partialMemoWarning}</span>
-                        {selectedAgent !== null ? (
-                          <Button
-                            id="btn-roster-retry-memo"
-                            size="sm"
-                            variant="ghost"
-                            loading={memoRetrying}
-                            disabled={rosterBusy || memoRetrying}
-                            onClick={() => {
-                              void handleRetryMemoOnly(selectedAgent.id);
-                            }}
-                          >
-                            仅重试保存备忘
-                          </Button>
                         ) : null}
                       </div>
-                    ) : savedFeedback !== null && !isDirty ? (
-                      <span
-                        className="roster-save-feedback roster-save-feedback--saved"
-                        role="status"
-                        data-roster-save-status="saved"
-                      >
-                        <Check size={14} strokeWidth={1.8} aria-hidden="true" />
-                        <span>{savedFeedback}</span>
-                      </span>
-                    ) : isDirty ? (
-                      <span
-                        className="roster-save-feedback roster-save-feedback--dirty"
-                        role="status"
-                        data-roster-save-status="dirty"
-                      >
-                        有未保存修改
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="row-between" style={{ width: '100%', flexWrap: 'wrap', gap: '10px' }}>
-                    <div>
-                      {!creatingRoster && selectedAgent !== null ? (
-                        confirmDeleteRosterId === selectedAgent.id ? (
-                          <div className="roster-delete-confirm">
-                            <span className="text-danger text-xs">
-                              确认删除「{selectedAgent.displayName}」？角色配置与备忘文件将永久移除且不可恢复（若仍被历史对话、计划或子任务引用则无法删除，可改用停用）。
-                            </span>
-                            <div className="row-xs">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={rosterBusy}
-                                onClick={() => setConfirmDeleteRosterId(null)}
-                              >
-                                取消
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                loading={rosterBusy}
-                                onClick={() => {
-                                  void handleConfirmDeleteRoster(selectedAgent);
-                                }}
-                              >
-                                确认删除
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            disabled={rosterBusy}
-                            onClick={() => setConfirmDeleteRosterId(selectedAgent.id)}
-                          >
-                            <Trash2 size={14} strokeWidth={1.5} />
-                            <span>删除角色</span>
-                          </Button>
-                        )
-                      ) : null}
                     </div>
 
-                    <div className="row-sm">
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <span className="v6-set-row__title">推理强度</span>
+                        <span className="v6-set-row__hint">只列出当前引擎真实支持的档位。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <div className="segmented" role="radiogroup" aria-label="推理强度">
+                          {supportedEfforts.map((ef) => (
+                            <button
+                              key={ef}
+                              type="button"
+                              role="radio"
+                              aria-checked={effectiveRosterEffort === ef}
+                              className="segmented-btn"
+                              onClick={() => setRosterEffort(ef)}
+                            >
+                              {ef}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="v6-set-row roster-planner-field">
+                      <div className="v6-set-row__label">
+                        <span className="v6-set-row__title">可担任 Planner</span>
+                        <span className="v6-set-row__hint">勾选后该角色可以接收并委派子任务。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <label className="checkbox-label roster-checkbox-label" htmlFor="roster-can-delegate">
+                          <input
+                            id="roster-can-delegate"
+                            type="checkbox"
+                            checked={rosterCanDelegate}
+                            onChange={(e) => setRosterCanDelegate(e.target.checked)}
+                          />
+                          <span>可担任 Planner（可委派）</span>
+                        </label>
+                        {plannerCapabilityChecking ? (
+                          <div className="v6-set-row__hint" role="status">
+                            正在检测本地引擎的 Planner MCP 能力…
+                          </div>
+                        ) : plannerIncompatible ? (
+                          <div
+                            id="roster-planner-incompat-warning"
+                            role="alert"
+                            className="form-error"
+                          >
+                            {plannerIncompatibleMessage(rosterAdapter)}
+                          </div>
+                        ) : (
+                          <div className="v6-set-row__hint">
+                            Planner 角色需要支持 MCP 工具的引擎（Claude Code / OpenAI Codex / OpenCode / 支持内置 MCP 的 Pi Coding Agent）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 2. 能力与范围 */}
+                <section className="v6-set-section" data-settings-group="capability" aria-label="能力与范围">
+                  <div className="v6-set-section__head">
+                    <h4 className="v6-set-section__title">能力与范围</h4>
+                  </div>
+                  <div className="v6-set-group">
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-specialty-input">适用任务范围</label>
+                        <span className="v6-set-row__hint">（whenToUse）委派与路由时用来判断该把什么活交给这个角色。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <textarea
+                          id="roster-specialty-input"
+                          className="textarea"
+                          rows={2}
+                          placeholder="例如：负责前端页面开发、组件样式与交互体验，或高难方案审核"
+                          value={rosterSpecialty}
+                          onChange={(e) => setRosterSpecialty(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <span className="v6-set-row__title">权限模式</span>
+                        <span className="v6-set-row__hint">决定这个角色默认能读还是能写代码。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <div className="segmented" role="radiogroup" aria-label="角色权限模式">
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={rosterPermissionMode === 'readonly_review'}
+                            className="segmented-btn"
+                            onClick={() => setRosterPermissionMode('readonly_review')}
+                          >
+                            只读设计 / 审核
+                          </button>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={rosterPermissionMode === 'workspace_write'}
+                            className="segmented-btn"
+                            onClick={() => setRosterPermissionMode('workspace_write')}
+                          >
+                            代码读写开发
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-exec-target-select">执行通道</label>
+                        <span className="v6-set-row__hint">无头 CLI 适合并发工作树；IDE 伴生窗口适合观察过程。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <select
+                          id="roster-exec-target-select"
+                          className="select"
+                          value={rosterExecutionTarget}
+                          onChange={(e) =>
+                            setRosterExecutionTarget(e.target.value as RoleExecutionTarget)
+                          }
+                        >
+                          <option value="headless_cli">无头 CLI 模型执行（支持并发工作树）</option>
+                          <option value="antigravity_ide">唤起 Antigravity IDE 伴生窗口</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <span className="v6-set-row__title">圆桌默认立场</span>
+                        <span className="v6-set-row__hint">被点名参与圆桌讨论时的默认立场。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <div className="segmented" role="group" aria-label="圆桌默认立场">
+                          {(
+                            [
+                              ['pro', '正方'],
+                              ['con', '反方'],
+                              ['neutral', '中立'],
+                            ] as const
+                          ).map(([stanceValue, label]) => (
+                            <button
+                              key={stanceValue}
+                              type="button"
+                              className="segmented-btn"
+                              data-stance-option={stanceValue}
+                              aria-pressed={rosterStance === stanceValue}
+                              onClick={() => setRosterStance(stanceValue)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="v6-set-row" id="roster-skills-section">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-skill-add-select">已绑定技能（{rosterSkillIds.length}）</label>
+                        <span className="v6-set-row__hint">绑定后角色执行时会加载这些技能。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <div className="roster-skill-row">
+                          {rosterSkillIds.length === 0 ? (
+                            <span className="v6-set-row__hint">还没有绑定技能，可从右侧下拉选择。</span>
+                          ) : (
+                            rosterSkillIds.map((skillId) => {
+                              const sk = skillById.get(skillId);
+                              const label = sk?.name ?? skillId;
+                              return (
+                                <span
+                                  key={skillId}
+                                  className="roster-skill-chip"
+                                  data-bound-skill-id={skillId}
+                                >
+                                  <span className="mono">{label}</span>
+                                  <button
+                                    type="button"
+                                    className="roster-skill-chip__remove"
+                                    data-unbind-skill-id={skillId}
+                                    aria-label={`解除绑定技能 ${label}`}
+                                    title={`解除绑定 ${label}`}
+                                    onClick={() => handleUnbindSkill(skillId)}
+                                  >
+                                    <X size={12} strokeWidth={1.7} aria-hidden="true" />
+                                  </button>
+                                </span>
+                              );
+                            })
+                          )}
+
+                          {skills.length > 0 ? (
+                            <select
+                              id="roster-skill-add-select"
+                              aria-label="绑定技能"
+                              className="select roster-skill-select"
+                              value=""
+                              disabled={unboundSkills.length === 0}
+                              onChange={(e) => {
+                                handleBindSkill(e.target.value);
+                              }}
+                            >
+                              <option value="">
+                                {unboundSkills.length > 0 ? '+ 绑定技能…' : '已绑定全部可用技能'}
+                              </option>
+                              {unboundSkills.map((sk) => (
+                                <option key={sk.id} value={sk.id}>
+                                  {sk.name}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="v6-set-row__hint">当前工作台还没有已登记的技能。</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 3. 人设与备忘 */}
+                <section className="v6-set-section" data-settings-group="persona" aria-label="人设与备忘">
+                  <div className="v6-set-section__head">
+                    <h4 className="v6-set-section__title">人设与备忘</h4>
+                  </div>
+                  <div className="v6-set-group">
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-prompt-input">人设与系统提示词</label>
+                        <span className="v6-set-row__hint">含一句话职责简介与协作指令，决定怎么说话、干什么。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <textarea
+                          id="roster-prompt-input"
+                          className="textarea textarea-tall"
+                          placeholder="含一句话职责简介与协作指令，例如：资深全栈工程师，负责代码实现与单元测试，确保改动简洁可靠。"
+                          value={rosterPrompt}
+                          onChange={(e) => setRosterPrompt(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <label htmlFor="roster-memo-input">备忘</label>
+                        <span className="v6-set-row__hint">事实性偏好，会注入每轮上下文。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <textarea
+                          id="roster-memo-input"
+                          className="textarea"
+                          readOnly={memoLoading}
+                          placeholder={memoLoading ? '正在读取角色备忘…' : '例如：任何网络写操作都必须显式授权。'}
+                          value={rosterMemo}
+                          onChange={(e) => setRosterMemo(e.target.value)}
+                        />
+                        <div className="v6-set-row__hint">
+                          {memoLoading ? (
+                            <span>正在读取备忘…</span>
+                          ) : memoError !== null ? (
+                            <span className="text-danger">{memoError}</span>
+                          ) : memoExternalNotice !== null ? (
+                            <span className="text-secondary">{memoExternalNotice}</span>
+                          ) : memoUpdatedAt !== null ? (
+                            <span title={formatFullTimestamp(memoUpdatedAt)}>
+                              最后修改：{formatRelativeTime(memoUpdatedAt)} · 保存后下一轮起生效
+                            </span>
+                          ) : (
+                            <span>保存后下一轮起生效</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 4. 信任档位 */}
+                <section className="v6-set-section" data-settings-group="trust" aria-label="信任档位">
+                  <div className="v6-set-section__head">
+                    <h4 className="v6-set-section__title">信任档位</h4>
+                  </div>
+                  <div className="v6-set-group">
+                    <div className="v6-set-row">
+                      <div className="v6-set-row__label">
+                        <span className="v6-set-row__title" id="roster-trust-label">信任档位</span>
+                        <span className="v6-set-row__hint">三档后果并排可比较，选中后保存生效。</span>
+                      </div>
+                      <div className="v6-set-row__control">
+                        <div className="trust-radios" role="radiogroup" aria-labelledby="roster-trust-label">
+                          {TRUST_MODES.map((mode) => {
+                            const spec = TRUST_MODE_SPECS[mode];
+                            return (
+                              <label
+                                key={mode}
+                                className={`trust-radio${rosterTrustMode === mode ? ' is-on' : ''}`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="roster-trust"
+                                  value={mode}
+                                  checked={rosterTrustMode === mode}
+                                  onChange={() => setRosterTrustMode(mode)}
+                                />
+                                <span className="trust-radio__name">{spec.label}</span>
+                                <span className="trust-radio__effect">{spec.effect}</span>
+                                <span className="trust-radio__when">{spec.when}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <div className="v6-set-row__hint">
+                          只读不是角色档位：它由任务或子任务决定。越界（超出子任务允许路径）不会在这里被拦，四个引擎都在回合结束后校验。
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 5. 底部粘性动作条 */}
+                <div className="roster-save-bar">
+                  <div className="roster-save-bar__row">
+                    <div className="roster-save-bar__left">
+                      {!creatingRoster && selectedAgent !== null && confirmDeleteRosterId !== selectedAgent.id ? (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={rosterBusy}
+                          onClick={() => setConfirmDeleteRosterId(selectedAgent.id)}
+                        >
+                          <Trash2 size={14} strokeWidth={1.6} aria-hidden="true" />
+                          <span>删除角色</span>
+                        </Button>
+                      ) : null}
+                      <div className="roster-save-bar__status">
+                        {partialMemoWarning !== null ? (
+                          <div
+                            className="roster-partial-warning"
+                            role="alert"
+                            data-roster-save-status="partial"
+                          >
+                            <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+                            <span>{partialMemoWarning}</span>
+                            {selectedAgent !== null ? (
+                              <Button
+                                id="btn-roster-retry-memo"
+                                size="sm"
+                                variant="ghost"
+                                loading={memoRetrying}
+                                disabled={rosterBusy || memoRetrying}
+                                onClick={() => {
+                                  void handleRetryMemoOnly(selectedAgent.id);
+                                }}
+                              >
+                                仅重试保存备忘
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : savedFeedback !== null && !isDirty ? (
+                          <span
+                            className="roster-save-feedback roster-save-feedback--saved"
+                            role="status"
+                            data-roster-save-status="saved"
+                          >
+                            <Check size={14} strokeWidth={1.8} aria-hidden="true" />
+                            <span>{savedFeedback}</span>
+                          </span>
+                        ) : isDirty ? (
+                          <span
+                            className="roster-save-feedback roster-save-feedback--dirty"
+                            role="status"
+                            data-roster-save-status="dirty"
+                          >
+                            有未保存修改
+                          </span>
+                        ) : (
+                          <span className="v6-set-row__hint">修改会保存在本地，保存后立即生效。</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="v6-settings-head-actions">
                       {isDirty ? (
                         <Button
                           id="btn-roster-reset-draft"
@@ -1480,7 +1581,7 @@ export function RosterView(): ReactElement {
                           disabled={rosterBusy}
                           onClick={handleResetDraft}
                         >
-                          <RotateCcw size={13} strokeWidth={1.5} />
+                          <RotateCcw size={13} strokeWidth={1.6} aria-hidden="true" />
                           <span>还原修改</span>
                         </Button>
                       ) : null}
@@ -1519,6 +1620,34 @@ export function RosterView(): ReactElement {
                       </Button>
                     </div>
                   </div>
+
+                  {!creatingRoster && selectedAgent !== null && confirmDeleteRosterId === selectedAgent.id ? (
+                    <div className="roster-delete-confirm">
+                      <span>
+                        确认删除「{selectedAgent.displayName}」？角色配置与备忘文件将永久移除且不可恢复（若仍被历史对话、计划或子任务引用则无法删除，可改用停用）。
+                      </span>
+                      <div className="v6-settings-head-actions">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={rosterBusy}
+                          onClick={() => setConfirmDeleteRosterId(null)}
+                        >
+                          取消
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          loading={rosterBusy}
+                          onClick={() => {
+                            void handleConfirmDeleteRoster(selectedAgent);
+                          }}
+                        >
+                          确认删除
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </form>
             )}

@@ -225,11 +225,12 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       'narrow desktop split-pane center header must hide repo breadcrumb so thread title stays readable',
     );
 
-    // Settings: no stray border-top above engine cards, full-width planner checkbox field, uniform canvas inputs
-    assert.match(surfacesCss, /\.settings-shell\s+\.engine-list\s*\{[^}]*border-top:\s*none;/s);
-    assert.match(surfacesCss, /\.settings-shell\s+\.roster-planner-field\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;/s);
+    // Settings: no stray border-top above engine rows, full-width planner checkbox field, uniform canvas inputs
+    const settingsCss = readFileSync(join(stylesDir, 'presence-settings.css'), 'utf8');
+    assert.match(settingsCss, /\.settings-shell\s+\.engine-list\s*\{[^}]*border-top:\s*none;/s);
+    assert.match(settingsCss, /\.settings-shell\s+\.roster-planner-field\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;/s);
     assert.match(
-      surfacesCss,
+      settingsCss,
       /\.settings-shell\s+\.roster-editor-form\s+\.input[\s\S]*background:\s*var\(--bg-canvas\);/,
     );
 
@@ -399,7 +400,10 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
         assert.equal(btn.querySelector('svg'), null, 'Prototype settings tabs must be text-only without icons');
       }
       assert.equal(dom.container.querySelector('h2')?.textContent?.trim(), '本地引擎');
-      assert.match(dom.container.textContent ?? '', /可接受新任务 · 已登录/);
+      // 状态胶囊承载「可接受新任务」，副行承载认证态（SETTINGS-REDESIGN-PLAN §3.2）
+      const enginesText = dom.container.textContent ?? '';
+      assert.match(enginesText, /可接受新任务/);
+      assert.match(enginesText, /已登录/);
       const readonlyDetails = dom.container.querySelector('details.v6-engines-readonly-details');
       assert.ok(readonlyDetails, 'Readonly IDE integration probes must collapse cleanly under details');
       assert.equal(readonlyDetails.hasAttribute('open'), false);
@@ -413,7 +417,12 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
 
       await dom.click(navButtons[2]!);
       assert.equal(dom.container.querySelector('h2')?.textContent?.trim(), '通用');
-      assert.match(dom.container.textContent ?? '', /低频设置放这里，不占首屏/);
+      // 通用页文案去开发术语（SETTINGS-REDESIGN-PLAN §3.4 / P-16）
+      const generalText = dom.container.textContent ?? '';
+      assert.match(generalText, /主题/);
+      assert.match(generalText, /快捷键/);
+      assert.match(generalText, /版本/);
+      assert.equal(generalText.includes('不占首屏'), false);
     } finally {
       await dom.cleanup();
     }
