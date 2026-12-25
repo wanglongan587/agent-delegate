@@ -28,7 +28,8 @@ import {
 } from '@agent-delegate/test-kit';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import { ClaudeStreamParser } from '../claude-code/claude-stream-parser.js';
-import { CodexDriver, CODEX_KNOWN_MODELS } from '../codex/codex-driver.js';
+import { CODEX_KNOWN_MODELS } from '../codex/codex-config-injector.js';
+import { CodexDriver } from '../codex/codex-driver.js';
 import { createCodexExecState, parseCodexExecLine } from '../codex/codex-exec-parser.js';
 import { mapAppServerNotification } from '../codex/codex-notification-mapper.js';
 import { OpenCodeDriver } from '../opencode/opencode-driver.js';

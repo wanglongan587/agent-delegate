@@ -8,7 +8,7 @@ import {
   normalizeRateLimitsWire,
   toQuotaSnapshot,
 } from './codex-app-server-client.js';
-import { CODEX_APP_SERVER_MCP_ELICITATION_METHOD } from './codex-notification-mapper.js';
+import { CODEX_APP_SERVER_MCP_ELICITATION_METHOD } from './codex-approval-parser.js';
 import { JsonRpcRequestError } from './jsonrpc-lines.js';
 import { FAKE_CODEX, waitForCondition, writeFallbackWrapper, createLiveHarnessWith, type HarnessOptions as LiveHarnessOptions } from '@agent-delegate/test-kit';
 import { initializeStateRoot } from '../../config/index.js';

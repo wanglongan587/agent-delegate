@@ -14,11 +14,11 @@ import { startDaemonRuntime } from '../../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 import {
-  AntigravityDriver,
   buildAntigravityChildEnv,
   HOST_ANTIGRAVITY_ENV_KEYS,
   resolveAntigravityBinary,
-} from './antigravity-driver.js';
+} from './antigravity-config-injector.js';
+import { AntigravityDriver } from './antigravity-driver.js';
 import { isAntigravityMcpSchemaReadPath, unwrapAntigravityMcpToolCall } from './antigravity-event-mapper.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));

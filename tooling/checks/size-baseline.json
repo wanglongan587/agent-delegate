@@ -30,36 +30,6 @@
       "lines": 1734,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
-    "packages/daemon/src/drivers/antigravity/antigravity-driver.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1408,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/claude-code/claude-code-driver.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1686,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/codex/codex-driver.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1710,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/codex/codex-notification-mapper.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 933,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/core/mcp-permission-server.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1508,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/core/permission-broker.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 1227,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
     "packages/daemon/src/drivers/opencode/opencode-driver.ts": {
       "owner": "@agent-delegate/daemon",
       "lines": 2030,

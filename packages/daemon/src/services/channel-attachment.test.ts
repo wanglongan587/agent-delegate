@@ -7,7 +7,7 @@ import { IMAGE_ONLY_FALLBACK_CONTENT } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/index.js';
 import { ensureStateDirectories, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
-import { buildClaudeUserMessageLine } from '../drivers/claude-code/claude-code-driver.js';
+import { buildClaudeUserMessageLine } from '../drivers/claude-code/claude-config-injector.js';
 import { CodexDriver } from '../drivers/codex/codex-driver.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/opencode-driver.js';

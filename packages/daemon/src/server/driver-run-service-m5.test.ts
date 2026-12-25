@@ -12,7 +12,7 @@ import {
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
-import { buildClaudeTurnPlan, ClaudeCodeDriver } from '../drivers/claude-code/claude-code-driver.js';
+import { buildClaudeTurnPlan, ClaudeCodeDriver } from '../drivers/claude-code/index.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../drivers/core/event-stream.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';

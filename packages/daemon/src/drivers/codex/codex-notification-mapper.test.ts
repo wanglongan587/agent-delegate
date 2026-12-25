@@ -4,11 +4,13 @@ import type { RawLogPointer } from '@agent-delegate/contracts';
 import { evaluatePermissionPolicy } from '../core/permission-policy.js';
 import {
   CODEX_APP_SERVER_MCP_ELICITATION_METHOD,
-  codexItemToolName,
-  mapAppServerNotification,
   parseCodexApprovalParams,
   parseCodexServerApprovalRequest,
   toCodexApprovalDecision,
+} from './codex-approval-parser.js';
+import {
+  codexItemToolName,
+  mapAppServerNotification,
 } from './codex-notification-mapper.js';
 
 const CTX = { runId: 'run_c1', sessionId: 'sess_c1', isCurrentTurn: (t: unknown, turn: unknown) => t === 'codex_thr_1' && (turn === undefined || turn === 'turn_1') };

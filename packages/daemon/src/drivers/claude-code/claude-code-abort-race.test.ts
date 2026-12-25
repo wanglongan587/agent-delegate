@@ -18,7 +18,7 @@ import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../overlay/in
 import { buildSystemdUnitName, inspectSystemdUnit, type ManagedProcessHandle, type ManagedSpawnSpec } from '../../supervisor/index.js';
 import type { DriverTurnRequest, DriverTurnResult } from '../core/index.js';
 import { collect, isPidAlive, TEST_TIMEOUT_MS, types, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
-import { ClaudeCodeDriver, type ClaudeCodeDriverOptions, type DriverMounter, type DriverSupervisor } from './claude-code-driver.js';
+import { ClaudeCodeDriver, type ClaudeCodeDriverOptions, type DriverMounter, type DriverSupervisor } from './index.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { SessionOverlay, type SessionOverlayOptions } from '../../overlay/index.js';

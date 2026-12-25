@@ -8,7 +8,7 @@ import { EventBus } from '../bus/event-bus.js';
 import { ensureStateDirectories, initializeStateRoot, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
 import { ModelProbeService } from '../doctor/model-probe-service.js';
-import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-code-driver.js';
+import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-config-injector.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { buildPiRpcArgs, buildPiTurnPlan } from '../drivers/pi/pi-driver.js';
 import { SessionOverlay } from '../overlay/index.js';

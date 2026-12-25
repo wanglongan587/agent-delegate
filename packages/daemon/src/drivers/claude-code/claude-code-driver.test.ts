@@ -8,7 +8,7 @@ import { SqliteStore } from '../../db/index.js';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker, SteerFallbackError } from '../core/index.js';
 import { assertStaysAlive, collect, DETERMINISTIC_REAP_BACKEND, FAKE_CLAUDE, isPidAlive, killOrphans, outOfScopeMounterStub, REAP_WAIT_MS, type ToolFinished, type ToolStarted, TEST_TIMEOUT_MS, types, type TurnFailed, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
-import { buildClaudeTurnPlan, type ClaudeCodeDriverOptions, ClaudeCodeDriver } from './claude-code-driver.js';
+import { buildClaudeTurnPlan, type ClaudeCodeDriverOptions, ClaudeCodeDriver } from './index.js';
 import type { DriverTurnRequest } from '../core/index.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
@@ -994,7 +994,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(oauthProbe.authStatus, 'authenticated');
       assert.equal(oauthProbe.credentialSource, 'env:CLAUDE_CODE_OAUTH_TOKEN');
 
-      const { probeClaudeAuth } = await import('./claude-code-driver.js');
+      const { probeClaudeAuth } = await import('./claude-config-injector.js');
       const keychainAuth = await probeClaudeAuth(
         {},
         path.join(h.tmp, 'home'),

@@ -17,7 +17,7 @@ import {
   ReasoningEffortSchema,
 } from '@agent-delegate/contracts';
 import { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
-import { CLAUDE_CODE_KNOWN_MODELS } from '../drivers/claude-code/claude-code-driver.js';
+import { CLAUDE_CODE_KNOWN_MODELS } from '../drivers/claude-code/claude-config-injector.js';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { resolveAdapterBinary } from '../drivers/core/types.js';
 import { splitOpenCodeModelVariant } from '../drivers/opencode/opencode-serve-client.js';

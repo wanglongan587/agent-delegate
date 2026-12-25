@@ -1,362 +1,53 @@
-import crypto from 'node:crypto';
-import type {
-  IncomingMessage,
-  OutgoingHttpHeader,
-  OutgoingHttpHeaders,
-  ServerResponse,
-} from 'node:http';
-import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   type AdapterId,
   AdapterIdSchema,
-  ApproveToolInputSchema,
-  type ApproveToolOutput,
-  ApproveToolOutputSchema,
   type DelegateSubtaskInput,
-  DelegateSubtaskInputSchema,
   type DelegateSubtaskOutput,
-  DelegateSubtaskOutputSchema,
   EntityIdSchema,
   type InspectSubtaskInput,
-  InspectSubtaskInputSchema,
   type InspectSubtaskOutput,
-  InspectSubtaskOutputSchema,
   type ListRosterAgentsInput,
-  ListRosterAgentsInputSchema,
   type ListRosterAgentsOutput,
-  ListRosterAgentsOutputSchema,
   type McpSessionRole,
   McpSessionRoleSchema,
   PERMISSION_MCP_TOOL_NAME,
   PLANNER_MCP_TOOL_NAMES,
-  PLANNER_MCP_TOOLS,
   type ProposePlanInput,
-  ProposePlanInputSchema,
   type ProposePlanOutput,
-  ProposePlanOutputSchema,
   type ReviewSubtaskInput,
-  ReviewSubtaskInputSchema,
   type ReviewSubtaskOutput,
-  ReviewSubtaskOutputSchema,
   type SubmitFinalDeliveryInput,
-  SubmitFinalDeliveryInputSchema,
   type SubmitFinalDeliveryOutput,
-  SubmitFinalDeliveryOutputSchema,
-  type ToolCategory,
   type UpdatePlanDagInput,
-  UpdatePlanDagInputSchema,
   type UpdatePlanDagOutput,
-  UpdatePlanDagOutputSchema,
 } from '@agent-delegate/contracts';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import {
-  canonicalizeCwdPathForGrant,
-  type PermissionBroker,
-  type PermissionEventListener,
-} from './permission-broker.js';
 import { assertSafeSessionId } from '../../domain/runs/session-and-failure-policy.js';
-import { categorizeTool, type ExtractedToolTargets, extractToolTargets } from '../../domain/tools/tool-categorizer.js';
 import {
-  AMBIGUOUS_RAW_PATH_OPERAND_REASON,
-  evaluatePermissionPolicy,
-  findAmbiguousRawPathOperand,
-  type PermissionPolicyContext,
-} from './permission-policy.js';
+  compactMcpToolsListForAntigravity,
+  createAntigravityToolsListRewriteResponse,
+  isJsonRpcToolsListRequest,
+} from './mcp-antigravity-schema-compactor.js';
+import {
+  constantTimeEqualStrings,
+  createWebJsonError,
+  evaluateRestrictedPlannerToolGuard,
+  NodeJsonBodyError,
+  readNodeJsonBody,
+  writeNodeJsonError,
+} from './mcp-http-guards.js';
+import { buildSessionMcpServer } from './mcp-session-tool-registry.js';
+import type { PermissionBroker, PermissionEventListener } from './permission-broker.js';
+import type { PermissionPolicyContext } from './permission-policy.js';
 import { McpAuthConfigError } from './types.js';
 
 const DEFAULT_MAX_REQUEST_BODY_SIZE = 1 * 1024 * 1024; // 1 MiB
 const BEARER_HEADER_REGEX = /^Bearer ([\x21-\x7e]+)$/;
 const PRINTABLE_ASCII_TOKEN_REGEX = /^[\x21-\x7e]{1,512}$/;
-
-/**
- * Constant-time string equality hiding length differences via SHA-256 + `crypto.timingSafeEqual`.
- */
-export function constantTimeEqualStrings(a: string, b: string): boolean {
-  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
-  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  const hashMatch = crypto.timingSafeEqual(hashA, hashB);
-  return hashMatch && bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
-}
-
-const ANTIGRAVITY_MAX_MCP_TOOL_BYTES = 980;
-const ANTIGRAVITY_STRIPPED_SCHEMA_KEYS = new Set([
-  '$schema',
-  'minLength',
-  'maxLength',
-  'pattern',
-  'default',
-  'minItems',
-  'maxItems',
-  'additionalProperties',
-]);
-
-function compactJsonSchemaNode(node: unknown): unknown {
-  if (Array.isArray(node)) {
-    return node.map(compactJsonSchemaNode);
-  }
-  if (typeof node !== 'object' || node === null) {
-    return node;
-  }
-  const rec = node as Record<string, unknown>;
-  if (Array.isArray(rec['anyOf'])) {
-    const nonNull = rec['anyOf'].filter(
-      (item) =>
-        !(typeof item === 'object' && item !== null && (item as Record<string, unknown>)['type'] === 'null'),
-    );
-    if (nonNull.length === 1) {
-      return compactJsonSchemaNode(nonNull[0]);
-    }
-  }
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(rec)) {
-    if (ANTIGRAVITY_STRIPPED_SCHEMA_KEYS.has(k)) {
-      continue;
-    }
-    out[k] = compactJsonSchemaNode(v);
-  }
-  return out;
-}
-
-function collapseNestedObjectSchemas(node: unknown): unknown {
-  if (typeof node !== 'object' || node === null || Array.isArray(node)) {
-    return node;
-  }
-  const rec = node as Record<string, unknown>;
-  const props = rec['properties'];
-  if (typeof props !== 'object' || props === null || Array.isArray(props)) {
-    return node;
-  }
-  const newProps: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(props as Record<string, unknown>)) {
-    if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-      const propRec = v as Record<string, unknown>;
-      if (
-        propRec['type'] === 'array' &&
-        typeof propRec['items'] === 'object' &&
-        propRec['items'] !== null &&
-        !Array.isArray(propRec['items']) &&
-        (propRec['items'] as Record<string, unknown>)['type'] === 'object'
-      ) {
-        newProps[k] = { type: 'array', items: { type: 'object' } };
-        continue;
-      }
-      if (propRec['type'] === 'object' && typeof propRec['properties'] === 'object') {
-        newProps[k] = { type: 'object' };
-        continue;
-      }
-    }
-    newProps[k] = v;
-  }
-  return { ...rec, properties: newProps };
-}
-
-/**
- * Antigravity CLI (`agy` v1.5.22) silently drops dynamic ACP MCP tools whose serialized
- * `{ name, description, parameters }` schema exceeds 1024 bytes. Compact `tools/list` wire
- * schemas strictly for `antigravity` sessions while keeping full Zod server-side validation
- * on `tools/call` untouched.
- */
-export function compactMcpToolsListForAntigravity(payload: unknown): unknown {
-  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-    return payload;
-  }
-  const rec = payload as Record<string, unknown>;
-  const result = rec['result'];
-  if (typeof result !== 'object' || result === null || Array.isArray(result)) {
-    return payload;
-  }
-  const resultRec = result as Record<string, unknown>;
-  const tools = resultRec['tools'];
-  if (!Array.isArray(tools)) {
-    return payload;
-  }
-  const compactedTools = tools.map((rawTool) => {
-    if (typeof rawTool !== 'object' || rawTool === null || Array.isArray(rawTool)) {
-      return rawTool;
-    }
-    const tool = rawTool as Record<string, unknown>;
-    const name = typeof tool['name'] === 'string' ? tool['name'] : '';
-    let description = typeof tool['description'] === 'string' ? tool['description'] : '';
-    let inputSchema = compactJsonSchemaNode(tool['inputSchema']);
-    const measure = (desc: string, params: unknown): number =>
-      Buffer.byteLength(JSON.stringify({ name, description: desc, parameters: params }), 'utf8');
-
-    if (measure(description, inputSchema) > ANTIGRAVITY_MAX_MCP_TOOL_BYTES) {
-      if (name === PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG) {
-        description =
-          'Mutate active DAG. add:[{id,title,prompt,assigneeRosterId?,ephemeralSpec?,allowPaths?,dependsOn?,verifyCommand?,optional?}], update:[{id,...fields}], cancel:[id].';
-      }
-      inputSchema = collapseNestedObjectSchemas(inputSchema);
-    }
-
-    const nextTool: Record<string, unknown> = {
-      ...tool,
-      description,
-      inputSchema,
-    };
-    delete nextTool['outputSchema'];
-    delete nextTool['title'];
-    return nextTool;
-  });
-  return {
-    ...rec,
-    result: {
-      ...resultRec,
-      tools: compactedTools,
-    },
-  };
-}
-
-function isJsonRpcToolsListRequest(body: unknown): boolean {
-  if (typeof body !== 'object' || body === null) {
-    return false;
-  }
-  if (Array.isArray(body)) {
-    return body.some(isJsonRpcToolsListRequest);
-  }
-  return (body as Record<string, unknown>)['method'] === 'tools/list';
-}
-
-function createAntigravityToolsListRewriteResponse(target: ServerResponse): {
-  readonly proxy: ServerResponse;
-  readonly flush: () => void;
-} {
-  let capturedStatus = 200;
-  let capturedHeaders: OutgoingHttpHeaders = {};
-  const chunks: Buffer[] = [];
-  let flushed = false;
-  let headersIntercepted = false;
-
-  const normalizeHeaderMap = (
-    raw: OutgoingHttpHeaders | OutgoingHttpHeader[] | undefined,
-  ): OutgoingHttpHeaders => {
-    const out: OutgoingHttpHeaders = {};
-    if (Array.isArray(raw)) {
-      for (let i = 0; i + 1 < raw.length; i += 2) {
-        const val = raw[i + 1];
-        if (val !== undefined) {
-          out[String(raw[i]).toLowerCase()] = val;
-        }
-      }
-    } else if (raw !== undefined) {
-      for (const [k, v] of Object.entries(raw)) {
-        if (v !== undefined) {
-          out[k.toLowerCase()] = v;
-        }
-      }
-    }
-    return out;
-  };
-
-  const toBuffer = (chunk: unknown, encoding?: BufferEncoding): Buffer => {
-    if (Buffer.isBuffer(chunk)) {
-      return chunk;
-    }
-    if (chunk instanceof Uint8Array) {
-      return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-    }
-    return Buffer.from(String(chunk), encoding ?? 'utf8');
-  };
-
-  const flush = (): void => {
-    if (flushed || target.writableEnded) {
-      return;
-    }
-    flushed = true;
-    const rawBuf = Buffer.concat(chunks);
-    const contentType = String(capturedHeaders['content-type'] ?? '');
-    let outBuf = rawBuf;
-    if (capturedStatus === 200 && contentType.toLowerCase().includes('application/json') && rawBuf.length > 0) {
-      try {
-        const parsed: unknown = JSON.parse(rawBuf.toString('utf8'));
-        const rewritten = Array.isArray(parsed)
-          ? parsed.map(compactMcpToolsListForAntigravity)
-          : compactMcpToolsListForAntigravity(parsed);
-        outBuf = Buffer.from(JSON.stringify(rewritten), 'utf8');
-      } catch {
-        outBuf = rawBuf;
-      }
-    }
-    const finalHeaders: OutgoingHttpHeaders = {
-      ...capturedHeaders,
-      'content-length': outBuf.byteLength,
-    };
-    if (!target.headersSent) {
-      target.writeHead(capturedStatus, finalHeaders);
-    }
-    target.end(outBuf);
-  };
-
-  const proxy = new Proxy(target, {
-    get(orig, prop) {
-      if (prop === 'writeHead') {
-        return (
-          statusCode: number,
-          statusMessageOrHeaders?: string | OutgoingHttpHeaders | OutgoingHttpHeader[],
-          maybeHeaders?: OutgoingHttpHeaders | OutgoingHttpHeader[],
-        ) => {
-          headersIntercepted = true;
-          capturedStatus = statusCode;
-          const headersArg =
-            typeof statusMessageOrHeaders === 'string' ? maybeHeaders : statusMessageOrHeaders;
-          capturedHeaders = { ...capturedHeaders, ...normalizeHeaderMap(headersArg) };
-          return proxy;
-        };
-      }
-      if (prop === 'setHeader') {
-        return (name: string, value: string | number | readonly string[]) => {
-          capturedHeaders[name.toLowerCase()] =
-            typeof value === 'string' || typeof value === 'number' ? value : [...value];
-          return proxy;
-        };
-      }
-      if (prop === 'write') {
-        return (chunk: unknown, encodingOrCb?: unknown, cb?: unknown) => {
-          const enc = typeof encodingOrCb === 'string' ? (encodingOrCb as BufferEncoding) : undefined;
-          chunks.push(toBuffer(chunk, enc));
-          const done = typeof encodingOrCb === 'function' ? encodingOrCb : typeof cb === 'function' ? cb : undefined;
-          if (done !== undefined) {
-            (done as () => void)();
-          }
-          return true;
-        };
-      }
-      if (prop === 'end') {
-        return (chunk?: unknown, encodingOrCb?: unknown, cb?: unknown) => {
-          if (chunk !== undefined && chunk !== null && typeof chunk !== 'function') {
-            const enc = typeof encodingOrCb === 'string' ? (encodingOrCb as BufferEncoding) : undefined;
-            chunks.push(toBuffer(chunk, enc));
-          }
-          if (!headersIntercepted) {
-            capturedStatus = orig.statusCode || 200;
-          }
-          flush();
-          const done =
-            typeof chunk === 'function'
-              ? chunk
-              : typeof encodingOrCb === 'function'
-                ? encodingOrCb
-                : typeof cb === 'function'
-                  ? cb
-                  : undefined;
-          if (done !== undefined) {
-            (done as () => void)();
-          }
-          return proxy;
-        };
-      }
-      const val = Reflect.get(orig, prop, orig);
-      return typeof val === 'function' ? val.bind(orig) : val;
-    },
-  });
-
-  return { proxy, flush };
-}
 
 export interface PlannerMcpToolHandlers {
   readonly listRosterAgents: (
@@ -449,299 +140,10 @@ export interface ActiveMcpSession {
   readonly abortController: AbortController;
 }
 
-const PLANNER_TOOL_NAME_SET = new Set<string>(PLANNER_MCP_TOOL_NAMES);
-
-function getRestrictedPlannerToolName(frame: unknown): string | null {
-  if (typeof frame !== 'object' || frame === null || Array.isArray(frame)) {
-    return null;
-  }
-  const rec = frame as Record<string, unknown>;
-  if (rec['method'] !== 'tools/call') {
-    return null;
-  }
-  const params = rec['params'];
-  if (typeof params !== 'object' || params === null || Array.isArray(params)) {
-    return null;
-  }
-  const toolName = (params as Record<string, unknown>)['name'];
-  if (typeof toolName === 'string' && PLANNER_TOOL_NAME_SET.has(toolName)) {
-    return toolName;
-  }
-  return null;
-}
-
-function evaluateRestrictedPlannerToolGuard(
-  body: unknown,
-): { readonly blocked: false } | { readonly blocked: true; readonly responsePayload: unknown } {
-  if (Array.isArray(body)) {
-    let firstRestrictedTool: string | null = null;
-    for (const item of body) {
-      const restricted = getRestrictedPlannerToolName(item);
-      if (restricted !== null) {
-        firstRestrictedTool = restricted;
-        break;
-      }
-    }
-    if (firstRestrictedTool === null) {
-      return { blocked: false };
-    }
-
-    const batchResponses: unknown[] = [];
-    for (const item of body) {
-      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-        continue;
-      }
-      const itemRec = item as Record<string, unknown>;
-      const id = 'id' in itemRec ? itemRec['id'] : undefined;
-      if (id === undefined) {
-        continue;
-      }
-      const restricted = getRestrictedPlannerToolName(item);
-      const message =
-        restricted !== null
-          ? `Method not found: tool "${restricted}" is restricted to planner MCP sessions.`
-          : `Method not found: batch contains restricted planner tool "${firstRestrictedTool}".`;
-      batchResponses.push({
-        jsonrpc: '2.0',
-        id,
-        error: { code: -32601, message },
-      });
-    }
-    return {
-      blocked: true,
-      responsePayload:
-        batchResponses.length > 0
-          ? batchResponses
-          : {
-              jsonrpc: '2.0',
-              id: null,
-              error: {
-                code: -32601,
-                message: `Method not found: tool "${firstRestrictedTool}" is restricted to planner MCP sessions.`,
-              },
-            },
-    };
-  }
-
-  const restricted = getRestrictedPlannerToolName(body);
-  if (restricted === null) {
-    return { blocked: false };
-  }
-  const rec = body as Record<string, unknown>;
-  const id = 'id' in rec && rec['id'] !== undefined ? rec['id'] : null;
-  return {
-    blocked: true,
-    responsePayload: {
-      jsonrpc: '2.0',
-      id,
-      error: {
-        code: -32601,
-        message: `Method not found: tool "${restricted}" is restricted to planner MCP sessions.`,
-      },
-    },
-  };
-}
-
-class NodeJsonBodyError extends Error {
-  readonly status: 400 | 413;
-  readonly rpcCode: number;
-
-  constructor(status: 400 | 413, rpcCode: number, message: string) {
-    super(message);
-    this.status = status;
-    this.rpcCode = rpcCode;
-  }
-}
-
-async function readNodeJsonBody(req: IncomingMessage, maxBytes: number): Promise<unknown> {
-  const contentLengthHeader = req.headers['content-length'];
-  if (typeof contentLengthHeader === 'string') {
-    const declared = Number(contentLengthHeader);
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      throw new NodeJsonBodyError(
-        413,
-        -32000,
-        'Payload Too Large: request body exceeds maxRequestBodySize.',
-      );
-    }
-  }
-
-  const chunks: Buffer[] = [];
-  let totalBytes = 0;
-  for await (const rawChunk of req) {
-    const buf = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(String(rawChunk), 'utf8');
-    totalBytes += buf.length;
-    if (totalBytes > maxBytes) {
-      throw new NodeJsonBodyError(
-        413,
-        -32000,
-        'Payload Too Large: request body exceeds maxRequestBodySize.',
-      );
-    }
-    chunks.push(buf);
-  }
-
-  const rawText = Buffer.concat(chunks).toString('utf8');
-  try {
-    return JSON.parse(rawText) as unknown;
-  } catch {
-    throw new NodeJsonBodyError(
-      400,
-      -32700,
-      'Bad Request: failed to process MCP JSON-RPC request.',
-    );
-  }
-}
-
 type AuthOutcome =
   | { readonly ok: true; readonly session: ActiveMcpSession }
   | { readonly ok: false; readonly status: 401 | 403; readonly message: string };
 
-function resolveApprovalTargetPaths(
-  category: ToolCategory,
-  extracted: ExtractedToolTargets,
-  sessionCwd: string | undefined,
-): string[] {
-  // Never conflate cwdPaths into targetPaths or rebase non-filesystem API/URL paths for mcp/other.
-  if (category === 'mcp' || category === 'other') {
-    return [...extracted.targetPaths];
-  }
-  if (extracted.targetPaths.length === 0) {
-    return [];
-  }
-
-  const normalizedSessionCwd =
-    typeof sessionCwd === 'string' &&
-    sessionCwd.trim().length > 0 &&
-    !sessionCwd.trim().startsWith('~')
-      ? canonicalizeCwdPathForGrant(
-          path.isAbsolute(sessionCwd.trim())
-            ? sessionCwd.trim()
-            : path.resolve(sessionCwd.trim()),
-        )
-      : undefined;
-
-  // Resolve effective base directories from extracted.cwdPaths (falling back to sessionCwd).
-  const resolvedBases: string[] = [];
-  for (const rawCwd of extracted.cwdPaths) {
-    const trimmedCwd = rawCwd.trim();
-    if (trimmedCwd.length === 0) {
-      continue;
-    }
-    if (trimmedCwd.startsWith('~')) {
-      resolvedBases.push(trimmedCwd);
-    } else if (path.isAbsolute(trimmedCwd)) {
-      resolvedBases.push(canonicalizeCwdPathForGrant(trimmedCwd));
-    } else if (normalizedSessionCwd !== undefined) {
-      resolvedBases.push(canonicalizeCwdPathForGrant(trimmedCwd, normalizedSessionCwd));
-    } else {
-      // Relative cwd without sessionCwd: keep relative (NEVER resolve against daemon process.cwd()).
-      resolvedBases.push(trimmedCwd);
-    }
-  }
-  if (resolvedBases.length === 0 && normalizedSessionCwd !== undefined) {
-    resolvedBases.push(normalizedSessionCwd);
-  }
-
-  const out = new Set<string>();
-  for (const rawTp of extracted.targetPaths) {
-    const trimmedTp = rawTp.trim();
-    if (trimmedTp.length === 0) {
-      continue;
-    }
-
-    if (trimmedTp.startsWith('~')) {
-      out.add(trimmedTp);
-      continue;
-    }
-
-    if (path.isAbsolute(trimmedTp)) {
-      // Unconditionally canonicalize absolute filesystem targetPaths (even when sessionCwd === undefined).
-      out.add(canonicalizeCwdPathForGrant(trimmedTp));
-      continue;
-    }
-
-    if (resolvedBases.length === 0) {
-      out.add(trimmedTp);
-      continue;
-    }
-
-    for (const base of resolvedBases) {
-      if (base.startsWith('~') || !path.isAbsolute(base)) {
-        out.add(`${base.replace(/\/+$/, '')}/${trimmedTp}`);
-      } else {
-        out.add(canonicalizeCwdPathForGrant(trimmedTp, base));
-      }
-    }
-  }
-  return [...out];
-}
-
-function buildApprovalDescription(
-  toolName: string,
-  extracted: { readonly targetPaths: readonly string[]; readonly command?: string },
-): string {
-  if (extracted.command !== undefined && extracted.command.length > 0) {
-    return `Execute ${toolName}: ${extracted.command}`;
-  }
-  if (extracted.targetPaths.length > 0) {
-    return `Invoke ${toolName} on ${extracted.targetPaths.join(', ')}`;
-  }
-  return `Invoke tool ${toolName}`;
-}
-
-function buildJsonRpcErrorBody(code: number, message: string): string {
-  return JSON.stringify({
-    jsonrpc: '2.0',
-    error: { code, message },
-    id: null,
-  });
-}
-
-function writeNodeJsonError(
-  res: ServerResponse,
-  status: number,
-  rpcCode: number,
-  message: string,
-  extraHeaders?: Readonly<Record<string, string>>,
-): void {
-  if (res.headersSent) {
-    return;
-  }
-  const body = buildJsonRpcErrorBody(rpcCode, message);
-  res.writeHead(status, {
-    'Content-Type': 'application/json',
-    'Content-Length': Buffer.byteLength(body, 'utf8'),
-    ...(extraHeaders ?? {}),
-  });
-  res.end(body);
-}
-
-function createWebJsonError(
-  status: number,
-  rpcCode: number,
-  message: string,
-  extraHeaders?: Readonly<Record<string, string>>,
-): Response {
-  return new Response(buildJsonRpcErrorBody(rpcCode, message), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(extraHeaders ?? {}),
-    },
-  });
-}
-
-/**
- * Session-scoped Streamable HTTP `/mcp` handler built on `@modelcontextprotocol/sdk`:
- * - Exposes ONLY `approve_tool` via `server.registerTool(name, { inputSchema, outputSchema }, handler)`.
- * - Creates a fresh stateless `McpServer` + `StreamableHTTPServerTransport` /
- *   `WebStandardStreamableHTTPServerTransport` per `POST /mcp` request (`enableJsonResponse: true`).
- * - Enforces `timingSafeEqual` `Authorization: Bearer <sessionMcpToken>` authentication on every
- *   HTTP method, explicitly rejecting master `daemon_token` with `403`.
- * - Wires HTTP socket disconnect + session revocation into `AbortSignal.any(...)` so pending
- *   SQLite requests expire immediately on CLI crash/disconnect.
- */
 export class McpPermissionServer {
   private readonly permissionBroker: PermissionBroker;
   private readonly staticDaemonToken?: string;
@@ -889,10 +291,6 @@ export class McpPermissionServer {
     return this.sessionsById.has(sessionId);
   }
 
-  /**
-   * Read-only snapshot of every live `sessionMcpToken`. Used by the daemon's unhandled-route-error
-   * stderr line to redact live session tokens by exact value (not only by their 64-hex shape).
-   */
   listActiveSessionTokens(): readonly string[] {
     return [...this.sessionsById.values()].map((entry) => entry.token);
   }
@@ -947,7 +345,6 @@ export class McpPermissionServer {
 
     const presentedToken = match[1];
 
-    // Explicitly reject master daemon_token with HTTP 403 Forbidden.
     const masterToken = this.resolveDaemonToken();
     if (masterToken !== undefined && constantTimeEqualStrings(presentedToken, masterToken)) {
       return {
@@ -958,7 +355,6 @@ export class McpPermissionServer {
       };
     }
 
-    // Constant-time full scan across all active sessions (never short-circuit on first match).
     let matchedSession: ActiveMcpSession | null = null;
     for (const candidate of this.sessionsById.values()) {
       if (constantTimeEqualStrings(presentedToken, candidate.token)) {
@@ -981,281 +377,18 @@ export class McpPermissionServer {
     session: ActiveMcpSession,
     disconnectSignal?: AbortSignal,
   ): McpServer {
-    const mcpServer = new McpServer(
-      { name: this.serverName, version: this.serverVersion },
-      { capabilities: { tools: {} } },
-    );
-    const isClaudeCode = session.adapterId === 'claude-code';
-    const formatApproveAllow = (
-      decision: 'allow_once' | 'allow_session',
-      updatedInput: Record<string, unknown>,
-    ) => {
-      if (isClaudeCode) {
-        const payload = {
-          behavior: 'allow' as const,
-          updatedInput,
-        };
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
-        };
-      }
-      const allowed: ApproveToolOutput = {
-        behavior: 'allow',
-        decision,
-        updatedInput,
-      };
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify(allowed) }],
-        structuredContent: allowed,
-      };
-    };
-    const formatApproveDeny = (message: string) => {
-      if (isClaudeCode) {
-        const payload = {
-          behavior: 'deny' as const,
-          message,
-        };
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
-        };
-      }
-      const denied: ApproveToolOutput = {
-        behavior: 'deny',
-        decision: 'deny',
-        message,
-      };
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify(denied) }],
-        structuredContent: denied,
-      };
-    };
-
-    // Register approve_tool strictly via server.registerTool (NEVER legacy server.tool(..., schema.shape, ...)).
-    // Claude Code 2.1.337 --permission-prompt-tool rejects outputSchema / structuredContent / extra fields;
-    // omit them for adapterId === 'claude-code' while preserving ApproveToolOutputSchema for all other adapters.
-    mcpServer.registerTool(
-      PERMISSION_MCP_TOOL_NAME,
-      {
-        title: 'Approve Tool Execution',
-        description: 'Request runtime permission approval from the Agent Delegate daemon.',
-        inputSchema: ApproveToolInputSchema,
-        ...(isClaudeCode ? {} : { outputSchema: ApproveToolOutputSchema }),
-      },
-      async (args, extra) => {
-        if (session.abortController.signal.aborted) {
-          return formatApproveDeny('Session MCP token has been revoked.');
-        }
-
-        const category = categorizeTool(args.tool_name);
-        const extracted = extractToolTargets(args.tool_name, args.input);
-
-        // Optional PermissionPolicy pre-evaluation when trustContext is configured on the session.
-        if (session.trustContext !== undefined) {
-          const policy = evaluatePermissionPolicy({
-            toolName: args.tool_name,
-            category,
-            rawInput: args.input,
-            targetPaths: extracted.targetPaths,
-            ...(extracted.command !== undefined ? { command: extracted.command } : {}),
-            context: session.trustContext,
-          });
-
-          if (policy.decision === 'allow') {
-            return formatApproveAllow('allow_once', args.input);
-          }
-
-          if (policy.decision === 'deny') {
-            return formatApproveDeny(policy.reason);
-          }
-        } else {
-          // No trustContext configured: evaluateTrustPolicy is skipped, so apply its Layer 0
-          // raw-identity guard here. The broker's grant keys are trim-normalized; a padded or
-          // whitespace-bearing file_path/cwd operand would otherwise be authorized through (or
-          // create) a grant for a different spelling than the one the adapter actually receives.
-          // Benign operands are untouched and continue to interactive manual approval below.
-          if (findAmbiguousRawPathOperand(args.input) !== null) {
-            return formatApproveDeny(AMBIGUOUS_RAW_PATH_OPERAND_REASON);
-          }
-        }
-
-        const signals: AbortSignal[] = [session.abortController.signal];
-        if (extra?.signal !== undefined) {
-          signals.push(extra.signal);
-        }
-        if (disconnectSignal !== undefined) {
-          signals.push(disconnectSignal);
-        }
-        const combinedSignal = AbortSignal.any(signals);
-
-        const approvalTargetPaths = resolveApprovalTargetPaths(
-          category,
-          extracted,
-          session.trustContext?.cwd,
-        );
-        const approvalCwdPaths = [
-          ...new Set(
-            extracted.cwdPaths
-              .map((rawCwd) => canonicalizeCwdPathForGrant(rawCwd, session.trustContext?.cwd))
-              .filter((p) => p.length > 0),
-          ),
-        ];
-        const approval = await this.permissionBroker.requestApproval({
-          runId: session.runId,
-          sessionId: session.sessionId,
-          adapterId: session.adapterId,
-          toolName: args.tool_name,
-          category,
-          description: buildApprovalDescription(args.tool_name, {
-            targetPaths: approvalTargetPaths,
-            ...(extracted.command !== undefined ? { command: extracted.command } : {}),
-          }),
-          targetPaths: approvalTargetPaths,
-          ...(approvalCwdPaths.length > 0 ? { cwdPaths: approvalCwdPaths } : {}),
-          command: extracted.command ?? null,
-          rawInput: args.input,
-          processRunId: session.processRunId,
-          workspaceId: session.workspaceId,
-          channelId: session.channelId,
-          subtaskId: session.subtaskId,
-          agentId: session.agentId,
-          ...(session.onEvent !== undefined ? { onEvent: session.onEvent } : {}),
-          signal: combinedSignal,
-        });
-
-        if (approval.decision === 'allow_once' || approval.decision === 'allow_session') {
-          return formatApproveAllow(approval.decision, args.input);
-        }
-
-        const denyMessage =
-          typeof approval.reason === 'string' && approval.reason.trim().length > 0
-            ? approval.reason.trim()
-            : approval.expired
-              ? 'Permission request expired before resolution.'
-              : 'Permission denied.';
-        return formatApproveDeny(denyMessage);
-      },
-    );
-
-    if (session.mcpSessionRole === 'planner' && this.plannerToolHandlers !== undefined) {
-      const handlers = this.plannerToolHandlers;
-
-      mcpServer.registerTool(
-        PLANNER_MCP_TOOLS.LIST_ROSTER_AGENTS,
-        {
-          title: 'List Roster Agents',
-          description: 'List configured Roster agents, their capabilities, and live availability.',
-          inputSchema: ListRosterAgentsInputSchema,
-          outputSchema: ListRosterAgentsOutputSchema,
-        },
-        (args) => this.runPlannerToolCall(session, () => handlers.listRosterAgents(args, session)),
-      );
-
-      mcpServer.registerTool(
-        PLANNER_MCP_TOOLS.PROPOSE_PLAN,
-        {
-          title: 'Propose Execution Plan',
-          description: 'Propose a validated DAG ExecutionPlan awaiting user approval.',
-          inputSchema: ProposePlanInputSchema,
-          outputSchema: ProposePlanOutputSchema,
-        },
-        (args) => this.runPlannerToolCall(session, () => handlers.proposePlan(args, session)),
-      );
-
-      mcpServer.registerTool(
-        PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
-        {
-          title: 'Update Plan DAG',
-          description: 'Mutate pending/ready/failed subtasks or add/cancel subtasks on an active plan.',
-          inputSchema: UpdatePlanDagInputSchema,
-          outputSchema: UpdatePlanDagOutputSchema,
-        },
-        (args) => this.runPlannerToolCall(session, () => handlers.updatePlanDag(args, session)),
-      );
-
-      mcpServer.registerTool(
-        PLANNER_MCP_TOOLS.INSPECT_SUBTASK,
-        {
-          title: 'Inspect Subtask',
-          description: 'Inspect a subtask worktree diff, verification output, and recent log tail.',
-          inputSchema: InspectSubtaskInputSchema,
-          outputSchema: InspectSubtaskOutputSchema,
-        },
-        (args) => this.runPlannerToolCall(session, () => handlers.inspectSubtask(args, session)),
-      );
-
-      mcpServer.registerTool(
-        PLANNER_MCP_TOOLS.REVIEW_SUBTASK,
-        {
-          title: 'Review Subtask',
-          description: 'Accept and merge a subtask worktree, request changes, or reassign.',
-          inputSchema: ReviewSubtaskInputSchema,
-          outputSchema: ReviewSubtaskOutputSchema,
-        },
-        (args) => this.runPlannerToolCall(session, () => handlers.reviewSubtask(args, session)),
-      );
-
-      mcpServer.registerTool(
-        PLANNER_MCP_TOOLS.SUBMIT_FINAL_DELIVERY,
-        {
-          title: 'Submit Final Delivery',
-          description: 'Submit the completed integration branch for final user review and merge.',
-          inputSchema: SubmitFinalDeliveryInputSchema,
-          outputSchema: SubmitFinalDeliveryOutputSchema,
-        },
-        (args) =>
-          this.runPlannerToolCall(session, () => handlers.submitFinalDelivery(args, session)),
-      );
-
-      if (handlers.delegateSubtask !== undefined) {
-        const delegateHandler = handlers.delegateSubtask;
-        mcpServer.registerTool(
-          PLANNER_MCP_TOOLS.DELEGATE_SUBTASK,
-          {
-            title: 'Delegate Subtask',
-            description: 'Delegate an isolated single-specialist subtask without multi-node plan approval.',
-            inputSchema: DelegateSubtaskInputSchema,
-            outputSchema: DelegateSubtaskOutputSchema,
-          },
-          (args) => this.runPlannerToolCall(session, () => delegateHandler(args, session)),
-        );
-      }
-    }
-
-    return mcpServer;
+    return buildSessionMcpServer({
+      serverName: this.serverName,
+      serverVersion: this.serverVersion,
+      permissionBroker: this.permissionBroker,
+      ...(this.plannerToolHandlers !== undefined
+        ? { plannerToolHandlers: this.plannerToolHandlers }
+        : {}),
+      session,
+      ...(disconnectSignal !== undefined ? { disconnectSignal } : {}),
+    });
   }
 
-  private async runPlannerToolCall<TOutput extends Record<string, unknown>>(
-    session: ActiveMcpSession,
-    fn: () => Promise<TOutput>,
-  ): Promise<{
-    content: Array<{ type: 'text'; text: string }>;
-    structuredContent?: TOutput;
-    isError?: boolean;
-  }> {
-    if (session.abortController.signal.aborted) {
-      return {
-        isError: true,
-        content: [{ type: 'text', text: 'Session MCP token has been revoked.' }],
-      };
-    }
-    try {
-      const result = await fn();
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result) }],
-        structuredContent: result,
-      };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return {
-        isError: true,
-        content: [{ type: 'text', text: message }],
-      };
-    }
-  }
-
-  /**
-   * Node.js `http.IncomingMessage` / `http.ServerResponse` handler for `POST|GET|DELETE /mcp`.
-   */
   async handleNodeRequest(
     req: IncomingMessage & { auth?: AuthInfo },
     res: ServerResponse,
@@ -1296,13 +429,9 @@ export class McpPermissionServer {
       return;
     }
     if (method !== 'POST') {
-      writeNodeJsonError(
-        res,
-        405,
-        -32000,
-        `Method Not Allowed: ${method}.`,
-        { Allow: 'POST, DELETE' },
-      );
+      writeNodeJsonError(res, 405, -32000, `Method Not Allowed: ${method}.`, {
+        Allow: 'POST, DELETE',
+      });
       return;
     }
 
@@ -1319,7 +448,12 @@ export class McpPermissionServer {
               writeNodeJsonError(res, err.status, err.rpcCode, err.message);
               return;
             }
-            writeNodeJsonError(res, 400, -32700, 'Bad Request: failed to process MCP JSON-RPC request.');
+            writeNodeJsonError(
+              res,
+              400,
+              -32700,
+              'Bad Request: failed to process MCP JSON-RPC request.',
+            );
             return;
           }
         }
@@ -1346,7 +480,6 @@ export class McpPermissionServer {
     };
     res.once('close', onClose);
 
-    // Fresh stateless McpServer + StreamableHTTPServerTransport per request.
     const mcpServer = this.createSessionMcpServer(session, disconnectController.signal);
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -1375,7 +508,12 @@ export class McpPermissionServer {
       }
     } catch {
       if (!res.headersSent) {
-        writeNodeJsonError(res, 400, -32700, 'Bad Request: failed to process MCP JSON-RPC request.');
+        writeNodeJsonError(
+          res,
+          400,
+          -32700,
+          'Bad Request: failed to process MCP JSON-RPC request.',
+        );
       }
     } finally {
       res.off('close', onClose);
@@ -1384,9 +522,6 @@ export class McpPermissionServer {
     }
   }
 
-  /**
-   * Web-Standard `Request` -> `Response` handler for Hono (`app.all('/mcp', ...)`).
-   */
   async handleWebRequest(request: Request, parsedBody?: unknown): Promise<Response> {
     const authResult = this.authenticateHeader(request.headers.get('authorization'));
     if (!authResult.ok) {
@@ -1416,12 +551,9 @@ export class McpPermissionServer {
       });
     }
     if (method !== 'POST') {
-      return createWebJsonError(
-        405,
-        -32000,
-        `Method Not Allowed: ${method}.`,
-        { Allow: 'POST, DELETE' },
-      );
+      return createWebJsonError(405, -32000, `Method Not Allowed: ${method}.`, {
+        Allow: 'POST, DELETE',
+      });
     }
 
     const session = authResult.session;

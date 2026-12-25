@@ -30,7 +30,7 @@ import { ChannelQueueService } from '../../services/channel-queue-service.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import { CodexDriver } from '../codex/codex-driver.js';
-import { parseCodexServerApprovalRequest } from '../codex/codex-notification-mapper.js';
+import { parseCodexServerApprovalRequest } from '../codex/codex-approval-parser.js';
 import {
   OpenCodeDriver,
   detectOpenCodeRunMutatingPermissionRejection,
