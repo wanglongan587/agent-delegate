@@ -54,11 +54,14 @@ export const AMBIGUOUS_RAW_PATH_OPERAND_REASON =
   'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.';
 
 const RAW_PATH_OPERAND_KEYS: readonly string[] = [
-  'file_path', 'filePath', 'path', 'paths', 'target_file', 'targetFile', 'target_path', 'targetPath',
-  'notebook_path', 'notebookPath', 'old_path', 'new_path', 'oldPath', 'newPath', 'source', 'destination',
-  'dest', 'directory', 'dir',
+  'file_path', 'filePath', 'FilePath', 'path', 'Path', 'paths', 'Paths',
+  'target_file', 'targetFile', 'TargetFile', 'target_path', 'targetPath', 'TargetPath',
+  'absolute_path', 'absolutePath', 'AbsolutePath', 'directory_path', 'directoryPath', 'DirectoryPath',
+  'search_path', 'searchPath', 'SearchPath',
+  'notebook_path', 'notebookPath', 'old_path', 'new_path', 'oldPath', 'newPath', 'OldPath', 'NewPath',
+  'source', 'destination', 'dest', 'directory', 'dir',
 ];
-const RAW_CWD_OPERAND_KEYS: readonly string[] = ['cwd', 'workdir', 'working_directory', 'workingDirectory'];
+const RAW_CWD_OPERAND_KEYS: readonly string[] = ['cwd', 'Cwd', 'workdir', 'working_directory', 'workingDirectory'];
 const RAW_CHANGE_LIST_KEYS: readonly string[] = ['patch', 'diff', 'input', 'changes'];
 const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = ['path', 'file_path', 'filePath', 'old_path', 'new_path'];
 const RAW_NESTED_CONTAINER_KEYS: readonly string[] = [
@@ -268,13 +271,21 @@ function matchesAllowedMcpTool(
   if (lower.length === 0 || allowedPatterns.length === 0) {
     return false;
   }
+  const normalizedCandidates = new Set<string>([lower]);
+  if (lower.startsWith('mcp_agent-delegate_')) {
+    normalizedCandidates.add(`mcp__agent-delegate__${lower.slice('mcp_agent-delegate_'.length)}`);
+  } else if (lower.startsWith('mcp_agent_delegate_')) {
+    normalizedCandidates.add(`mcp__agent_delegate__${lower.slice('mcp_agent_delegate_'.length)}`);
+  }
   for (const pattern of allowedPatterns) {
     if (pattern.endsWith('*')) {
       const prefix = pattern.slice(0, -1);
-      if (lower.startsWith(prefix)) {
-        return true;
+      for (const candidate of normalizedCandidates) {
+        if (candidate.startsWith(prefix)) {
+          return true;
+        }
       }
-    } else if (lower === pattern) {
+    } else if (normalizedCandidates.has(pattern)) {
       return true;
     }
   }

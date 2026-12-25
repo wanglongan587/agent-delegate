@@ -56,6 +56,7 @@ function toKnownAdapterId(id: string | null | undefined): AdapterId | null {
     case 'codex':
     case 'opencode':
     case 'pi':
+    case 'antigravity':
       return id;
     default:
       return null;

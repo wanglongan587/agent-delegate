@@ -81,7 +81,7 @@ function assertPlannerBindingCompatible(
   throw new DaemonServiceError(
     400,
     'UNSUPPORTED_PLANNER_ADAPTER',
-    `RosterAgent "${rosterAgentId}" cannot delegate with adapter "${adapterId}": the Planner role requires an engine that supports MCP tools (claude-code, codex or opencode). Pick a Planner-compatible adapter, or turn off canDelegate so the role runs as a specialist.`,
+    `RosterAgent "${rosterAgentId}" cannot delegate with adapter "${adapterId}": the Planner role requires an engine that supports MCP tools (antigravity, claude-code, codex or opencode). Pick a Planner-compatible adapter, or turn off canDelegate so the role runs as a specialist.`,
     { details: { rosterAgentId, adapterId, canDelegate } },
   );
 }

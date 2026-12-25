@@ -75,7 +75,7 @@ const NOW = '2026-11-26T09:00:00.000Z';
 
 describe('Domain enums, primitives & security validators', () => {
   it('validates core enum sets and terminal status helper', () => {
-    assert.deepEqual(ADAPTER_IDS, ['claude-code', 'codex', 'opencode', 'pi']);
+    assert.deepEqual(ADAPTER_IDS, ['claude-code', 'codex', 'opencode', 'pi', 'antigravity']);
     assert.deepEqual(TRUST_MODES, ['strict', 'sandbox_smart', 'full_trust']);
     assert.equal(isTerminalDriverRunStatus('completed'), true);
     assert.equal(isTerminalDriverRunStatus('aborted'), true);

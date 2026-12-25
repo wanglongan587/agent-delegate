@@ -17,7 +17,13 @@ const DEFAULT_POLL_MS = 250;
 const HTTP_TIMEOUT_MS = 15_000;
 const MAX_POLL_MS = 60_000;
 
-export const ADAPTER_CHOICES: readonly AdapterId[] = ['claude-code', 'codex', 'opencode', 'pi'];
+export const ADAPTER_CHOICES: readonly AdapterId[] = [
+  'claude-code',
+  'codex',
+  'opencode',
+  'pi',
+  'antigravity',
+];
 export const TRUST_MODE_CHOICES = ['strict', 'sandbox_smart', 'full_trust'] as const;
 
 /** Exit codes for `run --wait` terminal statuses (PROJECT.md §4). */
@@ -173,7 +179,7 @@ export const RUN_COMMAND_SPEC: CliCommandSpec = {
   path: ['run'],
   summary: 'Start a driver run (POST /api/driver-runs) and optionally wait for completion',
   usage:
-    'run --adapter <claude-code|codex|opencode|pi> --prompt <text> [--cwd <dir>] [--session-id <id>] [--resume <nativeSessionId>] [--trust-mode <strict|sandbox_smart|full_trust>] [--read-only] [--no-workspace] [--allow-path <relPath>...] [--model <m>] [--wait] [--poll-ms <n>] [--json]',
+    'run --adapter <claude-code|codex|opencode|pi|antigravity> --prompt <text> [--cwd <dir>] [--session-id <id>] [--resume <nativeSessionId>] [--trust-mode <strict|sandbox_smart|full_trust>] [--read-only] [--no-workspace] [--allow-path <relPath>...] [--model <m>] [--wait] [--poll-ms <n>] [--json]',
   options: [
     {
       name: 'adapter',

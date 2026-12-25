@@ -41,7 +41,7 @@ export function createFakeHome(tracker, label = 'home') {
 
   return {
     homeDir,
-    seedCliAuth({ codex, piAuth, piModels, claude, opencode } = {}) {
+    seedCliAuth({ codex, piAuth, piModels, claude, opencode, antigravity } = {}) {
       const created = {};
       if (codex !== undefined) {
         created.codexAuthPath = writeJsonMode(path.join(homeDir, '.codex/auth.json'), codex, 0o600);
@@ -63,6 +63,13 @@ export function createFakeHome(tracker, label = 'home') {
         created.opencodeAuthPath = writeJsonMode(
           path.join(homeDir, '.local/share/opencode/auth.json'),
           opencode,
+          0o600
+        );
+      }
+      if (antigravity !== undefined) {
+        created.antigravityAuthPath = writeJsonMode(
+          path.join(homeDir, '.gemini/antigravity-cli/auth.json'),
+          antigravity,
           0o600
         );
       }

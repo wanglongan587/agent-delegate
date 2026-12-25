@@ -89,6 +89,8 @@ export function PlanApprovalCard({
         return 'OC';
       case 'pi':
         return 'PI';
+      case 'antigravity':
+        return 'AG';
       default:
         return null;
     }

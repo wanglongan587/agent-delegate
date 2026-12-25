@@ -1,0 +1,768 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { callMcpTool } from './mcp-http-client.mjs';
+import {
+  applyConfinedWorktreeWrite,
+  buildGiantPayload,
+  buildGroupRouteReply,
+  buildRequirementCardReply,
+  buildRfcDebateSynthesizeReply,
+  executePlannerMcpTurn,
+  generateSafeSessionId,
+  getFallbackTempStateDir,
+  installStdioGuards,
+  processResumeMemoryTurn,
+  readJsonFileSafe,
+  resolveAllowPathsViolationSpec,
+  resolveScenario,
+  resolveWorktreeEditSpec,
+  sanitizeSessionStorageKey,
+  shouldAutoResumeMemory,
+  sleepAbortable,
+  stripScenarioMarkers,
+  terminateWithSignal,
+  writeJsonFileAtomicPrivate,
+  writeJsonLine,
+} from './scenario-controller.mjs';
+
+installStdioGuards();
+
+const DEFAULT_MODELS = [
+  'gemini-4-neon-xhigh\tGemini Neon (XHigh)',
+  'gemini-pro-orchestrator\tOrchestrator (Neon)',
+  'gemini-4-carbon-high\tGemini Carbon (High)',
+  'gemini-helium-low\tGemini Helium (Low)',
+];
+
+const THOUGHT_LEVEL_OPTIONS = [
+  { value: 'low', name: 'Low' },
+  { value: 'medium', name: 'Medium' },
+  { value: 'high', name: 'High' },
+  { value: 'xhigh', name: 'XHigh' },
+  { value: 'max', name: 'Max' },
+];
+
+function parseArgs(argv) {
+  const opts = {
+    version: false,
+    subcommand: null,
+    addDirs: [],
+    disableTelemetry: false,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--version' || arg === '-V') {
+      opts.version = true;
+    } else if (arg === '--disable-telemetry') {
+      opts.disableTelemetry = true;
+    } else if (arg === '--add-dir') {
+      if (argv[i + 1]) {
+        opts.addDirs.push(argv[++i]);
+      }
+    } else if (arg.startsWith('--add-dir=')) {
+      opts.addDirs.push(arg.slice('--add-dir='.length));
+    } else if (opts.subcommand === null && !arg.startsWith('-')) {
+      opts.subcommand = arg;
+    }
+  }
+  return opts;
+}
+
+function resolveSessionsDir() {
+  if (process.env.FAKE_CLI_STATE_DIR && process.env.FAKE_CLI_STATE_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.FAKE_CLI_STATE_DIR), 'agy-sessions');
+  }
+  return path.join(getFallbackTempStateDir('antigravity'), 'sessions');
+}
+
+function loadSessionRecord(sessionId) {
+  const key = sanitizeSessionStorageKey(sessionId);
+  const filePath = path.join(resolveSessionsDir(), `${key}.json`);
+  const parsed = readJsonFileSafe(filePath);
+  return parsed && typeof parsed === 'object' ? parsed : null;
+}
+
+function saveSessionRecord(session) {
+  const key = sanitizeSessionStorageKey(session.sessionId);
+  const dir = resolveSessionsDir();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const filePath = path.join(dir, `${key}.json`);
+  writeJsonFileAtomicPrivate(filePath, session);
+}
+
+function extractMcpServerFromAcpList(mcpServers, preferredName = 'agent-delegate') {
+  if (!Array.isArray(mcpServers) || mcpServers.length === 0) {
+    return null;
+  }
+  const toClientEntry = (srv) => {
+    if (!srv || typeof srv !== 'object') return null;
+    if (srv.type === 'http' && typeof srv.url === 'string' && srv.url.trim().length > 0) {
+      const headers = {};
+      if (Array.isArray(srv.headers)) {
+        for (const h of srv.headers) {
+          if (h && typeof h.name === 'string' && typeof h.value === 'string') {
+            headers[h.name] = h.value;
+          }
+        }
+      }
+      return { name: srv.name ?? 'agent-delegate', url: srv.url.trim(), headers };
+    }
+    if (typeof srv.command === 'string' && Array.isArray(srv.env)) {
+      const envMap = {};
+      for (const e of srv.env) {
+        if (e && typeof e.name === 'string' && typeof e.value === 'string') {
+          envMap[e.name] = e.value;
+        }
+      }
+      if (envMap.AGENT_DELEGATE_MCP_URL) {
+        const headers = {};
+        if (envMap.AGENT_DELEGATE_MCP_TOKEN) {
+          headers.Authorization = `Bearer ${envMap.AGENT_DELEGATE_MCP_TOKEN}`;
+        }
+        return { name: srv.name ?? 'agent-delegate', url: envMap.AGENT_DELEGATE_MCP_URL, headers };
+      }
+    }
+    return null;
+  };
+  const preferred = mcpServers.find((s) => s && s.name === preferredName);
+  if (preferred) {
+    const entry = toClientEntry(preferred);
+    if (entry) return entry;
+  }
+  for (const s of mcpServers) {
+    const entry = toClientEntry(s);
+    if (entry) return entry;
+  }
+  return null;
+}
+
+function extractPromptText(blocks) {
+  if (typeof blocks === 'string') return blocks;
+  if (!Array.isArray(blocks)) return '';
+  return blocks
+    .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n');
+}
+
+function isApprovedOutcome(result) {
+  if (!result || typeof result !== 'object') return false;
+  const outcome = result.outcome;
+  if (!outcome || outcome.outcome !== 'selected') return false;
+  return typeof outcome.optionId === 'string' && outcome.optionId.startsWith('allow');
+}
+
+function buildSessionResponse(session) {
+  return {
+    sessionId: session.sessionId,
+    modes: {
+      currentModeId: session.modeId ?? 'default',
+      availableModes: [{ id: 'default', name: 'Default' }],
+    },
+    configOptions: [
+      {
+        id: 'thought_level',
+        name: 'Thought Level',
+        category: 'thought_level',
+        currentValue: session.thoughtLevel ?? 'high',
+        options: THOUGHT_LEVEL_OPTIONS,
+      },
+    ],
+  };
+}
+
+function runAcpServer() {
+  let nextServerReqId = 1;
+  let toolCallSeq = 1;
+  const pendingServerRequests = new Map();
+  const sessions = new Map();
+  const activePromptAborts = new Map();
+
+  const send = (obj) => writeJsonLine(obj, process.stdout);
+  const sendResult = (id, result) => send({ jsonrpc: '2.0', id, result });
+  const sendError = (id, code, message) => send({ jsonrpc: '2.0', id, error: { code, message } });
+  const sendNotify = (method, params) => send({ jsonrpc: '2.0', method, params });
+
+  const requestPermission = (sessionId, toolCall, signal) => {
+    const id = `srv_perm_${nextServerReqId++}`;
+    return new Promise((resolve) => {
+      if (signal?.aborted) {
+        resolve({ outcome: { outcome: 'cancelled' } });
+        return;
+      }
+      const onAbort = () => {
+        pendingServerRequests.delete(id);
+        resolve({ outcome: { outcome: 'cancelled' } });
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      pendingServerRequests.set(id, (resp) => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve(resp?.result ?? { outcome: { outcome: 'cancelled' } });
+      });
+      send({
+        jsonrpc: '2.0',
+        id,
+        method: 'session/request_permission',
+        params: {
+          sessionId,
+          toolCall,
+          options: [
+            { optionId: 'allow_once', kind: 'allow_once', name: 'Allow once' },
+            { optionId: 'allow_always', kind: 'allow_always', name: 'Allow always' },
+            { optionId: 'reject_once', kind: 'reject_once', name: 'Reject' },
+          ],
+        },
+      });
+    });
+  };
+
+  const emitText = (sessionId, text) => {
+    sendNotify('session/update', {
+      sessionId,
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text },
+      },
+    });
+  };
+
+  const emitThought = (sessionId, text) => {
+    sendNotify('session/update', {
+      sessionId,
+      update: {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text },
+      },
+    });
+  };
+
+  const emitToolCall = (sessionId, toolCallId, name, title, kind, rawInput, status, rawOutput) => {
+    const update = {
+      sessionUpdate: status === 'pending' ? 'tool_call' : 'tool_call_update',
+      toolCallId,
+      name,
+      title,
+      kind,
+      rawInput,
+      status,
+      ...(rawOutput !== undefined ? { rawOutput } : {}),
+    };
+    sendNotify('session/update', { sessionId, update });
+  };
+
+  const getOrLoadSession = (sessionId, cwd, mcpServers, systemPrompt) => {
+    let sess = sessions.get(sessionId) ?? loadSessionRecord(sessionId);
+    if (!sess) {
+      return null;
+    }
+    if (typeof cwd === 'string' && cwd.trim().length > 0) {
+      sess.cwd = cwd;
+    }
+    if (Array.isArray(mcpServers)) {
+      sess.mcpServers = mcpServers;
+    }
+    if (typeof systemPrompt === 'string') {
+      sess.systemPrompt = systemPrompt;
+    }
+    sessions.set(sessionId, sess);
+    saveSessionRecord(sess);
+    return sess;
+  };
+
+  const handlePrompt = async (id, params) => {
+    const sessionId = typeof params?.sessionId === 'string' ? params.sessionId : '';
+    const session = sessions.get(sessionId);
+    if (!session) {
+      sendError(id, -32002, `Session not found: ${sessionId}`);
+      return;
+    }
+
+    const promptText = extractPromptText(params?.prompt);
+    const ac = new AbortController();
+    activePromptAborts.set(sessionId, ac);
+
+    try {
+      const turnIndex = session.turnIndex ?? 0;
+      session.turnIndex = turnIndex + 1;
+      const scenarioCfg = resolveScenario({ adapterId: 'antigravity', prompt: promptText, turnIndex });
+      const scenario = scenarioCfg.scenario;
+
+      // Auto-detect real-cli-smoke style planner prompt or explicit scenario
+      const isPlannerSmoke = promptText.includes('This is an automated Planner MCP smoke check.');
+      const isCrash = scenario === 'crash' || /\[scenario:crash\]/i.test(promptText);
+      const isRateLimit =
+        scenario === 'rate-limit' ||
+        scenario === 'rate_limit' ||
+        /\[scenario:rate[-_]limit\]/i.test(promptText);
+      const isSlow = scenario === 'slow' || /\[scenario:slow\]/i.test(promptText);
+      const isMalformed =
+        scenario === 'malformed-jsonl' || /\[scenario:malformed-jsonl\]/i.test(promptText);
+      const isGiant = scenario === 'giant-payload' || /\[scenario:giant-payload\]/i.test(promptText);
+      const isPermHang =
+        scenario === 'permission-hang' || /\[scenario:permission-hang\]/i.test(promptText);
+      const isAllowViolation =
+        scenario === 'allow-paths-violation' || /\[scenario:allow-paths-violation\]/i.test(promptText);
+      const isWorktreeEdit =
+        scenario === 'worktree-edit' ||
+        /\[scenario:worktree-edit\]/i.test(promptText) ||
+        /\[edit:[^\]]+\]/i.test(promptText);
+      const isPlannerMcp =
+        scenario === 'planner-mcp' ||
+        scenario === 'tier1-delegate' ||
+        isPlannerSmoke ||
+        /\[scenario:(?:planner-mcp|tier1-delegate)\]/i.test(promptText);
+      const isGroupRoute =
+        scenario === 'group-route' || /\[scenario:group-route\]/i.test(promptText);
+      const isReqCard =
+        scenario === 'requirement-card' || /\[scenario:requirement-card\]/i.test(promptText);
+      const isRfcDebate =
+        scenario === 'rfc-debate' || /\[scenario:rfc-debate\]/i.test(promptText);
+      const isResumeMemory =
+        scenario === 'resume-memory' ||
+        /\[scenario:resume-memory\]/i.test(promptText) ||
+        shouldAutoResumeMemory(scenarioCfg, session.memoryState);
+
+      if (isCrash) {
+        process.stderr.write('fake-agy simulated crash\n');
+        process.exit(1);
+        return;
+      }
+
+      if (isRateLimit) {
+        sendError(id, -32001, '429 Resource exhausted: rate limit exceeded');
+        return;
+      }
+
+      if (isMalformed) {
+        process.stdout.write('NOT-JSON-NOISE\n');
+      }
+
+      if (isSlow) {
+        const delayMs = Number(scenarioCfg.delayMs ?? 10_000);
+        emitThought(sessionId, 'Working slowly...');
+        await sleepAbortable(delayMs, ac.signal);
+        if (ac.signal.aborted) {
+          sendResult(id, { stopReason: 'cancelled' });
+          return;
+        }
+        emitText(sessionId, 'SLOW_DONE');
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 8, outputTokens: 4 } });
+        return;
+      }
+
+      if (isGiant) {
+        const text = buildGiantPayload(scenarioCfg.bytes ?? 128_000);
+        emitText(sessionId, text);
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 50 } });
+        return;
+      }
+
+      if (isPermHang) {
+        const tcId = `tc_${toolCallSeq++}`;
+        const rawInput = { CommandLine: 'git push --help', Cwd: session.cwd };
+        emitToolCall(sessionId, tcId, 'run_command', 'run_command', 'execute', rawInput, 'pending');
+        const permRes = await requestPermission(
+          sessionId,
+          { toolCallId: tcId, name: 'run_command', title: 'run_command', kind: 'execute', rawInput },
+          ac.signal,
+        );
+        if (ac.signal.aborted) {
+          sendResult(id, { stopReason: 'cancelled' });
+          return;
+        }
+        if (!isApprovedOutcome(permRes)) {
+          emitToolCall(
+            sessionId,
+            tcId,
+            'run_command',
+            'run_command',
+            'execute',
+            rawInput,
+            'failed',
+            'Permission denied by user.',
+          );
+          sendError(id, -32003, 'Permission denied by user.');
+          return;
+        }
+        emitToolCall(
+          sessionId,
+          tcId,
+          'run_command',
+          'run_command',
+          'execute',
+          rawInput,
+          'completed',
+          'DONE',
+        );
+        emitThought(sessionId, 'Permission approved, executing guarded command.');
+        emitText(sessionId, 'DONE');
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 14, outputTokens: 6 } });
+        return;
+      }
+
+      if (isAllowViolation) {
+        const spec = resolveAllowPathsViolationSpec(promptText, scenarioCfg);
+        applyConfinedWorktreeWrite({
+          cwd: session.cwd,
+          relPath: spec.relPath,
+          content: spec.content,
+        });
+        emitText(sessionId, `Wrote out-of-scope file ${spec.relPath}`);
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 12, outputTokens: 8 } });
+        return;
+      }
+
+      if (isWorktreeEdit) {
+        const spec = resolveWorktreeEditSpec(promptText, scenarioCfg);
+        const tcId = `tc_${toolCallSeq++}`;
+        const targetAbs = path.resolve(session.cwd, spec.relPath);
+        const rawInput = { TargetFile: targetAbs, CodeContent: spec.content };
+        emitToolCall(sessionId, tcId, 'write_to_file', 'write_to_file', 'edit', rawInput, 'pending');
+        const permRes = await requestPermission(
+          sessionId,
+          { toolCallId: tcId, name: 'write_to_file', title: 'write_to_file', kind: 'edit', rawInput },
+          ac.signal,
+        );
+        if (ac.signal.aborted) {
+          sendResult(id, { stopReason: 'cancelled' });
+          return;
+        }
+        if (!isApprovedOutcome(permRes)) {
+          emitToolCall(
+            sessionId,
+            tcId,
+            'write_to_file',
+            'write_to_file',
+            'edit',
+            rawInput,
+            'failed',
+            'Write denied.',
+          );
+          sendError(id, -32003, 'Write denied.');
+          return;
+        }
+        const writeRes = applyConfinedWorktreeWrite({
+          cwd: session.cwd,
+          relPath: spec.relPath,
+          content: spec.content,
+        });
+        emitToolCall(
+          sessionId,
+          tcId,
+          'write_to_file',
+          'write_to_file',
+          'edit',
+          rawInput,
+          writeRes.ok ? 'completed' : 'failed',
+          writeRes.ok ? `Wrote ${writeRes.relPath}` : writeRes.error,
+        );
+        emitText(sessionId, writeRes.ok ? `Updated ${writeRes.relPath}` : writeRes.error);
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 16, outputTokens: 10 } });
+        return;
+      }
+
+      if (isPlannerMcp) {
+        const mcpServer = extractMcpServerFromAcpList(session.mcpServers, 'agent-delegate');
+        const gatedCallMcpTool = async (callArgs) => {
+          const tcId = `tc_${toolCallSeq++}`;
+          const rawInput = {
+            ServerName: 'agent-delegate',
+            ToolName: callArgs.toolName,
+            Arguments: callArgs.arguments ?? {},
+          };
+          emitToolCall(sessionId, tcId, 'call_mcp_tool', 'call_mcp_tool', 'other', rawInput, 'pending');
+          const permRes = await requestPermission(
+            sessionId,
+            { toolCallId: tcId, name: 'call_mcp_tool', title: 'call_mcp_tool', kind: 'other', rawInput },
+            ac.signal,
+          );
+          if (!isApprovedOutcome(permRes)) {
+            emitToolCall(
+              sessionId,
+              tcId,
+              'call_mcp_tool',
+              'call_mcp_tool',
+              'other',
+              rawInput,
+              'failed',
+              'MCP tool call denied by policy.',
+            );
+            return { ok: false, message: 'MCP tool call denied by policy.', structuredContent: null };
+          }
+          const res = await callMcpTool(callArgs);
+          emitToolCall(
+            sessionId,
+            tcId,
+            'call_mcp_tool',
+            'call_mcp_tool',
+            'other',
+            rawInput,
+            res.ok ? 'completed' : 'failed',
+            JSON.stringify(res.structuredContent ?? res.message ?? {}),
+          );
+          return res;
+        };
+
+        emitThought(sessionId, 'Planning via Antigravity ACP + agent-delegate MCP.');
+        const res = await executePlannerMcpTurn({
+          prompt: promptText,
+          scenarioCfg,
+          mcpServer,
+          callMcpTool: gatedCallMcpTool,
+          clientName: 'fake-agy',
+          signal: ac.signal,
+        });
+        emitText(sessionId, res.replyText);
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 32, outputTokens: 18 } });
+        return;
+      }
+
+      if (isGroupRoute) {
+        emitText(sessionId, buildGroupRouteReply(promptText, scenarioCfg));
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 10 } });
+        return;
+      }
+
+      if (isReqCard) {
+        emitText(sessionId, buildRequirementCardReply(promptText, scenarioCfg));
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 15, outputTokens: 20 } });
+        return;
+      }
+
+      if (isRfcDebate) {
+        emitText(sessionId, buildRfcDebateSynthesizeReply(promptText, scenarioCfg));
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 18, outputTokens: 22 } });
+        return;
+      }
+
+      if (isResumeMemory) {
+        const memTurn = processResumeMemoryTurn(sessionId, promptText, session.memoryState ?? {});
+        session.memoryState = memTurn.nextState;
+        saveSessionRecord(session);
+        emitThought(sessionId, 'Checking session memory.');
+        emitText(sessionId, memTurn.replyText);
+        sendResult(id, { stopReason: 'end_turn', usage: { inputTokens: 14, outputTokens: 8 } });
+        return;
+      }
+
+      // Default happy-chat response
+      const cleaned = stripScenarioMarkers(promptText);
+      const reply =
+        typeof scenarioCfg.replyText === 'string' && scenarioCfg.replyText.length > 0
+          ? scenarioCfg.replyText
+          : /SMOKE_OK|17\s*\*\s*23/i.test(cleaned)
+            ? '391 SMOKE_OK'
+            : `Antigravity response: ${cleaned || 'ok'}`;
+      emitThought(sessionId, 'Reasoning step by step.');
+      emitText(sessionId, reply);
+      sendResult(id, {
+        stopReason: 'end_turn',
+        usage: { inputTokens: 12, outputTokens: 8, thoughtTokens: 4 },
+      });
+    } catch (err) {
+      sendError(id, -32603, err instanceof Error ? err.message : String(err));
+    } finally {
+      if (activePromptAborts.get(sessionId) === ac) {
+        activePromptAborts.delete(sessionId);
+      }
+    }
+  };
+
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on('line', (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let msg;
+    try {
+      msg = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+
+    // Server request response from client
+    if (msg.id !== undefined && msg.method === undefined && pendingServerRequests.has(msg.id)) {
+      const handler = pendingServerRequests.get(msg.id);
+      pendingServerRequests.delete(msg.id);
+      handler(msg);
+      return;
+    }
+
+    const { id, method, params } = msg;
+    if (method === 'session/cancel') {
+      const sid = typeof params?.sessionId === 'string' ? params.sessionId : '';
+      const ac = activePromptAborts.get(sid);
+      if (ac) ac.abort();
+      return;
+    }
+
+    if (id === undefined) {
+      return;
+    }
+
+    switch (method) {
+      case 'initialize':
+        sendResult(id, {
+          protocolVersion: 1,
+          agentInfo: { name: 'Antigravity ACP Server', version: '1.5.22-fake' },
+          agentCapabilities: {
+            loadSession: true,
+            promptCapabilities: { image: true, audio: false, embeddedContext: true },
+            sessionCapabilities: { resume: {}, close: {}, load: {} },
+            _meta: { antigravity: { tier: true, systemPrompt: { append: true } } },
+          },
+          authMethods: [
+            { id: 'oauth-personal', name: 'Google OAuth (Personal)' },
+            { id: 'gemini-api-key', name: 'Gemini API Key' },
+          ],
+        });
+        break;
+
+      case 'session/new': {
+        if (process.env.FAKE_AGY_UNAUTHENTICATED === '1') {
+          sendError(id, -32000, 'Authentication required');
+          break;
+        }
+        const sessionId = generateSafeSessionId('agy');
+        const session = {
+          sessionId,
+          cwd: typeof params?.cwd === 'string' ? params.cwd : process.cwd(),
+          mcpServers: Array.isArray(params?.mcpServers) ? params.mcpServers : [],
+          systemPrompt: params?._meta?.antigravity?.systemPrompt?.append ?? '',
+          modeId: 'default',
+          modelId: null,
+          thoughtLevel: 'high',
+          memoryState: {},
+        };
+        sessions.set(sessionId, session);
+        saveSessionRecord(session);
+        sendResult(id, buildSessionResponse(session));
+        break;
+      }
+
+      case 'session/resume':
+      case 'session/load': {
+        if (process.env.FAKE_AGY_UNAUTHENTICATED === '1') {
+          sendError(id, -32000, 'Authentication required');
+          break;
+        }
+        const sessionId = typeof params?.sessionId === 'string' ? params.sessionId : '';
+        const session = getOrLoadSession(
+          sessionId,
+          params?.cwd,
+          params?.mcpServers,
+          params?._meta?.antigravity?.systemPrompt?.append,
+        );
+        if (!session) {
+          sendError(id, -32002, `Session not found: ${sessionId}`);
+          break;
+        }
+        sendResult(id, buildSessionResponse(session));
+        break;
+      }
+
+      case 'session/set_mode': {
+        const session = sessions.get(params?.sessionId);
+        if (session && typeof params?.modeId === 'string') {
+          session.modeId = params.modeId;
+          saveSessionRecord(session);
+        }
+        sendResult(id, {});
+        break;
+      }
+
+      case 'session/set_model': {
+        const session = sessions.get(params?.sessionId);
+        if (session && typeof params?.modelId === 'string') {
+          session.modelId = params.modelId;
+          saveSessionRecord(session);
+        }
+        sendResult(id, {});
+        break;
+      }
+
+      case 'session/set_config_option': {
+        const session = sessions.get(params?.sessionId);
+        if (session && params?.configId === 'thought_level' && typeof params?.value === 'string') {
+          session.thoughtLevel = params.value;
+          saveSessionRecord(session);
+        }
+        sendResult(id, {});
+        break;
+      }
+
+      case 'session/close':
+        if (typeof params?.sessionId === 'string') {
+          sessions.delete(params.sessionId);
+        }
+        sendResult(id, {});
+        break;
+
+      case 'session/prompt':
+        void handlePrompt(id, params);
+        break;
+
+      default:
+        sendError(id, -32601, `Method not found: ${method}`);
+        break;
+    }
+  });
+
+  rl.on('close', () => {
+    for (const ac of activePromptAborts.values()) {
+      ac.abort();
+    }
+    process.exit(0);
+  });
+
+  process.on('SIGTERM', () => terminateWithSignal('SIGTERM'));
+  process.on('SIGINT', () => terminateWithSignal('SIGINT'));
+}
+
+function hasFakeAgyCredentials() {
+  if (process.env.FAKE_AGY_UNAUTHENTICATED === '1') {
+    return false;
+  }
+  if (process.env.FAKE_AGY_AUTHENTICATED === '1') {
+    return true;
+  }
+  if (typeof process.env.GEMINI_API_KEY === 'string' && process.env.GEMINI_API_KEY.trim().length > 0) {
+    return true;
+  }
+  if (typeof process.env.AGY_ADC_AUTH === 'string' && process.env.AGY_ADC_AUTH.trim().toLowerCase() === 'true') {
+    return true;
+  }
+  const home = process.env.HOME || process.env.USERPROFILE || '';
+  if (home.trim().length > 0) {
+    const cliDir = path.join(home, '.gemini', 'antigravity-cli');
+    if (
+      fs.existsSync(path.join(cliDir, 'auth.json')) ||
+      fs.existsSync(path.join(cliDir, 'settings.json'))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const opts = parseArgs(process.argv.slice(2));
+if (opts.version) {
+  process.stdout.write('1.5.22-fake\n');
+  process.exit(0);
+}
+if (opts.subcommand === 'models') {
+  if (!hasFakeAgyCredentials()) {
+    process.stderr.write('Please sign in to Antigravity CLI (run agy login).\n');
+    process.exit(1);
+  }
+  process.stdout.write(`${DEFAULT_MODELS.join('\n')}\n`);
+  process.exit(0);
+}
+if (opts.subcommand === 'acp') {
+  runAcpServer();
+} else {
+  process.stderr.write(`fake-agy: unsupported subcommand "${opts.subcommand ?? ''}"\n`);
+  process.exit(2);
+}

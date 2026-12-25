@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   type AbortDriverRunResponse,
+  ADAPTER_IDS,
   AdapterIdSchema,
   CanonicalAgentEventSchema,
   type CanonicalAgentEvent,
@@ -111,9 +112,12 @@ const FILE_WRITING_TOOL_NAMES = new Set<string>([
   'edit',
   'write',
   'write_file',
+  'write_to_file',
   'edit_file',
   'multi_edit',
   'multiedit',
+  'replace_file_content',
+  'multi_replace_file_content',
   'notebook_edit',
   'notebookedit',
   'apply_patch',
@@ -145,7 +149,22 @@ function extractPathsFromToolInput(input: unknown): string[] {
       found.add(val.trim());
     }
   };
-  for (const key of ['file_path', 'filePath', 'path', 'target_file', 'targetPath', 'filename', 'notebook_path']) {
+  for (const key of [
+    'file_path',
+    'filePath',
+    'FilePath',
+    'path',
+    'Path',
+    'target_file',
+    'targetFile',
+    'TargetFile',
+    'targetPath',
+    'absolute_path',
+    'absolutePath',
+    'AbsolutePath',
+    'filename',
+    'notebook_path',
+  ]) {
     addIfNonEmpty(obj[key]);
   }
   if (Array.isArray(obj['paths'])) {
@@ -177,6 +196,8 @@ const OPERATOR_BINARY_OVERRIDE_ENV_KEYS = [
   'AGENT_DELEGATE_CODEX_BIN',
   'AGENT_DELEGATE_OPENCODE_BIN',
   'AGENT_DELEGATE_PI_BIN',
+  'AGENT_DELEGATE_ANTIGRAVITY_BIN',
+  'AGENT_DELEGATE_AGY_BIN',
 ] as const;
 
 /**
@@ -274,6 +295,8 @@ const PLANNER_RESTRICTED_MCP_TOOL_SET: ReadonlySet<string> = new Set<string>(
     name.toLowerCase(),
     `mcp__agent-delegate__${name}`.toLowerCase(),
     `mcp__agent_delegate__${name}`.toLowerCase(),
+    `mcp_agent-delegate_${name}`.toLowerCase(),
+    `mcp_agent_delegate_${name}`.toLowerCase(),
   ]),
 );
 
@@ -287,10 +310,14 @@ function resolveAllowedMcpToolsForRole(
       tools.add(name);
       tools.add(`mcp__agent-delegate__${name}`);
       tools.add(`mcp__agent_delegate__${name}`);
+      tools.add(`mcp_agent-delegate_${name}`);
+      tools.add(`mcp_agent_delegate_${name}`);
     }
     tools.add(PERMISSION_MCP_TOOL_NAME);
     tools.add(`mcp__agent-delegate__${PERMISSION_MCP_TOOL_NAME}`);
     tools.add(`mcp__agent_delegate__${PERMISSION_MCP_TOOL_NAME}`);
+    tools.add(`mcp_agent-delegate_${PERMISSION_MCP_TOOL_NAME}`);
+    tools.add(`mcp_agent_delegate_${PERMISSION_MCP_TOOL_NAME}`);
     for (const extra of requestedAllowedMcpTools ?? []) {
       const trimmed = extra.trim();
       if (trimmed.length > 0) {
@@ -1215,13 +1242,16 @@ export class DriverRunService {
     }
     // Register the exact process ids this run's adapter may spawn (documented driver contract):
     // claude/pi spawn `runId`; codex spawns `runId_appsrv` (app-server) or `runId` (exec fallback);
-    // opencode spawns `runId_serve` (serve) or `runId` (run fallback). Lookup is verbatim — the
-    // reported id is never suffix-parsed, so concurrent runs of one adapter cannot cross-attribute.
+    // opencode spawns `runId_serve` (serve) or `runId` (run fallback); antigravity spawns `runId_acp`.
+    // Lookup is verbatim — the reported id is never suffix-parsed, so concurrent runs of one adapter
+    // cannot cross-attribute.
     this.liveProcessRuns.set(runId, record);
     if (adapterId === 'codex') {
       this.liveProcessRuns.set(`${runId}_appsrv`, record);
     } else if (adapterId === 'opencode') {
       this.liveProcessRuns.set(`${runId}_serve`, record);
+    } else if (adapterId === 'antigravity') {
+      this.liveProcessRuns.set(`${runId}_acp`, record);
     }
     this.publishStatus(record, 'starting');
 
@@ -2074,12 +2104,9 @@ export class DriverRunService {
   }
 
   getRuntimeSummary(): DriverRunRuntimeSummary {
-    const perAdapterActive: Record<AdapterId, number> = {
-      'claude-code': 0,
-      codex: 0,
-      opencode: 0,
-      pi: 0,
-    };
+    const perAdapterActive = Object.fromEntries(
+      ADAPTER_IDS.map((id) => [id, 0]),
+    ) as Record<AdapterId, number>;
     let activeRuns = 0;
     for (const record of this.runs.values()) {
       if (!isTerminalDriverRunStatus(record.status)) {

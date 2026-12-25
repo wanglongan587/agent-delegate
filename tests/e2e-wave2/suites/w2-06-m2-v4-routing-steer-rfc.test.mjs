@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { startWave2Daemon } from '../harness/wave2-client.mjs';
 
 describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Steer/Queue/Abort & Worktree Isolation E2E', () => {
-  it('probes 4 executable drivers (claude excludes xhigh; codex/opencode/pi efforts) + 2 readonly integrations (cursor/antigravity)', async () => {
+  it('probes 5 executable drivers (antigravity/claude/codex/opencode/pi efforts) + 2 readonly integrations (cursor/antigravity)', async () => {
     const d = await startWave2Daemon({ label: 'm2-probe', seedAuth: true });
 
     try {
@@ -44,14 +44,20 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       const firstRes = await d.api('GET', '/api/drivers/models?refresh=1');
       assert.equal(firstRes.status, 200);
       assert.equal(firstRes.json.cached, false);
-      assert.equal(firstRes.json.engines.length, 4);
+      assert.equal(firstRes.json.engines.length, 5);
       assert.equal(firstRes.json.readonlyIntegrations.length, 2);
 
       const byAdapter = new Map(firstRes.json.engines.map((e) => [e.adapterId, e]));
+      const antigravityEngine = byAdapter.get('antigravity');
       const claude = byAdapter.get('claude-code');
       const codex = byAdapter.get('codex');
       const opencode = byAdapter.get('opencode');
       const pi = byAdapter.get('pi');
+
+      assert.ok(antigravityEngine && antigravityEngine.executable === true && antigravityEngine.installed === true);
+      assert.equal(antigravityEngine.supportedEfforts.includes('high'), true);
+      assert.equal(antigravityEngine.supportedEfforts.includes('xhigh'), true);
+      assert.ok(antigravityEngine.models.length >= 1);
 
       assert.ok(claude && claude.executable === true && claude.installed === true);
       assert.deepEqual(claude.supportedEfforts, ['low', 'medium', 'high']);

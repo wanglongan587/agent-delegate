@@ -896,10 +896,11 @@ export function buildRecommendedChineseTeamSpecs(
     return list.find((m) => pattern.test(m)) ?? list[0] ?? null;
   };
 
-  const mpAdapter = pickAdapter(['codex', 'claude-code', 'opencode'], true);
+  const mpAdapter = pickAdapter(['antigravity', 'codex', 'claude-code', 'opencode'], true);
   const gptAdapter = pickAdapter(['codex', 'opencode', 'claude-code'], false);
 
-  // Detect Antigravity model on OpenCode or Pi first
+  // Prefer native executable Antigravity CLI when usable, then fall back to OpenCode/Pi/IDE companion.
+  const nativeAgyUsable = usableAdapters.has('antigravity');
   const ocHasAgy = modelsFor('opencode').some((m) => /antigravity/i.test(m));
   const piHasAgy = modelsFor('pi').some((m) => /antigravity/i.test(m));
   const agyIdeDetected =
@@ -907,15 +908,24 @@ export function buildRecommendedChineseTeamSpecs(
       (r) => r.source === 'antigravity' && r.detected,
     ) === true;
 
-  const feAdapter: AdapterId = ocHasAgy
-    ? 'opencode'
-    : piHasAgy
-      ? 'pi'
-      : pickAdapter(['opencode', 'claude-code', 'codex', 'pi'], false);
+  const feAdapter: AdapterId = nativeAgyUsable
+    ? 'antigravity'
+    : ocHasAgy
+      ? 'opencode'
+      : piHasAgy
+        ? 'pi'
+        : pickAdapter(['opencode', 'claude-code', 'codex', 'pi'], false);
   const feModel =
-    pickModel(feAdapter, /antigravity|gemini.*pro|claude-sonnet|minimax/i) ?? null;
+    pickModel(
+      feAdapter,
+      nativeAgyUsable
+        ? /gemini-4-neon|gemini-4-carbon|gemini.*pro/i
+        : /antigravity|gemini.*pro|claude-sonnet|minimax/i,
+    ) ?? null;
   const feTarget: RoleExecutionTarget =
-    !ocHasAgy && !piHasAgy && agyIdeDetected ? 'antigravity_ide' : 'headless_cli';
+    !nativeAgyUsable && !ocHasAgy && !piHasAgy && agyIdeDetected
+      ? 'antigravity_ide'
+      : 'headless_cli';
 
   const beAdapter = pickAdapter(['claude-code', 'codex', 'opencode', 'pi'], false);
   const qkAdapter = pickAdapter(['pi', 'opencode', 'claude-code', 'codex'], false);
@@ -930,7 +940,10 @@ export function buildRecommendedChineseTeamSpecs(
       executionTarget: 'headless_cli',
       specialtySummary: '负责跨前后端复杂任务勘察、按路由组规则拆解并行子任务并把控最终合并质量',
       adapterId: mpAdapter,
-      model: pickModel(mpAdapter, /gpt-6|gpt-5|astra|claude-opus|claude-sonnet/i),
+      model: pickModel(
+        mpAdapter,
+        /gemini-4-neon|gemini-pro-orchestrator|gemini-4-carbon|gpt-6|gpt-5|astra|claude-opus|claude-sonnet/i,
+      ),
       reasoningEffort: 'xhigh',
       personaPrompt:
         '你是团队唯一主规划器。你处于只读编排态，只负责阅读代码、澄清边界，并严格依据团队角色专长与派工路由规则将实施工作委派给专职角色，绝不亲自直接修改业务文件。',

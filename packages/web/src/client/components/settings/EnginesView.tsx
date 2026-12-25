@@ -33,6 +33,8 @@ function adapterMonogram(adapterId: string): string {
       return 'OC';
     case 'pi':
       return 'PI';
+    case 'antigravity':
+      return 'AG';
     default:
       return adapterId.slice(0, 2).toUpperCase();
   }
@@ -257,9 +259,11 @@ export function EnginesView(): ReactElement {
       defaultModel: a.availableModels[0] ?? null,
       modelVariants: {},
       supportedEfforts:
-        a.adapterId === 'codex' || a.adapterId === 'pi'
-          ? (['low', 'medium', 'high', 'xhigh'] as const)
-          : (['low', 'medium', 'high'] as const),
+        a.adapterId === 'antigravity'
+          ? (['low', 'medium', 'high', 'xhigh', 'max'] as const)
+          : a.adapterId === 'codex' || a.adapterId === 'pi'
+            ? (['low', 'medium', 'high', 'xhigh'] as const)
+            : (['low', 'medium', 'high'] as const),
       defaultEffort: 'medium',
       supportsManualModel: true,
       configSources: [],
@@ -354,7 +358,9 @@ export function EnginesView(): ReactElement {
           <section className="studio-section" aria-label="本地 CLI 引擎与模型探测">
             <div className="studio-section-head">
               <h3>本地 CLI 引擎与模型探测</h3>
-              <span className="muted mono text-xs">Claude Code · OpenAI Codex · OpenCode · Pi Coding Agent</span>
+              <span className="muted mono text-xs">
+                Claude Code · OpenAI Codex · OpenCode · Pi Coding Agent · Google Antigravity
+              </span>
             </div>
 
             <div className="engine-list">

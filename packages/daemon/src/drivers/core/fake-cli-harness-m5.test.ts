@@ -33,6 +33,7 @@ const FAKE_BINS: Readonly<Record<AdapterId, string>> = {
   codex: path.join(HARNESS_DIR, 'fake-codex'),
   opencode: path.join(HARNESS_DIR, 'fake-opencode'),
   pi: path.join(HARNESS_DIR, 'fake-pi'),
+  antigravity: path.join(HARNESS_DIR, 'fake-agy'),
 };
 
 async function collectTurn(

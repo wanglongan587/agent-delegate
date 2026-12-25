@@ -361,7 +361,7 @@ const sampleScenarios = [
 const sampleRuntimeStatus: RuntimeStatusResponse = {
   activeRuns: 2,
   globalMaxParallel: 4,
-  perAdapterActive: { 'claude-code': 1, codex: 1, opencode: 0, pi: 0 },
+  perAdapterActive: { 'claude-code': 1, codex: 1, opencode: 0, pi: 0, antigravity: 0 },
   codexQuota: {
     adapterId: 'codex',
     fetchedAt: '2026-11-30T00:00:00.000Z',

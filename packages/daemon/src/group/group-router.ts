@@ -19,6 +19,7 @@ import { hasPiSessionFile, isPolicyFailureCompletion, safeUnlinkPiSessionFile } 
 
 export const DEFAULT_L1_ADAPTER_PREFERENCE: readonly AdapterId[] = [
   'claude-code',
+  'antigravity',
   'pi',
   'codex',
   'opencode',
@@ -65,6 +66,13 @@ export function resolveL1RouterModel(input: {
       return matchedMini;
     }
     return input.memberFallbackModel ?? DEFAULT_L1_FAST_MODELS['codex'];
+  }
+  if (input.adapterId === 'antigravity') {
+    const matchedFast = available.find((m) => /helium|hydrogen|flash|low/i.test(m));
+    if (matchedFast !== undefined) {
+      return matchedFast;
+    }
+    return input.memberFallbackModel;
   }
   const matchedFast = available.find((m) => /haiku|mini|flash|small|fast/i.test(m));
   if (matchedFast !== undefined) {

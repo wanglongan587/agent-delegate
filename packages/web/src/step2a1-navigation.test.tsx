@@ -437,7 +437,7 @@ function installMockApi(): ApiClient {
   const runtimeStatus: RuntimeStatusResponse = {
     activeRuns: 0,
     globalMaxParallel: 4,
-    perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+    perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0, antigravity: 0 },
     codexQuota: null,
     usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
     latestSeqId: 1,

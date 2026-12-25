@@ -22,6 +22,7 @@ const BUILTIN_MCP_TOOL_SET: ReadonlySet<string> = new Set<string>([
   'mcp_tool_call',
   'mcptoolcall',
   'use_mcp_tool',
+  'call_mcp_tool',
   'access_mcp_resource',
   'list_mcp_resources',
   'read_mcp_resource',
@@ -52,6 +53,8 @@ const EXPLICIT_OTHER_TOOLS: ReadonlySet<string> = new Set<string>([
 const READ_TOOLS: ReadonlySet<string> = new Set<string>([
   'read',
   'read_file',
+  'read_resource',
+  'list_resources',
   'view',
   'view_file',
   'cat',
@@ -70,6 +73,9 @@ const EDIT_TOOLS: ReadonlySet<string> = new Set<string>([
   'multi_edit',
   'multiedit',
   'write',
+  'write_to_file',
+  'replace_file_content',
+  'multi_replace_file_content',
   'notebook_edit',
   'file_change',
   'file_edit',
@@ -106,6 +112,9 @@ const BASH_TOOLS: ReadonlySet<string> = new Set<string>([
   'run_command',
   'run_shell_command',
   'command_execution',
+  'command_status',
+  'send_command_input',
+  'read_terminal',
   'container_exec',
   'terminal',
   'write_stdin',
@@ -114,6 +123,7 @@ const BASH_TOOLS: ReadonlySet<string> = new Set<string>([
 const SEARCH_TOOLS: ReadonlySet<string> = new Set<string>([
   'grep',
   'grep_files',
+  'grep_search',
   'glob',
   'find',
   'find_files',
@@ -196,18 +206,34 @@ export function categorizeTool(toolName: string): ToolCategory {
 const PATH_INPUT_KEYS = [
   'file_path',
   'filePath',
+  'FilePath',
   'path',
+  'Path',
   'paths',
+  'Paths',
   'target_file',
   'targetFile',
+  'TargetFile',
   'target_path',
   'targetPath',
+  'TargetPath',
+  'absolute_path',
+  'absolutePath',
+  'AbsolutePath',
+  'directory_path',
+  'directoryPath',
+  'DirectoryPath',
+  'search_path',
+  'searchPath',
+  'SearchPath',
   'notebook_path',
   'notebookPath',
   'old_path',
   'new_path',
   'oldPath',
   'newPath',
+  'OldPath',
+  'NewPath',
   'source',
   'destination',
   'dest',
@@ -217,6 +243,7 @@ const PATH_INPUT_KEYS = [
 
 const CWD_INPUT_KEYS = [
   'cwd',
+  'Cwd',
   'workdir',
   'working_directory',
   'workingDirectory',
@@ -246,6 +273,7 @@ export function extractCwdPathsFromRawInput(rawInput: unknown): string[] {
 
 const COMMAND_INPUT_KEYS = [
   'command',
+  'CommandLine',
   'cmd',
   'script',
   'shell_command',
@@ -743,6 +771,8 @@ export function buildSafeResumeArgs(
     case 'pi':
       // Pi resumes by sandbox `--session <path>` file, not raw remote session ID.
       return [];
+    case 'antigravity':
+      return ['--conversation', safeId];
   }
 }
 

@@ -25,6 +25,7 @@ export const FAKE_BINS = {
   codex: path.join(HARNESS_DIR, 'fake-codex'),
   opencode: path.join(HARNESS_DIR, 'fake-opencode'),
   pi: path.join(HARNESS_DIR, 'fake-pi'),
+  antigravity: path.join(HARNESS_DIR, 'fake-agy'),
 } as const;
 
 export interface IsolatedEnv {
@@ -44,6 +45,7 @@ const HOST_LEAKING_ENV_KEYS = [
   'AGENT_DELEGATE_DAEMON_TOKEN',
   'DAEMON_TOKEN',
   'AGENT_DELEGATE_AUTO_SCAN_NATIVE_SESSIONS',
+  'AGENT_DELEGATE_AGY_BIN',
 ] as const;
 
 /** Builds an isolated env: private HOME/USERPROFILE + APPDATA/LOCALAPPDATA/XDG_DATA_HOME + TMPDIR, all four `AGENT_DELEGATE_*_BIN` → fake CLIs. */
@@ -74,6 +76,7 @@ export function makeIsolatedEnv(prefix: string, extra: NodeJS.ProcessEnv = {}): 
     AGENT_DELEGATE_CODEX_BIN: FAKE_BINS.codex,
     AGENT_DELEGATE_OPENCODE_BIN: FAKE_BINS.opencode,
     AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi,
+    AGENT_DELEGATE_ANTIGRAVITY_BIN: FAKE_BINS.antigravity,
     // Existing M3/M4/M5 route tests exercise fake-pi in non-strict JSON legacy mode.
     AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
     AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group',

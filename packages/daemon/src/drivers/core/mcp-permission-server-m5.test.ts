@@ -728,4 +728,142 @@ describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape'
       store.close();
     }
   });
+
+  it('compacts MCP tools/list schemas <= 1024 bytes strictly for antigravity while keeping full Zod validation and non-antigravity intact', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const daemonToken = crypto.randomBytes(32).toString('hex');
+    const agyToken = crypto.randomBytes(32).toString('hex');
+    const codexToken = crypto.randomBytes(32).toString('hex');
+
+    const calls: Array<{ tool: string; input: unknown; session: ActiveMcpSession }> = [];
+    const mcpServer = new McpPermissionServer({
+      permissionBroker: broker,
+      daemonToken,
+    });
+    mcpServer.setPlannerToolHandlers(makeStubPlannerHandlers(calls));
+
+    mcpServer.registerSession({
+      sessionId: 'pln_agy_compact',
+      runId: 'run_agy_compact',
+      adapterId: 'antigravity',
+      token: agyToken,
+      mcpSessionRole: 'planner',
+      workspaceId: 'ws_1',
+      channelId: 'ch_agy_1',
+      agentId: 'agent_agy',
+    });
+    mcpServer.registerSession({
+      sessionId: 'pln_codex_full',
+      runId: 'run_codex_full',
+      adapterId: 'codex',
+      token: codexToken,
+      mcpSessionRole: 'planner',
+      workspaceId: 'ws_1',
+      channelId: 'ch_codex_1',
+      agentId: 'agent_codex',
+    });
+
+    const live = await startMcpHttpServer(mcpServer);
+    try {
+      const agyClient = new Client({ name: 'agy-compact-client', version: '1.0.0' });
+      await agyClient.connect(
+        new StreamableHTTPClientTransport(new URL(live.url), {
+          requestInit: { headers: { Authorization: `Bearer ${agyToken}` } },
+        }),
+      );
+      try {
+        const listed = await agyClient.listTools();
+        const names = listed.tools.map((t) => t.name).sort();
+        assert.deepEqual(names, [PERMISSION_MCP_TOOL_NAME, ...PLANNER_MCP_TOOL_NAMES].sort());
+        for (const tool of listed.tools) {
+          const serializedBytes = Buffer.byteLength(
+            JSON.stringify({
+              name: tool.name,
+              description: tool.description ?? '',
+              parameters: tool.inputSchema,
+            }),
+            'utf8',
+          );
+          assert.ok(
+            serializedBytes <= 1024,
+            `Expected antigravity MCP tool ${tool.name} <= 1024 bytes, got ${serializedBytes}`,
+          );
+          assert.equal(tool.outputSchema, undefined, `${tool.name} must omit outputSchema for antigravity`);
+          assert.equal(tool.title, undefined, `${tool.name} must omit title for antigravity`);
+        }
+
+        const proposeTool = listed.tools.find((t) => t.name === PLANNER_MCP_TOOLS.PROPOSE_PLAN);
+        assert.ok(proposeTool);
+        const rawPropose = JSON.stringify(proposeTool.inputSchema);
+        assert.equal(rawPropose.includes('"$schema"'), false);
+        assert.equal(rawPropose.includes('"anyOf"'), false);
+
+        const updateDagTool = listed.tools.find((t) => t.name === PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG);
+        assert.ok(updateDagTool);
+        assert.match(updateDagTool.description ?? '', /add:/);
+        assert.match(updateDagTool.description ?? '', /update:/);
+        assert.match(updateDagTool.description ?? '', /cancel:/);
+
+        // Server-side Zod validation must still reject invalid args on tools/call.
+        const badCall = await agyClient.callTool({
+          name: PLANNER_MCP_TOOLS.PROPOSE_PLAN,
+          arguments: { title: '' },
+        });
+        assert.equal(badCall.isError, true);
+        assert.equal(calls.length, 0);
+
+        // Valid tools/call passes through normally.
+        const okCall = await agyClient.callTool({
+          name: PLANNER_MCP_TOOLS.PROPOSE_PLAN,
+          arguments: {
+            title: 'Valid AGY Plan',
+            summary: 'Compact schema valid call',
+            subtasks: [
+              {
+                id: 'st_ok',
+                title: 'Do work',
+                prompt: 'Implement cleanly',
+                assigneeRosterId: 'agent_backend',
+                allowPaths: ['src/ok.ts'],
+              },
+            ],
+          },
+        });
+        assert.equal(okCall.isError ?? false, false);
+        assert.equal(calls.length, 1);
+      } finally {
+        await agyClient.close();
+      }
+
+      // Non-antigravity planner session retains full schemas (including outputSchema & title).
+      const codexClient = new Client({ name: 'codex-full-client', version: '1.0.0' });
+      await codexClient.connect(
+        new StreamableHTTPClientTransport(new URL(live.url), {
+          requestInit: { headers: { Authorization: `Bearer ${codexToken}` } },
+        }),
+      );
+      try {
+        const listed = await codexClient.listTools();
+        const proposeTool = listed.tools.find((t) => t.name === PLANNER_MCP_TOOLS.PROPOSE_PLAN);
+        assert.ok(proposeTool);
+        assert.equal(proposeTool.outputSchema?.type, 'object');
+        assert.equal(proposeTool.title, 'Propose Execution Plan');
+        const serializedBytes = Buffer.byteLength(
+          JSON.stringify({
+            name: proposeTool.name,
+            description: proposeTool.description ?? '',
+            parameters: proposeTool.inputSchema,
+          }),
+          'utf8',
+        );
+        assert.ok(serializedBytes > 1024, `Expected codex full propose_plan schema > 1024 bytes, got ${serializedBytes}`);
+      } finally {
+        await codexClient.close();
+      }
+    } finally {
+      await live.close();
+      store.close();
+    }
+  });
 });

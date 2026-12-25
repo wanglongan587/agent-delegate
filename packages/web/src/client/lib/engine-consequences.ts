@@ -30,6 +30,8 @@ export function engineDisplayName(adapterId: AdapterId): string {
       return 'OpenCode';
     case 'pi':
       return 'Pi Coding Agent';
+    case 'antigravity':
+      return 'Google Antigravity';
   }
 }
 
@@ -82,6 +84,6 @@ export function engineConsequenceDetailLines(
     lines.push('该引擎以隔离模式启动（不挂载权限服务），没有执行前权限裁决');
     lines.push('需要你裁决的操作不会挂起，也不会自动放行成提问');
   }
-  lines.push('四个引擎都在回合结束后校验子任务允许路径，越界判该子任务失败并保留在工作树未合入');
+  lines.push('各引擎都在回合结束后校验子任务允许路径，越界判该子任务失败并保留在工作树未合入');
   return lines;
 }

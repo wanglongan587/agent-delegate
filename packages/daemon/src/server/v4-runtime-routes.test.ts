@@ -149,7 +149,7 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
       assert.equal(first.status, 200);
       const parsed1 = DriversModelsResponseSchema.parse(first.body);
       assert.equal(parsed1.cached, false);
-      assert.equal(parsed1.engines.length, 4);
+      assert.equal(parsed1.engines.length, 5);
       assert.equal(parsed1.readonlyIntegrations.length, 2);
 
       const second = await m3Api<unknown>(handle, 'GET', '/api/drivers/models');

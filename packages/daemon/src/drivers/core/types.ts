@@ -17,6 +17,7 @@ export const ADAPTER_BIN_ENV_VARS: Readonly<Record<AdapterId, string>> = {
   codex: 'AGENT_DELEGATE_CODEX_BIN',
   opencode: 'AGENT_DELEGATE_OPENCODE_BIN',
   pi: 'AGENT_DELEGATE_PI_BIN',
+  antigravity: 'AGENT_DELEGATE_ANTIGRAVITY_BIN',
 } as const;
 
 export const DEFAULT_ADAPTER_BINARIES: Readonly<Record<AdapterId, string>> = {
@@ -24,6 +25,7 @@ export const DEFAULT_ADAPTER_BINARIES: Readonly<Record<AdapterId, string>> = {
   codex: 'codex',
   opencode: 'opencode',
   pi: 'pi',
+  antigravity: 'agy',
 } as const;
 
 export type DriverRegistryErrorCode =
@@ -109,7 +111,7 @@ export interface ResolvedAdapterBinary {
  * Resolves the executable path/name for an adapter with strict precedence:
  * 1. Explicit `opts.binaryPath`
  * 2. Environment override (`AGENT_DELEGATE_*_BIN`)
- * 3. Default CLI name (`claude`, `codex`, `opencode`, `pi`)
+ * 3. Default CLI name (`claude`, `codex`, `opencode`, `pi`, `agy`)
  */
 export function resolveAdapterBinary(
   adapterId: AdapterId,

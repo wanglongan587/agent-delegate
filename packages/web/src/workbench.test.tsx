@@ -683,7 +683,7 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
     const runtimeStatus: RuntimeStatusResponse = {
       activeRuns: 1,
       globalMaxParallel: 4,
-      perAdapterActive: { 'claude-code': 1, codex: 0, opencode: 0, pi: 0 },
+      perAdapterActive: { 'claude-code': 1, codex: 0, opencode: 0, pi: 0, antigravity: 0 },
       codexQuota: null,
       usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, turns: 1 },
       latestSeqId: 5,
@@ -962,7 +962,7 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
           return makeJsonResponse(200, {
             activeRuns: 0,
             globalMaxParallel: 4,
-            perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+            perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0, antigravity: 0 },
             codexQuota: null,
             usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
             latestSeqId: 5,

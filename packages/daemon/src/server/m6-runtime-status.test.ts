@@ -315,6 +315,7 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
         codex: 0,
         opencode: 0,
         pi: 0,
+        antigravity: 0,
       });
       assert.equal(initial.codexQuota, null);
       assert.deepEqual(initial.usage, { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 });

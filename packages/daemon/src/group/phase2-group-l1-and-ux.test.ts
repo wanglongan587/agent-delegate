@@ -540,7 +540,7 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
       DoctorReportSchema.parse(oneReadyReport);
       assert.equal(oneReadyReport.ok, true);
       assert.equal(oneReadyReport.readyAdapterCount, 1);
-      assert.equal(oneReadyReport.totalAdapterCount, 4);
+      assert.equal(oneReadyReport.totalAdapterCount, 5);
 
       const skillService = new SkillService({
         statePaths: paths,

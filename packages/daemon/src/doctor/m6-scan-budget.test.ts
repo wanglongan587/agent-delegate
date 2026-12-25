@@ -210,8 +210,8 @@ describe('M6: doctor scan joins are bounded by the caller timeoutMs; superseded 
       assert.ok(elapsed < 3000, `strict-budget scan must resolve within its budget, took ${elapsed}ms`);
       DoctorReportSchema.parse(strict);
       assert.equal(strict.ok, true);
-      assert.equal(strict.readyAdapterCount, 3);
-      assert.equal(strict.totalAdapterCount, 4);
+      assert.equal(strict.readyAdapterCount, 4);
+      assert.equal(strict.totalAdapterCount, 5);
       const piEntry = strict.adapters.find((a) => a.adapterId === 'pi');
       assert.equal(piEntry?.installed, false);
       assert.match(piEntry?.error ?? '', /timed out after 1500ms/i);

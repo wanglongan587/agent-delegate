@@ -110,6 +110,8 @@
   --engine-opencode-fg: #FFFFFF;
   --engine-pi-bg: #6E5A8A;
   --engine-pi-fg: #FFFFFF;
+  --engine-antigravity-bg: #3B6FD8;
+  --engine-antigravity-fg: #FFFFFF;
 }
 
 :root[data-theme='dark'] {
@@ -191,6 +193,8 @@
   --engine-opencode-fg: #FFFFFF;
   --engine-pi-bg: #7C679B;
   --engine-pi-fg: #FFFFFF;
+  --engine-antigravity-bg: #4A7DE0;
+  --engine-antigravity-fg: #FFFFFF;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -271,6 +275,8 @@
     --engine-opencode-fg: #FFFFFF;
     --engine-pi-bg: #7C679B;
     --engine-pi-fg: #FFFFFF;
+    --engine-antigravity-bg: #4A7DE0;
+    --engine-antigravity-fg: #FFFFFF;
   }
 }
 

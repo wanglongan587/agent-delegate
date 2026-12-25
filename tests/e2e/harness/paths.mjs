@@ -16,6 +16,7 @@ export const FAKE_BINS = Object.freeze({
   codex: path.join(TEST_HARNESS_DIR, 'fake-codex'),
   opencode: path.join(TEST_HARNESS_DIR, 'fake-opencode'),
   pi: path.join(TEST_HARNESS_DIR, 'fake-pi'),
+  agy: path.join(TEST_HARNESS_DIR, 'fake-agy'),
 });
 
 export const SHARED_DIST_INDEX = path.join(REPO_ROOT, 'packages/shared/dist/index.js');

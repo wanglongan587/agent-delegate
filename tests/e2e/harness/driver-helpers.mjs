@@ -74,6 +74,7 @@ export function fakeCliEnv(fakeHome, overrides = {}) {
     AGENT_DELEGATE_CODEX_BIN: overrides.codex ?? FAKE_BINS.codex,
     AGENT_DELEGATE_OPENCODE_BIN: overrides.opencode ?? FAKE_BINS.opencode,
     AGENT_DELEGATE_PI_BIN: overrides.pi ?? FAKE_BINS.pi,
+    AGENT_DELEGATE_ANTIGRAVITY_BIN: overrides.antigravity ?? overrides.agy ?? FAKE_BINS.agy,
   };
   if (fakeHome) {
     env.HOME = fakeHome;

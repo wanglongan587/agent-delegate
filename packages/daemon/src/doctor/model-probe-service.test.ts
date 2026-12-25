@@ -281,7 +281,7 @@ describe('M2 ModelProbeService', () => {
         await probeService.getModels({ refresh: true, workspacePath: workspaceDir }),
       );
       assert.equal(response.cached, false);
-      assert.equal(response.engines.length, 4);
+      assert.equal(response.engines.length, 5);
 
       const byId = new Map(response.engines.map((e) => [e.adapterId, e]));
 
@@ -368,9 +368,10 @@ describe('M2 ModelProbeService', () => {
         codex: 0,
         opencode: 0,
         pi: 0,
+        antigravity: 0,
       };
       const registry = new DriverRegistry();
-      for (const adapterId of ['claude-code', 'codex', 'opencode', 'pi'] as const) {
+      for (const adapterId of ['claude-code', 'codex', 'opencode', 'pi', 'antigravity'] as const) {
         registry.register({
           adapterId,
           capabilities: {
@@ -435,12 +436,12 @@ describe('M2 ModelProbeService', () => {
       const [r1, r2] = await Promise.all([service.getModels(), service.getModels()]);
       assert.equal(r1.cached, false);
       assert.equal(r2.cached, false);
-      assert.deepEqual(probeCalls, { 'claude-code': 1, codex: 1, opencode: 1, pi: 1 });
+      assert.deepEqual(probeCalls, { 'claude-code': 1, codex: 1, opencode: 1, pi: 1, antigravity: 1 });
 
       // Subsequent call within TTL returns cached: true with zero extra probes.
       const r3 = await service.getModels();
       assert.equal(r3.cached, true);
-      assert.deepEqual(probeCalls, { 'claude-code': 1, codex: 1, opencode: 1, pi: 1 });
+      assert.deepEqual(probeCalls, { 'claude-code': 1, codex: 1, opencode: 1, pi: 1, antigravity: 1 });
 
       // Windows APPDATA cursor state.vscdb detected without cursor binary; antigravity absent cleanly.
       const cursor = r3.readonlyIntegrations.find((r) => r.source === 'cursor')!;
@@ -458,7 +459,7 @@ describe('M2 ModelProbeService', () => {
       // refresh: true bypasses cache.
       const r4 = await service.getModels({ refresh: true });
       assert.equal(r4.cached, false);
-      assert.deepEqual(probeCalls, { 'claude-code': 2, codex: 2, opencode: 2, pi: 2 });
+      assert.deepEqual(probeCalls, { 'claude-code': 2, codex: 2, opencode: 2, pi: 2, antigravity: 2 });
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

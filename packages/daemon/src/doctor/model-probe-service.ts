@@ -35,6 +35,7 @@ export { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
 
 export const DEFAULT_MODEL_PROBE_CACHE_TTL_MS = 30_000;
 export const DEFAULT_MODEL_PROBE_TIMEOUT_MS = 4_000;
+const DEFAULT_ANTIGRAVITY_MODEL_PROBE_TIMEOUT_MS = 12_000;
 export const DEFAULT_LOCAL_PROBE_TIMEOUT_MS = 800;
 
 export interface ModelProbeServiceOptions {
@@ -67,6 +68,13 @@ const CLAUDE_SUPPORTED_EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', '
 const CODEX_SUPPORTED_EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh'];
 const OPENCODE_SUPPORTED_EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high'];
 const PI_SUPPORTED_EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh'];
+const ANTIGRAVITY_SUPPORTED_EFFORTS: readonly ReasoningEffort[] = [
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+];
 
 function readNonEmptyEnv(env: NodeJS.ProcessEnv, key: string): string | undefined {
   const value = env[key];
@@ -307,6 +315,7 @@ export class ModelProbeService {
   private readonly now: () => string;
   private readonly fetchImpl: typeof fetch;
   private readonly probeTimeoutMs: number;
+  private readonly hasExplicitProbeTimeout: boolean;
   private readonly localProbeTimeoutMs: number;
   private readonly cacheTtlMs: number;
   private readonly platform: NodeJS.Platform;
@@ -355,6 +364,7 @@ export class ModelProbeService {
     }
     this.now = options.now ?? (() => new Date().toISOString());
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.hasExplicitProbeTimeout = options.probeTimeoutMs !== undefined;
     this.probeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_MODEL_PROBE_TIMEOUT_MS;
     this.localProbeTimeoutMs = Math.min(
       options.localProbeTimeoutMs ?? DEFAULT_LOCAL_PROBE_TIMEOUT_MS,
@@ -503,6 +513,7 @@ export class ModelProbeService {
     adapterId: AdapterId,
     includeQuota: boolean,
     paths: ReturnType<ModelProbeService['resolvePaths']>,
+    timeoutMs: number = this.probeTimeoutMs,
   ): Promise<AdapterDoctorStatus> {
     const driver = this.registry.get(adapterId);
     if (driver === undefined) {
@@ -532,7 +543,7 @@ export class ModelProbeService {
       return await driver.probe({
         env: paths.env,
         userHomeDir: paths.home,
-        timeoutMs: this.probeTimeoutMs,
+        timeoutMs,
         includeQuota,
       });
     } catch (err) {
@@ -565,7 +576,65 @@ export class ModelProbeService {
         return this.probeOpenCode(workspacePath, paths, probedAt, signal);
       case 'pi':
         return this.probePi(paths, probedAt);
+      case 'antigravity':
+        return this.probeAntigravityEngine(paths, probedAt);
     }
+  }
+
+  private async probeAntigravityEngine(
+    paths: ReturnType<ModelProbeService['resolvePaths']>,
+    probedAt: string,
+  ): Promise<ModelProbeEngineEntry> {
+    const probeTimeoutMs = this.hasExplicitProbeTimeout
+      ? this.probeTimeoutMs
+      : Math.max(this.probeTimeoutMs, DEFAULT_ANTIGRAVITY_MODEL_PROBE_TIMEOUT_MS);
+    const status = await this.probeDriverSafe('antigravity', false, paths, probeTimeoutMs);
+    const configSources: string[] = [];
+    const models: string[] = [];
+
+    const settingsPath = path.join(paths.home, '.gemini', 'antigravity-cli', 'settings.json');
+    let configuredModel: string | null = null;
+    if (isExistingFile(settingsPath)) {
+      configSources.push(settingsPath);
+      const parsed = readJsonFileSafe(settingsPath);
+      if (isRecord(parsed) && typeof parsed['model'] === 'string' && parsed['model'].trim().length > 0) {
+        configuredModel = parsed['model'].trim();
+        pushUnique(models, configuredModel);
+      }
+    }
+
+    const envModel = readNonEmptyEnv(paths.env, 'GEMINI_MODEL');
+    if (envModel !== undefined) {
+      pushUnique(models, envModel);
+      if (configuredModel === null) {
+        configuredModel = envModel;
+      }
+    }
+
+    for (const m of status.availableModels) {
+      pushUnique(models, m);
+    }
+
+    return {
+      adapterId: 'antigravity',
+      displayName: 'Google Antigravity',
+      executable: true,
+      installed: status.installed,
+      executablePath: status.executablePath,
+      version: status.version,
+      authStatus: status.authStatus,
+      credentialSource: status.credentialSource ?? null,
+      models,
+      defaultModel: configuredModel ?? (status.installed ? (models[0] ?? null) : null),
+      modelVariants: {},
+      supportedEfforts: [...ANTIGRAVITY_SUPPORTED_EFFORTS],
+      defaultEffort: 'high',
+      supportsManualModel: true,
+      configSources,
+      quota: null,
+      probedAt,
+      error: status.error ?? null,
+    };
   }
 
   private async probeClaudeCode(

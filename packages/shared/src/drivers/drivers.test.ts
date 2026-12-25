@@ -276,7 +276,7 @@ describe('DoctorReport & findAdapterDoctorStatus', () => {
         capabilities: DEFAULT_DRIVER_CAPABILITIES[adapterId],
       })),
     });
-    assert.equal(missingReport.adapters.length, 4);
+    assert.equal(missingReport.adapters.length, 5);
     assert.equal(findAdapterDoctorStatus(missingReport, 'pi')?.installed, false);
 
     const installedReport = DoctorReportSchema.parse({

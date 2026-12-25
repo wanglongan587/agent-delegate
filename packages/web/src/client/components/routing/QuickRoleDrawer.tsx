@@ -36,8 +36,8 @@ const QUICK_ROLE_TEMPLATES: readonly QuickRoleTemplate[] = [
     displayName: '方案架构师',
     monogram: 'AR',
     specialtySummary: '高难度技术方案设计、架构边界梳理、接口契约设计与重构规划',
-    preferredAdapters: ['codex', 'opencode', 'claude-code'],
-    preferredModelPattern: /gpt-6|gpt-5|astra|o3|claude-opus/i,
+    preferredAdapters: ['codex', 'antigravity', 'opencode', 'claude-code'],
+    preferredModelPattern: /gpt-6|gpt-5|astra|o3|claude-opus|gemini-4-neon|gemini-4-carbon/i,
     effort: 'xhigh',
     permissionMode: 'readonly_review',
   },
@@ -46,8 +46,8 @@ const QUICK_ROLE_TEMPLATES: readonly QuickRoleTemplate[] = [
     displayName: '方案与代码审核员',
     monogram: 'CR',
     specialtySummary: '方案审核、代码审核、安全边界审计、竞态与回归风险复核',
-    preferredAdapters: ['codex', 'opencode', 'claude-code'],
-    preferredModelPattern: /gpt-6|gpt-5|astra|o3|claude-opus/i,
+    preferredAdapters: ['codex', 'antigravity', 'opencode', 'claude-code'],
+    preferredModelPattern: /gpt-6|gpt-5|astra|o3|claude-opus|gemini-4-neon|gemini-4-carbon/i,
     effort: 'xhigh',
     permissionMode: 'readonly_review',
   },
@@ -56,8 +56,8 @@ const QUICK_ROLE_TEMPLATES: readonly QuickRoleTemplate[] = [
     displayName: '前端页面开发',
     monogram: 'FE',
     specialtySummary: '页面布局、React 组件、CSS 样式、无障碍交互体验与前端状态联调',
-    preferredAdapters: ['opencode', 'pi', 'claude-code', 'codex'],
-    preferredModelPattern: /antigravity|gemini.*pro|claude-sonnet|minimax/i,
+    preferredAdapters: ['antigravity', 'opencode', 'pi', 'claude-code', 'codex'],
+    preferredModelPattern: /antigravity|gemini.*(?:pro|neon|carbon)|claude-sonnet|minimax/i,
     effort: 'high',
     permissionMode: 'workspace_write',
   },
@@ -96,6 +96,9 @@ function synthesizePersonaPrompt(input: {
 }
 
 function defaultEffortsForAdapter(adapterId: AdapterId): readonly ReasoningEffort[] {
+  if (adapterId === 'antigravity') {
+    return ['low', 'medium', 'high', 'xhigh', 'max'];
+  }
   return adapterId === 'codex' || adapterId === 'pi'
     ? ['low', 'medium', 'high', 'xhigh']
     : ['low', 'medium', 'high'];

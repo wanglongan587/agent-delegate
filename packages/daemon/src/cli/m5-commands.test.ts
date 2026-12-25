@@ -72,7 +72,7 @@ describe('F20 M5 thin CLI (doctor / run / abort / approve) against an ephemeral 
       const [report] = parseJsonLines<unknown>(res.stdout);
       const parsed = DoctorReportSchema.parse(report);
       assert.equal(parsed.ok, false);
-      assert.equal(parsed.adapters.length, 4);
+      assert.equal(parsed.adapters.length, 5);
       assert.equal(parsed.adapters.every((a) => a.installed), true);
       assert.equal(parsed.readyAdapterCount, 0);
       assert.equal(res.stdout.includes(handle.daemonToken), false);

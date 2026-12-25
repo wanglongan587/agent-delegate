@@ -61,12 +61,15 @@ const TRUST_MODE_SPECS: Readonly<
 
 function plannerIncompatibleMessage(adapterId: AdapterId): string {
   if (adapterId === 'pi') {
-    return 'Pi Coding Agent 当前版本不支持 Planner MCP 工具，不能绑定到「可担任 Planner（可委派）」的角色。请升级至支持内置 MCP 的 Pi Coding Agent（@earendil-works/pi-coding-agent），改选 Claude Code / OpenAI Codex / OpenCode，或取消勾选「可担任 Planner」。';
+    return 'Pi Coding Agent 当前版本不支持 Planner MCP 工具，不能绑定到「可担任 Planner（可委派）」的角色。请升级至支持内置 MCP 的 Pi Coding Agent（@earendil-works/pi-coding-agent），改选 Google Antigravity / Claude Code / OpenAI Codex / OpenCode，或取消勾选「可担任 Planner」。';
   }
-  return `${engineDisplayName(adapterId)} 不支持 Planner MCP 工具，不能绑定到「可担任 Planner（可委派）」的角色。请改选 Claude Code / OpenAI Codex / OpenCode，或取消勾选「可担任 Planner」。`;
+  return `${engineDisplayName(adapterId)} 不支持 Planner MCP 工具，不能绑定到「可担任 Planner（可委派）」的角色。请改选 Google Antigravity / Claude Code / OpenAI Codex / OpenCode，或取消勾选「可担任 Planner」。`;
 }
 
 function defaultSupportedEfforts(adapterId: AdapterId): readonly ReasoningEffort[] {
+  if (adapterId === 'antigravity') {
+    return ['low', 'medium', 'high', 'xhigh', 'max'];
+  }
   return adapterId === 'codex' || adapterId === 'pi'
     ? ['low', 'medium', 'high', 'xhigh']
     : ['low', 'medium', 'high'];
@@ -1359,7 +1362,7 @@ export function RosterView(): ReactElement {
                         </div>
                       ) : (
                         <div className="field-hint">
-                          Planner 角色需要支持 MCP 工具的引擎（Claude Code / OpenAI Codex / OpenCode / 支持内置 MCP 的 Pi Coding Agent）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
+                          Planner 角色需要支持 MCP 工具的引擎（Google Antigravity / Claude Code / OpenAI Codex / OpenCode / 支持内置 MCP 的 Pi Coding Agent）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
                         </div>
                       )}
                     </div>

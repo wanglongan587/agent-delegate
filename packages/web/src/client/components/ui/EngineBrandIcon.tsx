@@ -119,6 +119,26 @@ export function EngineBrandIcon({
         </svg>
       );
 
+    case 'antigravity':
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          focusable="false"
+          className={classes}
+          data-engine-icon={iconKey}
+        >
+          <rect width="20" height="20" rx="5" fill="var(--engine-antigravity-bg)" />
+          <path
+            d="M10 4.6 14.4 14.8l-2-.9L10 8.5 7.6 13.9l-2 .9Z"
+            fill="var(--engine-antigravity-fg)"
+          />
+          <circle cx="10" cy="14.2" r="1.25" fill="var(--engine-antigravity-fg)" />
+        </svg>
+      );
+
     default:
       return (
         <svg

@@ -198,6 +198,8 @@
   --engine-opencode-fg: #FFFFFF;
   --engine-pi-bg: #7C679B;
   --engine-pi-fg: #FFFFFF;
+  --engine-antigravity-bg: #4A7DE0;
+  --engine-antigravity-fg: #FFFFFF;
 
   accent-color: var(--accent-ink-invert-bg);
 }
@@ -265,6 +267,8 @@
   --engine-opencode-fg: #FFFFFF;
   --engine-pi-bg: #6E5A8A;
   --engine-pi-fg: #FFFFFF;
+  --engine-antigravity-bg: #3B6FD8;
+  --engine-antigravity-fg: #FFFFFF;
 
   --scrollbar-thumb: rgba(15, 17, 21, 0.46);
   --scrollbar-track: transparent;
@@ -321,6 +325,8 @@
     --engine-opencode-fg: #FFFFFF;
     --engine-pi-bg: #6E5A8A;
     --engine-pi-fg: #FFFFFF;
+    --engine-antigravity-bg: #3B6FD8;
+    --engine-antigravity-fg: #FFFFFF;
     --scrollbar-thumb: rgba(15, 17, 21, 0.46);
     --scrollbar-track: transparent;
   }

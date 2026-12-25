@@ -1,5 +1,6 @@
 import os from 'node:os';
 import {
+  ADAPTER_IDS,
   type AdapterDoctorStatus,
   type DoctorHostInfo,
   DoctorReportSchema,
@@ -451,8 +452,8 @@ export function countReadyAdapters(adapters: readonly AdapterDoctorStatus[]): nu
 }
 
 /**
- * `ok` ⇔ git is installed, all 4 canonical adapters are reported, and at least 1 adapter is
- * installed without a probe error. Real workstations typically install 1–2 CLIs rather than all 4;
+ * `ok` ⇔ git is installed, all canonical adapters are reported, and at least 1 adapter is
+ * installed without a probe error. Real workstations typically install 1–2 CLIs rather than all;
  * per-adapter availability is surfaced via `readyAdapterCount / totalAdapterCount`.
  */
 export function computeDoctorOk(input: {
@@ -462,7 +463,7 @@ export function computeDoctorOk(input: {
   if (!input.git.installed) {
     return false;
   }
-  if (input.adapters.length !== 4) {
+  if (input.adapters.length !== ADAPTER_IDS.length) {
     return false;
   }
   return countReadyAdapters(input.adapters) >= 1;

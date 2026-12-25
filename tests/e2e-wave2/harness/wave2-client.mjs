@@ -40,6 +40,9 @@ const STRIP_HOST_ENV_KEYS = [
   'OPENCODE_CONFIG_DIR',
   'PI_CODING_AGENT_DIR',
   'CLAUDE_CONFIG_DIR',
+  'AGENT_DELEGATE_AGY_BIN',
+  'GEMINI_API_KEY',
+  'AGY_ADC_AUTH',
   'AGENT_DELEGATE_DAEMON_TOKEN',
   'DAEMON_TOKEN',
   'AGENT_DELEGATE_WEB_DIST_DIR',
@@ -107,6 +110,7 @@ function createFakeCliBinDir(rootDir) {
     ['codex', FAKE_BINS.codex],
     ['opencode', FAKE_BINS.opencode],
     ['pi', FAKE_BINS.pi],
+    ['agy', FAKE_BINS.agy],
   ];
   for (const [cmd, target] of mapping) {
     if (process.platform === 'win32') {
@@ -283,6 +287,9 @@ export function createIsolatedWave2World({
     writePrivateJson(path.join(fakeHome, '.local/share/opencode/auth.json'), {
       anthropic: { type: 'api', key: 'fake-opencode-key' },
     });
+    writePrivateJson(path.join(fakeHome, '.gemini/antigravity-cli/auth.json'), {
+      token: 'fake-agy-token',
+    });
   }
 
   if (initialScenario !== null) {
@@ -311,6 +318,7 @@ export function createIsolatedWave2World({
     AGENT_DELEGATE_CODEX_BIN: FAKE_BINS.codex,
     AGENT_DELEGATE_OPENCODE_BIN: FAKE_BINS.opencode,
     AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi,
+    AGENT_DELEGATE_ANTIGRAVITY_BIN: FAKE_BINS.agy,
     AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group',
     FAKE_CLI_SCENARIO_FILE: scenarioFilePath,
     ...env,

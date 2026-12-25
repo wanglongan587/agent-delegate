@@ -84,7 +84,7 @@ describe('RosterService planner binding guard', () => {
     const rosterAgentId = String(details['rosterAgentId']);
     assert.match(caught.message, new RegExp(`RosterAgent "${rosterAgentId}"`));
     assert.match(caught.message, new RegExp(`adapter "${expected.adapterId}"`));
-    assert.match(caught.message, /\(claude-code, codex or opencode\)/);
+    assert.match(caught.message, /\(antigravity, claude-code, codex or opencode\)/);
     assert.match(caught.message, /turn off canDelegate/i);
     assert.match(caught.message, /specialist/i);
     return caught;

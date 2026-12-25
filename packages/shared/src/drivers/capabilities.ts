@@ -37,6 +37,12 @@ export const DEFAULT_DRIVER_CAPABILITIES: Readonly<
     mcpStdio: false,
     persistentProcess: false,
   },
+  antigravity: {
+    interactiveApproval: true,
+    mcpStreamableHttp: true,
+    mcpStdio: true,
+    persistentProcess: true,
+  },
 } as const;
 
 export const CODEX_EXEC_FALLBACK_CAPABILITIES: Readonly<DriverCapabilities> = {

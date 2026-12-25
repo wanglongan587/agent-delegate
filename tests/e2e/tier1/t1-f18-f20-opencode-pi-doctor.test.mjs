@@ -706,6 +706,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             opencode: { anthropic: { key: 'SUPER_SECRET_KEY_VALUE_999' } },
             piAuth: { anthropic: { key: 'SUPER_SECRET_KEY_VALUE_999' } },
             piModels: { providers: { fixture: { models: [{ id: 'deepseek-v3' }] } } },
+            antigravity: { token: 'SUPER_SECRET_KEY_VALUE_999' },
           });
           return {};
         },
@@ -723,12 +724,13 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             assert.equal(report.sqliteWal, true);
             assert.equal(report.stateDir, daemon.stateDir);
             assert.equal(report.git.installed, true);
-            assert.equal(report.adapters.length, 4);
+            assert.equal(report.adapters.length, 5);
             const byId = Object.fromEntries(report.adapters.map((a) => [a.adapterId, a]));
             assert.equal(byId['claude-code'].executablePath, FAKE_BINS.claude);
             assert.equal(byId.codex.executablePath, FAKE_BINS.codex);
             assert.equal(byId.opencode.executablePath, FAKE_BINS.opencode);
             assert.equal(byId.pi.executablePath, FAKE_BINS.pi);
+            assert.equal(byId.antigravity.executablePath, FAKE_BINS.agy);
             for (const entry of report.adapters) {
               assert.equal(entry.installed, true);
               assert.ok(typeof entry.version === 'string' && entry.version.length > 0);

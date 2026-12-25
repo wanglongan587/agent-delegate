@@ -32,7 +32,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const DAEMON_DIST_INDEX = path.join(REPO_ROOT, 'packages/daemon/dist/index.js');
 const TEST_HARNESS_DIR = path.join(REPO_ROOT, 'packages/daemon/test-harness');
 
-const ALL_ADAPTERS = Object.freeze(['claude-code', 'codex', 'opencode', 'pi']);
+const ALL_ADAPTERS = Object.freeze(['claude-code', 'codex', 'opencode', 'pi', 'antigravity']);
 const VALID_ADAPTER_SET = new Set(ALL_ADAPTERS);
 
 const ADAPTER_HINTS = Object.freeze({
@@ -53,6 +53,10 @@ const ADAPTER_HINTS = Object.freeze({
       'npm i -g @earendil-works/pi-coding-agent  (certified reference: 1.9.1; @mariozechner/pi-coding-agent 0.73.1 is uncertified for RPC approval)',
     auth: 'isolated fake provider in PI_CODING_AGENT_DIR with PI_OFFLINE=1 (default in smoke) or pi /login',
   },
+  antigravity: {
+    install: 'Install Google Antigravity CLI (agy) into ~/.gemini/bin or PATH',
+    auth: 'agy login  (or configure ~/.gemini/antigravity-cli/settings.json modelProvider=gemini + GEMINI_API_KEY)',
+  },
 });
 
 const CHECK_NAMES = Object.freeze([
@@ -72,8 +76,8 @@ function printUsage(stream = process.stdout) {
       '  node scripts/real-cli-smoke.mjs [options]',
       '',
       'Options:',
-      '  --adapter <id>      Adapter to test: claude-code | codex | opencode | pi',
-      '                      (repeatable or comma-separated; defaults to all 4)',
+      '  --adapter <id>      Adapter to test: claude-code | codex | opencode | pi | antigravity',
+      '                      (repeatable or comma-separated; defaults to all 5)',
       '  --self-test         Run against built-in packages/daemon/test-harness/fake-* stubs',
       '  --json              Output machine-readable JSON report to stdout',
       '  --keep-state        Preserve temporary stateDir, repos, and logs after exit',
@@ -105,7 +109,7 @@ function parseArgs(argv) {
     } else if (arg === '--adapter' || arg.startsWith('--adapter=')) {
       const raw = arg === '--adapter' ? argv[++i] : arg.slice('--adapter='.length);
       if (!raw || raw.startsWith('-')) {
-        throw new Error('Missing value for --adapter (expected claude-code|codex|opencode|pi).');
+        throw new Error('Missing value for --adapter (expected claude-code|codex|opencode|pi|antigravity).');
       }
       for (const part of raw.split(',')) {
         const trimmed = part.trim();
@@ -268,6 +272,7 @@ function buildSelfTestEnvironment(tempRoot) {
     codex: path.join(TEST_HARNESS_DIR, 'fake-codex'),
     opencode: path.join(TEST_HARNESS_DIR, 'fake-opencode'),
     pi: path.join(TEST_HARNESS_DIR, 'fake-pi'),
+    agy: path.join(TEST_HARNESS_DIR, 'fake-agy'),
   };
   const resolvedFakeBins = {};
   for (const [cmd, target] of Object.entries(fakeBins)) {
@@ -311,6 +316,9 @@ function buildSelfTestEnvironment(tempRoot) {
   writePrivateJson(path.join(fakeHome, '.local/share/opencode/auth.json'), {
     anthropic: { type: 'api', key: 'smoke-fake-opencode-key' },
   });
+  writePrivateJson(path.join(fakeHome, '.gemini/antigravity-cli/auth.json'), {
+    token: 'smoke-fake-agy-token',
+  });
   writePrivateJson(scenarioFilePath, {});
 
   const pathDirs = [fakeBinDir, TEST_HARNESS_DIR, path.dirname(process.execPath)];
@@ -350,6 +358,7 @@ function buildSelfTestEnvironment(tempRoot) {
     AGENT_DELEGATE_CODEX_BIN: resolvedFakeBins.codex,
     AGENT_DELEGATE_OPENCODE_BIN: resolvedFakeBins.opencode,
     AGENT_DELEGATE_PI_BIN: resolvedFakeBins.pi,
+    AGENT_DELEGATE_ANTIGRAVITY_BIN: resolvedFakeBins.agy,
     // Fake-pi exercises RPC approval unless the caller explicitly forces uncertified legacy mode.
     ...(process.env.FAKE_PI_RPC === '0' ? {} : { FAKE_PI_RPC: '1' }),
     ...(process.env.FAKE_PI_NO_BUILTIN_MCP === '1' ? { FAKE_PI_NO_BUILTIN_MCP: '1' } : {}),
@@ -1966,8 +1975,9 @@ async function main() {
         ).length,
       0,
     );
+    const expectedReady = options.adapters.length === ALL_ADAPTERS.length ? ALL_ADAPTERS.length : options.adapters.length;
     const selfTestPassed =
-      !options.selfTest || (readyAdapterCount >= 4 && unexpectedSkipCount === 0);
+      !options.selfTest || (readyAdapterCount >= expectedReady && unexpectedSkipCount === 0);
 
     const report = {
       ok: totals.fail === 0 && selfTestPassed,

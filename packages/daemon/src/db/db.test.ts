@@ -18,6 +18,7 @@ import {
   V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_MIGRATION,
   V5_SKILLS_ENABLED_MIGRATION,
   V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION,
+  V13_ANTIGRAVITY_ADAPTER_MIGRATION,
 } from './index.js';
 
 const execFileAsync = promisify(execFile);
@@ -2058,6 +2059,205 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       );
     } finally {
       store.close();
+    }
+  });
+
+  it('Migration v13 (antigravity adapter): upgrades v12->v13 cleanly with FK integrity across all referencing tables', () => {
+    const tmp = makeTempDir('ad-v13-mig-');
+    try {
+      const dbPath = path.join(tmp, 'v13-upgrade.sqlite');
+      const v1ToV12 = DEFAULT_MIGRATIONS.filter((m) => m.version <= 12);
+      const ts = '2026-12-25T00:00:00.000Z';
+
+      const v12Store = new SqliteStore({ dbPath, migrations: v1ToV12 });
+      try {
+        assert.equal(v12Store.listAppliedMigrations().length, 12);
+        v12Store.run(
+          `INSERT INTO workspaces (id, name, kind, repo_path, default_branch, default_trust_mode, created_at, updated_at)
+           VALUES ('ws_v12', 'WS V12', 'git', '/tmp/ws-v12', 'main', 'sandbox_smart', ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO roster_agents (
+             id, display_name, adapter_id, persona_prompt, default_trust_mode, enabled, can_delegate,
+             permission_mode, execution_target, created_at, updated_at
+           ) VALUES ('ag_v12', 'Planner V12', 'claude-code', 'Plan.', 'sandbox_smart', 1, 1, 'workspace_write', 'headless_cli', ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO channels (id, workspace_id, type, title, planner_agent_id, isolation_mode, created_at, updated_at)
+           VALUES ('ch_v12_plan', 'ws_v12', 'planner', 'Plan V12', 'ag_v12', 'local', ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO channels (
+             id, workspace_id, type, title, room_mode, max_auto_turns, auto_turns_remaining, is_paused_for_user, created_at, updated_at
+           ) VALUES ('ch_v12_grp', 'ws_v12', 'group', 'Group V12', 'consensus', 5, 5, 0, ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO channel_members (channel_id, roster_agent_id, added_at) VALUES ('ch_v12_grp', 'ag_v12', ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO messages (channel_id, sender_type, sender_agent_id, content, metadata_json, created_at)
+           VALUES ('ch_v12_plan', 'user', NULL, 'Hello v12', '{}', ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO room_agent_sessions (channel_id, roster_agent_id, last_seen_msg_id, updated_at)
+           VALUES ('ch_v12_grp', 'ag_v12', 0, ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO requirement_cards (id, workspace_id, source_group_room_id, title, background_goal, created_at, updated_at)
+           VALUES ('rc_v12', 'ws_v12', 'ch_v12_grp', 'Card', 'Goal', ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO execution_plans (id, workspace_id, planner_channel_id, planner_agent_id, title, summary, status, created_at, updated_at)
+           VALUES ('plan_v12', 'ws_v12', 'ch_v12_plan', 'ag_v12', 'Plan', 'Summary', 'draft', ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO subtasks (id, plan_id, title, prompt, assignee_roster_id, status, created_at, updated_at)
+           VALUES ('st_v12', 'plan_v12', 'Subtask', 'Do work', 'ag_v12', 'pending', ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO process_runs (id, backend, status, command_json, cwd, log_path, stderr_path, started_at)
+           VALUES ('pr_v12', 'process_group', 'completed', '["claude"]', '/tmp', '/tmp/a.log', '/tmp/b.log', ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO subtask_runs (id, subtask_id, process_run_id, attempt_number, adapter_id, status, started_at)
+           VALUES ('sr_v12', 'st_v12', 'pr_v12', 1, 'claude-code', 'completed', ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO permission_requests (id, run_id, session_id, workspace_id, channel_id, subtask_id, adapter_id, tool_name, category, description, status, created_at)
+           VALUES ('perm_v12', 'run_v12', 'sess_v12', 'ws_v12', 'ch_v12_plan', 'st_v12', 'claude-code', 'edit', 'edit', 'Edit file', 'pending', ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO channel_turn_queue (queue_item_id, workspace_id, channel_id, seq, payload_json, created_at)
+           VALUES ('q_v12', 'ws_v12', 'ch_v12_plan', 1, '{}', ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO turn_fs_snapshots (id, workspace_id, channel_id, run_id, created_at)
+           VALUES ('snap_v12', 'ws_v12', 'ch_v12_plan', 'pr_v12', ?)`,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO worktree_snapshots (id, workspace_id, plan_id, channel_id, worktree_path, base_commit, last_used_at, created_at)
+           VALUES ('wt_v12', 'ws_v12', 'plan_v12', 'ch_v12_plan', '/tmp/wt', 'abc123', ?, ?)`,
+          ts,
+          ts,
+        );
+        v12Store.run(
+          `INSERT INTO task_routing_groups (id, workspace_id, name, main_planner_role_id, updated_at)
+           VALUES ('rg_v12', 'ws_v12', 'Group', 'ag_v12', ?)`,
+          ts,
+        );
+      } finally {
+        v12Store.close();
+      }
+
+      const v13Store = new SqliteStore({ dbPath });
+      try {
+        const applied = v13Store.listAppliedMigrations();
+        assert.equal(applied.length, DEFAULT_MIGRATIONS.length);
+        assert.equal(applied[applied.length - 1]?.version, 13);
+        assert.equal(applied[applied.length - 1]?.name, V13_ANTIGRAVITY_ADAPTER_MIGRATION.name);
+        assert.equal(v13Store.foreignKeysEnabled, true);
+        assert.deepEqual(v13Store.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(v13Store.runMigrations(DEFAULT_MIGRATIONS), []);
+
+        // Existing rows preserved intact across all rebuilt and referencing tables
+        assert.equal(v13Store.repos.rosterAgents.findById('ag_v12')?.displayName, 'Planner V12');
+        const migratedPlanChannel = v13Store.repos.channels.findById('ch_v12_plan');
+        assert.equal(
+          migratedPlanChannel?.type === 'planner' ? migratedPlanChannel.plannerAgentId : null,
+          'ag_v12',
+        );
+        assert.equal(v13Store.repos.messages.listByChannel('ch_v12_plan').length, 1);
+        assert.equal(v13Store.repos.subtaskRuns.findById('sr_v12')?.adapterId, 'claude-code');
+        assert.equal(v13Store.repos.permissionRequests.findById('perm_v12')?.adapterId, 'claude-code');
+        assert.equal(v13Store.repos.workspaces.findById('ws_v12')?.name, 'WS V12');
+        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM channel_turn_queue')?.c, 1);
+        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM turn_fs_snapshots')?.c, 1);
+        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM worktree_snapshots')?.c, 1);
+        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM task_routing_groups')?.c, 1);
+
+        // 'antigravity' now accepted in all 4 rebuilt tables
+        const agyAgent = v13Store.repos.rosterAgents.create({
+          id: 'ag_agy',
+          displayName: 'Antigravity Planner',
+          adapterId: 'antigravity',
+          canDelegate: true,
+        });
+        assert.equal(agyAgent.adapterId, 'antigravity');
+
+        v13Store.repos.channels.update('ch_v12_plan', {
+          sessionAdapterOverride: 'antigravity',
+        });
+        assert.equal(v13Store.repos.channels.findById('ch_v12_plan')?.sessionAdapterOverride, 'antigravity');
+
+        v13Store.run(
+          `INSERT INTO subtask_runs (id, subtask_id, process_run_id, attempt_number, adapter_id, status, started_at)
+           VALUES ('sr_agy', 'st_v12', 'pr_v12', 2, 'antigravity', 'completed', ?)`,
+          ts,
+        );
+        assert.equal(v13Store.repos.subtaskRuns.findById('sr_agy')?.adapterId, 'antigravity');
+
+        v13Store.run(
+          `INSERT INTO permission_requests (id, run_id, session_id, workspace_id, channel_id, subtask_id, adapter_id, tool_name, category, description, status, created_at)
+           VALUES ('perm_agy', 'run_agy', 'sess_agy', 'ws_v12', 'ch_v12_plan', 'st_v12', 'antigravity', 'run_command', 'bash', 'Run cmd', 'pending', ?)`,
+          ts,
+        );
+        assert.equal(v13Store.repos.permissionRequests.findById('perm_agy')?.adapterId, 'antigravity');
+
+        // Invalid adapter values remain rejected
+        assert.throws(() => {
+          v13Store.run(
+            `INSERT INTO roster_agents (id, display_name, adapter_id, created_at, updated_at)
+             VALUES ('ag_bad', 'Bad', 'not-an-adapter', ?, ?)`,
+            ts,
+            ts,
+          );
+        });
+        assert.throws(() => {
+          v13Store.run(
+            `UPDATE channels SET session_adapter_override = 'not-an-adapter' WHERE id = 'ch_v12_plan'`,
+          );
+        });
+        assert.throws(() => {
+          v13Store.run(
+            `INSERT INTO subtask_runs (id, subtask_id, attempt_number, adapter_id, status, started_at)
+             VALUES ('sr_bad', 'st_v12', 3, 'not-an-adapter', 'completed', ?)`,
+            ts,
+          );
+        });
+        assert.throws(() => {
+          v13Store.run(
+            `INSERT INTO permission_requests (id, run_id, session_id, adapter_id, tool_name, category, description, status, created_at)
+             VALUES ('perm_bad', 'run_bad', 'sess_bad', 'not-an-adapter', 'edit', 'edit', 'Bad', 'pending', ?)`,
+            ts,
+          );
+        });
+      } finally {
+        v13Store.close();
+      }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

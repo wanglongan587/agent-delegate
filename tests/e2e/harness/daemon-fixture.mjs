@@ -55,11 +55,15 @@ function buildDaemonEnv({
     cleanBase.AGENT_DELEGATE_CODEX_BIN = binOverrides?.codex ?? FAKE_BINS.codex;
     cleanBase.AGENT_DELEGATE_OPENCODE_BIN = binOverrides?.opencode ?? FAKE_BINS.opencode;
     cleanBase.AGENT_DELEGATE_PI_BIN = binOverrides?.pi ?? FAKE_BINS.pi;
+    cleanBase.AGENT_DELEGATE_ANTIGRAVITY_BIN = binOverrides?.antigravity ?? binOverrides?.agy ?? FAKE_BINS.agy;
   } else if (binOverrides) {
     if (binOverrides.claude) cleanBase.AGENT_DELEGATE_CLAUDE_BIN = binOverrides.claude;
     if (binOverrides.codex) cleanBase.AGENT_DELEGATE_CODEX_BIN = binOverrides.codex;
     if (binOverrides.opencode) cleanBase.AGENT_DELEGATE_OPENCODE_BIN = binOverrides.opencode;
     if (binOverrides.pi) cleanBase.AGENT_DELEGATE_PI_BIN = binOverrides.pi;
+    if (binOverrides.antigravity || binOverrides.agy) {
+      cleanBase.AGENT_DELEGATE_ANTIGRAVITY_BIN = binOverrides.antigravity ?? binOverrides.agy;
+    }
   }
 
   for (const [k, v] of Object.entries(env || {})) {

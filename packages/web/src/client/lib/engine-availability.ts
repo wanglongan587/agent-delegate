@@ -19,6 +19,8 @@ export function adapterDisplayName(adapterId: AdapterId): string {
       return 'OpenCode';
     case 'pi':
       return 'Pi';
+    case 'antigravity':
+      return 'Antigravity';
   }
 }
 
@@ -29,6 +31,7 @@ export function formatEngineDisplayName(adapterId: string): string {
     case 'codex':
     case 'opencode':
     case 'pi':
+    case 'antigravity':
       return adapterDisplayName(adapterId);
     default:
       return '执行引擎';
@@ -169,7 +172,8 @@ function failureEngineName(adapterId: AdapterId | string | undefined): string {
     adapterId === 'claude-code' ||
     adapterId === 'codex' ||
     adapterId === 'opencode' ||
-    adapterId === 'pi'
+    adapterId === 'pi' ||
+    adapterId === 'antigravity'
   ) {
     return adapterDisplayName(adapterId);
   }

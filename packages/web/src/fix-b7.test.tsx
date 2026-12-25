@@ -873,7 +873,7 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
     const runtimeStatus: RuntimeStatusResponse = {
       activeRuns: 1,
       globalMaxParallel: 4,
-      perAdapterActive: { 'claude-code': 0, codex: 1, opencode: 0, pi: 0 },
+      perAdapterActive: { 'claude-code': 0, codex: 1, opencode: 0, pi: 0, antigravity: 0 },
       codexQuota: {
         adapterId: 'codex',
         fetchedAt: '2026-12-14T05:00:00.000Z',

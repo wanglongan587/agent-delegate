@@ -124,7 +124,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
       const doctor = await api<unknown>(handle, 'GET', '/api/doctor');
       assert.equal(doctor.status, 200);
       const report = DoctorReportSchema.parse(doctor.body);
-      assert.equal(report.adapters.length, 4);
+      assert.equal(report.adapters.length, 5);
       assert.equal(report.adapters.every((a) => a.installed && !a.error), true);
       assert.equal(report.readyAdapterCount, 0);
       assert.equal(report.ok, false);

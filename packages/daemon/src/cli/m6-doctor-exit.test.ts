@@ -129,7 +129,7 @@ describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs ab
         env['ComSpec'] = process.env['ComSpec'];
       }
     }
-    for (const key of ['AGENT_DELEGATE_CLAUDE_BIN', 'AGENT_DELEGATE_CODEX_BIN', 'AGENT_DELEGATE_OPENCODE_BIN', 'AGENT_DELEGATE_PI_BIN']) {
+    for (const key of ['AGENT_DELEGATE_CLAUDE_BIN', 'AGENT_DELEGATE_CODEX_BIN', 'AGENT_DELEGATE_OPENCODE_BIN', 'AGENT_DELEGATE_PI_BIN', 'AGENT_DELEGATE_ANTIGRAVITY_BIN', 'AGENT_DELEGATE_AGY_BIN']) {
       delete env[key];
     }
     const isolated = { ...iso, env };
@@ -142,7 +142,7 @@ describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs ab
       const scanReport = DoctorReportSchema.parse(scan.body);
       assert.equal(scanReport.ok, false);
       assert.equal(scanReport.git.installed, true);
-      assert.equal(scanReport.adapters.length, 4);
+      assert.equal(scanReport.adapters.length, 5);
       for (const entry of scanReport.adapters) {
         assert.equal(entry.installed, false, `${entry.adapterId} must be absent`);
         assert.equal(entry.executablePath, null);

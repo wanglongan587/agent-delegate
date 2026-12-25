@@ -11,6 +11,7 @@ import {
 import type { DaemonServeConfigureContext, DaemonServeConfigureResult } from './daemon-serve-runtime.js';
 import { assertPathContained } from '../config/index.js';
 import { CodexQuotaClient, DoctorService, ModelProbeService } from '../doctor/index.js';
+import { AntigravityDriver } from '../drivers/antigravity/index.js';
 import { ClaudeCodeDriver } from '../drivers/claude-code/index.js';
 import { CodexDriver } from '../drivers/codex/index.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
@@ -433,7 +434,8 @@ export function reconcileInterruptedChannelRunsOnStartup(input: {
     const linkedProcess =
       input.store.repos.processRuns.findById(entry.runId) ??
       input.store.repos.processRuns.findById(`${entry.runId}_appsrv`) ??
-      input.store.repos.processRuns.findById(`${entry.runId}_serve`);
+      input.store.repos.processRuns.findById(`${entry.runId}_serve`) ??
+      input.store.repos.processRuns.findById(`${entry.runId}_acp`);
     const terminalStatus = linkedProcess?.status === 'stopped' ? 'aborted' : 'failed';
     input.eventBus.publish({
       event_type: `run.${terminalStatus}`,
@@ -590,6 +592,17 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     }),
   );
   registry.register(new PiDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env: driverEnv, persistentSessionPool: true, onProcessSpawned, assetDir: path.join(ctx.paths.stateDir, 'driver-assets', 'pi'), ...homeOpt }));
+  registry.register(
+    new AntigravityDriver({
+      supervisor: ctx.supervisor,
+      mounter,
+      broker: permissionBroker,
+      env: driverEnv,
+      persistentSessionPool: true,
+      onProcessSpawned,
+      ...homeOpt,
+    }),
+  );
 
   const quotaClient = new CodexQuotaClient({ env: driverEnv, ...homeOpt });
   const doctor = new DoctorService({

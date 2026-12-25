@@ -126,11 +126,11 @@ describe('F20 DoctorService', () => {
       assert.equal(report.git.error, undefined);
       assert.deepEqual(
         report.adapters.map((a) => a.adapterId),
-        ['claude-code', 'codex', 'opencode', 'pi'],
+        ['claude-code', 'codex', 'opencode', 'pi', 'antigravity'],
       );
       assert.equal(report.adapters.every((a) => a.installed && !a.error), true);
       assert.equal(report.adapters.every((a) => a.authStatus === 'authenticated'), true);
-      assert.equal(report.readyAdapterCount, 4);
+      assert.equal(report.readyAdapterCount, 5);
 
       // Probe options (env, cwd, userHomeDir, timeoutMs) reach every driver.
       for (const d of drivers) {
@@ -156,6 +156,7 @@ describe('F20 DoctorService', () => {
       registry.register(makeStubDriver('codex', { installed: false, error: 'codex: ENOENT' }));
       registry.register(makeStubDriver('opencode', { installed: true }));
       registry.register(makeStubDriver('pi', { installed: true }));
+      registry.register(makeStubDriver('antigravity', { installed: true }));
       const service = new DoctorService({
         registry,
         quotaClient: new CodexQuotaClient({ env: {} }),
@@ -168,8 +169,8 @@ describe('F20 DoctorService', () => {
       });
       const report = await service.scan();
       assert.equal(report.ok, true);
-      assert.equal(report.readyAdapterCount, 3);
-      assert.equal(report.totalAdapterCount, 4);
+      assert.equal(report.readyAdapterCount, 4);
+      assert.equal(report.totalAdapterCount, 5);
       const codex = report.adapters.find((a) => a.adapterId === 'codex');
       assert.equal(codex?.installed, false);
       assert.equal(codex?.error, 'codex: ENOENT');
@@ -193,7 +194,7 @@ describe('F20 DoctorService', () => {
       const noneReport = await noneService.scan();
       assert.equal(noneReport.ok, false);
       assert.equal(noneReport.readyAdapterCount, 0);
-      assert.equal(noneReport.totalAdapterCount, 4);
+      assert.equal(noneReport.totalAdapterCount, 5);
 
       // Git missing → ok=false even with all adapters installed.
       const allOk = new DriverRegistry();

@@ -374,7 +374,8 @@ function resolveOrDraftRoleForFamily(
     const existingAgyFe = enabled.find(
       (a) =>
         !a.canDelegate &&
-        (/antigravity/i.test(a.model ?? '') ||
+        (a.adapterId === 'antigravity' ||
+          /antigravity/i.test(a.model ?? '') ||
           a.executionTarget === 'antigravity_ide' ||
           /antigravity/i.test(a.displayName)),
     );
@@ -396,6 +397,10 @@ function resolveOrDraftRoleForFamily(
       };
     }
 
+    const nativeAgyStatus = doctorReport?.adapters.find((a) => a.adapterId === 'antigravity');
+    const nativeAgyUsable =
+      nativeAgyStatus !== undefined && getEngineAvailability(nativeAgyStatus).usable;
+    const nativeAgyModels = listConcreteModels('antigravity', driversModels, doctorReport);
     const ocModels = listConcreteModels('opencode', driversModels, doctorReport);
     const piModels = listConcreteModels('pi', driversModels, doctorReport);
     const ocAgyModel = ocModels.find((m) => /antigravity/i.test(m));
@@ -412,7 +417,14 @@ function resolveOrDraftRoleForFamily(
     let model: string | null;
     let executionTarget: RoleExecutionTarget = 'headless_cli';
 
-    if (ocAgyModel !== undefined) {
+    if (nativeAgyUsable || nativeAgyModels.length > 0) {
+      adapterId = 'antigravity';
+      model =
+        nativeAgyModels.find((m) => /gemini-4-neon|gemini-4-carbon|gemini.*pro/i.test(m)) ??
+        nativeAgyModels[0] ??
+        null;
+      executionTarget = 'headless_cli';
+    } else if (ocAgyModel !== undefined) {
       adapterId = 'opencode';
       model = ocAgyModel;
     } else if (piAgyModel !== undefined) {

@@ -16,8 +16,9 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       const docRes = await d.api('GET', '/api/doctor');
       assert.equal(docRes.status, 200);
       assert.equal(docRes.json.git.installed, true);
-      assert.equal(docRes.json.adapters.length, 4);
+      assert.equal(docRes.json.adapters.length, 5);
       const expectedFakePathByAdapter = {
+        antigravity: FAKE_BINS.agy,
         'claude-code': FAKE_BINS.claude,
         codex: FAKE_BINS.codex,
         opencode: FAKE_BINS.opencode,

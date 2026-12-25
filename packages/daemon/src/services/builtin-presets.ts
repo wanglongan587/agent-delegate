@@ -122,7 +122,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     permissionMode: 'workspace_write',
     modelTier: 'flagship_reasoning',
     specialtySummary: 'Architecture decomposition, DAG orchestration, and subtask review',
-    preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
+    preferredAdapters: ['antigravity', 'claude-code', 'codex', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
     defaultTrustMode: 'sandbox_smart',
     defaultStance: 'pro',
@@ -138,7 +138,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     permissionMode: 'readonly_review',
     modelTier: 'flagship_reasoning',
     specialtySummary: 'System architecture, module boundaries, contracts, and RFC critique',
-    preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
+    preferredAdapters: ['claude-code', 'codex', 'antigravity', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
     defaultTrustMode: 'strict',
     defaultStance: 'con',
@@ -169,7 +169,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     permissionMode: 'workspace_write',
     modelTier: 'frontend',
     specialtySummary: 'UI components, state stores, and client integration',
-    preferredAdapters: ['claude-code', 'opencode', 'codex', 'pi'],
+    preferredAdapters: ['antigravity', 'claude-code', 'opencode', 'codex', 'pi'],
     defaultSkillIds: ['builtin_skill_tdd'],
     defaultTrustMode: 'sandbox_smart',
     personaPrompt:
@@ -184,7 +184,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     permissionMode: 'readonly_review',
     modelTier: 'flagship_reasoning',
     specialtySummary: 'Spec compliance, security boundary, and regression review',
-    preferredAdapters: ['claude-code', 'codex', 'pi', 'opencode'],
+    preferredAdapters: ['claude-code', 'codex', 'antigravity', 'pi', 'opencode'],
     defaultSkillIds: ['builtin_skill_code_review', 'builtin_skill_grilling'],
     defaultTrustMode: 'strict',
     defaultStance: 'con',
@@ -200,7 +200,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     permissionMode: 'workspace_write',
     modelTier: 'flagship_reasoning',
     specialtySummary: 'Product scoping, stakeholder alignment, and structured specification',
-    preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
+    preferredAdapters: ['claude-code', 'codex', 'antigravity', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling'],
     defaultTrustMode: 'sandbox_smart',
     personaPrompt:
@@ -215,7 +215,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     permissionMode: 'readonly_review',
     modelTier: 'flagship_reasoning',
     specialtySummary: 'Policy compliance, data governance, and document verification',
-    preferredAdapters: ['claude-code', 'codex', 'pi', 'opencode'],
+    preferredAdapters: ['claude-code', 'codex', 'antigravity', 'pi', 'opencode'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
     defaultTrustMode: 'strict',
     personaPrompt:
@@ -276,19 +276,22 @@ export function selectPreferredModelForTier(
   }
   if (tier === 'frontend') {
     const feMatch = pool.find((m) =>
-      /antigravity|gemini.*pro|claude-sonnet|minimax/i.test(m),
+      /antigravity|gemini.*(?:pro|neon|carbon)|claude-sonnet|minimax/i.test(m),
     );
     if (feMatch !== undefined) {
       return feMatch;
     }
   } else if (tier === 'quick') {
-    const quickMatch = pool.find((m) => /flash|mini|haiku|fast/i.test(m));
+    const quickMatch = pool.find((m) => /flash|mini|haiku|fast|helium|hydrogen/i.test(m));
     if (quickMatch !== undefined) {
       return quickMatch;
     }
   } else if (tier === 'flagship_reasoning') {
     const flagshipMatch = pool.find(
-      (m) => /(gpt-6|gpt-5|astra|o3|claude-opus|glm-5)/i.test(m) && !/mini|flash|haiku/i.test(m),
+      (m) =>
+        /(gpt-6|gpt-5|astra|o3|claude-opus|glm-5|gemini-pro-orchestrator|gemini-4-neon|gemini-4-carbon)/i.test(
+          m,
+        ) && !/mini|flash|haiku|low/i.test(m),
     );
     if (flagshipMatch !== undefined) {
       return flagshipMatch;

@@ -63,8 +63,8 @@ describe('Phase 4 — scripts/real-cli-smoke.mjs regression suite', () => {
     assert.equal(report.ok, true);
     assert.equal(report.mode, 'self-test (fake-cli)');
     assert.equal(report.statePreserved, false);
-    assert.equal(report.doctorSummary.readyAdapterCount, 4);
-    assert.equal(report.doctorSummary.totalAdapterCount, 4);
+    assert.equal(report.doctorSummary.readyAdapterCount, 5);
+    assert.equal(report.doctorSummary.totalAdapterCount, 5);
     assert.equal(report.doctorSummary.sqliteWal, true);
     assert.equal(report.totals.fail, 0);
     assert.equal(report.totals.pass, 10); // 5 for claude-code + 5 for pi (RPC approval + builtin:mcp certified)

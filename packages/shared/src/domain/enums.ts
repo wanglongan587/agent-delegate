@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 
-export const ADAPTER_IDS = ['claude-code', 'codex', 'opencode', 'pi'] as const;
+export const ADAPTER_IDS = ['claude-code', 'codex', 'opencode', 'pi', 'antigravity'] as const;
 export const AdapterIdSchema = z.enum(ADAPTER_IDS);
 export type AdapterId = z.infer<typeof AdapterIdSchema>;
 

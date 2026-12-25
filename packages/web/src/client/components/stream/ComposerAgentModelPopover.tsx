@@ -79,6 +79,8 @@ function shortEngineTabLabel(adapterId: AdapterId): string {
       return 'OpenCode';
     case 'pi':
       return 'Pi';
+    case 'antigravity':
+      return 'Antigravity';
   }
 }
 

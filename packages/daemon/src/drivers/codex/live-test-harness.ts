@@ -28,6 +28,7 @@ export const FAKE_CLAUDE = path.join(HARNESS_DIR, 'fake-claude');
 export const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
 export const FAKE_OPENCODE = path.join(HARNESS_DIR, 'fake-opencode');
 export const FAKE_PI = path.join(HARNESS_DIR, 'fake-pi');
+export const FAKE_AGY = path.join(HARNESS_DIR, 'fake-agy');
 
 export interface RecordedSpawn {
   readonly spec: Readonly<ManagedSpawnSpec>;
@@ -145,6 +146,7 @@ export function buildIsolatedEnv(h: { tmp: string; home: string; codexHome: stri
   base['AGENT_DELEGATE_CODEX_BIN'] = FAKE_CODEX;
   base['AGENT_DELEGATE_OPENCODE_BIN'] = FAKE_OPENCODE;
   base['AGENT_DELEGATE_PI_BIN'] = FAKE_PI;
+  base['AGENT_DELEGATE_ANTIGRAVITY_BIN'] = FAKE_AGY;
   return { ...base, ...(extra ?? {}) };
 }
 
