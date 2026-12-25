@@ -135,8 +135,6 @@ export interface MountOverlayInput {
   readonly extraEnv?: NodeJS.ProcessEnv;
 }
 
-export type SandboxMountSpec = MountOverlayInput;
-
 export interface MountedOverlay {
   readonly sessionId: string;
   readonly rootKind: SessionOverlayRootKind;
@@ -164,8 +162,6 @@ export interface MountedOverlay {
   readonly skippedAuthFiles: readonly SkippedAuthFile[];
   readonly env: NodeJS.ProcessEnv;
 }
-
-export type MountedSandbox = MountedOverlay;
 
 type WorkspaceBaselineMode = 'git' | 'directory_snapshot' | 'none';
 
@@ -263,5 +259,3 @@ export interface SessionOverlayOptions {
   readonly allowedSkillRoots?: readonly string[];
   readonly defaultRootKind?: SessionOverlayRootKind;
 }
-
-export type SandboxMounterOptions = SessionOverlayOptions;

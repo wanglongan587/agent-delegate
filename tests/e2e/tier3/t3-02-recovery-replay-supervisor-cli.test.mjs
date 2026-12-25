@@ -331,7 +331,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       assert.equal(turn2.detail.status, 'failed');
       const failEv = getCanonicalEventsFromDetail(turn2.detail).find((e) => e.type === 'turn_failed');
       assert.ok(failEv && failEv.reason === 'rate_limited');
-      assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700);
+      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700);
 
       const turn3 = await startAndWaitForDriverRun(daemon, {
         adapterId,

@@ -15,7 +15,7 @@ import {
   resolveStatePaths,
   StateRootSecurityError,
 } from '../config/index.js';
-import { evaluatePostTurnAllowPaths } from '../overlay/allow-paths-verifier.js';
+import { evaluatePostTurnAllowPaths } from './allow-paths-verifier.js';
 import {
   buildCodexConfigToml,
   buildOpenCodeConfig,
@@ -26,7 +26,7 @@ import {
   resolveCodexSandboxPolicy,
   resolveOpenCodePermissionConfig,
   SandboxError,
-  SandboxMounter,
+  SessionOverlay,
   sanitizeChildEnv,
   SESSION_MCP_TOKEN_REGEX,
   verifyAllowPaths,
@@ -154,7 +154,7 @@ function parseScopedRefsDigestForTest(digest: string): {
   return { hex: digest.slice(0, idx), heads, owned };
 }
 
-describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifier', () => {
+describe('F13 SessionOverlay, Auth Symlinking, Env Sanitizer & AllowPaths Verifier', () => {
   it('enforces 0700 dirs and 0600 files under umask(0000) and umask(0077) without chmodding external ancestors', () => {
     const tmpBase = makeTempDir('ad-m4-umask-');
     try {
@@ -169,10 +169,10 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const script = `
           ${isPosixPlatform() ? `process.umask(${mask});` : ''}
           const { resolveStatePaths } = await import(${JSON.stringify(new URL('../config/index.js', import.meta.url).href)});
-          const { SandboxMounter } = await import(${JSON.stringify(new URL('./index.js', import.meta.url).href)});
+          const { SessionOverlay } = await import(${JSON.stringify(new URL('./index.js', import.meta.url).href)});
           const paths = resolveStatePaths(${JSON.stringify(stateDir)});
-          const mounter = new SandboxMounter({ statePaths: paths, daemonToken: 'a'.repeat(64) });
-          const mounted = await mounter.mountSession({
+          const mounter = new SessionOverlay({ statePaths: paths, daemonToken: 'a'.repeat(64) });
+          const mounted = await mounter.mountOverlay({
             sessionId: 'sess_umask_${mask.toString(8)}',
             personaPrompt: 'You are a test agent.',
             mcpUrl: 'http://127.0.0.1:43123/mcp',
@@ -243,7 +243,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
     try {
       const stateDir = path.join(tmpBase, 'state');
       const { paths, daemonToken } = initializeStateRoot(stateDir);
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
 
       const badIds = [
         '../escape',
@@ -257,7 +257,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         'a'.repeat(257),
       ];
       for (const badId of badIds) {
-        await assert.rejects(() => mounter.mountSession({ sessionId: badId }));
+        await assert.rejects(() => mounter.mountOverlay({ sessionId: badId }));
       }
 
       // Plant symlink / NTFS junction at <sandboxDir>
@@ -265,26 +265,26 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       fs.mkdirSync(evilTarget);
       fs.symlinkSync(
         evilTarget,
-        path.join(paths.sandboxesDir, 'sym_sess'),
+        path.join(paths.sessionsDir, 'sym_sess'),
         isPosixPlatform() ? 'dir' : 'junction',
       );
       await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sym_sess' }),
+        () => mounter.mountOverlay({ sessionId: 'sym_sess' }),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
       await assert.rejects(
-        () => mounter.disposeSandbox('sym_sess'),
+        () => mounter.disposeOverlay('sym_sess'),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
 
       if (isPosixPlatform()) {
         // Plant FIFO at mcp-config.json inside an existing sandbox (must reject without hanging!)
         const fifoSess = 'fifo_sess';
-        const mounted = await mounter.mountSession({ sessionId: fifoSess });
+        const mounted = await mounter.mountOverlay({ sessionId: fifoSess });
         fs.unlinkSync(mounted.mcpConfigPath);
         execFileSync('mkfifo', [mounted.mcpConfigPath]);
         await assert.rejects(
-          () => mounter.mountSession({ sessionId: fifoSess }),
+          () => mounter.mountOverlay({ sessionId: fifoSess }),
           (err: unknown) =>
             err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
         );
@@ -307,7 +307,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const skillA = createSkillDir(skillRoot, 'alpha', '# Alpha Skill\n');
 
       const { paths, daemonToken } = initializeStateRoot(path.join(tmpBase, 'state'));
-      const mounter = new SandboxMounter({
+      const mounter = new SessionOverlay({
         statePaths: paths,
         daemonToken,
         userHomeDir: homeDir,
@@ -315,14 +315,14 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       });
 
       const [s1, s2] = await Promise.all([
-        mounter.mountSession({
+        mounter.mountOverlay({
           sessionId: 'sess_one',
           cwd: repoDir,
           personaPrompt: 'Agent One',
           skillPaths: [skillA],
           mcpUrl: 'http://127.0.0.1:41001/mcp',
         }),
-        mounter.mountSession({
+        mounter.mountOverlay({
           sessionId: 'sess_two',
           cwd: repoDir,
           personaPrompt: 'Agent Two',
@@ -340,8 +340,8 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.match(daemonToken, DAEMON_TOKEN_REGEX);
 
       // disposeSandbox removes sandbox dir but preserves symlinked auth file and source skill dir!
-      assert.equal(await mounter.disposeSandbox('sess_one'), true);
-      assert.equal(await mounter.disposeSandbox('sess_one'), false);
+      assert.equal(await mounter.disposeOverlay('sess_one'), true);
+      assert.equal(await mounter.disposeOverlay('sess_one'), false);
       assert.equal(fs.existsSync(s1.sandboxDir), false);
       assert.equal(fs.existsSync(codexAuth), true);
       assert.equal(fs.readFileSync(codexAuth, 'utf8'), '{"access_token":"secret-codex"}\n');
@@ -366,14 +366,14 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const skillC = createSkillDir(allowedRoot, 'skill-c', '# Skill C\n');
       const outsideSkill = createSkillDir(outsideRoot, 'outside-skill', '# Outside\n');
 
-      const mounter = new SandboxMounter({
+      const mounter = new SessionOverlay({
         statePaths: paths,
         daemonToken,
         allowedSkillRoots: [allowedRoot],
       });
 
       // Valid mount with [A, B] (accepting both dir path and SKILL.md path)
-      const m1 = await mounter.mountSession({
+      const m1 = await mounter.mountOverlay({
         sessionId: 'sess_skills',
         skillPaths: [skillA, path.join(skillB, 'SKILL.md')],
       });
@@ -393,7 +393,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         path.join(m1.skillsDir, 'skill-c'),
         isPosixPlatform() ? 'dir' : 'junction',
       );
-      const m2 = await mounter.mountSession({
+      const m2 = await mounter.mountOverlay({
         sessionId: 'sess_skills',
         skillPaths: [skillB, skillC],
       });
@@ -411,7 +411,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const emptySkill = path.join(allowedRoot, 'no-md');
       fs.mkdirSync(emptySkill);
       await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [emptySkill] }),
+        () => mounter.mountOverlay({ sessionId: 'sess_err', skillPaths: [emptySkill] }),
         (err: unknown) => err instanceof SandboxError && err.code === 'MISSING_SKILL_MD',
       );
 
@@ -421,7 +421,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         fs.mkdirSync(symMdSkill);
         fs.symlinkSync('/etc/passwd', path.join(symMdSkill, 'SKILL.md'));
         await assert.rejects(
-          () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [symMdSkill] }),
+          () => mounter.mountOverlay({ sessionId: 'sess_err', skillPaths: [symMdSkill] }),
           (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
 
@@ -430,7 +430,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         fs.mkdirSync(fifoMdSkill);
         execFileSync('mkfifo', [path.join(fifoMdSkill, 'SKILL.md')]);
         await assert.rejects(
-          () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [fifoMdSkill] }),
+          () => mounter.mountOverlay({ sessionId: 'sess_err', skillPaths: [fifoMdSkill] }),
           (err: unknown) =>
             err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
         );
@@ -438,7 +438,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
 
       // Skill outside allowedSkillRoots
       await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [outsideSkill] }),
+        () => mounter.mountOverlay({ sessionId: 'sess_err', skillPaths: [outsideSkill] }),
         (err: unknown) => err instanceof SandboxError && err.code === 'SKILL_PATH_ESCAPE',
       );
 
@@ -446,7 +446,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const symSkillRoot = path.join(allowedRoot, 'sym-root');
       fs.symlinkSync(outsideSkill, symSkillRoot, isPosixPlatform() ? 'dir' : 'junction');
       await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [symSkillRoot] }),
+        () => mounter.mountOverlay({ sessionId: 'sess_err', skillPaths: [symSkillRoot] }),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
 
@@ -455,7 +455,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const nestedEscape = createSkillDir(allowedRoot, 'nested-escape', '# Escape\n');
         fs.symlinkSync('/etc/passwd', path.join(nestedEscape, 'leak.txt'));
         await assert.rejects(
-          () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [nestedEscape] }),
+          () => mounter.mountOverlay({ sessionId: 'sess_err', skillPaths: [nestedEscape] }),
           (err: unknown) => err instanceof SandboxError && err.code === 'SKILL_PATH_ESCAPE',
         );
       }
@@ -464,7 +464,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       for (const badName of ['../x', '-bad', 'a..b', 'bad name']) {
         await assert.rejects(
           () =>
-            mounter.mountSession({
+            mounter.mountOverlay({
               sessionId: 'sess_err',
               skillPaths: [{ sourcePath: skillA, name: badName }],
             }),
@@ -473,7 +473,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       }
       await assert.rejects(
         () =>
-          mounter.mountSession({
+          mounter.mountOverlay({
             sessionId: 'sess_err',
             skillPaths: [
               { sourcePath: skillA, name: 'dup' },
@@ -503,10 +503,10 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const origMode = fs.statSync(codexAuth).mode & 0o777;
       const origMtime = fs.statSync(codexAuth).mtimeMs;
 
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: homeDir });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: homeDir });
 
       // Claude & OpenCode: zero Codex/Pi auth symlinks (least privilege)
-      const claudeMounted = await mounter.mountSession({
+      const claudeMounted = await mounter.mountOverlay({
         sessionId: 'sess_claude_auth',
         adapterId: 'claude-code',
       });
@@ -514,7 +514,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.equal(fs.existsSync(path.join(claudeMounted.codexHomeDir, 'auth.json')), false);
 
       // Codex: ONLY ~/.codex/auth.json
-      const codexMounted = await mounter.mountSession({
+      const codexMounted = await mounter.mountOverlay({
         sessionId: 'sess_codex_auth',
         adapterId: 'codex',
       });
@@ -524,7 +524,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.equal(fs.statSync(codexAuth).mtimeMs, origMtime);
 
       // Pi: ONLY existing ~/.pi/agent/models.json; missing auth.json skipped cleanly without dangling link
-      const piMounted = await mounter.mountSession({
+      const piMounted = await mounter.mountOverlay({
         sessionId: 'sess_pi_auth',
         adapterId: 'pi',
       });
@@ -534,7 +534,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
 
       // Remove source codexAuth -> re-mount removes stale symlink cleanly
       fs.unlinkSync(codexAuth);
-      const codexRemounted = await mounter.mountSession({
+      const codexRemounted = await mounter.mountOverlay({
         sessionId: 'sess_codex_auth',
         adapterId: 'codex',
       });
@@ -545,7 +545,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         // Hostile FIFO at ~/.codex/auth.json -> rejected immediately without hang
         execFileSync('mkfifo', [codexAuth]);
         await assert.rejects(
-          () => mounter.mountSession({ sessionId: 'sess_codex_fifo', adapterId: 'codex' }),
+          () => mounter.mountOverlay({ sessionId: 'sess_codex_fifo', adapterId: 'codex' }),
           (err: unknown) =>
             err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
         );
@@ -560,7 +560,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         isPosixPlatform() ? 'dir' : 'junction',
       );
       await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_codex_symdir', adapterId: 'codex' }),
+        () => mounter.mountOverlay({ sessionId: 'sess_codex_symdir', adapterId: 'codex' }),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
     } finally {
@@ -572,12 +572,12 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
     const tmpBase = makeTempDir('ad-m4-mcp-env-');
     try {
       const { paths, daemonToken } = initializeStateRoot(path.join(tmpBase, 'state'));
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
 
       // Reject sessionMcpToken === daemonToken
       await assert.rejects(
         () =>
-          mounter.mountSession({
+          mounter.mountOverlay({
             sessionId: 'sess_tok_eq',
             sessionMcpToken: daemonToken,
             mcpUrl: 'http://127.0.0.1:41234/mcp',
@@ -588,7 +588,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       // Reject shadowing built-in 'agent-delegate' server name
       await assert.rejects(
         () =>
-          mounter.mountSession({
+          mounter.mountOverlay({
             sessionId: 'sess_shadow',
             mcpUrl: 'http://127.0.0.1:41234/mcp',
             mcpRefs: [
@@ -613,7 +613,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       };
       const baseEnvSnapshot = { ...baseEnv };
 
-      const mounted = await mounter.mountSession({
+      const mounted = await mounter.mountOverlay({
         sessionId: 'sess_mcp_ok',
         adapterId: 'codex',
         personaPrompt: 'Test persona',
@@ -878,7 +878,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const altPaths = resolveStatePaths(path.join(tmpBase, 'alt_state'));
       ensureStateDirectories(altPaths);
       if (isPosixPlatform()) {
-        assert.equal(fs.statSync(altPaths.sandboxesDir).mode & 0o777, PRIVATE_DIR_MODE);
+        assert.equal(fs.statSync(altPaths.sessionsDir).mode & 0o777, PRIVATE_DIR_MODE);
       }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
@@ -1905,7 +1905,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           // across all 4 verifier binding forms (direct, .bind(mounter), 4-arg, legacy 3-arg)!
           if (relCtrl === '.gitignore') {
             const statePaths = resolveStatePaths(path.join(tmpBase, 'state-r5'));
-            const mounter = new SandboxMounter({ statePaths, daemonToken: 'a'.repeat(64) });
+            const mounter = new SessionOverlay({ statePaths, daemonToken: 'a'.repeat(64) });
             const bindings = [
               verifyAllowPaths,
               mounter.verifyAllowPaths.bind(mounter),
@@ -3557,8 +3557,8 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
     const tmpBase = makeTempDir('ad-m1-sandbox-pol-');
     try {
       const { paths, daemonToken } = initializeStateRoot(path.join(tmpBase, 'state'));
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
-      const mounted = await mounter.mountSession({
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
+      const mounted = await mounter.mountOverlay({
         sessionId: 'sess_ro_policy',
         readOnly: true,
         trustMode: 'sandbox_smart',

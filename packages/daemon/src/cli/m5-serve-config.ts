@@ -55,7 +55,7 @@ import {
   WorktreeSnapshotService,
 } from '../planner/index.js';
 import { RoutingGroupService } from '../routing/index.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import {
   ChannelAttachmentService,
   ChannelQueueService,
@@ -76,7 +76,7 @@ export interface M5RuntimeBundle {
   readonly registry: DriverRegistry;
   readonly permissionBroker: PermissionBroker;
   readonly mcpServer: McpPermissionServer;
-  readonly mounter: SandboxMounter;
+  readonly mounter: SessionOverlay;
   readonly doctor: DoctorService;
   readonly modelProbe: ModelProbeService;
   readonly quotaClient: CodexQuotaClient;
@@ -527,7 +527,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
 
   const permissionBroker = new PermissionBroker({ repository: ctx.store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken: ctx.daemonToken });
-  const mounter = new SandboxMounter({
+  const mounter = new SessionOverlay({
     statePaths: ctx.paths,
     daemonToken: ctx.daemonToken,
     ...(userHomeDir !== undefined ? { userHomeDir } : {}),

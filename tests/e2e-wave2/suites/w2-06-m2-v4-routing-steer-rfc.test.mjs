@@ -170,7 +170,7 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       // Verify Pi session.jsonl under sandboxes/dir_<ch.id>_<agent.id> reused across both turns
       const directSandboxPiJsonl = path.join(
         d.stateDir,
-        'sandboxes',
+        'sessions',
         `dir_${ch.id}_${piSpecialist.id}`,
         'pi-agent',
         'session.jsonl',

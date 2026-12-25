@@ -13,7 +13,7 @@ import { DoctorService } from '../doctor/doctor-service.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { McpPermissionServer, type ActiveMcpSession } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
@@ -288,7 +288,7 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     const doctor = new DoctorService({
       registry,
@@ -553,7 +553,7 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
       });
       const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
       const registry = new DriverRegistry();
       const doctor = new DoctorService({
         registry,
@@ -690,7 +690,7 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
       });
       const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
       const registry = new DriverRegistry();
       const doctor = new DoctorService({
         registry,

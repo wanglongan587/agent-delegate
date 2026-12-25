@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { SandboxMounter } from '../../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../../overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { startDaemonRuntime } from '../../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../cli/m5-serve-config.js';
@@ -172,7 +172,7 @@ describe('AntigravityDriver integration with fake-agy', () => {
       env,
     });
     const broker = new PermissionBroker({ repository: db.repos.permissionRequests });
-    const mounter = new SandboxMounter({
+    const mounter = new SessionOverlay({
       statePaths: paths,
       daemonToken,
       userHomeDir: homeDir,
@@ -344,11 +344,11 @@ describe('AntigravityDriver integration with fake-agy', () => {
     fs.writeFileSync(path.join(repoDir, 'README.md'), '# AGY Planner Test\n', 'utf8');
     fs.writeFileSync(path.join(repoDir, 'src', 'index.ts'), 'export const init = 1;\n', 'utf8');
     const { execFileSync } = await import('node:child_process');
-    execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir });
-    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoDir });
-    execFileSync('git', ['config', 'user.email', 'test@local'], { cwd: repoDir });
-    execFileSync('git', ['add', '-A'], { cwd: repoDir });
-    execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir });
+    execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoDir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'test@local'], { cwd: repoDir, stdio: 'ignore' });
+    execFileSync('git', ['add', '-A'], { cwd: repoDir, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir, stdio: 'ignore' });
 
     const scenarioFile = path.join(root, 'scenario.json');
     fs.writeFileSync(scenarioFile, '{}', 'utf8');

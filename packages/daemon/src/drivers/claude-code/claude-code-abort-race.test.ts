@@ -14,14 +14,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
-import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../sandbox/index.js';
+import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../overlay/index.js';
 import { buildSystemdUnitName, inspectSystemdUnit, type ManagedProcessHandle, type ManagedSpawnSpec } from '../../supervisor/index.js';
 import type { DriverTurnRequest, DriverTurnResult } from '../core/index.js';
 import { collect, isPidAlive, TEST_TIMEOUT_MS, types, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
 import { ClaudeCodeDriver, type ClaudeCodeDriverOptions, type DriverMounter, type DriverSupervisor } from './claude-code-driver.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { SessionOverlay, type SessionOverlayOptions } from '../../overlay/index.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 import { McpPermissionServer } from '../core/mcp-permission-server.js';
@@ -39,7 +39,7 @@ function createHarness(prefix: string, opts?: HarnessOptions) {
             if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
           },
         }),
-      createMounter: (args) => new SandboxMounter(args),
+      createMounter: (args) => new SessionOverlay(args),
       createMcpServer: (args) => new McpPermissionServer(args),
     },
     prefix,
@@ -132,7 +132,7 @@ function baseRequest(h: Harness, overrides: Partial<DriverTurnRequest> = {}): Dr
 
 function makeDriver(h: Harness, extra: Partial<ClaudeCodeDriverOptions> = {}): ClaudeCodeDriver {
   // Production shape (m5-serve-config): the driver is ALWAYS constructed with the shared
-  // SandboxMounter, whose `captureWorkspaceBaseline` is the real pre-spawn await that lets an
+  // SessionOverlay, whose `captureWorkspaceBaseline` is the real pre-spawn await that lets an
   // abort land before `spawnManaged`. The race regressions must model that shape; the explicit
   // no-mounter case below pins the honest contract for the optional-seam configuration.
   return new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter, ...extra });
@@ -369,7 +369,7 @@ describe('M5 ClaudeCodeDriver abort/spawn race (abort must always terminate the 
     const mcp = await h.startMcpServer();
     try {
       const sessionId = 'sess_claude_race_perm';
-      const mounted = await h.mounter.mountSession({ sessionId, adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const mounted = await h.mounter.mountOverlay({ sessionId, adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(

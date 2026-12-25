@@ -60,8 +60,8 @@ import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
-import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
-import { SandboxError } from '../sandbox/types.js';
+import type { SessionOverlay } from '../overlay/session-overlay.js';
+import { SandboxError } from '../overlay/types.js';
 import type { EventBus } from '../bus/event-bus.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 
@@ -388,7 +388,7 @@ export interface AfterWritableTurnContext extends BeforeWritableTurnContext {
 
 export interface DriverRunServiceOptions {
   readonly registry: DriverRegistry;
-  readonly mounter: SandboxMounter;
+  readonly mounter: SessionOverlay;
   readonly permissionBroker: PermissionBroker;
   readonly mcpServer: McpPermissionServer;
   readonly eventBus: EventBus;
@@ -703,7 +703,7 @@ function assertRunCwdUsable(cwd: string): void {
 
 export class DriverRunService {
   private readonly registry: DriverRegistry;
-  private readonly mounter: SandboxMounter;
+  private readonly mounter: SessionOverlay;
   private readonly permissionBroker: PermissionBroker;
   private readonly mcpServer: McpPermissionServer;
   private readonly eventBus: EventBus;
@@ -948,7 +948,7 @@ export class DriverRunService {
 
     // 4. Mount the sandbox (ALWAYS, even for --no-workspace / disableAllTools; the mounter handles disableAllTools).
     const baseUrl = this.getBaseUrl();
-    let sb: Awaited<ReturnType<SandboxMounter['mountSession']>>;
+    let sb: Awaited<ReturnType<SessionOverlay['mountOverlay']>>;
     const effectiveMcpSessionRole: McpSessionRole =
       internalOpts?.mcpSessionRole ??
       (retainedToken !== undefined ? this.mcpServer.getSession(sessionId)?.mcpSessionRole : undefined) ??
@@ -1018,7 +1018,7 @@ export class DriverRunService {
     ];
 
     try {
-      sb = await this.mounter.mountSession({
+      sb = await this.mounter.mountOverlay({
         sessionId,
         adapterId,
         // Repo-less / toolless runs have no business cwd.
@@ -1655,7 +1655,7 @@ export class DriverRunService {
 
   private async capturePostTurnSnapshotIfNeeded(
     record: RunRecord,
-    baseline: Awaited<ReturnType<SandboxMounter['captureWorkspaceBaseline']>> | null,
+    baseline: Awaited<ReturnType<SessionOverlay['captureWorkspaceBaseline']>> | null,
     effectiveCwd: string | undefined,
     status: DriverRunStatus,
     verifiedChangedPaths: readonly string[] | null,
@@ -1693,7 +1693,7 @@ export class DriverRunService {
   private async awaitResult(
     record: RunRecord,
     handle: DriverTurnHandle,
-    baselineRef: { current: Awaited<ReturnType<SandboxMounter['captureWorkspaceBaseline']>> | null },
+    baselineRef: { current: Awaited<ReturnType<SessionOverlay['captureWorkspaceBaseline']>> | null },
     effectiveCwd: string | undefined,
     req: CreateDriverRunRequest,
     eventsDrained: Promise<void>,

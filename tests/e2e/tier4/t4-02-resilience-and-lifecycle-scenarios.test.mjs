@@ -85,7 +85,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         const failEv = getCanonicalEventsFromDetail(turn2.detail).find((e) => e.type === 'turn_failed');
         assert.ok(failEv && failEv.reason === 'rate_limited');
 
-        assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700, 'preserved sandbox after 429');
+        assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'preserved sandbox after 429');
         repo.assertZeroGitPollution('T4-07 sandbox & repo intact after rate limit');
 
         const scanRes = await daemon.http.scanDoctor({ body: { includeQuota: true, timeoutMs: 5000 } });

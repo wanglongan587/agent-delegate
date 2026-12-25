@@ -25,7 +25,7 @@ import {
   type DriverTurnResult,
   SteerFallbackError,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { ChannelQueueService } from '../services/channel-queue-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
@@ -268,7 +268,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     const steeredPrompts: string[] = [];
@@ -408,7 +408,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     let holdFirstTurn = true;
@@ -635,7 +635,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     const claudeDriver = makeScriptedDriver('claude-code', (ctrl) => {
@@ -849,7 +849,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     }
   });
 
-  it('Tier-1 delegate_subtask (local & folder): enforces SandboxMounter allowPaths, returns empty diff cleanly, and auto-transitions to merged after planner summary', async () => {
+  it('Tier-1 delegate_subtask (local & folder): enforces SessionOverlay allowPaths, returns empty diff cleanly, and auto-transitions to merged after planner summary', async () => {
     const root = createTempDir('m2-t1-local-');
     const folderPath = path.join(root, 'plain-docs');
     fs.mkdirSync(path.join(folderPath, 'docs'), { recursive: true });
@@ -861,7 +861,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     const claude = makeScriptedDriver('claude-code', (ctrl) => {
@@ -1020,7 +1020,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       assert.equal((store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId, null);
       assert.equal(fs.readFileSync(path.join(folderPath, 'docs', 'spec.md'), 'utf8'), '# Updated\n');
 
-      // 2. Out-of-scope edit in local Tier-1 fails allowPaths via SandboxMounter
+      // 2. Out-of-scope edit in local Tier-1 fails allowPaths via SessionOverlay
       const del2 = await mcpTools.delegateSubtask!(
         {
           title: 'Bad edit',
@@ -1057,7 +1057,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     const heldSubtaskCtrls = new Map<string, TurnControl>();
@@ -1296,7 +1296,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     const claude = makeScriptedDriver('claude-code', (ctrl) => {

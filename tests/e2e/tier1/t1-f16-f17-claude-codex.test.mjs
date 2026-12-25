@@ -477,7 +477,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
           });
           assert.equal(detail.status, 'completed');
 
-          const sandboxDir = path.join(daemon.stateDir, 'sandboxes', sessionId);
+          const sandboxDir = path.join(daemon.stateDir, 'sessions', sessionId);
           assertMode(sandboxDir, 0o700, 'codex session sandbox');
 
           const spawns = readTraceRecords(tracePath).filter(

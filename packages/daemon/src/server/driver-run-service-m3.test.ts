@@ -21,7 +21,7 @@ import {
   InvalidSessionIdError,
 } from '../drivers/core/types.js';
 import { PiDriver } from '../drivers/pi/pi-driver.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { RosterService } from '../services/roster-service.js';
 import { SkillService } from '../services/skill-service.js';
 import { WorkspaceService } from '../services/workspace-service.js';
@@ -133,7 +133,7 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     const claudeSpy = makeSpyDriver('claude-code');
     const piSpy = makeSpyDriver('pi');
@@ -337,7 +337,7 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const claudeDriver = new ClaudeCodeDriver({
       supervisor,
@@ -423,7 +423,7 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       // Direct ClaudeCodeDriver session preservation: pre-registered 'group_member' stays 'group_member'
       // when ClaudeCodeDriver.startTurn() re-registers without req.mcpSessionRole.
       const preRegSessionId = 'sess_direct_preserve_role';
-      const preRegSb = await mounter.mountSession({
+      const preRegSb = await mounter.mountOverlay({
         sessionId: preRegSessionId,
         adapterId: 'claude-code',
         mcpUrl: 'http://127.0.0.1:45124/mcp',
@@ -467,7 +467,7 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     const capturedPrompts: Array<string | undefined> = [];
 

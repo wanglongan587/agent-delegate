@@ -262,7 +262,7 @@ export async function getRunEnvelopesFromApi(daemon, { afterSeq = 0, runId, limi
 }
 
 export function walkSandboxEntries(stateDir, sessionId) {
-  const sandboxDir = path.join(stateDir, 'sandboxes', sessionId);
+  const sandboxDir = path.join(stateDir, 'sessions', sessionId);
   const dirs = [];
   const files = [];
   const symlinks = [];
@@ -331,7 +331,7 @@ export function readAllSandboxRegularFiles(stateDir, sessionId) {
 }
 
 export function assertSandboxPermissionHygiene(stateDir, sessionId) {
-  const sandboxDir = path.join(stateDir, 'sandboxes', sessionId);
+  const sandboxDir = path.join(stateDir, 'sessions', sessionId);
   assertMode(sandboxDir, 0o700, `sandbox dir ${sessionId}`);
   const walked = walkSandboxEntries(stateDir, sessionId);
   for (const d of walked.dirs) {

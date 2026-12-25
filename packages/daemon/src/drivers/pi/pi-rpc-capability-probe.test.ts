@@ -26,7 +26,7 @@ import {
 } from './pi-rpc-assets.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { SessionOverlay, type SessionOverlayOptions } from '../../overlay/index.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 import { McpPermissionServer } from '../core/mcp-permission-server.js';
@@ -44,7 +44,7 @@ function createHarness(prefix: string, opts?: HarnessOptions) {
             if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
           },
         }),
-      createMounter: (args) => new SandboxMounter(args),
+      createMounter: (args) => new SessionOverlay(args),
       createMcpServer: (args) => new McpPermissionServer(args),
     },
     prefix,

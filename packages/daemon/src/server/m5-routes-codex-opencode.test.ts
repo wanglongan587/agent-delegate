@@ -58,7 +58,7 @@ describe('F20 M5 HTTP routes (codex & opencode via real fake CLIs)', { timeout: 
 
         // The session sandbox exists and its adapter MCP config points at /mcp with ONLY the
         // session token (never the master daemon token).
-        const sandboxDir = path.join(handle.paths.sandboxesDir, created.body.sessionId);
+        const sandboxDir = path.join(handle.paths.sessionsDir, created.body.sessionId);
         assert.equal(fs.existsSync(sandboxDir), true);
         const mcpConfigRaw = fs.readFileSync(path.join(sandboxDir, 'mcp-config.json'), 'utf8');
         const mcpConfig = JSON.parse(mcpConfigRaw) as {

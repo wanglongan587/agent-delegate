@@ -8,9 +8,11 @@ import {
   SafeSkillNameSchema,
 } from '@agent-delegate/contracts';
 import {
+  assertOwnedByCurrentUid,
   assertPathContained,
   assertValidPathInput,
   ensurePrivateDirectory,
+  getErrnoCode,
   StateRootSecurityError,
 } from './fs-security.js';
 
@@ -26,7 +28,6 @@ export interface StatePaths {
   readonly memoriesDir: string;
   readonly workspaceMemoriesDir: string;
   readonly agentMemoriesDir: string;
-  readonly sandboxesDir: string;
   readonly sessionsDir: string;
   readonly folderSnapshotsDir: string;
   readonly libraryDir: string;
@@ -40,7 +41,7 @@ export interface StatePaths {
   readonly logsDir: string;
 }
 
-export type SessionOverlayRootKind = 'sessions' | 'sandboxes';
+export type SessionOverlayRootKind = 'sessions';
 
 export interface RunLogPaths {
   readonly runLogDir: string;
@@ -94,7 +95,6 @@ export function resolveStatePaths(
     memoriesDir,
     workspaceMemoriesDir: path.join(memoriesDir, 'workspaces'),
     agentMemoriesDir: path.join(memoriesDir, 'agents'),
-    sandboxesDir: path.join(baseDir, 'sandboxes'),
     sessionsDir: path.join(baseDir, 'sessions'),
     folderSnapshotsDir: path.join(baseDir, 'folder-snapshots'),
     libraryDir,
@@ -110,7 +110,7 @@ export function resolveStatePaths(
 }
 
 /**
- * Lists all 17 managed private directories in strict parent-before-child order.
+ * Lists all 16 managed private directories in strict parent-before-child order.
  */
 export function getManagedStateDirectories(paths: StatePaths): readonly string[] {
   return [
@@ -119,7 +119,6 @@ export function getManagedStateDirectories(paths: StatePaths): readonly string[]
     paths.memoriesDir,
     paths.workspaceMemoriesDir,
     paths.agentMemoriesDir,
-    paths.sandboxesDir,
     paths.sessionsDir,
     paths.folderSnapshotsDir,
     paths.libraryDir,
@@ -146,7 +145,83 @@ export function ensureStateDirectories(paths: StatePaths): StatePaths {
   for (const dir of getManagedStateDirectories(paths)) {
     ensurePrivateDirectory(dir);
   }
+  migrateLegacySandboxesDir(paths);
   return paths;
+}
+
+/**
+ * Idempotently migrates legacy `<stateDir>/sandboxes/<sessionId>` overlay directories
+ * into `<stateDir>/sessions/<sessionId>` on startup, preserving any already-migrated
+ * `sessions/<sessionId>` directory and removing `<stateDir>/sandboxes` once drained.
+ */
+export function migrateLegacySandboxesDir(paths: StatePaths): readonly string[] {
+  const legacySandboxesDir = path.join(paths.stateDir, 'sandboxes');
+  let rootStat: fs.Stats;
+  try {
+    rootStat = fs.lstatSync(legacySandboxesDir);
+  } catch (err) {
+    if (getErrnoCode(err) === 'ENOENT') {
+      return [];
+    }
+    throw err;
+  }
+
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    return [];
+  }
+  assertOwnedByCurrentUid(rootStat, legacySandboxesDir);
+  ensurePrivateDirectory(paths.sessionsDir);
+
+  const migrated: string[] = [];
+  for (const entry of fs.readdirSync(legacySandboxesDir).sort()) {
+    if (!SafeSessionIdSchema.safeParse(entry).success) {
+      continue;
+    }
+    const srcDir = path.join(legacySandboxesDir, entry);
+    let entryStat: fs.Stats;
+    try {
+      entryStat = fs.lstatSync(srcDir);
+    } catch (err) {
+      if (getErrnoCode(err) === 'ENOENT') {
+        continue;
+      }
+      throw err;
+    }
+    if (entryStat.isSymbolicLink() || !entryStat.isDirectory()) {
+      continue;
+    }
+    assertOwnedByCurrentUid(entryStat, srcDir);
+
+    const destDir = path.join(paths.sessionsDir, entry);
+    assertPathContained(paths.sessionsDir, destDir);
+    if (fs.existsSync(destDir)) {
+      continue;
+    }
+
+    try {
+      fs.renameSync(srcDir, destDir);
+    } catch (err) {
+      const code = getErrnoCode(err);
+      if (code === 'EXDEV' || code === 'EPERM') {
+        fs.cpSync(srcDir, destDir, { recursive: true, verbatimSymlinks: true });
+        fs.rmSync(srcDir, { recursive: true, force: true });
+      } else {
+        throw err;
+      }
+    }
+    ensurePrivateDirectory(destDir);
+    migrated.push(entry);
+  }
+
+  try {
+    if (fs.readdirSync(legacySandboxesDir).length === 0) {
+      fs.rmdirSync(legacySandboxesDir);
+    }
+  } catch {
+    // Keep non-empty directory untouched if unmigrated custom files exist.
+  }
+
+  return migrated;
 }
 
 export function resolveRunLogPaths(paths: StatePaths, runId: string): RunLogPaths {
@@ -160,28 +235,20 @@ export function resolveRunLogPaths(paths: StatePaths, runId: string): RunLogPath
   };
 }
 
-export function resolveSandboxDir(paths: StatePaths, sessionId: string): string {
-  const validSessionId = SafeSessionIdSchema.parse(sessionId);
-  const sandboxDir = path.join(paths.sandboxesDir, validSessionId);
-  assertPathContained(paths.sandboxesDir, sandboxDir);
-  return sandboxDir;
-}
-
 export function resolveSessionOverlayDir(
   paths: StatePaths,
   sessionId: string,
   rootKind: SessionOverlayRootKind = 'sessions',
 ): string {
-  if (rootKind !== 'sessions' && rootKind !== 'sandboxes') {
+  if (rootKind !== 'sessions') {
     throw new StateRootSecurityError(
       'INVALID_PATH',
-      `Invalid overlay rootKind "${String(rootKind)}": expected 'sessions' or 'sandboxes'.`,
+      `Invalid overlay rootKind "${String(rootKind)}": expected 'sessions'.`,
     );
   }
   const validSessionId = SafeSessionIdSchema.parse(sessionId);
-  const rootDir = rootKind === 'sandboxes' ? paths.sandboxesDir : paths.sessionsDir;
-  const overlayDir = path.join(rootDir, validSessionId);
-  assertPathContained(rootDir, overlayDir);
+  const overlayDir = path.join(paths.sessionsDir, validSessionId);
+  assertPathContained(paths.sessionsDir, overlayDir);
   return overlayDir;
 }
 

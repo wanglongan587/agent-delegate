@@ -15,7 +15,7 @@ import { ModelProbeService } from '../doctor/model-probe-service.js';
 import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-code-driver.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { buildPiRpcArgs, buildPiTurnPlan } from '../drivers/pi/pi-driver.js';
-import { SandboxMounter } from '../sandbox/index.js';
+import { SessionOverlay } from '../overlay/index.js';
 import { RosterService } from '../services/roster-service.js';
 import { buildCodexConfigToml } from './mcp-config.js';
 
@@ -69,13 +69,13 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
         'utf8',
       );
 
-      const mounter = new SandboxMounter({
+      const mounter = new SessionOverlay({
         statePaths: paths,
         daemonToken,
         userHomeDir: homeDir,
       });
 
-      const mounted = await mounter.mountSession({
+      const mounted = await mounter.mountOverlay({
         sessionId: 'sess_magpie_codex',
         adapterId: 'codex',
         model: 'gpt-6.3-astra',
@@ -168,20 +168,20 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
       );
 
       const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
-      const mounter = new SandboxMounter({
+      const mounter = new SessionOverlay({
         statePaths: paths,
         daemonToken,
         userHomeDir: homeDir,
       });
 
-      const piMounted = await mounter.mountSession({
+      const piMounted = await mounter.mountOverlay({
         sessionId: 'sess_pi_magpie',
         adapterId: 'pi',
       });
       assert.equal(fs.existsSync(path.join(piMounted.piAgentDir, 'settings.json')), true);
       assert.equal(fs.existsSync(path.join(piMounted.piAgentDir, 'models.json')), true);
 
-      const ocMounted = await mounter.mountSession({
+      const ocMounted = await mounter.mountOverlay({
         sessionId: 'sess_oc_magpie',
         adapterId: 'opencode',
       });

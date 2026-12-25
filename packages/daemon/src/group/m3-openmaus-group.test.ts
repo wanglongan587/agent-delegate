@@ -25,7 +25,7 @@ import type {
   DriverTurnRequest,
   DriverTurnResult,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
@@ -152,7 +152,7 @@ describe('M3 OpenMaus Group Chat Routing, Lead Fallback, 3-Hop Relay & Project R
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
 
     let nextReplyImpl: (req: DriverTurnRequest) => string = (req) => `Reply from ${req.sessionId}`;
     const { driver, turns } = makeProgrammableDriver((req) => nextReplyImpl(req));
@@ -425,7 +425,7 @@ describe('M3 OpenMaus Group Chat Routing, Lead Fallback, 3-Hop Relay & Project R
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
 
     const { driver, turns } = makeProgrammableDriver((req) => {
       assert.ok(req.cwd !== undefined);

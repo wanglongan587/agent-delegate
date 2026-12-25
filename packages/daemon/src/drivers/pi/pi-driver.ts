@@ -21,7 +21,7 @@ import {
   type PermissionDecision,
   type TurnFailureReason,
 } from '@agent-delegate/contracts';
-import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import type { SessionOverlay, WorkspaceBaseline } from '../../overlay/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
@@ -85,14 +85,14 @@ export { PI_MISSING_SESSION_ID_MESSAGE, PiStreamParser } from './pi-stream-parse
 export { StderrTail } from '../_shared/driver-utils.js';
 
 /** Minimal mounter surface the driver consumes: baseline capture + post-turn allowPaths verification. */
-export type DriverMounter = Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
+export type DriverMounter = Pick<SessionOverlay, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
 
 /** Minimal supervisor surface the driver consumes (structural; `ProcessSupervisor` satisfies it). */
 export type DriverSupervisor = Pick<ProcessSupervisor, 'spawnManaged'>;
 
 export interface PiDriverOptions {
   readonly supervisor: DriverSupervisor;
-  /** Post-turn allowPaths verification seam (SandboxMounter satisfies it; tests use structural stubs). */
+  /** Post-turn allowPaths verification seam (SessionOverlay satisfies it; tests use structural stubs). */
   readonly mounter?: DriverMounter;
   readonly broker: PermissionBroker;
   readonly env?: NodeJS.ProcessEnv;
@@ -1048,7 +1048,7 @@ export class PiDriver {
 
     // 0700 private directory for the session file. `ensurePrivateDirectory` never creates
     // ancestors (and never changes ancestor permissions), so missing ancestors are created
-    // first — the same two-step pattern `SandboxMounter` uses — then the agent dir is hardened.
+    // first — the same two-step pattern `SessionOverlay` uses — then the agent dir is hardened.
     if (!preAborted) {
       try {
         fs.mkdirSync(path.dirname(plan.agentDir), { recursive: true });

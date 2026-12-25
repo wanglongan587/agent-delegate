@@ -25,7 +25,7 @@ import { readDriverFrame, DriverFrameLog } from './driver-frame-log.js';
 import { checkGitClean, collectEvents, FAKE_OPENCODE, isPidAlive, createVerifyResultMounter, waitForCondition, writeFallbackWrapper, createLiveHarnessWith, type HarnessOptions as LiveHarnessOptions } from '@agent-delegate/test-kit';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { SessionOverlay, type SessionOverlayOptions } from '../../overlay/index.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 
@@ -36,8 +36,8 @@ function createLiveHarness(prefix: string, opts?: LiveHarnessOptions) {
       createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
       createSupervisor: (args) => new ProcessSupervisor(args),
       createMounter: (args) => {
-        const mounterOptions: SandboxMounterOptions = args;
-        return { mounter: new SandboxMounter(mounterOptions), mounterOptions };
+        const mounterOptions: SessionOverlayOptions = args;
+        return { mounter: new SessionOverlay(mounterOptions), mounterOptions };
       },
       createBroker: (repository) => new PermissionBroker({ repository }),
     },

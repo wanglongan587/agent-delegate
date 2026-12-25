@@ -19,11 +19,11 @@ import { PiDriver } from '../drivers/pi/pi-driver.js';
 import { DeltaEnvelopeRunner } from '../group/delta-envelope.js';
 import { GroupRouter } from '../group/group-router.js';
 import { GroupService } from '../group/group-service.js';
-import { captureWorkspaceBaseline, verifyAllowPaths } from '../overlay/allow-paths-verifier.js';
+import { captureWorkspaceBaseline, verifyAllowPaths } from './allow-paths-verifier.js';
 import { DagOrchestrator } from '../planner/dag-orchestrator.js';
 import { PlanService } from '../planner/plan-service.js';
 import { WorktreeManager } from '../planner/worktree-manager.js';
-import { SandboxMounter } from './sandbox-mounter.js';
+import { SessionOverlay } from './session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 
@@ -161,7 +161,7 @@ describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns',
       });
       const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
       const baseEnv: NodeJS.ProcessEnv = {
         PATH: process.env['PATH'] ?? '',
         HOME: tmp,

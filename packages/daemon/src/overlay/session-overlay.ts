@@ -34,8 +34,7 @@ import type {
 } from './types.js';
 
 /**
- * Zero-pollution runtime configuration overlay (`<stateDir>/sessions/<sessionId>/` by default,
- * or `<stateDir>/sandboxes/<sessionId>/` when `rootKind: 'sandboxes'`, mode `0700`).
+ * Zero-pollution runtime configuration overlay (`<stateDir>/sessions/<sessionId>/`, mode `0700`).
  * Never writes, touches, or pollutes target repository or office folder directories.
  */
 export class SessionOverlay {
@@ -75,8 +74,7 @@ export class SessionOverlay {
 
     // 1. Validate sessionId and ensure parent dirs strictly parent-before-child without chmodding external ancestors.
     const overlayDir = resolveSessionOverlayDir(this.statePaths, input.sessionId, rootKind);
-    const rootDir =
-      rootKind === 'sandboxes' ? this.statePaths.sandboxesDir : this.statePaths.sessionsDir;
+    const rootDir = this.statePaths.sessionsDir;
 
     const stateParentDir = path.dirname(this.statePaths.stateDir);
     if (stateParentDir !== this.statePaths.stateDir) {
@@ -267,8 +265,7 @@ export class SessionOverlay {
     rootKind: SessionOverlayRootKind = this.defaultRootKind,
   ): Promise<boolean> {
     const overlayDir = resolveSessionOverlayDir(this.statePaths, sessionId, rootKind);
-    const rootDir =
-      rootKind === 'sandboxes' ? this.statePaths.sandboxesDir : this.statePaths.sessionsDir;
+    const rootDir = this.statePaths.sessionsDir;
 
     let lst: fs.Stats;
     try {
@@ -310,8 +307,7 @@ export class SessionOverlay {
     activeSessionIds: ReadonlySet<string>,
     rootKind: SessionOverlayRootKind = this.defaultRootKind,
   ): Promise<readonly string[]> {
-    const rootDir =
-      rootKind === 'sandboxes' ? this.statePaths.sandboxesDir : this.statePaths.sessionsDir;
+    const rootDir = this.statePaths.sessionsDir;
     let entries: string[];
     try {
       entries = fs.readdirSync(rootDir);

@@ -29,7 +29,7 @@ import type {
   DriverTurnResult,
 } from '../drivers/core/types.js';
 import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../group/index.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
@@ -269,7 +269,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeControllableDriver('claude-code');
     const registry = new DriverRegistry();
@@ -586,7 +586,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeControllableDriver('claude-code');
     const registry = new DriverRegistry();
@@ -723,7 +723,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeControllableDriver('claude-code');
     claude.setHoldSubtasks(true);
@@ -937,7 +937,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeControllableDriver('claude-code');
     claude.setHoldSubtasks(true);
@@ -1104,7 +1104,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       });
       const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
       const claude = makeControllableDriver('claude-code');
       const registry = new DriverRegistry();
       registry.register(claude.driver);
@@ -1329,7 +1329,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeControllableDriver('claude-code');
     const registry = new DriverRegistry();
@@ -1540,7 +1540,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const claude = makeControllableDriver('claude-code');
     claude.setHoldSubtasks(true);
     const registry = new DriverRegistry();

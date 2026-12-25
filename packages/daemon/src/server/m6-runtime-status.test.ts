@@ -19,7 +19,7 @@ import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DaemonServer } from './daemon-server.js';
 import { DriverRunService } from './driver-run-service.js';
 import { createM5Routes } from './m5-routes.js';
@@ -180,7 +180,7 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
     });
     const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: homeDir });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: homeDir });
     const registry = new DriverRegistry();
 
     const turnFinishes = new Map<string, () => void>();

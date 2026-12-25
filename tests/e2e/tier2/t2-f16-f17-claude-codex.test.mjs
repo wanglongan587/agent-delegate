@@ -136,7 +136,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       const failEv = getCanonicalEventsFromDetail(detail).find((e) => e.type === 'turn_failed');
       assert.ok(failEv);
       assert.equal(failEv.reason, 'rate_limited');
-      assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700, 'preserved claude sandbox');
+      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'preserved claude sandbox');
     });
 
     it('[T2][F16] F16-T2-03: propagates interactive permission deny over /mcp to claude-code and protects out-of-scope files', async () => {
@@ -259,7 +259,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       const mcpIdx = argv.indexOf('--mcp-config');
       assert.ok(mcpIdx >= 0);
       assert.equal(
-        argv[mcpIdx + 1].startsWith(path.join(daemon.stateDir, 'sandboxes', 'sess-f16-strict-mcp')),
+        argv[mcpIdx + 1].startsWith(path.join(daemon.stateDir, 'sessions', 'sess-f16-strict-mcp')),
         true,
         `Expected --mcp-config inside sandbox, got ${argv[mcpIdx + 1]}`
       );
@@ -430,7 +430,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
           assert.ok(failEv);
           assert.equal(failEv.reason, 'rate_limited');
 
-          assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700);
+          assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700);
           const walked = walkSandboxEntries(daemon.stateDir, sessionId);
           assertSandboxAuthMounted(
             walked,

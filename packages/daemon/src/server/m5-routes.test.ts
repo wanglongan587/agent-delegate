@@ -198,7 +198,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
         DriverRunDetailResponseSchema.parse(detail);
 
         // Sandbox was created under <stateDir>/sandboxes/<sessionId> and the MCP config points at /mcp.
-        const sandboxDir = path.join(handle.paths.sandboxesDir, created.body.sessionId);
+        const sandboxDir = path.join(handle.paths.sessionsDir, created.body.sessionId);
         assert.equal(fs.existsSync(sandboxDir), true);
         const mcpConfig = JSON.parse(fs.readFileSync(path.join(sandboxDir, 'mcp-config.json'), 'utf8')) as {
           mcpServers: Record<string, { url: string; headers: Record<string, string> }>;
@@ -432,7 +432,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
         prompt: '[scenario:hang] wait',
       });
       assert.equal(created.status, 202);
-      const configPath = path.join(handle.paths.sandboxesDir, created.body.sessionId, 'mcp-config.json');
+      const configPath = path.join(handle.paths.sessionsDir, created.body.sessionId, 'mcp-config.json');
       const deadline = Date.now() + 10_000;
       while (!fs.existsSync(configPath) && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 20));

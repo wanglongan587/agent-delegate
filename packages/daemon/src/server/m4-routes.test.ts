@@ -21,7 +21,7 @@ import {
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, resolveL2ConfigFromEnv, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import { buildGroupSessionId } from '../group/delta-envelope.js';
-import { resolveSandboxDir } from '../config/state-paths.js';
+import { resolveSessionOverlayDir } from '../config/state-paths.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { createM4Routes, HttpRequestError, type M4RouteDeps } from './index.js';
 import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
@@ -566,7 +566,7 @@ process.exit(res.status ?? 1);
       assert.equal(envCheck.hasL2Key, false);
 
       // Verify Turn 1 mounted skill 'route-tdd' in Alice's sandbox
-      const aliceSandbox = resolveSandboxDir(
+      const aliceSandbox = resolveSessionOverlayDir(
         handle.paths,
         buildGroupSessionId(room.id, agA.id),
       );

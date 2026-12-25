@@ -22,7 +22,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { resolveStatePaths } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { captureWorkspaceBaseline, SandboxMounter, verifyAllowPaths } from '../../sandbox/index.js';
+import { captureWorkspaceBaseline, SessionOverlay, verifyAllowPaths } from '../../overlay/index.js';
 import {
   checkPathsAgainstAllowPaths,
   evaluatePostTurnAllowPaths,
@@ -1267,7 +1267,7 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
     }
   });
 
-  it('Iteration 3 regressions: live McpPermissionServer+PermissionBroker grant key isolation (Probes A-D), and evaluatePostTurnAllowPaths with bound/wrapped SandboxMounter.verifyAllowPaths', async () => {
+  it('Iteration 3 regressions: live McpPermissionServer+PermissionBroker grant key isolation (Probes A-D), and evaluatePostTurnAllowPaths with bound/wrapped SessionOverlay.verifyAllowPaths', async () => {
     const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-r3-f14-'));
     const store = new SqliteStore({ dbPath: ':memory:' });
     try {
@@ -1481,10 +1481,10 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       }
 
       // =========================================================================
-      // 3. Subsystem 3: evaluatePostTurnAllowPaths with bound & wrapped SandboxMounter.verifyAllowPaths
+      // 3. Subsystem 3: evaluatePostTurnAllowPaths with bound & wrapped SessionOverlay.verifyAllowPaths
       // =========================================================================
       const statePaths = resolveStatePaths(path.join(tmpBase, 'state'));
-      const mounter = new SandboxMounter({ statePaths, daemonToken });
+      const mounter = new SessionOverlay({ statePaths, daemonToken });
       const boundVerifier = mounter.verifyAllowPaths.bind(mounter);
       const wrappedVerifier = (
         c: string | null | undefined,
@@ -1885,7 +1885,7 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       // 3. R3-FAIL-3: evaluatePostTurnAllowPaths with Legacy 3-Arg Wrapper & Minimal Mock
       // =========================================================================
       const statePaths = resolveStatePaths(path.join(tmpBase, 'state'));
-      const mounter = new SandboxMounter({ statePaths, daemonToken });
+      const mounter = new SessionOverlay({ statePaths, daemonToken });
       const legacy3ArgWrapper = (
         c: string | null | undefined,
         b: Awaited<ReturnType<typeof mounter.captureWorkspaceBaseline>>,

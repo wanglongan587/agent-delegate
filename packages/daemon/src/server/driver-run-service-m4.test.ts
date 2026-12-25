@@ -18,7 +18,7 @@ import {
   type DriverTurnRequest,
   type DriverTurnResult,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { type DriverRunCompletion, DriverRunService, DriverRunServiceError } from './driver-run-service.js';
 import { createTempGitRepo } from '@agent-delegate/test-kit';
 
@@ -268,7 +268,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     let mode: MockMode = 'completed';
     registry.register(makeMockDriver(() => mode));
@@ -337,7 +337,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     let mode: MockMode = 'delta-only-aborted';
     registry.register(makeMockDriver(() => mode));
@@ -430,7 +430,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     let mode: MockMode = 'edit-readme';
     registry.register(makeMockDriver(() => mode));

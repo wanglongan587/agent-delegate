@@ -12,7 +12,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initializeStateRoot, isPosixPlatform } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { checkGitClean, SandboxMounter } from '../../sandbox/index.js';
+import { checkGitClean, SessionOverlay } from '../../overlay/index.js';
 import {
   ProcessSupervisor,
   readRawLogPointerUtf8,
@@ -215,7 +215,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
     const repoDir = path.join(tmpBase, 'repo');
     initGitRepo(repoDir);
     const { paths, daemonToken } = initializeStateRoot(path.join(tmpBase, 'state'));
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
 
     const mcpServer = new McpPermissionServer({
       permissionBroker: broker,
@@ -229,7 +229,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
     const mcpUrl = `http://127.0.0.1:${port}/mcp`;
 
     try {
-      const mounted = await mounter.mountSession({
+      const mounted = await mounter.mountOverlay({
         sessionId: 'sess_claude_live',
         adapterId: 'claude-code',
         cwd: repoDir,

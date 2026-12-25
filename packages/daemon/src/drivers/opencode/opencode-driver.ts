@@ -12,7 +12,7 @@ import {
   DEFAULT_DRIVER_CAPABILITIES,
   OPENCODE_RUN_FALLBACK_CAPABILITIES,
 } from '@agent-delegate/contracts';
-import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import type { SessionOverlay, WorkspaceBaseline } from '../../overlay/index.js';
 import { getErrnoCode, readJsoncFileSafe } from '../../config/index.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { runProbeCommand } from '../_shared/driver-utils.js';
@@ -69,7 +69,7 @@ import { LiveSecretRegistry, processLiveSecrets } from '../_shared/live-secret-r
 
 export interface OpenCodeDriverOptions {
   readonly supervisor: ProcessSupervisor;
-  readonly mounter: SandboxMounter;
+  readonly mounter: SessionOverlay;
   readonly broker: PermissionBroker;
   readonly env?: NodeJS.ProcessEnv;
   readonly userHomeDir?: string;
@@ -420,7 +420,7 @@ export class OpenCodeDriver implements AgentDriver {
   readonly capabilities = OPENCODE_DRIVER_CAPABILITIES;
 
   private readonly supervisor: ProcessSupervisor;
-  private readonly mounter: SandboxMounter;
+  private readonly mounter: SessionOverlay;
   private readonly broker: PermissionBroker;
   private readonly env: NodeJS.ProcessEnv;
   private readonly userHomeDir: string | undefined;

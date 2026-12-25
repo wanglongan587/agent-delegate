@@ -550,6 +550,15 @@ export function checkRepoHygiene(options = {}) {
       }
     }
 
+    if (rel.startsWith('packages/daemon/src/sandbox/')) {
+      pushViolation(
+        'retired-sandbox-dir',
+        rel,
+        `Legacy compatibility directory file "${rel}" is forbidden (retired in favor of SessionOverlay)`,
+        `Move or rewrite "${rel}" under packages/daemon/src/overlay/ (or adapters/git-overlay/) and remove packages/daemon/src/sandbox/.`,
+      );
+    }
+
     if (
       /^packages\/(?!test-kit\/)[^/]+\/src\/.*(?:test-fixture|test-harness)/i.test(rel) &&
       !/\.(?:test|spec)\.[^/]+$/i.test(rel)

@@ -22,7 +22,7 @@ import { DeltaEnvelopeRunner } from '../../group/delta-envelope.js';
 import { GroupRouter } from '../../group/group-router.js';
 import { GroupService } from '../../group/group-service.js';
 import { WorktreeManager } from '../../planner/worktree-manager.js';
-import { SandboxMounter } from '../../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../../overlay/session-overlay.js';
 import { DriverRunService } from '../../server/driver-run-service.js';
 import type { DaemonRequestContext } from '../../server/types.js';
 import { createV4RuntimeRoutes } from '../../server/v4-runtime-routes.js';
@@ -100,7 +100,7 @@ describe('M1 Adversarial Challenger Regressions', { timeout: 60_000 }, () => {
       processRunsRepo: store.repos.processRuns,
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const wsDir = path.join(tmp, 'ws');
     fs.mkdirSync(wsDir, { recursive: true });
 
@@ -410,7 +410,7 @@ rl.on('line', (line) => {
       processRunsRepo: store.repos.processRuns,
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const wsDir = path.join(tmp, 'ws');
     fs.mkdirSync(wsDir, { recursive: true });
 
@@ -549,7 +549,7 @@ setInterval(() => {}, 10000);
       processRunsRepo: store.repos.processRuns,
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const wsDir = path.join(tmp, 'ws');
     fs.mkdirSync(wsDir, { recursive: true });
 
@@ -621,7 +621,7 @@ setInterval(() => {}, 10000);
       processRunsRepo: store.repos.processRuns,
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const wsDir = path.join(tmp, 'ws');
     fs.mkdirSync(wsDir, { recursive: true });
 
@@ -705,7 +705,7 @@ rl.on('close', () => { process.exit(0); });
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
 
     const activeTurnResolvers = new Map<string, { finish(t: string): void; abort(): void }>();
@@ -984,7 +984,7 @@ rl.on('close', () => { process.exit(0); });
       processRunsRepo: store.repos.processRuns,
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const wsDir = path.join(tmp, 'ws');
     fs.mkdirSync(wsDir, { recursive: true });
 

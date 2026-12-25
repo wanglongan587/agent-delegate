@@ -18,7 +18,7 @@ import type {
   DriverTurnRequest,
   DriverTurnResult,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import {
   DriverRunService,
@@ -175,7 +175,7 @@ function makeCwdFixture(): CwdFixture {
   });
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-  const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+  const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
   const registry = new DriverRegistry();
   const driver = makeRecordingDriver('codex');
   registry.register(driver);
@@ -267,7 +267,7 @@ describe('A-07: run --cwd input validation (400 INVALID_CWD)', { timeout: 60_000
       assert.equal(fx.driver.startCalls.length, 0, 'invalid cwd must be rejected before the driver turn starts');
       assert.equal(fx.idCalls.count, 0, 'invalid cwd must be rejected before consuming a run/session id');
       assert.deepEqual(
-        fs.existsSync(fx.paths.sandboxesDir) ? fs.readdirSync(fx.paths.sandboxesDir) : [],
+        fs.existsSync(fx.paths.sessionsDir) ? fs.readdirSync(fx.paths.sessionsDir) : [],
         [],
         'no session sandbox may be mounted for a rejected cwd',
       );

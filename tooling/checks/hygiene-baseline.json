@@ -34,7 +34,6 @@
     "packages/daemon/src/planner/phase1-planner-reconcile.test.ts",
     "packages/daemon/src/planner/phase2-worktree-delivery.test.ts",
     "packages/daemon/src/planner/tier1-direct-routing.test.ts",
-    "packages/daemon/src/sandbox/m2-scan-bypass.test.ts",
     "packages/daemon/src/server/driver-run-service-m3.test.ts",
     "packages/daemon/src/server/driver-run-service-m4.test.ts",
     "packages/daemon/src/server/driver-run-service-m5.test.ts",

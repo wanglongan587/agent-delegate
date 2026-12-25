@@ -18,7 +18,7 @@ import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import { SqliteStore } from '../db/sqlite-store.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService, DriverRunServiceError } from './driver-run-service.js';
 
 const CAPS = {
@@ -322,7 +322,7 @@ async function makeFixture(driver?: StubDriver): Promise<Fixture> {
   if (driver) {
     registry.register(driver);
   }
-  const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+  const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const service = new DriverRunService({
     registry,
     mounter,
@@ -450,8 +450,8 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
         () => fx.service.create('not-an-object'),
         (err: unknown) => err instanceof DriverRunServiceError && err.code === 'INVALID_REQUEST',
       );
-      const sandboxEntries = fs.existsSync(path.join(fx.tmp, 'sandboxes'))
-        ? fs.readdirSync(path.join(fx.tmp, 'sandboxes'))
+      const sandboxEntries = fs.existsSync(path.join(fx.tmp, 'sessions'))
+        ? fs.readdirSync(path.join(fx.tmp, 'sessions'))
         : [];
       assert.deepEqual(sandboxEntries, [], 'no session sandbox mounted for rejected requests');
     } finally {
@@ -607,7 +607,7 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       const { paths, daemonToken } = initializeStateRoot(fx.tmp);
       const svc = new DriverRunService({
         registry: fx.registry,
-        mounter: new SandboxMounter({ statePaths: paths, daemonToken }),
+        mounter: new SessionOverlay({ statePaths: paths, daemonToken }),
         permissionBroker: fx.broker,
         mcpServer: fx.mcpServer,
         eventBus: fx.eventBus,
@@ -626,7 +626,7 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     }
   });
 
-  it('AUD-P0-03 & AUD-P0-05: forwards readOnly, trustMode, and workspaceBound to SandboxMounter configs', async () => {
+  it('AUD-P0-03 & AUD-P0-05: forwards readOnly, trustMode, and workspaceBound to SessionOverlay configs', async () => {
     const driver = makeStubDriver('claude-code', 'happy');
     const fx = await makeFixture(driver);
     try {

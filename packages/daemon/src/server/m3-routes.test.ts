@@ -475,7 +475,7 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       assert.equal(runDetail.status, 'completed', runDetail.error ?? '');
 
       // Verify sandbox system-prompt.md received persona + agent memo + mounted skill
-      const sysPromptPath = path.join(handle.paths.sandboxesDir, runCreated.body.sessionId, 'system-prompt.md');
+      const sysPromptPath = path.join(handle.paths.sessionsDir, runCreated.body.sessionId, 'system-prompt.md');
       const sysPromptText = fs.readFileSync(sysPromptPath, 'utf8');
       assert.match(sysPromptText, /Always respond concisely\./);
       assert.match(sysPromptText, /Remember test hygiene\./);

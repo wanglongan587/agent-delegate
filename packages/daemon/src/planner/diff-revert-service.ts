@@ -39,7 +39,7 @@ import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js
 import type { TurnFsSnapshotsRepository } from '../db/repositories/turn-snapshots.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { WorktreeSnapshotsRepository } from '../db/repositories/worktree-snapshots.js';
-import { isGitMetadataPath } from '../sandbox/allow-paths-verifier.js';
+import { isGitMetadataPath } from '../overlay/allow-paths-verifier.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
 import {

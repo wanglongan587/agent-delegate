@@ -17,6 +17,7 @@ import {
   initializeStateRoot,
   isPosixPlatform,
   isValidDaemonToken,
+  migrateLegacySandboxesDir,
   openExistingRegularFileNoFollow,
   PRIVATE_DIR_MODE,
   PRIVATE_FILE_MODE,
@@ -28,7 +29,6 @@ import {
   resolveFolderSnapshotDir,
   resolveIntegrationWorktreeDir,
   resolveRunLogPaths,
-  resolveSandboxDir,
   resolveSessionOverlayDir,
   resolveSkillDir,
   resolveSkillMdPath,
@@ -71,7 +71,6 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
     assert.equal(envPaths.memoriesDir, path.join(envPaths.stateDir, 'memories'));
     assert.equal(envPaths.workspaceMemoriesDir, path.join(envPaths.stateDir, 'memories', 'workspaces'));
     assert.equal(envPaths.agentMemoriesDir, path.join(envPaths.stateDir, 'memories', 'agents'));
-    assert.equal(envPaths.sandboxesDir, path.join(envPaths.stateDir, 'sandboxes'));
     assert.equal(envPaths.sessionsDir, path.join(envPaths.stateDir, 'sessions'));
     assert.equal(envPaths.folderSnapshotsDir, path.join(envPaths.stateDir, 'folder-snapshots'));
     assert.equal(envPaths.libraryDir, path.join(envPaths.stateDir, 'library'));
@@ -124,10 +123,6 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
     assert.equal(runLogs.agentJsonlPath, path.join(runLogs.runLogDir, 'agent.jsonl'));
     assert.equal(runLogs.stderrLogPath, path.join(runLogs.runLogDir, 'stderr.log'));
     assert.equal(
-      resolveSandboxDir(overridePaths, 'sess_01'),
-      path.join(overridePaths.sandboxesDir, 'sess_01'),
-    );
-    assert.equal(
       resolveSessionOverlayDir(overridePaths, 'sess_01'),
       path.join(overridePaths.sessionsDir, 'sess_01'),
     );
@@ -135,9 +130,8 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       resolveSessionOverlayDir(overridePaths, 'sess_01', 'sessions'),
       path.join(overridePaths.sessionsDir, 'sess_01'),
     );
-    assert.equal(
-      resolveSessionOverlayDir(overridePaths, 'sess_01', 'sandboxes'),
-      path.join(overridePaths.sandboxesDir, 'sess_01'),
+    assert.throws(() =>
+      resolveSessionOverlayDir(overridePaths, 'sess_01', 'sandboxes' as never),
     );
     assert.equal(
       resolveFolderSnapshotDir(overridePaths, 'snap_01'),
@@ -163,7 +157,6 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
     // Path traversal / flag-injection rejection on entity helpers
     for (const badId of ['../escape', '-leading-dash', 'a/b', 'a\\b', '..', 'bad\0id', '']) {
       assert.throws(() => resolveRunLogPaths(overridePaths, badId));
-      assert.throws(() => resolveSandboxDir(overridePaths, badId));
       assert.throws(() => resolveSessionOverlayDir(overridePaths, badId));
       assert.throws(() => resolveFolderSnapshotDir(overridePaths, badId));
       assert.throws(() => resolveWorkspaceMemoryPath(overridePaths, badId));
@@ -176,7 +169,7 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
     );
   });
 
-  it('creates all 17 managed dirs at 0700 under umask 0000 and 0077, repairs loose & 0000 modes, and never chmods external ancestors', () => {
+  it('creates all 16 managed dirs at 0700 under umask 0000 and 0077, repairs loose & 0000 modes, and idempotently migrates legacy <stateDir>/sandboxes to sessions', () => {
     const outerTmp = makeTempDir('ad-f4-dirs-');
     try {
       const externalAncestor = path.join(outerTmp, 'ancestor');
@@ -200,7 +193,7 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
 
         const paths = resolveStatePaths(targetStateDir);
         const managedDirs = getManagedStateDirectories(paths);
-        assert.equal(managedDirs.length, 17);
+        assert.equal(managedDirs.length, 16);
         for (const dir of managedDirs) {
           assert.equal(fs.lstatSync(dir).isDirectory(), true, `Expected directory at ${dir}`);
           if (isPosixPlatform()) {
@@ -267,11 +260,39 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       const stateWithFileSub = path.join(tmp, 'state-file-sub');
       const pathsFile = resolveStatePaths(stateWithFileSub);
       fs.mkdirSync(pathsFile.stateDir, { mode: 0o700 });
-      fs.writeFileSync(pathsFile.sandboxesDir, 'not-a-dir', { mode: 0o600 });
+      fs.writeFileSync(pathsFile.sessionsDir, 'not-a-dir', { mode: 0o600 });
       assert.throws(
         () => ensureStateDirectories(pathsFile),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'NOT_A_DIRECTORY',
       );
+
+      // 3b. Idempotent legacy <stateDir>/sandboxes/<id> -> <stateDir>/sessions/<id> startup migration
+      const migStateDir = path.join(tmp, 'state-legacy-sandboxes');
+      fs.mkdirSync(path.join(migStateDir, 'sandboxes', 'sess_legacy_a'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(
+        path.join(migStateDir, 'sandboxes', 'sess_legacy_a', 'system-prompt.md'),
+        '# legacy prompt',
+      );
+      fs.mkdirSync(path.join(migStateDir, 'sandboxes', 'sess_conflict'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(migStateDir, 'sandboxes', 'sess_conflict', 'marker.txt'), 'old');
+      fs.mkdirSync(path.join(migStateDir, 'sessions', 'sess_conflict'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(migStateDir, 'sessions', 'sess_conflict', 'marker.txt'), 'newer');
+
+      const { paths: migPaths } = initializeStateRoot(migStateDir);
+      assert.equal(
+        fs.readFileSync(path.join(migPaths.sessionsDir, 'sess_legacy_a', 'system-prompt.md'), 'utf8'),
+        '# legacy prompt',
+      );
+      assert.equal(
+        fs.existsSync(path.join(migStateDir, 'sandboxes', 'sess_legacy_a')),
+        false,
+      );
+      // Existing sessions/<id> must never be overwritten, and second run must be a no-op
+      assert.equal(
+        fs.readFileSync(path.join(migPaths.sessionsDir, 'sess_conflict', 'marker.txt'), 'utf8'),
+        'newer',
+      );
+      assert.deepEqual(migrateLegacySandboxesDir(migPaths), []);
 
       // 4. Directory at daemon_token (cross-platform) + file symlinks (POSIX)
       const tokenStateDir = path.join(tmp, 'token-sec');

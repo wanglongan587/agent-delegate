@@ -26,7 +26,7 @@ import type {
   DriverTurnRequest,
   DriverTurnResult,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { createM4Routes, HttpRequestError } from '../server/index.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
@@ -153,7 +153,7 @@ function setupHarness(replyText: () => string = () => 'ok') {
   const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
   const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
-  const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+  const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
   const registry = new DriverRegistry();
   registry.register(makeInstantDriver('claude-code', replyText));
 

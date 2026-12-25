@@ -28,7 +28,7 @@ import { GroupRouter } from '../group/group-router.js';
 import { DeltaEnvelopeRunner } from '../group/delta-envelope.js';
 import { GroupService } from '../group/group-service.js';
 import { RoutingGroupService } from '../routing/routing-group-service.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { ChannelQueueService } from '../services/channel-queue-service.js';
 import { RosterService } from '../services/roster-service.js';
@@ -262,7 +262,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     const releaseFirstTurnGates: Array<() => void> = [];

@@ -23,7 +23,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../drivers/core/event-stream.js';
 import { reconcilePlansOnStartup } from '../planner/startup-reconciler.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import {
   DriverRunService,
   DriverRunServiceError,
@@ -60,7 +60,7 @@ function makeRecoveryFixture(): RecoveryFixture {
   });
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-  const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+  const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const registry = new DriverRegistry();
   const newServiceInstance = (now: () => string = () => new Date().toISOString()): DriverRunService =>
     new DriverRunService({

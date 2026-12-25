@@ -20,7 +20,7 @@ import {
   type Skill,
   type Workspace,
 } from '@agent-delegate/contracts';
-import { resolveSandboxDir, type StatePaths } from '../config/index.js';
+import { resolveSessionOverlayDir, type StatePaths } from '../config/index.js';
 import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
 import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
 import type { DriverImageAttachment } from '../drivers/core/types.js';
@@ -731,7 +731,7 @@ export class DeltaEnvelopeRunner {
     }
 
     const storedSession = this.roomAgentSessionsRepo.find(input.room.id, input.agent.id);
-    const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
+    const defaultSandboxPath = resolveSessionOverlayDir(this.statePaths, sessionId);
     // Switching engines starts a distinct native session while retaining AD's own room transcript.
     // A stored session from another adapter's sandbox must never be resumed into the new CLI.
     const switchedAdapterSandbox =
@@ -739,14 +739,14 @@ export class DeltaEnvelopeRunner {
       storedSession.sandboxPath !== null &&
       storedSession.sandboxPath !== defaultSandboxPath;
     if (switchedAdapterSandbox && effectiveAdapterId === 'pi') {
-      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sandboxesDir);
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir);
     }
     const existingSession = switchedAdapterSandbox ? null : storedSession;
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
     const piSessionFilePath = path.join(knownSandboxPath, 'pi-agent', 'session.jsonl');
     const hadPiSessionFile =
       effectiveAdapterId === 'pi' &&
-      isContainedNonRoot(this.statePaths.sandboxesDir, knownSandboxPath) &&
+      isContainedNonRoot(this.statePaths.sessionsDir, knownSandboxPath) &&
       isRegularNonSymlinkFile(piSessionFilePath);
     const effectiveResumeCliSessionId =
       effectiveAdapterId === 'pi' ? undefined : (existingSession?.cliSessionId ?? undefined);
@@ -823,9 +823,9 @@ export class DeltaEnvelopeRunner {
       });
       await this.driverRunService.disposeSession(sessionId);
       if (existingSession?.sandboxPath) {
-        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sandboxesDir);
+        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sessionsDir);
       }
-      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sandboxesDir);
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir);
 
       if (!input.abortSignal?.aborted && this.isStoreOpen()) {
         recoveredFromStaleSession = true;

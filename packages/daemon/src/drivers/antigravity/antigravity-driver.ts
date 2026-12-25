@@ -11,7 +11,7 @@ import {
   type PermissionDecision,
   type ReasoningEffort,
 } from '@agent-delegate/contracts';
-import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import type { SessionOverlay, WorkspaceBaseline } from '../../overlay/index.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/index.js';
 import type { JsonRpcNotification, JsonRpcServerRequest } from '../codex/jsonrpc-lines.js';
 import { JsonRpcRequestError } from '../codex/jsonrpc-lines.js';
@@ -562,7 +562,7 @@ class AntigravityPersistentProcess implements PooledSessionProcess {
 
 export interface AntigravityDriverOptions {
   readonly supervisor: Pick<ProcessSupervisor, 'spawnManaged'>;
-  readonly mounter?: Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
+  readonly mounter?: Pick<SessionOverlay, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
   readonly broker: PermissionBroker;
   readonly env?: NodeJS.ProcessEnv;
   readonly userHomeDir?: string;
@@ -587,7 +587,7 @@ export class AntigravityDriver implements AgentDriver {
   readonly capabilities = ANTIGRAVITY_DRIVER_CAPABILITIES;
 
   private readonly supervisor: Pick<ProcessSupervisor, 'spawnManaged'>;
-  private readonly mounter: Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'> | undefined;
+  private readonly mounter: Pick<SessionOverlay, 'captureWorkspaceBaseline' | 'verifyAllowPaths'> | undefined;
   private readonly broker: PermissionBroker;
   private readonly env: NodeJS.ProcessEnv;
   private readonly userHomeDir: string | undefined;

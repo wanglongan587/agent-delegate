@@ -11,7 +11,7 @@ import {
   type PermissionDecision,
   type TurnFailureReason,
 } from '@agent-delegate/contracts';
-import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import type { SessionOverlay, WorkspaceBaseline } from '../../overlay/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import {
@@ -84,14 +84,14 @@ export function buildClaudeUserMessageLine(
 }
 
 /** Minimal mounter surface the driver consumes: baseline capture + post-turn allowPaths verification. */
-export type DriverMounter = Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
+export type DriverMounter = Pick<SessionOverlay, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
 
 /** Minimal supervisor surface the driver consumes (structural; `ProcessSupervisor` satisfies it). */
 export type DriverSupervisor = Pick<ProcessSupervisor, 'spawnManaged'>;
 
 export interface ClaudeCodeDriverOptions {
   readonly supervisor: DriverSupervisor;
-  /** Post-turn allowPaths verification seam (SandboxMounter satisfies it; tests use structural stubs). */
+  /** Post-turn allowPaths verification seam (SessionOverlay satisfies it; tests use structural stubs). */
   readonly mounter?: DriverMounter;
   readonly mcpServer?: McpPermissionServer;
   readonly broker: PermissionBroker;
@@ -133,7 +133,7 @@ export const CLAUDE_CODE_KNOWN_MODELS: readonly string[] = [
   'claude-haiku-4-5',
 ];
 
-/** Reserved daemon MCP server name written by `SandboxMounter` into `mcp-config.json`. */
+/** Reserved daemon MCP server name written by `SessionOverlay` into `mcp-config.json`. */
 export const CLAUDE_MCP_SERVER_NAME = 'agent-delegate';
 export const CLAUDE_PERMISSION_PROMPT_TOOL = 'approve_tool';
 export const CLAUDE_TOOLLESS_DISALLOWED_TOOLS = 'Read,Edit,Write,Bash,Glob,Grep,WebFetch,Task';

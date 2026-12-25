@@ -12,7 +12,7 @@ import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnResult } from '../drivers/core/types.js';
 import { SqliteStore } from '../db/sqlite-store.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService, mergeOperatorBinaryOverrides } from './driver-run-service.js';
 
 /**
@@ -201,7 +201,7 @@ async function makeFixture(makeDriver: (broker: PermissionBroker) => StubDriver)
   const registry = new DriverRegistry();
   const driver = makeDriver(broker);
   registry.register(driver);
-  const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+  const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const service = new DriverRunService({
     registry,
     mounter,

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { Writable } from 'node:stream';
 import type { DaemonInfo } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
@@ -169,8 +170,34 @@ export async function startDaemonRuntime(
   let configureDispose: (() => Promise<void> | void) | null = null;
 
   try {
-    // Step 3: Open SQLite WAL store.
+    // Step 3: Open SQLite WAL store & normalize any legacy <stateDir>/sandboxes/* session paths.
     store = new SqliteStore({ dbPath: paths.dbPath });
+    const legacySandboxesPrefix = `${path.join(paths.stateDir, 'sandboxes')}${path.sep}`;
+    const legacyRows = store.queryAll<{
+      channel_id: string;
+      roster_agent_id: string;
+      sandbox_path: string;
+    }>(
+      'SELECT channel_id, roster_agent_id, sandbox_path FROM room_agent_sessions WHERE sandbox_path IS NOT NULL AND substr(sandbox_path, 1, ?) = ?',
+      legacySandboxesPrefix.length,
+      legacySandboxesPrefix,
+    );
+    if (legacyRows.length > 0) {
+      const activeSqliteStore = store;
+      activeSqliteStore.withTransaction(() => {
+        for (const row of legacyRows) {
+          const suffix = row.sandbox_path.slice(legacySandboxesPrefix.length);
+          if (suffix.length > 0) {
+            activeSqliteStore.run(
+              'UPDATE room_agent_sessions SET sandbox_path = ? WHERE channel_id = ? AND roster_agent_id = ?',
+              path.join(paths.sessionsDir, suffix),
+              row.channel_id,
+              row.roster_agent_id,
+            );
+          }
+        }
+      });
+    }
 
     // Step 4: Initialize 3-tier ProcessSupervisor with eventsRepo for process.reconciled events.
     supervisor = new ProcessSupervisor({

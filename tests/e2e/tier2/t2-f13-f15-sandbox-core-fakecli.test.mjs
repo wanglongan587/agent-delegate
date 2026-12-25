@@ -218,7 +218,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
               trustMode: 'full_trust',
             });
             assert.equal(detail.status, 'completed', `${t.adapterId} failed without auth files`);
-            assertMode(path.join(daemon.stateDir, 'sandboxes', t.sessionId), 0o700);
+            assertMode(path.join(daemon.stateDir, 'sessions', t.sessionId), 0o700);
             const walked = walkSandboxEntries(daemon.stateDir, t.sessionId);
             assert.deepEqual(
               walked.brokenSymlinks,
@@ -274,7 +274,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           });
           assert.equal(detail.status, 'completed');
 
-          assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700, 'sandbox dir under umask 0000');
+          assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'sandbox dir under umask 0000');
           const walked = walkSandboxEntries(daemon.stateDir, sessionId);
           for (const f of walked.files) {
             assertNoGroupOrWorldBits(f.path, `sandbox file ${f.relPath} under umask 0000`);
@@ -380,7 +380,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       }
     });
 
-    it('[T2][F13] F13-T2-06: rejects path-traversal sessionId inputs before touching filesystem outside <stateDir>/sandboxes', async () => {
+    it('[T2][F13] F13-T2-06: rejects path-traversal sessionId inputs before touching filesystem outside <stateDir>/sessions', async () => {
       const { daemon, world } = suiteCtl;
       const repo = world.createGitRepo({ label: 'f13-traversal' });
       const badIds = ['../escape-sandbox', 'nested/slash', '.', '..', 'a\\b'];
@@ -480,7 +480,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const failedEv = getCanonicalEventsFromDetail(detail).find((e) => e.type === 'turn_failed');
       assert.ok(failedEv, `Expected turn_failed event: ${JSON.stringify(detail.events)}`);
       assert.equal(failedEv.reason, 'rate_limited');
-      assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700, 'preserved sandbox after rate limit');
+      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'preserved sandbox after rate limit');
     });
 
     it('[T2][F14] F14-T2-03: fails run via post-run Git diff allow_paths guard on out-of-scope file escape and rejects invalid allowPaths', async () => {

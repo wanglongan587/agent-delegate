@@ -355,7 +355,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
   });
 
   describe('[T1][F13] Zero-Pollution Sandbox Mounter & Auth Symlinking', () => {
-    it('[T1][F13] F13-T1-01: creates <stateDir>/sandboxes/<sessionId> with mode 0700 and preserves git status --porcelain === ""', async () => {
+    it('[T1][F13] F13-T1-01: creates <stateDir>/sessions/<sessionId> with mode 0700 and preserves git status --porcelain === ""', async () => {
       const { daemon, world } = suiteCtl;
       const repo = world.createGitRepo({ label: 'f13-mode' });
       const sessionId = 'sess-f13-mode';
@@ -369,8 +369,8 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       });
 
       assert.equal(detail.status, 'completed');
-      assertMode(path.join(daemon.stateDir, 'sandboxes'), 0o700, 'sandboxes root');
-      assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700, 'session sandbox');
+      assertMode(path.join(daemon.stateDir, 'sessions'), 0o700, 'sandboxes root');
+      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'session sandbox');
       repo.assertZeroGitPollution('F13-T1-01 target git repo');
     });
 
@@ -422,7 +422,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       repo.assertZeroGitPollution('F13-T1-02 prompt assembly must not touch repo');
     });
 
-    it('[T1][F13] F13-T1-03: symlinks SKILL.md directories into <stateDir>/sandboxes/<sessionId> without touching target repository', async () => {
+    it('[T1][F13] F13-T1-03: symlinks SKILL.md directories into <stateDir>/sessions/<sessionId> without touching target repository', async () => {
       const { daemon, world } = suiteCtl;
       const repo = world.createGitRepo({ label: 'f13-skills' });
       const sessionId = 'sess-f13-skills';
@@ -852,7 +852,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       assert.ok(procRow);
       assert.notEqual(procRow.cwd, repo.repoDir, 'Repo-less L1 run must not execute in target repo cwd');
       assert.equal(
-        procRow.cwd.startsWith(path.join(daemon.stateDir, 'sandboxes')),
+        procRow.cwd.startsWith(path.join(daemon.stateDir, 'sessions')),
         true,
         `Expected isolated sandbox cwd for L1 run, got ${procRow.cwd}`
       );

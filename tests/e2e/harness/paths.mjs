@@ -54,7 +54,7 @@ export const REQUIRED_STATE_SUBDIRS = Object.freeze([
   'memories',
   'memories/workspaces',
   'memories/agents',
-  'sandboxes',
+  'sessions',
   'worktrees',
   'worktrees/integration',
   'worktrees/subtasks',

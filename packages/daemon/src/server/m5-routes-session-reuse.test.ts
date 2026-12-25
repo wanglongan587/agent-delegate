@@ -100,7 +100,7 @@ describe('F20 session reuse: allow_session persists across two turns via the API
       const rows1 = await pendingForRun(handle, first.body.runId);
       assert.equal(rows1.length, 1);
       assert.equal(rows1[0]?.toolName, 'Bash');
-      const token1 = readSessionToken(handle.paths.sandboxesDir, sessionId);
+      const token1 = readSessionToken(handle.paths.sessionsDir, sessionId);
 
       const resolved = await api<{ requestId: string; decision: string; status: string }>(
         handle,
@@ -152,7 +152,7 @@ describe('F20 session reuse: allow_session persists across two turns via the API
       assert.equal(allRows.body.requests[0]?.runId, first.body.runId);
 
       // The remounted sandbox reused the SAME session token, and the MCP registration retargeted.
-      const token2 = readSessionToken(handle.paths.sandboxesDir, sessionId);
+      const token2 = readSessionToken(handle.paths.sessionsDir, sessionId);
       assert.equal(token2, token1, 'session MCP token must be stable across completed turns');
       assert.equal(bundle.mcpServer.getSession(sessionId)?.runId, second.body.runId);
 
@@ -178,7 +178,7 @@ describe('F20 session reuse: allow_session persists across two turns via the API
       await waitForRunStatus(handle, third.body.runId, (s) => s === 'awaiting_permission', 60_000);
       const rows3 = await pendingForRun(handle, third.body.runId);
       assert.equal(rows3.length, 1, 'grants cleared by disposal → new approval required');
-      const token3 = readSessionToken(handle.paths.sandboxesDir, sessionId);
+      const token3 = readSessionToken(handle.paths.sessionsDir, sessionId);
       assert.notEqual(token3, token1, 'disposed session must get a fresh MCP token');
       const denied = await api(handle, 'POST', `/api/permissions/${rows3[0]!.requestId}/resolve`, { decision: 'deny' });
       assert.equal(denied.status, 200);
@@ -207,7 +207,7 @@ describe('F20 session reuse: allow_session persists across two turns via the API
       const detail1 = await waitForRunStatus(handle, first.body.runId, (s) => isTerminal(s), 60_000);
       assert.equal(detail1.status, 'completed', detail1.error ?? '');
       assert.equal(bundle.mcpServer.hasSession(sessionId), true);
-      const token = readSessionToken(handle.paths.sandboxesDir, sessionId);
+      const token = readSessionToken(handle.paths.sessionsDir, sessionId);
 
       // A hanging second turn on the SAME session, then abort → session revoked (non-completed terminal).
       const second = await api<{ runId: string }>(handle, 'POST', '/api/driver-runs', {

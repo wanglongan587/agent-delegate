@@ -288,7 +288,7 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
 
       for (const r of results) {
         assert.equal(r.detail.status, 'completed');
-        assertMode(path.join(daemon.stateDir, 'sandboxes', r.sessionId), 0o700);
+        assertMode(path.join(daemon.stateDir, 'sessions', r.sessionId), 0o700);
         assertMode(r.detail.logPath, 0o600);
         const toolEvents = getCanonicalEventsFromDetail(r.detail).filter(
           (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished'

@@ -17,7 +17,7 @@ import {
   type Workspace,
 } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
-import { initializeStateRoot, isPosixPlatform, resolveSandboxDir } from '../config/index.js';
+import { initializeStateRoot, isPosixPlatform, resolveSessionOverlayDir } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
@@ -28,7 +28,7 @@ import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import { PiDriver } from '../drivers/pi/pi-driver.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import {
@@ -366,7 +366,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const capturedTurns: Array<{ agentId: string | null; prompt: string; resumeId: string | undefined; readOnly: boolean | undefined; role: string | undefined }> = [];
     const registry = new DriverRegistry();
@@ -610,7 +610,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -692,7 +692,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
         channelId: room.id,
         rosterAgentId: claudeAgent.id,
         cliSessionId: 'stale_claude_404',
-        sandboxPath: resolveSandboxDir(paths, claudeSessionId),
+        sandboxPath: resolveSessionOverlayDir(paths, claudeSessionId),
         lastSeenMsgId: msg1.id,
       });
 
@@ -723,7 +723,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
       // Verify Pi stale session.jsonl unlink + recovery
       const piSessionId = buildGroupSessionId(room.id, piAgent.id);
-      const piSb = await mounter.mountSession({
+      const piSb = await mounter.mountOverlay({
         sessionId: piSessionId,
         adapterId: 'pi',
         disableAllTools: true,
@@ -805,7 +805,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
         channelId: room.id,
         rosterAgentId: claudeAgent.id,
         cliSessionId: 'valid_claude_rl',
-        sandboxPath: resolveSandboxDir(paths, claudeSessionId),
+        sandboxPath: resolveSessionOverlayDir(paths, claudeSessionId),
         lastSeenMsgId: claudeRes.message!.id,
       });
       const rlRuns: string[] = [];
@@ -868,7 +868,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -1093,7 +1093,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const repoDir = path.join(tmp, 'git-repo');
     fs.mkdirSync(repoDir, { recursive: true });
@@ -1320,7 +1320,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const capturedPrompts: string[] = [];
     let releaseTurn1!: () => void;
@@ -1517,7 +1517,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -1545,7 +1545,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
     try {
       const piL1SessionId = buildL1RouterSessionId('room_1', 'pi');
-      const sb = await mounter.mountSession({
+      const sb = await mounter.mountOverlay({
         sessionId: piL1SessionId,
         adapterId: 'pi',
         disableAllTools: true,
@@ -1614,7 +1614,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -1697,7 +1697,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
         channelId: room.id,
         rosterAgentId: agent.id,
         cliSessionId: 'stale_alpha_404',
-        sandboxPath: resolveSandboxDir(paths, sessionId),
+        sandboxPath: resolveSessionOverlayDir(paths, sessionId),
         lastSeenMsgId: ownPrior.id,
       });
 

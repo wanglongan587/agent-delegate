@@ -22,7 +22,7 @@ import {
   type DriverTurnResult,
   SteerFallbackError,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from './driver-run-service.js';
 import type { DaemonRequestContext } from './types.js';
 import { createV4RuntimeRoutes } from './v4-runtime-routes.js';
@@ -297,7 +297,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const driver = makeRaceDriver({ delayAbortSettlement: true, emitNativeSessionOnTurnStart: true });
     const registry = new DriverRegistry();
     registry.register(driver);
@@ -414,7 +414,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const driver = makeRaceDriver({ delayAbortSettlement: true, emitNativeSessionOnTurnStart: true });
     const registry = new DriverRegistry();
     registry.register(driver);
@@ -642,7 +642,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     // Even though handle.result resolves immediately in abort(), driver.disposeSession takes 50ms!
     const driver = makeRaceDriver({ disposeDelayMs: 50, delayAbortSettlement: false });
     const registry = new DriverRegistry();
@@ -713,7 +713,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const driver = makeRaceDriver({ delayAbortSettlement: true });
     const registry = new DriverRegistry();
     registry.register(driver);
@@ -799,7 +799,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const driver = makeRaceDriver({ delayAbortSettlement: true });
     const registry = new DriverRegistry();
     registry.register(driver);

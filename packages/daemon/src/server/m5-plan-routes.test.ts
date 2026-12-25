@@ -628,7 +628,7 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
         { adapterId: 'claude-code', prompt: '[scenario:hang] hold session' },
       );
       assert.equal(execRunRes.status, 202);
-      const cfgPath = path.join(handle.paths.sandboxesDir, execRunRes.body.sessionId, 'mcp-config.json');
+      const cfgPath = path.join(handle.paths.sessionsDir, execRunRes.body.sessionId, 'mcp-config.json');
       await waitUntil(() => fs.existsSync(cfgPath));
       const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
         mcpServers: Record<string, { headers: Record<string, string> }>;
@@ -944,7 +944,7 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
       await bundle.orchestrator.whenIdle();
 
       const plannerSandbox = path.join(
-        handle.paths.sandboxesDir,
+        handle.paths.sessionsDir,
         `pln_${plannerCh.id}_${agPlanner.id}`,
       );
       assert.equal(fs.existsSync(path.join(plannerSandbox, 'skills', skillName)), true);

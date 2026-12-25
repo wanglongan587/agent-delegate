@@ -39,7 +39,7 @@ import {
   sliceUtf8TailSafe,
   TRUNCATED_OUTPUT_MARKER,
 } from '../planner/tool-output-normalizer.js';
-import { SandboxError, type SandboxErrorCode } from '../sandbox/types.js';
+import { SandboxError, type SandboxErrorCode } from '../overlay/types.js';
 import type { DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 /**

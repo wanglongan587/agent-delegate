@@ -368,7 +368,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       const failEv = getCanonicalEventsFromDetail(detail).find((e) => e.type === 'turn_failed');
       assert.ok(failEv);
       assert.equal(failEv.reason, 'rate_limited');
-      assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700);
+      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700);
       const walked = walkSandboxEntries(daemon.stateDir, sessionId);
       assert.ok(walked.files.length >= 1, 'Expected preserved OpenCode config files inside sandbox');
     });

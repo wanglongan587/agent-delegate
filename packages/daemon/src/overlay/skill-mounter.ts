@@ -291,16 +291,12 @@ function validateSkillInput(
     }
   }
 
-  // Defense-in-depth: never allow mounting stateDir, sandboxesDir, or sessionsDir (or an ancestor) as a skill.
+  // Defense-in-depth: never allow mounting stateDir or sessionsDir (or an ancestor) as a skill.
   const realStateDir = tryRealpathSync(statePaths.stateDir) ?? path.resolve(statePaths.stateDir);
-  const realSandboxesDir =
-    tryRealpathSync(statePaths.sandboxesDir) ?? path.resolve(statePaths.sandboxesDir);
   const realSessionsDir =
     tryRealpathSync(statePaths.sessionsDir) ?? path.resolve(statePaths.sessionsDir);
   if (
     isSameOrContained(realSkillDir, realStateDir) ||
-    isSameOrContained(realSkillDir, realSandboxesDir) ||
-    isSameOrContained(realSandboxesDir, realSkillDir) ||
     isSameOrContained(realSkillDir, realSessionsDir) ||
     isSameOrContained(realSessionsDir, realSkillDir)
   ) {

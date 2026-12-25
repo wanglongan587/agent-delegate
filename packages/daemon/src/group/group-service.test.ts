@@ -23,7 +23,7 @@ import { createCanonicalEvent } from '../drivers/core/event-stream.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
@@ -244,7 +244,7 @@ function setupHarness(
   const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
   const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
-  const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+  const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
   const { driver, ctrl } = makeControllableDriver('claude-code');
   const registry = new DriverRegistry();
   registry.register(driver);
@@ -987,7 +987,7 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
 
     const toolOnlyDriver: AgentDriver = {

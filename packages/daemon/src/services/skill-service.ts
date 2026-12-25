@@ -41,7 +41,7 @@ import {
 } from '../config/index.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
-import { MAX_SKILL_SCAN_DEPTH, MAX_SKILL_SCAN_ENTRIES } from '../sandbox/skill-mounter.js';
+import { MAX_SKILL_SCAN_DEPTH, MAX_SKILL_SCAN_ENTRIES } from '../overlay/skill-mounter.js';
 import { DaemonServiceError, isSqliteUniqueError } from './service-errors.js';
 import {
   formatSkillMarkdown,

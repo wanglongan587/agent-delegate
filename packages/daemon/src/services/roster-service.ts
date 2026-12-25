@@ -25,7 +25,7 @@ import {
 } from '../config/index.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
-import { DEFAULT_DAEMON_MCP_SERVER_NAME } from '../sandbox/mcp-config.js';
+import { DEFAULT_DAEMON_MCP_SERVER_NAME } from '../overlay/mcp-config.js';
 import {
   initializeEmptyMarkdownMemory,
   readMarkdownMemory,

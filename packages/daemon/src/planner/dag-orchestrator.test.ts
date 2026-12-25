@@ -12,7 +12,7 @@ import {
   type QuotaSnapshot,
 } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
-import { initializeStateRoot, resolveSandboxDir } from '../config/index.js';
+import { initializeStateRoot, resolveSessionOverlayDir } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
@@ -25,7 +25,7 @@ import type {
   DriverTurnRequest,
   DriverTurnResult,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import {
@@ -254,7 +254,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     let quotaFetches = 0;
     let currentRecommendedMax = 1;
@@ -548,7 +548,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     let plannerTurnIndex = 0;
     let midTurnCtrl: TurnControl | null = null;
@@ -766,7 +766,7 @@ describe('W2-M5 DagOrchestrator', () => {
 
       // Verify ephemeral sandbox exists before merge, and is disposed when merged!
       const ephSessionId = buildSubtaskSessionId(store.repos.subtasks.findById('st_opt')!);
-      const ephSandboxDir = resolveSandboxDir(paths, ephSessionId);
+      const ephSandboxDir = resolveSessionOverlayDir(paths, ephSessionId);
       assert.equal(fs.existsSync(ephSandboxDir), true);
 
       await handlers.reviewSubtask(
@@ -842,7 +842,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const startedOrder: string[] = [];
     const heldHandles = new Map<string, () => void>();
@@ -1162,7 +1162,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const startedSessionIds: string[] = [];
     const { driver } = makeScriptedDriver('claude-code', (ctrl) => {
@@ -1365,7 +1365,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const registry = new DriverRegistry();
 
     let inFlightCount = 0;
@@ -1546,7 +1546,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     let attemptCount = 0;
     let allowVerifyPass = false;
@@ -1804,7 +1804,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     let turnCounter = 0;
     const { driver } = makeScriptedDriver('pi', (ctrl) => {
@@ -2077,7 +2077,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const { driver, started } = makeScriptedDriver('claude-code', (ctrl) => {
       ctrl.finish({ status: 'completed', text: 'ok', nativeSessionId: 'nat_a01' });
@@ -2299,7 +2299,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const directPrompts: string[] = [];
     const { driver: piDriver } = makeScriptedDriver('pi', (ctrl) => {
@@ -2561,7 +2561,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const claude = makeScriptedDriver('claude-code', (ctrl) => {
       ctrl.finish({ status: 'completed', text: 'Planner ack.' });
     });
@@ -2754,7 +2754,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
     const claude = makeScriptedDriver('claude-code', (ctrl) => {
       ctrl.finish({ status: 'completed', text: 'Planner ack.' });
     });

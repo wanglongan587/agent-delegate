@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { isPosixPlatform } from '../../config/index.js';
-import { checkGitClean, SandboxMounter } from '../../sandbox/index.js';
+import { checkGitClean, SessionOverlay } from '../../overlay/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker, SteerFallbackError } from '../core/index.js';
@@ -27,7 +27,7 @@ function createHarness(prefix: string, opts?: HarnessOptions) {
             if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
           },
         }),
-      createMounter: (args) => new SandboxMounter(args),
+      createMounter: (args) => new SessionOverlay(args),
       createMcpServer: (args) => new McpPermissionServer(args),
     },
     prefix,
@@ -220,7 +220,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-');
     const mcp = await h.startMcpServer();
     try {
-      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const mounted = await h.mounter.mountOverlay({ sessionId: 'sess_perm', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
@@ -265,7 +265,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-');
     const mcp = await h.startMcpServer();
     try {
-      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm_deny', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const mounted = await h.mounter.mountOverlay({ sessionId: 'sess_perm_deny', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
@@ -293,7 +293,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-');
     const mcp = await h.startMcpServer();
     try {
-      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm_session', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const mounted = await h.mounter.mountOverlay({ sessionId: 'sess_perm_session', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
       const driver = makeDriver(h, { mcpServer: mcp.server, keepMcpSessionAcrossTurns: true });
       const before = h.pendingIds.length;
       const t1 = driver.startTurn(
@@ -329,7 +329,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-');
     const mcp = await h.startMcpServer();
     try {
-      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm_abort', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const mounted = await h.mounter.mountOverlay({ sessionId: 'sess_perm_abort', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
@@ -754,11 +754,11 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       let verifies = 0;
       const real = h.mounter;
       const spy = {
-        captureWorkspaceBaseline: (cwd: string, opts?: Parameters<SandboxMounter['captureWorkspaceBaseline']>[1]) => {
+        captureWorkspaceBaseline: (cwd: string, opts?: Parameters<SessionOverlay['captureWorkspaceBaseline']>[1]) => {
           captures += 1;
           return real.captureWorkspaceBaseline(cwd, opts);
         },
-        verifyAllowPaths: (...a: Parameters<SandboxMounter['verifyAllowPaths']>) => {
+        verifyAllowPaths: (...a: Parameters<SessionOverlay['verifyAllowPaths']>) => {
           verifies += 1;
           return real.verifyAllowPaths(...a);
         },

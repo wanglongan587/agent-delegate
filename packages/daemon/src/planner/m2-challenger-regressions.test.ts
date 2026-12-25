@@ -22,7 +22,7 @@ import type {
   DriverTurnResult,
 } from '../drivers/core/types.js';
 import { createCanonicalEvent } from '../drivers/core/event-stream.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { ChannelQueueService } from '../services/channel-queue-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
@@ -596,7 +596,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       registry.register(mockPi);
       const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
       const runs = new DriverRunService({
         registry,
         mounter,
@@ -826,7 +826,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
 
       const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
       const runs = new DriverRunService({
         registry,
         mounter,

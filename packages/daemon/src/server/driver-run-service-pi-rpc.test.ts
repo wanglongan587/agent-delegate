@@ -16,7 +16,7 @@ import { PiDriver } from '../drivers/pi/pi-driver.js';
 import type { PiRpcCertification } from '../drivers/pi/pi-rpc-capability-probe.js';
 import { TurnSnapshotService } from '../planner/turn-snapshot-service.js';
 import { WorktreeManager } from '../planner/worktree-manager.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { ProcessSupervisor } from '../supervisor/index.js';
 import {
   DriverRunService,
@@ -101,7 +101,7 @@ async function makeServiceRig(opts: {
     env,
   });
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-  const baseMounter = new SandboxMounter({ statePaths: paths, daemonToken });
+  const baseMounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const bus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
   const mcp = new McpPermissionServer({ permissionBroker: broker, daemonToken });
   let service!: DriverRunService;

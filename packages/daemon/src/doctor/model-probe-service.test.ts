@@ -17,7 +17,7 @@ import { OpenCodeDriver } from '../drivers/opencode/opencode-driver.js';
 import { PiDriver } from '../drivers/pi/pi-driver.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
-import { SandboxMounter } from '../sandbox/index.js';
+import { SessionOverlay } from '../overlay/index.js';
 import { ProcessSupervisor } from '../supervisor/index.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
 import { DoctorService } from './doctor-service.js';
@@ -239,7 +239,7 @@ describe('M2 ModelProbeService', () => {
       delete env['CODEX_MODEL'];
 
       const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-      const mounter = new SandboxMounter({ statePaths: stateRoot.paths, daemonToken: stateRoot.daemonToken });
+      const mounter = new SessionOverlay({ statePaths: stateRoot.paths, daemonToken: stateRoot.daemonToken });
       const registry = new DriverRegistry();
       registry.register(new ClaudeCodeDriver({ supervisor, mounter, broker, env, userHomeDir: homeDir }));
       registry.register(new CodexDriver({ supervisor, mounter, broker, env, userHomeDir: homeDir }));

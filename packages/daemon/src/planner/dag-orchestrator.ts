@@ -43,7 +43,7 @@ import {
   assertPathContained,
   getErrnoCode,
   resolveRunLogPaths,
-  resolveSandboxDir,
+  resolveSessionOverlayDir,
   type StatePaths,
 } from '../config/index.js';
 import type {
@@ -82,8 +82,8 @@ import {
   safeUnlinkPiSessionFile,
 } from '../group/delta-envelope.js';
 import type { DriverImageAttachment } from '../drivers/core/types.js';
-import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
-import type { WorkspaceBaseline } from '../sandbox/types.js';
+import type { SessionOverlay } from '../overlay/session-overlay.js';
+import type { WorkspaceBaseline } from '../overlay/types.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';
@@ -140,7 +140,7 @@ export interface DagOrchestratorOptions {
   readonly processRunsRepo?: ProcessRunsRepository;
   readonly eventBus: EventBus;
   readonly driverRunService: DriverRunService;
-  readonly mounter: SandboxMounter;
+  readonly mounter: SessionOverlay;
   readonly worktreeManager: WorktreeManager;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
   readonly channelAttachments?: Pick<ChannelAttachmentService, 'getAttachment'>;
@@ -413,7 +413,7 @@ export class DagOrchestrator {
   private readonly processRunsRepo: ProcessRunsRepository | undefined;
   private readonly eventBus: EventBus;
   private readonly driverRunService: DriverRunService;
-  private readonly mounter: SandboxMounter;
+  private readonly mounter: SessionOverlay;
   private readonly worktreeManager: WorktreeManager;
   private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
   private readonly channelAttachments: Pick<ChannelAttachmentService, 'getAttachment'> | undefined;
@@ -1579,7 +1579,7 @@ export class DagOrchestrator {
         : null;
     const nextCliSessionId =
       parseSafeNativeSessionId(completion.nativeSessionId) ?? subtask.cliSessionId;
-    const sandboxDir = resolveSandboxDir(this.statePaths, exec.sessionId);
+    const sandboxDir = resolveSessionOverlayDir(this.statePaths, exec.sessionId);
     const nextSandboxPath = fs.existsSync(sandboxDir) ? sandboxDir : subtask.sandboxPath;
 
     // 1. Handle rate_limited (preserve worktree, branch, baseCommit, sandboxPath, cliSessionId)
@@ -2101,7 +2101,7 @@ export class DagOrchestrator {
     const sessionId = buildSubtaskSessionId(subtask);
     await this.driverRunService.disposeSession(sessionId);
     try {
-      await this.mounter.disposeSandbox(sessionId);
+      await this.mounter.disposeOverlay(sessionId);
     } catch {
       // Sandbox may not exist or already removed.
     }
@@ -2523,7 +2523,7 @@ export class DagOrchestrator {
     const storedSession = isFreshCleanSession
       ? null
       : this.roomAgentSessionsRepo.find(rawChannel.id, agent.id);
-    const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
+    const defaultSandboxPath = resolveSessionOverlayDir(this.statePaths, sessionId);
     // Switching engines starts a distinct native session while retaining AD's own transcript.
     // A stored session for another adapter must never be resumed into the newly selected CLI.
     const existingSession =
@@ -2534,7 +2534,7 @@ export class DagOrchestrator {
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
     const consumePendingForkMarker = (sandboxDir: string): { nativeSessionId?: string } | null => {
       try {
-        const resolvedRoot = fs.realpathSync(path.resolve(this.statePaths.sandboxesDir));
+        const resolvedRoot = fs.realpathSync(path.resolve(this.statePaths.sessionsDir));
         const resolvedSandbox = path.resolve(sandboxDir);
         const sbStat = fs.lstatSync(resolvedSandbox);
         if (sbStat.isSymbolicLink() || !sbStat.isDirectory()) {
@@ -2574,7 +2574,7 @@ export class DagOrchestrator {
     const hadPriorSession =
       !isFreshCleanSession &&
       (Boolean(effectiveInitialResumeId) ||
-        hasPiSessionFile(knownSandboxPath, this.statePaths.sandboxesDir));
+        hasPiSessionFile(knownSandboxPath, this.statePaths.sessionsDir));
 
     const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
     const unseenMessages = isFreshCleanSession ? [] : this.loadMessagesAfter(rawChannel.id, lastSeenMsgId);
@@ -2726,9 +2726,9 @@ export class DagOrchestrator {
       });
       await this.driverRunService.disposeSession(sessionId);
       if (existingSession?.sandboxPath) {
-        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sandboxesDir);
+        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sessionsDir);
       }
-      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sandboxesDir);
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir);
 
       if (isCancelled()) {
         return;
@@ -3609,7 +3609,7 @@ export class DagOrchestrator {
 
     const sessionId = buildPlannerSessionId(rawChannel.id, plannerAgent.id, adapterOverride);
     const storedSession = this.roomAgentSessionsRepo.find(rawChannel.id, plannerAgent.id);
-    const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
+    const defaultSandboxPath = resolveSessionOverlayDir(this.statePaths, sessionId);
     // Switching engines starts a distinct native session while retaining AD's own transcript.
     // A stored session for another adapter must never be resumed into the newly selected CLI.
     const existingSession =
@@ -3619,7 +3619,7 @@ export class DagOrchestrator {
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
     const hadPriorSession =
       Boolean(existingSession?.cliSessionId) ||
-      hasPiSessionFile(knownSandboxPath, this.statePaths.sandboxesDir);
+      hasPiSessionFile(knownSandboxPath, this.statePaths.sessionsDir);
 
     const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
     const unseenMessages = this.loadMessagesAfter(rawChannel.id, lastSeenMsgId);
@@ -3721,9 +3721,9 @@ export class DagOrchestrator {
       });
       await this.driverRunService.disposeSession(sessionId);
       if (existingSession?.sandboxPath) {
-        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sandboxesDir);
+        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sessionsDir);
       }
-      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sandboxesDir);
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir);
 
       if (isCancelled()) {
         return;
@@ -4558,7 +4558,7 @@ export class DagOrchestrator {
       for (const sessionId of buildChannelSessionIds(channelId, agentId)) {
         await this.driverRunService.disposeSession(sessionId);
         try {
-          await this.mounter.disposeSandbox(sessionId);
+          await this.mounter.disposeOverlay(sessionId);
         } catch {
           // Ignore already-absent sandbox.
         }

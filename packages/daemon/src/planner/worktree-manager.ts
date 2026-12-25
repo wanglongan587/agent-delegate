@@ -23,7 +23,7 @@ import {
   isGitMetadataPath,
   isPathAllowedByAllowPaths,
   normalizeAndValidateAllowPaths,
-} from '../sandbox/allow-paths-verifier.js';
+} from '../overlay/allow-paths-verifier.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import { resolveSpawnTarget } from '../supervisor/win32-spawn.js';
 

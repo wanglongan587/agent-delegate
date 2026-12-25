@@ -250,7 +250,7 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       }, { message: 'M3 driver run completion' });
       assert.equal(completedRun.status, 'completed', completedRun.error ?? '');
 
-      const sandboxDir = path.join(d.stateDir, 'sandboxes', sessionId);
+      const sandboxDir = path.join(d.stateDir, 'sessions', sessionId);
       const sysPromptPath = path.join(sandboxDir, 'system-prompt.md');
       assert.equal(fs.existsSync(sysPromptPath), true, 'Expected <sandbox>/system-prompt.md');
       const sysPromptContent = fs.readFileSync(sysPromptPath, 'utf8');

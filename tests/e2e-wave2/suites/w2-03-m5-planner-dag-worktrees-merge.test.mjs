@@ -218,7 +218,7 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
       });
       assert.equal(execRun.status, 202);
       const { runId: execRunId, sessionId: execSessionId } = execRun.json;
-      const mcpConfigPath = path.join(d.stateDir, 'sandboxes', execSessionId, 'mcp-config.json');
+      const mcpConfigPath = path.join(d.stateDir, 'sessions', execSessionId, 'mcp-config.json');
       await d.waitUntil(() => fs.existsSync(mcpConfigPath), { message: 'executor mcp-config.json' });
       const mcpCfg = JSON.parse(fs.readFileSync(mcpConfigPath, 'utf8'));
       const execToken = String(mcpCfg.mcpServers['agent-delegate']?.headers?.Authorization ?? '').replace(

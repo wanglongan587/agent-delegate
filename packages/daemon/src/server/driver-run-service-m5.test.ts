@@ -26,7 +26,7 @@ import type {
 } from '../drivers/core/types.js';
 import { PiDriver } from '../drivers/pi/pi-driver.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from './driver-run-service.js';
 import { createTempGitRepo, FAKE_BINS } from '@agent-delegate/test-kit';
 
@@ -122,7 +122,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     const { driver, requests } = makeRecordingDriver();
     registry.register(driver);
@@ -252,7 +252,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const registry = new DriverRegistry();
     const { driver, requests } = makeRecordingDriver({ writeFileInCwd: 'notes.txt' });
     registry.register(driver);
@@ -331,7 +331,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
     const store = new SqliteStore({ dbPath: ':memory:' });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const realMounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const realMounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const supervisor = new ProcessSupervisor({
       statePaths: paths,
       processRunsRepo: store.repos.processRuns,
@@ -344,14 +344,14 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
     }> = [];
     const spyMounter = {
       captureWorkspaceBaseline: (
-        cwd: Parameters<SandboxMounter['captureWorkspaceBaseline']>[0],
-        opts?: Parameters<SandboxMounter['captureWorkspaceBaseline']>[1],
+        cwd: Parameters<SessionOverlay['captureWorkspaceBaseline']>[0],
+        opts?: Parameters<SessionOverlay['captureWorkspaceBaseline']>[1],
       ) => realMounter.captureWorkspaceBaseline(cwd, opts),
       verifyAllowPaths: (
-        cwd: Parameters<SandboxMounter['verifyAllowPaths']>[0],
-        baseline: Parameters<SandboxMounter['verifyAllowPaths']>[1],
-        allowPaths: Parameters<SandboxMounter['verifyAllowPaths']>[2],
-        opts?: Parameters<SandboxMounter['verifyAllowPaths']>[3],
+        cwd: Parameters<SessionOverlay['verifyAllowPaths']>[0],
+        baseline: Parameters<SessionOverlay['verifyAllowPaths']>[1],
+        allowPaths: Parameters<SessionOverlay['verifyAllowPaths']>[2],
+        opts?: Parameters<SessionOverlay['verifyAllowPaths']>[3],
       ) => {
         verifyCalls.push({
           ...(opts?.readOnly !== undefined ? { readOnly: opts.readOnly } : {}),
@@ -381,7 +381,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
         keepMcpSessionAcrossTurns: true,
       });
 
-      const mountedClaude = await realMounter.mountSession({
+      const mountedClaude = await realMounter.mountOverlay({
         sessionId: 'pln_claude_1',
         adapterId: 'claude-code',
         cwd: repoDir,
@@ -464,7 +464,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
         env,
         userHomeDir: tmp,
       });
-      const mountedPi = await realMounter.mountSession({
+      const mountedPi = await realMounter.mountOverlay({
         sessionId: 'sub_pi_1',
         adapterId: 'pi',
         cwd: repoDir,

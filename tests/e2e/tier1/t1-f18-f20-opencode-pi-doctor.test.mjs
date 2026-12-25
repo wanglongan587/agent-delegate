@@ -261,7 +261,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           });
           assert.equal(detail.status, 'completed');
 
-          const sandboxDir = path.join(daemon.stateDir, 'sandboxes', sessionId);
+          const sandboxDir = path.join(daemon.stateDir, 'sessions', sessionId);
           assertMode(sandboxDir, 0o700, 'opencode session sandbox');
 
           const spawns = readTraceRecords(tracePath).filter(
@@ -446,7 +446,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           const sessArg = argv[argv.indexOf('--session') + 1];
           assert.ok(
             sessArg &&
-              sessArg.startsWith(path.join(daemon.stateDir, 'sandboxes', sessionId)) &&
+              sessArg.startsWith(path.join(daemon.stateDir, 'sessions', sessionId)) &&
               sessArg.endsWith('.jsonl'),
             `Expected --session inside sandbox *.jsonl, got ${sessArg}`
           );
@@ -522,7 +522,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           });
           assert.equal(detail.status, 'completed');
 
-          const sandboxDir = path.join(daemon.stateDir, 'sandboxes', sessionId);
+          const sandboxDir = path.join(daemon.stateDir, 'sessions', sessionId);
           assertMode(sandboxDir, 0o700, 'pi session sandbox');
 
           const spawns = readTraceRecords(tracePath).filter(
@@ -609,7 +609,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             `Expected --no-tools for workspaceBound: false, got: ${JSON.stringify(noWsSpawn.argv)}`
           );
           assert.notEqual(noWsSpawn.cwd, repo.repoDir);
-          assert.equal(noWsSpawn.cwd.startsWith(path.join(daemon.stateDir, 'sandboxes')), true);
+          assert.equal(noWsSpawn.cwd.startsWith(path.join(daemon.stateDir, 'sessions')), true);
         }
       );
     });
@@ -658,7 +658,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           const sess1 = spawns[0].argv[spawns[0].argv.indexOf('--session') + 1];
           const sess2 = spawns[1].argv[spawns[1].argv.indexOf('--session') + 1];
           assert.equal(sess1, sess2);
-          assert.equal(sess1.startsWith(path.join(daemon.stateDir, 'sandboxes', sessionId)), true);
+          assert.equal(sess1.startsWith(path.join(daemon.stateDir, 'sessions', sessionId)), true);
 
           const text2 = collectTextDeltas(getCanonicalEventsFromDetail(turn2.detail));
           assert.equal(text2.includes('SIGMA-99'), true, `Expected Turn 2 pi text to recall SIGMA-99: ${text2}`);

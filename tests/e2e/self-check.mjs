@@ -1283,7 +1283,7 @@ async function runGateD() {
       );
 
       // Verify findSandboxMcpConfig helper (0600 enforcement + token extraction)
-      const sampleSandboxDir = path.join(daemon.stateDir, 'sandboxes', 'sess-gate-d');
+      const sampleSandboxDir = path.join(daemon.stateDir, 'sessions', 'sess-gate-d');
       fs.mkdirSync(sampleSandboxDir, { recursive: true, mode: 0o700 });
       const sampleMcpPath = path.join(sampleSandboxDir, 'mcp.json');
       fs.writeFileSync(

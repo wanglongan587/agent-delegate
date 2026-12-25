@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { StateRootSecurityError } from '../config/index.js';
-import { SandboxError } from '../sandbox/types.js';
+import { SandboxError } from '../overlay/types.js';
 import type { DaemonRequestContext, DaemonRouteDefinition, ReadJsonBodyOptions } from './types.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { HttpRequestError } from './http-utils.js';
@@ -255,7 +255,7 @@ describe('M6 error provenance: client skill-path faults are 400, server-owned fa
     const handle = await startM5Daemon(iso);
     try {
       const sessionId = 'sess-m6w4-corrupt';
-      const skillsMirrorDir = path.join(iso.tmp, 'state', 'sandboxes', sessionId, 'skills');
+      const skillsMirrorDir = path.join(iso.tmp, 'state', 'sessions', sessionId, 'skills');
       fs.mkdirSync(skillsMirrorDir, { recursive: true, mode: 0o700 });
       fs.writeFileSync(path.join(skillsMirrorDir, 'stale-regular-file'), 'not a symlink', { mode: 0o600 });
       // A skillPath that exists and is valid would otherwise be accepted; the corruption is server-side.

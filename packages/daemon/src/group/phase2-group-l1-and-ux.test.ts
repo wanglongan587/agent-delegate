@@ -26,7 +26,7 @@ import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { PresetInitializer } from '../services/preset-initializer.js';
 import { RosterService } from '../services/roster-service.js';
@@ -180,7 +180,7 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -360,7 +360,7 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',

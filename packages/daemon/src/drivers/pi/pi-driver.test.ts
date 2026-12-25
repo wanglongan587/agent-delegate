@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { isPosixPlatform } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { checkGitClean } from '../../sandbox/index.js';
+import { checkGitClean } from '../../overlay/index.js';
 import { resolveSpawnTarget } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
 import type { DriverTurnRequest } from '../core/index.js';
@@ -13,7 +13,7 @@ import { assertStaysAlive, collect, DETERMINISTIC_REAP_BACKEND, FAKE_PI, isPidAl
 import { buildPiTurnPlan, filterPiSessionStatePaths, PiDriver, resolvePiSessionPath } from './pi-driver.js';
 import { PI_MISSING_SESSION_ID_MESSAGE } from './pi-stream-parser.js';
 import { initializeStateRoot } from '../../config/index.js';
-import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { SessionOverlay, type SessionOverlayOptions } from '../../overlay/index.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { McpPermissionServer } from '../core/mcp-permission-server.js';
 
@@ -30,7 +30,7 @@ function createHarness(prefix: string, opts?: HarnessOptions) {
             if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
           },
         }),
-      createMounter: (args) => new SandboxMounter(args),
+      createMounter: (args) => new SessionOverlay(args),
       createMcpServer: (args) => new McpPermissionServer(args),
     },
     prefix,
@@ -564,7 +564,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     const h = await createHarness('ad-m5-pi-', { backend: DETERMINISTIC_REAP_BACKEND });
     try {
       // Companion to the seam test above, with the mounter itself untouched: a RECORDING spy (both
-      // methods delegate to the real SandboxMounter) proves the driver's ordering, and the edit is
+      // methods delegate to the real SessionOverlay) proves the driver's ordering, and the edit is
       // written from inside the baseline call's completion — i.e. strictly after the baseline
       // snapshot and strictly before `verifyAllowPaths` is ever invoked. The order is ASSERTED, so a
       // mis-ordering fails loudly instead of silently yielding `completed`.

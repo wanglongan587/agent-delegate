@@ -14,7 +14,7 @@ import {
 import { EventBus } from '../../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/sqlite-store.js';
-import { SandboxMounter } from '../../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../../overlay/session-overlay.js';
 import { DriverRunService } from '../../server/driver-run-service.js';
 import { DaemonServer } from '../../server/daemon-server.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
@@ -240,7 +240,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
       daemonToken,
       plannerToolHandlers: makeStubPlannerHandlers(calls),
     });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const server = new DaemonServer({
       daemonToken,
       eventBus,
@@ -271,7 +271,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
 
     try {
       const addr = await server.start();
-      const sbPlanner = await mounter.mountSession({
+      const sbPlanner = await mounter.mountOverlay({
         sessionId: 'sess_mcp_client_planner',
         adapterId: 'codex',
         mcpUrl: `${addr.baseUrl}/mcp`,
@@ -317,7 +317,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
       assert.equal(calls[0]!.tool, 'list_roster_agents');
 
       // Executor token must get -32601 on planner tools
-      const sbExec = await mounter.mountSession({
+      const sbExec = await mounter.mountOverlay({
         sessionId: 'sess_mcp_client_exec',
         adapterId: 'codex',
         mcpUrl: `${addr.baseUrl}/mcp`,
@@ -372,7 +372,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
       daemonToken,
       plannerToolHandlers: makeStubPlannerHandlers(calls),
     });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
     const server = new DaemonServer({
       daemonToken,
       eventBus,
@@ -418,7 +418,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
         const workDir = path.join(tmp, `planner-ws-${id}`);
         fs.mkdirSync(workDir, { recursive: true });
         const sessionId = `sess_pln_${id}`;
-        const sb = await mounter.mountSession({
+        const sb = await mounter.mountOverlay({
           sessionId,
           adapterId: id,
           mcpUrl: `${addr.baseUrl}/mcp`,
@@ -543,7 +543,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -604,7 +604,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
 
         // 2. Path escape attempt in [edit:../escaped.txt] must NOT write outside workDir
         const driver = registry.get(adapterId)!;
-        const escapeSb = await mounter.mountSession({
+        const escapeSb = await mounter.mountOverlay({
           sessionId: `sess_escape_${adapterId}`,
           adapterId,
           daemonToken,

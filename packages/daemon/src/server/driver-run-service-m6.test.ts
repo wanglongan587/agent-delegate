@@ -13,7 +13,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import type { DriverProcessSpawnInfo, DriverProcessSpawnListener } from '../drivers/_shared/driver-process-info.js';
 import { SqliteStore } from '../db/sqlite-store.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from './driver-run-service.js';
 
 /**
@@ -203,7 +203,7 @@ function makeFixture(driver: AgentDriver): M6Fixture {
   const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
   const registry = new DriverRegistry();
   registry.register(driver);
-  const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+  const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const observations: Array<{ runId: string; info: DriverProcessSpawnInfo }> = [];
   const service = new DriverRunService({
     registry,
@@ -628,7 +628,7 @@ describe('M6 DriverRunService — no phantom processRunId when the CLI never spa
         },
       });
       const registry = new DriverRegistry();
-      const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+      const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
       const service = new DriverRunService({
         registry,
         mounter,

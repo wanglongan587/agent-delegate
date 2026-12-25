@@ -13,7 +13,7 @@ import {
 } from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/sqlite-store.js';
-import { SandboxMounter } from '../../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../../overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import { CodexDriver } from '../codex/codex-driver.js';
@@ -74,7 +74,7 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -114,7 +114,7 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
     try {
       for (const { id, driver } of drivers) {
         const sessionId = `sess_stale_${id}`;
-        const sb = await mounter.mountSession({
+        const sb = await mounter.mountOverlay({
           sessionId,
           adapterId: id,
           disableAllTools: true,
@@ -187,7 +187,7 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
       }
 
       // Also verify Codex thread/resume and OpenCode POST /session reject directly when FAKE_CLI_SCENARIO=stale-session
-      const codexSb = await mounter.mountSession({
+      const codexSb = await mounter.mountOverlay({
         sessionId: 'sess_stale_env_codex',
         adapterId: 'codex',
         disableAllTools: true,
@@ -209,7 +209,7 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
       assert.equal(codexEnvStale.result.status, 'failed');
       assert.match(codexEnvStale.result.errorMessage ?? '', /Thread not found/i);
 
-      const ocSb = await mounter.mountSession({
+      const ocSb = await mounter.mountOverlay({
         sessionId: 'sess_stale_env_opencode',
         adapterId: 'opencode',
         disableAllTools: true,
@@ -250,7 +250,7 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
     });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
     const baseEnv: NodeJS.ProcessEnv = {
       PATH: process.env['PATH'] ?? '',
@@ -289,7 +289,7 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
 
     try {
       for (const { id, driver } of drivers) {
-        const sb = await mounter.mountSession({
+        const sb = await mounter.mountOverlay({
           sessionId: `sess_json_${id}`,
           adapterId: id,
           disableAllTools: true,

@@ -12,7 +12,7 @@ import {
   parseSafeNativeSessionId,
   type RosterAgent,
 } from '@agent-delegate/contracts';
-import { resolveSandboxDir, type StatePaths } from '../config/index.js';
+import { resolveSessionOverlayDir, type StatePaths } from '../config/index.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { DriverRunPolicyFailureKind, DriverRunService } from '../server/driver-run-service.js';
 import { hasPiSessionFile, isPolicyFailureCompletion, safeUnlinkPiSessionFile } from './delta-envelope.js';
@@ -645,8 +645,8 @@ export class GroupRouter {
       await this.driverRunService.disposeSession(state.sessionId).catch(() => {});
     }
     if (state.adapterId === 'pi' && this.statePaths !== undefined) {
-      const piSandboxDir = resolveSandboxDir(this.statePaths, state.sessionId);
-      safeUnlinkPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
+      const piSandboxDir = resolveSessionOverlayDir(this.statePaths, state.sessionId);
+      safeUnlinkPiSessionFile(piSandboxDir, this.statePaths.sessionsDir);
     }
   }
 
@@ -769,12 +769,12 @@ export class GroupRouter {
       const cachedNativeId = state.nativeSessionId;
       const piSandboxDir =
         adapterId === 'pi' && this.statePaths !== undefined
-          ? resolveSandboxDir(this.statePaths, sessionId)
+          ? resolveSessionOverlayDir(this.statePaths, sessionId)
           : null;
       const hadPiSessionFile =
         piSandboxDir !== null &&
         this.statePaths !== undefined &&
-        hasPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
+        hasPiSessionFile(piSandboxDir, this.statePaths.sessionsDir);
       const hadPriorSession = cachedNativeId !== undefined || hadPiSessionFile;
 
       const memberFallbackModel =

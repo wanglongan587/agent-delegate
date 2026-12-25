@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { readDaemonInfo, writeDaemonInfo } from '../config/daemon-info.js';
 import { initializeStateRoot } from '../config/index.js';
+import { SqliteStore } from '../db/sqlite-store.js';
 import { startDaemonRuntime } from './daemon-serve-runtime.js';
 
 describe('AD-07: daemon-serve-runtime live-PID duplicate guard', () => {
@@ -73,6 +74,63 @@ describe('AD-07: daemon-serve-runtime live-PID duplicate guard', () => {
       assert.equal(info.pid, process.pid);
       assert.equal(info.port, handle.address.port);
       assert.notEqual(info.port, deadPort);
+    } finally {
+      await handle.shutdown();
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('idempotently migrates legacy <stateDir>/sandboxes dirs and room_agent_sessions.sandbox_path rows to sessions on startup', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-serve-legacy-sbx-'));
+    const stateDir = path.join(tmpDir, 'state');
+
+    const { paths } = initializeStateRoot(stateDir);
+    const legacySandboxesDir = path.join(paths.stateDir, 'sandboxes');
+    const legacySessionDir = path.join(legacySandboxesDir, 'sess_legacy_room_1');
+    fs.mkdirSync(legacySessionDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(legacySessionDir, 'system-prompt.md'), '# Legacy Session\n', 'utf8');
+
+    const seedStore = new SqliteStore({ dbPath: paths.dbPath });
+    try {
+      seedStore.repos.workspaces.create({
+        id: 'ws_legacy_1',
+        name: 'Legacy Workspace',
+      });
+      seedStore.repos.rosterAgents.create({
+        id: 'agent_legacy_1',
+        displayName: 'Legacy Agent',
+        adapterId: 'codex',
+      });
+      seedStore.repos.channels.create({
+        id: 'ch_legacy_1',
+        workspaceId: 'ws_legacy_1',
+        type: 'group',
+        title: 'Legacy Room',
+      });
+      seedStore.repos.roomAgentSessions.upsert({
+        channelId: 'ch_legacy_1',
+        rosterAgentId: 'agent_legacy_1',
+        cliSessionId: 'cli_legacy_1',
+        sandboxPath: legacySessionDir,
+        lastSeenMsgId: 3,
+      });
+    } finally {
+      seedStore.close();
+    }
+
+    const handle = await startDaemonRuntime({
+      stateDir,
+      host: '127.0.0.1',
+      port: 0,
+    });
+
+    try {
+      const migratedDir = path.join(handle.paths.sessionsDir, 'sess_legacy_room_1');
+      assert.equal(fs.existsSync(legacySandboxesDir), false);
+      assert.equal(fs.existsSync(path.join(migratedDir, 'system-prompt.md')), true);
+      const row = handle.store.repos.roomAgentSessions.find('ch_legacy_1', 'agent_legacy_1');
+      assert.ok(row !== null);
+      assert.equal(row.sandboxPath, migratedDir);
     } finally {
       await handle.shutdown();
       fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });

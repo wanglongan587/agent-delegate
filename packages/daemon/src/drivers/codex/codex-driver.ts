@@ -12,7 +12,7 @@ import type {
   TrustMode,
 } from '@agent-delegate/contracts';
 import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/contracts';
-import { resolveCodexSandboxPolicy, type SandboxMounter, type WorkspaceBaseline } from '../../sandbox/index.js';
+import { resolveCodexSandboxPolicy, type SessionOverlay, type WorkspaceBaseline } from '../../overlay/index.js';
 import { getErrnoCode } from '../../config/index.js';
 import { resolveCodexAuthJsonPath } from '../../doctor/codex-quota-client.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
@@ -65,7 +65,7 @@ import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_s
 
 export interface CodexDriverOptions {
   readonly supervisor: ProcessSupervisor;
-  readonly mounter: SandboxMounter;
+  readonly mounter: SessionOverlay;
   readonly broker: PermissionBroker;
   readonly env?: NodeJS.ProcessEnv;
   readonly userHomeDir?: string;
@@ -319,7 +319,7 @@ export class CodexDriver implements AgentDriver {
   readonly capabilities = CODEX_DRIVER_CAPABILITIES;
 
   private readonly supervisor: ProcessSupervisor;
-  private readonly mounter: SandboxMounter;
+  private readonly mounter: SessionOverlay;
   private readonly broker: PermissionBroker;
   private readonly env: NodeJS.ProcessEnv;
   private readonly userHomeDir: string | undefined;
@@ -1361,7 +1361,7 @@ export class CodexDriver implements AgentDriver {
         // On Windows (Codex 0.174.0), `--sandbox workspace-write` in non-interactive `exec`
         // blocks `exec_command` with `rejected: blocked by policy` (Windows sandbox disabled)
         // or `CreateProcessAsUserW failed: 5`. Use `danger-full-access` + `approval_policy="never"`
-        // on win32 so `sandbox_smart` can write inside cwd while `SandboxMounter.verifyAllowPaths`
+        // on win32 so `sandbox_smart` can write inside cwd while `SessionOverlay.verifyAllowPaths`
         // still enforces workspace & allowPaths bounds on turn completion.
         const platform = policy.platform ?? process.platform;
         const smartSandboxMode = platform === 'win32' ? 'danger-full-access' : 'workspace-write';

@@ -39,7 +39,7 @@ import type {
   DriverTurnRequest,
   DriverTurnResult,
 } from '../drivers/core/types.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
@@ -267,7 +267,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeFakeDriver('claude-code', async (req) => {
       if (req.sessionId.startsWith('sub_') && req.cwd) {
@@ -659,7 +659,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     let st1Runs = 0;
     const claude = makeFakeDriver('claude-code', async (req) => {
@@ -911,7 +911,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeFakeDriver('claude-code', async (req) => {
       if (req.sessionId.startsWith('sub_') && req.cwd) {
@@ -1231,7 +1231,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
 
     const claude = makeFakeDriver('claude-code', async (req) => {
       if (req.sessionId.startsWith('sub_') && req.cwd) {

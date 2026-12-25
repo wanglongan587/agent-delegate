@@ -92,7 +92,7 @@ describe('M6 E1: invalid skillPaths on POST /api/driver-runs is a 400 client err
     const handle = await startM5Daemon(iso);
     try {
       const sessionId = 'sess-m6-corrupt';
-      const skillsMirrorDir = path.join(iso.tmp, 'state', 'sandboxes', sessionId, 'skills');
+      const skillsMirrorDir = path.join(iso.tmp, 'state', 'sessions', sessionId, 'skills');
       fs.mkdirSync(skillsMirrorDir, { recursive: true, mode: 0o700 });
       fs.writeFileSync(path.join(skillsMirrorDir, 'stale-regular-file'), 'not a symlink', { mode: 0o600 });
 

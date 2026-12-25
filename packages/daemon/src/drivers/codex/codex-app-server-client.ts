@@ -2,7 +2,7 @@ import { computeQuotaAdmission, type ReasoningEffort } from '@agent-delegate/con
 import type { DriverImageAttachment } from '../core/types.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
-import type { CodexApprovalPolicy, CodexSandboxMode } from '../../sandbox/index.js';
+import type { CodexApprovalPolicy, CodexSandboxMode } from '../../overlay/index.js';
 import { normalizeQuotaResetsAt } from '../../doctor/codex-quota-client.js';
 import { JsonRpcLineClient, JsonRpcRequestError } from './jsonrpc-lines.js';
 

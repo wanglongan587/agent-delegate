@@ -120,7 +120,7 @@ async function runReferenceDaemonServe(argv) {
     'memories',
     'memories/workspaces',
     'memories/agents',
-    'sandboxes',
+    'sessions',
     'worktrees',
     'worktrees/integration',
     'worktrees/subtasks',

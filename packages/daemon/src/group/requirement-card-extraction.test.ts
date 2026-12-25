@@ -17,7 +17,7 @@ import { ClaudeCodeDriver } from '../drivers/claude-code/index.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
-import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { createM4Routes } from '../server/index.js';
 import { apiHeaders, cleanupDir, FAKE_BINS, makeIsolatedEnv, rawM3HttpRequest } from '@agent-delegate/test-kit';
@@ -117,7 +117,7 @@ function setupRoomHarness(options?: {
   });
   const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
-  const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+  const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
   const registry = new DriverRegistry();
 
   const fakeClaudeBin = resolveFakeClaudePath();

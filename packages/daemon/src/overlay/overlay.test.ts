@@ -10,7 +10,6 @@ import {
   PRIVATE_FILE_MODE,
   StateRootSecurityError,
 } from '../config/index.js';
-import { SandboxMounter } from '../sandbox/index.js';
 import {
   buildClaudeConfigOverlay,
   evaluatePostTurnAllowPaths,
@@ -146,24 +145,6 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       assert.equal(codexMounted.claudeConfigDir, null);
       assert.equal(codexMounted.env['CLAUDE_CONFIG_DIR'], undefined);
       assert.equal(codexMounted.env['CODEX_HOME'], codexMounted.codexHomeDir);
-
-      // SandboxMounter compat shim mounts under <stateDir>/sandboxes/<sessionId> while still wiring CLAUDE_CONFIG_DIR
-      const sandboxMounter = new SandboxMounter({
-        statePaths: paths,
-        daemonToken,
-        userHomeDir: homeDir,
-      });
-      const sbMounted = await sandboxMounter.mountSession({
-        sessionId: 'sess_compat_sandbox',
-        adapterId: 'claude-code',
-        cwd: repoDir,
-      });
-      assert.equal(sbMounted.rootKind, 'sandboxes');
-      assert.equal(sbMounted.sandboxDir, path.join(paths.sandboxesDir, 'sess_compat_sandbox'));
-      assert.equal(sbMounted.claudeConfigDir, path.join(sbMounted.sandboxDir, 'claude-config'));
-      assert.equal(sbMounted.env['CLAUDE_CONFIG_DIR'], sbMounted.claudeConfigDir);
-      assert.equal(await sandboxMounter.disposeSandbox('sess_compat_sandbox'), true);
-      assert.equal(fs.existsSync(sbMounted.sandboxDir), false);
 
       // sanitizeChildEnv preserves fallback when claudeConfigDir is omitted
       const fallbackEnv = sanitizeChildEnv({

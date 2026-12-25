@@ -186,7 +186,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       const completedRunIds = new Set(results.map((r) => r.runId));
       for (const r of results) {
         assert.equal(r.detail.status, 'completed', `${r.detail.adapterId} failed: ${r.detail.error}`);
-        assertMode(path.join(daemon.stateDir, 'sandboxes', r.sessionId), 0o700);
+        assertMode(path.join(daemon.stateDir, 'sessions', r.sessionId), 0o700);
       }
 
       const seenCompleted = new Set();
@@ -401,7 +401,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
 
     try {
       await waitForPendingPermission(daemon, { runId });
-      assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700);
+      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700);
       const mcpCfg = findSandboxMcpConfig(daemon.stateDir, sessionId, { verifyMode: true });
       assertMode(mcpCfg.configPath, 0o600);
       assert.notEqual(mcpCfg.sessionMcpToken, masterToken);
@@ -566,7 +566,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
     const piProc = withOpenDb(daemon, (db) => getProcessRun(db, piL1.detail.processRunId));
     assert.ok(piProc);
     assert.notEqual(piProc.cwd, REPO_ROOT);
-    assert.equal(piProc.cwd.startsWith(path.join(daemon.stateDir, 'sandboxes')), true);
+    assert.equal(piProc.cwd.startsWith(path.join(daemon.stateDir, 'sessions')), true);
 
     const cliFree = await daemon.runCli([
       'run',
