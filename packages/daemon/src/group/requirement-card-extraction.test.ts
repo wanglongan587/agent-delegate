@@ -1,3 +1,4 @@
+import { FAKE_CLAUDE, FAKE_CLAUDE as FAKE_CLAUDE_BIN } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,13 +20,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { createM4Routes } from '../server/index.js';
-import {
-  apiHeaders,
-  cleanupDir,
-  FAKE_BINS,
-  makeIsolatedEnv,
-  rawM3HttpRequest,
-} from '../server/m3-test-fixture.js';
+import { apiHeaders, cleanupDir, FAKE_BINS, makeIsolatedEnv, rawM3HttpRequest } from '@agent-delegate/test-kit';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
@@ -41,24 +36,9 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const FAKE_CLAUDE_BIN = path.resolve(__dirname, '../../daemon/test-harness/fake-claude');
-const TEST_HARNESS_FAKE_CLAUDE = fs.existsSync(FAKE_CLAUDE_BIN)
-  ? FAKE_CLAUDE_BIN
-  : path.resolve(__dirname, '../../../test-harness/fake-claude');
 
 function resolveFakeClaudePath(): string {
-  const candidates = [
-    path.resolve(__dirname, '../../../packages/daemon/test-harness/fake-claude'),
-    path.resolve(__dirname, '../../test-harness/fake-claude'),
-    path.resolve(process.cwd(), 'test-harness/fake-claude'),
-    TEST_HARNESS_FAKE_CLAUDE,
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  throw new Error(`Unable to locate fake-claude binary. Tried: ${candidates.join(', ')}`);
+  return FAKE_CLAUDE;
 }
 
 function makeFakeDoctorService(

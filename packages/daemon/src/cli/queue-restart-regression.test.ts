@@ -9,13 +9,7 @@ import {
   type RosterAgent,
 } from '@agent-delegate/contracts';
 import { SqliteStore } from '../db/sqlite-store.js';
-import {
-  cleanupDir,
-  createTempGitRepo,
-  listEvents,
-  m3Api,
-  makeIsolatedEnv,
-} from '../server/m3-test-fixture.js';
+import { cleanupDir, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv } from '@agent-delegate/test-kit';
 import { startDaemonRuntime } from './daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from './m5-serve-config.js';
 

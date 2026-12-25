@@ -628,10 +628,10 @@ async function runGateA() {
   assert.equal(CLI_BIN, path.join(REPO_ROOT, 'packages/daemon/bin/agent-delegate.js'));
   assert.equal(SUBREAPER_SCRIPT, path.join(REPO_ROOT, 'packages/daemon/scripts/subreaper-wrapper.py'));
   assert.equal(SHARED_DIST_INDEX, path.join(REPO_ROOT, 'packages/contracts/dist/index.js'));
-  assert.equal(FAKE_BINS.claude, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-claude'));
-  assert.equal(FAKE_BINS.codex, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-codex'));
-  assert.equal(FAKE_BINS.opencode, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-opencode'));
-  assert.equal(FAKE_BINS.pi, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-pi'));
+  assert.equal(FAKE_BINS.claude, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-claude'));
+  assert.equal(FAKE_BINS.codex, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-codex'));
+  assert.equal(FAKE_BINS.opencode, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-opencode'));
+  assert.equal(FAKE_BINS.pi, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-pi'));
 
   const selfCheckDir = path.join(E2E_ROOT, 'self-check');
   for (const file of mjsFiles) {

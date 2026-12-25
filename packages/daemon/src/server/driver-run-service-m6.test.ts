@@ -603,7 +603,7 @@ describe('M6 DriverRunService — no phantom processRunId when the CLI never spa
       const { ClaudeCodeDriver } = await import('../drivers/claude-code/claude-code-driver.js');
       const { PiDriver } = await import('../drivers/pi/pi-driver.js');
       const { ProcessSupervisor } = await import('../supervisor/process-supervisor.js');
-      const { FAKE_CLAUDE, FAKE_PI } = await import('../drivers/_shared/driver-test-harness.js');
+      const { FAKE_CLAUDE, FAKE_PI } = await import('@agent-delegate/test-kit');
 
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m6w1-phantom-'));
       const { paths, daemonToken } = initializeStateRoot(tmp);

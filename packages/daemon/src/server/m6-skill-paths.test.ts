@@ -3,7 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
-import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from './m5-test-fixture.js';
+import { api, cleanupDir, makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 /**
  * M6/E1 regression (F13-T2-03): `POST /api/driver-runs` with a non-existent `skillPaths`

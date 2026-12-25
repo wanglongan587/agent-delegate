@@ -11,7 +11,7 @@ import { SqliteStore } from '../db/sqlite-store.js';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../cli/m5-serve-config.js';
 import { DaemonServer, DaemonRouter, registerStaticSpaRoutes, resolveWebDistDir } from './index.js';
-import { makeIsolatedEnv } from './m5-test-fixture.js';
+import { makeIsolatedEnv } from '@agent-delegate/test-kit';
 
 function createTempDir(prefix = 'ad-m6-spa-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));

@@ -23,7 +23,19 @@ import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { DaemonServer } from './daemon-server.js';
 import { DriverRunService } from './driver-run-service.js';
 import { createM5Routes } from './m5-routes.js';
-import { api, makeIsolatedEnv, rawHttpRequest, startM5Daemon, waitForRunStatus } from './m5-test-fixture.js';
+import { api, makeIsolatedEnv, rawHttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 function createControlledStubDriver(
   adapterId: 'claude-code' | 'codex',

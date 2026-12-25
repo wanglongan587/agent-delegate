@@ -11,14 +11,7 @@ import { createCanonicalEvent } from '../drivers/core/event-stream.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
-import {
-  buildIsolatedEnv,
-  DETERMINISTIC_REAP_BACKEND,
-  initGitRepo,
-  isPidAlive,
-  makeTempDir,
-  waitForCondition,
-} from '../drivers/_shared/driver-test-harness.js';
+import { buildIsolatedEnv, DETERMINISTIC_REAP_BACKEND, initGitRepo, isPidAlive, makeTempDir, waitForCondition } from '@agent-delegate/test-kit';
 import { PiDriver } from '../drivers/pi/pi-driver.js';
 import type { PiRpcCertification } from '../drivers/pi/pi-rpc-capability-probe.js';
 import { TurnSnapshotService } from '../planner/turn-snapshot-service.js';

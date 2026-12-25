@@ -20,23 +20,69 @@ import {
 } from '../../sandbox/mcp-config.js';
 import {
   collect,
-  createHarness,
+  createDriverHarnessWith,
+  createLiveHarnessWith,
   FAKE_CLAUDE,
+  type HarnessOptions,
+  type HarnessOptions as LiveHarnessOptions,
   isPidAlive,
   TEST_TIMEOUT_MS,
   waitForCondition,
-} from '../_shared/driver-test-harness.js';
+} from '@agent-delegate/test-kit';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import { ClaudeStreamParser } from '../claude-code/claude-stream-parser.js';
 import { CodexDriver, CODEX_KNOWN_MODELS } from '../codex/codex-driver.js';
 import { createCodexExecState, parseCodexExecLine } from '../codex/codex-exec-parser.js';
-import { createLiveHarness } from '../codex/live-test-harness.js';
 import { mapAppServerNotification } from '../codex/codex-notification-mapper.js';
 import { OpenCodeDriver } from '../opencode/opencode-driver.js';
 import { parseOpenCodeModelRef } from '../opencode/opencode-serve-client.js';
 import { createOpenCodeSseMapperState, mapServeEvent } from '../opencode/opencode-sse-mapper.js';
 import { buildPiTurnPlan, parsePiHelpSupportedFlags, PiDriver } from '../pi/pi-driver.js';
 import type { PlannerMcpToolHandlers } from './mcp-permission-server.js';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from './permission-broker.js';
+import { McpPermissionServer } from './mcp-permission-server.js';
+
+function createHarness(prefix: string, opts?: HarnessOptions) {
+  return createDriverHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createBroker: ({ repository, onPermissionRequested }) =>
+        new PermissionBroker({
+          repository,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
+          },
+        }),
+      createMounter: (args) => new SandboxMounter(args),
+      createMcpServer: (args) => new McpPermissionServer(args),
+    },
+    prefix,
+    opts,
+  );
+}
+
+function createLiveHarness(prefix: string, opts?: LiveHarnessOptions) {
+  return createLiveHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createMounter: (args) => {
+        const mounterOptions: SandboxMounterOptions = args;
+        return { mounter: new SandboxMounter(mounterOptions), mounterOptions };
+      },
+      createBroker: (repository) => new PermissionBroker({ repository }),
+    },
+    prefix,
+    opts,
+  );
+}
 
 const T = { timeout: TEST_TIMEOUT_MS };
 

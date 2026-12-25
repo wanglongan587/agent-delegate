@@ -24,16 +24,18 @@ import { buildGroupSessionId } from '../group/delta-envelope.js';
 import { resolveSandboxDir } from '../config/state-paths.js';
 import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { createM4Routes, HttpRequestError, type M4RouteDeps } from './index.js';
-import {
-  cleanupDir,
-  collectWsFrames,
-  createTempGitRepo,
-  listEvents,
-  m3Api,
-  makeIsolatedEnv,
-  rawM3HttpRequest,
-  startM5Daemon,
-} from './m3-test-fixture.js';
+import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
+import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 interface ApiErrorBody {
   code: string;

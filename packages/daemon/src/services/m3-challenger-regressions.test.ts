@@ -18,7 +18,7 @@ import { DriverFrameLog } from '../drivers/opencode/driver-frame-log.js';
 import { PiStreamParser } from '../drivers/pi/pi-stream-parser.js';
 import { McpHubService } from '../mcp-hub/mcp-hub-service.js';
 import type { McpPool } from '../mcp-hub/mcp-pool.js';
-import { cleanupDir, makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
+import { cleanupDir, makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 import {
   ByteOffsetLineFramer,
   LogPointerMismatchError,
@@ -26,6 +26,18 @@ import {
   readRawLogPointer,
   type StdoutLineFrame,
 } from '../supervisor/byte-offset-streamer.js';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 const tempRoots: string[] = [];
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RawLogPointer } from '@agent-delegate/contracts';
 import { createOpenCodeRunState, parseOpenCodeRunLine, parseOpenCodeJsonLine } from './opencode-run-parser.js';
-import { buildOpenCodeRunLines } from './opencode-test-fixtures.js';
+import { buildOpenCodeRunLines } from '@agent-delegate/test-kit';
 
 const CTX = { runId: 'run_oc_run', sessionId: 'sess_oc_run' };
 const F: RawLogPointer = { filePath: '/logs/run_oc_run/agent.jsonl', byteOffset: 5, byteLength: 20 };

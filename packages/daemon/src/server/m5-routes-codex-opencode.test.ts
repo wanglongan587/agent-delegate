@@ -3,16 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
-import {
-  api,
-  cleanupDir,
-  getRun,
-  isTerminal,
-  listEvents,
-  makeIsolatedEnv,
-  startM5Daemon,
-  waitForRunStatus,
-} from './m5-test-fixture.js';
+import { api, cleanupDir, getRun, isTerminal, listEvents, makeIsolatedEnv, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 /**
  * F20 route-level integration for the codex + opencode adapters through the REAL fake CLIs

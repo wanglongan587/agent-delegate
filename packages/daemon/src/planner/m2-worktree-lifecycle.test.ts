@@ -15,13 +15,7 @@ import {
 } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
-import {
-  cleanupDir,
-  createTempGitRepo,
-  listEvents,
-  m3Api,
-  makeIsolatedEnv,
-} from '../server/m3-test-fixture.js';
+import { cleanupDir, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv } from '@agent-delegate/test-kit';
 
 function gitSync(cwd: string, args: readonly string[]): string {
   return execFileSync('git', ['--no-optional-locks', '-c', 'core.quotepath=false', ...args], {

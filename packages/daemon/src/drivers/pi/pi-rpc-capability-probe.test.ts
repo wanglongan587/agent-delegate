@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DRIVER_CAPABILITIES, DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
-import { createHarness, FAKE_PI, type Harness } from '../_shared/driver-test-harness.js';
+import { FAKE_PI, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
 import { getStartupToolPolicy } from '../core/index.js';
 import { PiDriver, PI_DRIVER_CAPABILITIES, buildPiRpcArgs, buildPiTurnPlan } from './pi-driver.js';
 import {
@@ -24,6 +24,34 @@ import {
   resolvePiAssetPath,
   sha256Hex,
 } from './pi-rpc-assets.js';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+import { McpPermissionServer } from '../core/mcp-permission-server.js';
+
+function createHarness(prefix: string, opts?: HarnessOptions) {
+  return createDriverHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createBroker: ({ repository, onPermissionRequested }) =>
+        new PermissionBroker({
+          repository,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
+          },
+        }),
+      createMounter: (args) => new SandboxMounter(args),
+      createMcpServer: (args) => new McpPermissionServer(args),
+    },
+    prefix,
+    opts,
+  );
+}
+type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 const T = { timeout: 90_000 };
 const HERE = path.dirname(fileURLToPath(import.meta.url));

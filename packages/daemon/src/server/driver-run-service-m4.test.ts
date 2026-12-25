@@ -20,7 +20,7 @@ import {
 } from '../drivers/core/types.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { type DriverRunCompletion, DriverRunService, DriverRunServiceError } from './driver-run-service.js';
-import { createTempGitRepo } from './m3-test-fixture.js';
+import { createTempGitRepo } from '@agent-delegate/test-kit';
 
 const CAPS = {
   interactiveApproval: true,

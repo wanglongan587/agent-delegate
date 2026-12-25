@@ -1,3 +1,4 @@
+import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ import {
 import { buildL1RouterSessionId, GroupRouter } from './group-router.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_DIR = path.resolve(THIS_DIR, '../../test-harness');
+
 const FAKE_CLAUDE_BIN = path.join(HARNESS_DIR, 'fake-claude');
 const FAKE_PI_BIN = path.join(HARNESS_DIR, 'fake-pi');
 

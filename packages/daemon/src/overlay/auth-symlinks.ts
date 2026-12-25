@@ -17,7 +17,7 @@ import {
   type SymlinkedAuthFile,
 } from './types.js';
 
-export interface AuthSymlinkTargetSpec {
+interface AuthSymlinkTargetSpec {
   readonly adapter: 'codex' | 'pi' | 'opencode';
   readonly relativeHomeDirs: readonly string[];
   readonly fileName: string;
@@ -26,7 +26,7 @@ export interface AuthSymlinkTargetSpec {
   readonly destFileName: string;
 }
 
-export const AUTH_SYMLINK_TARGETS: readonly AuthSymlinkTargetSpec[] = [
+const AUTH_SYMLINK_TARGETS: readonly AuthSymlinkTargetSpec[] = [
   {
     adapter: 'codex',
     relativeHomeDirs: ['.codex'],
@@ -77,13 +77,13 @@ export const AUTH_SYMLINK_TARGETS: readonly AuthSymlinkTargetSpec[] = [
   },
 ] as const;
 
-export interface MountAuthSymlinksOptions {
+interface MountAuthSymlinksOptions {
   readonly sandboxDir: string;
   readonly adapterId?: AdapterId;
   readonly userHomeDir?: string;
 }
 
-export interface MountAuthSymlinksResult {
+interface MountAuthSymlinksResult {
   readonly symlinkedAuthFiles: readonly SymlinkedAuthFile[];
   readonly skippedAuthFiles: readonly SkippedAuthFile[];
 }

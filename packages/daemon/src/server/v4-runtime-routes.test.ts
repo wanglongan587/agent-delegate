@@ -17,17 +17,19 @@ import {
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import type { SqliteStore } from '../db/sqlite-store.js';
-import {
-  cleanupDir,
-  collectWsFrames,
-  createTempGitRepo,
-  listEvents,
-  m3Api,
-  makeIsolatedEnv,
-  rawM3HttpRequest,
-  startM5Daemon,
-} from './m3-test-fixture.js';
+import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { createV4RuntimeRoutes } from './v4-runtime-routes.js';
+import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 async function waitUntil(fn: () => Promise<boolean> | boolean, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;

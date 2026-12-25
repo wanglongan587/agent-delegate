@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RawLogPointer } from '@agent-delegate/contracts';
 import { createCodexExecState, parseCodexExecLine } from './codex-exec-parser.js';
-import { buildCodexExecLines, type ExecLine } from './codex-test-fixtures.js';
+import { buildCodexExecLines, type ExecLine } from '@agent-delegate/test-kit';
 
 const CTX = { runId: 'run_exec', sessionId: 'sess_exec' };
 const F: RawLogPointer = { filePath: '/logs/run_exec/agent.jsonl', byteOffset: 0, byteLength: 10 };

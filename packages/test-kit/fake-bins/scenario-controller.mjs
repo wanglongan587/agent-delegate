@@ -366,7 +366,7 @@ export function sanitizeSessionStorageKey(rawId) {
   if (typeof rawId === 'string' && SAFE_ID_REGEX.test(rawId) && !rawId.includes('..')) {
     return rawId;
   }
-  let rawStr = '';
+  let rawStr;
   if (typeof rawId === 'string') {
     rawStr = rawId;
   } else {

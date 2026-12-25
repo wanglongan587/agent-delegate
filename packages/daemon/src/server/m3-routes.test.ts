@@ -23,18 +23,18 @@ import {
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import { createM3Routes, type M3RouteDeps } from './index.js';
-import {
-  cleanupDir,
-  collectWsFrames,
-  createTempGitRepo,
-  isTerminal,
-  listEvents,
-  m3Api,
-  makeIsolatedEnv,
-  rawM3HttpRequest,
-  startM5Daemon,
-  waitForRunStatus,
-} from './m3-test-fixture.js';
+import { cleanupDir, collectWsFrames, createTempGitRepo, isTerminal, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
+import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 interface ApiErrorBody {
   code: string;

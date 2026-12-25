@@ -20,7 +20,7 @@ export type SandboxErrorCode =
   | 'BASELINE_MISMATCH'
   | 'SNAPSHOT_LIMIT_EXCEEDED';
 
-export type OverlayErrorCode = SandboxErrorCode;
+type OverlayErrorCode = SandboxErrorCode;
 
 export class SandboxError extends Error {
   readonly code: SandboxErrorCode;
@@ -40,7 +40,6 @@ export class SandboxError extends Error {
   }
 }
 
-export { SandboxError as OverlayError };
 
 export type OverlaySkillInput =
   | string
@@ -49,7 +48,7 @@ export type OverlaySkillInput =
       readonly name?: string;
     };
 
-export type SandboxSkillInput = OverlaySkillInput;
+type SandboxSkillInput = OverlaySkillInput;
 
 export interface MountedSkill {
   readonly name: string;
@@ -168,7 +167,7 @@ export interface MountedOverlay {
 
 export type MountedSandbox = MountedOverlay;
 
-export type WorkspaceBaselineMode = 'git' | 'directory_snapshot' | 'none';
+type WorkspaceBaselineMode = 'git' | 'directory_snapshot' | 'none';
 
 export type WorktreeEntryFingerprint =
   | { readonly kind: 'missing' }
@@ -212,7 +211,7 @@ export interface WorkspaceBaseline {
   readonly capturedAt: string;
 }
 
-export type AllowPathViolationReason =
+type AllowPathViolationReason =
   | 'outside_allow_paths'
   | 'read_only_violation'
   | 'git_metadata_protected'

@@ -1,3 +1,4 @@
+import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +17,7 @@ import { CodexQuotaClient } from './codex-quota-client.js';
 import { computeDoctorOk, detectWsl, DoctorService } from './doctor-service.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_DIR = path.resolve(THIS_DIR, '../../test-harness');
+
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
 
 const STUB_CAPABILITIES = {

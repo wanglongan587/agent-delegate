@@ -16,11 +16,11 @@ import {
   SandboxError,
 } from './types.js';
 
-export const SAFE_SKILL_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const SAFE_SKILL_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 export const MAX_SKILL_SCAN_DEPTH = 16;
 export const MAX_SKILL_SCAN_ENTRIES = 1_000;
 
-export interface MountSkillsOptions {
+interface MountSkillsOptions {
   readonly statePaths: StatePaths;
   readonly sandboxDir: string;
   readonly skillInputs?: readonly OverlaySkillInput[];

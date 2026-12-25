@@ -278,6 +278,17 @@ export function checkRepoHygiene(options = {}) {
         `Move pnpm workspace build/override settings from ${relManifest} into pnpm-workspace.yaml.`,
       );
     }
+    if (
+      relManifest !== 'packages/test-kit/package.json' &&
+      Object.prototype.hasOwnProperty.call(pkg.dependencies ?? {}, '@agent-delegate/test-kit')
+    ) {
+      pushViolation(
+        'testkit-in-prod-deps',
+        relManifest,
+        `${relManifest} declares "@agent-delegate/test-kit" under production "dependencies"`,
+        `Move "@agent-delegate/test-kit" to "devDependencies" in ${relManifest} so test tooling never enters production runtime bundles.`,
+      );
+    }
     const allDeps = {
       ...(pkg.dependencies ?? {}),
       ...(pkg.devDependencies ?? {}),
@@ -537,6 +548,18 @@ export function checkRepoHygiene(options = {}) {
           `Remove "${rel}" from git tracking; store screenshots, acceptance reports, and build outputs in GitHub Issues/PRs or CI Artifacts.`,
         );
       }
+    }
+
+    if (
+      /^packages\/(?!test-kit\/)[^/]+\/src\/.*(?:test-fixture|test-harness)/i.test(rel) &&
+      !/\.(?:test|spec)\.[^/]+$/i.test(rel)
+    ) {
+      pushViolation(
+        'prod-src-test-fixture',
+        rel,
+        `Test fixture or harness "${rel}" resides inside a production package src/ directory`,
+        `Move "${rel}" into packages/test-kit/ so production src/ never mixes test support code.`,
+      );
     }
 
     if (

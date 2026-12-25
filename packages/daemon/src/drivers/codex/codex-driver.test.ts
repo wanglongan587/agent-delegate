@@ -7,22 +7,33 @@ import { fileURLToPath } from 'node:url';
 import { CreateDriverRunResponseSchema, DaemonListeningBannerSchema, type CanonicalAgentEvent } from '@agent-delegate/contracts';
 import { isPosixPlatform } from '../../config/index.js';
 import { readRawLogPointerUtf8, resolveSpawnTarget } from '../../supervisor/index.js';
-import { cleanupDir, makeIsolatedEnv } from '../../server/m5-test-fixture.js';
+import { cleanupDir, makeIsolatedEnv } from '@agent-delegate/test-kit';
 import { InvalidSessionIdError, SteerFallbackError } from '../core/types.js';
 import { CodexDriver, describeCodexBinaryMissing } from './codex-driver.js';
-import {
-  buildIsolatedEnv,
-  checkGitClean,
-  collectEvents,
-  createLiveHarness,
-  FAKE_CODEX,
-  initGitRepo,
-  isPidAlive,
-  StubVerifyMounter,
-  waitForCondition,
-  writeFallbackWrapper,
-  type LiveHarness,
-} from './live-test-harness.js';
+import { buildIsolatedEnv, checkGitClean, collectEvents, FAKE_CODEX, initGitRepo, isPidAlive, createVerifyResultMounter, waitForCondition, writeFallbackWrapper, createLiveHarnessWith, type HarnessOptions as LiveHarnessOptions } from '@agent-delegate/test-kit';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+
+function createLiveHarness(prefix: string, opts?: LiveHarnessOptions) {
+  return createLiveHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createMounter: (args) => {
+        const mounterOptions: SandboxMounterOptions = args;
+        return { mounter: new SandboxMounter(mounterOptions), mounterOptions };
+      },
+      createBroker: (repository) => new PermissionBroker({ repository }),
+    },
+    prefix,
+    opts,
+  );
+}
+type LiveHarness = ReturnType<typeof createLiveHarness>;
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -550,7 +561,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
   it('out-of-scope edits: real mounter subclass with forced verification failure -> failed error + outOfScopePaths', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-codex-oos-');
     try {
-      const stubMounter = new StubVerifyMounter(h.mounterOptions, {
+      const stubMounter = createVerifyResultMounter(h.mounter, {
         ok: false,
         mode: 'git',
         gitStatusClean: false,

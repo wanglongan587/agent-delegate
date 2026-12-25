@@ -25,7 +25,7 @@
     "build": "tsc -b tsconfig.build.json && node --input-type=module -e \"import { copyFileSync, mkdirSync } from 'node:fs'; mkdirSync('dist/drivers/core', { recursive: true }); copyFileSync('src/drivers/core/mcp-stdio-bridge.mjs', 'dist/drivers/core/mcp-stdio-bridge.mjs'); mkdirSync('dist/drivers/pi', { recursive: true }); for (const f of ['approval-hook.mjs', 'selftest-extension.mjs']) { copyFileSync('src/drivers/pi/' + f, 'dist/drivers/pi/' + f); }\"",
     "typecheck": "tsc -b tsconfig.build.json && tsc -p tsconfig.test.json --noEmit",
     "test:compile": "node ../../scripts/run-tests.mjs --compile-only",
-    "test:fast": "pnpm run test:compile && node ../../tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test dist-test/index.test.js dist-test/domain/plan/*.test.js dist-test/db/*.test.js dist-test/server/protocol-contracts.test.js",
+    "test:fast": "pnpm run test:compile && node ../../tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test dist-test/index.test.js dist-test/domain/plan/*.test.js dist-test/db/*.test.js dist-test/server/protocol-contracts.test.js dist-test/drivers/driver-transcript-replay.test.js",
     "test": "pnpm run build && node ../../tooling/checks/run-with-clean-stderr.mjs -- node ../../scripts/run-tests.mjs"
   },
   "dependencies": {
@@ -37,6 +37,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@agent-delegate/test-kit": "workspace:*",
     "@types/node": "^22.20.7",
     "@types/ws": "^8.18.2",
     "fast-check": "^5.0.1"

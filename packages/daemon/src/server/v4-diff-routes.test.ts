@@ -23,17 +23,19 @@ import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import { ChannelsRepository, WorktreeSnapshotsRepository } from '../db/index.js';
 import { type PrCommandInvocation, WorktreeManagerError } from '../planner/worktree-manager.js';
-import {
-  cleanupDir,
-  collectWsFrames,
-  createTempGitRepo,
-  listEvents,
-  m3Api,
-  makeIsolatedEnv,
-  rawM3HttpRequest,
-  startM5Daemon,
-} from './m3-test-fixture.js';
+import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { createV4DiffRoutes } from './v4-diff-routes.js';
+import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 function gitSync(cwd: string, args: readonly string[]): string {
   return execFileSync('git', [...args], {

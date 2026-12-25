@@ -1,3 +1,4 @@
+import { FAKE_CLAUDE as FAKE_CLAUDE_BIN, FAKE_CODEX as FAKE_CODEX_BIN, FAKE_OPENCODE as FAKE_OPENCODE_BIN, FAKE_PI as FAKE_PI_BIN } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,10 +12,10 @@ import {
   reconcilePlansOnStartup,
 } from './startup-reconciler.js';
 
-const FAKE_CLAUDE_BIN = path.resolve(import.meta.dirname, '../../test-harness/fake-claude');
-const FAKE_CODEX_BIN = path.resolve(import.meta.dirname, '../../test-harness/fake-codex');
-const FAKE_OPENCODE_BIN = path.resolve(import.meta.dirname, '../../test-harness/fake-opencode');
-const FAKE_PI_BIN = path.resolve(import.meta.dirname, '../../test-harness/fake-pi');
+
+
+
+
 
 function createGitRepo(prefix: string): { dir: string; cleanup(): void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));

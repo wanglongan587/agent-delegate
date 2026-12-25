@@ -22,17 +22,30 @@ import {
 } from './opencode-serve-client.js';
 import { parsePermissionRecord } from './opencode-sse-mapper.js';
 import { readDriverFrame, DriverFrameLog } from './driver-frame-log.js';
-import {
-  checkGitClean,
-  collectEvents,
-  createLiveHarness,
-  FAKE_OPENCODE,
-  isPidAlive,
-  StubVerifyMounter,
-  waitForCondition,
-  writeFallbackWrapper,
-  type LiveHarness,
-} from '../codex/live-test-harness.js';
+import { checkGitClean, collectEvents, FAKE_OPENCODE, isPidAlive, createVerifyResultMounter, waitForCondition, writeFallbackWrapper, createLiveHarnessWith, type HarnessOptions as LiveHarnessOptions } from '@agent-delegate/test-kit';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+
+function createLiveHarness(prefix: string, opts?: LiveHarnessOptions) {
+  return createLiveHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createMounter: (args) => {
+        const mounterOptions: SandboxMounterOptions = args;
+        return { mounter: new SandboxMounter(mounterOptions), mounterOptions };
+      },
+      createBroker: (repository) => new PermissionBroker({ repository }),
+    },
+    prefix,
+    opts,
+  );
+}
+type LiveHarness = ReturnType<typeof createLiveHarness>;
 
 function types(events: CanonicalAgentEvent[]): string[] {
   return events.map((e) => e.type);
@@ -556,7 +569,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
   it('out-of-scope edits: real mounter subclass with forced verification failure -> failed error + outOfScopePaths', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-oc-oos-');
     try {
-      const stubMounter = new StubVerifyMounter(h.mounterOptions, {
+      const stubMounter = createVerifyResultMounter(h.mounter, {
         ok: false,
         mode: 'git',
         gitStatusClean: false,

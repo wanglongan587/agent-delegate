@@ -3,29 +3,37 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { isPosixPlatform } from '../../config/index.js';
-import { checkGitClean, type SandboxMounter } from '../../sandbox/index.js';
+import { checkGitClean, SandboxMounter } from '../../sandbox/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker, SteerFallbackError } from '../core/index.js';
-import {
-  assertStaysAlive,
-  collect,
-  createHarness,
-  DETERMINISTIC_REAP_BACKEND,
-  FAKE_CLAUDE,
-  isPidAlive,
-  killOrphans,
-  outOfScopeMounterStub,
-  REAP_WAIT_MS,
-  type ToolFinished,
-  type ToolStarted,
-  TEST_TIMEOUT_MS,
-  types,
-  type TurnFailed,
-  waitForCondition,
-} from '../_shared/driver-test-harness.js';
+import { assertStaysAlive, collect, DETERMINISTIC_REAP_BACKEND, FAKE_CLAUDE, isPidAlive, killOrphans, outOfScopeMounterStub, REAP_WAIT_MS, type ToolFinished, type ToolStarted, TEST_TIMEOUT_MS, types, type TurnFailed, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
 import { buildClaudeTurnPlan, type ClaudeCodeDriverOptions, ClaudeCodeDriver } from './claude-code-driver.js';
 import type { DriverTurnRequest } from '../core/index.js';
+import { initializeStateRoot } from '../../config/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { McpPermissionServer } from '../core/mcp-permission-server.js';
+
+function createHarness(prefix: string, opts?: HarnessOptions) {
+  return createDriverHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createBroker: ({ repository, onPermissionRequested }) =>
+        new PermissionBroker({
+          repository,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
+          },
+        }),
+      createMounter: (args) => new SandboxMounter(args),
+      createMcpServer: (args) => new McpPermissionServer(args),
+    },
+    prefix,
+    opts,
+  );
+}
 
 const T = { timeout: TEST_TIMEOUT_MS };
 

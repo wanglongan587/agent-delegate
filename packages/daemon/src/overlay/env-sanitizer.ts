@@ -11,7 +11,7 @@ const FORBIDDEN_TOKEN_ENV_KEYS_LOWER: ReadonlySet<string> = new Set(
   FORBIDDEN_TOKEN_ENV_KEYS.map((key) => key.toLowerCase()),
 );
 
-export interface SanitizeChildEnvOptions {
+interface SanitizeChildEnvOptions {
   readonly adapterId?: AdapterId;
   readonly claudeConfigDir?: string | null;
   readonly codexHomeDir: string;

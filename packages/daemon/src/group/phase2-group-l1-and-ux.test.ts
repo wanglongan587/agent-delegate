@@ -1,3 +1,4 @@
+import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,7 +41,7 @@ import {
 import { GroupService } from './group-service.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_DIR = path.resolve(THIS_DIR, '../../test-harness');
+
 const FAKE_CLAUDE_BIN = path.join(HARNESS_DIR, 'fake-claude');
 
 const MOCK_CAPS = {

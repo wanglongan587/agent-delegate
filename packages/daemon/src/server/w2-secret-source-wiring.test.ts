@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';
-import { cleanupDir, makeIsolatedEnv, type IsolatedEnv } from './m5-test-fixture.js';
+import { cleanupDir, makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 
 // ---------------------------------------------------------------------------
 // Wave 2 / B1 — the PRODUCTION composition root (`cli/m5-serve-config.ts`) must hand the daemon

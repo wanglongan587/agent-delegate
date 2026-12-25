@@ -2,13 +2,20 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { ChannelResponseSchema, WorkspaceResponseSchema } from '@agent-delegate/contracts';
-import {
-  cleanupDir,
-  m3Api,
-  makeIsolatedEnv,
-  rawM3HttpRequest,
-  startM5Daemon,
-} from './m3-test-fixture.js';
+import { cleanupDir, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
+import path from 'node:path';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 // Minimal valid 1x1 PNG (67 bytes)
 const TINY_PNG_BYTES = Buffer.from(

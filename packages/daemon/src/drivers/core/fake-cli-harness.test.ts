@@ -1,3 +1,4 @@
+import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { type ChildProcessByStdio, execFileSync, spawn } from 'node:child_process';
@@ -24,7 +25,7 @@ import {
 } from './index.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_DIR = path.resolve(THIS_DIR, '../../../test-harness');
+
 const FAKE_CLAUDE = path.join(HARNESS_DIR, 'fake-claude');
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
 const FAKE_OPENCODE = path.join(HARNESS_DIR, 'fake-opencode');

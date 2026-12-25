@@ -8,14 +8,16 @@ import { buildSystemdUnitName, detectBackendDetailed, isDeadProcState, readProcS
 import {
   assertStaysAlive,
   collect,
-  createHarness,
+  createDriverHarnessWith,
+  createLiveHarnessWith,
   DETERMINISTIC_REAP_BACKEND,
+  type HarnessOptions,
+  type HarnessOptions as LiveHarnessOptions,
   isPidAlive,
   REAP_WAIT_MS,
   TEST_TIMEOUT_MS,
   waitForCondition,
-} from './driver-test-harness.js';
-import { createLiveHarness } from '../codex/live-test-harness.js';
+} from '@agent-delegate/test-kit';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import {
   awaitAbortedProbes,
@@ -32,6 +34,50 @@ import {
   toRawLogPointer,
   withProbeAbortSignal,
 } from './driver-utils.js';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+import { McpPermissionServer } from '../core/mcp-permission-server.js';
+
+function createHarness(prefix: string, opts?: HarnessOptions) {
+  return createDriverHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createBroker: ({ repository, onPermissionRequested }) =>
+        new PermissionBroker({
+          repository,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
+          },
+        }),
+      createMounter: (args) => new SandboxMounter(args),
+      createMcpServer: (args) => new McpPermissionServer(args),
+    },
+    prefix,
+    opts,
+  );
+}
+
+function createLiveHarness(prefix: string, opts?: LiveHarnessOptions) {
+  return createLiveHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createMounter: (args) => {
+        const mounterOptions: SandboxMounterOptions = args;
+        return { mounter: new SandboxMounter(mounterOptions), mounterOptions };
+      },
+      createBroker: (repository) => new PermissionBroker({ repository }),
+    },
+    prefix,
+    opts,
+  );
+}
 
 function frame(line: string, overrides: Partial<StdoutLineFrame> = {}): StdoutLineFrame {
   return {

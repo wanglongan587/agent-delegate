@@ -9,26 +9,34 @@ import { checkGitClean } from '../../sandbox/index.js';
 import { resolveSpawnTarget } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
 import type { DriverTurnRequest } from '../core/index.js';
-import {
-  assertStaysAlive,
-  collect,
-  createHarness,
-  DETERMINISTIC_REAP_BACKEND,
-  FAKE_PI,
-  isPidAlive,
-  killOrphans,
-  mounterWithEditAfterBaseline,
-  outOfScopeMounterStub,
-  REAP_WAIT_MS,
-  TEST_TIMEOUT_MS,
-  types,
-  type ToolFinished,
-  type ToolStarted,
-  type TurnFailed,
-  waitForCondition,
-} from '../_shared/driver-test-harness.js';
+import { assertStaysAlive, collect, DETERMINISTIC_REAP_BACKEND, FAKE_PI, isPidAlive, killOrphans, mounterWithEditAfterBaseline, outOfScopeMounterStub, REAP_WAIT_MS, TEST_TIMEOUT_MS, types, type ToolFinished, type ToolStarted, type TurnFailed, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
 import { buildPiTurnPlan, filterPiSessionStatePaths, PiDriver, resolvePiSessionPath } from './pi-driver.js';
 import { PI_MISSING_SESSION_ID_MESSAGE } from './pi-stream-parser.js';
+import { initializeStateRoot } from '../../config/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { McpPermissionServer } from '../core/mcp-permission-server.js';
+
+function createHarness(prefix: string, opts?: HarnessOptions) {
+  return createDriverHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createBroker: ({ repository, onPermissionRequested }) =>
+        new PermissionBroker({
+          repository,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
+          },
+        }),
+      createMounter: (args) => new SandboxMounter(args),
+      createMcpServer: (args) => new McpPermissionServer(args),
+    },
+    prefix,
+    opts,
+  );
+}
 
 const T = { timeout: TEST_TIMEOUT_MS };
 type Harness = Awaited<ReturnType<typeof createHarness>>;

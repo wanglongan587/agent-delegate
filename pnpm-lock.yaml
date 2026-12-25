@@ -93,6 +93,9 @@ importers:
         specifier: ^3.25.76
         version: 3.25.76
     devDependencies:
+      '@agent-delegate/test-kit':
+        specifier: workspace:*
+        version: link:../test-kit
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
@@ -104,6 +107,22 @@ importers:
         version: 5.0.1
 
   packages/desktop: {}
+
+  packages/test-kit:
+    dependencies:
+      '@agent-delegate/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      ws:
+        specifier: ^8.23.0
+        version: 8.23.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
 
   packages/web:
     dependencies:

@@ -14,7 +14,19 @@ import type { AgentDriver, DriverProbeOptions } from '../drivers/core/types.js';
 import { probeCliVersion } from '../drivers/_shared/driver-utils.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
 import { DoctorService } from './doctor-service.js';
-import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
+import { api, cleanupDir, makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 const STUB_CAPABILITIES = {
   interactiveApproval: true,

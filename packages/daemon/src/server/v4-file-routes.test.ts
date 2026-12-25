@@ -16,13 +16,7 @@ import {
   stripWindowsVerbatimPrefix,
   WorkspaceFileService,
 } from '../services/workspace-file-service.js';
-import {
-  cleanupDir,
-  createTempGitRepo,
-  m3Api,
-  makeIsolatedEnv,
-  rawM3HttpRequest,
-} from './m3-test-fixture.js';
+import { cleanupDir, createTempGitRepo, m3Api, makeIsolatedEnv, rawM3HttpRequest } from '@agent-delegate/test-kit';
 
 function gitSync(cwd: string, args: readonly string[]): string {
   return execFileSync('git', [...args], {

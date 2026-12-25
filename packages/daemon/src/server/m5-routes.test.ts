@@ -6,7 +6,6 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { describe, it } from 'node:test';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
-import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
 import {
   type CanonicalAgentEvent,
   DoctorReportSchema,
@@ -20,17 +19,19 @@ import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { HttpRequestError } from './http-utils.js';
 import { createM5Routes, type M5RouteDeps } from './m5-routes.js';
 import type { DaemonRequestContext } from './types.js';
-import {
-  api,
-  cleanupDir,
-  getRun,
-  isTerminal,
-  listEvents,
-  makeIsolatedEnv,
-  rawHttpRequest,
-  startM5Daemon,
-  waitForRunStatus,
-} from './m5-test-fixture.js';
+import { api, cleanupDir, getRun, isTerminal, listEvents, makeIsolatedEnv, rawHttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../cli/m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 interface McpRpcResponse {
   jsonrpc?: string;

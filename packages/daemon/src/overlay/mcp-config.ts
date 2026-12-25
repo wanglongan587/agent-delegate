@@ -26,11 +26,11 @@ import {
 import { sanitizeSecretEnv } from './env-sanitizer.js';
 import { type OverlayMcpServerRef, SandboxError } from './types.js';
 
-export const SESSION_MCP_TOKEN_BYTE_LENGTH = 32;
+const SESSION_MCP_TOKEN_BYTE_LENGTH = 32;
 export const SESSION_MCP_TOKEN_REGEX = /^[0-9a-f]{64}$/;
 export const DEFAULT_DAEMON_MCP_SERVER_NAME = 'agent-delegate';
-export const DEFAULT_DELEGATE_MCP_HUB_SERVER_NAME = 'delegate_mcp_hub';
-export type DaemonMcpTransport = 'streamable_http' | 'stdio';
+const DEFAULT_DELEGATE_MCP_HUB_SERVER_NAME = 'delegate_mcp_hub';
+type DaemonMcpTransport = 'streamable_http' | 'stdio';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const FORBIDDEN_MULTILINE_CTRL_REGEX = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
@@ -54,7 +54,7 @@ export function resolveDaemonMcpTransport(
   return 'streamable_http';
 }
 
-export function constantTimeEquals(a: string, b: string): boolean {
+function constantTimeEquals(a: string, b: string): boolean {
   const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
   const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
   const bufA = Buffer.from(a, 'utf8');
@@ -67,7 +67,7 @@ export function constantTimeEquals(a: string, b: string): boolean {
  * Generates a fresh 256-bit (64 lowercase hex char) session-scoped MCP token guaranteed
  * distinct from `daemonToken` via constant-time comparison.
  */
-export function generateSessionMcpToken(daemonToken?: string): string {
+function generateSessionMcpToken(daemonToken?: string): string {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const candidate = crypto.randomBytes(SESSION_MCP_TOKEN_BYTE_LENGTH).toString('hex');
     if (daemonToken === undefined || !constantTimeEquals(candidate, daemonToken)) {
@@ -80,7 +80,7 @@ export function generateSessionMcpToken(daemonToken?: string): string {
   );
 }
 
-export function resolveSessionMcpToken(
+function resolveSessionMcpToken(
   providedToken: string | undefined,
   daemonToken?: string,
 ): string {
@@ -102,7 +102,7 @@ export function resolveSessionMcpToken(
   return providedToken;
 }
 
-export function validateMcpUrl(rawUrl: string): string {
+function validateMcpUrl(rawUrl: string): string {
   if (
     typeof rawUrl !== 'string' ||
     rawUrl.trim().length === 0 ||
@@ -266,7 +266,7 @@ function tomlMultilineBasicString(value: string, label: string): string {
   return JSON.stringify(value);
 }
 
-export interface BuildMcpConfigsInput {
+interface BuildMcpConfigsInput {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
   readonly daemonMcpTransport?: DaemonMcpTransport;
@@ -342,7 +342,7 @@ export function buildClaudeMcpConfig(input: {
 export type CodexApprovalPolicy = 'on-request' | 'never';
 export type CodexSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
 
-export interface CodexSandboxPolicy {
+interface CodexSandboxPolicy {
   readonly approvalPolicy: CodexApprovalPolicy;
   readonly sandboxMode: CodexSandboxMode;
 }
@@ -576,12 +576,12 @@ function unquoteTomlStringLiteral(raw: string): string | null {
   return null;
 }
 
-export interface InheritedCodexProviderRouting {
+interface InheritedCodexProviderRouting {
   readonly topLevelLines: readonly string[];
   readonly sectionBlocks: readonly string[];
 }
 
-export function extractCodexProviderRoutingFromToml(
+function extractCodexProviderRoutingFromToml(
   rawToml: string,
   opts?: {
     readonly userCodexHomeDir?: string;
@@ -952,7 +952,7 @@ export function buildPiMcpConfig(input: {
   };
 }
 
-export interface WriteSandboxMcpConfigsOptions {
+interface WriteSandboxMcpConfigsOptions {
   readonly mcpConfigPath: string;
   readonly opencodeConfigPath: string;
   readonly codexConfigPath: string;
@@ -978,7 +978,7 @@ export interface WriteSandboxMcpConfigsOptions {
   readonly workspaceBound?: boolean;
 }
 
-export interface WrittenSandboxMcpConfigs {
+interface WrittenSandboxMcpConfigs {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
   readonly sessionMcpToken: string;

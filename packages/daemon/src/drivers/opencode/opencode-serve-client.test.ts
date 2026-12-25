@@ -6,13 +6,30 @@ import {
   OpenCodeServeError,
 } from './opencode-serve-client.js';
 import { parseSseJson, type SseFrame } from './sse-parser.js';
-import {
-  createLiveHarness,
-  FAKE_OPENCODE,
-  waitForCondition,
-  writeFallbackWrapper,
-  type LiveHarness,
-} from '../codex/live-test-harness.js';
+import { FAKE_OPENCODE, waitForCondition, writeFallbackWrapper, createLiveHarnessWith, type HarnessOptions as LiveHarnessOptions } from '@agent-delegate/test-kit';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+
+function createLiveHarness(prefix: string, opts?: LiveHarnessOptions) {
+  return createLiveHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createMounter: (args) => {
+        const mounterOptions: SandboxMounterOptions = args;
+        return { mounter: new SandboxMounter(mounterOptions), mounterOptions };
+      },
+      createBroker: (repository) => new PermissionBroker({ repository }),
+    },
+    prefix,
+    opts,
+  );
+}
+type LiveHarness = ReturnType<typeof createLiveHarness>;
 
 function makeClient(h: LiveHarness, overrides?: { binary?: string; runId?: string; password?: string; readyTimeoutMs?: number; onSseFrame?: (f: SseFrame) => void }): OpenCodeServeClient {
   return new OpenCodeServeClient(

@@ -12,17 +12,19 @@ import {
 import { runCli } from './main.js';
 import { M5_CLI_COMMANDS } from './commands/m5.js';
 import { RUN_WAIT_EXIT_CODES } from './commands/run.js';
-import {
-  api,
-  cleanupDir,
-  getRun,
-  isTerminal,
-  listEvents,
-  makeIsolatedEnv,
-  startM5Daemon,
-  waitForNewRunId,
-  waitForRunStatus,
-} from '../server/m5-test-fixture.js';
+import { api, cleanupDir, getRun, isTerminal, listEvents, makeIsolatedEnv, type IsolatedEnv, waitForNewRunId, waitForRunStatus } from '@agent-delegate/test-kit';
+import { startDaemonRuntime, type RunningDaemonHandle } from './daemon-serve-runtime.js';
+import { m5ConfigureServer } from './m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BIN_PATH = path.resolve(THIS_DIR, '../../bin/agent-delegate.js');

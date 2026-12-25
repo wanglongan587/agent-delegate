@@ -1,3 +1,4 @@
+import { FAKE_CLAUDE as FAKE_CLAUDE_BIN, FAKE_PI as FAKE_PI_BIN } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,8 +28,8 @@ import { DriverRunService } from '../server/driver-run-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const FAKE_CLAUDE_BIN = path.resolve(THIS_DIR, '../../test-harness/fake-claude');
-const FAKE_PI_BIN = path.resolve(THIS_DIR, '../../test-harness/fake-pi');
+
+
 
 function gitSync(cwd: string, args: readonly string[]): string {
   return execFileSync('git', ['--no-optional-locks', '-c', 'core.quotepath=false', ...args], {

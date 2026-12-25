@@ -25,7 +25,6 @@
     "packages/daemon/src/services/channel-queue-service.ts": 1,
     "packages/daemon/src/supervisor/byte-offset-streamer.ts": 2,
     "packages/daemon/src/supervisor/process-supervisor.ts": 2,
-    "packages/daemon/test-harness/scenario-controller.mjs": 1,
     "packages/web/src/client/components/settings/EnginesView.tsx": 1,
     "packages/web/src/client/lib/syntax-highlight.ts": 1,
     "packages/web/src/client/stores/app-store.ts": 1,

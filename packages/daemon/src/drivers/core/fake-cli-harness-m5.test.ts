@@ -1,3 +1,4 @@
+import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +28,7 @@ import { PermissionBroker } from './permission-broker.js';
 import type { AgentDriver, DriverTurnResult } from './types.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_DIR = path.resolve(THIS_DIR, '../../../test-harness');
+
 const FAKE_BINS: Readonly<Record<AdapterId, string>> = {
   'claude-code': path.join(HARNESS_DIR, 'fake-claude'),
   codex: path.join(HARNESS_DIR, 'fake-codex'),

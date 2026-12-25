@@ -10,7 +10,30 @@ import {
 } from './codex-app-server-client.js';
 import { CODEX_APP_SERVER_MCP_ELICITATION_METHOD } from './codex-notification-mapper.js';
 import { JsonRpcRequestError } from './jsonrpc-lines.js';
-import { createLiveHarness, FAKE_CODEX, waitForCondition, writeFallbackWrapper, type LiveHarness } from './live-test-harness.js';
+import { FAKE_CODEX, waitForCondition, writeFallbackWrapper, createLiveHarnessWith, type HarnessOptions as LiveHarnessOptions } from '@agent-delegate/test-kit';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+
+function createLiveHarness(prefix: string, opts?: LiveHarnessOptions) {
+  return createLiveHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createMounter: (args) => {
+        const mounterOptions: SandboxMounterOptions = args;
+        return { mounter: new SandboxMounter(mounterOptions), mounterOptions };
+      },
+      createBroker: (repository) => new PermissionBroker({ repository }),
+    },
+    prefix,
+    opts,
+  );
+}
+type LiveHarness = ReturnType<typeof createLiveHarness>;
 
 function makeClient(h: LiveHarness, overrides?: { binary?: string; runId?: string; onNotification?: (n: { method: string; params: Record<string, unknown> }, f: StdoutLineFrame) => void; onServerRequest?: (r: { id: string | number; method: string; params: Record<string, unknown> }) => void; initializeTimeoutMs?: number }): CodexAppServerClient {
   return new CodexAppServerClient({

@@ -1,3 +1,4 @@
+import { FAKE_AGY } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,7 +22,7 @@ import {
 import { isAntigravityMcpSchemaReadPath, unwrapAntigravityMcpToolCall } from './antigravity-event-mapper.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const FAKE_AGY = path.resolve(THIS_DIR, '../../../test-harness/fake-agy');
+
 
 const tempDirs: string[] = [];
 afterEach(() => {

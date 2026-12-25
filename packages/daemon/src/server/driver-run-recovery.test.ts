@@ -29,7 +29,7 @@ import {
   DriverRunServiceError,
   INTERRUPTED_RUN_ERROR_MESSAGE,
 } from './driver-run-service.js';
-import { api, cleanupDir, makeIsolatedEnv } from './m5-test-fixture.js';
+import { api, cleanupDir, makeIsolatedEnv } from '@agent-delegate/test-kit';
 
 const T0 = '2026-12-01T00:00:00.000Z';
 const T1 = '2026-12-01T00:00:01.000Z';

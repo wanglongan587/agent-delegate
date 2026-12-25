@@ -20,15 +20,35 @@ import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../sandbox/index.js';
 import { buildSystemdUnitName, inspectSystemdUnit, type ManagedProcessHandle, type ManagedSpawnSpec } from '../../supervisor/index.js';
 import type { DriverTurnRequest, DriverTurnResult } from '../core/index.js';
-import {
-  collect,
-  createHarness,
-  isPidAlive,
-  TEST_TIMEOUT_MS,
-  types,
-  waitForCondition,
-} from '../_shared/driver-test-harness.js';
+import { collect, isPidAlive, TEST_TIMEOUT_MS, types, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
 import { PI_AGENT_DIR_NAME, PiDriver, type DriverMounter, type DriverSupervisor, type PiDriverOptions } from './pi-driver.js';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter, type SandboxMounterOptions } from '../../sandbox/index.js';
+import { ProcessSupervisor } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+import { McpPermissionServer } from '../core/mcp-permission-server.js';
+
+function createHarness(prefix: string, opts?: HarnessOptions) {
+  return createDriverHarnessWith(
+    {
+      initializeStateRoot,
+      createMemoryStore: () => new SqliteStore({ dbPath: ':memory:' }),
+      createSupervisor: (args) => new ProcessSupervisor(args),
+      createBroker: ({ repository, onPermissionRequested }) =>
+        new PermissionBroker({
+          repository,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') onPermissionRequested(ev.requestId);
+          },
+        }),
+      createMounter: (args) => new SandboxMounter(args),
+      createMcpServer: (args) => new McpPermissionServer(args),
+    },
+    prefix,
+    opts,
+  );
+}
 
 const T = { timeout: TEST_TIMEOUT_MS };
 /** Upper bound for abort settlement: the driver grace is 3 s, so 20 s gives Windows parallel test runs headroom while remaining strictly bounded. */

@@ -8,10 +8,22 @@ import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeDaemonInfo } from '../config/daemon-info.js';
 import { initializeStateRoot, isPosixPlatform } from '../config/index.js';
-import { makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
+import { makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { M5_CLI_COMMANDS } from './commands/m5.js';
 import { resolveBrowserLaunchCommand, resolveDesktopExecutablePath } from './commands/ui.js';
 import { runCli } from './main.js';
+import { startDaemonRuntime, type RunningDaemonHandle } from './daemon-serve-runtime.js';
+import { m5ConfigureServer } from './m5-serve-config.js';
+
+function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
+  return startDaemonRuntime({
+    stateDir: path.join(iso.tmp, 'state'),
+    host: '127.0.0.1',
+    port: 0,
+    env: iso.env,
+    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
+  });
+}
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BIN_PATH = path.resolve(THIS_DIR, '../../bin/agent-delegate.js');

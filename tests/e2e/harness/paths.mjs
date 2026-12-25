@@ -9,7 +9,7 @@ export const E2E_ROOT = path.join(REPO_ROOT, 'tests/e2e');
 
 export const CLI_BIN = path.join(REPO_ROOT, 'packages/daemon/bin/agent-delegate.js');
 export const SUBREAPER_SCRIPT = path.join(REPO_ROOT, 'packages/daemon/scripts/subreaper-wrapper.py');
-export const TEST_HARNESS_DIR = path.join(REPO_ROOT, 'packages/daemon/test-harness');
+export const TEST_HARNESS_DIR = path.join(REPO_ROOT, 'packages/test-kit/fake-bins');
 
 export const FAKE_BINS = Object.freeze({
   claude: path.join(TEST_HARNESS_DIR, 'fake-claude'),

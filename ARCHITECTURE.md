@@ -14,6 +14,7 @@
 | `packages/daemon`（`@agent-delegate/daemon`） | 单端口 Loopback 守护进程（HTTP + WS + `/mcp` + 可选独立 HTTPS 移动端最小面）、SQLite WAL 仓储、进程树监管器、五类 CLI 驱动、双层 Git Worktree 与薄 CLI 客户端 | 仅依赖契约包与纯 JS 基础设施库；严格遵守内部 **7 层六边形单向依赖**；生产 `dist/` 零测试与夹具 |
 | `packages/web`（`@agent-delegate/web`） | React 19 + Zustand + `esbuild-wasm` + 原生 CSS `@layer` 工作台前端（收件箱、对话流、证据台/全宽审阅、圆桌、记忆与规则、设置） | 仅依赖契约包与前端基础库（严禁 import `daemon` 或 `node:*`）；严格遵守 **Feature-Sliced 单向分层** 与 `interface.json` 符号可见性门禁 |
 | `packages/desktop`（`@agent-delegate/desktop`） | Tauri 2 Windows 原生外壳（Rust 单实例锁、窗口唤醒、便携 Node 运行时托管与系统托盘生命周期） | 打包脚本 `bundle-portable-node.mjs` 对 `staging/runtime` 执行零 `*.test.*`、`*fixture*`、`*.map` 硬断言 |
+| `packages/test-kit`（`@agent-delegate/test-kit`） | 私有测试工具与夹具包：五类 fake CLI 桩（`fake-bins/`）、隔离环境构建器、HTTP/WS 测试客户端与脱敏驱动 Transcript | **严格仅限 `devDependencies`**：严禁任何生产包 `dependencies` 引用，绝不进入生产 `dist/` 或桌面 `runtime/` |
 | `tooling/checks` | 十道 100% 纯 JS 机械架构与质量门禁脚本及棘轮基线（自带 `.test.mjs` 单元测试与修复指引） | 仅限开发与 CI 门禁调用，绝不进入桌面端发布产物 |
 
 ---

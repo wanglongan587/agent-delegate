@@ -13,8 +13,6 @@
   "include": ["src/**/*.ts"],
   "exclude": [
     "src/**/*.test.ts",
-    "src/**/*test-fixture*.ts",
-    "src/**/*test-harness*.ts",
     "dist",
     "dist-test"
   ]

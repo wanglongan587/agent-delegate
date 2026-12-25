@@ -15,9 +15,9 @@ import {
   SandboxError,
 } from './types.js';
 
-export const MAX_MEMORY_FILE_BYTES = 1 * 1024 * 1024; // 1 MiB
+const MAX_MEMORY_FILE_BYTES = 1 * 1024 * 1024; // 1 MiB
 
-export interface AssembleSystemPromptOptions {
+interface AssembleSystemPromptOptions {
   readonly statePaths: StatePaths;
   readonly systemPromptPath: string;
   readonly personaPrompt?: string;
@@ -33,7 +33,7 @@ export interface AssembleSystemPromptOptions {
   readonly mountedSkills: readonly MountedSkill[];
 }
 
-export interface AssembledSystemPromptResult {
+interface AssembledSystemPromptResult {
   readonly systemPromptPath: string;
   readonly systemPromptContent: string;
   readonly systemPromptBytes: number;
@@ -44,7 +44,7 @@ export interface AssembledSystemPromptResult {
  * symlinks, FIFOs/sockets/dirs, foreign-UID files, and oversized files (`> MAX_MEMORY_FILE_BYTES`).
  * Returns `''` when the file does not exist (`ENOENT`).
  */
-export function readMemoryFileSafely(filePath: string): string {
+function readMemoryFileSafely(filePath: string): string {
   assertValidPathInput(filePath, 'memoryFilePath');
   const opened = openExistingRegularFileNoFollow(filePath);
   if (opened === null) {
