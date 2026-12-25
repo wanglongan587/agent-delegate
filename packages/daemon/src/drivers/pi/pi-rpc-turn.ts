@@ -1,15 +1,18 @@
-import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/contracts';
+import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
-import { buildToolDescription, toRawLogPointer } from '../_shared/driver-utils.js';
+import { toRawLogPointer } from '../_shared/driver-utils.js';
 import {
-  categorizeTool,
   createCanonicalEvent,
-  evaluatePermissionPolicy,
-  extractToolTargets,
-  sanitizeNativeSessionId,
   type PermissionBroker,
   type PermissionPolicyContext,
 } from '../core/index.js';
+import {
+  approvePiRpcToolCall,
+  type PiRpcFailureKind,
+  type PiRpcState,
+  type PiRpcTrackedToolEntry,
+  validatePiRpcStateData,
+} from './pi-rpc-approval.js';
 import {
   PiRpcClosedError,
   PiRpcCommandTimeoutError,
@@ -19,7 +22,7 @@ import {
   type PiRpcResponse,
   type PiUiResponsePayload,
 } from './pi-rpc-process.js';
-import { classifyUiRequest, samePiSessionPath } from './pi-rpc-protocol.js';
+import { classifyUiRequest } from './pi-rpc-protocol.js';
 import { PiStreamParser } from './pi-stream-parser.js';
 
 export interface PiRpcTimeouts {
@@ -40,8 +43,6 @@ export const DEFAULT_PI_RPC_TIMEOUTS: PiRpcTimeouts = {
 
 export const PI_AMBIGUOUS_TOOL_CALL_ID_MESSAGE = 'ambiguous duplicate toolCallId';
 
-export type PiRpcFailureKind = 'permission_denied' | 'ungated_tool_execution';
-
 export type PiRpcTurnOutcome =
   | { readonly kind: 'settled'; readonly aborted: boolean }
   | { readonly kind: 'handled' }
@@ -54,12 +55,6 @@ export type PiRpcTurnOutcome =
     }
   | { readonly kind: 'closed'; readonly exit: PiRpcExit | null; readonly message: string }
   | { readonly kind: 'handshake_failed'; readonly message: string };
-
-export interface PiRpcState {
-  readonly sessionFile: string;
-  readonly nativeSessionId: string;
-  readonly modelId: string;
-}
 
 export interface PiRpcTurnOptions {
   readonly process: PiRpcProcess;
@@ -77,16 +72,6 @@ export interface PiRpcTurnOptions {
   /** Canonical event sink (the driver's queue). */
   readonly emit: (event: CanonicalAgentEvent) => void;
   readonly now?: () => string;
-}
-
-interface ToolEntry {
-  readonly toolName: string;
-  readonly args: unknown;
-  state: 'open' | 'ended';
-  poisoned: boolean;
-  uiId: string | null;
-  requestId: string | null;
-  allowWritten: boolean;
 }
 
 interface UiEntry {
@@ -119,7 +104,13 @@ const KNOWN_NON_CRITICAL = new Set([
   'session',
   'tool_execution_update',
 ]);
-const PARSER_FORWARDED = new Set(['message_update', 'turn_end', 'agent_end', 'tool_execution_update', 'session']);
+const PARSER_FORWARDED = new Set([
+  'message_update',
+  'turn_end',
+  'agent_end',
+  'tool_execution_update',
+  'session',
+]);
 
 function raceTimeout<T>(p: Promise<T>, ms: number): Promise<T | 'timeout'> {
   return new Promise((resolve) => {
@@ -157,7 +148,7 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
   readonly outcome: Promise<PiRpcTurnOutcome>;
 
   private readonly timeouts: PiRpcTimeouts;
-  private readonly tools = new Map<string, ToolEntry>();
+  private readonly tools = new Map<string, PiRpcTrackedToolEntry>();
   private readonly ui = new Map<string, UiEntry>();
   private readonly liveRequests = new Map<string, string>();
   private readonly writeTasks = new Set<Promise<unknown>>();
@@ -165,13 +156,11 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
   private readonly turnAbort = new AbortController();
   private resolveOutcome!: (o: PiRpcTurnOutcome) => void;
   private outcomeResolved = false;
-  private terminalRequest:
-    | {
-        cause: 'user' | 'timeout' | 'fatal' | 'permission_denied';
-        message: string;
-        policyFailureKind?: PiRpcFailureKind;
-      }
-    | null = null;
+  private terminalRequest: {
+    cause: 'user' | 'timeout' | 'fatal' | 'permission_denied';
+    message: string;
+    policyFailureKind?: PiRpcFailureKind;
+  } | null = null;
   private terminationPromise: Promise<void> | null = null;
   private promptWritten = false;
   private promptAccepted = false;
@@ -179,7 +168,7 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
   private settledAborted = false;
   private state: PiRpcState | null = null;
   private detachedForPool = false;
-  private lastPolicyContext: PermissionPolicyContext;
+  private readonly lastPolicyContext: PermissionPolicyContext;
 
   constructor(private readonly opts: PiRpcTurnOptions) {
     this.timeouts = { ...DEFAULT_PI_RPC_TIMEOUTS, ...(opts.timeouts ?? {}) };
@@ -215,11 +204,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     await Promise.allSettled([...this.approvalTasks, ...this.writeTasks]);
   }
 
-  /**
-   * Detaches this turn from a persistent `PiRpcProcess` being returned to the warm pool.
-   * Once detached, late `abort()` / `finalize()` calls on this turn become no-ops so they can
-   * never close stdin or stop a process subsequently reused by Turn N+1.
-   */
   detachForPool(): void {
     if (this.detachedForPool) {
       return;
@@ -229,7 +213,10 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
       ui.status = 'answered';
     }
     this.liveRequests.clear();
-    this.opts.broker.expirePendingForRun(this.opts.runId, 'Turn finished before permission was resolved.');
+    this.opts.broker.expirePendingForRun(
+      this.opts.runId,
+      'Turn finished before permission was resolved.',
+    );
     if (this.opts.process.currentSink === this) {
       this.opts.process.setSink(null);
     }
@@ -240,54 +227,73 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
       return false;
     }
     const uiId = this.liveRequests.get(requestId);
-    if (uiId === undefined || this.opts.process.closed || this.terminalRequest !== null || this.outcomeResolved) {
+    if (
+      uiId === undefined ||
+      this.opts.process.closed ||
+      this.terminalRequest !== null ||
+      this.outcomeResolved
+    ) {
       return false;
     }
     const ui = this.ui.get(uiId);
     return ui !== undefined && ui.status === 'open' && !this.opts.process.hasResponded(uiId);
   }
 
-  // ------------------------------------------------------------------ handshake / prompt
-
-  async handshake(): Promise<{ readonly ok: true; readonly state: PiRpcState } | { readonly ok: false; readonly message: string }> {
+  async handshake(): Promise<
+    | { readonly ok: true; readonly state: PiRpcState }
+    | { readonly ok: false; readonly message: string }
+  > {
     const p = this.opts.process;
-    const run = async (): Promise<{ ok: true; state: PiRpcState } | { ok: false; message: string }> => {
+    const run = async (): Promise<
+      { ok: true; state: PiRpcState } | { ok: false; message: string }
+    > => {
       const statePromise = p.sendCommand('get_state', {}, this.timeouts.handshakeMs);
       statePromise.catch(() => {});
       await p.waitForReady();
       if (!p.readySeen) {
-        return { ok: false, message: 'Pi RPC process exited before the approval hook reported ready.' };
+        return {
+          ok: false,
+          message: 'Pi RPC process exited before the approval hook reported ready.',
+        };
       }
       let res: PiRpcResponse;
       try {
         res = await statePromise;
       } catch (err) {
-        return { ok: false, message: `Pi RPC get_state failed: ${err instanceof Error ? err.message : String(err)}` };
+        return {
+          ok: false,
+          message: `Pi RPC get_state failed: ${err instanceof Error ? err.message : String(err)}`,
+        };
       }
       if (!res.success || res.data === undefined) {
-        return { ok: false, message: `Pi RPC get_state was rejected: ${res.error ?? 'no data'}` };
+        return {
+          ok: false,
+          message: `Pi RPC get_state was rejected: ${res.error ?? 'no data'}`,
+        };
       }
       return validatePiRpcStateData(res.data, this.opts.plannedSessionPath);
     };
     const raced = await raceTimeout(run(), this.timeouts.handshakeMs);
-    let result: { ok: true; state: PiRpcState } | { ok: false; message: string };
-    if (raced === 'timeout') {
-      result = { ok: false, message: `Pi RPC handshake timed out after ${this.timeouts.handshakeMs}ms (ready/get_state).` };
-    } else {
-      result = raced;
-    }
+    const result: { ok: true; state: PiRpcState } | { ok: false; message: string } =
+      raced === 'timeout'
+        ? {
+            ok: false,
+            message: `Pi RPC handshake timed out after ${this.timeouts.handshakeMs}ms (ready/get_state).`,
+          }
+        : raced;
     if (result.ok) {
       this.state = result.state;
       return result;
     }
     if (!this.outcomeResolved && this.terminalRequest === null) {
-      // No prompt was written: tear down without clear_queue/abort commands.
-      void this.beginTermination({ cause: 'fatal', message: result.message }, { handshakeFailed: true });
+      void this.beginTermination(
+        { cause: 'fatal', message: result.message },
+        { handshakeFailed: true },
+      );
     }
     return result;
   }
 
-  /** Writes the user prompt. Resolution flows through `outcome`. */
   submitPrompt(prompt: string): void {
     if (this.promptWritten || this.outcomeResolved || this.terminalRequest !== null) {
       return;
@@ -296,13 +302,16 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     void (async () => {
       let res: PiRpcResponse;
       try {
-        res = await this.opts.process.sendCommand('prompt', { message: prompt }, this.timeouts.commandMs);
+        res = await this.opts.process.sendCommand(
+          'prompt',
+          { message: prompt },
+          this.timeouts.commandMs,
+        );
       } catch (err) {
         if (this.outcomeResolved || this.terminalRequest !== null) {
           return;
         }
         if (err instanceof PiRpcClosedError) {
-          // `onClosed` reports the closure outcome.
           return;
         }
         const message =
@@ -343,8 +352,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     this.fatal('malformed prompt response (unknown disposition)');
   }
 
-  // ------------------------------------------------------------------ sink
-
   onMalformed(frame: StdoutLineFrame): void {
     if (this.detachedForPool) {
       return;
@@ -367,12 +374,14 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
   }
 
   onClosed(exit: PiRpcExit): void {
-    // Closure invalidates every UI id and settles every waiter immediately.
     for (const ui of this.ui.values()) {
       ui.status = 'answered';
     }
     this.liveRequests.clear();
-    this.opts.broker.expirePendingForRun(this.opts.runId, 'Pi RPC transport closed before permission was resolved.');
+    this.opts.broker.expirePendingForRun(
+      this.opts.runId,
+      'Pi RPC transport closed before permission was resolved.',
+    );
     if (this.detachedForPool || this.outcomeResolved || this.terminalRequest !== null) {
       return;
     }
@@ -407,8 +416,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
       return;
     }
     if (this.terminalRequest !== null) {
-      // Teardown in progress: nothing is ACTED upon, but result/stream facts (e.g. the error end of
-      // the call that was just denied) are still recorded so the event stream stays truthful.
       if (type === 'tool_execution_end' || PARSER_FORWARDED.has(type)) {
         this.forwardToParser(record, frame);
       }
@@ -451,8 +458,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     return this.opts.now !== undefined ? this.opts.now() : new Date().toISOString();
   }
 
-  // ------------------------------------------------------------------ tools
-
   private handleToolStart(record: Record<string, unknown>, frame: StdoutLineFrame): void {
     const toolCallId = record['toolCallId'];
     const toolName = record['toolName'];
@@ -461,8 +466,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
       return;
     }
     if (toolCallId.length === 0) {
-      // No entry can ever be created for an empty id: it can never be approved, so any execution
-      // evidence for it is "ungated".
       return;
     }
     const existing = this.tools.get(toolCallId);
@@ -524,10 +527,7 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     if (this.promptAccepted) {
       this.settle({ kind: 'settled', aborted: this.settledAborted });
     }
-    // else: remembered (`sawAgentSettled`) until the `started` response arrives.
   }
-
-  // ------------------------------------------------------------------ approvals
 
   private handleUiRequest(record: Record<string, unknown>): void {
     const cls = classifyUiRequest(record);
@@ -551,7 +551,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     }
     const { uiId, toolCallId, toolName } = cls;
     if (this.ui.has(uiId) || this.opts.process.hasResponded(uiId)) {
-      // Replayed UI id: never create a second row and never touch the original dialog.
       this.stats.duplicateUiRequests += 1;
       return;
     }
@@ -560,7 +559,12 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
       return;
     }
     const entry = this.tools.get(toolCallId);
-    if (entry === undefined || entry.state === 'ended' || entry.poisoned || entry.toolName !== toolName) {
+    if (
+      entry === undefined ||
+      entry.state === 'ended' ||
+      entry.poisoned ||
+      entry.toolName !== toolName
+    ) {
       this.cancelOnce(uiId);
       return;
     }
@@ -572,9 +576,34 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     }
     entry.uiId = uiId;
     this.ui.set(uiId, { toolCallId, status: 'open' });
-    const task = this.approve(entry, toolCallId, uiId).catch((err: unknown) => {
-      // Approval pipeline failure (broker/DB): cancel the dialog once, then fail + evict so the
-      // model cannot keep retrying against a broken approval path.
+    const task = approvePiRpcToolCall({
+      entry,
+      uiId,
+      policyContext: this.lastPolicyContext,
+      broker: this.opts.broker,
+      runId: this.opts.runId,
+      sessionId: this.opts.sessionId,
+      processRunId: this.opts.processRunId,
+      workspaceId: this.opts.workspaceId,
+      channelId: this.opts.channelId,
+      subtaskId: this.opts.subtaskId,
+      agentId: this.opts.agentId,
+      signal: this.turnAbort.signal,
+      liveRequests: this.liveRequests,
+      onBrokerRow: () => {
+        this.stats.brokerRows += 1;
+      },
+      emit: (ev) => this.opts.emit(ev),
+      respond: (id, payload) => this.respond(id, payload),
+      isSettledOrTerminating: () => this.outcomeResolved || this.terminalRequest !== null,
+      onFatal: (message) => this.fatal(message),
+      onPermissionDenied: () =>
+        this.requestTermination({
+          cause: 'permission_denied',
+          message: 'Permission denied by the user; turn aborted.',
+          policyFailureKind: 'permission_denied',
+        }),
+    }).catch((err: unknown) => {
       this.cancelOnce(uiId);
       this.fatal(`approval pipeline error: ${err instanceof Error ? err.message : String(err)}`);
     });
@@ -588,7 +617,10 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     return p;
   }
 
-  private respond(uiId: string, payload: PiUiResponsePayload): Promise<'written' | 'duplicate' | 'closed' | 'failed'> {
+  private respond(
+    uiId: string,
+    payload: PiUiResponsePayload,
+  ): Promise<'written' | 'duplicate' | 'closed' | 'failed'> {
     const ui = this.ui.get(uiId);
     if (ui !== undefined) {
       ui.status = 'answered';
@@ -611,102 +643,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     void this.respond(uiId, { cancelled: true }).catch(() => {});
   }
 
-  private async approve(entry: ToolEntry, toolCallId: string, uiId: string): Promise<void> {
-    const toolName = entry.toolName;
-    const category = categorizeTool(toolName);
-    const targets = extractToolTargets(toolName, entry.args);
-    const policy = evaluatePermissionPolicy({
-      toolName,
-      category,
-      rawInput: entry.args,
-      ...(targets.command !== undefined ? { command: targets.command } : {}),
-      targetPaths: [...targets.targetPaths],
-      context: this.lastPolicyContext,
-    });
-
-    if (policy.decision === 'allow') {
-      const res = await this.respond(uiId, { confirmed: true });
-      if (res === 'written') {
-        entry.allowWritten = true;
-      } else if (!this.outcomeResolved && this.terminalRequest === null) {
-        this.fatal('Pi RPC transport closed while writing an approval response');
-      }
-      return;
-    }
-    if (policy.decision === 'deny') {
-      await this.respond(uiId, { cancelled: true });
-      return;
-    }
-
-    // policy ask → PermissionBroker (never awaited inside the stdout callback).
-    const description = `${buildToolDescription(toolName, targets)} (${policy.reason})`;
-    this.stats.brokerRows += 1;
-    const outcome = await this.opts.broker.requestApproval({
-      runId: this.opts.runId,
-      sessionId: this.opts.sessionId,
-      adapterId: 'pi',
-      toolName,
-      category: policy.category,
-      description,
-      targetPaths: [...targets.targetPaths],
-      cwdPaths: [...targets.cwdPaths],
-      ...(targets.command !== undefined ? { command: targets.command } : {}),
-      rawInput: entry.args,
-      processRunId: this.opts.processRunId,
-      workspaceId: this.opts.workspaceId ?? null,
-      channelId: this.opts.channelId ?? null,
-      subtaskId: this.opts.subtaskId ?? null,
-      agentId: this.opts.agentId ?? null,
-      signal: this.turnAbort.signal,
-      onEvent: (ev) => {
-        if (ev.type === 'permission_requested') {
-          entry.requestId = ev.requestId;
-          this.liveRequests.set(ev.requestId, uiId);
-        } else if (ev.type === 'permission_resolved') {
-          this.liveRequests.delete(ev.requestId);
-        }
-        this.opts.emit(createCanonicalEvent(ev));
-      },
-    });
-    if (outcome.requestId !== null) {
-      this.liveRequests.delete(outcome.requestId);
-    }
-
-    const decision: PermissionDecision = outcome.decision;
-    const allowed = !outcome.expired && (decision === 'allow_once' || decision === 'allow_session');
-    if (allowed) {
-      const res = await this.respond(uiId, { confirmed: true });
-      if (res === 'written') {
-        entry.allowWritten = true;
-        return;
-      }
-      // Delivery failed: only the grant created BY THIS request (cache miss) is revoked.
-      if (
-        decision === 'allow_session' &&
-        outcome.grantCreated === true &&
-        outcome.grantKey !== undefined &&
-        !outcome.fromSessionCache
-      ) {
-        this.opts.broker.revokeSessionGrant(this.opts.sessionId, outcome.grantKey);
-      }
-      if (!this.outcomeResolved && this.terminalRequest === null) {
-        this.fatal('Pi RPC transport closed while delivering an approval response');
-      }
-      return;
-    }
-    // deny / expired
-    await this.respond(uiId, { cancelled: true });
-    if (!outcome.expired && decision === 'deny' && this.terminalRequest === null && !this.outcomeResolved) {
-      // R2: an explicit user deny ends the run in bounded time instead of letting the model retry.
-      this.requestTermination(
-        { cause: 'permission_denied', message: 'Permission denied by the user; turn aborted.', policyFailureKind: 'permission_denied' },
-      );
-    }
-    void toolCallId;
-  }
-
-  // ------------------------------------------------------------------ termination
-
   private fatal(message: string, policyFailureKind?: PiRpcFailureKind): void {
     this.requestTermination({
       cause: 'fatal',
@@ -726,7 +662,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     void this.beginTermination(req, {});
   }
 
-  /** User/daemon abort (`user`) or turn timeout (`timeout`). Resolves when teardown completed. */
   async abort(cause: 'user' | 'timeout'): Promise<void> {
     if (this.detachedForPool) {
       return;
@@ -741,7 +676,6 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     await this.finalize();
   }
 
-  /** Bounded graceful shutdown after a normal outcome (close stdin → bounded exit → stop). */
   async finalize(): Promise<void> {
     if (this.detachedForPool) {
       return;
@@ -769,7 +703,7 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     if (this.terminationPromise === null) {
       this.terminationPromise = this.teardown({ graceful: false });
     }
-    const done = this.terminationPromise.then(() => {
+    return this.terminationPromise.then(() => {
       if (flags.handshakeFailed === true) {
         this.settle({ kind: 'handshake_failed', message: req.message });
         return;
@@ -778,10 +712,11 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
         kind: 'terminated',
         cause: req.cause,
         message: req.message,
-        ...(req.policyFailureKind !== undefined ? { policyFailureKind: req.policyFailureKind } : {}),
+        ...(req.policyFailureKind !== undefined
+          ? { policyFailureKind: req.policyFailureKind }
+          : {}),
       });
     });
-    return done;
   }
 
   private async cancelAllLiveDialogs(): Promise<void> {
@@ -792,20 +727,19 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
   private async teardown(opts: { graceful: boolean }): Promise<void> {
     const p = this.opts.process;
     const t = this.timeouts;
-    // 1. mark + expire the broker (and abort the shared signal so in-flight waiters settle)
     if (!opts.graceful) {
       this.turnAbort.abort(new Error('Pi turn terminated.'));
     }
-    this.opts.broker.expirePendingForRun(this.opts.runId, 'Turn terminated before permission was resolved.');
+    this.opts.broker.expirePendingForRun(
+      this.opts.runId,
+      'Turn terminated before permission was resolved.',
+    );
     if (!p.closed) {
       if (!opts.graceful) {
-        // 2. clear_queue (only meaningful once a prompt was written)
         if (this.promptWritten) {
           p.sendCommand('clear_queue', {}, t.abortWaitMs).catch(() => {});
         }
-        // 3. cancel every live dialog
         await this.cancelAllLiveDialogs();
-        // 4. abort with id, bounded wait
         if (this.promptWritten) {
           try {
             await p.sendCommand('abort', {}, t.abortWaitMs);
@@ -814,11 +748,9 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
           }
         }
       }
-      // 5. close stdin, 6. bounded wait for exit
       await p.closeStdin();
       await raceTimeout(p.waitForClose(), t.exitWaitMs);
     }
-    // 7. supervisor stop
     if (!p.closed) {
       try {
         await p.transportHandle?.stop(t.graceMs);
@@ -827,14 +759,16 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
       }
       await raceTimeout(p.waitForClose(), t.graceMs + 2_000);
     }
-    // Approval continuations (including targeted grant rollback) finish before the turn is released.
     await Promise.allSettled([...this.approvalTasks]);
     await Promise.allSettled([...this.writeTasks]);
     for (const ui of this.ui.values()) {
       ui.status = 'answered';
     }
     this.liveRequests.clear();
-    this.opts.broker.expirePendingForRun(this.opts.runId, 'Turn finished before permission was resolved.');
+    this.opts.broker.expirePendingForRun(
+      this.opts.runId,
+      'Turn finished before permission was resolved.',
+    );
   }
 
   private settle(outcome: PiRpcTurnOutcome): void {
@@ -844,50 +778,4 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     this.outcomeResolved = true;
     this.resolveOutcome(outcome);
   }
-}
-
-/** Validates a `get_state` response payload against the planned session and optional idle invariants. */
-export function validatePiRpcStateData(
-  data: Record<string, unknown>,
-  plannedSessionPath: string,
-  opts?: { readonly requireIdle?: boolean; readonly expectedNativeSessionId?: string },
-): { readonly ok: true; readonly state: PiRpcState } | { readonly ok: false; readonly message: string } {
-  if (opts?.requireIdle === true) {
-    if (data['isStreaming'] !== false) {
-      return { ok: false, message: `Pi RPC get_state reported busy session (isStreaming=${String(data['isStreaming'])}).` };
-    }
-    if (data['isCompacting'] !== false) {
-      return { ok: false, message: `Pi RPC get_state reported busy session (isCompacting=${String(data['isCompacting'])}).` };
-    }
-    const pending = data['pendingMessageCount'];
-    if (typeof pending !== 'number' || !Number.isFinite(pending) || pending > 0) {
-      return { ok: false, message: `Pi RPC get_state reported pending messages (${String(pending)}).` };
-    }
-  }
-  const sessionFile = data['sessionFile'];
-  if (typeof sessionFile !== 'string' || !samePiSessionPath(sessionFile, plannedSessionPath)) {
-    return {
-      ok: false,
-      message: `Pi RPC get_state.sessionFile does not match the planned session path (got ${String(sessionFile)}).`,
-    };
-  }
-  const model = data['model'];
-  const modelId =
-    typeof model === 'object' && model !== null && !Array.isArray(model)
-      ? (model as Record<string, unknown>)['id']
-      : undefined;
-  if (typeof modelId !== 'string' || modelId.length === 0) {
-    return { ok: false, message: 'Pi RPC get_state reported no valid model.' };
-  }
-  const nativeSessionId = sanitizeNativeSessionId(data['sessionId']);
-  if (nativeSessionId === null) {
-    return { ok: false, message: 'Pi RPC get_state reported no usable sessionId.' };
-  }
-  if (opts?.expectedNativeSessionId !== undefined && nativeSessionId !== opts.expectedNativeSessionId) {
-    return {
-      ok: false,
-      message: `Pi RPC get_state.sessionId mismatch (expected ${opts.expectedNativeSessionId}, got ${nativeSessionId}).`,
-    };
-  }
-  return { ok: true, state: { sessionFile, nativeSessionId, modelId } };
 }

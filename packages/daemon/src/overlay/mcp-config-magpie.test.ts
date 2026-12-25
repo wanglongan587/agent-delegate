@@ -10,7 +10,7 @@ import { SqliteStore } from '../db/index.js';
 import { ModelProbeService } from '../doctor/model-probe-service.js';
 import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-config-injector.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
-import { buildPiRpcArgs, buildPiTurnPlan } from '../drivers/pi/pi-driver.js';
+import { buildPiRpcArgs, buildPiTurnPlan } from '../drivers/pi/pi-config-injector.js';
 import { SessionOverlay } from '../overlay/index.js';
 import { RosterService } from '../services/roster-service.js';
 import { buildCodexConfigToml } from './codex-config-builder.js';

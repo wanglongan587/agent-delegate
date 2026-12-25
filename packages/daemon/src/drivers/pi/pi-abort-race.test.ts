@@ -21,7 +21,12 @@ import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../overlay/in
 import { buildSystemdUnitName, inspectSystemdUnit, type ManagedProcessHandle, type ManagedSpawnSpec } from '../../supervisor/index.js';
 import type { DriverTurnRequest, DriverTurnResult } from '../core/index.js';
 import { collect, isPidAlive, TEST_TIMEOUT_MS, types, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
-import { PI_AGENT_DIR_NAME, PiDriver, type DriverMounter, type DriverSupervisor, type PiDriverOptions } from './pi-driver.js';
+import {
+  PI_AGENT_DIR_NAME,
+  type DriverMounter,
+  type DriverSupervisor,
+} from './pi-config-injector.js';
+import { PiDriver, type PiDriverOptions } from './pi-driver.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { SessionOverlay, type SessionOverlayOptions } from '../../overlay/index.js';

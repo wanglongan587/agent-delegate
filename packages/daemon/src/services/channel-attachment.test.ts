@@ -11,7 +11,7 @@ import { buildClaudeUserMessageLine } from '../drivers/claude-code/claude-config
 import { CodexDriver } from '../drivers/codex/codex-driver.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/opencode-driver.js';
-import { buildPiTurnPlan } from '../drivers/pi/pi-driver.js';
+import { buildPiTurnPlan } from '../drivers/pi/pi-config-injector.js';
 import { GroupService } from '../group/group-service.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import { ChannelAttachmentService } from './channel-attachment-service.js';

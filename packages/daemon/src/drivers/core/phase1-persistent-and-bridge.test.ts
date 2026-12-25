@@ -35,7 +35,8 @@ import { mapAppServerNotification } from '../codex/codex-notification-mapper.js'
 import { OpenCodeDriver } from '../opencode/opencode-driver.js';
 import { parseOpenCodeModelRef } from '../opencode/opencode-serve-client.js';
 import { createOpenCodeSseMapperState, mapServeEvent } from '../opencode/opencode-sse-mapper.js';
-import { buildPiTurnPlan, parsePiHelpSupportedFlags, PiDriver } from '../pi/pi-driver.js';
+import { buildPiTurnPlan, parsePiHelpSupportedFlags } from '../pi/pi-config-injector.js';
+import { PiDriver } from '../pi/pi-driver.js';
 import type { PlannerMcpToolHandlers } from './mcp-permission-server.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';

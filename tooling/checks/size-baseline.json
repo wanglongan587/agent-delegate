@@ -30,21 +30,6 @@
       "lines": 1734,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
-    "packages/daemon/src/drivers/opencode/opencode-driver.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 2030,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/pi/pi-driver.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 2565,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
-    "packages/daemon/src/drivers/pi/pi-rpc-turn.ts": {
-      "owner": "@agent-delegate/daemon",
-      "lines": 893,
-      "splitPlan": "Decompose CLI driver into standard 4-module layout: protocol-client.ts, event-mapper.ts (pure), config-injector.ts, and thin <name>-driver.ts."
-    },
     "packages/daemon/src/group/group-router.ts": {
       "owner": "@agent-delegate/daemon",
       "lines": 998,

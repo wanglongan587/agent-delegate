@@ -6,8 +6,6 @@
     "packages/daemon/src/doctor/model-probe-service.test.ts": 1,
     "packages/daemon/src/drivers/codex/codex-app-server-client.ts": 1,
     "packages/daemon/src/drivers/opencode/opencode-driver.test.ts": 1,
-    "packages/daemon/src/drivers/opencode/opencode-driver.ts": 2,
-    "packages/daemon/src/drivers/pi/pi-driver.ts": 4,
     "packages/daemon/src/mcp-hub/mcp-pool.ts": 1,
     "packages/daemon/src/mobile/m5-mobile-wiring.test.ts": 1,
     "packages/daemon/src/mobile/m5-mobile.test.ts": 1,

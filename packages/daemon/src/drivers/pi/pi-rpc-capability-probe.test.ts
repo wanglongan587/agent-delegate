@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_DRIVER_CAPABILITIES, DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
 import { FAKE_PI, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
 import { getStartupToolPolicy } from '../core/index.js';
-import { PiDriver, PI_DRIVER_CAPABILITIES, buildPiRpcArgs, buildPiTurnPlan } from './pi-driver.js';
+import { buildPiRpcArgs, buildPiTurnPlan } from './pi-config-injector.js';
+import { PiDriver, PI_DRIVER_CAPABILITIES } from './pi-driver.js';
 import {
   certifyPiRpc,
   parseRpcHelp,

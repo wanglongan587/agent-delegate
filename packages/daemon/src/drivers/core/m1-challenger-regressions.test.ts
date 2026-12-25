@@ -31,10 +31,8 @@ import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import { CodexDriver } from '../codex/codex-driver.js';
 import { parseCodexServerApprovalRequest } from '../codex/codex-approval-parser.js';
-import {
-  OpenCodeDriver,
-  detectOpenCodeRunMutatingPermissionRejection,
-} from '../opencode/opencode-driver.js';
+import { OpenCodeDriver } from '../opencode/opencode-driver.js';
+import { detectOpenCodeRunMutatingPermissionRejection } from '../opencode/opencode-config-injector.js';
 import { createOpenCodeRunState, parseOpenCodeRunLine } from '../opencode/opencode-run-parser.js';
 import { createOpenCodeSseMapperState, mapServeEvent } from '../opencode/opencode-sse-mapper.js';
 import { DriverRegistry } from './driver-registry.js';

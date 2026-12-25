@@ -7,15 +7,15 @@ import { getEngineAvailability } from '@agent-delegate/contracts';
 import { InvalidSessionIdError, SteerFallbackError } from '../core/types.js';
 import { evaluatePermissionPolicy } from '../core/permission-policy.js';
 import { LiveSecretRegistry } from '../_shared/live-secret-registry.js';
+import { OpenCodeDriver } from './opencode-driver.js';
 import {
-  OpenCodeDriver,
   buildOpenCodePermissionTrustInput,
   buildOpenCodeRunEnv,
   buildOpenCodeRunPermissionConfig,
   describeOpenCodeBinaryMissing,
   detectOpenCodeRunInvalidMutatingToolStart,
   detectOpenCodeRunMutatingPermissionRejection,
-} from './opencode-driver.js';
+} from './opencode-config-injector.js';
 import {
   parseOpenCodeModelRef,
   splitOpenCodeModelVariant,

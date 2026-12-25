@@ -10,7 +10,12 @@ import { resolveSpawnTarget } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
 import type { DriverTurnRequest } from '../core/index.js';
 import { assertStaysAlive, collect, DETERMINISTIC_REAP_BACKEND, FAKE_PI, isPidAlive, killOrphans, mounterWithEditAfterBaseline, outOfScopeMounterStub, REAP_WAIT_MS, TEST_TIMEOUT_MS, types, type ToolFinished, type ToolStarted, type TurnFailed, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
-import { buildPiTurnPlan, filterPiSessionStatePaths, PiDriver, resolvePiSessionPath } from './pi-driver.js';
+import {
+  buildPiTurnPlan,
+  filterPiSessionStatePaths,
+  resolvePiSessionPath,
+} from './pi-config-injector.js';
+import { PiDriver } from './pi-driver.js';
 import { PI_MISSING_SESSION_ID_MESSAGE } from './pi-stream-parser.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SessionOverlay, type SessionOverlayOptions } from '../../overlay/index.js';
@@ -976,7 +981,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.match(badPositional.stderr, /File not found: Architect/);
 
       // 2. parsePiListModelsOutput unit + live FAKE_PI_LIST_MODELS_FORMAT=table + empty message wrapper
-      const { parsePiListModelsOutput } = await import('./pi-driver.js');
+      const { parsePiListModelsOutput } = await import('./pi-config-injector.js');
       assert.deepEqual(
         parsePiListModelsOutput([
           'provider   model              context  max-out  thinking  images',
