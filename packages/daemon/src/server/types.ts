@@ -57,6 +57,16 @@ export interface DaemonRouteDefinition {
   readonly excludePrefixes?: readonly string[];
 }
 
+export interface StaticSpaServerLike {
+  readonly webDistDir?: string;
+  registerCustomAuthRoute(
+    method: DaemonHttpMethod | readonly DaemonHttpMethod[],
+    routePath: string,
+    handler: DaemonRouteHandler,
+    options?: { readonly excludePrefixes?: readonly string[] },
+  ): void;
+}
+
 /**
  * Structural subset of `EventBus` required by `DaemonServer` & `WsController`.
  */

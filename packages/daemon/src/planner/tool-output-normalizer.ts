@@ -1,5 +1,5 @@
 import { normalizeToolResultContent } from '../drivers/_shared/driver-utils.js';
-import { redactSecrets } from '../server/log-redaction.js';
+import { redactSecrets } from '../domain/security/log-redaction.js';
 
 export const TRUNCATED_OUTPUT_MARKER = '\n… [已截断中间输出] …\n';
 const NEWLINE_SNAP_WINDOW_BYTES = 256;

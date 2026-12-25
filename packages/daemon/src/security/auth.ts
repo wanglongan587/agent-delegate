@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { extractAllHeaderValues, type HeaderCarrier } from './headers.js';
+import { extractAllHeaderValues, type HeaderCarrier } from './raw-headers.js';
 
 /**
  * Process-scoped random HMAC key used so `timingSafeTokenEqual` compares fixed-length 32-byte

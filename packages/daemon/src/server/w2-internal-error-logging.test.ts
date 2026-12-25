@@ -13,7 +13,8 @@ import { LiveSecretRegistry } from '../drivers/_shared/live-secret-registry.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { HttpRequestError } from './http-utils.js';
-import { redactSecrets, formatRouteErrorLine, writeStderrLine } from './log-redaction.js';
+import { formatRouteErrorLine, redactSecrets } from '../domain/security/log-redaction.js';
+import { writeStderrLine } from '../ports/runtime.js';
 import { DaemonServer } from './daemon-server.js';
 
 // ---------------------------------------------------------------------------

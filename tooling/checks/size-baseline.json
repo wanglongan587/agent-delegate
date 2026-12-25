@@ -187,7 +187,7 @@
     },
     "packages/daemon/src/services/workspace-service.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1316,
+      "lines": 1314,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/supervisor/process-supervisor.ts": {

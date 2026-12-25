@@ -32,13 +32,11 @@ import {
   StateRootSecurityError,
   writePrivateFileAtomic,
 } from '../config/index.js';
-import type {
-  ExecutionPlansRepository,
-  SubtasksRepository,
-} from '../db/repositories/plans.js';
+import type { ExecutionPlansRepository, SubtasksRepository } from '../db/repositories/plans.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
-import { redactSecrets, writeStderrLine } from '../server/log-redaction.js';
+import { redactSecrets } from '../domain/security/log-redaction.js';
+import { writeStderrLine } from '../ports/runtime.js';
 import {
   runSilentGitInit,
   type SilentGitInitInput,

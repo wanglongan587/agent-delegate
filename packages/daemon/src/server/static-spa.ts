@@ -2,8 +2,11 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { getErrnoCode } from '../config/fs-security.js';
-import type { DaemonServer } from './daemon-server.js';
-import type { DaemonRequestContext, DaemonRouteHandler } from './types.js';
+import type {
+  DaemonRequestContext,
+  DaemonRouteHandler,
+  StaticSpaServerLike,
+} from './types.js';
 
 export const SPA_ROUTE_EXCLUDE_PREFIXES = ['/api', '/ws', '/mcp'] as const;
 export const MAX_SPA_FILE_BYTES = 64 * 1024 * 1024; // 64 MiB
@@ -22,7 +25,7 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   '.woff2': 'font/woff2',
 };
 
-const registeredSpaServers = new WeakSet<DaemonServer>();
+const registeredSpaServers = new WeakSet<StaticSpaServerLike>();
 
 export interface StaticSpaOptions {
   readonly webDistDir?: string;
@@ -366,7 +369,7 @@ function createStaticSpaHandler(options?: StaticSpaOptions): DaemonRouteHandler 
  * and `/api/*` `401` perimeters remain fully intact.
  */
 export function registerStaticSpaRoutes(
-  server: DaemonServer,
+  server: StaticSpaServerLike,
   options?: StaticSpaOptions,
 ): void {
   if (registeredSpaServers.has(server)) {

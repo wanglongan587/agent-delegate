@@ -30,7 +30,8 @@ import {
   sendJsonResponse,
 } from './http-utils.js';
 import { createHealthSnapshot, DAEMON_VERSION } from './metadata.js';
-import { formatRouteErrorLine, writeStderrLine } from './log-redaction.js';
+import { formatRouteErrorLine } from '../domain/security/log-redaction.js';
+import { writeStderrLine } from '../ports/runtime.js';
 import { DaemonRouter } from './router.js';
 import { registerStaticSpaRoutes } from './static-spa.js';
 import type {
