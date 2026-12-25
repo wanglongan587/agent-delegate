@@ -1083,13 +1083,11 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
       await dom.click(backendBtn);
 
       const nameInput = dom.container.querySelector('#roster-name-input') as HTMLInputElement | null;
-      const effortRadio = Array.from(
-        dom.container.querySelectorAll('[role="radiogroup"][aria-label="推理强度"] button[role="radio"]'),
-      ).find((b) => b.textContent?.trim() === 'xhigh');
+      const effortSelect = dom.container.querySelector('#roster-effort-select') as HTMLSelectElement | null;
       const promptInput = dom.container.querySelector('#roster-prompt-input') as HTMLTextAreaElement | null;
-      assert.ok(nameInput && effortRadio && promptInput);
+      assert.ok(nameInput && effortSelect && promptInput);
       await dom.setInputValue(nameInput, '后端架构师');
-      await dom.click(effortRadio);
+      await dom.setSelectValue(effortSelect, 'xhigh');
       await dom.setInputValue(promptInput, '负责核心服务设计与交付。');
 
       const saveBtn = Array.from(dom.container.querySelectorAll('button')).find(

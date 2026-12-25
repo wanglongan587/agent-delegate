@@ -1381,8 +1381,8 @@ describe('M2 Stream & Settings Components', () => {
 
       const getEffortValues = (): string[] =>
         Array.from(
-          dom.container.querySelectorAll('[role="radiogroup"][aria-label="推理强度"] button[role="radio"]'),
-        ).map((b) => b.textContent?.trim() ?? '');
+          dom.container.querySelectorAll('#roster-effort-select option'),
+        ).map((o) => o.textContent?.trim() ?? '');
 
       // Cold state (driversModels === null): claude-code defaults to low/medium/high (no xhigh)
       assert.deepEqual(getEffortValues(), ['low', 'medium', 'high']);

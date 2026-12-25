@@ -39,9 +39,9 @@ import { useReviewStore } from './client/stores/review-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
-const assetsCssPath = existsSync(resolve(testDir, '../src/client/styles/assets.css'))
-  ? resolve(testDir, '../src/client/styles/assets.css')
-  : resolve(testDir, './client/styles/assets.css');
+const surfacesCssPath = existsSync(resolve(testDir, '../src/client/styles/presence-surfaces.css'))
+  ? resolve(testDir, '../src/client/styles/presence-surfaces.css')
+  : resolve(testDir, './client/styles/presence-surfaces.css');
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -744,15 +744,10 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
       await dom.render(createElement(RosterView));
       await flush(10);
 
-      // M16-022: radio buttons use aria-checked, never aria-pressed
-      const effortRadios = Array.from(
-        dom.container.querySelectorAll('[role="radiogroup"][aria-label="推理强度"] button[role="radio"]'),
-      );
-      assert.ok(effortRadios.length > 0);
-      for (const radio of effortRadios) {
-        assert.equal(radio.getAttribute('aria-pressed'), null);
-        assert.ok(radio.getAttribute('aria-checked') === 'true' || radio.getAttribute('aria-checked') === 'false');
-      }
+      // Effort uses native <select> matching prototype (avoids horizontal overflow in half-width grid cells)
+      const effortSelect = dom.container.querySelector('#roster-effort-select') as HTMLSelectElement | null;
+      assert.ok(effortSelect);
+      assert.ok(effortSelect.querySelectorAll('option').length > 0);
 
       // M16-025: Planner fallback must exclude Pi (recommend Claude Code)
       const alertText = dom.container.querySelector('.roster-engine-alert')?.textContent ?? '';
@@ -765,7 +760,7 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
       assert.equal((dom.container.querySelector('#roster-model-select') as HTMLSelectElement).value, '');
       await dom.setSelectValue(adapterSelect, 'codex');
       assert.equal(
-        dom.container.querySelector('[role="radiogroup"][aria-label="推理强度"] button[aria-checked="true"]')?.textContent?.trim(),
+        (dom.container.querySelector('#roster-effort-select') as HTMLSelectElement).value,
         'xhigh',
       );
 
@@ -826,10 +821,20 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
     }
   });
 
-  it('CSS rules in assets.css fix checkbox/radio, skill select width, segmented aria-checked, quota track, and narrow list max-height', () => {
-    const css = readFileSync(assetsCssPath, 'utf8');
+  it('CSS rules in assets.css & presence-surfaces.css fix checkbox/radio, skill toggle chips, roster grid, segmented aria-checked, quota track, and narrow list max-height', () => {
+    const css = readFileSync(
+      existsSync(resolve(testDir, '../src/client/styles/assets.css'))
+        ? resolve(testDir, '../src/client/styles/assets.css')
+        : resolve(testDir, './client/styles/assets.css'),
+      'utf8',
+    );
+    const surfacesCss = readFileSync(surfacesCssPath, 'utf8');
     assert.match(css, /\.roster-editor-form\s+\.field\s+input\[type='checkbox'\]/);
-    assert.match(css, /\.roster-editor-form\s+\.field\s+\.roster-skill-select[\s\S]*width:\s*auto/);
+    assert.match(surfacesCss, /\.settings-shell\s+\.roster-skill-toggle/);
+    assert.match(
+      surfacesCss,
+      /\.settings-shell\s+\.roster-split-view\s*\{[^}]*grid-template-columns:\s*260px\s+minmax\(0,\s*1fr\);/s,
+    );
     assert.match(css, /\.segmented-btn\[aria-checked='true'\]/);
     assert.match(css, /\.engine-quota__bar[\s\S]*background:\s*var\(--bg-intent-active\)/);
     assert.match(css, /@media\s*\(max-width:\s*1023px\)[\s\S]*\.roster-list-column[\s\S]*max-height:\s*none/);

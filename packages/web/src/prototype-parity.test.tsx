@@ -32,6 +32,7 @@ interface DomCtx {
   readonly container: HTMLElement;
   render(el: ReactElement): Promise<void>;
   click(target: Element): Promise<void>;
+  setSelectValue(target: HTMLSelectElement, value: string): Promise<void>;
   cleanup(): Promise<void>;
 }
 
@@ -80,6 +81,19 @@ async function createDomCtx(): Promise<DomCtx> {
       await act(async () => {
         target.dispatchEvent(
           new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event,
+        );
+        await flushMicrotasks();
+      });
+    },
+    async setSelectValue(target, value) {
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(
+          win.HTMLSelectElement.prototype,
+          'value',
+        )?.set;
+        setter?.call(target, value);
+        target.dispatchEvent(
+          new win.Event('change', { bubbles: true }) as unknown as Event,
         );
         await flushMicrotasks();
       });
@@ -225,8 +239,20 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       'narrow desktop split-pane center header must hide repo breadcrumb so thread title stays readable',
     );
 
-    // Settings: no stray border-top above engine cards, full-width planner checkbox field, uniform canvas inputs
+    // Settings: no stray border-top above engine cards, prototype 260px roster grid, wrapping meta, full-width planner checkbox field, uniform canvas inputs
     assert.match(surfacesCss, /\.settings-shell\s+\.engine-list\s*\{[^}]*border-top:\s*none;/s);
+    assert.match(
+      surfacesCss,
+      /\.settings-shell\s+\.roster-split-view\s*\{[^}]*grid-template-columns:\s*260px\s+minmax\(0,\s*1fr\);/s,
+    );
+    assert.match(
+      surfacesCss,
+      /\.settings-shell\s+\.roster-role-row\s+\.roster-role-row__meta\s*\{[^}]*white-space:\s*normal;/s,
+    );
+    assert.match(
+      surfacesCss,
+      /\.settings-shell\s+\.trust-radio__effect\s*\{[^}]*grid-column:\s*auto;/s,
+    );
     assert.match(surfacesCss, /\.settings-shell\s+\.roster-planner-field\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;/s);
     assert.match(
       surfacesCss,
@@ -382,6 +408,33 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       settingsSection: 'engines',
       driversModels: sampleDrivers,
       rosterAgents: [sampleRole],
+      skills: [
+        {
+          id: 'sk_grilling',
+          name: 'grilling',
+          description: '压力追问',
+          skillMdPath: '/skills/grilling/SKILL.md',
+          source: 'builtin',
+          originPath: null,
+          hasTemplates: false,
+          enabled: true,
+          createdAt: '2026-12-22T00:00:00.000Z',
+          updatedAt: '2026-12-22T00:00:00.000Z',
+        },
+        {
+          id: 'sk_tdd',
+          name: 'tdd',
+          description: '测试驱动',
+          skillMdPath: '/skills/tdd/SKILL.md',
+          source: 'builtin',
+          originPath: null,
+          hasTemplates: false,
+          enabled: true,
+          createdAt: '2026-12-22T00:00:00.000Z',
+          updatedAt: '2026-12-22T00:00:00.000Z',
+        },
+      ],
+      doctorReport: null,
       unsavedDraftSource: null,
     });
 
@@ -410,6 +463,60 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       assert.ok(roleMeta);
       assert.equal(roleMeta.classList.contains('mono'), false, 'Roster card subtitle must use sans font like prototype');
       assert.ok(dom.container.querySelector('.roster-planner-field'), 'Planner checkbox must sit in full-width grid row');
+
+      // Effort uses prototype <select> to avoid overflowing half-width grid cells
+      assert.ok(dom.container.querySelector('select#roster-effort-select'));
+
+      // Exact prototype field order inside #roster-editor-form
+      const formLabels = Array.from(
+        dom.container.querySelectorAll('#roster-editor-form label'),
+      ).map((el) => el.textContent?.trim() ?? '');
+      const orderedAnchors = [
+        '角色名称',
+        '绑定 CLI 引擎',
+        '默认模型',
+        '推理强度',
+        '圆桌默认立场',
+        '信任档位',
+        '人设（怎么说话、干什么）',
+        '备忘（事实性偏好，会注入每轮上下文）',
+        '技能',
+      ];
+      let prevIdx = -1;
+      for (const anchor of orderedAnchors) {
+        const idx = formLabels.indexOf(anchor);
+        assert.ok(idx > prevIdx, `Expected label "${anchor}" after index ${prevIdx}, got ${idx} in ${JSON.stringify(formLabels)}`);
+        prevIdx = idx;
+      }
+
+      // Prototype inline toggle skill chips
+      const skillChips = Array.from(dom.container.querySelectorAll('.roster-skill-toggle'));
+      assert.equal(skillChips.length, 2);
+      assert.equal(skillChips[0]?.getAttribute('aria-pressed'), 'false');
+      await dom.click(skillChips[0]!);
+      assert.equal(skillChips[0]?.getAttribute('aria-pressed'), 'true');
+      assert.equal(skillChips[0]?.classList.contains('is-on'), true);
+      assert.ok(skillChips[0]?.querySelector('svg'));
+
+      // Advanced delegation/routing settings start collapsed with live summary
+      const advancedDetails = dom.container.querySelector('details.roster-advanced-details') as HTMLDetailsElement | null;
+      assert.ok(advancedDetails);
+      assert.equal(advancedDetails.open, false);
+      assert.match(advancedDetails.querySelector('summary')?.textContent ?? '', /委派与高级配置/);
+      assert.match(advancedDetails.querySelector('summary')?.textContent ?? '', /可担任 Planner/);
+
+      // Switching Planner role to an engine without MCP auto-opens advanced details
+      await dom.setSelectValue(
+        dom.container.querySelector('#roster-adapter-select') as HTMLSelectElement,
+        'pi',
+      );
+      assert.equal(advancedDetails.open, true);
+      assert.ok(dom.container.querySelector('#roster-planner-incompat-warning'));
+
+      // Reset draft before switching away from Roster tab (unsaved guard stays active while dirty)
+      const resetBtn = dom.container.querySelector('#btn-roster-reset-draft');
+      assert.ok(resetBtn);
+      await dom.click(resetBtn);
 
       await dom.click(navButtons[2]!);
       assert.equal(dom.container.querySelector('h2')?.textContent?.trim(), '通用');

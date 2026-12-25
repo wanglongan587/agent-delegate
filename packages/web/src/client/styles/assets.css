@@ -646,50 +646,6 @@
   max-width: 520px;
 }
 
-.roster-skill-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.roster-skill-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--r-xs);
-  background-color: var(--bg-surface);
-  font-size: var(--fs-code);
-  color: var(--text-primary);
-}
-
-.roster-skill-chip__remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-xs);
-  color: var(--text-muted);
-  transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
-}
-
-.roster-skill-chip__remove:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.roster-editor-form .field .roster-skill-select {
-  width: auto;
-  min-width: 180px;
-  max-width: 260px;
-  height: 32px;
-  padding: 0 28px 0 10px;
-  line-height: 30px;
-}
-
 .roster-save-bar {
   display: flex;
   flex-direction: column;

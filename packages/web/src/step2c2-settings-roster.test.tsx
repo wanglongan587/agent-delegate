@@ -626,15 +626,21 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
         'true',
       );
 
-      // Bind sk_diff and unbind sk_parser
-      const skillSelect = dom.container.querySelector('#roster-skill-add-select') as HTMLSelectElement;
-      assert.ok(skillSelect);
-      await dom.setSelectValue(skillSelect, 'sk_diff');
+      // Bind sk_diff and unbind sk_parser via prototype toggle chips
+      const bindDiffBtn = dom.container.querySelector('button[data-skill-id="sk_diff"]')!;
+      assert.ok(bindDiffBtn);
+      assert.equal(bindDiffBtn.getAttribute('aria-pressed'), 'false');
+      await dom.click(bindDiffBtn);
       assert.ok(dom.container.querySelector('[data-bound-skill-id="sk_diff"]'));
+      assert.equal(bindDiffBtn.getAttribute('aria-pressed'), 'true');
 
       const unbindParserBtn = dom.container.querySelector('button[data-unbind-skill-id="sk_parser"]')!;
       await dom.click(unbindParserBtn);
       assert.equal(dom.container.querySelector('[data-bound-skill-id="sk_parser"]'), null);
+      assert.equal(
+        dom.container.querySelector('button[data-skill-id="sk_parser"]')?.getAttribute('aria-pressed'),
+        'false',
+      );
       assert.equal(
         dom.container.querySelector('[data-roster-save-status]')?.getAttribute('data-roster-save-status'),
         'dirty',

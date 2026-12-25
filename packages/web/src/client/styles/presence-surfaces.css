@@ -1313,8 +1313,18 @@
 }
 
 /* 角色列表：对齐原型 .roster-layout + .roster-card（圆角白卡，无直角灰底 hover） */
+.settings-shell .roster-split-view {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  overflow: visible;
+}
+
 .settings-shell .roster-list-column {
-  width: 260px;
+  width: auto;
+  flex: none;
+  min-width: 0;
   border-right: none;
   background: transparent;
 }
@@ -1322,7 +1332,9 @@
 .settings-shell .roster-list-scroller {
   display: grid;
   gap: 6px;
+  padding: 0;
   align-content: start;
+  overflow: visible;
 }
 
 .settings-shell .roster-role-row {
@@ -1338,13 +1350,28 @@
   border-color: var(--border-subtle-emphasis);
 }
 
-/* 角色列表 meta：对齐原型 sans 13px 次级灰，不截断、不套等宽字体 */
-.settings-shell .roster-role-row__meta {
+.settings-shell .roster-role-row__name {
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* 角色列表 meta：覆盖 assets.css (0,3,0) 截断规则，对齐原型 sans 13px 可换行 */
+.settings-shell .roster-role-row .roster-role-row__meta {
   font-family: var(--font-sans);
   font-size: var(--fs-code);
   color: var(--text-muted);
   white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.settings-shell .roster-role-row__warn {
+  margin-top: 2px;
+  font-size: var(--fs-code);
+  line-height: 1.35;
 }
 
 /* 选中行用原型黑色描边 + 轻阴影：覆盖 workbench.css 的 .session-row.is-active 蓝左边框。 */
@@ -1363,6 +1390,84 @@
   min-width: 0;
 }
 
+.settings-shell .roster-detail-column {
+  padding: 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  box-shadow: none;
+  overflow: visible;
+  align-self: start;
+  min-width: 0;
+}
+
+.settings-shell .roster-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: none;
+}
+
+.settings-shell .roster-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.settings-shell .roster-editor-head__meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.settings-shell .roster-editor-head__title {
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-shell .roster-editor-head__sub {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.settings-shell .roster-editor-form .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-shell .roster-editor-form .field {
+  min-width: 0;
+  gap: 5px;
+}
+
+.settings-shell .roster-editor-form .field > label,
+.settings-shell .roster-field-label-row > label {
+  font-size: var(--fs-code);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.settings-shell .roster-field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.settings-shell .roster-field-meta {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
 .settings-shell .roster-planner-field {
   grid-column: 1 / -1;
 }
@@ -1374,24 +1479,256 @@
   border: 1px solid var(--border-subtle-emphasis);
   background: var(--bg-canvas);
   color: var(--text-primary);
+  font-size: var(--fs-ui);
+  padding: 7px 10px;
+  min-width: 0;
+}
+
+.settings-shell .roster-editor-form .input,
+.settings-shell .roster-editor-form .select {
+  height: 36px;
+}
+
+.settings-shell .roster-editor-form .input:focus-visible,
+.settings-shell .roster-editor-form .select:focus-visible,
+.settings-shell .roster-editor-form .textarea:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.settings-shell .roster-editor-form .textarea-tall {
+  min-height: 96px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.settings-shell .roster-editor-form .roster-memo-input {
+  height: auto;
+  min-height: 36px;
+  field-sizing: content;
+  max-height: 160px;
+  padding: 7px 10px;
+  line-height: 20px;
+  resize: vertical;
+}
+
+.settings-shell .roster-editor-form .segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-hairline);
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.settings-shell .roster-editor-form .segmented-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.settings-shell .roster-editor-form .segmented-btn[aria-pressed='true'],
+.settings-shell .roster-editor-form .segmented-btn[aria-checked='true'] {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.settings-shell .trust-radios {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-shell .trust-radio {
+  display: grid;
+  grid-template-columns: 18px 88px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-sm);
+  background: var(--bg-canvas);
+  font-size: var(--fs-ui);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+}
+
+.settings-shell .trust-radio:hover {
+  border-color: var(--border-subtle-emphasis);
+}
+
+.settings-shell .trust-radio.is-on {
+  border-color: var(--text-primary);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.settings-shell .trust-radio__name {
+  font-weight: 600;
+  font-size: var(--fs-ui);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.settings-shell .trust-radio__effect {
+  grid-column: auto;
+  font-size: var(--fs-code);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.settings-shell .trust-radio__when {
+  grid-column: auto;
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.settings-shell .roster-skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-shell .roster-skill-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-xs);
+  border: 1px solid transparent;
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-code);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+}
+
+.settings-shell .roster-skill-toggle:hover {
+  background: var(--bg-intent-hover);
+  color: var(--text-primary);
+}
+
+.settings-shell .roster-skill-toggle.is-on {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-subtle-emphasis);
+}
+
+.settings-shell .roster-skill-toggle.is-on svg {
+  width: 12px;
+  height: 12px;
+  color: var(--sig-add);
+  flex: none;
+}
+
+.settings-shell .roster-skill-toggle:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.settings-shell .roster-advanced-details {
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 10px;
+}
+
+.settings-shell .roster-advanced-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.settings-shell .roster-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-shell .roster-advanced-summary__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.settings-shell .roster-advanced-summary__chevron {
+  color: var(--text-muted);
+  transition: transform 120ms var(--ease-studio);
+  flex: none;
+}
+
+.settings-shell .roster-advanced-details[open] .roster-advanced-summary__chevron {
+  transform: rotate(90deg);
+}
+
+.settings-shell .roster-advanced-summary:hover {
+  color: var(--text-primary);
+}
+
+.settings-shell .roster-advanced-summary__title {
+  font-weight: 500;
+}
+
+.settings-shell .roster-advanced-summary__meta {
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+}
+
+.settings-shell .roster-advanced-body {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.settings-shell .roster-save-bar {
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.settings-shell .roster-save-bar__status:empty {
+  display: none;
 }
 
 .settings-shell input[type='checkbox'],
 .settings-shell input[type='radio'] {
   width: auto;
   flex-shrink: 0;
+  accent-color: var(--text-primary);
 }
 
-.settings-shell .roster-split-view {
-  gap: 16px;
+@media (max-width: 1023px) {
+  .settings-shell .roster-split-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.settings-shell .roster-detail-column {
-  padding: 16px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--r-xl);
-  background: var(--bg-surface);
-  box-shadow: none;
+@media (max-width: 640px) {
+  .settings-shell .roster-editor-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-shell .trust-radio {
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: start;
+  }
+  .settings-shell .trust-radio__effect,
+  .settings-shell .trust-radio__when {
+    grid-column: 2;
+  }
 }
 
 /* 主题：保留真实 3 态（跟随系统 / 亮色 / 暗色），外观对齐原型 .segmented 分段控件 */
