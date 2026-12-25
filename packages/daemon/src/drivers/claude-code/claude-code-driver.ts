@@ -11,6 +11,7 @@ import {
   type PermissionDecision,
   type TurnFailureReason,
 } from '@agent-delegate/shared';
+import { CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS } from '../../overlay/mcp-config.js';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
@@ -658,8 +659,20 @@ export class ClaudeCodeDriver {
     const resumeId = req.resumeNativeSessionId !== undefined
       ? assertSafeNativeSessionId(req.resumeNativeSessionId)
       : undefined;
-    const env = req.env ?? this.env;
-    const plan = buildClaudeTurnPlan(req, { env, hasMcpServer: this.mcpServer !== undefined });
+    const baseEnv = req.env ?? this.env;
+    const plan = buildClaudeTurnPlan(req, { env: baseEnv, hasMcpServer: this.mcpServer !== undefined });
+    // The daemon's `approve_tool` call blocks until a human approves or denies. Claude Code's
+    // default MCP limits (60s HTTP request cap, 5min/30min idle watchdog) would otherwise abort
+    // the approval with "MCP HTTP client disconnected before response." and fail the run.
+    // Keep the MCP server entry timeout aligned with these env values so every transport and
+    // older/newer Claude Code builds honor the long interactive-approval budget.
+    const env: NodeJS.ProcessEnv = plan.mcpEnabled
+      ? {
+          ...baseEnv,
+          MCP_TOOL_TIMEOUT: String(CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS),
+          CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
+        }
+      : baseEnv;
 
     const queue = new AsyncEventQueue<CanonicalAgentEvent>();
     const startedAtMs = Date.now();

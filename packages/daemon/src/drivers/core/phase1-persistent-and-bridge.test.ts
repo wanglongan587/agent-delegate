@@ -16,6 +16,7 @@ import {
   buildClaudeMcpConfig,
   buildCodexConfigToml,
   buildOpenCodeConfig,
+  CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS,
   resolveMcpStdioBridgePath,
 } from '../../sandbox/mcp-config.js';
 import {
@@ -241,6 +242,30 @@ describe('Phase 1 — Pure Node stdio MCP bridge, persistent session pools, and 
     assert.equal(claudeEntry['type'], 'stdio');
     assert.equal(claudeEntry['command'], process.execPath);
     assert.deepEqual(claudeEntry['args'], [bridgePath]);
+    assert.equal(
+      claudeEntry['timeout'],
+      CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS,
+      'daemon stdio MCP server must carry the long human-approval timeout',
+    );
+
+    const claudeHttpCfg = buildClaudeMcpConfig({
+      mcpServerName: 'agent-delegate',
+      mcpUrl: 'http://127.0.0.1:4321/mcp',
+      sessionMcpToken: 'tok_stdio_1234',
+      daemonMcpTransport: 'streamable_http',
+      mcpRefs: [
+        {
+          id: 'ext-http',
+          transport: 'streamable_http',
+          url: 'http://127.0.0.1:5555/mcp',
+        },
+      ],
+    });
+    const claudeHttpServers = claudeHttpCfg['mcpServers'] as Record<string, Record<string, unknown>>;
+    assert.equal(claudeHttpServers['agent-delegate']!['type'], 'http');
+    assert.equal(claudeHttpServers['agent-delegate']!['timeout'], CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS);
+    assert.equal(CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS, 24 * 60 * 60 * 1000);
+    assert.equal(Object.hasOwn(claudeHttpServers['ext-http']!, 'timeout'), false, 'external MCP refs keep Claude defaults');
 
     const opencodeCfg = buildOpenCodeConfig({
       mcpServerName: 'agent-delegate',

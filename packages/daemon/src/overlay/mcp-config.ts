@@ -32,6 +32,17 @@ export const DEFAULT_DAEMON_MCP_SERVER_NAME = 'agent-delegate';
 export const DEFAULT_DELEGATE_MCP_HUB_SERVER_NAME = 'delegate_mcp_hub';
 export type DaemonMcpTransport = 'streamable_http' | 'stdio';
 
+/**
+ * Wall-clock budget for the daemon's `approve_tool` MCP call in Claude Code.
+ *
+ * Claude Code caps an HTTP MCP request at 60s by default (and aborts a silent tool call after
+ * the idle timeout). The permission prompt tool intentionally blocks until a human answers, so
+ * the default cap kills every approval that takes longer than a minute and the run fails with
+ * "MCP HTTP client disconnected before response.". Give the daemon MCP server a day-long budget
+ * that comfortably exceeds any interactive approval wait.
+ */
+export const CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const FORBIDDEN_MULTILINE_CTRL_REGEX = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
@@ -296,6 +307,7 @@ export function buildClaudeMcpConfig(input: {
           type: 'stdio',
           command: process.execPath,
           args: [resolveMcpStdioBridgePath()],
+          timeout: CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS,
           env: {
             AGENT_DELEGATE_MCP_URL: input.mcpUrl,
             AGENT_DELEGATE_MCP_TOKEN: input.sessionMcpToken,
@@ -305,6 +317,7 @@ export function buildClaudeMcpConfig(input: {
         mcpServers[input.mcpServerName] = {
           type: 'http',
           url: input.mcpUrl,
+          timeout: CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS,
           headers: {
             Authorization: `Bearer ${input.sessionMcpToken}`,
           },

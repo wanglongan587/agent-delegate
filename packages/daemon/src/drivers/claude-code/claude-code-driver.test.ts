@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { isPosixPlatform } from '../../config/index.js';
+import { CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS } from '../../overlay/mcp-config.js';
 import { checkGitClean, type SandboxMounter } from '../../sandbox/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
@@ -247,6 +248,19 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(args[args.indexOf('--permission-prompt-tool') + 3], 'default');
       assert.equal(args[args.indexOf('--mcp-config') + 1], mounted.mcpConfigPath);
       assert.equal(args[args.indexOf('--mcp-config') + 2], '--strict-mcp-config');
+      const permSpec = h.supervisor.specs.at(-1)!;
+      assert.equal(
+        permSpec.env?.['MCP_TOOL_TIMEOUT'],
+        String(CLAUDE_PERMISSION_PROMPT_TOOL_TIMEOUT_MS),
+        'approve_tool MCP call must outlive Claude Code default 60s HTTP request cap',
+      );
+      assert.equal(
+        permSpec.env?.['CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT'],
+        '0',
+        'idle watchdog must not abort a pending human approval',
+      );
+      assert.equal(h.env['MCP_TOOL_TIMEOUT'], undefined, 'base env must not be mutated');
+      assert.equal(h.env['CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT'], undefined, 'base env must not be mutated');
     } finally {
       await mcp.close();
       await h.cleanup();
