@@ -72,11 +72,14 @@ import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import { PlanHunkDecisionsRepository } from '../db/repositories/plan-hunk-decisions.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
 import { DaemonServiceError } from '../services/service-errors.js';
+import {
+  isPlanNonTerminalActiveStatus,
+  isPlanResolvedForDelivery,
+  isSubtaskReadyByDeps,
+} from '../domain/plan/plan-readiness.js';
 import type { RoutingGroupService } from '../routing/routing-group-service.js';
 import {
   type DagOrchestrator,
-  isPlanNonTerminalActiveStatus,
-  isSubtaskReadyByDeps,
   isTier1ExecutionPlan,
 } from './dag-orchestrator.js';
 import type { TaskTriageRouter } from './task-triage-router.js';
@@ -889,11 +892,7 @@ export class PlanService {
             st.status === 'failed' ||
             st.status === 'rate_limited',
         );
-        const allResolvedForDelivery = subtasks.every(
-          (st) =>
-            st.status === 'merged' ||
-            (st.optional && (st.status === 'failed' || st.status === 'cancelled')),
-        );
+        const allResolvedForDelivery = isPlanResolvedForDelivery(subtasks);
         if (hasAwaitingReview || hasErrorOrConflict || allResolvedForDelivery) {
           this.orchestrator.enqueueWakeup({
             plannerChannelId: updatedPlan.plannerChannelId,
@@ -1426,6 +1425,10 @@ export class PlanService {
         retainIntegrationWorktree = true;
       }
 
+      for (const st of this.subtasksRepo.listByPlan(plan.id)) {
+        await this.orchestrator.disposeSubtaskSession(st);
+      }
+
       let mergeRes: Awaited<ReturnType<WorktreeManager['mergeIntegrationToTarget']>>;
       try {
         mergeRes = await this.worktreeManager.mergeIntegrationToTarget({
@@ -1443,10 +1446,6 @@ export class PlanService {
         });
       } catch (err) {
         rethrowWorktreeError(err);
-      }
-
-      for (const st of this.subtasksRepo.listByPlan(plan.id)) {
-        await this.orchestrator.disposeSubtaskSession(st);
       }
 
       if (this.worktreeSnapshotService !== undefined) {
@@ -1597,6 +1596,12 @@ export class PlanService {
           .filter((s) => s.length > 0)
           .join('\n\n');
 
+      if (body.cleanupWorktrees) {
+        for (const st of this.subtasksRepo.listByPlan(plan.id)) {
+          await this.orchestrator.disposeSubtaskSession(st);
+        }
+      }
+
       let prRes: Awaited<ReturnType<WorktreeManager['createPullRequest']>>;
       try {
         prRes = await this.worktreeManager.createPullRequest({
@@ -1612,12 +1617,6 @@ export class PlanService {
         });
       } catch (err) {
         rethrowWorktreeError(err);
-      }
-
-      if (body.cleanupWorktrees) {
-        for (const st of this.subtasksRepo.listByPlan(plan.id)) {
-          await this.orchestrator.disposeSubtaskSession(st);
-        }
       }
 
       if (this.worktreeSnapshotService !== undefined) {

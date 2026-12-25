@@ -59,6 +59,11 @@ import type {
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import {
+  isPlanNonTerminalActiveStatus,
+  isPlanTerminalStatus,
+  isSubtaskReadyByDeps,
+} from '../domain/plan/plan-readiness.js';
+import {
   type AntigravityCompanionHandoffInput,
   type AntigravityCompanionHandoffResult,
   handoffToAntigravityCompanion,
@@ -385,39 +390,6 @@ function isRegularNonSymlinkFile(filePath: string): boolean {
   } catch {
     return false;
   }
-}
-
-export function isSubtaskReadyByDeps(
-  subtask: Subtask,
-  subtaskById: ReadonlyMap<string, Subtask>,
-): boolean {
-  for (const depId of subtask.dependsOn) {
-    const dep = subtaskById.get(depId);
-    if (dep === undefined) {
-      return false;
-    }
-    if (dep.optional) {
-      if (dep.status !== 'merged' && dep.status !== 'failed' && dep.status !== 'cancelled') {
-        return false;
-      }
-    } else if (dep.status !== 'merged') {
-      return false;
-    }
-  }
-  return true;
-}
-
-export function isPlanTerminalStatus(status: ExecutionPlan['status']): boolean {
-  return status === 'merged' || status === 'failed' || status === 'cancelled';
-}
-
-export function isPlanNonTerminalActiveStatus(status: ExecutionPlan['status']): boolean {
-  return (
-    status === 'awaiting_approval' ||
-    status === 'running' ||
-    status === 'paused' ||
-    status === 'ready_to_merge'
-  );
 }
 
 /**

@@ -37,7 +37,7 @@ import type {
   SubtasksRepository,
 } from '../db/repositories/plans.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
-import { isPlanNonTerminalActiveStatus } from '../planner/dag-orchestrator.js';
+import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
 import { redactSecrets, writeStderrLine } from '../server/log-redaction.js';
 import {
   runSilentGitInit,

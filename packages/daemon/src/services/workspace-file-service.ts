@@ -23,7 +23,7 @@ import type {
 } from '../db/repositories/plans.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { WorktreeSnapshotsRepository } from '../db/repositories/worktree-snapshots.js';
-import { isPlanNonTerminalActiveStatus } from '../planner/dag-orchestrator.js';
+import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
 import type { DiffRevertService } from '../planner/diff-revert-service.js';
 import type { WorktreeManager } from '../planner/worktree-manager.js';
 import { DaemonServiceError } from './service-errors.js';

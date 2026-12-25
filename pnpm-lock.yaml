@@ -93,6 +93,9 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
+      fast-check:
+        specifier: ^5.0.1
+        version: 5.0.1
 
   packages/desktop: {}
 

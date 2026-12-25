@@ -17,7 +17,7 @@ import type {
 import type { PermissionRequestsRepository } from '../db/repositories/permission-requests.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
-import { isPlanTerminalStatus } from './dag-orchestrator.js';
+import { isPlanTerminalStatus } from '../domain/plan/plan-readiness.js';
 
 export interface ReconciledSubtaskRunSummary {
   readonly planId: string;

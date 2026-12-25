@@ -15,7 +15,7 @@
     "test": "pnpm -r test",
     "test:tooling": "node tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test tooling/checks/*.test.mjs scripts/worktree.test.mjs",
     "test:worktree": "node --test scripts/worktree.test.mjs",
-    "test:mutate": "pnpm exec stryker run stryker.config.mjs",
+    "test:mutate": "pnpm --filter @agent-delegate/daemon run test:compile && pnpm exec stryker run stryker.config.mjs",
     "check:hygiene": "node --disable-warning=ExperimentalWarning tooling/checks/check-repo-hygiene.mjs",
     "check:size": "node --disable-warning=ExperimentalWarning tooling/checks/check-size-ratchet.mjs",
     "check:depcruise": "node --disable-warning=ExperimentalWarning tooling/checks/check-depcruise.mjs",

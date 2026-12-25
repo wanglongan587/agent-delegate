@@ -5,6 +5,8 @@ tooling/prototype/dist/
 *.tsbuildinfo
 .cache/
 coverage/
+.stryker-tmp/
+reports/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal

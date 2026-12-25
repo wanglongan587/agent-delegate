@@ -41,7 +41,7 @@ import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { WorktreeSnapshotsRepository } from '../db/repositories/worktree-snapshots.js';
 import { isGitMetadataPath } from '../sandbox/allow-paths-verifier.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { isPlanNonTerminalActiveStatus } from './dag-orchestrator.js';
+import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
 import {
   detectTextLineInfo,
   FolderSnapshotService,

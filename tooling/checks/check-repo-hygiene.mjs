@@ -538,6 +538,20 @@ export function checkRepoHygiene(options = {}) {
       }
     }
 
+    if (
+      /^tests\/e2e-wave2\/[^/]+\.mjs$/i.test(rel) &&
+      !['run-e2e-wave2.mjs', 'browser-smoke.mjs', 'executor-recovery.mjs'].includes(
+        path.posix.basename(rel),
+      )
+    ) {
+      pushViolation(
+        'orphan-e2e-script',
+        rel,
+        `Unscheduled standalone E2E script "${rel}" outside automated test suites`,
+        `Migrate unique assertions into an automated node:test suite and delete "${rel}".`,
+      );
+    }
+
     if (rel.startsWith('packages/') || rel.startsWith('tests/')) {
       const isMilestoneNamed = MILESTONE_NAMING_REGEX.test(rel);
       const isPatchCss = rel.startsWith('packages/') && PATCH_CSS_NAMING_REGEX.test(rel);

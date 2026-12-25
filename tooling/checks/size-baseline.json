@@ -122,7 +122,7 @@
     },
     "packages/daemon/src/planner/dag-orchestrator.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 4792,
+      "lines": 4764,
       "splitPlan": "Split into domain/plan/dag-reducer.ts, application/plans/concurrency-admission.ts, and application/plans/dag-effect-runner.ts."
     },
     "packages/daemon/src/planner/diff-revert-service.ts": {
@@ -137,12 +137,12 @@
     },
     "packages/daemon/src/planner/plan-service.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 2596,
+      "lines": 2595,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/planner/planner-mcp-tools.ts": {
       "owner": "@agent-delegate/daemon",
-      "lines": 1546,
+      "lines": 1542,
       "splitPlan": "Decompose along hexagonal boundaries into pure domain/ reducers/policies, ports/ interfaces, application/ use-cases, and adapters/ implementations."
     },
     "packages/daemon/src/planner/turn-snapshot-service.ts": {

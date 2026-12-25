@@ -49,12 +49,8 @@ import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { ActiveMcpSession, PlannerMcpToolHandlers } from '../drivers/core/mcp-permission-server.js';
-import {
-  type DagOrchestrator,
-  isPlanNonTerminalActiveStatus,
-  isSubtaskReadyByDeps,
-  isTier1ExecutionPlan,
-} from './dag-orchestrator.js';
+import { isPlanNonTerminalActiveStatus, isSubtaskReadyByDeps } from '../domain/plan/plan-readiness.js';
+import { type DagOrchestrator, isTier1ExecutionPlan } from './dag-orchestrator.js';
 import type { WorktreeManager } from './worktree-manager.js';
 
 /**
