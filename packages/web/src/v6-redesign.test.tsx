@@ -623,7 +623,7 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       const inboxNav = dom.container.querySelector('#nav-surface-inbox')!;
       assert.ok(inboxNav);
       assert.equal(inboxNav.querySelector('.attend-count')?.textContent?.trim(), '2');
-      assert.equal(dom.container.querySelector('#nav-surface-threads .v6-surface-count')?.textContent?.trim(), '1');
+      assert.equal(dom.container.querySelector('#nav-surface-threads'), null);
       assert.equal(dom.container.querySelector('#nav-surface-rooms .v6-surface-count')?.textContent?.trim(), '1');
       assert.match(dom.container.querySelector('.v6-engine-pill')?.textContent ?? '', /3\/4.*引擎可用/);
 

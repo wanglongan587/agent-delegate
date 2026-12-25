@@ -776,21 +776,19 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       await dom.key(dom.window, 'Escape');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
 
-      // Mod+1..4, Mod+B, Mod+Shift+\, Mod+N
+      // Mod+1..3, Mod+B, Mod+Shift+\, Mod+N
       await dom.key(dom.window, '1', { ctrlKey: true });
       assert.equal(useAppStore.getState().activeView, 'inbox');
       await dom.key(dom.window.document, 'Escape');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
-      await dom.key(dom.window, '4', { ctrlKey: true });
+      await dom.key(dom.window, '3', { ctrlKey: true });
       assert.equal(useAppStore.getState().activeView, 'assets');
       // Esc closes assets view!
       await dom.key(dom.window, 'Escape');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
 
-      await dom.key(dom.window, '3', { ctrlKey: true });
-      assert.equal(useChatStore.getState().selectedChannelId, 'ch_room');
       await dom.key(dom.window, '2', { ctrlKey: true });
-      assert.notEqual(useChatStore.getState().selectedChannelId, 'ch_room');
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_room');
 
       await dom.key(dom.window, 'b', { ctrlKey: true });
       assert.equal(useAppStore.getState().sidebarCollapsed, true);

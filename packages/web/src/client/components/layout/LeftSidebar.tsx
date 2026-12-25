@@ -321,11 +321,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     [allChannels],
   );
 
-  const threadCount = useMemo(
-    () => allChannels.filter((ch) => ch.type !== 'group').length,
-    [allChannels],
-  );
-
   const roomCount = useMemo(
     () => allChannels.filter((ch) => ch.type === 'group').length,
     [allChannels],
@@ -975,24 +970,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
           <button
             type="button"
-            id="nav-surface-threads"
-            data-surface-nav="threads"
-            className={`sidebar-nav-item v6-surface-btn${activeView === 'workspaces' && activeChannelObj?.type !== 'group' ? ' is-active' : ''}`}
-            aria-current={
-              activeView === 'workspaces' && activeChannelObj?.type !== 'group' ? 'page' : undefined
-            }
-            onClick={() => {
-              setMobileDrawerOpen(false);
-              switchSurface(2);
-            }}
-          >
-            <MessageSquare size={16} strokeWidth={1.6} className="shrink-0" />
-            <span>线程</span>
-            <span className="v6-surface-count mono">{threadCount}</span>
-          </button>
-
-          <button
-            type="button"
             id="nav-surface-rooms"
             data-surface-nav="rooms"
             className={`sidebar-nav-item v6-surface-btn${activeView === 'workspaces' && activeChannelObj?.type === 'group' ? ' is-active' : ''}`}
@@ -1001,7 +978,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             }
             onClick={() => {
               setMobileDrawerOpen(false);
-              switchSurface(3);
+              switchSurface(2);
             }}
           >
             <Users size={16} strokeWidth={1.6} className="shrink-0" />

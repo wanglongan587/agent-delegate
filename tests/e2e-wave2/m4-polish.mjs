@@ -744,21 +744,17 @@ async function main() {
       return el !== null && el.getBoundingClientRect().height > 0;
     });
     check('键盘 · ⌘1 → 收件箱', inboxVisible === true);
-    await page.keyboard.press('Control+4');
+    await page.keyboard.press('Control+3');
     await page.locator('#assets-view').waitFor({ timeout: 8_000 });
     const assetsVisible = await page.evaluate(() => {
       const el = document.querySelector('#assets-view');
       return el !== null && el.getBoundingClientRect().height > 0;
     });
-    check('键盘 · ⌘4 → 记忆与规则', assetsVisible === true);
-    await page.keyboard.press('Control+3');
-    await page.waitForTimeout(500);
-    const roomHeader = await page.evaluate(() => document.querySelector('#center-header')?.textContent ?? '');
-    check('键盘 · ⌘3 → 圆桌（切到真实圆桌频道）', /架构红蓝评审/.test(roomHeader), roomHeader.slice(0, 120));
+    check('键盘 · ⌘3 → 记忆与规则', assetsVisible === true);
     await page.keyboard.press('Control+2');
     await page.waitForTimeout(500);
-    const threadHeader = await page.evaluate(() => document.querySelector('#center-header')?.textContent ?? '');
-    check('键盘 · ⌘2 → 线程', /只读探查线程|归一化重构|长跑线程/.test(threadHeader), threadHeader.slice(0, 120));
+    const roomHeader = await page.evaluate(() => document.querySelector('#center-header')?.textContent ?? '');
+    check('键盘 · ⌘2 → 圆桌（切到真实圆桌频道）', /架构红蓝评审/.test(roomHeader), roomHeader.slice(0, 120));
 
     // ⌘N 新对话
     const channelsBefore = (await apiJson('GET', `/api/workspaces/${ws.id}/channels`)).channels.length;
@@ -993,7 +989,7 @@ async function main() {
     const generalText = await page.evaluate(() => document.querySelector('#settings-general')?.textContent?.replace(/\s+/g, ' ').trim() ?? '');
     check('设置 · 通用页有主题 / 快捷键 / 版本', /主题/.test(generalText) && /快捷键/.test(generalText) && /版本/.test(generalText), generalText.slice(0, 300));
     const shortcutText = await page.evaluate(() => [...document.querySelectorAll('#settings-general [data-shortcut]')].map((el) => (el.textContent ?? '').trim()));
-    check('设置 · 快捷键清单覆盖 ⌘K/⌘\\/⌘⇧\\/⌘B/⌘1–4/⌘N/Esc', ['⌘K', '⌘\\', '⌘⇧\\', '⌘B', '⌘N', 'Esc'].every((k) => shortcutText.some((t) => t.includes(k))), shortcutText.join(' | '));
+    check('设置 · 快捷键清单覆盖 ⌘K/⌘\\/⌘⇧\\/⌘B/⌘1–3/⌘N/Esc', ['⌘K', '⌘\\', '⌘⇧\\', '⌘B', '⌘N', 'Esc'].every((k) => shortcutText.some((t) => t.includes(k))), shortcutText.join(' | '));
     const versionText = await page.evaluate(() => document.querySelector('#settings-general [data-version]')?.textContent?.trim() ?? '');
     check('设置 · 版本是真实值（不编造）', /^\d+\.\d+\.\d+/.test(versionText), versionText);
     const runtimeRow = await page.evaluate(() => document.querySelector('.full-view')?.textContent ?? '');

@@ -993,7 +993,7 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
       assert.equal(text.includes('正在读取…'), false, 'Failed/missing health must not stay stuck on 正在读取…');
       assert.match(dom.container.querySelector('[data-version]')?.textContent ?? '', /未知/);
       assert.equal(text.includes('切换 surface'), false);
-      assert.match(text, /收件箱 \/ 线程 \/ 圆桌 \/ 记忆与规则/);
+      assert.match(text, /收件箱 \/ 圆桌 \/ 记忆与规则/);
       assert.match(text, /对话框\/抽屉 → 命令面板/);
       // On non-macOS Node/happy-dom, shortcuts must use Ctrl+ instead of hardcoded ⌘
       assert.ok(dom.container.querySelector('[data-shortcut="Ctrl+K"]'));

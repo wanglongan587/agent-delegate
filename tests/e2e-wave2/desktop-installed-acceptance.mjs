@@ -1617,7 +1617,6 @@ async function main() {
       // #center-stream 761/760 padding
       await vpCtl.setViewport(1080, 800);
       await ensureSidebarOpen(page);
-      await page.locator('#nav-surface-threads').click();
       await page.locator('#left-sidebar .thread-row .thread-item').filter({ hasText: '主线程' }).first().click();
       await page.locator('#center-stream').waitFor();
       const csDelta = await page.evaluate(() => window.innerWidth - document.querySelector('#center-stream').getBoundingClientRect().width);
@@ -1670,8 +1669,6 @@ async function main() {
           await sleep(180);
           await checkOverflow('inbox');
 
-          await ensureSidebarOpen(page);
-          await page.locator('#nav-surface-threads').click();
           await ensureSidebarOpen(page);
           await page.locator('#left-sidebar .thread-row .thread-item').filter({ hasText: '主线程' }).first().click();
           await sleep(200);

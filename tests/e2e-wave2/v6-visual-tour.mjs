@@ -1134,8 +1134,6 @@ async function main() {
     });
 
     await step('37-error-state', async () => {
-      await page.locator('#nav-surface-threads').click();
-      await page.waitForTimeout(600);
       // Use a DOM click on the last channel row so Playwright's scrollIntoViewIfNeeded does not
       // scroll the sidebar shell out of its top-aligned position for the screenshot.
       const clicked = await page.evaluate(() => {

@@ -1030,7 +1030,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
     }
   });
 
-  it('prevents zombie discarded drafts on Settings re-entry and guards Mod+2/4, Cmd+K, LeftSidebar, and MemoryRulesView doc switches', async () => {
+  it('prevents zombie discarded drafts on Settings re-entry and guards Mod+2/3, Cmd+K, LeftSidebar, and MemoryRulesView doc switches', async () => {
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_2c2',
@@ -1064,8 +1064,8 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       await dom.setInputValue(nameInput, '临时未保存角色名');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'roster');
 
-      // Mod+4 while dirty must open UnsavedChangesDialog (not silently switch to assets)
-      await dom.key('4', { ctrlKey: true });
+      // Mod+3 while dirty must open UnsavedChangesDialog (not silently switch to assets)
+      await dom.key('3', { ctrlKey: true });
       assert.equal(useAppStore.getState().activeView, 'settings');
       assert.ok(dom.container.querySelector('#unsaved-changes-dialog'));
       await dom.click(dom.container.querySelector('#btn-unsaved-stay')!);
@@ -1101,8 +1101,8 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(freshInput.value, '主控架构师', 'Re-entering Settings after discard must hydrate persisted role, not zombie draft');
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
 
-      // Switch to MemoryRulesView (assets) via Ctrl+4 shortcut -> edit doc 1 -> guard LeftSidebar channel click AND doc 2 edit click
-      await dom.key('4', { ctrlKey: true });
+      // Switch to MemoryRulesView (assets) via Ctrl+3 shortcut -> edit doc 1 -> guard LeftSidebar channel click AND doc 2 edit click
+      await dom.key('3', { ctrlKey: true });
       await flush(10);
       assert.equal(useAppStore.getState().activeView, 'assets');
 
@@ -1304,7 +1304,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_group_2c2');
 
       // Enter MemoryRulesView (assets), dirty Workspace A memory, discard to switch to Workspace B, then switch back to A
-      await dom.key('4', { ctrlKey: true });
+      await dom.key('3', { ctrlKey: true });
       await flush(10);
       assert.equal(useAppStore.getState().activeView, 'assets');
 

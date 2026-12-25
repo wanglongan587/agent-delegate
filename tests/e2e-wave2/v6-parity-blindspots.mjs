@@ -399,8 +399,7 @@ async function main() {
           await page.locator('#view-inbox').waitFor();
           await checkOverflow('inbox');
 
-          await openSurface('#nav-surface-threads');
-          if (vp.width < 1024) {
+          if (vp.width < 1024 && (await page.locator('#left-sidebar').evaluate((el) => !el.classList.contains('is-open')))) {
             await page.locator('#btn-toggle-sidebar').first().click();
             await page.waitForTimeout(160);
           }

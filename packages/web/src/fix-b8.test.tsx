@@ -383,10 +383,10 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
     try {
       await dom.render(createElement(App));
 
-      // 真首启期间 Mod+K / Mod+4 / Mod+B 均不改变隐藏层状态
+      // 真首启期间 Mod+K / Mod+3 / Mod+B 均不改变隐藏层状态
       await dom.key(dom.window, 'k', { ctrlKey: true });
       assert.equal(usePaletteStore.getState().open, false);
-      await dom.key(dom.window, '4', { ctrlKey: true });
+      await dom.key(dom.window, '3', { ctrlKey: true });
       assert.notEqual(useAppStore.getState().activeView, 'assets');
       await dom.key(dom.window, 'b', { ctrlKey: true });
       assert.equal(useAppStore.getState().sidebarCollapsed, false);
@@ -405,13 +405,13 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
     }
   });
 
-  it('M18-007 / M18-008 / M18-011 / M18-017 / M18-004: Mod+2/3 最近访问记忆、Mod+Alt+Shift+\\ 拦截、Mod+B 保焦点、Mod+N 显式校验工作区、Esc 非工作区保护', async () => {
+  it('M18-007 / M18-008 / M18-011 / M18-017 / M18-004: Mod+2 圆桌最近访问记忆、Mod+Alt+Shift+\\ 拦截、Mod+B 保焦点、Mod+N 显式校验工作区、Esc 非工作区保护', async () => {
     seedAuthenticatedApp();
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(App));
 
-      // 访问顺序：ch_t1 -> ch_r1 -> ch_t1；按 Mod+3 应回到最近访问的 ch_r1（而非数组末项 ch_r2）
+      // 访问顺序：ch_t1 -> ch_r1 -> ch_t1；按 Mod+2 应回到最近访问的 ch_r1（而非数组末项 ch_r2）
       await act(async () => {
         useChatStore.setState({ selectedChannelId: 'ch_r1' });
         await flushMicrotasks();
@@ -419,18 +419,15 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
         await flushMicrotasks();
       });
 
-      await dom.key(dom.window, '3', { ctrlKey: true });
-      assert.equal(useChatStore.getState().selectedChannelId, 'ch_r1', 'Mod+3 应切回最近访问的圆桌');
-
       await dom.key(dom.window, '2', { ctrlKey: true });
-      assert.equal(useChatStore.getState().selectedChannelId, 'ch_t1', 'Mod+2 应切回最近访问的线程');
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_r1', 'Mod+2 应切回最近访问的圆桌');
 
-      // Mod+1 直达 InboxView (D1-A)，Mod+4 去 assets；IME 组字期间全部忽略
+      // Mod+1 直达 InboxView (D1-A)，Mod+3 去 assets；IME 组字期间全部忽略
       await dom.key(dom.window, '1', { ctrlKey: true, isComposing: true });
       assert.equal(useAppStore.getState().activeView, 'workspaces');
       await dom.key(dom.window, '1', { ctrlKey: true });
       assert.equal(useAppStore.getState().activeView, 'inbox');
-      await dom.key(dom.window, '4', { ctrlKey: true });
+      await dom.key(dom.window, '3', { ctrlKey: true });
       assert.equal(useAppStore.getState().activeView, 'assets');
       await dom.key(dom.window, 'Escape');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
@@ -674,11 +671,11 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
       await dom.cleanup();
     }
 
-    // 确认 switchSurface(2) 在独立调用时也正确同步最近访问记忆
+    // 确认 switchSurface(2) 在独立调用时也正确同步最近访问记忆并切到圆桌
     seedAuthenticatedApp();
-    useChatStore.setState({ selectedChannelId: 'ch_r1' });
+    useChatStore.setState({ selectedChannelId: 'ch_t1' });
     switchSurface(2);
-    assert.ok(['ch_t1', 'ch_t2'].includes(useChatStore.getState().selectedChannelId ?? ''));
+    assert.ok(['ch_r1', 'ch_r2'].includes(useChatStore.getState().selectedChannelId ?? ''));
   });
 
   it('CSS 静态纪律：fix-overlays.css 仅保留输入框收缩、Toast 层级、高对比度且不重建 palette.css，位置与外观归属 presence-shell.css', () => {

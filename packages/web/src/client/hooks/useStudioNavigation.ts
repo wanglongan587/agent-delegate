@@ -621,9 +621,9 @@ export function useStudioNavigation(): UseStudioNavigationResult {
         return;
       }
 
-      if ((key === '1' || key === '2' || key === '3' || key === '4') && !event.shiftKey) {
+      if ((key === '1' || key === '2' || key === '3') && !event.shiftKey) {
         event.preventDefault();
-        switchSurface(Number(key) as 1 | 2 | 3 | 4);
+        switchSurface(Number(key) as 1 | 2 | 3);
         return;
       }
 

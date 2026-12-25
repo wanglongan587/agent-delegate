@@ -809,7 +809,7 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
 
     const dom = await createDomCtx();
     try {
-      // 1. 发送 old -> 卸载 CenterStream（模拟 Ctrl+4 切记忆与规则）-> 重挂（Ctrl+2）-> 防重复提交 + 输入新稿与引用 -> 放行旧回执
+      // 1. 发送 old -> 卸载 CenterStream（模拟 Ctrl+3 切记忆与规则）-> 重挂（切回对话）-> 防重复提交 + 输入新稿与引用 -> 放行旧回执
       await dom.render(createElement(CenterStream));
       const textarea1 = dom.container.querySelector('#composer-input') as HTMLTextAreaElement;
       await dom.setInputValue(textarea1, 'old');

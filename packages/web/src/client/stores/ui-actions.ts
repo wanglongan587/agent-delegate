@@ -1,4 +1,4 @@
-// 全局 UI 动作（⌘⇧\ 全宽审阅 / ⌘\ 证据台 / ⌘1–4 surface / ⌘N）——键盘与命令面板同源，不各写一份。
+// 全局 UI 动作（⌘⇧\ 全宽审阅 / ⌘\ 证据台 / ⌘1–3 surface / ⌘N）——键盘与命令面板同源，不各写一份。
 import type { Channel } from '@agent-delegate/shared';
 import { resolveChannelPlan } from '../lib/plan-selector.js';
 import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../hooks/useStudioNavigation.js';
@@ -10,7 +10,6 @@ import { useSystemLogStore } from './system-log-store.js';
 import { useWorkbenchStore } from './workbench-store.js';
 import { createPlannerChannel, createRoomChannel } from './channel-actions.js';
 
-const recentThreadByWorkspace = new Map<string, string>();
 const recentRoomByWorkspace = new Map<string, string>();
 
 function syncRecentChannelFromChatState(state: {
@@ -19,7 +18,6 @@ function syncRecentChannelFromChatState(state: {
 }): void {
   const entries = Object.entries(state.channelsByWorkspace);
   if (entries.length === 0 && state.selectedChannelId === null) {
-    recentThreadByWorkspace.clear();
     recentRoomByWorkspace.clear();
     return;
   }
@@ -31,8 +29,6 @@ function syncRecentChannelFromChatState(state: {
     if (match !== undefined) {
       if (match.type === 'group') {
         recentRoomByWorkspace.set(wsId, match.id);
-      } else {
-        recentThreadByWorkspace.set(wsId, match.id);
       }
       return;
     }
@@ -269,8 +265,8 @@ export function returnToNavigationOrigin(): boolean {
   });
 }
 
-/** Mod+1–4：收件箱 / 线程 / 圆桌 / 记忆与规则（D1-A + 契约 3.6 + M18-007）。 */
-export function switchSurface(index: 1 | 2 | 3 | 4): void {
+/** Mod+1–3：收件箱 / 圆桌 / 记忆与规则（D1-A + 契约 3.6 + M18-007）。 */
+export function switchSurface(index: 1 | 2 | 3): void {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
   syncRecentChannelFromChatState(chat);
@@ -284,7 +280,7 @@ export function switchSurface(index: 1 | 2 | 3 | 4): void {
     });
     return;
   }
-  if (index === 4) {
+  if (index === 3) {
     if (app.activeView === 'assets') {
       return;
     }
@@ -297,26 +293,7 @@ export function switchSurface(index: 1 | 2 | 3 | 4): void {
   const channels = wsId !== null ? (chat.channelsByWorkspace[wsId] ?? []) : [];
   const current = channels.find((c) => c.id === chat.selectedChannelId);
 
-  if (index === 2) {
-    const threads = channels.filter((c) => c.type !== 'group');
-    const recentId = wsId !== null ? recentThreadByWorkspace.get(wsId) : undefined;
-    const recentThread =
-      recentId !== undefined ? threads.find((c) => c.id === recentId) : undefined;
-    const targetThread =
-      current !== undefined && current.type !== 'group'
-        ? current
-        : (recentThread ?? pickMostRecentFallbackChannel(threads));
-
-    app.requestGuardedAction(() => {
-      app.setActiveView('workspaces');
-      if (targetThread !== undefined && targetThread.id !== chat.selectedChannelId) {
-        void chat.selectChannel(targetThread.id).catch(() => {});
-      }
-    });
-    return;
-  }
-
-  // Mod+3 圆桌：切到当前工作区最近访问的圆桌（含回退）；没有就如实说明，不替用户新建。
+  // Mod+2 圆桌：切到当前工作区最近访问的圆桌（含回退）；没有就如实说明，不替用户新建。
   const rooms = channels.filter((c) => c.type === 'group');
   const recentRoomId = wsId !== null ? recentRoomByWorkspace.get(wsId) : undefined;
   const recentRoom =

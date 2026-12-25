@@ -229,7 +229,7 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
         id: 'action:open-assets',
         group: '动作',
         label: '记忆与规则',
-        shortcut: `${mod}4`,
+        shortcut: `${mod}3`,
         action: 'open-assets',
       },
       {

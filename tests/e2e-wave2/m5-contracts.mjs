@@ -334,13 +334,13 @@ async function main() {
     check('② 收件箱卡写明 main 前进数', inboxText.includes(`main 已前进 ${readiness.mainAhead} 个 commit`), inboxText.slice(0, 400));
 
     // ── 反向断言：本阶段不上屏的能力没有入口 ──────────────────────────────────
-    await page.keyboard.press('Control+2');
+    await page.keyboard.press('Escape');
     await page.waitForTimeout(800);
     const roomText = await page.locator('body').innerText();
     for (const forbidden of ['调性', 'consensus', 'debate', 'roleplay', '导演', '轮次安全阀']) {
       check(`反向 · 页面无「${forbidden}」控件`, !roomText.includes(forbidden), roomText.slice(0, 300));
     }
-    // ⌘1=收件箱 / ⌘2=线程 / ⌘3=圆桌（ui-actions.ts）。这里如实按视图命名。
+    // ⌘1=收件箱 / ⌘2=圆桌 / ⌘3=记忆与规则（ui-actions.ts）。这里如实按视图命名。
     await page.keyboard.press('Control+1');
     await page.waitForTimeout(800);
     const inboxBodyText = await page.locator('body').innerText();
