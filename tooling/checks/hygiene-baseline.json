@@ -138,9 +138,5 @@
     "tests/e2e/tier3/",
     "tests/e2e/tier4/"
   ],
-  "distPollutionExemptPackages": [
-    "packages/shared",
-    "packages/daemon",
-    "packages/web"
-  ]
+  "distPollutionExemptPackages": []
 }

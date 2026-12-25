@@ -443,7 +443,9 @@ describe('Track 2 Design Decisions (F6–F7) regressions', () => {
       assert.equal(abortCalls.length, 1, 'Secondary 停止 button must still trigger /abort');
 
       // 2) Idle state: 发送 CTA remains primary solid with same .composer-primary-cta slot
-      seedExecutionStores({ running: false, withPermission: false });
+      await act(async () => {
+        seedExecutionStores({ running: false, withPermission: false });
+      });
       await dom.render(createElement(CenterStream));
       const sendBtn = Array.from(dom.container.querySelectorAll<HTMLButtonElement>('button')).find(
         (b) => b.textContent?.trim() === '发送',

@@ -2,17 +2,15 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "./src",
-    "outDir": "./dist",
-    "tsBuildInfoFile": "./dist/tsconfig.test.tsbuildinfo",
+    "outDir": "./dist-test",
     "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": true,
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "references": [
-    { "path": "./tsconfig.json" },
-    { "path": "../shared" }
-  ],
   "include": ["src/**/*.test.ts", "src/**/*.test.tsx"],
-  "exclude": ["dist"]
+  "exclude": ["dist", "dist-test"]
 }

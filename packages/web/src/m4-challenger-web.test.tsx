@@ -19,12 +19,12 @@ function makeJsonResponse(status: number, body: unknown): Response {
   });
 }
 
-async function flushMicrotasks(ticks = 6): Promise<void> {
-  for (let i = 0; i < ticks; i += 1) {
-    await new Promise<void>((resolveTimer) => {
-      setTimeout(resolveTimer, 0);
-    });
-  }
+async function flushMicrotasks(ticks = 12): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < ticks; i += 1) {
+      await Promise.resolve();
+    }
+  });
 }
 
 class StubResizeObserver {
@@ -662,7 +662,9 @@ describe('M4 Challenger Web Regression Probes', () => {
       assert.equal(dom.window.location.hash, '#view=diff');
       assert.equal(dom.window.sessionStorage.getItem('agent_delegate_daemon_token'), 'tok_ok');
 
-      useAppStore.setState({ diffPaneCollapsed: false, activeDiffScope: 'working_tree' });
+      await act(async () => {
+        useAppStore.setState({ diffPaneCollapsed: false, activeDiffScope: 'working_tree' });
+      });
       await dom.render(createElement(RightWorkbench));
       const block = dom.container.querySelector('.diff-file-block[data-diff-path="a.txt"]')!;
 

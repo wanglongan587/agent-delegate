@@ -16,12 +16,12 @@ import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 
-async function flushMicrotasks(ticks = 6): Promise<void> {
-  for (let i = 0; i < ticks; i += 1) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  }
+async function flushMicrotasks(ticks = 12): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < ticks; i += 1) {
+      await Promise.resolve();
+    }
+  });
 }
 
 class StubResizeObserver {
@@ -238,7 +238,9 @@ describe('M4 命令面板 · 组件', () => {
     seedStores({ withPlan: false });
     const dom = await createDomCtx();
     try {
-      usePaletteStore.getState().openPalette();
+      await act(async () => {
+        usePaletteStore.getState().openPalette();
+      });
       await dom.render(createElement(CommandPalette));
       const dialog = dom.container.querySelector('#cmd-palette');
       assert.ok(dialog);
@@ -266,7 +268,9 @@ describe('M4 命令面板 · 组件', () => {
     seedStores({ withPlan: false });
     const dom = await createDomCtx();
     try {
-      usePaletteStore.getState().openPalette();
+      await act(async () => {
+        usePaletteStore.getState().openPalette();
+      });
       await dom.render(createElement(CommandPalette));
       const input = dom.container.querySelector('#cmd-palette-input');
       assert.ok(input);
@@ -307,7 +311,9 @@ describe('M4 命令面板 · 组件', () => {
     seedStores({ withPlan: false });
     const dom = await createDomCtx();
     try {
-      usePaletteStore.getState().openPalette();
+      await act(async () => {
+        usePaletteStore.getState().openPalette();
+      });
       await dom.render(createElement(CommandPalette));
       const input = dom.container.querySelector('#cmd-palette-input');
       assert.ok(input);
@@ -318,7 +324,9 @@ describe('M4 命令面板 · 组件', () => {
       assert.equal(usePaletteStore.getState().open, false);
       assert.ok(usePaletteStore.getState().recentIds.includes('action:theme'));
 
-      usePaletteStore.getState().openPalette();
+      await act(async () => {
+        usePaletteStore.getState().openPalette();
+      });
       await dom.render(createElement(CommandPalette));
       const groups = [...dom.container.querySelectorAll('.palette-group')].map((g) => g.textContent?.trim());
       assert.equal(groups[0], '最近');
@@ -338,7 +346,9 @@ describe('M4 命令面板 · 组件', () => {
     seedStores({ withPlan: false });
     const dom = await createDomCtx();
     try {
-      usePaletteStore.getState().openPalette();
+      await act(async () => {
+        usePaletteStore.getState().openPalette();
+      });
       await dom.render(createElement(CommandPalette));
       const input = dom.container.querySelector('#cmd-palette-input');
       assert.ok(input);

@@ -1,6 +1,8 @@
 node_modules/
 dist/
+dist-test/
 *.tsbuildinfo
+.cache/
 coverage/
 *.sqlite
 *.sqlite-shm

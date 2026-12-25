@@ -29,9 +29,11 @@ function makeJsonResponse(status: number, body: unknown): Response {
 }
 
 async function flush(ticks = 8): Promise<void> {
-  for (let i = 0; i < ticks; i += 1) {
-    await new Promise<void>((r) => setTimeout(r, 0));
-  }
+  await act(async () => {
+    for (let i = 0; i < ticks; i += 1) {
+      await Promise.resolve();
+    }
+  });
 }
 
 class StubResizeObserver {
@@ -671,7 +673,9 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_direct_2c2');
 
       // Re-open ag_second after simulated reload -> persisted skillIds ['sk_diff'] hydrated!
-      useAppStore.getState().openSettings('roster', { roleId: 'ag_second' });
+      await act(async () => {
+        useAppStore.getState().openSettings('roster', { roleId: 'ag_second' });
+      });
       await flush(8);
       assert.ok(dom.container.querySelector('[data-bound-skill-id="sk_diff"]'));
       assert.equal(dom.container.querySelector('[data-bound-skill-id="sk_parser"]'), null);
@@ -1153,6 +1157,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
           return makeJsonResponse(200, {
             requests: [
               {
+                requestId: 'req_guard_1',
                 id: 'req_guard_1',
                 status: 'pending',
                 toolName: 'run_command',

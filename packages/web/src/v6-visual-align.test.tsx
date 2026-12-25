@@ -1065,7 +1065,9 @@ describe('Presence v6 visual alignment regressions', () => {
       assert.ok(details.querySelector('[data-nosuspend-warning="pi"]'));
 
       // FirstRunView collapses 6 promise kinds into closed <details> with SVG grid background
-      useAppStore.setState({ workspaces: [], selectedWorkspaceId: null, doctorReport: null });
+      await act(async () => {
+        useAppStore.setState({ workspaces: [], selectedWorkspaceId: null, doctorReport: null });
+      });
       await dom.render(createElement(FirstRunView));
       const promiseDetails = dom.container.querySelector('details.firstrun-promise-details') as HTMLDetailsElement;
       assert.ok(promiseDetails);

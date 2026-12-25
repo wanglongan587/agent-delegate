@@ -8,7 +8,7 @@
   },
   "scripts": {
     "worktree": "node scripts/worktree.mjs",
-    "clean": "pnpm -r clean",
+    "clean": "pnpm -r run clean",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

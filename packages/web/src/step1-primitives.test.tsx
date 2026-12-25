@@ -110,6 +110,14 @@ async function createDomCtx(url = 'http://127.0.0.1:4123/?ui-preview=1'): Promis
   globalThis.document.body.appendChild(container);
   const root = createRoot(container);
 
+  const origConsoleWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    if (typeof args[0] === 'string' && args[0].startsWith('[ComposerShell] Persistent action budget')) {
+      return;
+    }
+    origConsoleWarn(...args);
+  };
+
   return {
     window: win,
     container,
@@ -139,6 +147,7 @@ async function createDomCtx(url = 'http://127.0.0.1:4123/?ui-preview=1'): Promis
       });
     },
     async cleanup() {
+      console.warn = origConsoleWarn;
       await act(async () => {
         root.unmount();
       });

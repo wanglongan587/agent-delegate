@@ -1518,10 +1518,12 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
           integrationWorktree: null,
           subtaskWorktrees: [],
         };
-        usePlanStore.setState({
-          plansByWorkspace: { ws_1: [terminalPlan] },
-          planDetailsById: { [terminalPlan.id]: terminalDetail },
-          selectedPlanId: terminalPlan.id,
+        await act(async () => {
+          usePlanStore.setState({
+            plansByWorkspace: { ws_1: [terminalPlan] },
+            planDetailsById: { [terminalPlan.id]: terminalDetail },
+            selectedPlanId: terminalPlan.id,
+          });
         });
         await dom.render(
           createElement(SubtaskDetailDrawer, {

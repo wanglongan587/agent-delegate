@@ -1,23 +1,99 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const extraArgs = process.argv.slice(2);
-const testFiles = fs.globSync('dist/**/*.test.js').sort();
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
+const TSC_BIN = path.join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+const STDERR_MIRROR_REPORTER_URL = pathToFileURL(
+  path.join(SCRIPT_DIR, 'stderr-mirror-reporter.mjs'),
+).href;
+
+function copyDaemonDriverMjsAssets(pkgDir, outDirName) {
+  const bridgeSrc = path.join(pkgDir, 'src/drivers/core/mcp-stdio-bridge.mjs');
+  if (fs.existsSync(bridgeSrc)) {
+    const coreDest = path.join(pkgDir, outDirName, 'drivers/core');
+    fs.mkdirSync(coreDest, { recursive: true });
+    fs.copyFileSync(bridgeSrc, path.join(coreDest, 'mcp-stdio-bridge.mjs'));
+  }
+  const piSrcDir = path.join(pkgDir, 'src/drivers/pi');
+  if (fs.existsSync(piSrcDir)) {
+    const piDest = path.join(pkgDir, outDirName, 'drivers/pi');
+    for (const file of ['approval-hook.mjs', 'selftest-extension.mjs']) {
+      const src = path.join(piSrcDir, file);
+      if (fs.existsSync(src)) {
+        fs.mkdirSync(piDest, { recursive: true });
+        fs.copyFileSync(src, path.join(piDest, file));
+      }
+    }
+  }
+}
+
+export function compileCleanDistTest(pkgDir = process.cwd()) {
+  const distTestDir = path.join(pkgDir, 'dist-test');
+  const tsconfigTestPath = path.join(pkgDir, 'tsconfig.test.json');
+
+  if (!fs.existsSync(tsconfigTestPath)) {
+    process.stderr.write(
+      `[run-tests] Error: Missing tsconfig.test.json in ${pkgDir}.\n` +
+        'How to fix: Split tsconfig.build.json (outDir: "./dist") and tsconfig.test.json (outDir: "./dist-test").\n',
+    );
+    process.exit(1);
+  }
+
+  // Always wipe dist-test/ prior to compiling to prevent ghost *.test.js execution.
+  fs.rmSync(distTestDir, { recursive: true, force: true });
+
+  const tscRes = spawnSync(process.execPath, [TSC_BIN, '-p', tsconfigTestPath], {
+    cwd: pkgDir,
+    stdio: 'inherit',
+  });
+  if ((tscRes.status ?? 1) !== 0) {
+    process.exit(tscRes.status ?? 1);
+  }
+
+  copyDaemonDriverMjsAssets(pkgDir, 'dist-test');
+}
+
+const rawArgs = process.argv.slice(2);
+const compileOnly = rawArgs.includes('--compile-only');
+const skipCompile = rawArgs.includes('--skip-compile');
+const tapMode = rawArgs.includes('--tap');
+
+const passthroughArgs = rawArgs.filter(
+  (arg) => arg !== '--compile-only' && arg !== '--skip-compile' && arg !== '--tap',
+);
+
+if (!skipCompile) {
+  compileCleanDistTest(process.cwd());
+}
+
+if (compileOnly) {
+  process.exit(0);
+}
+
+const testFiles = fs.globSync('dist-test/**/*.test.js').sort();
 
 if (testFiles.length === 0) {
   process.stderr.write(
-    `[run-tests] Error: No compiled test files matched "dist/**/*.test.js" in ${process.cwd()}.\n`,
+    `[run-tests] Error: No compiled test files matched "dist-test/**/*.test.js" in ${process.cwd()}.\n` +
+      'How to fix: Ensure tsconfig.test.json sets outDir to "./dist-test" and includes "src/**/*.test.ts(x)".\n',
   );
   process.exit(1);
 }
 
-const hasConcurrencyFlag = extraArgs.some(
+const hasConcurrencyFlag = passthroughArgs.some(
   (arg) => arg === '--test-concurrency' || arg.startsWith('--test-concurrency='),
 );
 
-const normalizedExtraArgs = extraArgs.map((arg) =>
+const normalizedExtraArgs = passthroughArgs.map((arg) =>
   arg.startsWith('--concurrency=') ? `--test-concurrency=${arg.slice('--concurrency='.length)}` : arg,
+);
+
+const hasReporterFlag = normalizedExtraArgs.some(
+  (arg) => arg === '--test-reporter' || arg.startsWith('--test-reporter='),
 );
 
 const nodeArgs = [
@@ -27,6 +103,16 @@ const nodeArgs = [
   ...(!hasConcurrencyFlag && !normalizedExtraArgs.some((a) => a.startsWith('--test-concurrency='))
     ? ['--test-concurrency=4']
     : []),
+  ...(tapMode && !hasReporterFlag
+    ? ['--test-reporter=tap']
+    : !hasReporterFlag
+      ? [
+          '--test-reporter=spec',
+          '--test-reporter-destination=stdout',
+          `--test-reporter=${STDERR_MIRROR_REPORTER_URL}`,
+          '--test-reporter-destination=stderr',
+        ]
+      : []),
   ...normalizedExtraArgs,
   ...testFiles,
 ];

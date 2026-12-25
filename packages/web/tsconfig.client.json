@@ -12,8 +12,9 @@
     "types": []
   },
   "references": [
-    { "path": "../shared" },
-    { "path": "./tsconfig.json" }
+    { "path": "../shared/tsconfig.build.json" },
+    { "path": "./tsconfig.build.json" }
   ],
-  "include": ["src/client/**/*.ts", "src/client/**/*.tsx", "src/client/**/*.d.ts"]
+  "include": ["src/client/**/*.ts", "src/client/**/*.tsx", "src/client/**/*.d.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "dist", "dist-test"]
 }

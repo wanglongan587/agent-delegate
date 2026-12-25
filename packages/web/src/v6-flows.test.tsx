@@ -1259,8 +1259,8 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
       await dom.click(wsHeaderAgain);
       await act(async () => {
         await flushMicrotasks(8);
+        useWorkbenchStore.getState().openAllChangesTab('ch_other');
       });
-      useWorkbenchStore.getState().openAllChangesTab('ch_other');
       const otherRow = Array.from(dom.container.querySelectorAll('.thread-item')).find((b) =>
         b.textContent?.includes('其他工作区线程'),
       );

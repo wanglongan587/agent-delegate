@@ -38,10 +38,12 @@ function makeJsonResponse(status: number, body: unknown): Response {
   });
 }
 
-async function flush(ticks = 8): Promise<void> {
-  for (let i = 0; i < ticks; i += 1) {
-    await new Promise<void>((r) => setTimeout(r, 0));
-  }
+async function flush(ticks = 12): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < ticks; i += 1) {
+      await Promise.resolve();
+    }
+  });
 }
 
 class StubResizeObserver {
@@ -931,7 +933,9 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       });
       const hunkKey = useReviewStore.getState().diff?.files[0]?.hunks[0]?.hunkKey;
       assert.ok(hunkKey);
-      useReviewStore.setState({ decisions: { [hunkKey]: 'accepted' } });
+      await act(async () => {
+        useReviewStore.setState({ decisions: { [hunkKey]: 'accepted' } });
+      });
       await flush(6);
       await dom.click(dom.container.querySelector('#btn-review-merge')!);
       assert.ok(dom.container.querySelector('#merge-receipt-dialog'));

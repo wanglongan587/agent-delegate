@@ -943,8 +943,10 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       assert.equal(useInboxStore.getState().focusedCardId, 'permission:req_b2', '取消后不得丢失聚焦卡片');
 
       // 2) 全部待办视图：验证分区顺序（blocking -> later -> running）、隐藏 runId（M06-004）、失效态不露 focusedCardId（M06-005）
-      useAppStore.setState({ unsavedDraftSource: null });
-      useInboxStore.getState().openTodoDrawer(null);
+      await act(async () => {
+        useAppStore.setState({ unsavedDraftSource: null });
+        useInboxStore.getState().openTodoDrawer(null);
+      });
       await dom.render(createElement(TodoDrawer));
 
       const sections = [...dom.container.querySelectorAll('#todo-drawer-content [data-section]')].map(
@@ -971,14 +973,18 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       assert.equal(dirtyBtn.className.includes('primary'), false, 'dirty_snapshot 不得预设为主按钮');
 
       // 失效态不暴露复合 focusedCardId（M06-005）
-      useInboxStore.getState().openTodoDrawer('permission:secret_gone_id_123');
+      await act(async () => {
+        useInboxStore.getState().openTodoDrawer('permission:secret_gone_id_123');
+      });
       await dom.render(createElement(TodoDrawer));
       const staleSection = dom.container.querySelector('[data-testid="todo-stale-state"]')!;
       assert.equal((staleSection.textContent ?? '').includes('secret_gone_id_123'), false);
       assert.equal(staleSection.getAttribute('data-focused-card-id'), 'permission:secret_gone_id_123');
 
       // 3) InboxView 对等验证：目标缺失/409/dirty guard 均不崩溃
-      useInboxStore.getState().closeTodoDrawer();
+      await act(async () => {
+        useInboxStore.getState().closeTodoDrawer();
+      });
       await dom.render(createElement(InboxView));
       assert.ok(dom.container.querySelector('#view-inbox'));
       const awayBannerCheck = createElement(AwayLandingBanner);
@@ -1143,7 +1149,9 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       assert.equal(dom.container.querySelector('#firstrun-paste-form'), null);
 
       // 预置两个工作区（folderWs 在非末位），验证导入返回值绑定而非固定取末位（M07-004）
-      useAppStore.setState({ workspaces: [folderWs, existingWs] });
+      await act(async () => {
+        useAppStore.setState({ workspaces: [folderWs, existingWs] });
+      });
       failImport = false;
       await dom.click(dom.container.querySelector('#btn-firstrun-paste')!);
       const pathInput2 = dom.container.querySelector('#firstrun-path') as HTMLInputElement;
@@ -1176,8 +1184,10 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       assert.equal(sentMessages.length, 0, '首启意图只能预填草稿，绝不自动发送消息');
 
       // 4) 意图 ask（Assertion #30）与 review（Assertion #31）：优先排入 canDelegate 规划者，不崩溃且零自动消息
-      useAppStore.setState({ rosterAgents: [workerAgent, plannerAgent] });
-      useInboxStore.getState().enterFirstRun();
+      await act(async () => {
+        useAppStore.setState({ rosterAgents: [workerAgent, plannerAgent] });
+        useInboxStore.getState().enterFirstRun();
+      });
       await dom.render(createElement(FirstRunView));
       await dom.click(dom.container.querySelector('[data-intent="ask"]')!);
       assert.equal(
@@ -1185,7 +1195,9 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
         FIRST_RUN_INTENTS.ask.draftPrompt,
       );
 
-      useInboxStore.getState().enterFirstRun();
+      await act(async () => {
+        useInboxStore.getState().enterFirstRun();
+      });
       await dom.render(createElement(FirstRunView));
       await dom.click(dom.container.querySelector('[data-intent="review"]')!);
       const reviewCall = createdChannels[2]!;

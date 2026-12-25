@@ -15,6 +15,8 @@ function readJson(filePath) {
 
 function copyDereferencedTree(srcDir, destDir, options = {}) {
   const excludeNames = options.excludeNames ?? new Set();
+  const excludeFilePredicate = options.excludeFilePredicate ?? null;
+  const excludeDirPredicate = options.excludeDirPredicate ?? null;
   fs.mkdirSync(destDir, { recursive: true });
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
@@ -26,8 +28,17 @@ function copyDereferencedTree(srcDir, destDir, options = {}) {
     const realSrc = fs.realpathSync(srcPath);
     const stat = fs.statSync(realSrc);
     if (stat.isDirectory()) {
-      copyDereferencedTree(realSrc, destPath);
+      if (excludeDirPredicate && excludeDirPredicate(entry.name, realSrc)) {
+        continue;
+      }
+      copyDereferencedTree(realSrc, destPath, {
+        excludeFilePredicate,
+        excludeDirPredicate,
+      });
     } else if (stat.isFile()) {
+      if (excludeFilePredicate && excludeFilePredicate(entry.name, realSrc)) {
+        continue;
+      }
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
       fs.copyFileSync(realSrc, destPath);
     }
@@ -140,6 +151,12 @@ function stageProductionDependencies(options) {
 
     copyDereferencedTree(resolvedDir, destDir, {
       excludeNames: new Set(['node_modules']),
+      excludeDirPredicate: (name) =>
+        /^(?:test|tests|__tests__|fixtures|__fixtures__|test-harness)$/i.test(name),
+      excludeFilePredicate: (name) =>
+        /\.(?:map|tsbuildinfo)$/i.test(name) ||
+        /\.(?:test|spec)\./i.test(name) ||
+        /fixture|test-harness/i.test(name),
     });
 
     const childConsumerNm = path.join(destDir, 'node_modules');
@@ -157,6 +174,9 @@ function assertCleanRuntimeTree(runtimeDir) {
   const symlinks = [];
   const nodeBinaries = [];
   const bindingGyps = [];
+  const testFiles = [];
+  const fixtureFiles = [];
+  const sourceMaps = [];
   let fileCount = 0;
 
   function walk(dir) {
@@ -169,6 +189,9 @@ function assertCleanRuntimeTree(runtimeDir) {
         continue;
       }
       if (lst.isDirectory()) {
+        if (/fixture|test-harness/i.test(entry.name)) {
+          fixtureFiles.push(fullPath);
+        }
         walk(fullPath);
       } else if (lst.isFile()) {
         fileCount += 1;
@@ -177,6 +200,15 @@ function assertCleanRuntimeTree(runtimeDir) {
           nodeBinaries.push(fullPath);
         } else if (lowerName === 'binding.gyp') {
           bindingGyps.push(fullPath);
+        }
+        if (/\.(?:test|spec)\./i.test(lowerName)) {
+          testFiles.push(fullPath);
+        }
+        if (/fixture|test-harness/i.test(lowerName)) {
+          fixtureFiles.push(fullPath);
+        }
+        if (lowerName.endsWith('.map') || lowerName.endsWith('.tsbuildinfo')) {
+          sourceMaps.push(fullPath);
         }
       }
     }
@@ -194,11 +226,29 @@ function assertCleanRuntimeTree(runtimeDir) {
     [],
     `Staged runtime must not contain binding.gyp files: ${bindingGyps.join(', ')}`,
   );
+  assert.deepEqual(
+    testFiles,
+    [],
+    `Staged runtime must not contain *.test.* or *.spec.* files: ${testFiles.join(', ')}`,
+  );
+  assert.deepEqual(
+    fixtureFiles,
+    [],
+    `Staged runtime must not contain *fixture* or *test-harness* files: ${fixtureFiles.join(', ')}`,
+  );
+  assert.deepEqual(
+    sourceMaps,
+    [],
+    `Staged runtime must not contain *.map or *.tsbuildinfo files: ${sourceMaps.join(', ')}`,
+  );
   return {
     fileCount,
     symlinks: symlinks.length,
     nodeBinaries: nodeBinaries.length,
     bindingGyps: bindingGyps.length,
+    testFiles: testFiles.length,
+    fixtureFiles: fixtureFiles.length,
+    sourceMaps: sourceMaps.length,
   };
 }
 
@@ -257,7 +307,9 @@ export function bundlePortableNode(options = {}) {
     path.join(sharedRoot, 'package.json'),
     path.join(runtimeSharedDir, 'package.json'),
   );
-  copyDereferencedTree(path.join(sharedRoot, 'dist'), path.join(runtimeSharedDir, 'dist'));
+  copyDereferencedTree(path.join(sharedRoot, 'dist'), path.join(runtimeSharedDir, 'dist'), {
+    excludeFilePredicate: (name) => name.endsWith('.map') || name.endsWith('.tsbuildinfo'),
+  });
 
   // 3. Stage packages/daemon/{package.json, bin/agent-delegate.js, dist/**}
   const runtimeDaemonDir = path.join(runtimeDir, 'packages', 'daemon');
@@ -270,7 +322,9 @@ export function bundlePortableNode(options = {}) {
     path.join(daemonRoot, 'bin', 'agent-delegate.js'),
     path.join(runtimeDaemonDir, 'bin', 'agent-delegate.js'),
   );
-  copyDereferencedTree(path.join(daemonRoot, 'dist'), path.join(runtimeDaemonDir, 'dist'));
+  copyDereferencedTree(path.join(daemonRoot, 'dist'), path.join(runtimeDaemonDir, 'dist'), {
+    excludeFilePredicate: (name) => name.endsWith('.map') || name.endsWith('.tsbuildinfo'),
+  });
 
   // 4. Stage dereferenced production node_modules under packages/daemon/node_modules
   const runtimeDaemonNodeModules = path.join(runtimeDaemonDir, 'node_modules');

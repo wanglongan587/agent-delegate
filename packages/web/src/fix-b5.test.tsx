@@ -46,10 +46,12 @@ import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-async function flushMicrotasks(rounds = 10): Promise<void> {
-  for (let i = 0; i < rounds; i += 1) {
-    await new Promise<void>((r) => setTimeout(r, 0));
-  }
+async function flushMicrotasks(rounds = 12): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < rounds; i += 1) {
+      await Promise.resolve();
+    }
+  });
 }
 
 function makeJsonResponse(status: number, body: unknown): Response {
@@ -1055,12 +1057,14 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       assert.equal(dom.window.document.activeElement, toggleExplorer);
 
       // 7. SingleFileViewerPane Markdown diff toolbar keeps <= 3 controls & unifies --diffpane-w
-      useWorkbenchStore.getState().openFileTab({
-        workspaceId: 'ws_b5',
-        channelId: 'ch_wt_b5',
-        path: 'src/notes.md',
-        intent: 'diff',
-        source: 'chat',
+      await act(async () => {
+        useWorkbenchStore.getState().openFileTab({
+          workspaceId: 'ws_b5',
+          channelId: 'ch_wt_b5',
+          path: 'src/notes.md',
+          intent: 'diff',
+          source: 'chat',
+        });
       });
       await flushMicrotasks(10);
       const controls = dom.container.querySelector('.wb-file-controls');

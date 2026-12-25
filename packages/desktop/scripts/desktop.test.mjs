@@ -304,6 +304,124 @@ describe('packages/desktop manifest & portable node staging', () => {
         });
         assert.ok(staged.fileCount >= 10);
       }
+
+      // Hard-assertion check: any *.test.* or *fixture* leaked into dist/ must fail staging immediately.
+      const leakRoot = path.join(tmpStaging, 'leak-repo');
+      const leakDesktop = path.join(leakRoot, 'packages/desktop');
+      const leakShared = path.join(leakRoot, 'packages/shared');
+      const leakDaemon = path.join(leakRoot, 'packages/daemon');
+      const leakWebDist = path.join(leakRoot, 'packages/web/dist/client');
+
+      fs.mkdirSync(path.join(leakShared, 'dist'), { recursive: true });
+      fs.writeFileSync(
+        path.join(leakShared, 'package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/shared',
+          version: '0.1.0',
+          type: 'module',
+          main: './dist/index.js',
+          dependencies: { zod: '1.0.0' },
+        }),
+      );
+      fs.writeFileSync(path.join(leakShared, 'dist/index.js'), 'export const OK = true;\n');
+
+      fs.mkdirSync(path.join(leakDaemon, 'bin'), { recursive: true });
+      fs.mkdirSync(path.join(leakDaemon, 'dist/cli'), { recursive: true });
+      fs.writeFileSync(
+        path.join(leakDaemon, 'package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/daemon',
+          version: '0.1.0',
+          type: 'module',
+          dependencies: {
+            '@agent-delegate/shared': 'workspace:*',
+            '@decimalturn/toml-patch': '1.0.0',
+            '@modelcontextprotocol/sdk': '1.0.0',
+            'jsonc-parser': '1.0.0',
+            ws: '1.0.0',
+            zod: '1.0.0',
+          },
+        }),
+      );
+      fs.writeFileSync(path.join(leakDaemon, 'bin/agent-delegate.js'), 'export {};\n');
+      fs.writeFileSync(path.join(leakDaemon, 'dist/cli/main.js'), 'export function runCli() {}\n');
+      fs.writeFileSync(path.join(leakDaemon, 'dist/leaked.test.js'), 'export {};\n');
+
+      for (const dep of [
+        '@decimalturn/toml-patch',
+        '@modelcontextprotocol/sdk',
+        'jsonc-parser',
+        'ws',
+        'zod',
+      ]) {
+        const depDir = path.join(leakDaemon, 'node_modules', ...dep.split('/'));
+        fs.mkdirSync(depDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(depDir, 'package.json'),
+          JSON.stringify({ name: dep, version: '1.0.0', main: './index.js' }),
+        );
+        fs.writeFileSync(path.join(depDir, 'index.js'), 'export {};\n');
+      }
+      const leakSharedZod = path.join(leakShared, 'node_modules', 'zod');
+      fs.mkdirSync(leakSharedZod, { recursive: true });
+      fs.writeFileSync(
+        path.join(leakSharedZod, 'package.json'),
+        JSON.stringify({ name: 'zod', version: '1.0.0', main: './index.js' }),
+      );
+      fs.writeFileSync(path.join(leakSharedZod, 'index.js'), 'export {};\n');
+
+      fs.mkdirSync(leakWebDist, { recursive: true });
+      fs.writeFileSync(
+        path.join(leakRoot, 'packages/web/package.json'),
+        '{"name":"@agent-delegate/web"}',
+      );
+      fs.writeFileSync(path.join(leakWebDist, 'index.html'), '<!doctype html><html></html>');
+
+      fs.mkdirSync(path.join(leakDesktop, 'src-tauri/src'), { recursive: true });
+      fs.mkdirSync(path.join(leakDesktop, 'src-tauri/capabilities'), { recursive: true });
+      copyDirSync(
+        path.join(DESKTOP_ROOT, 'src-tauri/icons'),
+        path.join(leakDesktop, 'src-tauri/icons'),
+      );
+      for (const f of [
+        'package.json',
+        'src-tauri/Cargo.toml',
+        'src-tauri/build.rs',
+        'src-tauri/tauri.conf.json',
+        'src-tauri/tauri.bundle.conf.json',
+        'src-tauri/capabilities/default.json',
+        'src-tauri/src/main.rs',
+        'src-tauri/src/lib.rs',
+        'src-tauri/src/daemon_manager.rs',
+        'src-tauri/src/tray.rs',
+        'src-tauri/src/commands.rs',
+      ]) {
+        fs.copyFileSync(path.join(DESKTOP_ROOT, f), path.join(leakDesktop, f));
+      }
+
+      assert.throws(
+        () =>
+          bundlePortableNode({
+            desktopRoot: leakDesktop,
+            repoRoot: leakRoot,
+            stagingDir: path.join(tmpStaging, 'leak-out'),
+            nodeExePath: process.execPath,
+          }),
+        /Staged runtime must not contain \*\.test\.\*/,
+      );
+
+      fs.rmSync(path.join(leakDaemon, 'dist/leaked.test.js'));
+      fs.writeFileSync(path.join(leakDaemon, 'dist/m3-test-fixture.js'), 'export {};\n');
+      assert.throws(
+        () =>
+          bundlePortableNode({
+            desktopRoot: leakDesktop,
+            repoRoot: leakRoot,
+            stagingDir: path.join(tmpStaging, 'leak-out-2'),
+            nodeExePath: process.execPath,
+          }),
+        /Staged runtime must not contain \*fixture\*/,
+      );
     } finally {
       fs.rmSync(tmpStaging, { recursive: true, force: true });
     }

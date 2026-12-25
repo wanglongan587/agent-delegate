@@ -3905,13 +3905,20 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               />
             ) : null}
 
-            {channelPendingPermissions.map((req) => {
-              const sharedLifecycle = permissionLifecycleById[req.requestId];
+            {channelPendingPermissions.map((req, permIdx) => {
+              const reqId =
+                typeof req.requestId === 'string' && req.requestId.length > 0
+                  ? req.requestId
+                  : typeof (req as unknown as { readonly id?: unknown }).id === 'string' &&
+                      ((req as unknown as { readonly id: string }).id).length > 0
+                    ? (req as unknown as { readonly id: string }).id
+                    : `perm-fallback-${permIdx}`;
+              const sharedLifecycle = permissionLifecycleById[reqId];
               const isResolving =
-                resolvingPermIds.has(req.requestId) ||
+                resolvingPermIds.has(reqId) ||
                 sharedLifecycle?.status === 'pending_submit';
               const isResolved = sharedLifecycle?.status === 'resolved';
-              const permFeedback = permStateById[req.requestId];
+              const permFeedback = permStateById[reqId];
               const isExpired =
                 permFeedback?.expired === true || sharedLifecycle?.status === 'expired';
               const feedbackMessage =
@@ -3965,22 +3972,22 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 command: req.command ?? null,
                 repoPath: channelWorkspace?.repoPath ?? null,
               });
-              const isTargeted = highlightedPermissionId === req.requestId;
+              const isTargeted = highlightedPermissionId === reqId;
               const disabledActions = isResolving || isExpired || isResolved;
               return (
                 <section
-                  key={req.requestId}
+                  key={reqId}
                   ref={(el) => {
                     if (el !== null) {
-                      permissionCardRefs.current.set(req.requestId, el);
+                      permissionCardRefs.current.set(reqId, el);
                     } else {
-                      permissionCardRefs.current.delete(req.requestId);
+                      permissionCardRefs.current.delete(reqId);
                     }
                   }}
                   tabIndex={-1}
                   className={`perm-surface${isTargeted ? ' is-targeted' : ''}`}
-                  data-request-id={req.requestId}
-                  data-card-id={`permission:${req.requestId}`}
+                  data-request-id={reqId}
+                  data-card-id={`permission:${reqId}`}
                   data-targeted={isTargeted ? 'true' : undefined}
                   aria-label={`权限请求：${req.toolName}`}
                 >
@@ -4075,7 +4082,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       variant="danger"
                       disabled={disabledActions}
                       onClick={() => {
-                        void handleResolvePermission(req.requestId, 'deny');
+                        void handleResolvePermission(reqId, 'deny');
                       }}
                     >
                       拒绝
@@ -4087,7 +4094,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       disabled={disabledActions}
                       loading={isResolving}
                       onClick={() => {
-                        void handleResolvePermission(req.requestId, 'allow_once');
+                        void handleResolvePermission(reqId, 'allow_once');
                       }}
                     >
                       仅允许本次
@@ -4096,7 +4103,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       size="sm"
                       disabled={disabledActions}
                       onClick={() => {
-                        void handleResolvePermission(req.requestId, 'allow_session');
+                        void handleResolvePermission(reqId, 'allow_session');
                       }}
                     >
                       本会话允许（后续同类不再问）

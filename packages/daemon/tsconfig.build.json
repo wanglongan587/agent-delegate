@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo",
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "references": [
+    { "path": "../shared/tsconfig.build.json" }
+  ],
+  "include": ["src/**/*.ts"],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*test-fixture*.ts",
+    "src/**/*test-harness*.ts",
+    "dist",
+    "dist-test"
+  ]
+}

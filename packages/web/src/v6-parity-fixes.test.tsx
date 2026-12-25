@@ -493,8 +493,8 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       await dom.click(acceptBtn);
       assert.deepEqual(resolved, ['allow_session']);
     } finally {
-      useInboxStore.setState({ resolvePermission: origResolve });
       await dom.cleanup();
+      useInboxStore.setState({ resolvePermission: origResolve });
     }
   });
 
@@ -688,10 +688,10 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       assert.equal(channelLoadCalls, 2);
       assert.equal(useAppStore.getState().workspaceImportOpen, false);
     } finally {
+      await dom.cleanup();
       useAppStore.setState({ importWorkspace: origImport });
       useChatStore.setState({ loadWorkspaceChannels: origLoadCh, selectChannel: origSelectCh });
       usePlanStore.setState({ loadWorkspacePlans: origLoadPl });
-      await dom.cleanup();
     }
   });
 
@@ -830,8 +830,8 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       await dom.click(dom.container.querySelector('[data-act="desk-perm-allow-once"]')!);
       assert.equal(resolveBCalls, 1);
     } finally {
-      useInboxStore.setState({ resolvePermission: origResolve });
       await dom.cleanup();
+      useInboxStore.setState({ resolvePermission: origResolve });
     }
   });
 
@@ -897,7 +897,9 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       assert.equal(dom.win.document.activeElement, tokenInput);
       assert.equal(tokenInput.getAttribute('aria-invalid'), 'true');
 
-      useAppStore.setState({ authStatus: 'authenticated', workspaces: [] });
+      await act(async () => {
+        useAppStore.setState({ authStatus: 'authenticated', workspaces: [] });
+      });
       setSharedApiClient(new ApiClient({ baseUrl: 'http://127.0.0.1:4123', getToken: () => 't' }));
       await dom.render(createElement(FirstRunView));
       const pasteBtn = dom.container.querySelector<HTMLButtonElement>('#btn-firstrun-paste')!;

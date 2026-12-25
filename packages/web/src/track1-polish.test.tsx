@@ -45,12 +45,12 @@ function makeJsonResponse(status: number, body: unknown): Response {
   });
 }
 
-async function flushMicrotasks(ticks = 8): Promise<void> {
-  for (let i = 0; i < ticks; i += 1) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  }
+async function flushMicrotasks(ticks = 12): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < ticks; i += 1) {
+      await Promise.resolve();
+    }
+  });
 }
 
 class StubResizeObserver {
