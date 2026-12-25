@@ -12,10 +12,8 @@ import {
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../composition/create-daemon-runtime.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import {
-  stripWindowsVerbatimPrefix,
-  WorkspaceFileService,
-} from '../services/workspace-file-service.js';
+import { stripWindowsVerbatimPrefix } from '../services/workspace-file-security.js';
+import { WorkspaceFileService } from '../services/workspace-file-service.js';
 import { cleanupDir, createTempGitRepo, m3Api, makeIsolatedEnv, rawM3HttpRequest } from '@agent-delegate/test-kit';
 
 function gitSync(cwd: string, args: readonly string[]): string {

@@ -42,8 +42,9 @@ import {
   parseSkillMentions,
 } from '../domain/room/room-turn-prompt.js';
 import { extractInspectedFiles } from '../domain/runs/turn-event-projection.js';
+import { buildL1RouterSessionId } from '../domain/room/openmaus-routing-policy.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
-import { buildL1RouterSessionId, GroupRouter } from './group-router.js';
+import { GroupRouter } from './group-router.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 

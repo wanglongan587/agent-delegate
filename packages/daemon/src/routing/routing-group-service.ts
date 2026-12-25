@@ -37,22 +37,21 @@ import { compileNaturalLanguageRouting } from './nl-rule-compiler.js';
 import {
   buildDefaultTaskRoutingGroupInput,
   buildRecommendedChineseTeamSpecs,
-} from './rule-engine.js';
+} from './rule-presets.js';
 
 export interface RoutingGroupServiceOptions {
   readonly routingGroupsRepo: TaskRoutingGroupsRepository;
   readonly rosterAgentsRepo: RosterAgentsRepository;
   readonly skillsIndexRepo: SkillsIndexRepository;
   readonly workspacesRepo: WorkspacesRepository;
-  readonly rosterService: Pick<
-    RosterService,
-    'createAgent' | 'updateAgent' | 'listAgents'
-  > &
+  readonly rosterService: Pick<RosterService, 'createAgent' | 'updateAgent' | 'listAgents'> &
     Partial<Pick<RosterService, 'deleteAgent'>>;
   readonly triageRouter: TaskTriageRouter;
   readonly eventBus: Pick<EventBus, 'publish'>;
   readonly getDoctorReport: () => DoctorReport | null;
-  readonly getDriversModels: (workspacePath?: string | null) => Promise<DriversModelsResponse | null>;
+  readonly getDriversModels: (
+    workspacePath?: string | null,
+  ) => Promise<DriversModelsResponse | null>;
   readonly getRateLimitedRoleIds?: () => ReadonlySet<string>;
   readonly l2Config?: TaskTriageL2Config;
   readonly fetchImpl?: typeof fetch;
@@ -293,9 +292,7 @@ export class RoutingGroupService {
         verifyReviewerRoleId:
           rule.verifyReviewerRoleId !== null ? remapId(rule.verifyReviewerRoleId) : null,
       }));
-      const remappedPool = Array.from(
-        new Set(input.proposedCandidateRolePoolIds.map(remapId)),
-      );
+      const remappedPool = Array.from(new Set(input.proposedCandidateRolePoolIds.map(remapId)));
       const remappedMainPlanner = remapId(input.proposedMainPlannerRoleId);
 
       const existingActive = this.routingGroupsRepo.findActive(validWsId).group;

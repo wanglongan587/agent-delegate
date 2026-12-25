@@ -21,10 +21,8 @@ import { SessionOverlay } from '../overlay/index.js';
 import { ProcessSupervisor } from '../supervisor/index.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
 import { DoctorService } from './doctor-service.js';
-import {
-  ModelProbeService,
-  stripJsoncCommentsAndTrailingCommas,
-} from './model-probe-service.js';
+import { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
+import { ModelProbeService } from './model-probe-service.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 

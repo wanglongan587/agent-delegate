@@ -1,8 +1,10 @@
 export * from './service-errors.js';
 export * from './memory-files.js';
+export * from './workspace-git-probe.js';
 export * from './workspace-service.js';
 export * from './roster-service.js';
 export * from './skill-frontmatter.js';
+export * from './skill-fs-helpers.js';
 export * from './skill-service.js';
 export * from './builtin-presets.js';
 export * from './preset-initializer.js';
@@ -10,4 +12,6 @@ export * from './auto-title.js';
 export * from './agent-availability.js';
 export * from './channel-queue-service.js';
 export * from './channel-attachment-service.js';
+export * from './workspace-file-security.js';
+export * from './workspace-file-resolver.js';
 export * from './workspace-file-service.js';

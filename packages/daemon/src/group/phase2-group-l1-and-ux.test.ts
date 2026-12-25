@@ -36,9 +36,9 @@ import { buildGroupSessionId } from '../domain/room/room-turn-prompt.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import {
   buildL1RouterSessionId,
-  GroupRouter,
   resolveL1RouterModel,
-} from './group-router.js';
+} from '../domain/room/openmaus-routing-policy.js';
+import { GroupRouter } from './group-router.js';
 import { GroupService } from './group-service.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));

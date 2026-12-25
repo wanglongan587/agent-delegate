@@ -28,8 +28,9 @@ import type {
 import { SessionOverlay } from '../overlay/session-overlay.js';
 import { DriverRunService } from '../application/runs/index.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
+import { MAX_GROUP_RELAY_HOPS } from './group-openmaus-cycle.js';
 import { GroupRouter } from './group-router.js';
-import { GroupService, MAX_GROUP_RELAY_HOPS } from './group-service.js';
+import { GroupService } from './group-service.js';
 
 const MOCK_CAPS = {
   interactiveApproval: true,

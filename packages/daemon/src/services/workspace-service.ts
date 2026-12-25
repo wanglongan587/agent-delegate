@@ -1,45 +1,56 @@
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   CreateWorkspaceRequestSchema,
   EntityIdSchema,
-  getUtf8ByteLength,
-  MAX_MEMORY_MARKDOWN_BYTES,
-  RepoRelativeAllowPathSchema,
   SilentGitInitRequestSchema,
   type SilentGitInitResponse,
   SilentGitInitResponseSchema,
   type SyncWorkspaceMemoryResponse,
-  SyncWorkspaceMemoryRequestSchema,
-  SyncWorkspaceMemoryResponseSchema,
-  UpdateWorkspaceMemoryRequestSchema,
   UpdateWorkspaceRequestSchema,
   type Workspace,
   type WorkspaceKind,
   type WorkspaceMemory,
-  WorkspaceMemorySchema,
 } from '@agent-delegate/contracts';
 import type { EventBus } from '../bus/event-bus.js';
 import {
-  assertPathContained,
-  ensurePrivateDirectory,
-  getErrnoCode,
   resolveIntegrationWorktreeDir,
   resolveWorkspaceMemoryPath,
   type StatePaths,
-  StateRootSecurityError,
-  writePrivateFileAtomic,
 } from '../config/index.js';
 import type { ExecutionPlansRepository, SubtasksRepository } from '../db/repositories/plans.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import { isPlanNonTerminalActiveStatus } from '../domain/plan/plan-readiness.js';
-import { redactSecrets } from '../domain/security/log-redaction.js';
-import { writeStderrLine } from '../ports/runtime.js';
-import { type SilentGitInitInput, type SilentGitInitResult, WorktreeManagerError, type WorkspaceWorktreePort } from '../ports/workspace-vcs.js';
-import { initializeEmptyMarkdownMemory, readMarkdownMemory, removeMemoryFileIfPresent, writeMarkdownMemory } from './memory-files.js';
+import {
+  type SilentGitInitInput,
+  type SilentGitInitResult,
+  WorktreeManagerError,
+  type WorkspaceWorktreePort,
+} from '../ports/workspace-vcs.js';
+import { initializeEmptyMarkdownMemory, removeMemoryFileIfPresent } from './memory-files.js';
 import { DaemonServiceError } from './service-errors.js';
+import {
+  createRedactedRepoPathError,
+  detectGitDefaultBranch,
+  enrichWorkspaceWithLiveHead,
+  ensureWorkspaceMemoryDirectoryHierarchy,
+  formatRedactedPathLabel,
+  isInsideGitWorkTree,
+  isSameOrContainedDir,
+  mergeUniqueStrings,
+  parseWorktreeIncludeFile,
+  scanRootDocs,
+  validateAndCanonicalizeDirectory,
+  validateAndCanonicalizeGitRepo,
+  validateWorktreeIncludeEntry,
+} from './workspace-git-probe.js';
+import {
+  readWorkspaceMemoryRecord,
+  syncWorkspaceMemoryWithRepoDoc,
+  updateWorkspaceMemoryRecord,
+  type WorkspaceMemorySyncDeps,
+} from './workspace-memory-sync.js';
 
 export interface WorkspaceServiceOptions {
   readonly statePaths: StatePaths;
@@ -57,514 +68,6 @@ export interface WorkspaceServiceOptions {
   readonly now?: () => string;
 }
 
-const REPO_DOC_FILE_MODE = 0o644;
-const REPO_DOC_DIR_MODE = 0o755;
-const WORKTREE_INCLUDE_MAX_BYTES = 64 * 1024;
-const AUTO_DISCOVERED_REPO_DOCS = ['AGENTS.md', 'CLAUDE.md'] as const;
-const WORKTREE_INCLUDE_CONTROL_CHAR_REGEX = /[\x00-\x1f\x7f-\x9f]/;
-
-function ensureWorkspaceMemoryDirectoryHierarchy(statePaths: StatePaths): void {
-  const stateParent = path.dirname(statePaths.stateDir);
-  if (stateParent !== statePaths.stateDir) {
-    fs.mkdirSync(stateParent, { recursive: true });
-  }
-  ensurePrivateDirectory(statePaths.stateDir);
-  ensurePrivateDirectory(statePaths.memoriesDir);
-  ensurePrivateDirectory(statePaths.workspaceMemoriesDir);
-}
-
-function isSameOrContained(parentDir: string, candidatePath: string): boolean {
-  const resolvedParent = path.resolve(parentDir);
-  const resolvedCandidate = path.resolve(candidatePath);
-  if (resolvedParent === resolvedCandidate) {
-    return true;
-  }
-  const rel = path.relative(resolvedParent, resolvedCandidate);
-  return rel !== '' && rel !== '.' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
-}
-
-function formatRedactedPathLabel(targetPath: string): string {
-  const trimmed = targetPath.trim().replace(/[\\/]+$/, '');
-  if (trimmed.length === 0) {
-    return '<redacted>';
-  }
-  const segments = trimmed.split(/[\\/]+/).filter((segment) => segment.length > 0);
-  const base = segments.length > 0 ? segments[segments.length - 1]! : '';
-  if (base.length === 0 || /^[A-Za-z]:$/.test(base)) {
-    return '<redacted>';
-  }
-  return base;
-}
-
-function createRedactedRepoPathError(
-  code: 'INVALID_REPO' | 'NOT_A_GIT_REPO',
-  reason: string,
-  targetPath: string,
-  clientMessage: string,
-  cause?: unknown,
-): DaemonServiceError {
-  const correlationId = randomUUID().replace(/-/g, '').slice(0, 12);
-  const targetLabel = formatRedactedPathLabel(targetPath);
-  writeStderrLine(
-    process.stderr,
-    redactSecrets(
-      `agent-delegate-daemon diagnostic: correlationId=${correlationId} code=${code} reason=${reason} target=${targetLabel}`,
-    ),
-  );
-  return new DaemonServiceError(400, code, clientMessage, {
-    details: {
-      correlationId,
-      reason,
-      target: targetLabel,
-    },
-    ...(cause !== undefined ? { cause } : {}),
-  });
-}
-
-function validateAndCanonicalizeDirectory(rawDirPath: string): string {
-  if (rawDirPath.includes('\0') || rawDirPath.trim().length === 0) {
-    throw new DaemonServiceError(400, 'INVALID_REPO', 'Repository path must not be empty or contain NUL bytes.');
-  }
-
-  const resolved = path.resolve(rawDirPath);
-  const resolvedLabel = formatRedactedPathLabel(resolved);
-  let lst: fs.Stats;
-  try {
-    lst = fs.lstatSync(resolved);
-  } catch (err) {
-    throw createRedactedRepoPathError(
-      'INVALID_REPO',
-      'NOT_ACCESSIBLE',
-      resolved,
-      `Repository path "${resolvedLabel}" does not exist or cannot be accessed.`,
-      err,
-    );
-  }
-
-  let realDirPath: string;
-  try {
-    realDirPath = fs.realpathSync(resolved);
-  } catch (err) {
-    throw createRedactedRepoPathError(
-      'INVALID_REPO',
-      'BROKEN_SYMLINK_OR_INACCESSIBLE',
-      resolved,
-      `Repository path "${resolvedLabel}" cannot be resolved (broken symlink or inaccessible).`,
-      err,
-    );
-  }
-
-  const realLabel = formatRedactedPathLabel(realDirPath);
-  let targetStat: fs.Stats;
-  try {
-    targetStat = lst.isSymbolicLink() ? fs.statSync(realDirPath) : lst;
-  } catch (err) {
-    throw createRedactedRepoPathError(
-      'INVALID_REPO',
-      'INSPECT_FAILED',
-      realDirPath,
-      `Repository path "${realLabel}" cannot be inspected.`,
-      err,
-    );
-  }
-
-  if (!targetStat.isDirectory()) {
-    throw createRedactedRepoPathError(
-      'INVALID_REPO',
-      'NOT_A_DIRECTORY',
-      realDirPath,
-      `Repository path "${realLabel}" is not a directory.`,
-    );
-  }
-
-  return realDirPath;
-}
-
-function isInsideGitWorkTree(realDirPath: string): boolean {
-  try {
-    const out = execFileSync(
-      'git',
-      ['-C', realDirPath, 'rev-parse', '--is-inside-work-tree'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ).trim();
-    return out === 'true';
-  } catch {
-    return false;
-  }
-}
-
-function validateAndCanonicalizeGitRepo(rawRepoPath: string): string {
-  const realRepoPath = validateAndCanonicalizeDirectory(rawRepoPath);
-  if (!isInsideGitWorkTree(realRepoPath)) {
-    const label = formatRedactedPathLabel(realRepoPath);
-    throw createRedactedRepoPathError(
-      'NOT_A_GIT_REPO',
-      'NOT_A_GIT_WORK_TREE',
-      realRepoPath,
-      `Directory "${label}" is not inside a Git work tree.`,
-    );
-  }
-  return realRepoPath;
-}
-
-function validateWorktreeIncludeEntry(entry: string, sourceLabel: string): string {
-  const trimmed = entry.trim();
-  if (
-    trimmed.length === 0 ||
-    trimmed.includes('\0') ||
-    WORKTREE_INCLUDE_CONTROL_CHAR_REGEX.test(trimmed) ||
-    trimmed.startsWith('/') ||
-    trimmed.startsWith('\\') ||
-    /^[A-Za-z]:/.test(trimmed) ||
-    trimmed.split(/[\\/]/).includes('..')
-  ) {
-    throw new DaemonServiceError(
-      400,
-      'INVALID_PATH',
-      `Invalid ${sourceLabel} entry: ${JSON.stringify(entry)}`,
-    );
-  }
-  return trimmed;
-}
-
-function parseWorktreeIncludeFile(realRepoRoot: string): string[] {
-  const includePath = path.join(realRepoRoot, '.worktreeinclude');
-  let lst: fs.Stats;
-  try {
-    lst = fs.lstatSync(includePath);
-  } catch (err) {
-    if (getErrnoCode(err) === 'ENOENT') {
-      return [];
-    }
-    throw err;
-  }
-  if (lst.isSymbolicLink() || !lst.isFile() || lst.size > WORKTREE_INCLUDE_MAX_BYTES) {
-    return [];
-  }
-
-  const raw = fs.readFileSync(includePath, 'utf8').replace(/\r\n/g, '\n');
-  const entries: string[] = [];
-  for (const rawLine of raw.split('\n')) {
-    const trimmed = rawLine.trim();
-    if (trimmed.length === 0 || trimmed.startsWith('#')) {
-      continue;
-    }
-    entries.push(validateWorktreeIncludeEntry(trimmed, '.worktreeinclude'));
-  }
-  return entries;
-}
-
-function scanRootDocs(realDirPath: string): string[] {
-  const docs: string[] = [];
-  for (const docName of AUTO_DISCOVERED_REPO_DOCS) {
-    const docPath = path.join(realDirPath, docName);
-    try {
-      const lst = fs.lstatSync(docPath);
-      if (!lst.isSymbolicLink() && lst.isFile()) {
-        docs.push(docName);
-      }
-    } catch (err) {
-      if (getErrnoCode(err) !== 'ENOENT') {
-        throw err;
-      }
-    }
-  }
-  return docs;
-}
-
-function mergeUniqueStrings(...lists: readonly (readonly string[])[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const list of lists) {
-    for (const item of list) {
-      if (!seen.has(item)) {
-        seen.add(item);
-        out.push(item);
-      }
-    }
-  }
-  return out;
-}
-
-export interface LiveGitHeadProbe {
-  readonly gitHeadState: 'branch' | 'detached' | 'unborn' | 'not_git' | 'error';
-  readonly currentBranch: string | null;
-  readonly gitHeadSha: string | null;
-}
-
-const LIVE_GIT_PROBE_TIMEOUT_MS = 1500;
-
-function probeLiveGitHead(repoPath: string): LiveGitHeadProbe {
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(repoPath);
-  } catch {
-    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
-  }
-  if (!stat.isDirectory()) {
-    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
-  }
-
-  try {
-    const inside = execFileSync(
-      'git',
-      ['-C', repoPath, 'rev-parse', '--is-inside-work-tree'],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
-      },
-    ).trim();
-    if (inside !== 'true') {
-      return { gitHeadState: 'not_git', currentBranch: null, gitHeadSha: null };
-    }
-  } catch (err) {
-    const stderr =
-      typeof err === 'object' && err !== null && 'stderr' in err
-        ? String((err as { stderr?: unknown }).stderr ?? '')
-        : '';
-    if (/not a git repository/i.test(stderr)) {
-      return { gitHeadState: 'not_git', currentBranch: null, gitHeadSha: null };
-    }
-    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
-  }
-
-  let headSha: string | null = null;
-  let hasCommit = false;
-  try {
-    const sha = execFileSync(
-      'git',
-      ['-C', repoPath, 'rev-parse', '--short', 'HEAD'],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
-      },
-    ).trim();
-    if (sha.length > 0) {
-      headSha = sha;
-      hasCommit = true;
-    }
-  } catch {
-    // May be unborn branch with zero commits.
-  }
-
-  try {
-    const branch = execFileSync(
-      'git',
-      ['-C', repoPath, 'symbolic-ref', '--quiet', '--short', 'HEAD'],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
-      },
-    ).trim();
-    if (branch.length > 0) {
-      return {
-        gitHeadState: 'branch',
-        currentBranch: branch,
-        gitHeadSha: headSha,
-      };
-    }
-  } catch {
-    // Detached HEAD when symbolic-ref exits non-zero.
-  }
-
-  if (hasCommit && headSha !== null) {
-    return {
-      gitHeadState: 'detached',
-      currentBranch: null,
-      gitHeadSha: headSha,
-    };
-  }
-
-  try {
-    execFileSync('git', ['-C', repoPath, 'rev-parse', '--verify', 'HEAD'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
-    });
-    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
-  } catch (err) {
-    const stderr =
-      typeof err === 'object' && err !== null && 'stderr' in err
-        ? String((err as { stderr?: unknown }).stderr ?? '')
-        : '';
-    if (/needed a single revision|unknown revision|ambiguous argument 'HEAD'/i.test(stderr)) {
-      return { gitHeadState: 'unborn', currentBranch: null, gitHeadSha: null };
-    }
-    return { gitHeadState: 'error', currentBranch: null, gitHeadSha: null };
-  }
-}
-
-function enrichWorkspaceWithLiveHead(ws: Workspace): Workspace {
-  if (ws.kind !== 'git' || ws.repoPath === null) {
-    return {
-      ...ws,
-      gitHeadState: 'not_git',
-      currentBranch: null,
-      gitHeadSha: null,
-    };
-  }
-  const head = probeLiveGitHead(ws.repoPath);
-  return {
-    ...ws,
-    gitHeadState: head.gitHeadState,
-    currentBranch: head.currentBranch,
-    gitHeadSha: head.gitHeadSha,
-  };
-}
-
-function detectGitDefaultBranch(realRepoPath: string): string {
-  try {
-    const branch = execFileSync(
-      'git',
-      ['-C', realRepoPath, 'symbolic-ref', '--short', 'HEAD'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ).trim();
-    if (branch.length > 0) {
-      return branch;
-    }
-  } catch {
-    // Unborn or detached HEAD: fall back to 'main'.
-  }
-  return 'main';
-}
-
-function resolveContainedRepoDocPath(
-  realRepoRoot: string,
-  repoDocPath: string,
-  mode: 'read' | 'write',
-): string {
-  const validRelPath = RepoRelativeAllowPathSchema.parse(repoDocPath);
-  const segments = validRelPath.split('/');
-  let current = realRepoRoot;
-
-  for (let i = 0; i < segments.length - 1; i += 1) {
-    const segment = segments[i]!;
-    current = path.join(current, segment);
-    try {
-      assertPathContained(realRepoRoot, current);
-    } catch (err) {
-      throw new DaemonServiceError(
-        400,
-        'INVALID_PATH',
-        `Repository document path escapes repository root: ${validRelPath}`,
-        { cause: err },
-      );
-    }
-
-    let lst: fs.Stats | null = null;
-    try {
-      lst = fs.lstatSync(current);
-    } catch (err) {
-      if (getErrnoCode(err) !== 'ENOENT') {
-        throw err;
-      }
-    }
-
-    if (lst === null) {
-      if (mode === 'read') {
-        throw new DaemonServiceError(
-          404,
-          'REPO_DOC_NOT_FOUND',
-          `Repository document not found: ${validRelPath}`,
-        );
-      }
-      fs.mkdirSync(current, { mode: REPO_DOC_DIR_MODE });
-      lst = fs.lstatSync(current);
-    }
-
-    if (lst.isSymbolicLink()) {
-      throw new DaemonServiceError(
-        400,
-        'SYMLINK_REJECTED',
-        `Refusing symlink directory along repository document path: ${validRelPath}`,
-      );
-    }
-    if (!lst.isDirectory()) {
-      throw new DaemonServiceError(
-        400,
-        'INVALID_PATH',
-        `Expected directory along repository document path: ${validRelPath}`,
-      );
-    }
-  }
-
-  const targetPath = path.join(current, segments[segments.length - 1]!);
-  try {
-    assertPathContained(realRepoRoot, targetPath);
-  } catch (err) {
-    throw new DaemonServiceError(
-      400,
-      'INVALID_PATH',
-      `Repository document path escapes repository root: ${validRelPath}`,
-      { cause: err },
-    );
-  }
-
-  const realParentDir = fs.realpathSync(path.dirname(targetPath));
-  if (!isSameOrContained(realRepoRoot, realParentDir)) {
-    throw new DaemonServiceError(
-      400,
-      'INVALID_PATH',
-      `Repository document parent escapes repository root: ${validRelPath}`,
-    );
-  }
-
-  let targetStat: fs.Stats | null = null;
-  try {
-    targetStat = fs.lstatSync(targetPath);
-  } catch (err) {
-    if (getErrnoCode(err) !== 'ENOENT') {
-      throw err;
-    }
-  }
-
-  if (targetStat !== null) {
-    if (targetStat.isSymbolicLink()) {
-      throw new DaemonServiceError(
-        400,
-        'SYMLINK_REJECTED',
-        `Refusing symlink at repository document path: ${validRelPath}`,
-      );
-    }
-    if (!targetStat.isFile()) {
-      throw new DaemonServiceError(
-        400,
-        'INVALID_PATH',
-        `Repository document path is not a regular file: ${validRelPath}`,
-      );
-    }
-  }
-
-  return targetPath;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function extractOversizedMemoryError(rawInput: unknown): DaemonServiceError | null {
-  if (!isPlainObject(rawInput)) {
-    return null;
-  }
-  const content = rawInput['contentMarkdown'];
-  if (typeof content !== 'string') {
-    return null;
-  }
-  const byteLength = getUtf8ByteLength(content);
-  if (byteLength > MAX_MEMORY_MARKDOWN_BYTES) {
-    return new DaemonServiceError(
-      400,
-      'MEMORY_TOO_LARGE',
-      `Markdown content exceeds maximum allowed size (${MAX_MEMORY_MARKDOWN_BYTES} bytes).`,
-      { details: { maxBytes: MAX_MEMORY_MARKDOWN_BYTES, actualBytes: byteLength } },
-    );
-  }
-  return null;
-}
-
 export class WorkspaceService {
   private readonly statePaths: StatePaths;
   private readonly workspacesRepo: WorkspacesRepository;
@@ -573,20 +76,15 @@ export class WorkspaceService {
   private readonly subtasksRepo: SubtasksRepository | undefined;
   private readonly worktreeManager: WorkspaceWorktreePort | undefined;
   private readonly onBeforeDeleteWorkspace:
-    | ((workspace: Workspace) => Promise<void> | void)
-    | undefined;
+    ((workspace: Workspace) => Promise<void> | void) | undefined;
   private readonly onFolderWorkspaceCreated:
-    | ((workspace: Workspace) => Promise<void> | void)
-    | undefined;
+    ((workspace: Workspace) => Promise<void> | void) | undefined;
   private readonly onBeforeSilentGitInit:
-    | ((workspace: Workspace) => Promise<void> | void)
-    | undefined;
+    ((workspace: Workspace) => Promise<void> | void) | undefined;
   private readonly onAfterSilentGitInit:
-    | ((workspace: Workspace) => Promise<void> | void)
-    | undefined;
+    ((workspace: Workspace) => Promise<void> | void) | undefined;
   private readonly silentGitInitRunner:
-    | ((input: SilentGitInitInput) => Promise<SilentGitInitResult>)
-    | undefined;
+    ((input: SilentGitInitInput) => Promise<SilentGitInitResult>) | undefined;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
 
@@ -606,6 +104,15 @@ export class WorkspaceService {
     this.now = options.now ?? (() => new Date().toISOString());
   }
 
+  private memorySyncDeps(): WorkspaceMemorySyncDeps {
+    return {
+      statePaths: this.statePaths,
+      workspacesRepo: this.workspacesRepo,
+      eventBus: this.eventBus,
+      now: this.now,
+    };
+  }
+
   listWorkspaces(): Workspace[] {
     return this.workspacesRepo.list().map((ws) => enrichWorkspaceWithLiveHead(ws));
   }
@@ -619,7 +126,11 @@ export class WorkspaceService {
     }
     const ws = this.workspacesRepo.findById(parsedId.data);
     if (ws === null) {
-      throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${parsedId.data}" not found.`);
+      throw new DaemonServiceError(
+        404,
+        'WORKSPACE_NOT_FOUND',
+        `Workspace "${parsedId.data}" not found.`,
+      );
     }
     return enrichWorkspaceWithLiveHead(ws);
   }
@@ -642,7 +153,6 @@ export class WorkspaceService {
     let linkedRepoDocPaths: string[] = [];
 
     if (input.path !== undefined || input.kind === 'folder') {
-      // Branch A: Zero-Config Directory Import (`path`) or Explicit Folder (`kind === 'folder'`)
       const targetRawDir = input.path ?? input.repoPath;
       if (targetRawDir === undefined || targetRawDir === null) {
         throw new DaemonServiceError(
@@ -693,7 +203,6 @@ export class WorkspaceService {
         );
       }
     } else {
-      // Branch B: Legacy `{ name, repoPath }`
       name = input.name!;
       if (input.repoPath !== undefined && input.repoPath !== null) {
         kind = 'git';
@@ -801,9 +310,17 @@ export class WorkspaceService {
       await this.onBeforeSilentGitInit(existing);
     }
 
-    const runner = this.silentGitInitRunner ?? (this.worktreeManager?.silentGitInit ? (i: SilentGitInitInput) => this.worktreeManager!.silentGitInit!(i) : undefined);
+    const runner =
+      this.silentGitInitRunner ??
+      (this.worktreeManager?.silentGitInit
+        ? (i: SilentGitInitInput) => this.worktreeManager!.silentGitInit!(i)
+        : undefined);
     if (runner === undefined) {
-      throw new DaemonServiceError(503, 'GIT_NOT_INSTALLED', 'Silent git initialization runner is not configured.');
+      throw new DaemonServiceError(
+        503,
+        'GIT_NOT_INSTALLED',
+        'Silent git initialization runner is not configured.',
+      );
     }
     let initRes: SilentGitInitResult;
     try {
@@ -836,7 +353,11 @@ export class WorkspaceService {
       updatedAt,
     });
     if (updated === null) {
-      throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${existing.id}" not found.`);
+      throw new DaemonServiceError(
+        404,
+        'WORKSPACE_NOT_FOUND',
+        `Workspace "${existing.id}" not found.`,
+      );
     }
 
     const enriched = enrichWorkspaceWithLiveHead(updated);
@@ -1016,7 +537,11 @@ export class WorkspaceService {
     });
 
     if (updated === null) {
-      throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${existing.id}" not found.`);
+      throw new DaemonServiceError(
+        404,
+        'WORKSPACE_NOT_FOUND',
+        `Workspace "${existing.id}" not found.`,
+      );
     }
 
     this.eventBus.publish({
@@ -1032,7 +557,7 @@ export class WorkspaceService {
   private removeContainedWorktreeDirBestEffort(parentDir: string, candidatePath: string): void {
     try {
       const resolved = path.resolve(candidatePath);
-      if (isSameOrContained(parentDir, resolved) && resolved !== path.resolve(parentDir)) {
+      if (isSameOrContainedDir(parentDir, resolved) && resolved !== path.resolve(parentDir)) {
         fs.rmSync(resolved, { recursive: true, force: true });
       }
     } catch {
@@ -1112,10 +637,15 @@ export class WorkspaceService {
 
     const deleted = this.workspacesRepo.delete(existing.id);
     if (!deleted) {
-      throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${existing.id}" not found.`);
+      throw new DaemonServiceError(
+        404,
+        'WORKSPACE_NOT_FOUND',
+        `Workspace "${existing.id}" not found.`,
+      );
     }
 
-    const memoryPath = existing.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, existing.id);
+    const memoryPath =
+      existing.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, existing.id);
     removeMemoryFileIfPresent(memoryPath, this.statePaths.workspaceMemoriesDir);
 
     const deletedAt = this.now();
@@ -1131,176 +661,16 @@ export class WorkspaceService {
 
   getWorkspaceMemory(id: string): WorkspaceMemory {
     const ws = this.getWorkspace(id);
-    const filePath = ws.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, ws.id);
-    const { contentMarkdown, updatedAt } = readMarkdownMemory(filePath);
-
-    return WorkspaceMemorySchema.parse({
-      workspaceId: ws.id,
-      filePath,
-      contentMarkdown,
-      syncedRepoDocPath: ws.linkedRepoDocPaths[0] ?? null,
-      updatedAt: updatedAt ?? ws.updatedAt,
-    });
+    return readWorkspaceMemoryRecord(this.memorySyncDeps(), ws);
   }
 
   updateWorkspaceMemory(id: string, rawInput: unknown): WorkspaceMemory {
     const ws = this.getWorkspace(id);
-    const oversizedErr = extractOversizedMemoryError(rawInput);
-    if (oversizedErr !== null) {
-      throw oversizedErr;
-    }
-
-    const parsed = UpdateWorkspaceMemoryRequestSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid update workspace memory request.', {
-        details: parsed.error.issues,
-      });
-    }
-
-    const input = parsed.data;
-    if (input.syncedRepoDocPath !== undefined && input.syncedRepoDocPath !== null && ws.repoPath === null) {
-      throw new DaemonServiceError(
-        400,
-        'NOT_GIT_BOUND',
-        'Cannot link syncedRepoDocPath on a repo-less Workspace.',
-      );
-    }
-
-    ensureWorkspaceMemoryDirectoryHierarchy(this.statePaths);
-    const filePath = ws.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, ws.id);
-    const writtenAt = writeMarkdownMemory(filePath, input.contentMarkdown);
-
-    let syncedRepoDocPath: string | null = ws.linkedRepoDocPaths[0] ?? null;
-    if (input.syncedRepoDocPath !== undefined) {
-      syncedRepoDocPath = input.syncedRepoDocPath;
-      if (input.syncedRepoDocPath !== null && ws.linkedRepoDocPaths[0] !== input.syncedRepoDocPath) {
-        const nextLinked = [
-          input.syncedRepoDocPath,
-          ...ws.linkedRepoDocPaths.filter((p) => p !== input.syncedRepoDocPath),
-        ];
-        this.workspacesRepo.update(ws.id, {
-          linkedRepoDocPaths: nextLinked,
-          updatedAt: writtenAt,
-        });
-      }
-    }
-
-    const memory = WorkspaceMemorySchema.parse({
-      workspaceId: ws.id,
-      filePath,
-      contentMarkdown: input.contentMarkdown,
-      syncedRepoDocPath,
-      updatedAt: writtenAt,
-    });
-
-    this.eventBus.publish({
-      event_type: 'workspace.memory_updated',
-      workspace_id: ws.id,
-      created_at: writtenAt,
-      payload: { memory, action: 'updated' },
-    });
-
-    return memory;
+    return updateWorkspaceMemoryRecord(this.memorySyncDeps(), ws, rawInput);
   }
 
   syncWorkspaceMemory(id: string, rawInput: unknown): SyncWorkspaceMemoryResponse {
-    let ws = this.getWorkspace(id);
-    if (ws.repoPath === null) {
-      throw new DaemonServiceError(
-        400,
-        'NOT_GIT_BOUND',
-        'Cannot sync repository documentation on a repo-less Workspace.',
-      );
-    }
-
-    const parsed = SyncWorkspaceMemoryRequestSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid sync workspace memory request.', {
-        details: parsed.error.issues,
-      });
-    }
-
-    const input = parsed.data;
-    const repoDocPath = input.repoDocPath ?? ws.linkedRepoDocPaths[0] ?? 'AGENTS.md';
-    const realRepoRoot = validateAndCanonicalizeGitRepo(ws.repoPath);
-    const memoryFilePath = ws.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, ws.id);
-
-    ensureWorkspaceMemoryDirectoryHierarchy(this.statePaths);
-
-    let contentMarkdown: string;
-    let updatedAt: string;
-
-    if (input.direction === 'from_repo') {
-      const targetRepoDoc = resolveContainedRepoDocPath(realRepoRoot, repoDocPath, 'read');
-      let readResult;
-      try {
-        readResult = readMarkdownMemory(targetRepoDoc);
-      } catch (err) {
-        if (err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED') {
-          throw new DaemonServiceError(400, 'SYMLINK_REJECTED', err.message, { cause: err });
-        }
-        throw err;
-      }
-      if (readResult.updatedAt === null) {
-        throw new DaemonServiceError(
-          404,
-          'REPO_DOC_NOT_FOUND',
-          `Repository document not found: ${repoDocPath}`,
-        );
-      }
-      contentMarkdown = readResult.contentMarkdown;
-      updatedAt = writeMarkdownMemory(memoryFilePath, contentMarkdown);
-    } else {
-      const currentMem = readMarkdownMemory(memoryFilePath);
-      contentMarkdown = currentMem.contentMarkdown;
-      const targetRepoDoc = resolveContainedRepoDocPath(realRepoRoot, repoDocPath, 'write');
-      try {
-        writePrivateFileAtomic(targetRepoDoc, contentMarkdown, { mode: REPO_DOC_FILE_MODE });
-      } catch (err) {
-        if (err instanceof StateRootSecurityError) {
-          throw new DaemonServiceError(
-            400,
-            err.code === 'SYMLINK_REJECTED' ? 'SYMLINK_REJECTED' : 'INVALID_PATH',
-            err.message,
-            { cause: err },
-          );
-        }
-        throw err;
-      }
-      updatedAt = this.now();
-    }
-
-    if (input.linkPath && !ws.linkedRepoDocPaths.includes(repoDocPath)) {
-      const updatedWs = this.workspacesRepo.update(ws.id, {
-        linkedRepoDocPaths: [...ws.linkedRepoDocPaths, repoDocPath],
-        updatedAt,
-      });
-      if (updatedWs !== null) {
-        ws = updatedWs;
-      }
-    }
-
-    const memory = WorkspaceMemorySchema.parse({
-      workspaceId: ws.id,
-      filePath: memoryFilePath,
-      contentMarkdown,
-      syncedRepoDocPath: repoDocPath,
-      updatedAt,
-    });
-
-    const action = input.direction === 'from_repo' ? 'synced_from_repo' : 'synced_to_repo';
-    this.eventBus.publish({
-      event_type: 'workspace.memory_updated',
-      workspace_id: ws.id,
-      created_at: updatedAt,
-      payload: { memory, action },
-    });
-
-    return SyncWorkspaceMemoryResponseSchema.parse({
-      memory,
-      workspace: ws,
-      direction: input.direction,
-      repoDocPath,
-    });
+    const ws = this.getWorkspace(id);
+    return syncWorkspaceMemoryWithRepoDoc(this.memorySyncDeps(), ws, rawInput);
   }
 }

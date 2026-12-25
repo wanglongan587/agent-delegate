@@ -30,6 +30,8 @@ import {
   buildRequirementCardExtractionPrompt,
   parseRequirementCardExtractionResponse,
   REQUIREMENT_CARD_TRANSCRIPT_SENTINEL,
+} from './requirement-card-extraction.js';
+import {
   RequirementCardService,
   type RequirementCardRawExtractor,
 } from './requirement-card-service.js';
@@ -837,8 +839,10 @@ describe('P2-R2-2 · RequirementCardService.extractFromRoom 与路由集成', { 
       const mcpSessions = (harness.mcpServer as unknown as { sessionsById: Map<string, unknown> })
         .sessionsById;
       const sessionTokens = (
-        harness.driverRunService as unknown as { sessionTokens: Map<string, string> }
-      ).sessionTokens;
+        harness.driverRunService as unknown as {
+          sessions: { sessionTokens: Map<string, string> };
+        }
+      ).sessions.sessionTokens;
       const runs = (harness.driverRunService as unknown as { runs: Map<string, unknown> }).runs;
       const pool = (
         harness.registry.get('claude-code') as unknown as { pool: { size: number } }
