@@ -94,6 +94,7 @@
 | 原有功能 | 新版入口 | 核心组件 / 状态 | 原型是否覆盖 | 备注与安全边界 |
 | --- | --- | --- | --- | --- |
 | 记忆与规则管理 | 左栏「记忆与规则」(`#sidebar-assets`) | `assets/MemoryRulesView.tsx` | 已覆盖 | 工作区共享记忆、关联仓库文档（如 `AGENTS.md`）与各角色备忘编辑、脏状态保护与保存 |
+| 委派机制交互拓扑与剧场弹窗 | 记忆与规则 → 委派路由组内嵌画布；路由组页头与 `TaskRoutingReceiptBar` 一键唤起宽幅剧场弹窗 | `delegation-flow/DelegationFlowPanel.tsx`、`delegation-flow/DelegationFlowModal.tsx`、`delegation-flow/TopologyStage.tsx` | 已覆盖 | 支持「专注链路 / 全景拓扑」与「角色分列 / 角色合卡」双视图、6 大委派机制演示剧本、真实 `POST /api/routing-groups/dry-run` 四拍波浪试算与规则行预览联动、前端限流预览开关（不改动后端配置）及 LIFO `Esc` 剧场弹窗；抽象 `DelegationTraceFrame` 与事件适配函数供实时运行态接入 |
 | 通用设置（主题与偏好） | 左栏底栏「设置」→ 通用 | `views/SettingsView.tsx`、`settings/GeneralView.tsx` | 已覆盖 | 明/暗/跟随系统主题切换与全局偏好 |
 | 引擎管理与诊断 | 左栏底栏「设置 / 引擎状态」→ 引擎（隐藏应用侧栏，主干原型已同步） | `settings/EnginesView.tsx`、`views/SettingsView.tsx` | 已覆盖 | Claude Code / Codex / OpenCode / Pi 安装与鉴权诊断、模型探测、能力矩阵；保留生产能力（刷新、重新扫描、本地桌面应用区）；顶栏提供带标签的搜索入口（`Mod+K`，快捷键文案由 `formatModShortcut` 按平台生成）与 `Esc 返回` 原视图 |
 | 角色名册与权限/信任配置 | 设置 → 角色工坊 | `settings/RosterView.tsx` | 已覆盖 | 创建/编辑/启停角色、绑定引擎/模型/推理强度、配置默认信任边界、技能与 MCP 引用。设置分类文案为「引擎 / 角色工坊 / 通用」 |

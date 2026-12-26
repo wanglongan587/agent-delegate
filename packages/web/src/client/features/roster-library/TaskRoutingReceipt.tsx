@@ -1,9 +1,10 @@
 import type { TaskRoutingReceipt } from '@agent-delegate/contracts';
-import { ChevronDown, ChevronRight, GitBranch, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, GitBranch, Maximize2, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Button } from '../../shared/ui/index.js';
+import { DelegationFlowModal } from '../delegation-flow/index.js';
 
 interface TaskRoutingReceiptProps {
   readonly receipt: TaskRoutingReceipt;
@@ -32,6 +33,7 @@ export function TaskRoutingReceiptBar({
   onEditRules,
 }: TaskRoutingReceiptProps): ReactElement {
   const [expanded, setExpanded] = useState(false);
+  const [topologyOpen, setTopologyOpen] = useState(false);
   const openRoutingStudio = useAppStore((s) => s.openRoutingStudio);
 
   const adapterLabel = adapterDisplayName(receipt.selectedAdapterId);
@@ -53,36 +55,42 @@ export function TaskRoutingReceiptBar({
       data-testid="task-routing-receipt"
       data-verification={receipt.isVerificationTurn ? 'true' : 'false'}
     >
-      <button
-        type="button"
-        className="task-routing-receipt__bar"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((prev) => !prev)}
-      >
-        <span className="task-routing-receipt__summary">
-          {receipt.isVerificationTurn ? (
-            <ShieldCheck size={14} strokeWidth={1.6} aria-hidden="true" />
-          ) : (
-            <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
-          )}
-          <span>{prefixLabel}</span>
-          <span className="muted">→</span>
-          <strong>
-            {receipt.selectedRoleMonogram ? `${receipt.selectedRoleMonogram} ` : ''}
-            {receipt.selectedRoleName}
-          </strong>
-          <span className="muted mono">
-            · {adapterLabel} ({modelPart}
-            {effortPart}
-            {permPart})
+      <div className="task-routing-receipt__head">
+        <button
+          type="button"
+          className="task-routing-receipt__bar"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          <span className="task-routing-receipt__summary">
+            {receipt.isVerificationTurn ? (
+              <ShieldCheck size={14} strokeWidth={1.6} aria-hidden="true" />
+            ) : (
+              <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
+            )}
+            <span>{prefixLabel}</span>
+            <span className="muted">→</span>
+            <strong>
+              {receipt.selectedRoleMonogram ? `${receipt.selectedRoleMonogram} ` : ''}
+              {receipt.selectedRoleName}
+            </strong>
+            <span className="muted mono">
+              · {adapterLabel} ({modelPart}
+              {effortPart}
+              {permPart})
+            </span>
           </span>
-        </span>
-        {expanded ? (
-          <ChevronDown size={14} strokeWidth={1.6} aria-hidden="true" />
-        ) : (
-          <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
-        )}
-      </button>
+          {expanded ? (
+            <ChevronDown size={14} strokeWidth={1.6} aria-hidden="true" />
+          ) : (
+            <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
+          )}
+        </button>
+        <Button size="sm" variant="ghost" className="task-routing-receipt__topo-btn" data-act="receipt-open-topology" onClick={() => setTopologyOpen(true)}>
+          <Maximize2 size={13} strokeWidth={1.5} />
+          <span>委派拓扑</span>
+        </Button>
+      </div>
 
       {expanded ? (
         <div className="task-routing-receipt__details">
@@ -116,23 +124,15 @@ export function TaskRoutingReceiptBar({
           ) : null}
           <div className="task-routing-receipt__detail-row">
             <span className="muted">路由策略可在「记忆与规则 → 委派路由组」随时调整或回滚。</span>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                if (onEditRules !== undefined) {
-                  onEditRules();
-                } else {
-                  openRoutingStudio();
-                }
-              }}
-            >
+            <Button size="sm" variant="ghost" onClick={() => { if (onEditRules !== undefined) onEditRules(); else openRoutingStudio(); }}>
               <SlidersHorizontal size={13} strokeWidth={1.5} />
               <span>微调规则</span>
             </Button>
           </div>
         </div>
       ) : null}
+
+      <DelegationFlowModal open={topologyOpen} onClose={() => setTopologyOpen(false)} initialReceipt={receipt} />
     </div>
   );
 }
