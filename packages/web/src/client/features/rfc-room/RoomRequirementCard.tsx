@@ -1,18 +1,9 @@
 import type { RequirementCard } from '@agent-delegate/contracts';
 import { AlertTriangle, CircleAlert, FileText, RefreshCw, Undo2 } from 'lucide-react';
-import { type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { Button } from '../../shared/ui/index.js';
 
-/**
- * M3 需求卡（07 §4 S5）。两种形态：
- * - `room`：圆桌里的卡，带「转交规划（新建干净频道）」。
- * - `handoff`：转交后新频道里的卡，带「回到圆桌原发言」。
- *
- * 诚实规则：没有可靠来源的栏位（已敲定决策 / 排除范围）如实写「本轮未能从对话中确定」，
- * 不填演示文案；未决与相关路径为空时也如实说明。
- */
-
-export interface RoomRequirementCardProps {
+interface RoomRequirementCardProps {
   readonly card: RequirementCard;
   readonly variant: 'room' | 'handoff';
   readonly busy?: boolean;
@@ -202,14 +193,13 @@ export function RoomRequirementCard({
   );
 }
 
-export interface RoomCardErrorBannerProps {
+interface RoomCardErrorBannerProps {
   readonly error: string | null;
   readonly loading?: boolean;
   readonly onRetry?: () => void;
   readonly onDismiss?: () => void;
 }
 
-/** 需求卡操作/加载错误横幅（M14-024：使用语义告警样式与图标，不再用弱灰注脚）。 */
 export function RoomCardErrorBanner({
   error,
   loading = false,
@@ -242,17 +232,13 @@ export function RoomCardErrorBanner({
   );
 }
 
-export interface RoomHandoffCardStatusProps {
+interface RoomHandoffCardStatusProps {
   readonly loading: boolean;
   readonly error: string | null;
   readonly fallbackContent?: string | null;
   readonly onRetry: () => void;
 }
 
-/**
- * 交接规划频道尚未拉到需求卡时的兜底态（M14-003 / M14-007）：
- * 避免载体消息被跳过后页面呈现完全空白。
- */
 export function RoomHandoffCardStatus({
   loading,
   error,
@@ -306,11 +292,10 @@ export function RoomHandoffCardStatus({
   );
 }
 
-export interface RoomUnresolvedBlockProps {
+interface RoomUnresolvedBlockProps {
   readonly lines: readonly string[];
 }
 
-/** 未决区块：只在有真实未回应时出现（不写「暂无」占位）。 */
 export function RoomUnresolvedBlock({ lines }: RoomUnresolvedBlockProps): ReactElement | null {
   if (lines.length === 0) {
     return null;

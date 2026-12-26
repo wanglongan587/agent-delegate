@@ -12,7 +12,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { RoomMembersModal } from './client/components/modals/RoomMembersModal.js';
+import { RoomMembersModal } from './client/features/rfc-room/index.js';
 import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';

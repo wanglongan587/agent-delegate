@@ -20,7 +20,7 @@ import { App } from './client/App.js';
 import { MemoryRulesView, RosterView } from './client/features/roster-library/index.js';
 import { DiffFileBlock } from './client/components/diff/DiffFileBlock.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { RoomMembersModal } from './client/components/modals/RoomMembersModal.js';
+import { RoomMembersModal, useRoomCardsStore } from './client/features/rfc-room/index.js';
 import { DropDeliveryDialog } from './client/components/review/DropDeliveryDialog.js';
 import { MergeReceiptDialog } from './client/components/review/MergeReceiptDialog.js';
 import { GeneralView, SettingsView } from './client/features/settings-doctor/index.js';
@@ -45,7 +45,6 @@ import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
-import { useRoomCardsStore } from './client/stores/room-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 

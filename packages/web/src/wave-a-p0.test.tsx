@@ -29,7 +29,7 @@ import { MergeReceiptDialog } from './client/components/review/MergeReceiptDialo
 import { ReviewDialogs } from './client/components/review/ReviewDialogs.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js';
-import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
+import { UnifiedComposer } from './client/features/composer/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import { clearInFlightDiffRequests } from './client/shared/lib/diff-adapter.js';
@@ -45,7 +45,7 @@ import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
-import { useRoomCardsStore } from './client/stores/room-store.js';
+import { useRoomCardsStore } from './client/features/rfc-room/model.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 

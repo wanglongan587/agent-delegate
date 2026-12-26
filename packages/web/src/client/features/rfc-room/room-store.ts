@@ -1,13 +1,10 @@
-// M3 圆桌需求卡 · 数据层（07 §4 S5；M3-WORKNOTES §4 C4-A）。
-// 只做三件事：① 按频道角色（source=圆桌 / target=转交后的新频道）拉真实卡片；
-// ② 创建（服务端从 transcript 真实派生，客户端不传内容）；③ 转交（新建干净规划频道）。
-// 不缓存假数据：拉取失败就显示错误态，不写「未生成」之外的假状态。
+// 圆桌需求卡 · 数据层（按频道角色 source=圆桌 / target=转交后的新频道 拉取、服务端真实派生创建与转交）。
 import type { Channel, RequirementCard, RequirementCardListRole } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import { getSharedApiClient, useAppStore } from '../shared/state/app-store.js';
-import { useChatStore } from './chat-store.js';
+import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import { useChatStore } from '../../stores/chat-store.js';
 
-export interface RoomCardsState {
+interface RoomCardsState {
   readonly cardsByChannelId: Readonly<Record<string, readonly RequirementCard[]>>;
   readonly loadingByChannelId: Readonly<Record<string, boolean>>;
   readonly errorByChannelId: Readonly<Record<string, string | null>>;
@@ -15,7 +12,7 @@ export interface RoomCardsState {
   readonly handingOffCardId: string | null;
 }
 
-export interface RoomCardsActions {
+interface RoomCardsActions {
   loadCards(channelId: string, role: RequirementCardListRole): Promise<void>;
   createCard(channelId: string): Promise<RequirementCard | null>;
   handoffCard(cardId: string): Promise<{ card: RequirementCard; channel: Channel } | null>;
@@ -25,7 +22,7 @@ export interface RoomCardsActions {
   reset(): void;
 }
 
-export type RoomCardsStore = RoomCardsState & RoomCardsActions;
+type RoomCardsStore = RoomCardsState & RoomCardsActions;
 
 let storeGeneration = 0;
 const loadTokenByChannel = new Map<string, number>();
@@ -103,7 +100,6 @@ export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
       if (res?.card === undefined || res.card === null) {
         throw new Error('需求卡响应格式不正确。');
       }
-      // Supersede any older in-flight list request so it cannot overwrite the newly created card.
       loadTokenByChannel.set(channelId, nextLoadToken++);
       set((state) => {
         const existing = state.cardsByChannelId[channelId] ?? [];
@@ -270,8 +266,3 @@ export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
     });
   },
 }));
-
-/** 测试/SSR 辅助：读取当前状态（不触发订阅）。 */
-export function getRoomCardsState(): RoomCardsState {
-  return useRoomCardsStore.getState();
-}

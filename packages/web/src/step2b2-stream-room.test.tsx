@@ -26,7 +26,7 @@ import {
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useRoomCardsStore } from './client/stores/room-store.js';
+import { useRoomCardsStore } from './client/features/rfc-room/model.js';
 import type { RunStreamBuffer } from './client/shared/state/types.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 

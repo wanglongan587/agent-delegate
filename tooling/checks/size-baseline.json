@@ -25,19 +25,9 @@
       "lines": 4293,
       "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
     },
-    "packages/web/src/client/components/stream/ComposerAgentModelPopover.tsx": {
-      "owner": "@agent-delegate/web",
-      "lines": 967,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
     "packages/web/src/client/components/stream/TurnToolGroup.tsx": {
       "owner": "@agent-delegate/web",
       "lines": 1040,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
-    "packages/web/src/client/components/stream/UnifiedComposer.tsx": {
-      "owner": "@agent-delegate/web",
-      "lines": 2384,
       "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
     },
     "packages/web/src/client/components/workbench/FileExplorerSidebar.tsx": {

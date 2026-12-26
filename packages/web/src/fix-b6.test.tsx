@@ -11,15 +11,16 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { RoomMembersModal } from './client/components/modals/RoomMembersModal.js';
-import { RoomProductsPanel } from './client/components/room/RoomProductsPanel.js';
 import {
   RoomCardErrorBanner,
   RoomHandoffCardStatus,
+  RoomMembersModal,
+  RoomProductsPanel,
   RoomRequirementCard,
-} from './client/components/room/RoomRequirementCard.js';
-import { RoomRoutingSpine } from './client/components/room/RoomRoutingSpine.js';
-import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
+  RoomRoutingSpine,
+  useRoomCardsStore,
+} from './client/features/rfc-room/index.js';
+import { UnifiedComposer } from './client/features/composer/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import {
   deriveNextSpeaker,
@@ -30,7 +31,6 @@ import {
 } from './client/shared/lib/room-model.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useRoomCardsStore } from './client/stores/room-store.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
 

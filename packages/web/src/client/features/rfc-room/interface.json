@@ -1,0 +1,25 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./model.ts": {
+      "exports": [
+        "useRoomCardsStore"
+      ],
+      "purpose": "Pure Zustand slice for roundtable requirement cards and planner handoff state."
+    },
+    "./index.ts": {
+      "exports": [
+        "useRoomCardsStore",
+        "formatHandoffChannelTitle",
+        "RoomProductsPanel",
+        "RoomRequirementCard",
+        "RoomCardErrorBanner",
+        "RoomHandoffCardStatus",
+        "RoomUnresolvedBlock",
+        "RoomRoutingSpine",
+        "RoomMembersModal"
+      ],
+      "purpose": "RFC roundtable routing spine, requirement cards, products panel, and member strategy modal."
+    }
+  }
+}

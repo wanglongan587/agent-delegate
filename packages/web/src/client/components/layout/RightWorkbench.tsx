@@ -42,7 +42,7 @@ import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js'
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
-import { useRoomCardsStore } from '../../stores/room-store.js';
+import { useRoomCardsStore } from '../../features/rfc-room/model.js';
 import { openSystemLogDock } from '../../stores/ui-actions.js';
 import { planStatusWord } from '../../shared/lib/status-dict.js';
 import {

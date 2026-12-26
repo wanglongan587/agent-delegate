@@ -14,7 +14,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { MemoryRulesView, RoutingGroupEditor, TaskRoutingReceiptBar } from './client/features/roster-library/index.js';
 import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesDialog.js';
-import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
+import { UnifiedComposer } from './client/features/composer/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import {

@@ -15,11 +15,15 @@ import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { App } from './client/App.js';
 import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
-import { RoomRequirementCard } from './client/components/room/RoomRequirementCard.js';
-import { RoomRoutingSpine } from './client/components/room/RoomRoutingSpine.js';
+import {
+  formatHandoffChannelTitle,
+  RoomRequirementCard,
+  RoomRoutingSpine,
+  useRoomCardsStore,
+} from './client/features/rfc-room/index.js';
 import { EnginesView, SettingsView } from './client/features/settings-doctor/index.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
-import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
+import { UnifiedComposer } from './client/features/composer/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import { INBOX_KINDS } from './client/shared/lib/inbox-kinds.js';
@@ -29,7 +33,6 @@ import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
-import { formatHandoffChannelTitle, useRoomCardsStore } from './client/stores/room-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

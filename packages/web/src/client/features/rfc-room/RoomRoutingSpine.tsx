@@ -11,13 +11,13 @@ import {
 import { registerOverlayLayer } from '../../shared/ui/dialog-a11y.js';
 import { Button } from '../../shared/ui/index.js';
 
-export interface LastRealRoutingSummary {
+interface LastRealRoutingSummary {
   readonly speakerId: string | null;
   readonly reasonCode: GroupRoutingReasonCode;
   readonly reason: string | null;
 }
 
-export interface RoomRoutingSpineProps {
+interface RoomRoutingSpineProps {
   readonly channelId?: string;
   readonly lastRealRouting: LastRealRoutingSummary | null;
   readonly next: NextSpeaker | null;
@@ -48,10 +48,6 @@ function monogramOf(agentId: string, members: readonly RoomMemberLike[]): string
   return member === undefined ? agentId.slice(0, 2).toUpperCase() : monogram(member);
 }
 
-/**
- * 队列条理由：折叠态下未回应的点名只写派生出的事实短句（「被点名，尚未发言」），
- * 点击或键盘展开后直接渲染完整 `next.reasonText`（触屏无需依赖 `title` 悬停）。
- */
 function queueReasonText(next: NextSpeaker, expanded: boolean): string {
   if (expanded) {
     return next.reasonText;
@@ -59,10 +55,6 @@ function queueReasonText(next: NextSpeaker, expanded: boolean): string {
   return next.reasonCode === 'unanswered_mention' ? '被点名，尚未发言' : next.reasonText;
 }
 
-/**
- * Compact room routing spine separating real routing facts (`#room-routing`),
- * next-speaker prediction (`#room-queue`, honestly labeled as prediction), and on-demand @点名 picker.
- */
 export function RoomRoutingSpine({
   channelId,
   lastRealRouting,
@@ -169,7 +161,6 @@ export function RoomRoutingSpine({
         </div>
 
         <div className="room-queue__actions">
-          {/* 复核 P3-1：这是预测，不是已决定的下一位——如实标注。 */}
           <span
             className="room-queue__note"
             id="room-next-prediction"

@@ -39,7 +39,7 @@ import {
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
-import { useRoomCardsStore } from './client/stores/room-store.js';
+import { useRoomCardsStore } from './client/features/rfc-room/model.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

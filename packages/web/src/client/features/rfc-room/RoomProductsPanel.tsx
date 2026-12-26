@@ -1,17 +1,12 @@
 import { CircleAlert, FileText, RefreshCw } from 'lucide-react';
 import { type ReactElement, useEffect } from 'react';
-import { useRoomCardsStore } from '../../stores/room-store.js';
 import { Button } from '../../shared/ui/index.js';
+import { useRoomCardsStore } from './room-store.js';
 
 /**
- * M3 圆桌产物面板（07 §4 S4「圆桌只显示本房间产物」/ §11.1 #10）。
- * 严格区分四态：
- * - loading（首次读取中）：显示「正在读取需求卡…」，不闪现「未生成」；
- * - error（读取失败且尚无卡片）：显示错误与「重试」按钮，不渲染「未生成」假空态；
- * - empty（已确认无卡）：显示真实空态「需求卡（未生成）」与可发现的「收敛提炼」触发入口；
- * - ready / handed_off：显示与主区同源的需求卡，已转交时支持打开目标频道。
+ * 圆桌产物面板：严格区分 loading / error / empty / ready 四态。
  */
-export interface RoomProductsPanelProps {
+interface RoomProductsPanelProps {
   readonly channelId: string;
   readonly canCreate?: boolean;
   readonly onCreateCard?: () => void;
@@ -34,7 +29,6 @@ export function RoomProductsPanel({
   const createCard = useRoomCardsStore((s) => s.createCard);
   const clearError = useRoomCardsStore((s) => s.clearError);
 
-  // 只在「从未取过」时请求一次：失败后不无限重试（避免请求风暴），由用户点「重试」恢复。
   const attempted = cards !== undefined || loading || error !== null;
   useEffect(() => {
     if (!attempted) {

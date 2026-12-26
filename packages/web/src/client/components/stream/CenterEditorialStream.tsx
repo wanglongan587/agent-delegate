@@ -169,14 +169,15 @@ import {
   selectChannelLiveStreams,
   splitThinkingBlocks,
 } from '../../lib/stream-model.js';
-import { RoomMembersModal } from '../modals/RoomMembersModal.js';
-import { RoomRoutingSpine } from '../room/RoomRoutingSpine.js';
 import {
   RoomCardErrorBanner,
   RoomHandoffCardStatus,
+  RoomMembersModal,
   RoomRequirementCard,
+  RoomRoutingSpine,
   RoomUnresolvedBlock,
-} from '../room/RoomRequirementCard.js';
+  useRoomCardsStore,
+} from '../../features/rfc-room/index.js';
 import {
   deriveNextSpeaker,
   derivePickedAgentFromDraft,
@@ -189,7 +190,6 @@ import {
   toRoomMembers,
   type RoomMemberLike,
 } from '../../shared/lib/room-model.js';
-import { useRoomCardsStore } from '../../stores/room-store.js';
 import { Button, MarkdownView } from '../../shared/ui/index.js';
 import { isNodeLike, registerOverlayLayer } from '../../shared/ui/dialog-a11y.js';
 import { PresenceMark } from '../../shared/ui/PresenceMark.js';
@@ -215,7 +215,7 @@ import {
   type ComposerSubmitOutcome,
   type PendingComposerImage,
   UnifiedComposer,
-} from './UnifiedComposer.js';
+} from '../../features/composer/index.js';
 import { ChannelAttachmentImage } from './ChannelAttachmentImage.js';
 import { WorkspaceMarkdownImage } from '../../shared/ui/WorkspaceMarkdownImage.js';
 

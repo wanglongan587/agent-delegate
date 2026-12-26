@@ -37,7 +37,7 @@ import { useInboxStore } from '../../stores/inbox-store.js';
 import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';
 import { usePaletteStore } from '../../shared/state/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import { useRoomCardsStore } from '../../stores/room-store.js';
+import { useRoomCardsStore } from '../../features/rfc-room/model.js';
 import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions.js';
 import { formatModShortcut } from '../../shared/lib/platform.js';
 import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';

@@ -10,7 +10,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
-import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
+import { UnifiedComposer } from './client/features/composer/index.js';
 import { insertMentionToken, resolveMentionsFromText } from './client/shared/lib/composer-parser.js';
 import { useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
