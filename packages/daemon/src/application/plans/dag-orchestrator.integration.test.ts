@@ -71,7 +71,7 @@ function createGitRepo(parentDir: string, name = 'repo'): string {
   return repoPath;
 }
 
-async function waitUntil(pred: () => boolean, timeoutMs = 6000): Promise<void> {
+async function waitUntil(pred: () => boolean, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (pred()) {

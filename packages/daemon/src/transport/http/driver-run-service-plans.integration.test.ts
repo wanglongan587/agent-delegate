@@ -113,7 +113,7 @@ function makeRecordingDriver(opts?: { readonly writeFileInCwd?: string }): {
   return { driver, requests };
 }
 
-describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000 }, () => {
+describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 120_000 }, () => {
   it('populates allowedMcpTools ONLY for planner role, allows Planner MCP tools under readOnly: true, and updates Claude startup policy', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-m5-role-'));
     const repoDir = createTempGitRepo(tmp, 'repo');

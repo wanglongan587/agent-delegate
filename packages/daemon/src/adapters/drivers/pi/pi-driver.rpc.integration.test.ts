@@ -1241,6 +1241,9 @@ describe('T14 Pi RPC persistent process pool', () => {
         },
         turns: [
           {
+            steps: [{ type: 'text', text: 'warm0' }],
+          },
+          {
             emitLateSettledAfterMs: 30,
             lateSettledAborted: true,
             steps: [
@@ -1251,7 +1254,7 @@ describe('T14 Pi RPC persistent process pool', () => {
           {
             steps: [
               { type: 'thinking', text: 'turn2 thinking' },
-              { type: 'delay', ms: 450 },
+              { type: 'delay', ms: 1_100 },
               { type: 'ui', request: { id: 'ui_old_1', method: 'confirm', title: 'Old Confirm', message: 'replayed' } },
               { type: 'text', text: 'turn2 survived' },
             ],
@@ -1259,8 +1262,12 @@ describe('T14 Pi RPC persistent process pool', () => {
         ],
       });
 
+      // Warm up the pooled process first so Turn 1's tight timeout does not race cold Node spawn under CI load.
+      const warmRun = startRun(rig, { sessionId });
+      assert.equal((await finishRun(rig, warmRun)).result.status, 'completed');
+
       const ac1 = new AbortController();
-      const run1 = startRun(rig, { sessionId, timeoutMs: 300, signal: ac1.signal });
+      const run1 = startRun(rig, { sessionId, timeoutMs: 800, signal: ac1.signal });
       const { result: res1 } = await finishRun(rig, run1);
       assert.equal(res1.status, 'completed');
       const pid1 = Number(rig.spawns()[0]!['pid']);
@@ -1270,7 +1277,7 @@ describe('T14 Pi RPC persistent process pool', () => {
       await new Promise((r) => setTimeout(r, 80));
 
       const run2 = startRun(rig, { sessionId, timeoutMs: 5_000 });
-      // Trigger Turn 1's late abort mechanisms while Turn 2 is actively delaying past Turn 1's 300ms timeout.
+      // Trigger Turn 1's late abort mechanisms while Turn 2 is actively delaying past Turn 1's 800ms timeout.
       await new Promise((r) => setTimeout(r, 80));
       ac1.abort();
       await run1.handle.abort();

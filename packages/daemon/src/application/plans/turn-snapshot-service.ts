@@ -391,25 +391,23 @@ export class TurnSnapshotService {
         ? new Set(input.allowedPaths.map((p) => normalizeAllowPath(p)))
         : null;
 
-    const [nameStatusStdout, numstatStdout] = await Promise.all([
-      this.worktreeManager.runGitOrThrow(realTargetDir, [
-        'diff',
-        '--name-status',
-        '--find-renames',
-        '-M',
-        '-z',
-        input.beforeTreeOid,
-        afterTreeOid,
-      ]),
-      this.worktreeManager.runGitOrThrow(realTargetDir, [
-        'diff',
-        '--numstat',
-        '--find-renames',
-        '-M',
-        '-z',
-        input.beforeTreeOid,
-        afterTreeOid,
-      ]),
+    const nameStatusStdout = await this.worktreeManager.runGitOrThrow(realTargetDir, [
+      'diff',
+      '--name-status',
+      '--find-renames',
+      '-M',
+      '-z',
+      input.beforeTreeOid,
+      afterTreeOid,
+    ]);
+    const numstatStdout = await this.worktreeManager.runGitOrThrow(realTargetDir, [
+      'diff',
+      '--numstat',
+      '--find-renames',
+      '-M',
+      '-z',
+      input.beforeTreeOid,
+      afterTreeOid,
     ]);
 
     const rawNameRecords = parseNameStatusZ(nameStatusStdout);
