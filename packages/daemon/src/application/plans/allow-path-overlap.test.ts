@@ -66,7 +66,7 @@ function makeHandlers(published: unknown[]): ReturnType<typeof createPlannerMcpT
     skillsIndexRepo: { findById: unexpected('skillsIndexRepo.findById') },
     channelsRepo: { findById: (id: string) => (id === channel.id ? channel : null) },
     // M5 ① 卡片持久化：被拒时**允许**写一条 system 卡片消息（唯一允许的副作用），
-    // 持久化契约本身另见 m5-proposal-rejected-card.test.ts。
+    // 持久化契约本身另见 proposal-rejected-card.test.ts。
     messagesRepo: {
       create: (input: Record<string, unknown>) =>
         MessageSchema.parse({ ...input, id: nextMessageId++ }),
@@ -337,7 +337,7 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
       },
       (err: unknown) => {
         // 若实现把检查放在副作用之后，这里会拿到 UNEXPECTED 而不是 AllowPathOverlapError。
-        // （卡片消息写入是**唯一**允许的副作用，由 m5-proposal-rejected-card.test.ts 单独约束。）
+        // （卡片消息写入是**唯一**允许的副作用，由 proposal-rejected-card.test.ts 单独约束。）
         assert.ok(err instanceof AllowPathOverlapError, `被拒提案不应触碰后续依赖：${String(err)}`);
         return true;
       },

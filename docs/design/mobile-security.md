@@ -74,7 +74,7 @@
 
 ## 6. 落地验证（实现后回填）
 
-契约测试：`packages/daemon/src/transport/mobile/m5-mobile.test.ts`（14 条）+ `m5-mobile-wiring.test.ts`（真实 daemon 接线，1 条）。
+契约测试：`packages/daemon/src/transport/mobile/mobile-server.test.ts`（14 条）+ `mobile-wiring.test.ts`（真实 daemon 接线，1 条）。
 变异：`evidence/m5-mutation-n`（去掉 CSRF 守卫）、`m5-mutation-o`（接受主 token）、`m5-mutation-p-r2`（token 永不过期）——三处全红。
 
 | 控制项 | 契约测试 | 状态 |
@@ -88,7 +88,7 @@
 | CSRF / Origin | 「缺自定义头 → 403；跨站 Origin → 403；cross-site → 403」+「合法同源 Origin → 放行」 | ✅（变异 n 红；复核 P1-1 修复后补了同源用例） |
 | 只看 + 批准/拒绝，不含 diff | 「响应体不含 diff / 文件内容字段」+ 「只接受 allow_once / deny」 | ✅ |
 | HTTPS | 「明文 HTTP 访问被拒绝」+ 「自签证书 TLS 握手成功且可被自身 CA 校验」 | ✅ |
-| 独立 listener（不与主端口混用） | `m5-mobile-wiring.test.ts`：移动端端口 ≠ 主端口；配对码只在 stderr 输出 | ✅ |
+| 独立 listener（不与主端口混用） | `mobile-wiring.test.ts`：移动端端口 ≠ 主端口；配对码只在 stderr 输出 | ✅ |
 
 **实现事实（如实）**：
 - 配对码字母表 = Crockford base32（32 字符集），8 位 ≈ 2^40 熵；5 分钟 TTL；一次性；5 次错误作废；常量时间比较。

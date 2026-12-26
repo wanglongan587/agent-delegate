@@ -19,7 +19,7 @@ function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
 
 /**
  * F20 route-level integration for the codex + opencode adapters through the REAL fake CLIs
- * (`AGENT_DELEGATE_{CODEX,OPENCODE}_BIN`), mirroring `m5-routes.test.ts` (claude-code + pi).
+ * (`AGENT_DELEGATE_{CODEX,OPENCODE}_BIN`), mirroring `plan-steering-routes.test.ts` (claude-code + pi).
  * Requires Linux shebang execution of the fakes → verified in WSL.
  */
 describe('F20 M5 HTTP routes (codex & opencode via real fake CLIs)', { timeout: 180_000 }, () => {
