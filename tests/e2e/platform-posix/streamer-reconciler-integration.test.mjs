@@ -486,6 +486,9 @@ if (process.argv.includes('--list-models')) {
   console.log('anthropic/claude-sonnet-4-5');
   process.exit(0);
 }
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  process.exit(0);
+}
 process.stdin.resume();
 process.stdout.write(JSON.stringify({ type: 'session', id: 's-surv-1' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');

@@ -408,7 +408,10 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
   it('[T3][F9][F11][F12][F20] T3-17: drives daemon start|status|stop, doctor, run --wait, events watch, approve, and abort strictly via Thin CLI', async () => {
     const world = createTestWorld({ label: 't3-17-thin-cli' });
     const repo = world.createGitRepo({ label: 't3-17-repo' });
-    const cliEnv = fakeCliEnv(world.fakeHome);
+    const cliEnv = {
+      ...fakeCliEnv(world.fakeHome),
+      AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
+    };
     let watcher = null;
 
     try {
