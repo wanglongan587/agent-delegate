@@ -91,7 +91,7 @@ _Avoid_: 仓库标识位, 文件夹模式
 _Avoid_: 仓库内配置注入, 项目目录配置
 
 **Antigravity 引擎适配器（Antigravity）**:
-对接本机 Google Antigravity CLI（`agy --acp` 标准输入输出 ACP JSON-RPC 2.0 协议）的一等公民智能体驱动，支持流式思考、工具调用审批桥接、主控规划（`Main Planner` 默认绑定候选）以及本地历史会话只读索引。
+对接本机 Google Antigravity CLI（`agy --acp` 标准输入输出 ACP JSON-RPC 2.0 协议）的一等公民智能体驱动，支持流式思考、工具调用审批桥接与主控规划（`Main Planner` 默认绑定候选）。
 _Avoid_: 非受管外部脚本, 浏览器爬虫桥接
 
 **技能挂载（SkillMount）**:
@@ -107,7 +107,7 @@ _Avoid_: 伪造Git提交, 隐藏仓库
 _Avoid_: 硬编码场景, 杂项预设
 
 **上下文回执（ContextDeliveryReceipt）**:
-持久化于进程运行记录中的真实送达审计凭证，区分记忆字节实测（`injected`）、技能/MCP 挂载（`mounted`）与运行期真实观测调用（`verified_used`）。
+持久化于 `process_runs.context_receipt_json` 中的轻量送达观测凭证，用于记录系统提示词实测注入字节预算统计，防止无边界拼接引发上下文腐烂。
 _Avoid_: 估算回执, 虚假Token统计
 
 **委派任务包（DelegationPacket）**:
@@ -117,11 +117,3 @@ _Avoid_: 自由派工文本, 无约束并发
 **RFC 方案评审室（RfcRoom）**:
 基于 `group` 通道演进的多智能体只读方案评审场域，支持 `debate` / `audit` / `roundtable` 规则、席位立场与一键共识锁定转交。
 _Avoid_: 自由聊天室, 无结构讨论串
-
-**外部会话（NativeSession）**:
-从本机六类编程工具（`claude-code`、`codex`、`opencode`、`pi`、`cursor`、`antigravity`）只读索引并经 `FTS5 trigram` 检索的历史会话记录，支持安全分叉与简报接力。
-_Avoid_: 重复托管会话, 在线同步记录
-
-**资产同步中心（Asset Hub）**:
-统一治理 `<stateDir>/library/` 下的技能、MCP 服务与记忆块真源，通过无损 AST 补丁与 30 份滚动备份实现可控双向同步。
-_Avoid_: 正则文本覆盖, 静默改写配置

@@ -2,6 +2,8 @@
 
 - **Status**: Accepted (supersedes [ADR 0003](./0003-bidirectional-cli-drivers-and-external-sandbox-injection.md) sandbox naming & [ADR 0007](./0007-v4-windows-desktop-unified-workbench.md) §2)
 - **Date**: 2026-06-01
+<!-- @symbols: ../../packages/daemon/src/adapters/git-overlay/session-overlay.ts#SessionOverlay -->
+<!-- @symbols: ../../packages/daemon/src/adapters/drivers/core/permission-broker.ts#PermissionBroker -->
 
 ## Context
 

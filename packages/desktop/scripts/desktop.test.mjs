@@ -232,7 +232,7 @@ describe('packages/desktop manifest & portable node staging', () => {
           [
             '--input-type=module',
             '-e',
-            "import '@agent-delegate/contracts'; import 'ws'; import 'zod'; import '@modelcontextprotocol/sdk/server/mcp.js'; import 'jsonc-parser'; import '@decimalturn/toml-patch';",
+            "import '@agent-delegate/contracts'; import 'ws'; import 'zod'; import '@modelcontextprotocol/sdk/server/mcp.js';",
           ],
           { cwd: stagedDaemonDir, stdio: 'pipe' },
         );
@@ -261,9 +261,7 @@ describe('packages/desktop manifest & portable node staging', () => {
             type: 'module',
             dependencies: {
               '@agent-delegate/contracts': 'workspace:*',
-              '@decimalturn/toml-patch': '1.0.0',
               '@modelcontextprotocol/sdk': '1.0.0',
-              'jsonc-parser': '1.0.0',
               ws: '1.0.0',
               zod: '1.0.0',
             },
@@ -272,13 +270,7 @@ describe('packages/desktop manifest & portable node staging', () => {
         fs.writeFileSync(path.join(synDaemon, 'bin/agent-delegate.js'), 'export {};\n');
         fs.writeFileSync(path.join(synDaemon, 'dist/cli/main.js'), 'export function runCli() {}\n');
 
-        for (const dep of [
-          '@decimalturn/toml-patch',
-          '@modelcontextprotocol/sdk',
-          'jsonc-parser',
-          'ws',
-          'zod',
-        ]) {
+        for (const dep of ['@modelcontextprotocol/sdk', 'ws', 'zod']) {
           const depDir = path.join(synDaemon, 'node_modules', ...dep.split('/'));
           fs.mkdirSync(depDir, { recursive: true });
           fs.writeFileSync(
@@ -345,9 +337,7 @@ describe('packages/desktop manifest & portable node staging', () => {
           type: 'module',
           dependencies: {
             '@agent-delegate/contracts': 'workspace:*',
-            '@decimalturn/toml-patch': '1.0.0',
             '@modelcontextprotocol/sdk': '1.0.0',
-            'jsonc-parser': '1.0.0',
             ws: '1.0.0',
             zod: '1.0.0',
           },
@@ -357,13 +347,7 @@ describe('packages/desktop manifest & portable node staging', () => {
       fs.writeFileSync(path.join(leakDaemon, 'dist/cli/main.js'), 'export function runCli() {}\n');
       fs.writeFileSync(path.join(leakDaemon, 'dist/leaked.test.js'), 'export {};\n');
 
-      for (const dep of [
-        '@decimalturn/toml-patch',
-        '@modelcontextprotocol/sdk',
-        'jsonc-parser',
-        'ws',
-        'zod',
-      ]) {
+      for (const dep of ['@modelcontextprotocol/sdk', 'ws', 'zod']) {
         const depDir = path.join(leakDaemon, 'node_modules', ...dep.split('/'));
         fs.mkdirSync(depDir, { recursive: true });
         fs.writeFileSync(

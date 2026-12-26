@@ -2,6 +2,7 @@
 
 - **Status**: Accepted (refines [ADR 0002](./0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md), [ADR 0005](./0005-tiered-group-routing-and-delta-session-envelopes.md) & supersedes [ADR 0007](./0007-v4-windows-desktop-unified-workbench.md) §3)
 - **Date**: 2026-06-01
+<!-- @symbols: ../../packages/daemon/src/application/routing/task-triage-router.ts#TaskTriageRouter -->
 
 ## Context
 

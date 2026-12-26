@@ -167,13 +167,27 @@ export function extractAdrDecisionBody(markdown) {
   }
   while (idx < lines.length) {
     const trimmed = lines[idx].trim();
-    if (trimmed === '' || /^-\s+\*\*(?:Status|Date|Deciders|Supersedes|Superseded-by)\*\*:/i.test(trimmed)) {
+    if (
+      trimmed === '' ||
+      /^-\s+\*\*(?:Status|Date|Deciders|Supersedes|Superseded-by)\*\*:/i.test(trimmed) ||
+      /^<!--\s*@symbols:\s*[^\s#]+#[A-Za-z0-9_$,\s]+\s*-->$/.test(trimmed)
+    ) {
       idx += 1;
       continue;
     }
     break;
   }
   return lines.slice(idx).join('\n').trim();
+}
+
+function isProductionSymbolTarget(targetRel) {
+  if (!targetRel || targetRel.startsWith('..') || path.isAbsolute(targetRel)) return false;
+  if (!/^(?:packages|tooling|scripts)\//.test(targetRel)) return false;
+  if (targetRel.startsWith('packages/test-kit/')) return false;
+  if (!/\.(?:ts|tsx|mts|mjs|rs)$/i.test(targetRel) || targetRel.endsWith('.d.ts')) return false;
+  if (/\.(?:test|spec)\.[^/]+$/i.test(targetRel)) return false;
+  if (/test-fixture|test-harness/i.test(targetRel)) return false;
+  return true;
 }
 
 export function hashAdrDecisionBody(markdown) {
@@ -380,6 +394,7 @@ export function checkDocs(options = {}) {
   // 2. Internal relative links, heading anchors & explicit code symbol liveness
   let checkedLinks = 0;
   let checkedSymbols = 0;
+  const liveProdSymbolsByFile = new Map();
 
   for (const rel of mdFiles) {
     const absMd = path.join(repoRoot, rel);
@@ -454,18 +469,38 @@ export function checkDocs(options = {}) {
       }
     }
 
-    // Also support <!-- @symbols: relative/path.ts#SymA,SymB --> directives
+    // Also support <!-- @symbols: relative/path.ts#SymA,SymB --> directives (outside fenced code blocks)
+    const strippedForDirectives = stripFencedCodeBlocks(content);
     const directiveRe = /<!--\s*@symbols:\s*([^\s#]+)#([A-Za-z0-9_$,\s]+)\s*-->/g;
     let dm;
-    while ((dm = directiveRe.exec(content)) !== null) {
+    while ((dm = directiveRe.exec(strippedForDirectives)) !== null) {
       const targetFile = path.resolve(mdDir, dm[1]);
       const targetRel = path.relative(repoRoot, targetFile).replace(/\\/g, '/');
+      if (targetRel.startsWith('..') || path.isAbsolute(targetRel)) {
+        violations.push({
+          rule: 'link-escapes-repo',
+          path: rel,
+          message: `@symbols target "${dm[1]}" escapes repository root`,
+          fix: `Point <!-- @symbols: ${dm[1]}#... --> in ${rel} to a repository-internal production source module.`,
+        });
+        continue;
+      }
       if (!fs.existsSync(targetFile) || !fs.statSync(targetFile).isFile()) {
         violations.push({
           rule: 'dead-code-symbol-reference',
           path: rel,
           message: `@symbols target file "${dm[1]}" (${targetRel}) does not exist`,
           fix: `Point <!-- @symbols: ${dm[1]}#... --> in ${rel} to an existing source module.`,
+        });
+        continue;
+      }
+      const isProdTarget = isProductionSymbolTarget(targetRel);
+      if (!isProdTarget) {
+        violations.push({
+          rule: 'non-production-symbol-reference',
+          path: rel,
+          message: `@symbols target "${targetRel}" is not a production code module (tests, test-kit, declarations, and non-code files are excluded)`,
+          fix: `Point <!-- @symbols: ${dm[1]}#... --> in ${rel} to a live production module under packages/ (excluding test-kit/tests), tooling/, or scripts/.`,
         });
         continue;
       }
@@ -481,6 +516,8 @@ export function checkDocs(options = {}) {
             message: `@symbols symbol "${sym}" is not exported by ${targetRel}`,
             fix: `Update <!-- @symbols: ${dm[1]}#... --> in ${rel} to list only live exported symbols of ${targetRel}.`,
           });
+        } else {
+          liveProdSymbolsByFile.set(rel, (liveProdSymbolsByFile.get(rel) ?? 0) + 1);
         }
       }
     }
@@ -571,6 +608,14 @@ export function checkDocs(options = {}) {
           fix: `Format Status in ${rel} as: "- **Status**: Superseded by [ADR NNNN](./NNNN-slug.md)".`,
         });
       }
+      if (/^Accepted\b/i.test(statusVal) && (liveProdSymbolsByFile.get(rel) ?? 0) < 1) {
+        violations.push({
+          rule: 'adr-missing-live-symbols',
+          path: rel,
+          message: `Accepted ADR "${rel}" must assert at least one live production exported symbol via <!-- @symbols: ... -->`,
+          fix: `Add "<!-- @symbols: ../../packages/<pkg>/src/<module>.ts#<ExportedSymbol> -->" right below "- **Date**: ..." in ${rel} (or mark the ADR "Superseded by [ADR NNNN](./NNNN-...)" if its code was retired).`,
+        });
+      }
     }
 
     if (!dateMatch) {
@@ -608,7 +653,7 @@ export function checkDocs(options = {}) {
   const glossaryPath = path.join(repoRoot, 'GLOSSARY.md');
   if (fs.existsSync(glossaryPath)) {
     const avoidTerms = parseGlossaryAvoidTerms(fs.readFileSync(glossaryPath, 'utf8'));
-    for (const contractPkg of ['packages/contracts/src', 'packages/contracts/src']) {
+    for (const contractPkg of ['packages/contracts/src']) {
       const absSrc = path.join(repoRoot, contractPkg);
       if (!fs.existsSync(absSrc)) continue;
 

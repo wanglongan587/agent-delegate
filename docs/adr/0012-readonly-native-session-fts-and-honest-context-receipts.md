@@ -1,6 +1,6 @@
 # 建立六类外部会话只读 FTS5 索引、无损 AST 资产同步与诚实上下文回执
 
-- **Status**: Accepted (supersedes [ADR 0007](./0007-v4-windows-desktop-unified-workbench.md) §5)
+- **Status**: Superseded by [ADR 0014](./0014-retire-asset-hub-and-native-session-fts.md)
 - **Date**: 2026-06-01
 
 ## Context

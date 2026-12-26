@@ -35,11 +35,11 @@ describe('tooling/checks/check-docs', () => {
       );
       fs.writeFileSync(
         path.join(root, 'docs/adr/0001-initial.md'),
-        '# Initial Decision\n\n- **Status**: Accepted\n- **Date**: 2026-03-01\n\nImmutable body text.\n',
+        '# Initial Decision\n\n- **Status**: Accepted\n- **Date**: 2026-03-01\n<!-- @symbols: ../../packages/daemon/src/plan.ts#createPlan -->\n\nImmutable body text.\n',
       );
       fs.writeFileSync(
         path.join(root, 'docs/adr/0002-next.md'),
-        '# Next Decision\n\n- **Status**: Accepted\n- **Date**: 2026-06-01\n\nSuperseding body text.\n',
+        '# Next Decision\n\n- **Status**: Accepted\n- **Date**: 2026-06-01\n<!-- @symbols: ../../packages/daemon/src/plan.ts#createPlan -->\n\nSuperseding body text.\n',
       );
       fs.writeFileSync(
         path.join(root, 'docs/README.md'),
@@ -50,7 +50,7 @@ describe('tooling/checks/check-docs', () => {
       const res1 = checkDocs({ repoRoot: root, lockedAdrBodies: initialLocks });
       assert.equal(res1.ok, true, formatDocsReport(res1));
 
-      // Updating 0001 Status -> Superseded by [ADR 0002] MUST remain valid under initialLocks!
+      // Updating 0001 Status -> Superseded by [ADR 0002] (even without @symbols) MUST remain valid under initialLocks!
       fs.writeFileSync(
         path.join(root, 'docs/adr/0001-initial.md'),
         '# Initial Decision\n\n- **Status**: Superseded by [ADR 0002](./0002-next.md)\n- **Date**: 2026-03-01\n\nImmutable body text.\n',
@@ -124,6 +124,67 @@ describe('tooling/checks/check-docs', () => {
 
       const report = formatDocsReport(res);
       assert.match(report, /How to fix:/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces live production @symbols assertions on Accepted ADRs and rejects test/deleted targets', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-adr-syms-'));
+    try {
+      fs.mkdirSync(path.join(root, 'docs/adr'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/live.ts'),
+        'export function liveFn() { return 1; }\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/live.test.ts'),
+        'export function testOnlyHelper() { return 1; }\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0001-missing-symbols.md'),
+        '# Missing Symbols\n\n- **Status**: Accepted\n- **Date**: 2026-06-01\n\nNo symbols directive here.\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0002-test-symbol.md'),
+        '# Test Symbol\n\n- **Status**: Accepted\n- **Date**: 2026-06-01\n<!-- @symbols: ../../packages/daemon/src/live.test.ts#testOnlyHelper -->\n\nPoints to a test file.\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0003-dead-symbol.md'),
+        '# Dead Symbol\n\n- **Status**: Accepted\n- **Date**: 2026-06-01\n<!-- @symbols: ../../packages/daemon/src/live.ts#deletedFn -->\n\nPoints to a deleted export.\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0004-fenced-only.md'),
+        '# Fenced Example Only\n\n- **Status**: Accepted\n- **Date**: 2026-06-01\n\n```md\n<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->\n```\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/README.md'),
+        [
+          '# Docs',
+          '- [0001](./adr/0001-missing-symbols.md)',
+          '- [0002](./adr/0002-test-symbol.md)',
+          '- [0003](./adr/0003-dead-symbol.md)',
+          '- [0004](./adr/0004-fenced-only.md)',
+          '',
+        ].join('\n'),
+      );
+
+      const locks = computeCurrentAdrLocks(root);
+      const res = checkDocs({ repoRoot: root, lockedAdrBodies: locks });
+      assert.equal(res.ok, false);
+
+      const byPathRule = new Set(res.violations.map((v) => `${v.path}:${v.rule}`));
+      assert.equal(byPathRule.has('docs/adr/0001-missing-symbols.md:adr-missing-live-symbols'), true);
+      assert.equal(
+        byPathRule.has('docs/adr/0002-test-symbol.md:non-production-symbol-reference'),
+        true,
+      );
+      assert.equal(byPathRule.has('docs/adr/0002-test-symbol.md:adr-missing-live-symbols'), true);
+      assert.equal(byPathRule.has('docs/adr/0003-dead-symbol.md:dead-code-symbol-reference'), true);
+      assert.equal(byPathRule.has('docs/adr/0003-dead-symbol.md:adr-missing-live-symbols'), true);
+      assert.equal(byPathRule.has('docs/adr/0004-fenced-only.md:adr-missing-live-symbols'), true);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

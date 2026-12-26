@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { checkUnusedExports, formatUnusedExportsReport } from './check-unused-exports.mjs';
+import {
+  checkUnusedExports,
+  extractBarePackageName,
+  formatUnusedExportsReport,
+} from './check-unused-exports.mjs';
 
 function makeTempWorkspace() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-unused-exports-'));
@@ -80,5 +84,88 @@ describe('tooling/checks/check-unused-exports', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('extracts scoped and unscoped npm package names while ignoring relative, node:, and subpath specifiers', () => {
+    assert.equal(extractBarePackageName('zod'), 'zod');
+    assert.equal(extractBarePackageName('zod/v4'), 'zod');
+    assert.equal(
+      extractBarePackageName('@modelcontextprotocol/sdk/server/mcp.js'),
+      '@modelcontextprotocol/sdk',
+    );
+    assert.equal(extractBarePackageName('./local.js'), null);
+    assert.equal(extractBarePackageName('../up.js'), null);
+    assert.equal(extractBarePackageName('node:fs'), null);
+    assert.equal(extractBarePackageName('#internal'), null);
+  });
+
+  it('flags unused and test-only production dependencies while accepting direct, subpath, dynamic, and react-jsx usage', () => {
+    const { root, baselinePath } = makeTempWorkspace();
+    try {
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/daemon',
+          dependencies: {
+            '@modelcontextprotocol/sdk': '^1.0.0',
+            'dynamic-lib': '^1.0.0',
+            'test-only-dep': '^1.0.0',
+            'zombie-dep': '^1.0.0',
+            zod: '^3.25.0',
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/index.ts'),
+        [
+          "import { z } from 'zod';",
+          "import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';",
+          "export async function load() { return [z, McpServer, await import('dynamic-lib')]; }",
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/index.test.ts'),
+        "import 'test-only-dep';\n",
+      );
+
+      // Web package using react-jsx without explicit `import React`
+      fs.mkdirSync(path.join(root, 'packages/web/src'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/web/package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/web',
+          dependencies: { react: '^19.0.0' },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/tsconfig.client.json'),
+        JSON.stringify({ compilerOptions: { jsx: 'react-jsx' } }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/index.tsx'),
+        'export function App() { return <div />; }\n',
+      );
+
+      const res = checkUnusedExports({ repoRoot: root, baselinePath });
+      assert.equal(res.ok, false);
+      const unusedDeps = res.violations
+        .filter((v) => v.rule === 'unused-prod-dependency')
+        .map((v) => `${v.path}:${v.symbol}`)
+        .sort();
+      assert.deepEqual(unusedDeps, [
+        'packages/daemon/package.json:test-only-dep',
+        'packages/daemon/package.json:zombie-dep',
+      ]);
+      assert.match(formatUnusedExportsReport(res), /How to fix:/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('verifies the live repository passes checkUnusedExports with zero unused production dependencies', () => {
+    const res = checkUnusedExports();
+    assert.equal(res.ok, true, formatUnusedExportsReport(res));
+    assert.ok(res.checkedProdDeps > 0);
   });
 });

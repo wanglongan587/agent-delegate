@@ -17,6 +17,7 @@ import {
   V11_ROSTER_DEFAULT_STANCE_MIGRATION,
   V12_TASK_ROUTING_GROUPS_MIGRATION,
   V13_ANTIGRAVITY_ADAPTER_MIGRATION,
+  V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION,
 } from './schema-routing-adapter-migrations.js';
 
 export interface AppliedMigrationRecord {
@@ -78,6 +79,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V11_ROSTER_DEFAULT_STANCE_MIGRATION,
   V12_TASK_ROUTING_GROUPS_MIGRATION,
   V13_ANTIGRAVITY_ADAPTER_MIGRATION,
+  V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

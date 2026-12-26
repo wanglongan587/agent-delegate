@@ -19,6 +19,7 @@ import {
   V5_SKILLS_ENABLED_MIGRATION,
   V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION,
   V13_ANTIGRAVITY_ADAPTER_MIGRATION,
+  V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION,
 } from './index.js';
 
 const execFileAsync = promisify(execFile);
@@ -46,10 +47,6 @@ function removeTempDirSync(dir: string): void {
 }
 
 const EXPECTED_TABLES = [
-  'asset_sync_ledger',
-  'asset_sync_settings',
-  'assets_mcp_servers',
-  'assets_memory_blocks',
   'channel_members',
   'channel_turn_queue',
   'channels',
@@ -57,13 +54,6 @@ const EXPECTED_TABLES = [
   'events_log',
   'execution_plans',
   'messages',
-  'native_sessions_fts',
-  'native_sessions_fts_config',
-  'native_sessions_fts_content',
-  'native_sessions_fts_data',
-  'native_sessions_fts_docsize',
-  'native_sessions_fts_idx',
-  'native_sessions_index',
   'permission_requests',
   'plan_hunk_decisions',
   'process_runs',
@@ -98,7 +88,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           assert.equal(fs.lstatSync(dbPath).mode & 0o777, PRIVATE_FILE_MODE);
         }
 
-        // Verify exact 34 tables exist (14 v0.1 + schema_migrations + 9 v3 + 1 v4 + native_sessions_fts + 5 FTS5 shadow tables + 1 v8 plan_hunk_decisions + 2 v12 task_routing_groups/task_routing_group_revisions)
+        // Verify exact 23 live tables exist (14 v0.1 + schema_migrations + 4 retained v3 + 1 v4 + 1 v8 plan_hunk_decisions + 2 v12 task_routing_groups/task_routing_group_revisions; 6 retired ADR 0012 tables + 5 FTS5 shadow tables dropped in v14)
         const tableRows = store1.queryAll<{ name: string }>(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
         );
@@ -2192,8 +2182,8 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       try {
         const applied = v13Store.listAppliedMigrations();
         assert.equal(applied.length, DEFAULT_MIGRATIONS.length);
-        assert.equal(applied[applied.length - 1]?.version, 13);
-        assert.equal(applied[applied.length - 1]?.name, V13_ANTIGRAVITY_ADAPTER_MIGRATION.name);
+        assert.equal(applied[12]?.version, 13);
+        assert.equal(applied[12]?.name, V13_ANTIGRAVITY_ADAPTER_MIGRATION.name);
         assert.equal(v13Store.foreignKeysEnabled, true);
         assert.deepEqual(v13Store.queryAll('PRAGMA foreign_key_check'), []);
         assert.deepEqual(v13Store.runMigrations(DEFAULT_MIGRATIONS), []);
@@ -2272,6 +2262,121 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         });
       } finally {
         v13Store.close();
+      }
+    } finally {
+      removeTempDirSync(tmp);
+    }
+  });
+
+  it('Migration v14 (ADR 0014): drops retired native-session/asset-hub tables while preserving process_runs.context_receipt_json', () => {
+    const tmp = makeTempDir('ad-v14-mig-');
+    try {
+      const dbPath = path.join(tmp, 'v14-upgrade.sqlite');
+      const v1ToV13 = DEFAULT_MIGRATIONS.filter((m) => m.version <= 13);
+      const ts = '2026-12-26T00:00:00.000Z';
+
+      const v13Store = new SqliteStore({ dbPath, migrations: v1ToV13 });
+      try {
+        assert.equal(v13Store.listAppliedMigrations().length, 13);
+        // Seed rows in retired ADR 0012 tables + live tables to confirm clean non-destructive upgrade
+        v13Store.run(
+          `INSERT INTO native_sessions_index (id, source, native_session_id, title, file_path, indexed_at)
+           VALUES ('ns_1', 'codex', 'sess_1', 'Old Session', '/tmp/s.jsonl', ?)`,
+          ts,
+        );
+        v13Store.run(
+          `INSERT INTO native_sessions_fts (session_pk, title, cwd, transcript_excerpt)
+           VALUES ('ns_1', 'Old Session', '/tmp', 'legacy excerpt')`,
+        );
+        v13Store.run(
+          `INSERT INTO asset_sync_ledger (id, asset_kind, asset_id, target_cli, target_path, last_synced_sha256, last_synced_at)
+           VALUES ('asl_1', 'skill', 'sk_1', 'codex', '/tmp/codex', 'deadbeef', ?)`,
+          ts,
+        );
+        v13Store.run(
+          `INSERT INTO asset_sync_settings (target_cli, updated_at) VALUES ('codex', ?)`,
+          ts,
+        );
+        v13Store.run(
+          `INSERT INTO assets_memory_blocks (id, name, title, created_at, updated_at)
+           VALUES ('mb_1', 'block_1', 'Legacy Block', ?, ?)`,
+          ts,
+          ts,
+        );
+        v13Store.run(
+          `INSERT INTO assets_mcp_servers (id, name, transport, created_at, updated_at)
+           VALUES ('mcp_1', 'legacy_mcp', 'stdio', ?, ?)`,
+          ts,
+          ts,
+        );
+        v13Store.run(
+          `INSERT INTO workspaces (id, name, kind, created_at, updated_at)
+           VALUES ('ws_v14', 'Surviving WS', 'virtual', ?, ?)`,
+          ts,
+          ts,
+        );
+        v13Store.run(
+          `INSERT INTO process_runs (id, backend, status, command_json, cwd, log_path, stderr_path, started_at, context_receipt_json)
+           VALUES ('pr_v14', 'process_group', 'completed', '["node"]', '/tmp', '/tmp/a.log', '/tmp/b.log', ?, ?)`,
+          ts,
+          '{"systemPromptBytes":512}',
+        );
+      } finally {
+        v13Store.close();
+      }
+
+      const v14Store = new SqliteStore({ dbPath });
+      try {
+        const applied = v14Store.listAppliedMigrations();
+        assert.equal(applied.length, DEFAULT_MIGRATIONS.length);
+        assert.equal(applied[13]?.version, 14);
+        assert.equal(
+          applied[13]?.name,
+          V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION.name,
+        );
+        assert.deepEqual(v14Store.runMigrations(DEFAULT_MIGRATIONS), []);
+        assert.deepEqual(v14Store.queryAll('PRAGMA foreign_key_check'), []);
+
+        const remainingTables = v14Store
+          .queryAll<{ name: string }>(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
+          )
+          .map((r) => r.name);
+        assert.deepEqual(remainingTables, [...EXPECTED_TABLES]);
+
+        for (const dropped of [
+          'native_sessions_fts',
+          'native_sessions_fts_config',
+          'native_sessions_fts_content',
+          'native_sessions_fts_data',
+          'native_sessions_fts_docsize',
+          'native_sessions_fts_idx',
+          'native_sessions_index',
+          'asset_sync_ledger',
+          'asset_sync_settings',
+          'assets_memory_blocks',
+          'assets_mcp_servers',
+        ]) {
+          assert.equal(
+            v14Store.queryOne("SELECT name FROM sqlite_master WHERE name = ?", dropped),
+            null,
+            `Expected retired table "${dropped}" to be dropped`,
+          );
+        }
+
+        // process_runs.context_receipt_json column & persisted data remain intact (ADR 0014)
+        const prCols = v14Store.queryAll<{ name: string }>('PRAGMA table_info(process_runs)');
+        assert.equal(
+          prCols.some((c) => c.name === 'context_receipt_json'),
+          true,
+        );
+        const receiptRow = v14Store.queryOne<{ context_receipt_json: string | null }>(
+          "SELECT context_receipt_json FROM process_runs WHERE id = 'pr_v14'",
+        );
+        assert.equal(receiptRow?.context_receipt_json, '{"systemPromptBytes":512}');
+        assert.equal(v14Store.repos.workspaces.findById('ws_v14')?.name, 'Surviving WS');
+      } finally {
+        v14Store.close();
       }
     } finally {
       removeTempDirSync(tmp);

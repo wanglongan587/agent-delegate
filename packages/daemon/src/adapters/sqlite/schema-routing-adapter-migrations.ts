@@ -296,3 +296,18 @@ export const V13_ANTIGRAVITY_ADAPTER_MIGRATION: SqliteMigration = {
   sql: V13_ANTIGRAVITY_ADAPTER_SQL,
   disableForeignKeys: true,
 };
+
+export const V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_SQL = `
+DROP TABLE IF EXISTS native_sessions_fts;
+DROP TABLE IF EXISTS native_sessions_index;
+DROP TABLE IF EXISTS asset_sync_ledger;
+DROP TABLE IF EXISTS asset_sync_settings;
+DROP TABLE IF EXISTS assets_memory_blocks;
+DROP TABLE IF EXISTS assets_mcp_servers;
+`;
+
+export const V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION: SqliteMigration = {
+  version: 14,
+  name: '0014_retire_native_session_and_asset_hub_tables',
+  sql: V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_SQL,
+};

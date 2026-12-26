@@ -2,6 +2,7 @@
 
 - **Status**: Accepted (§5 延后桌面端与仅 Ubuntu CI 条款已被 [ADR 0008](./0008-tauri-desktop-host-and-dual-platform-ci-gate.md) 覆盖)
 - **Date**: 2026-03-15
+<!-- @symbols: ../../packages/daemon/src/adapters/drivers/core/session-process-pool.ts#SessionProcessPool,computeSessionProcessFingerprint -->
 
 本 ADR 在保持 [ADR 0001](./0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)–[ADR 0005](./0005-tiered-group-routing-and-delta-session-envelopes.md) 核心决策连续性的前提下，正式记录 v0.1 落地过程中相对早期设计草图与顶层架构（现归入 [ARCHITECTURE.md](../../ARCHITECTURE.md)）所作的工程拍板、运行时边界细化，以及当时延后至后续阶段的演进项。
 

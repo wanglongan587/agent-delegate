@@ -77,15 +77,9 @@ importers:
       '@agent-delegate/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@decimalturn/toml-patch':
-        specifier: ^3.3.5
-        version: 3.3.5
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@3.25.76)
-      jsonc-parser:
-        specifier: ^3.3.1
-        version: 3.3.1
       ws:
         specifier: ^8.23.0
         version: 8.23.0
@@ -581,10 +575,6 @@ packages:
     engines: {node: '>=20.19.0'}
     peerDependencies:
       postcss-selector-parser: ^7.1.1
-
-  '@decimalturn/toml-patch@3.3.5':
-    resolution: {integrity: sha512-wDpbuGijCxafoiTksxv8K85f/7KwRyd3+YegiwU5f3ztBZ7mr9YhA8J8wKq1lQmcXMuun2/cukTUQ5Rd+eJJ1g==}
-    engines: {node: '>=16'}
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -3261,8 +3251,6 @@ snapshots:
   '@csstools/selector-specificity@6.0.1(postcss-selector-parser@7.2.1)':
     dependencies:
       postcss-selector-parser: 7.2.1
-
-  '@decimalturn/toml-patch@3.3.5': {}
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.17.0(jiti@2.7.0))':
     dependencies:

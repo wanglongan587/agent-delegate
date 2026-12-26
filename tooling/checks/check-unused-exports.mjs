@@ -33,6 +33,35 @@ function isTestOrFixtureFile(relPath) {
   return false;
 }
 
+export function extractBarePackageName(specifier) {
+  if (!specifier || typeof specifier !== 'string') return null;
+  if (
+    specifier.startsWith('.') ||
+    specifier.startsWith('/') ||
+    specifier.startsWith('#') ||
+    specifier.startsWith('node:') ||
+    /^[a-z][a-z0-9+.-]*:/i.test(specifier)
+  ) {
+    return null;
+  }
+  if (specifier.startsWith('@')) {
+    const parts = specifier.split('/');
+    if (parts.length < 2 || !parts[0] || !parts[1]) return null;
+    return `${parts[0]}/${parts[1]}`;
+  }
+  return specifier.split('/')[0] || null;
+}
+
+function getProdPackageDir(relPath) {
+  const match = /^packages\/([^/]+)\/(.+)$/.exec(relPath);
+  if (!match) return null;
+  const [, pkgDir, subPath] = match;
+  if (/\.(?:test|spec)\.[^/]+$/i.test(subPath)) return null;
+  if (/test-fixture|test-harness/i.test(subPath)) return null;
+  if (subPath.startsWith('scripts/')) return null;
+  return pkgDir;
+}
+
 function collectSourceFiles(repoRoot) {
   const results = [];
   for (const top of ['packages', 'tests', 'scripts', 'tooling']) {
@@ -48,8 +77,9 @@ function collectSourceFiles(repoRoot) {
           walk(full);
         } else if (ent.isFile()) {
           if (ent.name.endsWith('.d.ts')) continue;
-          if (/\.(?:ts|tsx|mts|mjs)$/.test(ent.name)) {
-            results.push(path.relative(repoRoot, full).replace(/\\/g, '/'));
+          const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
+          if (/\.(?:ts|tsx|mts|mjs)$/.test(ent.name) || /^packages\/[^/]+\/bin\/[^/]+\.js$/.test(rel)) {
+            results.push(rel);
           }
         }
       }
@@ -136,6 +166,7 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
   const reExportAll = new Map(); // relPath -> Set<targetRelPath>
   const namedReExports = new Map(); // relPath -> Array<{ target, imported, exported }>
   const consumed = new Map(); // targetRelPath -> Set<importedName | '*'>
+  const usedProdPackagesByPkgDir = new Map(); // pkgDir -> Set<npmPackageName>
 
   const markConsumed = (target, symbol) => {
     if (!target) return;
@@ -147,11 +178,28 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     set.add(symbol);
   };
 
+  const markProdPackageUsed = (pkgDir, specifier) => {
+    if (!pkgDir) return;
+    const pkgName = extractBarePackageName(specifier);
+    if (!pkgName) return;
+    let set = usedProdPackagesByPkgDir.get(pkgDir);
+    if (!set) {
+      set = new Set();
+      usedProdPackagesByPkgDir.set(pkgDir, set);
+    }
+    set.add(pkgName);
+  };
+
   for (const relPath of files) {
     const abs = path.join(repoRoot, relPath);
     const content = fs.readFileSync(abs, 'utf8');
-    const scriptKind = relPath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+    const scriptKind = relPath.endsWith('.tsx')
+      ? ts.ScriptKind.TSX
+      : /\.(?:mjs|js)$/.test(relPath)
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS;
     const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, false, scriptKind);
+    const prodPkgDir = getProdPackageDir(relPath);
 
     const ownExports = new Set();
     const starTargets = new Set();
@@ -159,6 +207,7 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
 
     for (const stmt of sf.statements) {
       if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+        markProdPackageUsed(prodPkgDir, stmt.moduleSpecifier.text);
         const target = resolveImportTarget(relPath, stmt.moduleSpecifier.text, fileSet, pkgEntryMap);
         if (!target) continue;
         const clause = stmt.importClause;
@@ -187,6 +236,9 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
           stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)
             ? stmt.moduleSpecifier.text
             : null;
+        if (spec) {
+          markProdPackageUsed(prodPkgDir, spec);
+        }
         const target = spec ? resolveImportTarget(relPath, spec, fileSet, pkgEntryMap) : null;
 
         if (!stmt.exportClause) {
@@ -235,21 +287,33 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
       }
     }
 
-    // Walk dynamic import('...') and import('...').Type references inside expressions/types
+    // Walk dynamic import('...'), require('...'), import.meta.resolve('...'), and import('...').Type references
     function visitDynamic(node) {
       if (
         ts.isCallExpression(node) &&
-        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
         node.arguments.length >= 1 &&
         ts.isStringLiteral(node.arguments[0])
       ) {
-        const target = resolveImportTarget(relPath, node.arguments[0].text, fileSet, pkgEntryMap);
-        markConsumed(target, '*');
+        const spec = node.arguments[0].text;
+        if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+          markProdPackageUsed(prodPkgDir, spec);
+          const target = resolveImportTarget(relPath, spec, fileSet, pkgEntryMap);
+          markConsumed(target, '*');
+        } else if (ts.isIdentifier(node.expression) && node.expression.text === 'require') {
+          markProdPackageUsed(prodPkgDir, spec);
+        } else if (
+          ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === 'resolve' &&
+          ts.isMetaProperty(node.expression.expression)
+        ) {
+          markProdPackageUsed(prodPkgDir, spec);
+        }
       } else if (
         ts.isImportTypeNode(node) &&
         ts.isLiteralTypeNode(node.argument) &&
         ts.isStringLiteral(node.argument.literal)
       ) {
+        markProdPackageUsed(prodPkgDir, node.argument.literal.text);
         const target = resolveImportTarget(
           relPath,
           node.argument.literal.text,
@@ -308,7 +372,24 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     }
   }
 
-  return { declaredExports, consumed };
+  return { declaredExports, consumed, usedProdPackagesByPkgDir };
+}
+
+function usesAutomaticReactJsxRuntime(repoRoot, pkgDir, files) {
+  const hasProdTsx = files.some(
+    (relPath) => getProdPackageDir(relPath) === pkgDir && relPath.endsWith('.tsx'),
+  );
+  if (!hasProdTsx) return false;
+  const absPkgDir = path.join(repoRoot, 'packages', pkgDir);
+  if (!fs.existsSync(absPkgDir)) return false;
+  for (const ent of fs.readdirSync(absPkgDir, { withFileTypes: true })) {
+    if (!ent.isFile() || !/^tsconfig.*\.json$/i.test(ent.name)) continue;
+    const raw = fs.readFileSync(path.join(absPkgDir, ent.name), 'utf8');
+    if (/"jsx"\s*:\s*"react-jsx(?:dev)?"/.test(raw)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function checkUnusedExports(options = {}) {
@@ -327,7 +408,11 @@ export function checkUnusedExports(options = {}) {
 
   const files = collectSourceFiles(repoRoot);
   const pkgEntryMap = buildWorkspacePackageEntryMap(repoRoot);
-  const { declaredExports, consumed } = parseModuleGraph(repoRoot, files, pkgEntryMap);
+  const { declaredExports, consumed, usedProdPackagesByPkgDir } = parseModuleGraph(
+    repoRoot,
+    files,
+    pkgEntryMap,
+  );
 
   const violations = [];
   const detectedUnused = [];
@@ -361,6 +446,40 @@ export function checkUnusedExports(options = {}) {
     }
   }
 
+  // Check declared production dependencies in packages/*/package.json against real production imports
+  const packagesDir = path.join(repoRoot, 'packages');
+  let checkedProdDeps = 0;
+  if (fs.existsSync(packagesDir)) {
+    for (const ent of fs.readdirSync(packagesDir, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      const pkgDir = ent.name;
+      const manifestRel = `packages/${pkgDir}/package.json`;
+      const manifestAbs = path.join(repoRoot, manifestRel);
+      if (!fs.existsSync(manifestAbs)) continue;
+      const pkgJson = JSON.parse(fs.readFileSync(manifestAbs, 'utf8'));
+      const prodDeps = Object.keys(pkgJson.dependencies ?? {}).sort();
+      if (prodDeps.length === 0) continue;
+
+      const usedDeps = new Set(usedProdPackagesByPkgDir.get(pkgDir) ?? []);
+      if (usesAutomaticReactJsxRuntime(repoRoot, pkgDir, files)) {
+        usedDeps.add('react');
+      }
+
+      for (const depName of prodDeps) {
+        checkedProdDeps += 1;
+        if (!usedDeps.has(depName)) {
+          violations.push({
+            rule: 'unused-prod-dependency',
+            path: manifestRel,
+            symbol: depName,
+            message: `Production dependency "${depName}" declared in "${manifestRel}" is never imported by production source files`,
+            fix: `Remove unused production dependency "${depName}" from "${manifestRel}" (or move it to "devDependencies" if only used by tests or scripts), then run "pnpm install".`,
+          });
+        }
+      }
+    }
+  }
+
   for (const entry of baselineEntries) {
     if (!usedBaseline.has(entry)) {
       violations.push({
@@ -376,6 +495,7 @@ export function checkUnusedExports(options = {}) {
   return {
     ok: violations.length === 0,
     checkedFiles: files.length,
+    checkedProdDeps,
     baselinedCount: baselineEntries.length,
     detectedUnused,
     violations,
@@ -384,7 +504,7 @@ export function checkUnusedExports(options = {}) {
 
 export function formatUnusedExportsReport(result) {
   if (result.ok) {
-    return `[check-unused-exports] OK: Scanned ${result.checkedFiles} modules (${result.baselinedCount} ratcheted legacy unused exports).\n`;
+    return `[check-unused-exports] OK: Scanned ${result.checkedFiles} modules and ${result.checkedProdDeps ?? 0} production dep(s) (${result.baselinedCount} ratcheted legacy unused exports).\n`;
   }
   const lines = [
     `[check-unused-exports] FAILED with ${result.violations.length} violation(s):`,
