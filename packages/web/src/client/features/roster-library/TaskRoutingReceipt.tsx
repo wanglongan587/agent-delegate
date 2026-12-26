@@ -5,7 +5,7 @@ import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Button } from '../../shared/ui/index.js';
 
-export interface TaskRoutingReceiptProps {
+interface TaskRoutingReceiptProps {
   readonly receipt: TaskRoutingReceipt;
   readonly onEditRules?: () => void;
 }
@@ -87,9 +87,7 @@ export function TaskRoutingReceiptBar({
       {expanded ? (
         <div className="task-routing-receipt__details">
           <div className="task-routing-receipt__detail-row">
-            <span>
-              分诊依据：{receipt.reason || '按当前任务委派路由组匹配'}
-            </span>
+            <span>分诊依据：{receipt.reason || '按当前任务委派路由组匹配'}</span>
             <span className="mono muted">
               {receipt.tier} · {receipt.latencyMs}ms
             </span>
@@ -98,9 +96,11 @@ export function TaskRoutingReceiptBar({
             <div className="task-routing-receipt__detail-row">
               <span>
                 任务画像：
-                {receipt.difficulty ? DIFFICULTY_LABEL[receipt.difficulty] ?? receipt.difficulty : '常规'}
+                {receipt.difficulty
+                  ? (DIFFICULTY_LABEL[receipt.difficulty] ?? receipt.difficulty)
+                  : '常规'}
                 {' · '}
-                {receipt.category ? CATEGORY_LABEL[receipt.category] ?? receipt.category : '通用'}
+                {receipt.category ? (CATEGORY_LABEL[receipt.category] ?? receipt.category) : '通用'}
                 {receipt.isCrossDomainMultiStep ? ' · 跨模块协同' : ''}
               </span>
               <span>

@@ -1,11 +1,13 @@
-// 设置 · 通用（07 §4 S7 / §8.2 #10：主题开关从顶栏移到这里；快捷键与版本同页）
-// 诚实边界：快捷键是只读清单（不是可编辑的假开关）；版本取 /api/health 的真实值。
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import { getStudioShortcuts } from '../../shared/lib/platform.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import type { ThemePreference } from '../../shared/state/types.js';
 
-const THEME_OPTIONS: ReadonlyArray<{ readonly value: ThemePreference; readonly label: string; readonly hint: string }> = [
+const THEME_OPTIONS: ReadonlyArray<{
+  readonly value: ThemePreference;
+  readonly label: string;
+  readonly hint: string;
+}> = [
   { value: 'system', label: '跟随系统', hint: '随系统外观切换' },
   { value: 'light', label: '亮色', hint: '始终使用亮色' },
   { value: 'dark', label: '暗色', hint: '始终使用暗色' },
@@ -64,41 +66,43 @@ export function GeneralView(): ReactElement {
               {THEME_OPTIONS.map((option, idx) => {
                 const isSelected = themePreference === option.value;
                 return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  tabIndex={isSelected ? 0 : -1}
-                  data-theme-option={option.value}
-                  className={`general-theme-option${isSelected ? ' is-active' : ''}`}
-                  onClick={() => setThemePreference(option.value)}
-                  onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
-                    let nextIdx: number | null = null;
-                    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
-                      nextIdx = (idx + 1) % THEME_OPTIONS.length;
-                    } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
-                      nextIdx = (idx - 1 + THEME_OPTIONS.length) % THEME_OPTIONS.length;
-                    } else if (ev.key === 'Home') {
-                      nextIdx = 0;
-                    } else if (ev.key === 'End') {
-                      nextIdx = THEME_OPTIONS.length - 1;
-                    }
-                    if (nextIdx === null) return;
-                    ev.preventDefault();
-                    const nextOpt = THEME_OPTIONS[nextIdx]!;
-                    setThemePreference(nextOpt.value);
-                    const group = ev.currentTarget.closest('[role="radiogroup"]');
-                    group?.querySelector<HTMLButtonElement>(`[data-theme-option="${nextOpt.value}"]`)?.focus();
-                  }}
-                >
-                  <span className="general-theme-label">
-                    {option.value === 'system'
-                      ? `${option.label}（当前${detectSystemThemeLabel()}）`
-                      : option.label}
-                  </span>
-                  <span className="general-theme-hint">{option.hint}</span>
-                </button>
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    data-theme-option={option.value}
+                    className={`general-theme-option${isSelected ? ' is-active' : ''}`}
+                    onClick={() => setThemePreference(option.value)}
+                    onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
+                      let nextIdx: number | null = null;
+                      if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
+                        nextIdx = (idx + 1) % THEME_OPTIONS.length;
+                      } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+                        nextIdx = (idx - 1 + THEME_OPTIONS.length) % THEME_OPTIONS.length;
+                      } else if (ev.key === 'Home') {
+                        nextIdx = 0;
+                      } else if (ev.key === 'End') {
+                        nextIdx = THEME_OPTIONS.length - 1;
+                      }
+                      if (nextIdx === null) return;
+                      ev.preventDefault();
+                      const nextOpt = THEME_OPTIONS[nextIdx]!;
+                      setThemePreference(nextOpt.value);
+                      const group = ev.currentTarget.closest('[role="radiogroup"]');
+                      group
+                        ?.querySelector<HTMLButtonElement>(`[data-theme-option="${nextOpt.value}"]`)
+                        ?.focus();
+                    }}
+                  >
+                    <span className="general-theme-label">
+                      {option.value === 'system'
+                        ? `${option.label}（当前${detectSystemThemeLabel()}）`
+                        : option.label}
+                    </span>
+                    <span className="general-theme-hint">{option.hint}</span>
+                  </button>
                 );
               })}
             </div>

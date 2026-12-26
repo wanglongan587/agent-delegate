@@ -12,7 +12,6 @@
     "packages/daemon/src/transport/mobile/m5-mobile-wiring.test.ts": 1,
     "packages/daemon/src/transport/mobile/m5-mobile.test.ts": 1,
     "packages/daemon/src/transport/mobile/mobile-server.ts": 1,
-    "packages/web/src/client/components/settings/EnginesView.tsx": 1,
     "packages/web/src/task-routing-ui.test.tsx": 1,
     "packages/web/src/v6-restore.test.tsx": 1,
     "scripts/real-cli-smoke.mjs": 2,

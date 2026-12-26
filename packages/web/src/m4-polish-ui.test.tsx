@@ -7,7 +7,7 @@ import { act, createElement } from 'react';
 import type { Channel, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { WorkspaceCommandPalette as CommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
-import { SettingsView } from './client/components/views/SettingsView.js';
+import { SettingsView } from './client/features/settings-doctor/index.js';
 import { formatModShortcut, isMacPlatform } from './client/shared/lib/platform.js';
 import { useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';

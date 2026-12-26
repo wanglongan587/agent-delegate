@@ -1,10 +1,5 @@
 {
   "modules": {
-    "packages/web/src/client/components/assets/MemoryRulesView.tsx": {
-      "owner": "@agent-delegate/web",
-      "lines": 1166,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
     "packages/web/src/client/components/inbox/InboxView.tsx": {
       "owner": "@agent-delegate/web",
       "lines": 945,
@@ -23,16 +18,6 @@
     "packages/web/src/client/components/layout/RightWorkbench.tsx": {
       "owner": "@agent-delegate/web",
       "lines": 2320,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
-    "packages/web/src/client/components/routing/RoutingGroupEditor.tsx": {
-      "owner": "@agent-delegate/web",
-      "lines": 1674,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
-    "packages/web/src/client/components/settings/RosterView.tsx": {
-      "owner": "@agent-delegate/web",
-      "lines": 1567,
       "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
     },
     "packages/web/src/client/components/stream/CenterEditorialStream.tsx": {

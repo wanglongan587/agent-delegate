@@ -1,0 +1,9 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./index.ts": {
+      "exports": ["SettingsView", "EnginesView", "GeneralView"],
+      "purpose": "Settings shell, local CLI engine diagnostics/doctor surface, and general preferences view."
+    }
+  }
+}

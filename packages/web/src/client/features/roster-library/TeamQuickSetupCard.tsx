@@ -6,7 +6,7 @@ import { useAppStore } from '../../shared/state/app-store.js';
 import { Badge, Button } from '../../shared/ui/index.js';
 import { QuickRoleDrawer } from './QuickRoleDrawer.js';
 
-export interface TeamQuickSetupCardProps {
+interface TeamQuickSetupCardProps {
   readonly workspaceId: string | null;
   readonly compactOnly?: boolean;
 }
@@ -47,10 +47,7 @@ export function TeamQuickSetupCard({
     }
   }, [compactOnly, activeEntry, workspaceId, loadActiveRoutingGroup]);
 
-  const enabledAgents = useMemo(
-    () => rosterAgents.filter((a) => a.enabled),
-    [rosterAgents],
-  );
+  const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
   const plannerCandidates = useMemo(
     () => enabledAgents.filter((a) => supportsPlannerMcp(a.adapterId, doctorReport)),
     [enabledAgents, doctorReport],
@@ -313,10 +310,7 @@ export function TeamQuickSetupCard({
         </section>
       )}
 
-      <QuickRoleDrawer
-        open={roleDrawerOpen}
-        onClose={() => setRoleDrawerOpen(false)}
-      />
+      <QuickRoleDrawer open={roleDrawerOpen} onClose={() => setRoleDrawerOpen(false)} />
     </>
   );
 }

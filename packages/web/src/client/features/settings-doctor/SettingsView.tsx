@@ -6,9 +6,9 @@ import {
 } from 'react';
 import { useAppStore } from '../../shared/state/app-store.js';
 import type { SettingsSection } from '../../shared/state/types.js';
-import { EnginesView } from '../settings/EnginesView.js';
-import { GeneralView } from '../settings/GeneralView.js';
-import { RosterView } from '../settings/RosterView.js';
+import { RosterView } from '../roster-library/index.js';
+import { EnginesView } from './EnginesView.js';
+import { GeneralView } from './GeneralView.js';
 
 const CATEGORY_TABS: ReadonlyArray<{
   readonly id: SettingsSection;

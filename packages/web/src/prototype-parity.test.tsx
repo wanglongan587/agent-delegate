@@ -7,7 +7,7 @@ import type { Root } from 'react-dom/client';
 import { LiveTurnExecutionSpine } from './client/components/stream/LiveTurnExecutionSpine.js';
 import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
-import { SettingsView } from './client/components/views/SettingsView.js';
+import { SettingsView } from './client/features/settings-doctor/index.js';
 import { presentExecutionFailure } from './client/shared/lib/engine-availability.js';
 import { createAppStore, useAppStore } from './client/shared/state/app-store.js';
 import { createChatStore } from './client/stores/chat-store.js';

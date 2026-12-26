@@ -24,8 +24,8 @@ import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesD
 import { ReviewDialogs } from './client/components/review/ReviewDialogs.js';
 import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js';
 import { SubtaskDetailDrawer } from './client/components/stream/SubtaskDetailDrawer.js';
-import { RosterView } from './client/components/settings/RosterView.js';
-import { SettingsView } from './client/components/views/SettingsView.js';
+import { RosterView } from './client/features/roster-library/index.js';
+import { SettingsView } from './client/features/settings-doctor/index.js';
 import { MarkdownView } from './client/shared/ui/MarkdownView.js';
 import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
 import { ApiClient } from './client/shared/api/api-client.js';

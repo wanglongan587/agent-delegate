@@ -204,7 +204,7 @@ import { PlanDock } from './PlanDock.js';
 import { PlanProposalRejectedCard } from './PlanProposalRejectedCard.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
 import { SystemLogDock } from './SystemLogDock.js';
-import { TaskRoutingReceiptBar } from '../routing/TaskRoutingReceipt.js';
+import { TaskRoutingReceiptBar } from '../../features/roster-library/index.js';
 import { TurnThinkingHeader } from './TurnThinkingHeader.js';
 import {
   type LegacyWorkTraceStep,

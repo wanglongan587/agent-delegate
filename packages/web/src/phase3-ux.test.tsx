@@ -17,7 +17,7 @@ import type {
 import { App } from './client/App.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { SettingsView } from './client/components/views/SettingsView.js';
+import { SettingsView } from './client/features/settings-doctor/index.js';
 import { Button, Drawer, Modal } from './client/shared/ui/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { formatFullTimestamp, formatRelativeTime } from './client/shared/lib/format-time.js';

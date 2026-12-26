@@ -13,11 +13,8 @@ import {
   type Workspace,
 } from '@agent-delegate/contracts';
 import { App } from './client/App.js';
-import { MemoryRulesView } from './client/components/assets/MemoryRulesView.js';
-import { EnginesView } from './client/components/settings/EnginesView.js';
-import { GeneralView } from './client/components/settings/GeneralView.js';
-import { RosterView } from './client/components/settings/RosterView.js';
-import { SettingsView } from './client/components/views/SettingsView.js';
+import { MemoryRulesView, RosterView } from './client/features/roster-library/index.js';
+import { EnginesView, GeneralView, SettingsView } from './client/features/settings-doctor/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import {

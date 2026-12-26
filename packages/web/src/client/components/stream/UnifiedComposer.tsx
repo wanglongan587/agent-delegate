@@ -88,7 +88,7 @@ import {
   effortDisplayLabel,
   trustModeDisplayLabel,
 } from './ComposerAgentModelPopover.js';
-import { QuickRoleDrawer } from '../routing/QuickRoleDrawer.js';
+import { QuickRoleDrawer } from '../../features/roster-library/index.js';
 
 export interface ComposerSubmitOutcome {
   readonly ok: boolean;

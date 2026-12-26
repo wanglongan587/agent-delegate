@@ -3,7 +3,7 @@ import { ArrowRight, FolderOpen, ListChecks, Users } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { getThreadStarterPrompts } from '../../shared/lib/starter-intents.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { TeamQuickSetupCard } from '../routing/TeamQuickSetupCard.js';
+import { TeamQuickSetupCard } from '../../features/roster-library/index.js';
 import { BrandMark, Button } from '../../shared/ui/index.js';
 
 export interface EmptyThreadStarterProps {
