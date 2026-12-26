@@ -1,0 +1,240 @@
+@layer features {
+  .quick-role-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .quick-role-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .quick-role-field label {
+    font-size: var(--fs-code);
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .quick-role-perm-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  @media (max-width: 520px) {
+    .quick-role-perm-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .quick-role-perm-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+    padding: var(--space-3);
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-sidebar);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-out-rapid),
+      background-color var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .quick-role-perm-card:hover {
+    border-color: var(--border-subtle-emphasis);
+  }
+
+  .quick-role-perm-card.is-selected {
+    border-color: var(--sig-verify-solid);
+    background-color: var(--bg-intent-active);
+  }
+
+  .quick-role-perm-card__title {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+
+  .quick-role-perm-card__desc {
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .quick-role-advanced {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-md);
+    padding: var(--space-3);
+    background-color: var(--bg-sidebar);
+  }
+
+  .quick-role-advanced summary {
+    cursor: pointer;
+    font-size: var(--fs-code);
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .quick-role-advanced__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+
+  /* Team Quick Setup Card (EmptyThreadStarter & FirstRunView) */
+  .team-quick-strip {
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r-lg);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-surface);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .team-quick-strip__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .team-quick-strip__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .team-quick-card {
+    width: 100%;
+    max-width: 680px;
+    text-align: left;
+    border-radius: var(--r-2xl);
+    border: 1px solid var(--border-subtle-emphasis);
+    background-color: var(--bg-surface);
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .team-quick-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .team-quick-card__title {
+    margin: 0;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .team-quick-card__sub {
+    margin: 0;
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .team-quick-card__roles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .team-quick-card__nl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .team-quick-card__nl input {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  /* In-stream Task Routing Receipt Bar */
+  .task-routing-receipt {
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    margin-bottom: var(--space-2);
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-sunken);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .task-routing-receipt__bar {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 6px 10px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font-size: var(--fs-code);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .task-routing-receipt__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .task-routing-receipt__details {
+    padding: var(--space-2) 10px 10px;
+    border-top: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--text-secondary);
+  }
+
+  .task-routing-receipt__detail-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  /* Composer @Mention Confirmation Strip */
+  .composer-mention-confirm {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    background-color: var(--bg-sidebar);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .assets-tabs-bar {
+    margin-top: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+}

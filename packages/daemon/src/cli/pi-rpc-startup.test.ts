@@ -1,12 +1,14 @@
+import { FAKE_PI as FAKE_PI_BIN } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { startDaemonRuntime } from './daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from './m5-serve-config.js';
+import { startDaemonRuntime } from '../composition/daemon-serve-runtime.js';
+import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
+import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 
-const FAKE_PI_BIN = path.resolve(import.meta.dirname, '../../test-harness/fake-pi');
+
 const T = { timeout: 60_000 };
 
 describe('T22 daemon startup reconciles and expires all persisted pending permission requests', () => {

@@ -1,0 +1,325 @@
+@layer features {
+  .run-agent {
+    color: var(--text-primary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .run-verb {
+    color: var(--text-secondary);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .run-row .todo-run-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: auto;
+    min-width: 0;
+  }
+
+  .run-row .inbox-confirm {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .inbox-running-empty {
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  /* ── 简报 / 空态 ─────────────────────────────────────────────────────── */
+  .inbox-brief {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+    background: var(--bg-sidebar);
+    font-size: var(--fs-ui);
+  }
+
+  .inbox-brief-lines {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .inbox-brief-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+  }
+
+  .inbox-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 24px 16px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+  }
+
+  .inbox-empty h2 {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 600;
+  }
+
+  .inbox-empty p {
+    margin: 0;
+    font-size: var(--fs-ui);
+  }
+
+  .inbox-promises {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding-left: 20px;
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+  }
+
+  /* ── 真首启（无侧栏 / 无仓库 / 无引擎数） ─────────────────────────────── */
+  .app-shell--firstrun {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100dvh;
+    padding: 24px;
+    background: var(--bg-canvas);
+  }
+
+  .firstrun {
+    width: 100%;
+    max-width: 640px;
+  }
+
+  .firstrun-card {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 32px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-4xl);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .firstrun-card h1 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+  }
+
+  .firstrun-promises {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .firstrun-promises > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    color: var(--text-secondary);
+    font-size: var(--fs-ui);
+    line-height: var(--lh-body);
+  }
+
+  .firstrun-promises > li > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .firstrun-promises b {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .firstrun-promise-kinds {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding-left: 20px;
+    font-size: var(--fs-code);
+  }
+
+  .firstrun-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .firstrun-actions [data-act='firstrun-skip'] {
+    margin-left: auto;
+  }
+
+  .firstrun-paste {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .firstrun-paste .input {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .firstrun-note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-xs);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+  }
+
+  .firstrun-found {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .firstrun-found-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .firstrun-found h2 {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 600;
+  }
+
+  .firstrun-found-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 12px 16px 12px 28px;
+    border-radius: var(--r-sm);
+    background: var(--bg-sidebar);
+    color: var(--text-secondary);
+    font-size: var(--fs-ui);
+  }
+
+  .firstrun-found-list > li {
+    display: list-item;
+  }
+
+  .firstrun-intents {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+    gap: 8px;
+  }
+
+  .intent {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .intent:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
+
+  .intent:disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  .intent-title {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+
+  .intent-desc {
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    line-height: var(--lh-body);
+  }
+
+  /* 入场：只动 opacity / transform（@starting-style），reduced-motion 退化 */
+  .inbox-card,
+  .firstrun-card {
+    transition:
+      opacity 160ms var(--ease-studio),
+      transform 160ms var(--ease-studio);
+  }
+
+  @starting-style {
+    .inbox-card,
+    .firstrun-card {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inbox-card,
+    .firstrun-card {
+      transition: opacity 100ms linear;
+      transform: none;
+    }
+  }
+
+  /* 窄屏：待办抽屉内网格退化为单列（07 §11.1 #13） */
+  @media (max-width: 1023px) {
+    .away-landing-banner {
+      padding: 10px 14px;
+    }
+    .run-row {
+      flex-wrap: wrap;
+    }
+    .todo-run-actions {
+      margin-left: 0;
+      width: 100%;
+    }
+    .plan-mini-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+    .inbox-kv {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+    .inbox-card-head .meta-line {
+      margin-left: 0;
+      white-space: normal;
+    }
+  }
+}

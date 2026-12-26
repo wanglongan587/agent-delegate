@@ -1,0 +1,427 @@
+@layer ui {
+  .ui-pill-select__option.is-highlighted:not(.is-disabled),
+  .ui-pill-select__option:hover:not(.is-disabled) {
+    background-color: var(--bg-intent-hover);
+  }
+
+  .ui-pill-select__option.is-highlighted:not(.is-disabled),
+  .ui-pill-select__option:focus-visible {
+    outline: 1.5px solid var(--border-focus);
+    outline-offset: -1.5px;
+  }
+
+  .ui-pill-select__option.is-selected {
+    background-color: var(--bg-intent-active);
+    font-weight: 600;
+  }
+
+  .ui-pill-select__option:active:not(.is-disabled) {
+    transform: var(--tactile-press);
+  }
+
+  .ui-pill-select__option.is-disabled {
+    color: var(--text-disabled);
+    cursor: not-allowed;
+  }
+
+  .ui-pill-select__option-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .ui-pill-select__option-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-pill-select__option-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .ui-pill-select__option-meta {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-variant-numeric: var(--font-tabular);
+    font-size: var(--fs-code);
+  }
+
+  .ui-pill-select__check {
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
+
+  /* --------------------------------------------------------------------------
+     8. SegmentedTabs (Concentric Outer 8px = 2px Padding + 6px Inner Pill · 1 Border)
+     -------------------------------------------------------------------------- */
+  .ui-segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-sidebar);
+    box-shadow: none;
+    flex-shrink: 0;
+  }
+
+  .ui-segmented__tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--r-xs);
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-base) var(--ease-out-rapid),
+      color var(--duration-base) var(--ease-out-rapid),
+      transform var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .ui-segmented--sm .ui-segmented__tab {
+    height: 24px;
+    padding: 0 var(--space-2);
+    font-size: var(--fs-code);
+  }
+
+  .ui-segmented__tab:hover:not([aria-selected='true']):not(:disabled) {
+    color: var(--text-primary);
+    background-color: var(--bg-intent-hover);
+  }
+
+  .ui-segmented__tab:active:not(:disabled) {
+    transform: var(--tactile-press);
+  }
+
+  .ui-segmented__tab:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .ui-segmented__tab[aria-selected='true'] {
+    background-color: var(--bg-overlay);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .ui-segmented__tab:focus-visible {
+    outline: 1.5px solid var(--border-focus);
+    outline-offset: 1px;
+  }
+
+  .ui-segmented__count {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-variant-numeric: var(--font-tabular);
+    font-size: var(--fs-code);
+  }
+
+  .ui-segmented__tab[aria-selected='true'] .ui-segmented__count {
+    color: var(--text-secondary);
+  }
+
+  /* --------------------------------------------------------------------------
+     9. ResizableSplit (1px Optical Hairline Idle -> 6px Hit Zone Intent)
+     -------------------------------------------------------------------------- */
+  .ui-resizable-split {
+    position: relative;
+    width: 1px;
+    align-self: stretch;
+    flex: 0 0 1px;
+    background-color: var(--border-hairline);
+    cursor: col-resize;
+    touch-action: pan-y;
+    user-select: none;
+    transition: background-color var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  /* Invisible 6px hit zone centered over 1px optical border */
+  .ui-resizable-split::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -2.5px;
+    width: 6px;
+  }
+
+  .ui-resizable-split:hover {
+    background-color: var(--border-subtle-emphasis);
+  }
+
+  .ui-resizable-split:focus-visible {
+    z-index: 1;
+    background-color: var(--border-focus);
+    outline: 1.5px solid var(--border-focus);
+    outline-offset: 1px;
+  }
+
+  .ui-resizable-split.is-dragging {
+    background-color: var(--text-secondary);
+  }
+
+  .ui-resizable-split.is-collapsed {
+    cursor: default;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  /* --------------------------------------------------------------------------
+     10. DiffStatBadge (Tabular-Nums Monospace +M -N · K files Micro-Trigger)
+     -------------------------------------------------------------------------- */
+  .ui-diff-stat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 var(--space-2);
+    border-radius: var(--r-xs);
+    border: 1px solid transparent;
+    background-color: transparent;
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    font-variant-numeric: var(--font-tabular);
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      border-color var(--duration-fast) var(--ease-out-rapid),
+      transform var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  button.ui-diff-stat-badge:hover {
+    background-color: var(--bg-intent-hover);
+    border-color: var(--border-hairline);
+  }
+
+  button.ui-diff-stat-badge:active {
+    transform: var(--tactile-press);
+  }
+
+  button.ui-diff-stat-badge:focus-visible {
+    outline: 1.5px solid var(--border-focus);
+    outline-offset: 2px;
+  }
+
+  .ui-diff-stat-badge.is-active {
+    background-color: var(--bg-surface);
+    border-color: var(--border-hairline);
+  }
+
+  .ui-diff-stat-badge__add {
+    color: var(--semantic-success-fg);
+    font-weight: 500;
+  }
+
+  .ui-diff-stat-badge__del {
+    color: var(--semantic-danger-fg);
+    font-weight: 500;
+  }
+
+  .ui-diff-stat-badge__zero {
+    color: var(--text-muted);
+  }
+
+  .ui-diff-stat-badge__files {
+    color: var(--text-secondary);
+  }
+
+  /* --------------------------------------------------------------------------
+     11. CommandDialog & CommandPalette Override (1 Closed Border · Zero .kbd Box)
+     -------------------------------------------------------------------------- */
+  .ui-command-backdrop,
+  .palette-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-command);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 12vh var(--space-4) var(--space-6);
+    background-color: color-mix(in oklab, var(--text-primary) 28%, transparent);
+    transition: opacity var(--duration-base) var(--ease-out-rapid);
+  }
+
+  @starting-style {
+    .ui-command-backdrop,
+    .palette-overlay {
+      opacity: 0;
+    }
+  }
+
+  .ui-command-dialog,
+  .palette {
+    width: 100%;
+    max-width: 640px;
+    max-height: 68vh;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-subtle-emphasis);
+    border-radius: var(--r-4xl);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-overlay);
+    overflow: hidden;
+    transition:
+      opacity var(--duration-base) var(--ease-out-rapid),
+      transform var(--duration-base) var(--ease-out-rapid);
+  }
+
+  @starting-style {
+    .ui-command-dialog,
+    .palette {
+      opacity: 0;
+      transform: translateY(4px) scale(0.99);
+    }
+  }
+
+  .ui-command-input,
+  .palette-input {
+    height: 46px;
+    padding: 0 var(--space-3);
+    border: none;
+    border-bottom: 1px solid var(--border-hairline);
+    background-color: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    outline: none;
+    transition: border-color var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .ui-command-input::placeholder,
+  .palette-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .ui-command-input:focus-visible,
+  .palette-input:focus-visible {
+    outline: 1.5px solid var(--border-focus);
+    outline-offset: -2px;
+    border-bottom-color: var(--border-focus);
+  }
+
+  .ui-command-list,
+  .palette-list {
+    flex: 1;
+    min-height: 0;
+    max-height: 46vh;
+    overflow-y: auto;
+    padding: var(--space-1);
+  }
+
+  .ui-command-group-heading,
+  .palette-group {
+    padding: 8px 8px 4px;
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+    font-weight: 500;
+  }
+
+  .ui-command-item,
+  .palette-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 32px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: var(--r-xs);
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-ui);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      color var(--duration-fast) var(--ease-out-rapid),
+      transform var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .ui-command-item.is-active,
+  .palette-item.is-active {
+    background-color: var(--bg-intent-active);
+    color: var(--text-primary);
+    font-weight: 500;
+    border: none;
+  }
+
+  .ui-command-item:active:not(.is-disabled),
+  .palette-item:active:not(.is-disabled) {
+    transform: var(--tactile-press);
+  }
+
+  .ui-command-item:focus-visible,
+  .palette-item:focus-visible {
+    outline: 1.5px solid var(--border-focus);
+    outline-offset: -1.5px;
+    background-color: var(--bg-intent-active);
+  }
+
+  .ui-command-item.is-disabled,
+  .palette-item.is-disabled {
+    color: var(--text-disabled);
+    cursor: not-allowed;
+    background-color: transparent;
+  }
+
+  .ui-command-item.is-disabled.is-active,
+  .palette-item.is-disabled.is-active {
+    background-color: var(--bg-intent-hover);
+    border: none;
+  }
+
+  .ui-command-item__main {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .ui-command-item__label,
+  .palette-item__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-command-item__meta,
+  .palette-item__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  .ui-command-item__reason,
+  .palette-item__reason {
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+  }
+
+  /* Unboxed monospace shortcut hint — completely eliminates the 3rd closed border */
+  .ui-command-shortcut {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    font-variant-numeric: var(--font-tabular);
+    border: none;
+    background-color: transparent;
+    padding: 0;
+  }
+}

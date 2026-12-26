@@ -1,4 +1,4 @@
-import { WsServerFrameSchema } from '@agent-delegate/shared';
+import { WsServerFrameSchema } from '@agent-delegate/contracts';
 import type WebSocket from 'ws';
 import { readDaemonInfo } from '../../config/daemon-info.js';
 import { readDaemonToken } from '../../config/daemon-token.js';

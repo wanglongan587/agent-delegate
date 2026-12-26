@@ -1,0 +1,414 @@
+@layer features {
+  /* ==========================================================================
+     Wave B1 · Navigation & Shell Refinements
+     Loaded after presence-surfaces.css in main.tsx
+     ========================================================================== */
+
+  /* M05-001 / M05-018 / M05-024: Keep search input readable (never 119px/120px) and
+     let attend + running/brief/later pills coexist cleanly without overlap */
+  .left-sidebar .sidebar-top--row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .left-sidebar .sidebar-action-btn {
+    flex: 1 1 156px;
+    min-width: 148px;
+  }
+
+  .sidebar-activity-seg,
+  .header-activity-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .sidebar-activity-seg + .sidebar-activity-seg::before,
+  .header-activity-seg + .header-activity-seg::before {
+    content: '·';
+    color: var(--text-muted);
+    margin-right: 2px;
+  }
+
+  .v6-surface-run {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 5px;
+    height: 20px;
+    border-radius: var(--r-xs);
+    background: var(--bg-intent-hover);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    font-weight: 500;
+  }
+
+  .v6-surface-run + .attend-count {
+    margin-left: 4px;
+  }
+
+  @media (max-width: 1319px) {
+    .left-sidebar .sidebar-top--row:has(#btn-sidebar-attend:focus-visible) .sidebar-action-btn .kbd,
+    .left-sidebar .sidebar-top--row:has(#btn-sidebar-activity:focus-visible) .sidebar-action-btn .kbd {
+      display: none;
+    }
+  }
+
+  /* M05-003: Exact 3-button action clearance (~80px) on hover / keyboard focus / open menu,
+     zero dead space at rest, and clean touch-mode clearance for .thread-more-btn */
+  .left-sidebar .thread-row:not(:hover):not(:has(:focus-visible)):not(.is-actions-open) .thread-row-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
+    padding-right: 78px;
+  }
+
+  .left-sidebar .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
+    padding-right: 32px;
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .left-sidebar .thread-row:not(.is-actions-open) .thread-item-left {
+      padding-right: 30px;
+    }
+  }
+
+  /* M05-009: Inline channel rename input never collapses inside 232px sidebar */
+  .left-sidebar .thread-inline-edit .input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* M05-016: Stacked channel delete confirmation prevents 232px truncation & discloses consequences */
+  .left-sidebar .thread-confirm-strip {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin: 4px 6px 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--semantic-danger-border);
+    border-radius: var(--r-sm);
+    background: var(--semantic-danger-bg);
+    font-size: var(--fs-code);
+  }
+
+  .thread-confirm-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .thread-confirm-title {
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .thread-confirm-note {
+    color: var(--text-secondary);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .thread-confirm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  /* M05-002: Explicit unloaded/loading/retry state under secondary expanded workspaces */
+  .ws-empty-state {
+    display: block;
+    width: 100%;
+    padding: 6px 12px 6px 26px;
+    text-align: left;
+    line-height: 1.45;
+  }
+
+  .ws-retry-btn {
+    color: var(--text-secondary);
+    border-radius: var(--r-xs);
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+  }
+
+  .ws-retry-btn:hover {
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  /* M05-005: Engine readiness capsule non-zero vs zero state */
+  .v6-engine-pill-ic.is-none {
+    color: var(--sig-del);
+  }
+
+  /* M17-022: Long paths inside notification toasts wrap cleanly */
+  .v6-toast-desc {
+    overflow-wrap: anywhere;
+  }
+
+  /* M03-021 / M03-022 / M03-023: Prototype .page-head alignment (64px / 12px 26px) & <=720px narrow responsive guard */
+  .stage-header,
+  .center-header {
+    min-height: 64px;
+    height: auto;
+    padding: 12px 26px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .stage-header .btn--icon svg,
+  .center-header .btn--icon svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .stage-header__crumb strong {
+    font-family: var(--font-sans);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  /* 记忆与规则页在窄屏保留标题，工作区名超长时以省略号收口，避免被视口硬裁切。 */
+  .app-shell[data-active-view='assets'] .stage-header__crumb > strong {
+    flex: 0 0 auto;
+  }
+
+  .app-shell[data-active-view='assets'] .stage-header__crumb .meta-dot {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 设置页顶栏「搜索 ⌘K」带标签入口（原型 .page-head .head-actions 的 ghost 小按钮） */
+  .stage-header .stage-search-btn {
+    gap: 6px;
+    padding: 0 10px;
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+  }
+
+  .stage-header .stage-search-btn:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
+
+  .stage-header .stage-search-btn .kbd {
+    font-family: var(--font-sans);
+    line-height: 18px;
+  }
+
+  .stage-header__utilities {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .stage-header__utilities:empty {
+    display: none;
+  }
+
+  @media (max-width: 1023px) {
+    .left-sidebar {
+      width: min(var(--sidebar-w), calc(100vw - 48px));
+      min-width: 0;
+    }
+  }
+
+  .center-header-mobile-more {
+    display: none;
+    position: relative;
+    align-items: center;
+  }
+
+  .center-header-mobile-more-btn {
+    position: relative;
+  }
+
+  .center-header-mobile-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+  }
+
+  .center-header-mobile-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 216px;
+    z-index: var(--z-popover);
+  }
+
+  @media (max-width: 720px) {
+    .stage-header {
+      height: auto;
+      min-height: 56px;
+      padding: 8px 12px;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+    }
+
+    .stage-header__left {
+      flex: 1 1 auto;
+      min-width: 0;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .stage-header__right {
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .center-stream .center-header {
+      height: auto;
+      min-height: 56px;
+      padding: 8px 12px;
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+
+    .center-stream[data-channel-type='group'] .center-header {
+      height: 48px;
+      min-height: 48px;
+    }
+
+    .center-stream .center-header .center-header-title {
+      flex: 1 1 0;
+      min-width: 0;
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+
+    .center-stream .center-header .center-header-context {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .center-stream .center-header .center-header-context h1 {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .center-stream .center-header .center-header-repo,
+    .center-stream .center-header .center-header-sep,
+    .center-stream .center-header .header-attend-pill,
+    .center-stream .center-header .header-activity-pill,
+    .center-stream .center-header .stage-return-btn,
+    .center-stream .center-header #btn-toggle-syslog,
+    .center-stream .center-header #btn-header-open-editor,
+    .center-stream .center-header .group-header-menu-anchor {
+      display: none;
+    }
+
+    .center-stream .center-header .center-header-actions {
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+      gap: 5px;
+    }
+
+    .center-stream .center-header .v6-header-status .mark {
+      display: none;
+    }
+
+    .center-stream .center-header .v6-header-status .chip {
+      padding: 0 6px;
+      height: 24px;
+    }
+
+    .center-stream .center-header #room-req-create {
+      height: 28px;
+      padding: 0 7px;
+      gap: 4px;
+    }
+
+    .center-stream .center-header #room-req-create svg {
+      display: none;
+    }
+
+    .center-stream .center-header #split-pane-switch {
+      padding: 0;
+      border: none;
+      background: transparent;
+    }
+
+    .center-stream .center-header #split-pane-switch .segmented-btn {
+      height: 28px;
+      padding: 0 8px;
+      font-size: var(--fs-code);
+      border: 1px solid var(--border-subtle-emphasis);
+      border-radius: var(--r-xs);
+      background: var(--bg-surface);
+    }
+
+    .center-stream .center-header #split-pane-switch .segmented-btn[aria-pressed='true'] {
+      display: none;
+    }
+
+    .center-stream .center-header .center-header-mobile-more {
+      display: inline-flex;
+    }
+
+    .stage-header__crumb {
+      min-width: 0;
+      flex: 1 1 120px;
+    }
+
+    .stage-header__repo {
+      max-width: 32%;
+    }
+  }
+
+  /*
+   * 设置页的移动端页头保留两层信息：首行「面包屑 + 返回」，次行「搜索 + 待处理/运行状态」。
+   * 将左组在视觉上拆成父级 flex item，避免产品新增的两个状态 pill 把返回按钮挤到第三行。
+   */
+  @media (max-width: 520px) {
+    .app-shell[data-active-view='settings'] .stage-header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      align-items: center;
+      gap: 6px 8px;
+      padding: 8px 12px;
+    }
+
+    .app-shell[data-active-view='settings'] .stage-header__left {
+      display: contents;
+    }
+
+    .app-shell[data-active-view='settings'] .stage-header__crumb {
+      grid-column: 1;
+      grid-row: 1;
+      flex: none;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .app-shell[data-active-view='settings'] .stage-header__right {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
+    }
+
+    .app-shell[data-active-view='settings'] .stage-header__utilities {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+  }
+}

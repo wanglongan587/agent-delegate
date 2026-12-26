@@ -1,0 +1,47 @@
+@layer features {
+  @media (max-width: 767px) {
+    .desk-head {
+      padding: 8px 12px;
+      min-height: 56px;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .desk-repo {
+      display: none;
+    }
+    .desk-head-actions {
+      gap: 5px;
+    }
+    .desk-scroll {
+      padding: 18px 12px 85px;
+    }
+    .desk-head .btn {
+      min-height: 44px;
+    }
+    .desk-head-actions .btn {
+      height: 36px;
+      padding: 0 10px;
+    }
+    .desk-active-row {
+      gap: 8px;
+    }
+    .desk-interrupt,
+    .desk-halt {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+
+  @media (max-height: 830px) and (min-width: 768px) {
+    .desk-scroll {
+      padding-top: 20px;
+    }
+    .desk-bar {
+      margin-bottom: 16px;
+    }
+    .desk-ticket {
+      min-height: 72px;
+      padding-block: 11px;
+    }
+  }
+}

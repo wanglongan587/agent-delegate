@@ -1,0 +1,289 @@
+import { ArrowLeft } from 'lucide-react';
+import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { useIsNarrowViewport } from '../shared/lib/viewport-focus.js';
+import { getVocab } from '../shared/lib/vocab.js';
+import { makeScopedDiffKey, useAppStore } from '../shared/state/app-store.js';
+import { returnToNavigationOrigin } from '../shared/state/navigation-origin.js';
+import type { SettingsSection } from '../shared/state/types.js';
+import {
+  HeaderAttendPill,
+  HeaderSearchCompactButton,
+  SidebarToggleButton,
+} from '../shared/ui/StageHeaderChrome.js';
+import { useChatStore } from '../features/thread-stream/model.js';
+import { useWorkbenchStore } from '../features/file-workbench/model.js';
+
+const SETTINGS_LABELS: Readonly<Record<SettingsSection, string>> = {
+  engines: '引擎',
+  roster: '角色工坊',
+  general: '通用',
+};
+
+const COMPACT_SETTINGS_HEADER_QUERY = '(max-width: 520px)';
+
+function useCompactSettingsHeader(): boolean {
+  const read = (): boolean =>
+    typeof globalThis.window !== 'undefined' &&
+    typeof globalThis.window.matchMedia === 'function' &&
+    globalThis.window.matchMedia(COMPACT_SETTINGS_HEADER_QUERY).matches;
+  const [compact, setCompact] = useState(read);
+
+  useEffect(() => {
+    const mql =
+      typeof globalThis.window !== 'undefined' &&
+      typeof globalThis.window.matchMedia === 'function'
+        ? globalThis.window.matchMedia(COMPACT_SETTINGS_HEADER_QUERY)
+        : null;
+    const sync = (): void => setCompact(read());
+    sync();
+    mql?.addEventListener('change', sync);
+    globalThis.window?.addEventListener('resize', sync);
+    return () => {
+      mql?.removeEventListener('change', sync);
+      globalThis.window?.removeEventListener('resize', sync);
+    };
+  }, []);
+
+  return compact;
+}
+
+interface NarrowSplitSwitchProps {
+  readonly channelId: string | null;
+  readonly workspaceKind: string | null;
+  readonly splitTabLabel: string;
+  readonly changedFileCount: number;
+}
+
+function NarrowSplitSwitch({
+  channelId,
+  workspaceKind,
+  splitTabLabel,
+  changedFileCount,
+}: NarrowSplitSwitchProps): ReactElement | null {
+  const splitActivePane = useAppStore((s) => s.splitActivePane);
+  const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
+
+  if (channelId === null || workspaceKind === 'virtual') {
+    return null;
+  }
+
+  function handleSelectDiffPane(): void {
+    if (channelId !== null) {
+      const wb = useWorkbenchStore.getState();
+      const chState = wb.getChannelState(channelId);
+      if (changedFileCount > 0 && chState.tabs.length === 0) {
+        wb.openAllChangesTab(channelId);
+      } else {
+        wb.setChannelOpen(channelId, true);
+      }
+    }
+    setSplitActivePane('diff');
+  }
+
+  return (
+    <div
+      id="split-pane-switch"
+      className="segmented split-only"
+      role="group"
+      aria-label="窄窗视图切换"
+    >
+      <button
+        type="button"
+        className="segmented-btn"
+        aria-pressed={splitActivePane === 'stream'}
+        onClick={() => setSplitActivePane('stream')}
+      >
+        对话
+      </button>
+      <button
+        type="button"
+        className="segmented-btn"
+        aria-pressed={splitActivePane === 'diff'}
+        title={
+          changedFileCount > 0
+            ? `${splitTabLabel}（${changedFileCount} 个改动文件）`
+            : `打开文件与${splitTabLabel}面板`
+        }
+        onClick={handleSelectDiffPane}
+      >
+        {splitTabLabel}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Single 44px stage header used for Settings / Inbox / Assets views and narrow-viewport Diff pane.
+ * Never stacked on top of #center-header in the live workspace stream view.
+ */
+export function StageHeader({ mode = 'auto' }: { readonly mode?: 'auto' | 'standalone' }): ReactElement {
+  const activeView = useAppStore((s) => s.activeView);
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  const settingsSection = useAppStore((s) => s.settingsSection);
+  const workspaces = useAppStore((s) => s.workspaces);
+  const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
+  const scopedDiffsByKey = useAppStore((s) => s.scopedDiffsByKey);
+  const setActiveView = useAppStore((s) => s.setActiveView);
+  const exitSettings = useAppStore((s) => s.exitSettings);
+  const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
+  const compactSettingsHeader = useCompactSettingsHeader();
+  const narrowViewport = useIsNarrowViewport();
+
+  const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
+  const selectedChannelId = useChatStore((s) => s.selectedChannelId);
+
+  const selectedWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === selectedWorkspaceId) ?? null,
+    [workspaces, selectedWorkspaceId],
+  );
+
+  const activeChannel = useMemo(() => {
+    if (selectedChannelId === null) {
+      return null;
+    }
+    for (const list of Object.values(channelsByWorkspace)) {
+      const found = list.find((c) => c.id === selectedChannelId);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return null;
+  }, [channelsByWorkspace, selectedChannelId]);
+
+  const vocab = useMemo(() => getVocab(selectedWorkspace), [selectedWorkspace]);
+
+  const changedFileCount = useMemo(() => {
+    if (
+      selectedWorkspace === null ||
+      selectedWorkspace.kind === 'virtual' ||
+      activeChannel === null
+    ) {
+      return 0;
+    }
+    const diff =
+      scopedDiffsByKey[makeScopedDiffKey(selectedWorkspace.id, 'working_tree', activeChannel.id)];
+    return Array.isArray(diff?.files) ? diff.files.length : 0;
+  }, [selectedWorkspace, activeChannel, scopedDiffsByKey]);
+
+  function handleBackToWorkspace(): void {
+    requestGuardedAction(() => {
+      if (activeView === 'settings') {
+        exitSettings();
+        return;
+      }
+      if (!returnToNavigationOrigin()) {
+        setActiveView('workspaces');
+      }
+    });
+  }
+
+  const utilities = activeView === 'settings' || sidebarCollapsed || narrowViewport ? (
+    <div className="stage-header__utilities">
+      <HeaderSearchCompactButton
+        forceVisible={activeView === 'settings'}
+        labeled={activeView === 'settings'}
+      />
+      <HeaderAttendPill
+        forceVisible={activeView === 'settings' ? true : mode === 'standalone' ? false : undefined}
+      />
+    </div>
+  ) : null;
+
+  const crumb = (
+    <div id="topbar-breadcrumb" className="stage-header__crumb">
+      {activeView === 'assets' ? (
+        <>
+          <strong>记忆与规则</strong>
+          {selectedWorkspace !== null ? (
+            <span className="meta-dot muted mono">{selectedWorkspace.name}</span>
+          ) : null}
+        </>
+      ) : activeView === 'settings' ? (
+        <>
+          <span className="muted">设置</span>
+          <span className="muted" aria-hidden="true">/</span>
+          <strong>{SETTINGS_LABELS[settingsSection]}</strong>
+        </>
+      ) : selectedWorkspace !== null ? (
+        <>
+          <span
+            className={`stage-header__repo mono${vocab.headInfo.isError ? ' text-danger' : ''}`}
+            title={`${selectedWorkspace.name} / ${vocab.headInfo.detail}`}
+          >
+            {selectedWorkspace.name} / {vocab.envMeta}
+          </span>
+          {activeChannel !== null ? (
+            <>
+              <span className="center-header-sep muted" aria-hidden="true">
+                /
+              </span>
+              <strong className="truncate" title={activeChannel.title}>
+                {activeChannel.title}
+              </strong>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <strong>工作区</strong>
+          <span className="meta-dot muted">尚未导入本地目录</span>
+        </>
+      )}
+    </div>
+  );
+
+  const settingsBackButton = (
+    <button
+      type="button"
+      id="btn-stage-back"
+      className="btn btn--ghost btn--sm stage-return-btn"
+      onClick={handleBackToWorkspace}
+    >
+      <kbd className="kbd">Esc</kbd>
+      <span>返回</span>
+    </button>
+  );
+
+  return (
+    <header id="stage-header" className="stage-header" aria-label="工作台视图标题栏">
+      {activeView === 'settings' && compactSettingsHeader ? (
+        <div className="stage-header__left">
+          {crumb}
+          <div className="stage-header__right">{settingsBackButton}</div>
+          {utilities}
+        </div>
+      ) : (
+        <>
+          <div className="stage-header__left">
+            {activeView !== 'settings' ? <SidebarToggleButton /> : null}
+            {utilities}
+            {crumb}
+          </div>
+
+          <div className="stage-header__right">
+            {activeView === 'workspaces' ? (
+              <NarrowSplitSwitch
+                channelId={activeChannel?.id ?? null}
+                workspaceKind={selectedWorkspace?.kind ?? null}
+                splitTabLabel={vocab.splitTabLabel}
+                changedFileCount={changedFileCount}
+              />
+            ) : activeView === 'settings' ? (
+              settingsBackButton
+            ) : (
+              <button
+                type="button"
+                id="btn-stage-back"
+                className="btn btn--ghost btn--sm stage-return-btn"
+                onClick={handleBackToWorkspace}
+              >
+                <ArrowLeft size={14} strokeWidth={1.5} />
+                <span>返回工作区</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </header>
+  );
+}

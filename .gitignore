@@ -1,7 +1,12 @@
 node_modules/
 dist/
+dist-test/
+tooling/prototype/dist/
 *.tsbuildinfo
+.cache/
 coverage/
+.stryker-tmp/
+reports/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal

@@ -1,12 +1,12 @@
 import type { IncomingMessage } from 'node:http';
-import { WsClientAuthFrameSchema } from '@agent-delegate/shared';
+import { WsClientAuthFrameSchema } from '@agent-delegate/contracts';
 import type WebSocket from 'ws';
 import { timingSafeTokenEqual } from './auth.js';
 import {
-  extractAllHeaderValues,
   type LoopbackSecurityPolicy,
   parseSafeRequestUrl,
 } from './headers.js';
+import { extractAllHeaderValues } from './raw-headers.js';
 
 export const DEFAULT_WS_AUTH_TIMEOUT_MS = 5000;
 export const DEFAULT_WS_MAX_AUTH_FRAME_BYTES = 4096;

@@ -244,7 +244,7 @@ function resolveZodSchema(mod, names) {
 
 /**
  * Ambiguity Guard #3: Spawns an isolated child `node --input-type=module` process
- * to dynamically probe `packages/shared/dist/index.js` without any static import
+ * to dynamically probe `packages/contracts/dist/index.js` without any static import
  * coupling inside `tests/e2e/**`.
  */
 export function runSharedContractProbe(
@@ -318,7 +318,7 @@ function extractAuthTokenFromJson(obj) {
 }
 
 /**
- * Recursively walks `<stateDir>/sandboxes/<sessionId>` (using `lstatSync` safely
+ * Recursively walks `<stateDir>/sessions/<sessionId>` (using `lstatSync` safely
  * without following symlinks), locates the session-scoped MCP configuration file
  * (`mcp.json`, `config.toml`, `opencode.json`, etc.) containing `/mcp` and a
  * `Bearer <token>` (or `Authorization`) entry, verifies `0600` mode, and returns
@@ -329,7 +329,7 @@ export function findSandboxMcpConfig(
   sessionId,
   { verifyMode = true, allowMissing = false } = {}
 ) {
-  const sandboxDir = path.join(stateDir, 'sandboxes', sessionId);
+  const sandboxDir = path.join(stateDir, 'sessions', sessionId);
   if (!fs.existsSync(sandboxDir)) {
     if (allowMissing) return null;
     throw new Error(`Sandbox directory does not exist: ${sandboxDir}`);

@@ -1041,7 +1041,7 @@ function unregisterAndCleanWorktree(mainRoot, target) {
     try {
       rmSync(target, { recursive: true, force: true, maxRetries: 3 });
     } catch (error) {
-      throw new Error(`worktree 已从 git 注销，但残留目录未能删除：${shown(target)}（${error.message}）`);
+      throw new Error(`worktree 已从 git 注销，但残留目录未能删除：${shown(target)}（${error.message}）`, { cause: error });
     }
   }
 }

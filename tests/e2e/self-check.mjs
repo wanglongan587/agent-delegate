@@ -51,7 +51,7 @@ import {
   withFreshDaemon,
   writeTeeWrapperStub,
 } from './harness/index.mjs';
-import { executeTestFiles, resolveTierTestFiles } from './run-e2e.mjs';
+import { executeTestFiles, resolveTestFiles } from './run-e2e.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -627,11 +627,11 @@ async function runGateA() {
   // Verify harness/paths.mjs canonical bindings
   assert.equal(CLI_BIN, path.join(REPO_ROOT, 'packages/daemon/bin/agent-delegate.js'));
   assert.equal(SUBREAPER_SCRIPT, path.join(REPO_ROOT, 'packages/daemon/scripts/subreaper-wrapper.py'));
-  assert.equal(SHARED_DIST_INDEX, path.join(REPO_ROOT, 'packages/shared/dist/index.js'));
-  assert.equal(FAKE_BINS.claude, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-claude'));
-  assert.equal(FAKE_BINS.codex, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-codex'));
-  assert.equal(FAKE_BINS.opencode, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-opencode'));
-  assert.equal(FAKE_BINS.pi, path.join(REPO_ROOT, 'packages/daemon/test-harness/fake-pi'));
+  assert.equal(SHARED_DIST_INDEX, path.join(REPO_ROOT, 'packages/contracts/dist/index.js'));
+  assert.equal(FAKE_BINS.claude, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-claude'));
+  assert.equal(FAKE_BINS.codex, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-codex'));
+  assert.equal(FAKE_BINS.opencode, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-opencode'));
+  assert.equal(FAKE_BINS.pi, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-pi'));
 
   const selfCheckDir = path.join(E2E_ROOT, 'self-check');
   for (const file of mjsFiles) {
@@ -678,15 +678,15 @@ async function runGateA() {
       }
     }
 
-    if (rel === 'run-e2e.mjs' || /^tier[1-4][\\/]/.test(rel)) {
+    if (rel === 'run-e2e.mjs' || /^(?:journeys|platform-posix|platform-windows)[\\/]/.test(rel)) {
       if (content.includes('entrypointBin')) {
         throw new Error(`Production file ${rel} must not override daemon entrypointBin`);
       }
     }
   }
 
-  // Collect all tier1..tier4 test files via registerHooks preload in isolated child process
-  const tierFiles = resolveTierTestFiles('all', E2E_ROOT);
+  // Collect all journey/platform test files via registerHooks preload in isolated child process
+  const tierFiles = resolveTestFiles({ platform: 'all', suite: 'journeys', e2eRoot: E2E_ROOT });
   const collectorDriver = `
     import { pathToFileURL } from 'node:url';
     const files = JSON.parse(process.env.E2E_TIER_FILES || '[]');
@@ -1283,7 +1283,7 @@ async function runGateD() {
       );
 
       // Verify findSandboxMcpConfig helper (0600 enforcement + token extraction)
-      const sampleSandboxDir = path.join(daemon.stateDir, 'sandboxes', 'sess-gate-d');
+      const sampleSandboxDir = path.join(daemon.stateDir, 'sessions', 'sess-gate-d');
       fs.mkdirSync(sampleSandboxDir, { recursive: true, mode: 0o700 });
       const sampleMcpPath = path.join(sampleSandboxDir, 'mcp.json');
       fs.writeFileSync(

@@ -1,0 +1,428 @@
+@layer features {
+  /* ==========================================================================
+     Agent Delegate · Presence v6 Agent Output, PlanDock & Composer
+     1:1 with Prototype Screenshot 3:
+     - Clean 60px page header with status mark + chip + terminal + 证据台 toggle
+     - 810px centered measure · 15.5px / 1.78 body · 16px paragraphs · 32px headings
+     - Codex borderless tables · smooth grid-template-rows PlanDock fold
+     - Prototype rounded composer with compact branch·role trigger & circular send-btn
+     ========================================================================== */
+
+  .center-stream {
+    background: var(--bg-surface);
+    container-type: inline-size;
+    container-name: reading;
+  }
+
+  .center-stream .center-header {
+    min-height: 64px;
+    height: auto;
+    padding: 12px 26px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .center-stream .center-header-title {
+    gap: 12px;
+  }
+
+  .center-stream .center-header-context {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .center-stream .center-header-repo {
+    color: var(--text-muted);
+    font-size: var(--fs-ui);
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .center-stream .center-header-sep {
+    color: var(--text-muted);
+    opacity: 0.5;
+  }
+
+  .center-stream .center-header-title h1,
+  .center-stream .center-header-context h1 {
+    font-family: var(--font-sans);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    letter-spacing: normal;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .center-stream .center-header .btn--icon {
+    width: 32px;
+    height: 30px;
+  }
+
+  .center-stream .center-header .btn--icon svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .center-stream .center-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .v6-header-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .v6-ev-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-subtle-emphasis);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: var(--fs-code);
+    font-weight: 500;
+    box-shadow: var(--v6-paper-shadow);
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio), border-color 120ms var(--ease-studio), opacity 120ms var(--ease-studio);
+  }
+
+  .v6-ev-toggle-btn:hover {
+    background: var(--bg-intent-hover);
+  }
+
+  /* Closed-state evidence bench toggle uses calm secondary outlined surface weight (no pure-black solid fill) */
+  .btn.v6-ev-toggle-btn.is-closed,
+  .v6-ev-toggle-btn.is-closed {
+    background: var(--bg-surface);
+    border-color: var(--border-subtle-emphasis);
+    color: var(--text-primary);
+  }
+
+  .btn.v6-ev-toggle-btn.is-closed:hover:not(:disabled),
+  .v6-ev-toggle-btn.is-closed:hover {
+    background: var(--bg-intent-hover);
+    border-color: var(--border-subtle-emphasis);
+    color: var(--text-primary);
+  }
+
+  .v6-ev-toggle-btn .kbd {
+    font-size: var(--fs-code);
+    line-height: 18px;
+    padding: 0 5px;
+    border-radius: var(--r-2xs);
+  }
+
+  .v6-ev-toggle-btn.is-closed .kbd {
+    background: var(--bg-sunken);
+    border-color: var(--border-hairline);
+    color: var(--text-muted);
+  }
+
+  .center-stream .stream-scroll {
+    background: var(--bg-surface);
+    padding: 36px var(--v6-reading-gutter) 54px;
+    scroll-padding: 22px;
+  }
+
+  /* Keep the reading column centered over the fixed composer on WebView2
+     when a non-overlay Windows scrollbar occupies one edge. */
+  @container reading (min-width: 960px) {
+    .center-stream .stream-scroll {
+      scrollbar-gutter: stable both-edges;
+    }
+  }
+
+  .center-stream .stream-inner {
+    max-width: var(--v6-reading-max);
+    gap: 34px;
+  }
+
+  .center-stream .stream-inner--empty {
+    justify-content: flex-start;
+  }
+
+  /* Empty thread / room starter matching Prototype renderStart() */
+  .v6-start-state {
+    margin: clamp(40px, 12vh, 150px) auto 0;
+    text-align: center;
+    max-width: 460px;
+    padding: 0 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .v6-start-logo {
+    color: var(--text-primary);
+  }
+
+  .v6-start-state h2 {
+    margin: 4px 0 0;
+    font-family: var(--font-sans);
+    font-size: clamp(20px, 2vw, 26px);
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
+  }
+
+  .v6-start-desc {
+    margin: 0 0 8px;
+    font-size: 15px;
+    line-height: 1.8;
+    color: var(--text-secondary);
+  }
+
+  .v6-start-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .v6-start-btn {
+    min-height: 42px;
+    padding: 0 16px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-subtle-emphasis);
+    background: var(--bg-surface);
+    box-shadow: var(--v6-paper-shadow);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .v6-start-btn:hover {
+    background: var(--bg-intent-hover);
+  }
+
+  .v6-start-arrow {
+    color: var(--text-muted);
+  }
+
+  .v6-start-hint {
+    margin: 2px 0 0;
+    font-size: var(--fs-code);
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  /* User message: right-aligned calm soft bubble */
+  .center-stream .turn-entry--user {
+    position: relative;
+    align-self: flex-end;
+    width: auto;
+    max-width: 78%;
+    padding: 12px 19px;
+    border-radius: var(--r-3xl);
+    background: var(--bg-sunken);
+    color: var(--text-primary);
+    font-size: var(--v6-reading-fs);
+    line-height: 1.7;
+    gap: 6px;
+  }
+
+  .center-stream[data-channel-type='group'] .turn-entry--user {
+    align-self: stretch;
+    align-items: stretch;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: var(--fs-ui);
+    line-height: 1.5;
+    gap: 6px;
+  }
+
+  .center-stream .turn-entry--user.turn-entry--has-attachments {
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .center-stream[data-channel-type='group'] .turn-entry--user.turn-entry--has-attachments {
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .center-stream .turn-entry--user .turn-user-text-bubble {
+    padding: 12px 19px;
+    border-radius: var(--r-3xl);
+    background: var(--bg-sunken);
+  }
+
+  .center-stream[data-channel-type='group'] .turn-entry--user .turn-user-text-bubble {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .center-stream .turn-entry--user .turn-user-label {
+    display: none;
+  }
+
+  .center-stream[data-channel-type='group'] .turn-entry--user .turn-user-label {
+    display: none;
+  }
+
+  .center-stream .turn-entry--user .turn-body,
+  .center-stream .turn-entry--user .markdown-view {
+    font-size: var(--v6-reading-fs);
+    line-height: 1.7;
+    font-weight: 400;
+  }
+
+  .center-stream .turn-entry--user .markdown-view p {
+    white-space: pre-wrap;
+  }
+
+  .center-stream[data-channel-type='group'] .turn-entry--user .turn-body,
+  .center-stream[data-channel-type='group'] .turn-entry--user .markdown-view {
+    line-height: var(--v6-reading-lh);
+  }
+
+  .center-stream .turn-entry--user .turn-body {
+    margin-top: 0;
+  }
+
+  .center-stream .turn-entry--user .turn-hover-toolbar {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 4px;
+    justify-content: flex-end;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .center-stream[data-channel-type='group'] .turn-entry--user .turn-hover-toolbar {
+    right: auto;
+    left: 42px;
+    justify-content: flex-start;
+  }
+
+  .center-stream .turn-hover-toolbar::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -8px;
+    height: 8px;
+  }
+
+  .center-stream .turn-entry--user:hover .turn-hover-toolbar,
+  .center-stream .turn-entry--user:focus-within .turn-hover-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Agent reply: laid cleanly on reading surface, compact single-row header matching Prototype .response */
+  .center-stream .turn-entry:not(.turn-entry--user):not(.turn-entry--system) {
+    gap: 0;
+  }
+
+  .center-stream .turn-entry--system {
+    gap: 10px;
+  }
+
+  .center-stream .turn-entry:not(.turn-entry--user):has(.v6-inline-filecards) {
+    margin-bottom: 14px;
+  }
+
+  .center-stream .turn-entry:not(.turn-entry--user) > .turn-body + .turn-body {
+    margin-top: 16px;
+  }
+
+  .center-stream .turn-entry:not(.turn-entry--user) > .turn-body + .turn-tool-group,
+  .center-stream .turn-entry:not(.turn-entry--user) > .turn-tool-group + .turn-body {
+    margin-top: 12px;
+  }
+
+  .center-stream .turn-entry:not(.turn-entry--user) > .turn-body + .row-end,
+  .center-stream .turn-entry:not(.turn-entry--user) > .turn-tool-group + .row-end {
+    margin-top: 12px;
+  }
+
+  .v6-agent-turn-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    margin-bottom: 17px;
+    color: var(--text-secondary);
+  }
+
+  .v6-agent-turn-head:has(> * > .v6-fold[data-open='true']) {
+    margin-bottom: 16px;
+  }
+
+  .v6-agent-turn-head > .task-routing-receipt {
+    flex: 1 0 100%;
+    width: 100%;
+    order: -1;
+    margin-bottom: 10px;
+  }
+
+  .v6-agent-turn-head > .turn-tool-group,
+  .v6-agent-turn-head > .turn-thinking-wrap {
+    display: contents;
+  }
+
+  .v6-agent-turn-head > .turn-thinking-wrap > .v6-thinking-fold,
+  .v6-agent-turn-head > .turn-thinking-wrap > .turn-thinking-body {
+    flex: 1 0 100%;
+    order: 2;
+  }
+
+  .v6-agent-turn-head > .turn-tool-group > .v6-process-fold,
+  .v6-agent-turn-head > .turn-tool-group > .turn-tool-group-body {
+    flex: 1 0 100%;
+    order: 3;
+  }
+
+  /* 实时回合与已落定回合共用同一套头部语法：byline + 执行脊同一行，展开的思考/日志另起全宽一行 */
+  .v6-agent-turn-head > .live-turn-spine-wrap {
+    display: contents;
+  }
+
+  .v6-agent-turn-head > .live-turn-spine-wrap > .v6-live-spine-fold,
+  .v6-agent-turn-head > .live-turn-spine-wrap > .live-turn-spine-detail {
+    flex: 1 0 100%;
+    order: 2;
+  }
+
+  /* Leave the 0fr track mounted for the opening transition, with no phantom gap. */
+  .v6-agent-turn-head > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap) > .v6-fold {
+    margin-top: 0;
+  }
+
+  .v6-agent-turn-head > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap) > .v6-fold > .v6-fold-inner > * {
+    margin-top: 17px;
+    margin-bottom: 0;
+  }
+
+  .v6-agent-byline {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 0;
+    color: var(--text-secondary);
+  }
+}

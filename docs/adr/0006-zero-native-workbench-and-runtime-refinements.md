@@ -1,6 +1,9 @@
 # 零原生扩展工作台技术栈与运行时架构细化决策
 
-本 ADR 在严格保持 [ADR 0001](./0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)–[ADR 0005](./0005-tiered-group-routing-and-delta-session-envelopes.md) 原文不变的前提下，正式记录 v0.1 落地过程中对原始蓝图（见 [SPEC-v2-original.md](../design/SPEC-v2-original.md)）与当前 [SPEC.md](../../SPEC.md) 之间所作的工程拍板、运行时边界细化，以及延后至 v0.2 的非阻断范围。
+- **Status**: Accepted (§5 延后桌面端与仅 Ubuntu CI 条款已被 [ADR 0008](./0008-tauri-desktop-host-and-dual-platform-ci-gate.md) 覆盖)
+- **Date**: 2026-03-15
+
+本 ADR 在保持 [ADR 0001](./0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)–[ADR 0005](./0005-tiered-group-routing-and-delta-session-envelopes.md) 核心决策连续性的前提下，正式记录 v0.1 落地过程中相对早期设计草图与顶层架构（现归入 [ARCHITECTURE.md](../../ARCHITECTURE.md)）所作的工程拍板、运行时边界细化，以及当时延后至后续阶段的演进项。
 
 ---
 
@@ -71,6 +74,6 @@
 
 ## Consequences
 
-- `docs/adr/0001`–`0005` 及 `GLOSSARY.md` 保持只读历史快照不变，所有 v0.1 工程细化决策集中归档于本 ADR 与 [SPEC.md](../../SPEC.md)。
+- `docs/adr/0001`–`0005` 历史决策正文保持不变，所有 v0.1 工程细化决策集中归档于本 ADR 与 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
 - 后续新增前端或后端依赖仍必须通过 ADR 0001 零原生扩展门禁（`*.node` / `binding.gyp` 为空、`pnpm-workspace.yaml` 保持 `onlyBuiltDependencies: []`）。
 - 本机真机四家 CLI 闭环验收统一收口至 `scripts/real-cli-smoke.mjs`（支持 `--self-test` 供 CI 自动化回归校验脚本自身）。

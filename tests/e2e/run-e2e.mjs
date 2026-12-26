@@ -12,21 +12,42 @@ const DEFAULT_E2E_CONCURRENCY = Math.min(
 );
 const DEFAULT_E2E_TIMEOUT_MS = 240_000;
 
-export const VALID_TIERS = new Set(['1', '2', '3', '4', 'all']);
+export const VALID_PLATFORMS = new Set(['auto', 'all', 'cross', 'posix', 'windows']);
+export const VALID_SUITES = new Set(['all', 'journeys', 'browser']);
 
-export function resolveTierTestFiles(tier = 'all', e2eRoot = E2E_ROOT) {
-  const normalized = String(tier);
-  if (!VALID_TIERS.has(normalized)) {
+export function resolveTestFiles({
+  platform = 'auto',
+  suite = 'all',
+  e2eRoot = E2E_ROOT,
+} = {}) {
+  if (!VALID_PLATFORMS.has(platform)) {
     throw new Error(
-      `Invalid --tier "${tier}". Expected one of: 1, 2, 3, 4, all.`
+      `Invalid --platform "${platform}". Expected one of: auto, all, cross, posix, windows.`,
     );
   }
+  if (!VALID_SUITES.has(suite)) {
+    throw new Error(`Invalid --suite "${suite}". Expected one of: all, journeys, browser.`);
+  }
 
-  const tierNums = normalized === 'all' ? ['1', '2', '3', '4'] : [normalized];
+  const effectivePlatform =
+    platform === 'auto' ? (process.platform === 'win32' ? 'cross' : 'all') : platform;
+
+  const dirs = [];
+  if (suite === 'all' || suite === 'journeys') {
+    if (effectivePlatform === 'cross' || effectivePlatform === 'all') {
+      dirs.push('journeys');
+    }
+    if (effectivePlatform === 'posix' || effectivePlatform === 'all') {
+      dirs.push('platform-posix');
+    }
+    if (effectivePlatform === 'windows' || effectivePlatform === 'all') {
+      dirs.push('platform-windows');
+    }
+  }
+
   const files = [];
-
-  for (const num of tierNums) {
-    const dir = path.join(e2eRoot, `tier${num}`);
+  for (const relDir of dirs) {
+    const dir = path.join(e2eRoot, relDir);
     if (!fs.existsSync(dir)) continue;
     const entries = fs
       .readdirSync(dir, { withFileTypes: true })
@@ -39,6 +60,16 @@ export function resolveTierTestFiles(tier = 'all', e2eRoot = E2E_ROOT) {
   }
 
   return files;
+}
+
+export function resolveBrowserScripts(e2eRoot = E2E_ROOT) {
+  const dir = path.join(e2eRoot, 'browser');
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((ent) => ent.isFile() && ent.name.endsWith('.mjs'))
+    .map((ent) => path.join(dir, ent.name))
+    .sort();
 }
 
 function stripAnsi(str) {
@@ -66,7 +97,6 @@ function parseSpecSummaryCounts(output, files = [], cwd = REPO_ROOT) {
 
   let unmatchedFiles = 0;
   for (const line of cleanOutput.split('\n')) {
-    // Top-level (0-indented) file pass emitted by Node 22 when a file has 0 matching tests
     const m = /^✔\s+(.+?)\s+\([\d.]+(?:ms|s)\)\s*$/.exec(line);
     if (m && fileCandidates.has(m[1].trim())) {
       unmatchedFiles += 1;
@@ -106,8 +136,9 @@ export function executeTestFiles(
     timeoutMs = DEFAULT_E2E_TIMEOUT_MS,
     quiet = false,
     cwd = REPO_ROOT,
+    env = process.env,
     allowZeroMatches = false,
-  } = {}
+  } = {},
 ) {
   if (!Array.isArray(files) || files.length === 0) {
     return Promise.resolve({
@@ -146,7 +177,7 @@ export function executeTestFiles(
 
     const child = spawn(process.execPath, nodeArgs, {
       cwd,
-      env: process.env,
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -210,7 +241,8 @@ async function main() {
   try {
     parsed = parseArgs({
       options: {
-        tier: { type: 'string', default: 'all' },
+        platform: { type: 'string', default: 'auto' },
+        suite: { type: 'string', default: 'all' },
         filter: { type: 'string' },
         concurrency: {
           type: 'string',
@@ -230,14 +262,17 @@ async function main() {
   const { values } = parsed;
   if (values.help) {
     process.stdout.write(
-      'Usage: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs [--tier 1|2|3|4|all] [--filter <regex>] [--concurrency <n>] [--timeout <ms>] [--list]\n'
+      'Usage: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs [--platform auto|all|cross|posix|windows] [--suite all|journeys|browser] [--filter <regex>] [--concurrency <n>] [--timeout <ms>] [--list]\n',
     );
     process.exit(0);
   }
 
   let selectedFiles;
   try {
-    selectedFiles = resolveTierTestFiles(values.tier, E2E_ROOT);
+    selectedFiles =
+      values.suite === 'browser'
+        ? resolveBrowserScripts(E2E_ROOT)
+        : resolveTestFiles({ platform: values.platform, suite: values.suite, e2eRoot: E2E_ROOT });
   } catch (err) {
     process.stderr.write(`[run-e2e] ${err.message}\n`);
     process.exit(1);
@@ -262,80 +297,125 @@ async function main() {
     process.exit(1);
   }
 
-  const tiersToRun = values.tier === 'all' ? ['1', '2', '3', '4'] : [values.tier];
+  if (values.suite === 'browser') {
+    let ok = true;
+    for (const script of selectedFiles) {
+      process.stdout.write(`\n=== [run-e2e] Executing browser script ${path.relative(REPO_ROOT, script)} ===\n`);
+      const code = await new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', script], {
+          cwd: REPO_ROOT,
+          env: process.env,
+          stdio: 'inherit',
+        });
+        child.on('error', reject);
+        child.on('close', (c) => resolve(c ?? 1));
+      });
+      if (code !== 0) {
+        ok = false;
+        break;
+      }
+    }
+    process.exit(ok ? 0 : 1);
+  }
+
   if (selectedFiles.length === 0) {
-    process.stderr.write(`[run-e2e] Error: No test files found for --tier ${values.tier}\n`);
+    process.stderr.write(
+      `[run-e2e] Error: No test files found for --platform ${values.platform} --suite ${values.suite}\n`,
+    );
     process.exit(1);
   }
 
-  const aggregate = {
-    tests: 0,
-    suites: 0,
-    pass: 0,
-    fail: 0,
-    cancelled: 0,
-    skipped: 0,
-    todo: 0,
-    unmatchedFiles: 0,
-    leafTests: 0,
-    leafPass: 0,
-  };
-  let overallOk = true;
-  const startedAt = Date.now();
-  const allowPerTierZeroMatches = values.tier === 'all' && Boolean(values.filter);
+  const runTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-e2e-run-'));
+  let exitCode = 1;
+  try {
+    const startedAt = Date.now();
+    // Run repo-mutating build/typecheck smoke file alone first so parallel E2E servers
+    // never race against `pnpm -r build` rewriting dist/.
+    const serialFiles = selectedFiles.filter((f) =>
+      path.basename(f) === 'foundation-contracts-smoke.test.mjs',
+    );
+    const parallelFiles = selectedFiles.filter((f) =>
+      path.basename(f) !== 'foundation-contracts-smoke.test.mjs',
+    );
+    const batches = [];
+    if (serialFiles.length > 0) batches.push({ files: serialFiles, concurrency: 1 });
+    if (parallelFiles.length > 0) batches.push({ files: parallelFiles, concurrency });
 
-  for (const tierNum of tiersToRun) {
-    const tierFiles = resolveTierTestFiles(tierNum, E2E_ROOT);
-    if (tierFiles.length === 0) {
-      if (values.tier === 'all') {
-        process.stderr.write(`[run-e2e] Error: Tier ${tierNum} has 0 test files.\n`);
-        overallOk = false;
-        break;
-      }
-      continue;
-    }
+    const counts = {
+      tests: 0,
+      suites: 0,
+      pass: 0,
+      fail: 0,
+      cancelled: 0,
+      skipped: 0,
+      todo: 0,
+      unmatchedFiles: 0,
+      leafTests: 0,
+      leafPass: 0,
+    };
+    let ok = true;
+    let reason = null;
+    let lastExitCode = 0;
 
     process.stdout.write(
-      `\n=== [run-e2e] Executing Tier ${tierNum} (${tierFiles.length} file(s), concurrency=${concurrency}) ===\n`
+      `\n=== [run-e2e] Executing ${selectedFiles.length} E2E file(s) (platform=${values.platform}, suite=${values.suite}, concurrency=${concurrency}) ===\n`,
     );
-    const result = await executeTestFiles(tierFiles, {
-      concurrency,
-      filter: values.filter,
-      timeoutMs,
-      allowZeroMatches: allowPerTierZeroMatches,
-    });
-
-    aggregate.tests += result.counts.tests;
-    aggregate.suites += result.counts.suites;
-    aggregate.pass += result.counts.pass;
-    aggregate.fail += result.counts.fail;
-    aggregate.cancelled += result.counts.cancelled;
-    aggregate.skipped += result.counts.skipped;
-    aggregate.todo += result.counts.todo;
-    aggregate.unmatchedFiles += result.counts.unmatchedFiles;
-    aggregate.leafTests += result.counts.leafTests;
-    aggregate.leafPass += result.counts.leafPass;
-
-    if (!result.ok) {
-      overallOk = false;
-      process.stderr.write(`[run-e2e] Tier ${tierNum} FAILED: ${result.reason}\n`);
-      break;
+    for (const batch of batches) {
+      const result = await executeTestFiles(batch.files, {
+        concurrency: batch.concurrency,
+        filter: values.filter,
+        timeoutMs,
+        allowZeroMatches: batches.length > 1 && Boolean(values.filter),
+        env: {
+          ...process.env,
+          TMPDIR: runTmpDir,
+          TMP: runTmpDir,
+          TEMP: runTmpDir,
+        },
+      });
+      for (const key of Object.keys(counts)) {
+        counts[key] += result.counts[key];
+      }
+      if (!result.ok) {
+        ok = false;
+        reason = result.reason;
+        lastExitCode = result.exitCode || 1;
+        break;
+      }
     }
-  }
 
-  if (overallOk && aggregate.leafTests === 0) {
-    overallOk = false;
-    process.stderr.write(
-      `[run-e2e] FAILED: Zero leaf test cases matched${values.filter ? ` --filter "${values.filter}"` : ''}.\n`
+    const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
+    process.stdout.write(
+      `\n=== [run-e2e] Summary (${elapsedSec}s): tests=${counts.leafTests} pass=${counts.leafPass} fail=${counts.fail} cancelled=${counts.cancelled} skipped=${counts.skipped} todo=${counts.todo} ===\n`,
     );
+
+    if (!ok) {
+      process.stderr.write(`[run-e2e] FAILED: ${reason}\n`);
+      exitCode = lastExitCode || 1;
+    } else if (counts.leafTests === 0) {
+      process.stderr.write(
+        `[run-e2e] FAILED: Zero leaf test cases matched${values.filter ? ` --filter "${values.filter}"` : ''}.\n`,
+      );
+      exitCode = 1;
+    } else {
+      const leakedTempDirs = fs
+        .readdirSync(runTmpDir)
+        .filter((name) => name !== 'node-compile-cache')
+        .sort();
+      if (leakedTempDirs.length > 0) {
+        process.stderr.write(
+          `[run-e2e] Temp dir leak detected in ${runTmpDir}: ${leakedTempDirs.join(', ')}\n`,
+        );
+        exitCode = 1;
+      } else {
+        exitCode = 0;
+      }
+    }
+  } finally {
+    fs.rmSync(runTmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 
-  const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
-  process.stdout.write(
-    `\n=== [run-e2e] Summary (${elapsedSec}s): tests=${aggregate.leafTests} pass=${aggregate.leafPass} fail=${aggregate.fail} skipped=${aggregate.skipped} todo=${aggregate.todo} ===\n`
-  );
-
-  process.exit(overallOk && aggregate.leafTests > 0 ? 0 : 1);
+  process.exit(exitCode);
 }
 
 const isDirectEntry =

@@ -1,0 +1,40 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./model.ts": {
+      "exports": [
+        "createChatStore",
+        "useChatStore",
+        "resolveChannelQueueKnowledge",
+        "ChannelQueueKnowledge",
+        "mergeSystemLogEntries",
+        "resolveTruthfulPlanStats",
+        "useSystemLogStore",
+        "SystemLogDiffStats",
+        "SystemLogEntry"
+      ],
+      "purpose": "Channel messaging, 4-state live streaming store slice, queue knowledge helpers, and system log dock store."
+    },
+    "./index.ts": {
+      "exports": [
+        "CenterEditorialStream",
+        "ChangedFilesStrip",
+        "EmptyThreadStarter",
+        "LiveTurnExecutionSpine",
+        "SystemLogDock",
+        "TurnThinkingHeader",
+        "TurnToolGroup",
+        "createChatStore",
+        "mergeSystemLogEntries",
+        "resolveChannelQueueKnowledge",
+        "resolveTruthfulPlanStats",
+        "useChatStore",
+        "useSystemLogStore",
+        "ChannelQueueKnowledge",
+        "SystemLogDiffStats",
+        "SystemLogEntry"
+      ],
+      "purpose": "Center editorial conversation stream, live execution spine, tool call groups, thinking headers, and system log dock."
+    }
+  }
+}

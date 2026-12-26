@@ -1,8 +1,8 @@
-import { DoctorReportSchema, type DoctorReport } from '@agent-delegate/shared';
+import { DoctorReportSchema, type DoctorReport } from '@agent-delegate/contracts';
 import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
-import { describeDaemonHttpError, resolveDaemonTarget } from './m5-shared.js';
+import { describeDaemonHttpError, resolveDaemonTarget } from './command-helpers.js';
 
 export const DOCTOR_HTTP_TIMEOUT_MS = 130_000;
 

@@ -1,0 +1,29 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./model.ts": {
+      "exports": [
+        "useReviewStore",
+        "ReviewLoadStatus",
+        "ReviewPendingNavTarget",
+        "ReviewStore"
+      ],
+      "purpose": "Plan diff review store holding hunk decisions, merge readiness, bulk acknowledgment, and merge/drop actions."
+    },
+    "./index.ts": {
+      "exports": [
+        "DiffFileBlock",
+        "DropDeliveryDialog",
+        "MergeReceiptDialog",
+        "ReviewDialogs",
+        "SplitDiffGrid",
+        "UnifiedDiffTable",
+        "useReviewStore",
+        "ReviewLoadStatus",
+        "ReviewPendingNavTarget",
+        "ReviewStore"
+      ],
+      "purpose": "Unified and split diff file blocks, merge/drop delivery confirmation dialogs, and review state store."
+    }
+  }
+}

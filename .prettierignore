@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-test/
+coverage/
+.cache/
+pnpm-lock.yaml
+packages/desktop/src-tauri/target/
+packages/desktop/staging/
+tooling/prototype/

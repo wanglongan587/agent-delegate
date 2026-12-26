@@ -6,10 +6,10 @@
 
 ## Architecture & Engineering Guardrails
 
-Per [SPEC.md](./SPEC.md), [GLOSSARY.md](./GLOSSARY.md), [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md), and [ADR 0006](./docs/adr/0006-zero-native-workbench-and-runtime-refinements.md):
+Per [ARCHITECTURE.md](./ARCHITECTURE.md), [GLOSSARY.md](./GLOSSARY.md), [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md), and [ADR 0006](./docs/adr/0006-zero-native-workbench-and-runtime-refinements.md):
 
 - **Pure TypeScript `pnpm` Monorepo**:
-  - `@agent-delegate/shared` (`packages/shared`): Isomorphic TypeScript + Zod domain, event, WebSocket cursor bus, driver capability, Doctor/Quota, REST DTO, and Planner MCP contracts (zero `node:*` or DOM runtime dependencies).
+  - `@agent-delegate/contracts` (`packages/contracts`): Isomorphic TypeScript + Zod domain, event, WebSocket cursor bus, driver capability, Doctor/Quota, REST DTO, and Planner MCP contracts (zero `node:*` or DOM runtime dependencies).
   - `@agent-delegate/daemon` (`packages/daemon`): Single-port loopback (`127.0.0.1:<port>`) `node:http` + `DaemonRouter` + WebSocket + Streamable HTTP `/mcp` (plus `<100`-line zero-dependency `mcp-stdio-bridge.mjs`) daemon, `node:sqlite` WAL storage engine, 3-tier process tree supervisor, `SessionProcessPool` persistent driver pools, zero-pollution external sandbox mounter, unified CLI drivers, and thin `agent-delegate` CLI client.
   - `@agent-delegate/web` (`packages/web`): Three-column collaborative workbench SPA built with `React 19` + `TypeScript` + `esbuild-wasm` + modular Design Tokens (`tokens.css` / `components.css` / `workbench.css`) + custom accessible `ui/*` components (zero Vite, zero Tailwind CSS), compiled to `packages/web/dist/client` and served on the daemon's single loopback port.
 - **Zero `node-gyp` & Zero Native Binary Addons**:
@@ -95,25 +95,30 @@ For each ready adapter, the suite validates 5 end-to-end loops:
 
 ```text
 agent-delegate/
-├── SPEC.md                     # Architecture index & v0.1/v2 compatibility baseline
-├── GLOSSARY.md                 # Ubiquitous domain language (17 core concepts)
+├── AGENTS.md                   # Global coding-agent navigation map & hard guardrails
+├── ARCHITECTURE.md             # Package topology, unidirectional layers & 10 fitness gates
+├── GLOSSARY.md                 # Ubiquitous domain language & avoided legacy terms
 ├── docs/
-│   ├── adr/                    # Architecture Decision Records (0001..0007)
-│   └── design/
-│       └── 2026-experience-redesign/  # Presence v6 design system, feature mapping & prototype
+│   ├── README.md               # Authoritative documentation index & 5 maintenance rules
+│   ├── adr/                    # Architecture Decision Records (MADR)
+│   ├── design/                 # Presence v6 design system, thread/surfaces specs & mobile security
+│   └── development/            # Code change checklists, testing & desktop releasing guides
+├── tooling/
+│   ├── checks/                 # 10 pure-JS mechanical fitness gates, baselines & unit tests
+│   └── prototype/              # Offline Presence v6 reference HTML/CSS/JS prototype
 ├── scripts/
+│   ├── worktree.mjs            # Managed git worktree isolation CLI
 │   ├── real-cli-smoke.mjs      # Standalone real-CLI end-to-end verification suite
-│   ├── run-tests.mjs           # Compiled Node test runner
+│   ├── run-tests.mjs           # Isolated dist-test/ compiled Node test runner
 │   └── verify-execution-resilience.mjs # Execution resilience gate runner
 ├── pnpm-workspace.yaml         # Workspace packages & zero-build security policy
 ├── tsconfig.base.json          # Shared TypeScript (~5.9.3, ES2023, NodeNext) config
 ├── tests/
-│   ├── e2e/                    # Wave 1 contract & daemon E2E suite (276 tests)
-│   └── e2e-wave2/              # Wave 2 multi-agent E2E suites & Chromium browser smoke
+│   └── e2e/                    # Unified journeys, platform-posix/windows, browser & harness suites
 └── packages/
-    ├── shared/                 # @agent-delegate/shared isomorphic Zod contracts
+    ├── shared/                 # Isomorphic Zod contracts (evolving to @agent-delegate/contracts)
     ├── daemon/                 # @agent-delegate/daemon local daemon & CLI drivers
-    ├── web/                    # @agent-delegate/web browser workspace (esbuild-wasm SPA)
+    ├── web/                    # @agent-delegate/web browser/desktop UI (esbuild-wasm SPA)
     └── desktop/                # @agent-delegate/desktop Tauri 2 native desktop shell
 ```
 
@@ -189,22 +194,19 @@ pnpm -r test
 # Run standalone real-CLI smoke script in CI self-test mode (uses fake-* stubs)
 node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
 
-# Run Wave 1 E2E suite (276 contract & daemon tests)
-env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all
-
-# Run Wave 2 end-to-end suites (multi-agent workflows)
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
+# Run unified E2E suites (journeys + POSIX platform on Linux/macOS; --platform cross on Windows)
+env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform auto --suite journeys
 
 # Execution resilience gate: build, engine availability/failover unit tests, real browser recovery flow,
 # and the legacy workbench browser smoke
 pnpm test:resilience
 
-# List or filter Wave 2 E2E suites
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs --list
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs --filter "create-pr"
+# List or filter unified E2E journey suites
+node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --list --platform cross
+node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --filter "create-pr" --platform cross
 
 # Run Chromium browser smoke against the built SPA
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/browser-smoke.mjs
+node --disable-warning=ExperimentalWarning tests/e2e/browser/browser-smoke.mjs
 
 # Clean compiled dist artifacts
 pnpm -r clean

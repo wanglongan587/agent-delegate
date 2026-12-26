@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { checkDepcruise, formatDepcruiseReport } from './check-depcruise.mjs';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REAL_CONFIG_PATH = path.resolve(THIS_DIR, '../../.depcruise.cjs');
+
+function makeTempDepRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-depcruise-test-'));
+  fs.copyFileSync(REAL_CONFIG_PATH, path.join(root, '.depcruise.cjs'));
+  fs.mkdirSync(path.join(root, 'packages/daemon/src/domain'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'packages/daemon/src/transport'), { recursive: true });
+  const baselinePath = path.join(root, '.depcruise-baseline.json');
+  fs.writeFileSync(baselinePath, JSON.stringify({ violations: [] }));
+  return { root, baselinePath };
+}
+
+describe('tooling/checks/check-depcruise', () => {
+  it('passes on a clean acyclic hexagonal dependency graph', async () => {
+    const { root, baselinePath } = makeTempDepRepo();
+    try {
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/domain/plan.ts'),
+        'export interface Plan { id: string }\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/transport/routes.ts'),
+        "import type { Plan } from '../domain/plan.js';\nexport const p: Plan = { id: '1' };\n",
+      );
+
+      const res = await checkDepcruise({ repoRoot: root, baselinePath });
+      assert.equal(res.ok, true, formatDepcruiseReport(res));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('blocks circular dependencies, domain -> transport reverse imports, and stale baseline entries with fix guidance', async () => {
+    const { root, baselinePath } = makeTempDepRepo();
+    try {
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/domain/a.ts'),
+        "import { b } from '../transport/b.js';\nexport const a = () => b();\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/transport/b.ts'),
+        "import { a } from '../domain/a.js';\nexport const b = () => a();\n",
+      );
+
+      const failRes = await checkDepcruise({ repoRoot: root, baselinePath });
+      assert.equal(failRes.ok, false);
+      const rules = new Set(failRes.violations.map((v) => v.rule));
+      assert.ok(rules.has('no-circular'));
+      assert.ok(rules.has('daemon-domain-pure-zero-io'));
+      assert.match(formatDepcruiseReport(failRes), /How to fix:/);
+
+      // Stale baseline entry must also fail
+      fs.writeFileSync(
+        baselinePath,
+        JSON.stringify({
+          violations: [...failRes.detectedFingerprints, 'no-circular::stale/a.ts::stale/b.ts'],
+        }),
+      );
+      const staleRes = await checkDepcruise({ repoRoot: root, baselinePath });
+      assert.equal(staleRes.ok, false);
+      assert.equal(staleRes.violations[0]?.rule, 'stale-depcruise-exemption');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

@@ -6,7 +6,7 @@ import {
   WsClientSubscribeFrameSchema,
   type WsServerFrame,
   WsServerFrameSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 
 export const WEB_PACKAGE_VERSION = '0.1.0';
 

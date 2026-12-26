@@ -1,0 +1,47 @@
+@layer features {
+  .wb-subtask-diff-state {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+    background: var(--bg-sidebar);
+    font-size: var(--fs-ui);
+  }
+
+  .wb-subtask-diff-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .wb-subtask-diff-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .wb-subtask-diff-hunks {
+    padding: 8px 10px;
+    border-top: 1px solid var(--border-hairline);
+    overflow-x: auto;
+  }
+
+  .wb-subtask-diff-pre {
+    margin: 0;
+    font-size: var(--fs-code);
+    line-height: 1.5;
+    white-space: pre;
+    color: var(--text-primary);
+  }
+
+  .perm-surface.is-targeted {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    outline: none;
+  }
+}

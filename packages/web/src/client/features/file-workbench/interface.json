@@ -1,0 +1,56 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./model.ts": {
+      "exports": [
+        "useWorkbenchStore",
+        "createWorkbenchStore",
+        "EMPTY_CHANNEL_WORKBENCH",
+        "defaultContentModeForPath",
+        "makeFileTabId",
+        "AllChangesWorkbenchTab",
+        "ChannelWorkbenchState",
+        "FileTabIdentityScope",
+        "FileTabMode",
+        "FileWorkbenchTab",
+        "OpenFileTabRequest",
+        "WorkbenchStore",
+        "WorkbenchStoreActions",
+        "WorkbenchStoreSnapshot",
+        "WorkbenchTab"
+      ],
+      "purpose": "Workbench tab lifecycle, file explorer state, reveal signals, and domain refresh store slice."
+    },
+    "./index.ts": {
+      "exports": [
+        "EvidenceArtifactsTab",
+        "EvidencePlanTab",
+        "EvidenceTerminalTab",
+        "EvidenceTabId",
+        "FileExplorerSidebar",
+        "FileExplorerSidebarProps",
+        "FileWorkbenchViewer",
+        "FileWorkbenchViewerProps",
+        "QuickFilePickerPopover",
+        "SnapshotRestoreDialog",
+        "WorktreeActionDialog",
+        "EMPTY_CHANNEL_WORKBENCH",
+        "createWorkbenchStore",
+        "defaultContentModeForPath",
+        "makeFileTabId",
+        "useWorkbenchStore",
+        "AllChangesWorkbenchTab",
+        "ChannelWorkbenchState",
+        "FileTabIdentityScope",
+        "FileTabMode",
+        "FileWorkbenchTab",
+        "OpenFileTabRequest",
+        "WorkbenchStore",
+        "WorkbenchStoreActions",
+        "WorkbenchStoreSnapshot",
+        "WorkbenchTab"
+      ],
+      "purpose": "File workbench viewer, file explorer sidebar, evidence tabs, quick picker, snapshot/worktree dialogs, and workbench store."
+    }
+  }
+}

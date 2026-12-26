@@ -1,0 +1,27 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./model.ts": {
+      "exports": [
+        "createPlanStore",
+        "usePlanStore",
+        "SubtaskActionKind"
+      ],
+      "purpose": "Execution plan and subtask lifecycle Zustand store slice with worktree cleanup stabilization and domain event handlers."
+    },
+    "./index.ts": {
+      "exports": [
+        "DelegationList",
+        "PlanApprovalCard",
+        "PlanDeliveryCard",
+        "PlanDock",
+        "PlanProposalRejectedCard",
+        "SubtaskDetailDrawer",
+        "createPlanStore",
+        "usePlanStore",
+        "SubtaskActionKind"
+      ],
+      "purpose": "Plan DAG approval, delivery, rejection cards, dock summary, delegation list, subtask detail drawer, and plan store."
+    }
+  }
+}

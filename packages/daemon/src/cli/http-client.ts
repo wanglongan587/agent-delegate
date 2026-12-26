@@ -3,7 +3,7 @@ import {
   type DaemonInfo,
   type HealthResponse,
   HealthResponseSchema,
-} from '@agent-delegate/shared';
+} from '@agent-delegate/contracts';
 import { formatHostHeader } from '../security/loopback.js';
 
 export const DEFAULT_HTTP_TIMEOUT_MS = 5000;

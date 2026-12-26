@@ -87,8 +87,12 @@ _Avoid_: 长期上下文向量, 隐式画像
 _Avoid_: 仓库标识位, 文件夹模式
 
 **运行态配置叠加（SessionOverlay）**:
-在受管状态目录（`<stateDir>/sessions/`）内按会话独立构建的外部配置目录，注入隔离的 `CLAUDE_CONFIG_DIR`、技能联接与 MCP 配置，绝不污染目标项目目录。
+在受管状态目录（`<stateDir>/sessions/<sessionId>/`）内按会话独立构建的外部配置目录，注入隔离的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`OPENCODE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`、技能联接与 MCP 配置，彻底取代历史 `sandbox/` 概念且绝不污染目标项目目录。
 _Avoid_: 仓库内配置注入, 项目目录配置
+
+**Antigravity 引擎适配器（Antigravity）**:
+对接本机 Google Antigravity CLI（`agy --acp` 标准输入输出 ACP JSON-RPC 2.0 协议）的一等公民智能体驱动，支持流式思考、工具调用审批桥接、主控规划（`Main Planner` 默认绑定候选）以及本地历史会话只读索引。
+_Avoid_: 非受管外部脚本, 浏览器爬虫桥接
 
 **技能挂载（SkillMount）**:
 通过只读路径联接（Windows NTFS Junction / POSIX Symlink）将中央技能库映射至运行态叠加层的无拷贝投射单元，卸载时严禁递归删除源库文件。

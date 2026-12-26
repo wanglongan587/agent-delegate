@@ -1,0 +1,126 @@
+@layer utilities {
+  @media (prefers-reduced-motion: reduce) {
+  *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+      transition-duration: 0.01ms;
+      scroll-behavior: auto;
+    }
+  }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 600px) {
+  .ks-split-stage > aside.ks-split-pane {
+      width: 100%;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+  }
+
+  [hidden] {
+    display: none;
+  }
+
+  @media (max-width: 1023px) {
+  .hide-compact,
+    .hide-split,
+    .pane-resizer,
+    .topbar-crumb .meta-dot {
+      display: none;
+    }
+
+  .sidebar,
+    .left-sidebar {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 264px;
+      z-index: 35;
+      box-shadow: var(--float-shadow);
+      transform: translateX(-100%);
+      visibility: hidden;
+      pointer-events: none;
+      transition: transform 150ms var(--ease-studio);
+      display: flex;
+    }
+
+  .diff-pane,
+    .right-workbench {
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+    }
+
+  .app-shell.app-shell--review-full #diff-pane,
+    .app-shell.app-shell--review-full #diff-pane.is-maximized {
+      display: flex;
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+    }
+
+  .list-column {
+      width: 100%;
+      max-height: 280px;
+      border-right: none;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+  }
+
+  .view-panel.is-workbench-maximized #center-pane,
+  .view-panel.is-workbench-maximized .center-pane {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .view-panel.is-workbench-maximized #pane-resizer {
+    display: none;
+  }
+
+  @media (max-width: 1023px) {
+  .right-workbench.has-explorer:not(.is-maximized) {
+      width: 100%;
+      max-width: none;
+    }
+  }
+
+  .right-workbench.is-maximized {
+    position: relative;
+    z-index: 2;
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    border-left: 0;
+  }
+
+  /* Responsive Overlay Drawer for FileExplorerSidebar on 1024px-1279px & <1024px (Section 2.2) */
+  @media (max-width: 1279px) {
+  .file-explorer-sidebar {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(260px, 82vw);
+      z-index: 25;
+      border-left: 1px solid var(--border-strong);
+      box-shadow: var(--float-shadow);
+    }
+  }
+}

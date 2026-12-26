@@ -56,6 +56,8 @@ function buildDaemonEnv({
     cleanBase.AGENT_DELEGATE_OPENCODE_BIN = binOverrides?.opencode ?? FAKE_BINS.opencode;
     cleanBase.AGENT_DELEGATE_PI_BIN = binOverrides?.pi ?? FAKE_BINS.pi;
     cleanBase.AGENT_DELEGATE_ANTIGRAVITY_BIN = binOverrides?.antigravity ?? binOverrides?.agy ?? FAKE_BINS.agy;
+    // Wave 1 fake-CLI E2E suites exercise fake-pi in non-strict JSON legacy mode unless overridden via env.
+    cleanBase.AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE = '1';
   } else if (binOverrides) {
     if (binOverrides.claude) cleanBase.AGENT_DELEGATE_CLAUDE_BIN = binOverrides.claude;
     if (binOverrides.codex) cleanBase.AGENT_DELEGATE_CODEX_BIN = binOverrides.codex;

@@ -1,0 +1,113 @@
+@layer ui {
+  .ks-split-pane {
+    width: var(--ks-split-w, 280px);
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  .ks-split-pane--main {
+    flex: 1;
+  }
+
+  .ks-branch-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    height: 28px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .ks-ellipsis-box {
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  @media (max-width: 900px) {
+    .ks-header,
+    .ks-header__title-group,
+    .ks-header__controls {
+      flex-wrap: wrap;
+    }
+
+    .ks-header {
+      padding: 10px var(--space-4);
+    }
+
+    .ks-main {
+      padding: var(--space-4);
+    }
+
+    .ks-elevation-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ks-two-col {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 600px) {
+  .ks-elevation-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+  .ks-split-stage {
+      flex-direction: column;
+    }
+
+  .ks-split-stage > .ui-resizable-split {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-btn:active:not(:disabled),
+    .btn:active:not(:disabled),
+    .ui-composer-shell__action-btn:active:not(:disabled),
+    .ui-composer-shell__more-trigger:active:not(:disabled),
+    .ui-composer-shell__overflow-item:active:not(:disabled),
+    button.ui-execution-spine:active,
+    .ui-pill-select__trigger:active:not(:disabled),
+    .ui-pill-select__option:active:not(:disabled),
+    .ui-segmented__tab:active:not(:disabled),
+    button.ui-diff-stat-badge:active,
+    .ui-command-item:active:not(.is-disabled),
+    .palette-item:active:not(.is-disabled),
+    .md-code-card-copy:active {
+      transform: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ui-surface--bordered,
+    .ui-surface--emphasis-border,
+    .ui-composer-shell,
+    .ui-pill-select__trigger,
+    .ui-pill-select__menu,
+    .ui-segmented,
+    .ui-command-dialog,
+    .ui-popover,
+    .modal-dialog,
+    .drawer-slide {
+      border: 1px solid CanvasText;
+    }
+
+    .ui-segmented__tab[aria-selected='true'],
+    .ui-command-item.is-active,
+    .ui-pill-select__option.is-selected {
+      outline: 1px solid Highlight;
+    }
+  }
+}

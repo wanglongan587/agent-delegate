@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 
 const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
@@ -18,10 +20,12 @@ function runPnpm(args) {
 }
 
 function run(command, args) {
+  const childEnv = { ...process.env };
+  delete childEnv.NODE_TEST_CONTEXT;
   const result = spawnSync(command, args, {
     cwd: process.cwd(),
     encoding: 'utf8',
-    env: process.env,
+    env: childEnv,
     timeout: 240_000,
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -37,26 +41,40 @@ function run(command, args) {
   );
 }
 
+function resolveContractsDistTestPath() {
+  if (fs.existsSync(path.resolve('packages/contracts/package.json'))) {
+    return 'packages/contracts/dist-test/drivers/availability.test.js';
+  }
+  return 'packages/contracts/dist-test/drivers/availability.test.js';
+}
+
 test(
-  'execution resilience gate: build, unit regressions, engine failover UI and legacy browser smoke',
+  'execution resilience gate: build, isolated dist-test unit regressions, and browser failover recovery',
   { timeout: 300_000 },
   () => {
     runPnpm(['-r', 'build']);
+    runPnpm(['--filter', '@agent-delegate/contracts', 'run', 'test:compile']);
+    runPnpm(['--filter', '@agent-delegate/daemon', 'run', 'test:compile']);
+    runPnpm(['--filter', '@agent-delegate/web', 'run', 'test:compile']);
+
     run(process.execPath, [
       '--disable-warning=ExperimentalWarning',
       '--test',
-      'packages/shared/dist/drivers/availability.test.js',
-      'packages/daemon/dist/db/channel-adapter-override.test.js',
-      'packages/web/dist/app-runtime-status.test.js',
-      'packages/web/dist/engine-availability.test.js',
+      resolveContractsDistTestPath(),
+      'packages/daemon/dist-test/adapters/sqlite/channel-adapter-override.test.js',
+      'packages/web/dist-test/client/shared/state/runtime-status.test.js',
+      'packages/web/dist-test/client/shared/lib/engine-availability.test.js',
     ]);
-    run(process.execPath, [
-      '--disable-warning=ExperimentalWarning',
-      'tests/e2e-wave2/executor-recovery.mjs',
-    ]);
-    run(process.execPath, [
-      '--disable-warning=ExperimentalWarning',
-      'tests/e2e-wave2/browser-smoke.mjs',
-    ]);
+
+    if (process.env.AD_SKIP_BROWSER_RESILIENCE !== '1') {
+      run(process.execPath, [
+        '--disable-warning=ExperimentalWarning',
+        'tests/e2e/browser/executor-recovery.mjs',
+      ]);
+      run(process.execPath, [
+        '--disable-warning=ExperimentalWarning',
+        'tests/e2e/browser/browser-smoke.mjs',
+      ]);
+    }
   },
 );

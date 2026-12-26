@@ -15,6 +15,8 @@ function readJson(filePath) {
 
 function copyDereferencedTree(srcDir, destDir, options = {}) {
   const excludeNames = options.excludeNames ?? new Set();
+  const excludeFilePredicate = options.excludeFilePredicate ?? null;
+  const excludeDirPredicate = options.excludeDirPredicate ?? null;
   fs.mkdirSync(destDir, { recursive: true });
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
@@ -26,8 +28,17 @@ function copyDereferencedTree(srcDir, destDir, options = {}) {
     const realSrc = fs.realpathSync(srcPath);
     const stat = fs.statSync(realSrc);
     if (stat.isDirectory()) {
-      copyDereferencedTree(realSrc, destPath);
+      if (excludeDirPredicate && excludeDirPredicate(entry.name, realSrc)) {
+        continue;
+      }
+      copyDereferencedTree(realSrc, destPath, {
+        excludeFilePredicate,
+        excludeDirPredicate,
+      });
     } else if (stat.isFile()) {
+      if (excludeFilePredicate && excludeFilePredicate(entry.name, realSrc)) {
+        continue;
+      }
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
       fs.copyFileSync(realSrc, destPath);
     }
@@ -64,16 +75,16 @@ function stageProductionDependencies(options) {
   const topLevelVersions = new Map();
   const visited = new Set();
 
-  // Dereference @agent-delegate/shared into daemon/node_modules/@agent-delegate/shared
-  // (in addition to runtime/packages/shared) with zero symlinks.
-  const stagedSharedInNm = path.join(runtimeDaemonNodeModules, '@agent-delegate', 'shared');
+  // Dereference @agent-delegate/contracts into daemon/node_modules/@agent-delegate/contracts
+  // (in addition to runtime/packages/contracts) with zero symlinks.
+  const stagedSharedInNm = path.join(runtimeDaemonNodeModules, '@agent-delegate', 'contracts');
   copyDereferencedTree(runtimeSharedDir, stagedSharedInNm);
   const sharedPkg = readJson(path.join(runtimeSharedDir, 'package.json'));
-  topLevelVersions.set('@agent-delegate/shared', sharedPkg.version ?? '0.1.0');
+  topLevelVersions.set('@agent-delegate/contracts', sharedPkg.version ?? '0.1.0');
 
   const queue = [];
   for (const depName of Object.keys(daemonPkg.dependencies ?? {})) {
-    if (depName === '@agent-delegate/shared') {
+    if (depName === '@agent-delegate/contracts') {
       continue;
     }
     queue.push({
@@ -85,7 +96,7 @@ function stageProductionDependencies(options) {
   for (const depName of Object.keys(sharedPkg.dependencies ?? {})) {
     queue.push({
       depName,
-      fromDir: path.join(repoRoot, 'packages', 'shared'),
+      fromDir: path.join(repoRoot, 'packages', 'contracts'),
       consumerNodeModulesDir: runtimeDaemonNodeModules,
     });
   }
@@ -140,6 +151,12 @@ function stageProductionDependencies(options) {
 
     copyDereferencedTree(resolvedDir, destDir, {
       excludeNames: new Set(['node_modules']),
+      excludeDirPredicate: (name) =>
+        /^(?:test|tests|__tests__|fixtures|__fixtures__|test-harness)$/i.test(name),
+      excludeFilePredicate: (name) =>
+        /\.(?:map|tsbuildinfo)$/i.test(name) ||
+        /\.(?:test|spec)\./i.test(name) ||
+        /fixture|test-harness/i.test(name),
     });
 
     const childConsumerNm = path.join(destDir, 'node_modules');
@@ -157,6 +174,9 @@ function assertCleanRuntimeTree(runtimeDir) {
   const symlinks = [];
   const nodeBinaries = [];
   const bindingGyps = [];
+  const testFiles = [];
+  const fixtureFiles = [];
+  const sourceMaps = [];
   let fileCount = 0;
 
   function walk(dir) {
@@ -169,6 +189,9 @@ function assertCleanRuntimeTree(runtimeDir) {
         continue;
       }
       if (lst.isDirectory()) {
+        if (/fixture|test-harness/i.test(entry.name)) {
+          fixtureFiles.push(fullPath);
+        }
         walk(fullPath);
       } else if (lst.isFile()) {
         fileCount += 1;
@@ -177,6 +200,15 @@ function assertCleanRuntimeTree(runtimeDir) {
           nodeBinaries.push(fullPath);
         } else if (lowerName === 'binding.gyp') {
           bindingGyps.push(fullPath);
+        }
+        if (/\.(?:test|spec)\./i.test(lowerName)) {
+          testFiles.push(fullPath);
+        }
+        if (/fixture|test-harness/i.test(lowerName)) {
+          fixtureFiles.push(fullPath);
+        }
+        if (lowerName.endsWith('.map') || lowerName.endsWith('.tsbuildinfo')) {
+          sourceMaps.push(fullPath);
         }
       }
     }
@@ -194,11 +226,29 @@ function assertCleanRuntimeTree(runtimeDir) {
     [],
     `Staged runtime must not contain binding.gyp files: ${bindingGyps.join(', ')}`,
   );
+  assert.deepEqual(
+    testFiles,
+    [],
+    `Staged runtime must not contain *.test.* or *.spec.* files: ${testFiles.join(', ')}`,
+  );
+  assert.deepEqual(
+    fixtureFiles,
+    [],
+    `Staged runtime must not contain *fixture* or *test-harness* files: ${fixtureFiles.join(', ')}`,
+  );
+  assert.deepEqual(
+    sourceMaps,
+    [],
+    `Staged runtime must not contain *.map or *.tsbuildinfo files: ${sourceMaps.join(', ')}`,
+  );
   return {
     fileCount,
     symlinks: symlinks.length,
     nodeBinaries: nodeBinaries.length,
     bindingGyps: bindingGyps.length,
+    testFiles: testFiles.length,
+    fixtureFiles: fixtureFiles.length,
+    sourceMaps: sourceMaps.length,
   };
 }
 
@@ -219,14 +269,14 @@ export function bundlePortableNode(options = {}) {
     `Node executable not found at ${nodeExePath}`,
   );
 
-  const sharedRoot = path.join(repoRoot, 'packages', 'shared');
+  const sharedRoot = path.join(repoRoot, 'packages', 'contracts');
   const daemonRoot = path.join(repoRoot, 'packages', 'daemon');
   const webDistClientDir = path.join(repoRoot, 'packages', 'web', 'dist', 'client');
 
   assert.equal(
     fs.existsSync(path.join(sharedRoot, 'dist', 'index.js')),
     true,
-    'packages/shared/dist/index.js is missing; run build first',
+    'packages/contracts/dist/index.js is missing; run build first',
   );
   assert.equal(
     fs.existsSync(path.join(daemonRoot, 'dist', 'cli', 'main.js')),
@@ -250,14 +300,16 @@ export function bundlePortableNode(options = {}) {
   // 1. Copy portable node.exe
   fs.copyFileSync(nodeExePath, path.join(runtimeDir, 'node.exe'));
 
-  // 2. Stage packages/shared/{package.json, dist/**}
-  const runtimeSharedDir = path.join(runtimeDir, 'packages', 'shared');
+  // 2. Stage packages/contracts/{package.json, dist/**}
+  const runtimeSharedDir = path.join(runtimeDir, 'packages', 'contracts');
   fs.mkdirSync(runtimeSharedDir, { recursive: true });
   fs.copyFileSync(
     path.join(sharedRoot, 'package.json'),
     path.join(runtimeSharedDir, 'package.json'),
   );
-  copyDereferencedTree(path.join(sharedRoot, 'dist'), path.join(runtimeSharedDir, 'dist'));
+  copyDereferencedTree(path.join(sharedRoot, 'dist'), path.join(runtimeSharedDir, 'dist'), {
+    excludeFilePredicate: (name) => name.endsWith('.map') || name.endsWith('.tsbuildinfo'),
+  });
 
   // 3. Stage packages/daemon/{package.json, bin/agent-delegate.js, dist/**}
   const runtimeDaemonDir = path.join(runtimeDir, 'packages', 'daemon');
@@ -270,7 +322,9 @@ export function bundlePortableNode(options = {}) {
     path.join(daemonRoot, 'bin', 'agent-delegate.js'),
     path.join(runtimeDaemonDir, 'bin', 'agent-delegate.js'),
   );
-  copyDereferencedTree(path.join(daemonRoot, 'dist'), path.join(runtimeDaemonDir, 'dist'));
+  copyDereferencedTree(path.join(daemonRoot, 'dist'), path.join(runtimeDaemonDir, 'dist'), {
+    excludeFilePredicate: (name) => name.endsWith('.map') || name.endsWith('.tsbuildinfo'),
+  });
 
   // 4. Stage dereferenced production node_modules under packages/daemon/node_modules
   const runtimeDaemonNodeModules = path.join(runtimeDaemonDir, 'node_modules');
@@ -308,12 +362,12 @@ export function bundlePortableNode(options = {}) {
   const treeMetrics = assertCleanRuntimeTree(runtimeDir);
   for (const requiredRel of [
     'node.exe',
-    'packages/shared/package.json',
-    'packages/shared/dist/index.js',
+    'packages/contracts/package.json',
+    'packages/contracts/dist/index.js',
     'packages/daemon/package.json',
     'packages/daemon/bin/agent-delegate.js',
     'packages/daemon/dist/cli/main.js',
-    'packages/daemon/node_modules/@agent-delegate/shared/package.json',
+    'packages/daemon/node_modules/@agent-delegate/contracts/package.json',
     'packages/daemon/node_modules/@decimalturn/toml-patch/package.json',
     'packages/daemon/node_modules/@modelcontextprotocol/sdk/package.json',
     'packages/daemon/node_modules/jsonc-parser/package.json',

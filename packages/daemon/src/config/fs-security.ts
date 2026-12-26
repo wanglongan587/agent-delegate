@@ -1,71 +1,27 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  assertPathContained,
+  assertValidPathInput,
+  getErrnoCode,
+  StateRootSecurityError,
+  type StateRootSecurityErrorCode,
+} from '../domain/paths/state-paths-policy.js';
+
+export {
+  assertPathContained,
+  assertValidPathInput,
+  getErrnoCode,
+  StateRootSecurityError,
+  type StateRootSecurityErrorCode,
+};
 
 export const PRIVATE_DIR_MODE = 0o700;
 export const PRIVATE_FILE_MODE = 0o600;
 
-export type StateRootSecurityErrorCode =
-  | 'INVALID_PATH'
-  | 'SYMLINK_REJECTED'
-  | 'NOT_A_DIRECTORY'
-  | 'NOT_A_REGULAR_FILE'
-  | 'WRONG_OWNER'
-  | 'PERMISSION_ENFORCEMENT_FAILED'
-  | 'INVALID_TOKEN'
-  | 'INVALID_DAEMON_INFO';
-
-export class StateRootSecurityError extends Error {
-  readonly code: StateRootSecurityErrorCode;
-  readonly targetPath?: string;
-
-  constructor(
-    code: StateRootSecurityErrorCode,
-    message: string,
-    options?: { targetPath?: string; cause?: unknown },
-  ) {
-    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
-    this.name = 'StateRootSecurityError';
-    this.code = code;
-    if (options?.targetPath !== undefined) {
-      this.targetPath = options.targetPath;
-    }
-  }
-}
-
 export function isPosixPlatform(): boolean {
   return process.platform !== 'win32';
-}
-
-export function getErrnoCode(error: unknown): string | undefined {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === 'string' ? code : undefined;
-  }
-  return undefined;
-}
-
-export function assertValidPathInput(rawPath: string, label: string): string {
-  if (typeof rawPath !== 'string' || rawPath.includes('\0') || rawPath.trim().length === 0) {
-    throw new StateRootSecurityError(
-      'INVALID_PATH',
-      `${label} must be a non-empty path without NUL bytes.`,
-    );
-  }
-  return rawPath;
-}
-
-export function assertPathContained(parentDir: string, childPath: string): void {
-  const resolvedParent = path.resolve(parentDir);
-  const resolvedChild = path.resolve(childPath);
-  const rel = path.relative(resolvedParent, resolvedChild);
-  if (rel === '' || rel === '.' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-    throw new StateRootSecurityError(
-      'INVALID_PATH',
-      `Resolved path escapes parent directory: ${resolvedChild}`,
-      { targetPath: resolvedChild },
-    );
-  }
 }
 
 export function assertOwnedByCurrentUid(stat: fs.Stats, targetPath: string): void {

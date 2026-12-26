@@ -1,0 +1,424 @@
+@layer features {
+  /* ==========================================================================
+     Wave B4 · Composer, Popovers, Context Chips & Stop Feedback
+     Loaded in deterministic cascade after presence-surfaces.css.
+     ========================================================================== */
+
+  /* 1. Single positioning anchor (no ghost box) + z-index below Modal (50) & Drawer (60) */
+  .ui-composer-shell__autocomplete {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: var(--z-popover);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  .ui-composer-shell__autocomplete:has([data-side='bottom']) {
+    top: calc(100% + 6px);
+    bottom: auto;
+  }
+
+  .ui-composer-shell__autocomplete > * {
+    pointer-events: auto;
+  }
+
+  .ui-composer-shell__autocomplete .mention-popover {
+    position: static;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    margin-bottom: 0;
+    z-index: var(--z-popover);
+    max-width: min(400px, calc(100vw - 16px));
+    background-color: var(--bg-overlay);
+    border-color: var(--border-subtle-emphasis);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .ui-composer-shell__autocomplete .mention-popover:not(.composer-role-menu) {
+    max-width: min(360px, calc(100vw - 16px));
+  }
+
+  .ui-composer-shell__autocomplete .composer-role-menu[data-align='start'] {
+    align-self: flex-start;
+    margin-left: 0;
+  }
+
+  .ui-composer-shell__autocomplete .composer-role-menu[data-align='end'] {
+    align-self: flex-end;
+    margin-left: auto;
+  }
+
+  .ui-popover.ui-composer-shell__overflow-popover,
+  .ui-popover.composer-run-popover {
+    z-index: var(--z-popover);
+  }
+
+  .composer-pill-wrap {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  /* 2. Truthful read-only context chips (workspace / env / boundary) */
+  .composer-context-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 18px 0;
+  }
+
+  .composer-context-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 22px;
+    padding: 1px 8px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-sidebar);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    line-height: 1.35;
+  }
+
+  .composer-context-chip--boundary {
+    color: var(--text-muted);
+  }
+
+  /* 3. Ora Desktop–inspired Agent/Model pill & single-column layered picker */
+  .engine-brand-icon {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .center-stream .composer-agent-pill__icon {
+    border-radius: var(--r-2xs);
+  }
+
+  .center-stream .composer-agent-pill__chevron {
+    color: var(--text-muted);
+    transition: transform var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .center-stream .composer-agent-pill[aria-expanded='true'] .composer-agent-pill__chevron {
+    transform: rotate(180deg);
+  }
+
+  .center-stream .composer-agent-pill__alert-dot,
+  .composer-role-chip__alert-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--sig-del);
+    flex-shrink: 0;
+  }
+
+  .center-stream .composer-env-readonly {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+    line-height: 1.35;
+    padding: 0 4px;
+  }
+
+  .center-stream .composer-env-readonly .composer-context-branch {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .center-stream .composer-env-worktree {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .center-stream .composer-role-trigger {
+    max-width: min(360px, 100%);
+  }
+
+  .composer-role-menu.composer-picker-popover {
+    width: min(336px, calc(100vw - 16px));
+    max-width: min(336px, calc(100vw - 16px));
+    max-height: 460px;
+    padding: 6px;
+    border-radius: var(--r-xl);
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    transition: opacity var(--duration-fast) var(--ease-out-rapid), transform var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  @starting-style {
+    .composer-role-menu.composer-picker-popover {
+      opacity: 0;
+      transform: translateY(4px) scale(0.985);
+    }
+  }
+
+  .composer-picker-divider {
+    border: 0;
+    border-top: 1px solid var(--border-hairline);
+    margin: 4px 2px;
+    flex-shrink: 0;
+  }
+
+  /* Shared compact row primitives */
+  .composer-role-menu .pop-item.composer-picker-role-trigger,
+  .composer-role-menu .pop-item.composer-picker-back-btn {
+    width: 100%;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+    border-radius: var(--r-sm);
+    border: none;
+    background-color: transparent;
+    color: var(--text-primary);
+    font-size: var(--fs-code);
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+    transition: background-color var(--duration-fast) var(--ease-out-rapid), color var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .composer-role-menu .pop-item.composer-picker-back-btn {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .composer-role-menu .pop-item.composer-picker-role-trigger:hover:not(:disabled),
+  .composer-role-menu .pop-item.composer-picker-back-btn:hover:not(:disabled) {
+    background-color: var(--bg-intent-hover);
+  }
+
+  .composer-picker-row-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .composer-picker-row-tail {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .composer-picker-row-icon {
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+
+  .composer-picker-mono {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    border-radius: var(--r-xs);
+    background-color: var(--bg-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    font-weight: 500;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .composer-picker-row-label,
+  .composer-role-row__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer-picker-row-meta,
+  .composer-role-row__meta {
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+    font-weight: 400;
+    white-space: nowrap;
+    max-width: 136px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .composer-picker-chevron {
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  /* Single-row horizontal engine switcher */
+  .composer-role-menu .engine-choice-list.composer-engine-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    margin: 2px 2px 4px;
+    border-radius: var(--r-sm);
+    background-color: var(--bg-sunken);
+    flex-shrink: 0;
+  }
+
+  .composer-role-menu .pop-item.engine-choice.composer-engine-tab {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    height: 28px;
+    min-height: 28px;
+    padding: 0 5px;
+    gap: 4px;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-xs);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    line-height: 1;
+    white-space: nowrap;
+    transition: background-color var(--duration-fast) var(--ease-out-rapid), border-color var(--duration-fast) var(--ease-out-rapid), color var(--duration-fast) var(--ease-out-rapid), box-shadow var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .composer-role-menu .pop-item.engine-choice.composer-engine-tab:hover:not(:disabled) {
+    background-color: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  .composer-role-menu .pop-item.engine-choice.composer-engine-tab.is-selected {
+    background-color: var(--bg-surface);
+    border-color: var(--border-hairline);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-btn);
+    font-weight: 500;
+  }
+
+  .composer-role-menu .pop-item.engine-choice.composer-engine-tab:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .composer-engine-tab__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Conditional temporary adapter override notice */
+  .composer-picker-override-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 24px;
+    padding: 2px 8px 4px;
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .composer-picker-override-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer-picker-inline-action {
+    padding: 0 4px;
+    border: none;
+    border-radius: var(--r-2xs);
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: color var(--duration-fast) var(--ease-out-rapid), background-color var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .composer-picker-inline-action:hover:not(:disabled) {
+    color: var(--text-primary);
+    background-color: var(--bg-intent-hover);
+  }
+
+  /* Ghost search input */
+  .composer-model-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin: 0 2px 4px;
+    flex-shrink: 0;
+  }
+
+  .composer-model-search__icon {
+    position: absolute;
+    left: 9px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  .composer-model-search {
+    width: 100%;
+    height: 30px;
+    padding: 0 8px 0 28px;
+    border-radius: var(--r-sm);
+    border: 1px solid transparent;
+    background-color: var(--bg-sunken);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--fs-code);
+    transition: background-color var(--duration-fast) var(--ease-out-rapid), border-color var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .composer-model-search::placeholder {
+    color: var(--text-muted);
+  }
+
+  .composer-model-search:focus-visible {
+    outline: none;
+    background-color: var(--bg-surface);
+    border-color: var(--border-subtle-emphasis);
+  }
+
+  /* Single scrollable active list (zero nested scrollbars) */
+  .composer-model-list.composer-picker-list,
+  .composer-picker-role-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 236px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 2px 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}

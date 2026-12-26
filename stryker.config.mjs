@@ -1,0 +1,31 @@
+/** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
+export default {
+  plugins: ['@stryker-mutator/tap-runner'],
+  testRunner: 'tap',
+  coverageAnalysis: 'perTest',
+  inPlace: true,
+  tempDirName: '.cache/stryker-tmp',
+  cleanTempDir: 'always',
+  htmlReporter: {
+    fileName: '.cache/stryker-report/mutation.html',
+  },
+  thresholds: {
+    high: 85,
+    low: 75,
+    break: 85,
+  },
+  mutate: [
+    'packages/daemon/dist-test/domain/**/*.js',
+    'packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.js',
+    '!**/*.test.js',
+  ],
+  tap: {
+    testFiles: [
+      'packages/daemon/dist-test/domain/**/*.test.js',
+      'packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.test.js',
+    ],
+    nodeArgs: ['--test', '--test-isolation=none', '--test-reporter=tap'],
+  },
+  incremental: true,
+  incrementalFile: '.cache/stryker-incremental.json',
+};

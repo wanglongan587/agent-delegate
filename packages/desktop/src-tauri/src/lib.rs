@@ -1,15 +1,19 @@
 mod commands;
 mod daemon_manager;
+mod instance_lock;
+mod process_lifecycle;
+mod spawn_paths;
 mod tray;
+mod window_focus;
 
 use commands::{
     get_daemon_connection, open_external_editor, pick_local_folder, reveal_in_file_explorer,
     tray_quit_app, AppState,
 };
-use daemon_manager::{
-    focus_existing_desktop_window, resolve_state_dir, DaemonManager, DesktopInstanceLock,
-    InstanceLockOutcome,
-};
+use daemon_manager::DaemonManager;
+use instance_lock::{DesktopInstanceLock, InstanceLockOutcome};
+use spawn_paths::resolve_state_dir;
+use window_focus::focus_existing_desktop_window;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Manager, RunEvent, WindowEvent};
 
@@ -55,7 +59,7 @@ pub fn run() {
             );
             if let Err(err) = daemon.start() {
                 eprintln!("[agent-delegate-desktop] daemon startup failed: {}", err);
-                return Err(std::io::Error::new(std::io::ErrorKind::Other, err).into());
+                return Err(std::io::Error::other(err).into());
             }
 
             app.manage(AppState {

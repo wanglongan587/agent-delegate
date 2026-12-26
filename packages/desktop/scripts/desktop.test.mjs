@@ -65,7 +65,17 @@ describe('packages/desktop manifest & portable node staging', () => {
         path.join(DESKTOP_ROOT, 'src-tauri/build.rs'),
         path.join(tmpDesktop, 'src-tauri/build.rs'),
       );
-      for (const f of ['main.rs', 'lib.rs', 'daemon_manager.rs', 'tray.rs', 'commands.rs']) {
+      for (const f of [
+        'main.rs',
+        'lib.rs',
+        'daemon_manager.rs',
+        'instance_lock.rs',
+        'window_focus.rs',
+        'spawn_paths.rs',
+        'process_lifecycle.rs',
+        'tray.rs',
+        'commands.rs',
+      ]) {
         fs.copyFileSync(
           path.join(DESKTOP_ROOT, 'src-tauri/src', f),
           path.join(tmpDesktop, 'src-tauri/src', f),
@@ -185,7 +195,7 @@ describe('packages/desktop manifest & portable node staging', () => {
   it('stages portable Node runtime layout cleanly with zero symlinks and zero native addons', () => {
     const tmpStaging = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-desktop-staging-'));
     try {
-      const sharedReady = fs.existsSync(path.join(REPO_ROOT, 'packages/shared/dist/index.js'));
+      const sharedReady = fs.existsSync(path.join(REPO_ROOT, 'packages/contracts/dist/index.js'));
       const daemonReady = fs.existsSync(path.join(REPO_ROOT, 'packages/daemon/dist/cli/main.js'));
       const webReady = fs.existsSync(path.join(REPO_ROOT, 'packages/web/dist/client/index.html'));
 
@@ -222,7 +232,7 @@ describe('packages/desktop manifest & portable node staging', () => {
           [
             '--input-type=module',
             '-e',
-            "import '@agent-delegate/shared'; import 'ws'; import 'zod'; import '@modelcontextprotocol/sdk/server/mcp.js'; import 'jsonc-parser'; import '@decimalturn/toml-patch';",
+            "import '@agent-delegate/contracts'; import 'ws'; import 'zod'; import '@modelcontextprotocol/sdk/server/mcp.js'; import 'jsonc-parser'; import '@decimalturn/toml-patch';",
           ],
           { cwd: stagedDaemonDir, stdio: 'pipe' },
         );
@@ -230,14 +240,14 @@ describe('packages/desktop manifest & portable node staging', () => {
         // Synthetic monorepo fallback when run standalone before `pnpm -r build`
         const synRoot = path.join(tmpStaging, 'repo');
         const synDesktop = path.join(synRoot, 'packages/desktop');
-        const synShared = path.join(synRoot, 'packages/shared');
+        const synShared = path.join(synRoot, 'packages/contracts');
         const synDaemon = path.join(synRoot, 'packages/daemon');
         const synWebDist = path.join(synRoot, 'packages/web/dist/client');
 
         fs.mkdirSync(path.join(synShared, 'dist'), { recursive: true });
         fs.writeFileSync(
           path.join(synShared, 'package.json'),
-          JSON.stringify({ name: '@agent-delegate/shared', version: '0.1.0', type: 'module', main: './dist/index.js', dependencies: { zod: '1.0.0' } }),
+          JSON.stringify({ name: '@agent-delegate/contracts', version: '0.1.0', type: 'module', main: './dist/index.js', dependencies: { zod: '1.0.0' } }),
         );
         fs.writeFileSync(path.join(synShared, 'dist/index.js'), 'export const OK = true;\n');
 
@@ -250,7 +260,7 @@ describe('packages/desktop manifest & portable node staging', () => {
             version: '0.1.0',
             type: 'module',
             dependencies: {
-              '@agent-delegate/shared': 'workspace:*',
+              '@agent-delegate/contracts': 'workspace:*',
               '@decimalturn/toml-patch': '1.0.0',
               '@modelcontextprotocol/sdk': '1.0.0',
               'jsonc-parser': '1.0.0',
@@ -292,7 +302,7 @@ describe('packages/desktop manifest & portable node staging', () => {
         fs.mkdirSync(path.join(synDesktop, 'src-tauri/src'), { recursive: true });
         fs.mkdirSync(path.join(synDesktop, 'src-tauri/capabilities'), { recursive: true });
         copyDirSync(path.join(DESKTOP_ROOT, 'src-tauri/icons'), path.join(synDesktop, 'src-tauri/icons'));
-        for (const f of ['package.json', 'src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.bundle.conf.json', 'src-tauri/capabilities/default.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs', 'src-tauri/src/daemon_manager.rs', 'src-tauri/src/tray.rs', 'src-tauri/src/commands.rs']) {
+        for (const f of ['package.json', 'src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.bundle.conf.json', 'src-tauri/capabilities/default.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs', 'src-tauri/src/daemon_manager.rs', 'src-tauri/src/instance_lock.rs', 'src-tauri/src/window_focus.rs', 'src-tauri/src/spawn_paths.rs', 'src-tauri/src/process_lifecycle.rs', 'src-tauri/src/tray.rs', 'src-tauri/src/commands.rs']) {
           fs.copyFileSync(path.join(DESKTOP_ROOT, f), path.join(synDesktop, f));
         }
 
@@ -304,6 +314,128 @@ describe('packages/desktop manifest & portable node staging', () => {
         });
         assert.ok(staged.fileCount >= 10);
       }
+
+      // Hard-assertion check: any *.test.* or *fixture* leaked into dist/ must fail staging immediately.
+      const leakRoot = path.join(tmpStaging, 'leak-repo');
+      const leakDesktop = path.join(leakRoot, 'packages/desktop');
+      const leakShared = path.join(leakRoot, 'packages/contracts');
+      const leakDaemon = path.join(leakRoot, 'packages/daemon');
+      const leakWebDist = path.join(leakRoot, 'packages/web/dist/client');
+
+      fs.mkdirSync(path.join(leakShared, 'dist'), { recursive: true });
+      fs.writeFileSync(
+        path.join(leakShared, 'package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/contracts',
+          version: '0.1.0',
+          type: 'module',
+          main: './dist/index.js',
+          dependencies: { zod: '1.0.0' },
+        }),
+      );
+      fs.writeFileSync(path.join(leakShared, 'dist/index.js'), 'export const OK = true;\n');
+
+      fs.mkdirSync(path.join(leakDaemon, 'bin'), { recursive: true });
+      fs.mkdirSync(path.join(leakDaemon, 'dist/cli'), { recursive: true });
+      fs.writeFileSync(
+        path.join(leakDaemon, 'package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/daemon',
+          version: '0.1.0',
+          type: 'module',
+          dependencies: {
+            '@agent-delegate/contracts': 'workspace:*',
+            '@decimalturn/toml-patch': '1.0.0',
+            '@modelcontextprotocol/sdk': '1.0.0',
+            'jsonc-parser': '1.0.0',
+            ws: '1.0.0',
+            zod: '1.0.0',
+          },
+        }),
+      );
+      fs.writeFileSync(path.join(leakDaemon, 'bin/agent-delegate.js'), 'export {};\n');
+      fs.writeFileSync(path.join(leakDaemon, 'dist/cli/main.js'), 'export function runCli() {}\n');
+      fs.writeFileSync(path.join(leakDaemon, 'dist/leaked.test.js'), 'export {};\n');
+
+      for (const dep of [
+        '@decimalturn/toml-patch',
+        '@modelcontextprotocol/sdk',
+        'jsonc-parser',
+        'ws',
+        'zod',
+      ]) {
+        const depDir = path.join(leakDaemon, 'node_modules', ...dep.split('/'));
+        fs.mkdirSync(depDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(depDir, 'package.json'),
+          JSON.stringify({ name: dep, version: '1.0.0', main: './index.js' }),
+        );
+        fs.writeFileSync(path.join(depDir, 'index.js'), 'export {};\n');
+      }
+      const leakSharedZod = path.join(leakShared, 'node_modules', 'zod');
+      fs.mkdirSync(leakSharedZod, { recursive: true });
+      fs.writeFileSync(
+        path.join(leakSharedZod, 'package.json'),
+        JSON.stringify({ name: 'zod', version: '1.0.0', main: './index.js' }),
+      );
+      fs.writeFileSync(path.join(leakSharedZod, 'index.js'), 'export {};\n');
+
+      fs.mkdirSync(leakWebDist, { recursive: true });
+      fs.writeFileSync(
+        path.join(leakRoot, 'packages/web/package.json'),
+        '{"name":"@agent-delegate/web"}',
+      );
+      fs.writeFileSync(path.join(leakWebDist, 'index.html'), '<!doctype html><html></html>');
+
+      fs.mkdirSync(path.join(leakDesktop, 'src-tauri/src'), { recursive: true });
+      fs.mkdirSync(path.join(leakDesktop, 'src-tauri/capabilities'), { recursive: true });
+      copyDirSync(
+        path.join(DESKTOP_ROOT, 'src-tauri/icons'),
+        path.join(leakDesktop, 'src-tauri/icons'),
+      );
+      for (const f of [
+        'package.json',
+        'src-tauri/Cargo.toml',
+        'src-tauri/build.rs',
+        'src-tauri/tauri.conf.json',
+        'src-tauri/tauri.bundle.conf.json',
+        'src-tauri/capabilities/default.json',
+        'src-tauri/src/main.rs',
+        'src-tauri/src/lib.rs',
+        'src-tauri/src/daemon_manager.rs',
+        'src-tauri/src/instance_lock.rs',
+        'src-tauri/src/window_focus.rs',
+        'src-tauri/src/spawn_paths.rs',
+        'src-tauri/src/process_lifecycle.rs',
+        'src-tauri/src/tray.rs',
+        'src-tauri/src/commands.rs',
+      ]) {
+        fs.copyFileSync(path.join(DESKTOP_ROOT, f), path.join(leakDesktop, f));
+      }
+
+      assert.throws(
+        () =>
+          bundlePortableNode({
+            desktopRoot: leakDesktop,
+            repoRoot: leakRoot,
+            stagingDir: path.join(tmpStaging, 'leak-out'),
+            nodeExePath: process.execPath,
+          }),
+        /Staged runtime must not contain \*\.test\.\*/,
+      );
+
+      fs.rmSync(path.join(leakDaemon, 'dist/leaked.test.js'));
+      fs.writeFileSync(path.join(leakDaemon, 'dist/m3-test-fixture.js'), 'export {};\n');
+      assert.throws(
+        () =>
+          bundlePortableNode({
+            desktopRoot: leakDesktop,
+            repoRoot: leakRoot,
+            stagingDir: path.join(tmpStaging, 'leak-out-2'),
+            nodeExePath: process.execPath,
+          }),
+        /Staged runtime must not contain \*fixture\*/,
+      );
     } finally {
       fs.rmSync(tmpStaging, { recursive: true, force: true });
     }

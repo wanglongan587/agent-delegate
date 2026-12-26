@@ -1,0 +1,366 @@
+@layer features {
+  .v6-plan-dock-tick {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    border: 1.5px solid var(--border-subtle-emphasis);
+    flex-shrink: 0;
+  }
+
+  .v6-plan-dock-step[data-state='done'] .v6-plan-dock-tick {
+    background: var(--sig-add);
+    border-color: var(--sig-add);
+    color: var(--sig-verify-solid-fg);
+  }
+
+  .v6-plan-dock-step[data-state='failed'] .v6-plan-dock-tick {
+    background: var(--sig-del);
+    border-color: var(--sig-del);
+    color: var(--sig-verify-solid-fg);
+  }
+
+  .v6-plan-dock-step[data-state='running'] .v6-plan-dock-tick {
+    border-color: var(--text-primary);
+  }
+
+  .v6-plan-dock-mono {
+    min-width: 22px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    line-height: 1.5;
+    font-family: var(--font-sans);
+  }
+
+  .v6-plan-dock-step-meta {
+    max-width: 220px;
+  }
+
+  /* ==========================================================================
+     Composer · 1:1 with Prototype Screenshot 3
+     ========================================================================== */
+  .center-stream .composer-wrap {
+    padding: 10px var(--v6-reading-gutter) 20px;
+    background: var(--bg-surface);
+  }
+
+  .center-stream .composer-frame {
+    max-width: var(--v6-reading-max);
+  }
+
+  .center-stream .composer-shell-main {
+    padding: 0;
+    gap: 0;
+    border-radius: var(--r-3xl);
+    border: 1px solid var(--border-subtle-emphasis);
+    background: var(--bg-surface);
+    box-shadow: var(--v6-composer-shadow);
+    transition: border-color 120ms var(--ease-studio), box-shadow 120ms var(--ease-studio);
+  }
+
+  .center-stream .composer-shell-main .ui-composer-shell__editor {
+    padding: 0;
+    min-height: 0;
+  }
+
+  .center-stream .composer-shell-main:focus-within {
+    border-color: var(--sig-verify);
+    box-shadow: 0 0 0 3px var(--sig-verify-soft), var(--v6-composer-shadow);
+  }
+
+  /* Prototype uses a single clean blue focus halo, never a double outer outline */
+  .center-stream .composer-shell-main:has(textarea:focus-visible) {
+    outline: none;
+  }
+
+  .center-stream .composer-textarea {
+    display: block;
+    padding: 14px 18px 5px;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    min-height: 48px;
+    max-height: min(22dvh, 170px);
+    line-height: 1.65;
+  }
+
+  .center-stream .ui-composer-shell__footer {
+    padding: 4px 12px 10px 17px;
+    border-top: none;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .center-stream .ui-composer-shell__anchors-left {
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .center-stream .ui-composer-shell__anchors-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    flex-shrink: 1;
+  }
+
+  /* Left-anchored quiet borderless context/role trigger & group mention pill matching Prototype .composer-foot */
+  .center-stream .capsule-btn.composer-context-trigger.composer-agent-pill,
+  .center-stream .composer-agent-pill,
+  .center-stream .composer-group-mention-pill .ui-pill-select__trigger {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 6px;
+    margin-left: -6px;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
+    border-radius: var(--r-xs);
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+    font-weight: 400;
+    min-width: 0;
+    max-width: min(360px, 100%);
+    transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+  }
+
+  .center-stream .capsule-btn.composer-context-trigger.composer-agent-pill:hover,
+  .center-stream .composer-agent-pill:hover,
+  .center-stream .composer-agent-pill[aria-expanded='true'],
+  .center-stream .composer-group-mention-pill .ui-pill-select__trigger:hover:not(:disabled),
+  .center-stream .composer-group-mention-pill .ui-pill-select__trigger[aria-expanded='true'] {
+    color: var(--text-primary);
+    background: var(--bg-intent-hover);
+    background-color: var(--bg-intent-hover);
+    border-color: transparent;
+  }
+
+  .center-stream .composer-group-mention-pill .ui-pill-select__prefix,
+  .center-stream .composer-group-mention-pill .ui-pill-select__chevron {
+    color: inherit;
+  }
+
+  .center-stream .composer-context-branch {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .center-stream .composer-context-sep {
+    opacity: 0.6;
+    flex-shrink: 0;
+  }
+
+  .center-stream .composer-agent-pill .capsule-role-label {
+    font-weight: 400;
+    color: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .center-stream .composer-agent-pill .capsule-engine-override-label {
+    font-size: var(--fs-code);
+    font-weight: 400;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .center-stream .composer-agent-pill .capsule-model-label {
+    display: inline;
+    font-family: var(--font-sans);
+    font-size: var(--fs-code);
+    font-weight: 400;
+    color: var(--text-muted);
+    max-width: 168px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .center-stream .composer-attach-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+    border-radius: var(--r-xs);
+    color: var(--text-muted);
+    opacity: 0.75;
+    transition: opacity 120ms var(--ease-studio), color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+  }
+
+  .center-stream .composer-shell-main:hover .composer-attach-btn:not(:disabled),
+  .center-stream .composer-shell-main:focus-within .composer-attach-btn:not(:disabled),
+  .center-stream .composer-attach-btn:focus-visible {
+    opacity: 1;
+  }
+
+  .center-stream .composer-attach-btn:hover:not(:disabled) {
+    opacity: 1;
+    color: var(--text-primary);
+    background: var(--bg-intent-hover);
+  }
+
+  .center-stream .composer-attach-btn.has-attachments {
+    width: auto;
+    padding: 0 8px;
+    opacity: 1;
+    color: var(--text-primary);
+  }
+
+  .center-stream .ui-composer-shell__more-trigger {
+    min-width: 32px;
+    width: auto;
+    height: 32px;
+    padding: 0 7px;
+    gap: 4px;
+    border-radius: var(--r-sm);
+    justify-content: center;
+    border-color: transparent;
+    color: var(--text-muted);
+    opacity: 0.68;
+    transition: opacity 120ms var(--ease-studio), color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+  }
+
+  .center-stream .composer-shell-main:hover .ui-composer-shell__more-trigger:not(:disabled),
+  .center-stream .composer-shell-main:focus-within .ui-composer-shell__more-trigger:not(:disabled),
+  .center-stream .ui-composer-shell__more-trigger:focus-visible {
+    opacity: 1;
+  }
+
+  .center-stream .ui-composer-shell__more-trigger:hover:not(:disabled),
+  .center-stream .ui-composer-shell__more-trigger[aria-expanded='true'] {
+    opacity: 1;
+    border-color: transparent;
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .center-stream .composer-attach-btn:not(:disabled),
+    .center-stream .ui-composer-shell__more-trigger:not(:disabled) {
+      opacity: 0.85;
+    }
+  }
+
+  .center-stream .ui-composer-shell__more-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .center-stream .ui-composer-shell__more-badge {
+    font-size: var(--fs-code);
+    font-weight: 600;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .center-stream .ui-composer-shell__readonly-meta {
+    margin-left: 0;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .center-stream .composer-key-hint {
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+    white-space: nowrap;
+    margin-right: 4px;
+  }
+
+  @container composer (max-width: 520px) {
+    .center-stream .composer-role-trigger {
+      max-width: min(240px, 100%);
+    }
+  }
+
+  /* Circular 34x34px Prototype .send-btn */
+  .center-stream .ui-btn.composer-primary-cta {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    gap: 0;
+    background-color: var(--text-primary);
+    border-color: transparent;
+    color: var(--bg-surface);
+    box-shadow: none;
+    transition: transform 120ms var(--ease-studio), background-color 120ms var(--ease-studio), opacity 120ms var(--ease-studio);
+  }
+
+  .center-stream .ui-btn.composer-primary-cta:hover:not(:disabled) {
+    transform: scale(1.04);
+    background-color: var(--text-primary);
+    border-color: var(--text-primary);
+    opacity: 0.9;
+  }
+
+  .center-stream .ui-btn.composer-primary-cta:disabled {
+    background-color: var(--text-primary);
+    border-color: transparent;
+    color: var(--bg-surface);
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .center-stream .ui-btn.composer-primary-cta.composer-stop-cta {
+    background-color: var(--sig-del);
+    border-color: var(--sig-del);
+    color: var(--sig-verify-solid-fg);
+  }
+
+  .center-stream .ui-btn.composer-primary-cta.composer-stop-cta:hover:not(:disabled) {
+    background-color: var(--sig-del);
+    border-color: var(--sig-del);
+    opacity: 0.9;
+  }
+
+  /* Reading container responsive refinements */
+  @container reading (max-width: 760px) {
+    .center-stream .stream-scroll {
+      padding: 26px 22px 42px;
+    }
+    .center-stream .composer-wrap {
+      padding: 8px 18px 14px;
+    }
+    .v6-plan-dock {
+      width: calc(100% - 44px);
+    }
+    .v6-plan-dock-title {
+      display: none;
+    }
+    .v6-plan-dock-step-meta {
+      display: none;
+    }
+    .center-stream .plan-approval-card .delegation-row-meta {
+      flex-basis: 100%;
+      padding-left: 34px;
+    }
+  }
+}

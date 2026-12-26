@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const IGNORED_SUBDIRS = new Set([
   'logs',
-  'sandboxes',
+  'sessions',
   'worktrees',
   'skills',
   'memories',

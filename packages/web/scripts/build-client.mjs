@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as esbuild from 'esbuild-wasm';
 
@@ -6,11 +6,6 @@ const webRoot = path.resolve(import.meta.dirname, '..');
 const entryPoint = path.join(webRoot, 'src', 'client', 'main.tsx');
 const clientOutDir = path.join(webRoot, 'dist', 'client');
 const assetsOutDir = path.join(clientOutDir, 'assets');
-
-function toPublicAssetHref(filePath) {
-  const rel = path.relative(clientOutDir, filePath).split(path.sep).join('/');
-  return `/${rel}`;
-}
 
 function escapeHtmlAttr(value) {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -36,9 +31,11 @@ const PRE_PAINT_THEME_SCRIPT = [
 ].join('');
 
 async function buildClient() {
-  rmSync(clientOutDir, { recursive: true, force: true });
+  const stagingDir = path.join(webRoot, 'dist', '.client-staging');
+  const stagingAssetsDir = path.join(stagingDir, 'assets');
+  rmSync(stagingDir, { recursive: true, force: true });
   rmSync(path.join(webRoot, 'dist', 'tsconfig.test.tsbuildinfo'), { force: true });
-  mkdirSync(assetsOutDir, { recursive: true });
+  mkdirSync(stagingAssetsDir, { recursive: true });
 
   const enableSourcemap = process.env['AD_CLIENT_SOURCEMAP'] === '1';
 
@@ -50,7 +47,7 @@ async function buildClient() {
     minify: true,
     sourcemap: enableSourcemap,
     jsx: 'automatic',
-    outdir: assetsOutDir,
+    outdir: stagingAssetsDir,
     entryNames: '[name]-[hash]',
     assetNames: '[name]-[hash]',
     metafile: true,
@@ -67,17 +64,18 @@ async function buildClient() {
 
   for (const [rawOutputKey, meta] of Object.entries(outputs)) {
     const absOutput = path.resolve(process.cwd(), rawOutputKey);
+    const relFromStaging = path.relative(stagingDir, absOutput).split(path.sep).join('/');
     if (absOutput.endsWith('.js') && meta.entryPoint !== undefined) {
-      jsEntries.push(toPublicAssetHref(absOutput));
+      jsEntries.push(`/${relFromStaging}`);
       if (typeof meta.cssBundle === 'string' && meta.cssBundle.length > 0) {
         const absCss = path.resolve(process.cwd(), meta.cssBundle);
-        const href = toPublicAssetHref(absCss);
+        const href = `/${path.relative(stagingDir, absCss).split(path.sep).join('/')}`;
         if (!cssEntries.includes(href)) {
           cssEntries.push(href);
         }
       }
     } else if (absOutput.endsWith('.css')) {
-      const href = toPublicAssetHref(absOutput);
+      const href = `/${relFromStaging}`;
       if (!cssEntries.includes(href)) {
         cssEntries.push(href);
       }
@@ -120,7 +118,15 @@ async function buildClient() {
     '',
   ].join('\n');
 
-  writeFileSync(path.join(clientOutDir, 'index.html'), html, 'utf8');
+  writeFileSync(path.join(stagingDir, 'index.html'), html, 'utf8');
+  mkdirSync(clientOutDir, { recursive: true });
+  // Copy built assets + index.html in place so concurrent manifest checks and static servers
+  // never observe a missing index.html during rebuilds.
+  if (existsSync(assetsOutDir)) {
+    rmSync(assetsOutDir, { recursive: true, force: true });
+  }
+  cpSync(stagingDir, clientOutDir, { recursive: true, force: true });
+  rmSync(stagingDir, { recursive: true, force: true });
 }
 
 try {

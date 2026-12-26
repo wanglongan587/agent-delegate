@@ -1,4 +1,5 @@
-use crate::daemon_manager::{DaemonConnectionPayload, DaemonManager};
+use crate::daemon_manager::DaemonManager;
+use crate::process_lifecycle::DaemonConnectionPayload;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
-use crate::daemon_manager::CREATE_NO_WINDOW;
+use crate::process_lifecycle::CREATE_NO_WINDOW;
 
 pub struct AppState {
     pub daemon: DaemonManager,
@@ -182,7 +183,8 @@ fn build_editor_args(
             }
             vec![clean_target.to_string()]
         }
-        "agy" | _ => vec![clean_target.to_string()],
+        // "agy" opens the target directly without --goto; fall through cleanly.
+        _ => vec![clean_target.to_string()],
     }
 }
 
@@ -336,8 +338,8 @@ fn spawn_file_explorer(canonical: &Path, clean_target: &str) -> Result<(), Strin
 mod tests {
     use super::{
         build_editor_args, build_windows_cmd_raw_args, build_windows_explorer_select_raw_arg,
-        canonicalize_editor_target, strip_windows_verbatim_prefix, validate_safe_cmd_arg,
-        WINDOWS_CMD_WRAPPER_FLAGS,
+        canonicalize_editor_target, pick_local_folder, strip_windows_verbatim_prefix,
+        validate_safe_cmd_arg, WINDOWS_CMD_WRAPPER_FLAGS,
     };
     use std::path::Path;
 
@@ -482,5 +484,16 @@ mod tests {
             "expected TARGET_NOT_FOUND prefix, got: {}",
             err
         );
+    }
+
+    #[test]
+    fn pick_local_folder_requires_calling_webview_window() {
+        fn _assert_sig<F, Fut>(_f: F)
+        where
+            F: Fn(tauri::AppHandle, tauri::WebviewWindow) -> Fut,
+            Fut: std::future::Future<Output = Result<Option<String>, String>>,
+        {
+        }
+        _assert_sig(pick_local_folder);
     }
 }

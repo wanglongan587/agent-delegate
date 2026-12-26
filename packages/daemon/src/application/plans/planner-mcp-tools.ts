@@ -1,0 +1,32 @@
+import crypto from 'node:crypto';
+import type { PlannerMcpToolHandlersPort as PlannerMcpToolHandlers } from '../../ports/runtime.js';
+import {
+  handleListRosterAgents,
+  handleProposePlan,
+  handleUpdatePlanDag,
+} from './planner-mcp-plan-handlers.js';
+import type { PlannerMcpRuntimeContext, PlannerMcpToolsDeps } from './planner-mcp-shared.js';
+import {
+  handleDelegateSubtask,
+  handleInspectSubtask,
+  handleReviewSubtask,
+  handleSubmitFinalDelivery,
+} from './planner-mcp-subtask-handlers.js';
+
+export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): PlannerMcpToolHandlers {
+  const ctx: PlannerMcpRuntimeContext = {
+    deps,
+    now: deps.now ?? (() => new Date().toISOString()),
+    idGenerator: deps.idGenerator ?? (() => crypto.randomUUID()),
+  };
+
+  return {
+    listRosterAgents: (input) => handleListRosterAgents(ctx, input),
+    proposePlan: (input, session) => handleProposePlan(ctx, input, session),
+    updatePlanDag: (input, session) => handleUpdatePlanDag(ctx, input, session),
+    inspectSubtask: (input, session) => handleInspectSubtask(ctx, input, session),
+    reviewSubtask: (input, session) => handleReviewSubtask(ctx, input, session),
+    submitFinalDelivery: (input, session) => handleSubmitFinalDelivery(ctx, input, session),
+    delegateSubtask: (input, session) => handleDelegateSubtask(ctx, input, session),
+  };
+}

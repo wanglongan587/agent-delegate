@@ -30,7 +30,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DAEMON_DIST_INDEX = path.join(REPO_ROOT, 'packages/daemon/dist/index.js');
-const TEST_HARNESS_DIR = path.join(REPO_ROOT, 'packages/daemon/test-harness');
+const TEST_HARNESS_DIR = path.join(REPO_ROOT, 'packages/test-kit/fake-bins');
 
 const ALL_ADAPTERS = Object.freeze(['claude-code', 'codex', 'opencode', 'pi', 'antigravity']);
 const VALID_ADAPTER_SET = new Set(ALL_ADAPTERS);
@@ -78,7 +78,7 @@ function printUsage(stream = process.stdout) {
       'Options:',
       '  --adapter <id>      Adapter to test: claude-code | codex | opencode | pi | antigravity',
       '                      (repeatable or comma-separated; defaults to all 5)',
-      '  --self-test         Run against built-in packages/daemon/test-harness/fake-* stubs',
+      '  --self-test         Run against built-in packages/test-kit/fake-bins/fake-* stubs',
       '  --json              Output machine-readable JSON report to stdout',
       '  --keep-state        Preserve temporary stateDir, repos, and logs after exit',
       '  --timeout-ms <ms>   Per-check timeout in milliseconds (default: 120000 real / 35000 self-test)',
@@ -421,7 +421,7 @@ function startPiLocalMockProvider() {
     const bodyChunks = [];
     req.on('data', (c) => bodyChunks.push(c));
     req.on('end', () => {
-      let body = {};
+      let body;
       try {
         body = JSON.parse(Buffer.concat(bodyChunks).toString('utf8'));
       } catch {
@@ -484,7 +484,7 @@ function startPiLocalMockProvider() {
           const stId = /- id:\s*"([^"]+)"/.exec(lastUserText)?.[1] ?? 'st_smoke_pi';
           const assigneeRosterId = /- assigneeRosterId:\s*"([^"]+)"/.exec(lastUserText)?.[1] ?? 'ag_smoke';
           const allowRaw = /- allowPaths:\s*(\[[^\]]+\])/.exec(lastUserText)?.[1] ?? '["src/smoke-output.ts"]';
-          let allowPaths = ['src/smoke-output.ts'];
+          let allowPaths;
           try {
             allowPaths = JSON.parse(allowRaw);
           } catch {

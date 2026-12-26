@@ -1,0 +1,419 @@
+@layer features {
+  /* ==========================================================================
+     Agent Delegate · Presence v6 Shell & Sidebar Styles
+     Exact Prototype v6 neutral ramp, sidebar brand/surfaces/tree/footer,
+     PresenceMark done/run/attend dots, centered toasts, and offline banner.
+     ========================================================================== */
+
+  :root {
+    --v6-paper-shadow: 0 1px 2px rgba(28, 36, 48, 0.04), 0 4px 14px rgba(28, 36, 48, 0.02);
+    --v6-composer-shadow: 0 2px 12px rgba(20, 27, 36, 0.04);
+    /* Resting brand seal tokens: constant ink/paper polarity + achromatic rim for dark shells. */
+    --brand-ink: #1b2029;
+    --brand-paper: #f9fafb;
+    --brand-rim: #68717f;
+    --v6-reading-max: 810px;
+    --v6-reading-gutter: clamp(28px, 4vw, 56px);
+    --v6-reading-fs: 15.5px;
+    --v6-reading-lh: 1.78;
+    --sidebar-w: 260px;
+    --sig-attend-dot: #c2610c;
+    /* Unified cross-platform authoritative typography stack (synced across docs, prototype & app) */
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
+  }
+
+  @media (max-width: 1319px) {
+    :root {
+      --sidebar-w: 232px;
+    }
+  }
+
+  :root,
+  :root[data-theme='light'],
+  :root:not([data-theme='dark']):not([data-theme='light']) {
+    color-scheme: light;
+    --v6-paper-shadow: 0 1px 2px rgba(28, 36, 48, 0.04), 0 4px 14px rgba(28, 36, 48, 0.02);
+    --v6-composer-shadow: 0 2px 12px rgba(20, 27, 36, 0.04);
+    --bg-canvas: #f9fafb;
+    --bg-sidebar: #f2f4f6;
+    --bg-sunken: #f2f4f6;
+    --bg-surface: #ffffff;
+    --bg-subtle: #ffffff;
+    --code-pill-bg: #f2f4f6;
+    --bg-intent-hover: #e8ebef;
+    --bg-intent-active: rgba(0, 0, 0, 0.07);
+    --bg-hover: #e8ebef;
+    --scrim-backdrop: rgba(15, 17, 21, 0.24);
+    --text-primary: #1b2029;
+    --text-secondary: #48505d;
+    --text-muted: #68717f;
+    --text-disabled: rgba(15, 17, 21, 0.36);
+    --icon-muted: rgba(15, 17, 21, 0.44);
+    --border-hairline: #e4e7eb;
+    --border-subtle: #e4e7eb;
+    --border-subtle-emphasis: #d7dbe1;
+    --border-strong: #d7dbe1;
+    --border-focus: rgba(15, 17, 21, 0.62);
+    --shadow-btn: 0 1px 2px rgba(16, 24, 32, 0.035);
+    --accent-ink-invert-bg: #1b2029;
+    --accent-ink-invert-fg: #ffffff;
+    --accent-ink-invert-hover: #48505d;
+    --scrollbar-thumb: rgba(100, 116, 139, 0.35);
+    --sig-attend: #9A4A06;
+    --sig-attend-ink: #9A4A06;
+    --sig-attend-dot: #c2610c;
+    --sig-attend-soft: #fff0d7;
+    --sig-verify: #2f6bff;
+    --sig-verify-solid: #2B63F2;
+    --sig-verify-solid-fg: #FFFFFF;
+    --sig-verify-solid-hover: #2152D4;
+    --sig-verify-soft: rgba(47, 107, 255, 0.1);
+    --sig-add: #15803d;
+    --sig-add-soft: rgba(21, 128, 61, 0.1);
+    --sig-del: #b42318;
+    --sig-del-soft: rgba(180, 35, 24, 0.08);
+
+    /* Semantic token completion: every derived token resolves to the v6 signal family */
+    --bg-overlay: #ffffff;
+    --accent: var(--sig-verify);
+    --accent-primary: var(--sig-verify);
+    --accent-hover: var(--sig-verify);
+    --accent-soft: var(--sig-verify-soft);
+    --accent-border: color-mix(in oklab, var(--sig-verify) 35%, transparent);
+    --link-file: var(--sig-verify);
+    --link-file-hover: var(--sig-verify);
+    --link-file-soft: var(--sig-verify-soft);
+    --semantic-warn-fg: var(--sig-attend);
+    --semantic-warn-bg: var(--sig-attend-soft);
+    --semantic-danger-fg: var(--sig-del);
+    --semantic-danger-bg: var(--sig-del-soft);
+    --semantic-success-fg: var(--sig-add);
+    --semantic-success-bg: var(--sig-add-soft);
+    --diff-add-bg: var(--sig-add-soft);
+    --diff-del-bg: var(--sig-del-soft);
+
+    /* Syntax tokens: prototype blue / green / muted only (no purple / yellow) */
+    --tok-kw: var(--sig-verify);
+    --tok-str: var(--sig-add);
+    --tok-cmt: var(--text-muted);
+    --tok-num: var(--text-secondary);
+    --tok-type: var(--text-secondary);
+    --tok-fn: var(--text-secondary);
+    --tok-attr: var(--text-secondary);
+
+    --engine-claude-bg: #D97757;
+    --engine-claude-fg: #FFFFFF;
+    --engine-codex-bg: #262B35;
+    --engine-codex-fg: #F9FAFB;
+    --engine-opencode-bg: #465675;
+    --engine-opencode-fg: #FFFFFF;
+    --engine-pi-bg: #6E5A8A;
+    --engine-pi-fg: #FFFFFF;
+    --engine-antigravity-bg: #3B6FD8;
+    --engine-antigravity-fg: #FFFFFF;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --v6-paper-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 14px rgba(0, 0, 0, 0.16);
+    --v6-composer-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+    --bg-canvas: #111317;
+    --bg-sidebar: #17191e;
+    --bg-sunken: #17191e;
+    --bg-surface: #1e2127;
+    --bg-subtle: #1e2127;
+    --code-pill-bg: #17191e;
+    --bg-intent-hover: #2a2e35;
+    --bg-intent-active: rgba(255, 255, 255, 0.07);
+    --bg-hover: #2a2e35;
+    --scrim-backdrop: rgba(0, 0, 0, 0.45);
+    --text-primary: #f3f5f8;
+    --text-secondary: #a6aebc;
+    --text-muted: #a0a8b5;
+    --text-disabled: rgba(255, 255, 255, 0.34);
+    --icon-muted: rgba(255, 255, 255, 0.42);
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-subtle-emphasis: rgba(255, 255, 255, 0.18);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --border-focus: rgba(255, 255, 255, 0.56);
+    --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --accent-ink-invert-bg: #f3f5f8;
+    --accent-ink-invert-fg: #1e2127;
+    --accent-ink-invert-hover: #a6aebc;
+    --scrollbar-thumb: rgba(148, 163, 184, 0.3);
+    --sig-verify: #6e9bff;
+    --sig-verify-solid: #2B63F2;
+    --sig-verify-solid-fg: #FFFFFF;
+    --sig-verify-solid-hover: #2152D4;
+    --sig-verify-soft: rgba(110, 155, 255, 0.16);
+    --sig-attend: #f0a34b;
+    --sig-attend-ink: #f0a34b;
+    --sig-attend-dot: #f0a34b;
+    --sig-attend-soft: rgba(240, 163, 75, 0.16);
+    --sig-add: #4ade80;
+    --sig-add-soft: rgba(74, 222, 128, 0.14);
+    --sig-del: #f87171;
+    --sig-del-soft: rgba(248, 113, 113, 0.14);
+
+    /* Semantic token completion: every derived token resolves to the v6 signal family */
+    --bg-overlay: #1e2127;
+    --accent: var(--sig-verify);
+    --accent-primary: var(--sig-verify);
+    --accent-hover: var(--sig-verify);
+    --accent-soft: var(--sig-verify-soft);
+    --accent-border: color-mix(in oklab, var(--sig-verify) 35%, transparent);
+    --link-file: var(--sig-verify);
+    --link-file-hover: var(--sig-verify);
+    --link-file-soft: var(--sig-verify-soft);
+    --semantic-warn-fg: var(--sig-attend);
+    --semantic-warn-bg: var(--sig-attend-soft);
+    --semantic-danger-fg: var(--sig-del);
+    --semantic-danger-bg: var(--sig-del-soft);
+    --semantic-success-fg: var(--sig-add);
+    --semantic-success-bg: var(--sig-add-soft);
+    --diff-add-bg: var(--sig-add-soft);
+    --diff-del-bg: var(--sig-del-soft);
+
+    /* Syntax tokens: prototype blue / green / muted only (no purple / yellow) */
+    --tok-kw: var(--sig-verify);
+    --tok-str: var(--sig-add);
+    --tok-cmt: var(--text-muted);
+    --tok-num: var(--text-secondary);
+    --tok-type: var(--text-secondary);
+    --tok-fn: var(--text-secondary);
+    --tok-attr: var(--text-secondary);
+
+    --engine-claude-bg: #C96A4B;
+    --engine-claude-fg: #FFFFFF;
+    --engine-codex-bg: #363D4A;
+    --engine-codex-fg: #F3F5F8;
+    --engine-opencode-bg: #526487;
+    --engine-opencode-fg: #FFFFFF;
+    --engine-pi-bg: #7C679B;
+    --engine-pi-fg: #FFFFFF;
+    --engine-antigravity-bg: #4A7DE0;
+    --engine-antigravity-fg: #FFFFFF;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='dark']):not([data-theme='light']) {
+      color-scheme: dark;
+      --v6-paper-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 14px rgba(0, 0, 0, 0.16);
+      --v6-composer-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+      --bg-canvas: #111317;
+      --bg-sidebar: #17191e;
+      --bg-sunken: #17191e;
+      --bg-surface: #1e2127;
+      --bg-subtle: #1e2127;
+      --code-pill-bg: #17191e;
+      --bg-intent-hover: #2a2e35;
+      --bg-intent-active: rgba(255, 255, 255, 0.07);
+      --bg-hover: #2a2e35;
+      --scrim-backdrop: rgba(0, 0, 0, 0.45);
+      --text-primary: #f3f5f8;
+      --text-secondary: #a6aebc;
+      --text-muted: #a0a8b5;
+      --text-disabled: rgba(255, 255, 255, 0.34);
+      --icon-muted: rgba(255, 255, 255, 0.42);
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-subtle-emphasis: rgba(255, 255, 255, 0.18);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --border-focus: rgba(255, 255, 255, 0.56);
+      --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --accent-ink-invert-bg: #f3f5f8;
+      --accent-ink-invert-fg: #1e2127;
+      --accent-ink-invert-hover: #a6aebc;
+      --scrollbar-thumb: rgba(148, 163, 184, 0.3);
+      --sig-verify: #6e9bff;
+      --sig-verify-solid: #2B63F2;
+      --sig-verify-solid-fg: #FFFFFF;
+      --sig-verify-solid-hover: #2152D4;
+      --sig-verify-soft: rgba(110, 155, 255, 0.16);
+      --sig-attend: #f0a34b;
+      --sig-attend-ink: #f0a34b;
+      --sig-attend-dot: #f0a34b;
+      --sig-attend-soft: rgba(240, 163, 75, 0.16);
+      --sig-add: #4ade80;
+      --sig-add-soft: rgba(74, 222, 128, 0.14);
+      --sig-del: #f87171;
+      --sig-del-soft: rgba(248, 113, 113, 0.14);
+
+      --bg-overlay: #1e2127;
+      --accent: var(--sig-verify);
+      --accent-primary: var(--sig-verify);
+      --accent-hover: var(--sig-verify);
+      --accent-soft: var(--sig-verify-soft);
+      --accent-border: color-mix(in oklab, var(--sig-verify) 35%, transparent);
+      --link-file: var(--sig-verify);
+      --link-file-hover: var(--sig-verify);
+      --link-file-soft: var(--sig-verify-soft);
+      --semantic-warn-fg: var(--sig-attend);
+      --semantic-warn-bg: var(--sig-attend-soft);
+      --semantic-danger-fg: var(--sig-del);
+      --semantic-danger-bg: var(--sig-del-soft);
+      --semantic-success-fg: var(--sig-add);
+      --semantic-success-bg: var(--sig-add-soft);
+      --diff-add-bg: var(--sig-add-soft);
+      --diff-del-bg: var(--sig-del-soft);
+
+      --tok-kw: var(--sig-verify);
+      --tok-str: var(--sig-add);
+      --tok-cmt: var(--text-muted);
+      --tok-num: var(--text-secondary);
+      --tok-type: var(--text-secondary);
+      --tok-fn: var(--text-secondary);
+      --tok-attr: var(--text-secondary);
+
+      --engine-claude-bg: #C96A4B;
+      --engine-claude-fg: #FFFFFF;
+      --engine-codex-bg: #363D4A;
+      --engine-codex-fg: #F3F5F8;
+      --engine-opencode-bg: #526487;
+      --engine-opencode-fg: #FFFFFF;
+      --engine-pi-bg: #7C679B;
+      --engine-pi-fg: #FFFFFF;
+      --engine-antigravity-bg: #4A7DE0;
+      --engine-antigravity-fg: #FFFFFF;
+    }
+  }
+
+  /* Prototype v6 root typography baseline (14px / 1.5); reading surfaces opt into 15.5px / 1.78 explicitly */
+  html,
+  body,
+  #root {
+    font-family: var(--font-sans);
+    font-size: var(--fs-ui);
+    line-height: 1.5;
+  }
+
+  /* Quiet thin scrollbars on Windows WebView2 matching prototype visual calm */
+  .stream-scroll,
+  .turn-thinking-body,
+  .v6-ev-body,
+  .v6-term-out,
+  .diff-body,
+  .settings-shell,
+  .settings-body,
+  .settings-main,
+  .left-sidebar,
+  .left-sidebar-scroll,
+  .composer-textarea,
+  .roster-editor-form .textarea,
+  .system-log-body,
+  .inbox-list-pane,
+  .inbox-detail-pane,
+  .memory-page,
+  .workspace-tree {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  /* Prototype presence.css:35 quiet keycap styling */
+  .kbd {
+    font-family: var(--font-sans);
+    font-size: var(--fs-code);
+    line-height: 18px;
+    padding: 1px 5px;
+    border-radius: var(--r-2xs);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+  }
+
+  /* Native <dialog> scroll containment */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  /* Prototype styles.css:264-276 borderless sunken chips & semantic chips */
+  .chip {
+    height: 24px;
+    padding: 0 8px;
+    border: none;
+    border-radius: var(--r-xs);
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+  }
+
+  .chip--attend {
+    border: none;
+    background: var(--sig-attend-soft);
+    color: var(--sig-attend-ink);
+  }
+
+  .chip--add {
+    border: none;
+    background: var(--sig-add-soft);
+    color: var(--sig-add);
+  }
+
+  .chip--del {
+    border: none;
+    background: var(--sig-del-soft);
+    color: var(--sig-del);
+  }
+
+  .chip--verify {
+    border: none;
+    background: var(--sig-verify-soft);
+    color: var(--sig-verify);
+  }
+
+  /* Tactile button press matching Prototype */
+  .btn:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* Presence marks (calm 8px warm amber dots matching Prototype presence.css:45-46) */
+  .mark--attend {
+    background: var(--sig-attend-dot);
+    box-shadow: none;
+    clip-path: none;
+  }
+
+  .mark--attend::after {
+    display: none;
+  }
+
+  .mark--done {
+    background: var(--text-muted);
+    opacity: 0.52;
+  }
+
+  .mark--idle {
+    border: 1.5px dashed var(--text-muted);
+    background: transparent;
+  }
+
+  .left-sidebar .thread-item .mark {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+  }
+
+  .left-sidebar .mark--attend {
+    background: var(--sig-attend-dot);
+    box-shadow: none;
+  }
+
+  .left-sidebar .mark--attend::after {
+    display: none;
+  }
+
+  /* Full-width review shell mode hides sidebar cleanly */
+  .app-shell--review-full .main-stage,
+  .app-shell--review-full #view-workspaces {
+    width: 100%;
+    max-width: none;
+  }
+}

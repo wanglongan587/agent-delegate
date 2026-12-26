@@ -1,0 +1,16 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./index.ts": {
+      "exports": [
+        "RosterView",
+        "MemoryRulesView",
+        "RoutingGroupEditor",
+        "QuickRoleDrawer",
+        "TaskRoutingReceiptBar",
+        "TeamQuickSetupCard"
+      ],
+      "purpose": "Agent roster workshop, workspace memory & memo rules editor, and dynamic task routing studio."
+    }
+  }
+}
