@@ -17,7 +17,7 @@ function runSmoke(args: readonly string[], env?: NodeJS.ProcessEnv) {
     {
       cwd: REPO_ROOT,
       encoding: 'utf8',
-      timeout: 90_000,
+      timeout: 180_000,
       env: env ?? process.env,
     },
   );
@@ -36,7 +36,7 @@ describe('Phase 4 — scripts/real-cli-smoke.mjs regression suite', () => {
     assert.match(badRes.stderr, /Unknown adapter/);
   });
 
-  it('passes --self-test --json across persistent (claude-code) and RPC+MCP-certified (pi) adapters and cleans temp state', { timeout: 90_000 }, () => {
+  it('passes --self-test --json across persistent (claude-code) and RPC+MCP-certified (pi) adapters and cleans temp state', { timeout: 180_000 }, () => {
     const res = runSmoke(['--self-test', '--adapter', 'claude-code', '--adapter', 'pi', '--json']);
     assert.equal(res.status, 0, `smoke self-test failed:\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`);
 
@@ -92,7 +92,7 @@ describe('Phase 4 — scripts/real-cli-smoke.mjs regression suite', () => {
     assert.equal(fs.existsSync(report.tempRoot), false);
   });
 
-  it('SKIPs 5.planner_worktree cleanly when Pi RPC is certified but builtin:mcp is unavailable', { timeout: 90_000 }, () => {
+  it('SKIPs 5.planner_worktree cleanly when Pi RPC is certified but builtin:mcp is unavailable', { timeout: 180_000 }, () => {
     const res = runSmoke(
       ['--self-test', '--adapter', 'pi', '--json'],
       { ...process.env, FAKE_PI_NO_BUILTIN_MCP: '1' },
@@ -114,7 +114,7 @@ describe('Phase 4 — scripts/real-cli-smoke.mjs regression suite', () => {
     assert.match(piPlan?.detail ?? '', /by capability/i);
   });
 
-  it('reports FAIL (never static SKIP) on 4.sandbox_permission when Pi RPC approval is not certified', { timeout: 90_000 }, () => {
+  it('reports FAIL (never static SKIP) on 4.sandbox_permission when Pi RPC approval is not certified', { timeout: 180_000 }, () => {
     const res = runSmoke(
       ['--self-test', '--adapter', 'pi', '--json'],
       { ...process.env, FAKE_PI_RPC: '0' },

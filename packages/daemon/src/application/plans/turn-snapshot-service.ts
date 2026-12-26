@@ -172,7 +172,12 @@ export class TurnSnapshotService {
     fs.mkdirSync(this.statePaths.stateDir, { recursive: true });
     const tempIndexFile = path.join(this.statePaths.stateDir, `tmp-idx-${randomUUID()}`);
     if (fs.existsSync(realIndexPath)) {
+      const realIndexStat = fs.statSync(realIndexPath);
       fs.copyFileSync(realIndexPath, tempIndexFile);
+      // Preserve real index mtime (floored to whole seconds, >= 1) so Linux copyFileSync
+      // does not advance tempIndexFile.mtime past racily-clean entries and hide same-size edits.
+      const preservedMtimeSec = Math.max(1, Math.floor(realIndexStat.mtimeMs / 1000));
+      fs.utimesSync(tempIndexFile, realIndexStat.atime, preservedMtimeSec);
     }
 
     const indexEnv = { GIT_INDEX_FILE: tempIndexFile };
@@ -391,25 +396,23 @@ export class TurnSnapshotService {
         ? new Set(input.allowedPaths.map((p) => normalizeAllowPath(p)))
         : null;
 
-    const [nameStatusStdout, numstatStdout] = await Promise.all([
-      this.worktreeManager.runGitOrThrow(realTargetDir, [
-        'diff',
-        '--name-status',
-        '--find-renames',
-        '-M',
-        '-z',
-        input.beforeTreeOid,
-        afterTreeOid,
-      ]),
-      this.worktreeManager.runGitOrThrow(realTargetDir, [
-        'diff',
-        '--numstat',
-        '--find-renames',
-        '-M',
-        '-z',
-        input.beforeTreeOid,
-        afterTreeOid,
-      ]),
+    const nameStatusStdout = await this.worktreeManager.runGitOrThrow(realTargetDir, [
+      'diff',
+      '--name-status',
+      '--find-renames',
+      '-M',
+      '-z',
+      input.beforeTreeOid,
+      afterTreeOid,
+    ]);
+    const numstatStdout = await this.worktreeManager.runGitOrThrow(realTargetDir, [
+      'diff',
+      '--numstat',
+      '--find-renames',
+      '-M',
+      '-z',
+      input.beforeTreeOid,
+      afterTreeOid,
     ]);
 
     const rawNameRecords = parseNameStatusZ(nameStatusStdout);

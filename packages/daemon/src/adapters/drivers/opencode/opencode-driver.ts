@@ -308,6 +308,9 @@ export class OpenCodeDriver implements AgentDriver {
         binaryPath: rt.req.binaryPath,
         env: rt.env,
       });
+      if (rt.timedOut && !rt.userAborted) {
+        return finishOpenCodeTimedOut(rt);
+      }
       if (rt.abortRequested) {
         return finishOpenCodeAborted(rt);
       }
@@ -320,6 +323,9 @@ export class OpenCodeDriver implements AgentDriver {
                 : {}),
             })
           : null;
+      if (rt.timedOut && !rt.userAborted) {
+        return finishOpenCodeTimedOut(rt);
+      }
       if (rt.abortRequested) {
         return finishOpenCodeAborted(rt);
       }

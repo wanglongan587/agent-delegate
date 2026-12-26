@@ -52,6 +52,9 @@ if (args.includes('--list-models')) {
   process.stdout.write('fixture/deepseek-v3\\n');
   process.exit(0);
 }
+if (args.includes('--help') || args.includes('-h')) {
+  process.exit(0);
+}
 
 const cwd = process.cwd();
 fs.mkdirSync(path.join(cwd, 'allowed/nested'), { recursive: true });

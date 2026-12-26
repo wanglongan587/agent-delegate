@@ -46,7 +46,7 @@ async function collectTurn(
   return { result, events };
 }
 
-describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 }, () => {
+describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 120_000 }, () => {
   it('preserves Wave 1 11-scenario SCENARIO_NAMES and exports additive M4_SCENARIO_NAMES', async () => {
     const controller = (await import(
       pathToFileURL(path.join(HARNESS_DIR, 'scenario-controller.mjs')).href

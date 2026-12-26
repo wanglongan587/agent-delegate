@@ -72,6 +72,9 @@ if (args.includes('--list-models')) {
   process.stdout.write('fixture/deepseek-v3\\n');
   process.exit(0);
 }
+if (args.includes('--help') || args.includes('-h')) {
+  process.exit(0);
+}
 
 const argsJoined = args.join(' ');
 let stdinText = '';
@@ -184,7 +187,7 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
       });
       assertCleanCliResult(docInitial, { expectedExit: 0 });
       assert.equal(docInitial.json?.git?.installed, true);
-      assert.equal(docInitial.json?.adapters?.length, 4);
+      assert.equal(docInitial.json?.adapters?.length, 5);
       assert.equal(docInitial.json.adapters.every((a) => a.installed === true), true);
 
       // 5. Seed 0600 host credentials & refresh Doctor
@@ -510,7 +513,7 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
 
       const doctorCli = await daemon.runCli(['doctor', '--json']);
       assertCleanCliResult(doctorCli, { expectedExit: 0 });
-      assert.equal(doctorCli.json?.adapters?.length, 4);
+      assert.equal(doctorCli.json?.adapters?.length, 5);
 
       // Non-blocking codex permission-gated run -> CLI approve allow_session
       const permStartCli = await daemon.runCli([

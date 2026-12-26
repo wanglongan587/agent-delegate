@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import {
@@ -24,6 +25,7 @@ export async function withPreparedDaemon(label, prepareFn, runFn) {
     daemon = await startDaemon({
       stateDir: world.stateDir,
       fakeHome: world.fakeHome,
+      fakeCliStateDir: path.join(world.rootDir, 'fake-cli-state'),
       tracker: world.tracker,
       ...startOpts,
     });
@@ -776,6 +778,32 @@ export function spawnStandaloneFakeCli(
       else cleanEnv[k] = String(v);
     }
 
+    const callerSetFakeStateDir = Object.prototype.hasOwnProperty.call(
+      env || {},
+      'FAKE_CLI_STATE_DIR'
+    );
+    const hasFakeStateDir =
+      typeof cleanEnv.FAKE_CLI_STATE_DIR === 'string' &&
+      cleanEnv.FAKE_CLI_STATE_DIR.trim().length > 0;
+    const ephemeralStateDir =
+      !hasFakeStateDir && !callerSetFakeStateDir
+        ? fs.mkdtempSync(path.join(os.tmpdir(), 'ad-e2e-fake-state-'))
+        : null;
+    if (ephemeralStateDir) {
+      cleanEnv.FAKE_CLI_STATE_DIR = ephemeralStateDir;
+    }
+    const cleanupEphemeralStateDir = () => {
+      if (!ephemeralStateDir) return;
+      try {
+        fs.rmSync(ephemeralStateDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 25,
+        });
+      } catch {}
+    };
+
     const child = spawnFakeCliProcess(binPath, args, {
       cwd,
       env: cleanEnv,
@@ -822,6 +850,7 @@ export function spawnStandaloneFakeCli(
           }
         })
         .filter((item) => item !== null);
+      cleanupEphemeralStateDir();
       resolve({
         exitCode: code,
         signal,
@@ -872,6 +901,7 @@ export function spawnStandaloneFakeCli(
       if (tracker && child.pid) {
         tracker.processes.delete(child.pid);
       }
+      cleanupEphemeralStateDir();
       reject(err);
     });
 

@@ -140,6 +140,68 @@ describe('TurnSnapshotService', () => {
     }
   });
 
+  it('detects same-size edits matching .git/index mtime without losing racy-git checks across temp index copy', async () => {
+    const root = createTempDir('ts-racy-');
+    const { paths } = initializeStateRoot(path.join(root, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const repoDir = createGitRepo(root);
+      gitSync(repoDir, ['config', 'core.trustctime', 'false']);
+      const aPath = path.join(repoDir, 'src', 'a.ts');
+      const indexPath = path.join(repoDir, '.git', 'index');
+      const t0Sec = 1_700_000_000.5;
+      fs.writeFileSync(aPath, 'export const a = 3;\n', 'utf8');
+      fs.utimesSync(aPath, t0Sec, t0Sec);
+      gitSync(repoDir, ['add', 'src/a.ts']);
+      gitSync(repoDir, ['commit', '-m', 'pin-mtime']);
+      fs.utimesSync(indexPath, t0Sec, t0Sec);
+
+      const ws = store.repos.workspaces.create({ id: 'ws_r', name: 'Racy WS', repoPath: repoDir });
+      const wt = new WorktreeManager({ statePaths: paths });
+      const turnSvc = new TurnSnapshotService({
+        statePaths: paths,
+        turnSnapshotsRepo: store.repos.turnSnapshots,
+        worktreeManager: wt,
+      });
+
+      const snap1 = await turnSvc.captureGitSnapshot({
+        workspaceId: ws.id,
+        roleCode: 'FE',
+        targetDir: repoDir,
+      });
+
+      // Same byte length (20 bytes) and identical mtime as committed .git/index entry
+      fs.writeFileSync(aPath, 'export const a = 4;\n', 'utf8');
+      fs.utimesSync(aPath, t0Sec, t0Sec);
+
+      const diff1 = await turnSvc.computeGitDiff({
+        targetDir: repoDir,
+        beforeTreeOid: snap1.treeOid!,
+      });
+      assert.deepEqual(
+        diff1.files.map((f) => f.filePath),
+        ['src/a.ts'],
+      );
+
+      const snap2 = await turnSvc.captureGitSnapshot({
+        workspaceId: ws.id,
+        roleCode: 'BE',
+        targetDir: repoDir,
+      });
+      fs.writeFileSync(path.join(repoDir, 'README.md'), '# Repo Updated\n', 'utf8');
+      const diff2 = await turnSvc.computeGitDiff({
+        targetDir: repoDir,
+        beforeTreeOid: snap2.treeOid!,
+      });
+      assert.deepEqual(
+        diff2.files.map((f) => f.filePath),
+        ['README.md'],
+      );
+    } finally {
+      store.close();
+    }
+  });
+
   it('handles unborn HEAD empty repos, renames, and line-shift-invariant hunkKey', async () => {
     const root = createTempDir('ts-empty-');
     const { paths } = initializeStateRoot(path.join(root, 'state'));

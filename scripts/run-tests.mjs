@@ -115,16 +115,17 @@ const hasReporterFlag = normalizedExtraArgs.some(
   (arg) => arg === '--test-reporter' || arg.startsWith('--test-reporter='),
 );
 
-const DEFAULT_TEST_CONCURRENCY = Math.min(
-  8,
-  Math.max(
-    4,
-    Number(process.env['AD_TEST_CONCURRENCY']) ||
-      (typeof os.availableParallelism === 'function'
-        ? os.availableParallelism()
-        : os.cpus().length),
-  ),
-);
+const availableCpus =
+  typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
+const explicitConcurrency = Number(process.env['AD_TEST_CONCURRENCY']);
+const DEFAULT_TEST_CONCURRENCY =
+  Number.isInteger(explicitConcurrency) && explicitConcurrency > 0
+    ? explicitConcurrency
+    : integrationOnly
+      ? process.platform === 'win32'
+        ? Math.min(3, Math.max(2, availableCpus))
+        : Math.min(8, Math.max(4, availableCpus * 2))
+      : Math.min(8, Math.max(4, availableCpus));
 
 const nodeArgs = [
   '--expose-gc',

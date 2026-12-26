@@ -31,6 +31,9 @@ if (args.includes('--version')) {
   process.stdout.write('claude 1.0.0-nosid\\n');
   process.exit(0);
 }
+if (args[0] === 'auth' || args.includes('--help') || args.includes('-h')) {
+  process.exit(1);
+}
 let ran = false;
 const run = () => {
   if (ran) return;
