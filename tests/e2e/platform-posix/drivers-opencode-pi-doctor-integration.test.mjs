@@ -85,6 +85,9 @@ if (args.includes('--list-models')) {
   process.stdout.write('fixture/deepseek-v3\\n');
   process.exit(0);
 }
+if (args.includes('--help') || args.includes('-h')) {
+  process.exit(0);
+}
 
 const cfg = JSON.parse(fs.readFileSync(${JSON.stringify(modeFilePath)}, 'utf8'));
 const sessIdx = args.indexOf('--session');
@@ -130,6 +133,9 @@ if (args.includes('--version')) {
 }
 if (args.includes('--list-models')) {
   process.stdout.write('fixture/deepseek-v3\\n');
+  process.exit(0);
+}
+if (args.includes('--help') || args.includes('-h')) {
   process.exit(0);
 }
 

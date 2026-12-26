@@ -305,6 +305,9 @@ if (process.argv.includes('--version') || process.argv.includes('-v')) {
   console.log('2.1.0');
   process.exit(0);
 }
+if (process.argv[2] === 'auth' || process.argv.includes('--help') || process.argv.includes('-h')) {
+  process.exit(1);
+}
 process.stdin.resume();
 process.stdout.on('error', () => process.exit(1));
 const chunk = Buffer.alloc(1024 * 1024, 0x41); // 1 MiB of 'A' with ZERO 0x0a bytes
@@ -352,6 +355,9 @@ const fs = require('node:fs');
 if (process.argv.includes('--version') || process.argv.includes('-v')) {
   console.log('2.1.0');
   process.exit(0);
+}
+if (process.argv[2] === 'auth' || process.argv.includes('--help') || process.argv.includes('-h')) {
+  process.exit(1);
 }
 try { fs.closeSync(0); } catch {}
 process.stderr.write('Immediate exit closing stdin\\n');
@@ -680,6 +686,7 @@ time.sleep(30)
             'evil ) nm (2)',
             `if (process.argv.includes('--version') || process.argv.includes('-v')) { console.log('0.5.0'); process.exit(0); }
 if (process.argv.includes('--list-models')) { console.log('anthropic/claude-sonnet-4-5'); process.exit(0); }
+if (process.argv.includes('--help') || process.argv.includes('-h')) { process.exit(0); }
 process.stdin.resume();
 process.stdout.write(JSON.stringify({ type: 'session', id: 's-comm' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');
@@ -715,6 +722,7 @@ process.exit(0);
           `
 if (process.argv.includes('--version') || process.argv.includes('-v')) { console.log('0.5.0'); process.exit(0); }
 if (process.argv.includes('--list-models')) { console.log('anthropic/claude-sonnet-4-5'); process.exit(0); }
+if (process.argv.includes('--help') || process.argv.includes('-h')) { process.exit(0); }
 process.stdin.resume();
 process.stdout.write(JSON.stringify({ type: 'session', id: 's-comm' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');

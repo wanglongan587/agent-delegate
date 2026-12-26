@@ -92,6 +92,9 @@ if (args.includes('--version')) {
   process.stdout.write('claude 1.0.0-giant\\n');
   process.exit(0);
 }
+if (args[0] === 'auth' || args.includes('--help') || args.includes('-h')) {
+  process.exit(1);
+}
 function writeLine(str) {
   return new Promise((resolve, reject) => {
     if (process.stdout.write(str)) {

@@ -49,6 +49,9 @@ if (args.includes('--version')) {
   process.stdout.write('claude 1.0.0-inject-stub\\n');
   process.exit(0);
 }
+if (args[0] === 'auth' || args.includes('--help') || args.includes('-h')) {
+  process.exit(1);
+}
 let ran = false;
 const run = () => {
   if (ran) return;
@@ -86,6 +89,9 @@ const args = process.argv.slice(2);
 if (args.includes('--version')) {
   process.stdout.write('claude 1.0.0-escape-stub\\n');
   process.exit(0);
+}
+if (args[0] === 'auth' || args.includes('--help') || args.includes('-h')) {
+  process.exit(1);
 }
 let ran = false;
 const run = () => {
@@ -791,6 +797,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         env: {
           ...process.env,
           HOME: world.fakeHome,
+          FAKE_CLI_STATE_DIR: path.join(world.rootDir, 'fake-cli-state'),
           ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
           FAKE_CLI_SCENARIO_FILE: scenFile,
         },
