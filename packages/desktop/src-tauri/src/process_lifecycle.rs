@@ -65,10 +65,9 @@ pub(crate) fn spawn_managed_daemon(
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|parent| parent.to_path_buf()));
-    let paths =
-        resolve_daemon_spawn_paths_with_roots(resource_dir, exe_dir.as_deref()).map_err(|err| {
-            append_desktop_daemon_failure_log(state_dir, &err, None);
-            err
+    let paths = resolve_daemon_spawn_paths_with_roots(resource_dir, exe_dir.as_deref())
+        .inspect_err(|err| {
+            append_desktop_daemon_failure_log(state_dir, err, None);
         })?;
 
     let mut cmd = Command::new(&paths.node_exe);
@@ -529,38 +528,33 @@ mod tests {
         });
         std::fs::write(&daemon_json, payload.to_string()).expect("write daemon.json");
 
-        assert_eq!(
-            remove_daemon_info_if_match(&dir, 9999, 51234, "2026-12-06T12:00:00.000Z")
-                .expect("pid mismatch"),
-            false
+        assert!(
+            !remove_daemon_info_if_match(&dir, 9999, 51234, "2026-12-06T12:00:00.000Z")
+                .expect("pid mismatch")
         );
         assert!(daemon_json.exists());
 
-        assert_eq!(
-            remove_daemon_info_if_match(&dir, 4242, 51235, "2026-12-06T12:00:00.000Z")
-                .expect("port mismatch"),
-            false
+        assert!(
+            !remove_daemon_info_if_match(&dir, 4242, 51235, "2026-12-06T12:00:00.000Z")
+                .expect("port mismatch")
         );
         assert!(daemon_json.exists());
 
-        assert_eq!(
-            remove_daemon_info_if_match(&dir, 4242, 51234, "2026-12-06T12:00:01.000Z")
-                .expect("startedAt mismatch"),
-            false
+        assert!(
+            !remove_daemon_info_if_match(&dir, 4242, 51234, "2026-12-06T12:00:01.000Z")
+                .expect("startedAt mismatch")
         );
         assert!(daemon_json.exists());
 
-        assert_eq!(
+        assert!(
             remove_daemon_info_if_match(&dir, 4242, 51234, "2026-12-06T12:00:00.000Z")
-                .expect("exact match"),
-            true
+                .expect("exact match")
         );
         assert!(!daemon_json.exists());
 
-        assert_eq!(
-            remove_daemon_info_if_match(&dir, 4242, 51234, "2026-12-06T12:00:00.000Z")
-                .expect("missing file"),
-            false
+        assert!(
+            !remove_daemon_info_if_match(&dir, 4242, 51234, "2026-12-06T12:00:00.000Z")
+                .expect("missing file")
         );
 
         let _ = std::fs::remove_dir_all(&dir);

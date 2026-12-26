@@ -3,10 +3,15 @@ pub fn focus_existing_desktop_window(primary_pid: Option<u32>) -> bool {
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    #[allow(clippy::upper_case_acronyms)]
     type HWND = *mut c_void;
+    #[allow(clippy::upper_case_acronyms)]
     type BOOL = i32;
+    #[allow(clippy::upper_case_acronyms)]
     type LPARAM = isize;
+    #[allow(clippy::upper_case_acronyms)]
     type DWORD = u32;
+    #[allow(clippy::upper_case_acronyms)]
     type UINT = u32;
 
     const SW_SHOW: i32 = 5;

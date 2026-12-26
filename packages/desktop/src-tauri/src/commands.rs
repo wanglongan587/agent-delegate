@@ -183,7 +183,8 @@ fn build_editor_args(
             }
             vec![clean_target.to_string()]
         }
-        "agy" | _ => vec![clean_target.to_string()],
+        // "agy" opens the target directly without --goto; fall through cleanly.
+        _ => vec![clean_target.to_string()],
     }
 }
 
@@ -337,8 +338,8 @@ fn spawn_file_explorer(canonical: &Path, clean_target: &str) -> Result<(), Strin
 mod tests {
     use super::{
         build_editor_args, build_windows_cmd_raw_args, build_windows_explorer_select_raw_arg,
-        canonicalize_editor_target, strip_windows_verbatim_prefix, validate_safe_cmd_arg,
-        WINDOWS_CMD_WRAPPER_FLAGS,
+        canonicalize_editor_target, pick_local_folder, strip_windows_verbatim_prefix,
+        validate_safe_cmd_arg, WINDOWS_CMD_WRAPPER_FLAGS,
     };
     use std::path::Path;
 

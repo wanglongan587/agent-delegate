@@ -59,7 +59,7 @@ pub fn run() {
             );
             if let Err(err) = daemon.start() {
                 eprintln!("[agent-delegate-desktop] daemon startup failed: {}", err);
-                return Err(std::io::Error::new(std::io::ErrorKind::Other, err).into());
+                return Err(std::io::Error::other(err).into());
             }
 
             app.manage(AppState {

@@ -94,7 +94,8 @@ jobs:
         run: pnpm run check
       - name: Check Tauri desktop Rust crate and portable runtime cleanliness
         run: |
-          cargo check --manifest-path packages/desktop/src-tauri/Cargo.toml
+          cargo clippy --manifest-path packages/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path packages/desktop/src-tauri/Cargo.toml
           node packages/desktop/scripts/bundle-portable-node.mjs
       - name: Run full workspace unit tests (Clean-Stderr)
         run: pnpm -r test

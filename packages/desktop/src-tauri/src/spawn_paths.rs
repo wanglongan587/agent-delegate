@@ -87,16 +87,14 @@ pub fn resolve_daemon_spawn_paths_with_roots(
     exe_dir: Option<&Path>,
 ) -> Result<DaemonSpawnPaths, String> {
     let mut candidate_runtime_dirs = Vec::<PathBuf>::new();
-    for base_opt in [resource_dir, exe_dir] {
-        if let Some(base) = base_opt {
-            let normalized = strip_windows_verbatim_path(base);
-            for candidate in [
-                normalized.join("runtime"),
-                normalized.join("resources").join("runtime"),
-            ] {
-                if !candidate_runtime_dirs.contains(&candidate) {
-                    candidate_runtime_dirs.push(candidate);
-                }
+    for base in [resource_dir, exe_dir].into_iter().flatten() {
+        let normalized = strip_windows_verbatim_path(base);
+        for candidate in [
+            normalized.join("runtime"),
+            normalized.join("resources").join("runtime"),
+        ] {
+            if !candidate_runtime_dirs.contains(&candidate) {
+                candidate_runtime_dirs.push(candidate);
             }
         }
     }
