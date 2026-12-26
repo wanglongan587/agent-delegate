@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   DriversModelsResponse,
@@ -1086,14 +1083,5 @@ describe('Wave B1 · Navigation, Shell, Sidebar & Dialog Fixes', () => {
     } finally {
       await dom.cleanup();
     }
-
-    const baseDir = path.dirname(fileURLToPath(import.meta.url));
-    const cssPath = existsSync(path.resolve(baseDir, '../src/client/styles/fix-navigation.css'))
-      ? path.resolve(baseDir, '../src/client/styles/fix-navigation.css')
-      : path.resolve(baseDir, 'client/styles/fix-navigation.css');
-    const css = readFileSync(cssPath, 'utf8');
-    assert.equal(css.includes('.thread-row:focus-within'), false);
-    assert.equal(/(linear|radial|conic)-gradient/i.test(css), false);
-    assert.equal(/@keyframes/i.test(css), false);
   });
 });

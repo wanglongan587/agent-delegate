@@ -1,0 +1,309 @@
+@layer features {
+  /* Wave B3 — Thread stream, plan cards & inline permissions overrides.
+   * Loaded after presence-surfaces.css and workbench.css in main.tsx.
+   */
+
+  /* M08-002: System failure card */
+  .execution-failure-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--semantic-danger-border, var(--border-subtle));
+    border-left: 3px solid var(--semantic-danger-fg, var(--sig-del));
+    background: var(--semantic-danger-bg, var(--bg-sunken));
+  }
+
+  .execution-failure-card p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm, 13px);
+    line-height: 1.5;
+  }
+
+  .execution-failure-card strong {
+    color: var(--semantic-danger-fg, var(--sig-del));
+    font-weight: 600;
+  }
+
+  /* Neutral user-stopped notice (replaces red FailureDiagnosticCard on explicit abort) */
+  .turn-stopped-notice {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    line-height: 1.5;
+  }
+
+  .turn-stopped-notice strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .turn-stopped-notice__summary {
+    color: var(--text-secondary);
+  }
+
+  /* M08-011 / M08-034: Speaker byline, thinking chevron rotation, tabular-nums */
+  .v6-byline-mono {
+    min-width: 25px;
+    width: auto;
+    height: 25px;
+    padding: 0 2px;
+    white-space: nowrap;
+    line-height: 1.5;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .turn-thinking-chev {
+    flex-shrink: 0;
+    color: currentColor;
+    transition: transform 180ms var(--ease-studio);
+  }
+
+  .turn-thinking-header[data-open='true'] .turn-thinking-chev,
+  .turn-tool-group-toggle[aria-expanded='true'] .turn-thinking-chev {
+    transform: rotate(90deg);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* M08-027: Keep message hover toolbar accessible on touch / coarse pointers */
+  @media (hover: none), (pointer: coarse) {
+    .turn-hover-toolbar {
+      opacity: 0.85;
+      pointer-events: auto;
+    }
+  }
+
+  /* M09-016 / M09-017: Prototype borderless .plan-output with clean hairline subtask dividers */
+  .plan-approval-card {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+  }
+
+  .plan-approval-card .delegation-list {
+    gap: 0;
+    border-left: 0;
+    padding-left: 0;
+    margin-left: 0;
+  }
+
+  .plan-approval-subtasks {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: 0;
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .plan-approval-subtask-row,
+  .plan-approval-card .delegation-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border-hairline);
+    font-size: var(--fs-ui);
+  }
+
+  .plan-approval-readonly-foot {
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: var(--fs-ui);
+  }
+
+  .plan-cancel-trigger {
+    opacity: 0.72;
+    color: var(--text-muted);
+    transition: opacity 150ms var(--ease-studio), color 150ms var(--ease-studio);
+  }
+
+  .plan-cancel-trigger:hover,
+  .plan-cancel-trigger:focus-visible {
+    opacity: 1;
+    color: var(--semantic-danger-fg, var(--sig-del));
+  }
+
+  /* M09-012 / M09-034 / M09-048: Inline permission surface (Prototype .perm-card) */
+  .center-stream .perm-surface {
+    gap: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-xl);
+    padding: 16px;
+    box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-raised);
+  }
+
+  .center-stream .perm-surface.perm-surface--resolved {
+    box-shadow: inset 3px 0 0 0 var(--sig-add), var(--shadow-raised);
+  }
+
+  .center-stream .perm-surface.perm-surface--denied {
+    box-shadow: inset 3px 0 0 0 var(--sig-del), var(--shadow-raised);
+  }
+
+  .center-stream .perm-surface.is-targeted {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+    box-shadow: inset 3px 0 0 0 var(--sig-attend), 0 0 0 3px var(--sig-attend-soft);
+  }
+
+  .center-stream .perm-surface .why {
+    padding: 10px 12px;
+    border: none;
+    border-radius: var(--r-sm);
+    font-size: var(--fs-ui);
+  }
+
+  .center-stream .perm-surface .why[data-outside='false'] {
+    color: var(--text-secondary);
+    background: var(--bg-sunken);
+  }
+
+  .center-stream .perm-surface .why[data-outside='true'] {
+    color: var(--sig-attend-ink);
+    background: var(--sig-attend-soft);
+  }
+
+  .center-stream .perm-surface .inbox-kv {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 10px;
+    font-size: var(--fs-ui);
+  }
+
+  .center-stream .perm-surface .inbox-note {
+    font-size: var(--fs-code);
+    line-height: 1.55;
+    color: var(--text-muted);
+  }
+
+  .center-stream .perm-cmd {
+    padding: 8px 10px;
+    border: none;
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    white-space: pre;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+  }
+
+  .center-stream .perm-cmd::before {
+    content: '$ ';
+    color: var(--text-muted);
+  }
+
+  /* M09-018 / M02-027: Delivery receipt & ceremony transitions (no @keyframes) */
+  .center-stream .delivery-receipt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+  }
+
+  .center-stream .delivery-receipt--merged {
+    background: var(--sig-add-soft);
+    color: var(--text-primary);
+  }
+
+  .center-stream .delivery-receipt--dropped {
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+  }
+
+  .center-stream .delivery-receipt--dropped svg {
+    color: var(--sig-del);
+    flex-shrink: 0;
+  }
+
+  .delivery-subtask-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transform: scale(1);
+    transition: transform 220ms var(--ease-studio), opacity 220ms var(--ease-studio);
+  }
+
+  @starting-style {
+    .delivery-subtask-check {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+
+  .delivery-evidence,
+  .delivery-foot {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 220ms var(--ease-studio), transform 220ms var(--ease-studio);
+  }
+
+  @starting-style {
+    .delivery-evidence,
+    .delivery-foot {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .delivery-subtask-check,
+    .delivery-evidence,
+    .delivery-foot,
+    .turn-thinking-chev,
+    .plan-cancel-trigger {
+      transition: none;
+    }
+  }
+
+  /* M10-035: Seamless scroll-to-latest pill above composer (no full-width border-top seam) */
+  .composer-hint-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    height: auto;
+    padding: 2px 12px 4px;
+    border-top: none;
+    background: var(--bg-surface);
+  }
+
+  .composer-hint-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 12px;
+    border-radius: var(--r-xl);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    box-shadow: var(--v6-paper-shadow);
+    color: var(--text-secondary);
+    font-size: var(--text-sm, 13px);
+  }
+}

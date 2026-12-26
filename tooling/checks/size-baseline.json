@@ -99,46 +99,6 @@
       "owner": "@agent-delegate/web",
       "lines": 884,
       "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
-    },
-    "packages/web/src/client/styles/assets.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 813,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
-    },
-    "packages/web/src/client/styles/components.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 949,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
-    },
-    "packages/web/src/client/styles/fix-composer.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 862,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
-    },
-    "packages/web/src/client/styles/presence-output.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 2180,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
-    },
-    "packages/web/src/client/styles/presence-shell.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 959,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
-    },
-    "packages/web/src/client/styles/presence-surfaces.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 1872,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
-    },
-    "packages/web/src/client/styles/primitives.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 1824,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
-    },
-    "packages/web/src/client/styles/workbench.css": {
-      "owner": "@agent-delegate/web",
-      "lines": 4448,
-      "splitPlan": "Migrate stylesheet rules into CSS @layer (tokens, base, ui, features) and split into owning Web feature stylesheets (<500 lines each)."
     }
   }
 }

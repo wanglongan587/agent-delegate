@@ -21,18 +21,7 @@
     "scripts/worktree.mjs": 1,
     "tooling/checks/check-repo-hygiene.mjs": 1
   },
-  "stylelintExemptions": {
-    "packages/web/src/client/styles/components.css": 2,
-    "packages/web/src/client/styles/fix-navigation.css": 2,
-    "packages/web/src/client/styles/inbox.css": 4,
-    "packages/web/src/client/styles/presence-output.css": 4,
-    "packages/web/src/client/styles/presence-shell.css": 58,
-    "packages/web/src/client/styles/presence-surfaces.css": 4,
-    "packages/web/src/client/styles/primitives.css": 11,
-    "packages/web/src/client/styles/review.css": 3,
-    "packages/web/src/client/styles/tokens.css": 80,
-    "packages/web/src/client/styles/workbench.css": 25
-  },
+  "stylelintExemptions": {},
   "sourceTextTestExemptions": [
     "packages/daemon/src/adapters/drivers/_shared/driver-utils.test.ts",
     "packages/daemon/src/adapters/drivers/claude-code/claude-code-driver.test.ts",
@@ -69,29 +58,12 @@
     "packages/desktop/scripts/desktop.test.mjs",
     "packages/desktop/scripts/track3-desktop-dialog.test.mjs",
     "packages/web/src/brand-mark.test.tsx",
-    "packages/web/src/codex-foundation.test.ts",
     "packages/web/src/codex-ui-redesign.test.tsx",
-    "packages/web/src/fix-b1.test.tsx",
-    "packages/web/src/fix-b4.test.tsx",
-    "packages/web/src/fix-b5.test.tsx",
-    "packages/web/src/fix-b6.test.tsx",
-    "packages/web/src/fix-b7.test.tsx",
-    "packages/web/src/fix-b8.test.tsx",
-    "packages/web/src/left-center.test.tsx",
     "packages/web/src/m3-diff-worktree.test.tsx",
-    "packages/web/src/m4-polish-lint.test.ts",
     "packages/web/src/m4-ux-remediation.test.tsx",
-    "packages/web/src/prototype-parity.test.tsx",
     "packages/web/src/step1-primitives.test.tsx",
-    "packages/web/src/step1-tokens-responsive.test.ts",
     "packages/web/src/step2a1-navigation.test.tsx",
     "packages/web/src/step2b2-stream-room.test.tsx",
-    "packages/web/src/step2c1a-diff-read.test.tsx",
-    "packages/web/src/track1-polish.test.tsx",
-    "packages/web/src/track2-design.test.tsx",
-    "packages/web/src/v6-parity-fixes.test.tsx",
-    "packages/web/src/v6-visual-align.test.tsx",
-    "packages/web/src/wave-a-p0.test.tsx",
-    "packages/web/src/wave-c-integration.test.tsx"
+    "packages/web/src/step2c1a-diff-read.test.tsx"
   ]
 }

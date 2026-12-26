@@ -1,0 +1,410 @@
+@layer features {
+  /* ==========================================================================
+     Agent Delegate · Presence v6 Scheme A Inbox Layout & Queue List
+     Shell header, category bar, dual-column split grid, left queue tickets,
+     empty state, and layout container breakpoints.
+     ========================================================================== */
+
+  /* 局部颜色：镜像已确认的原型取值（prototype presence.css:65-69），不进入全局 token 体系。 */
+  .inbox-desk-shell {
+    --desk-attend-border: #e8a145;
+    --desk-attend-halo: #e8a14514;
+
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-canvas);
+  }
+
+  .desk-head {
+    min-height: 64px;
+    padding: 12px 26px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    flex-shrink: 0;
+  }
+
+  .desk-head-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .desk-repo {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding-left: 20px;
+    border-left: 1px solid var(--border-subtle-emphasis);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--text-primary);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .desk-sep {
+    color: var(--text-muted);
+    opacity: 0.65;
+    margin: 0 2px;
+  }
+
+  .desk-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .desk-head-actions .btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--r-sm);
+  }
+
+  .desk-head-actions .btn--icon {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .desk-scroll {
+    flex: 1;
+    min-height: 0;
+    padding: clamp(24px, 4vh, 48px) clamp(22px, 3.2vw, 62px) 90px;
+  }
+
+  .desk {
+    max-width: 1190px;
+    margin: 0 auto;
+    container-type: inline-size;
+    container-name: desk;
+  }
+
+  .desk-brief {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    box-shadow: var(--v6-paper-shadow);
+    font-size: var(--fs-ui);
+  }
+
+  .desk-bar {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  .desk-bar h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 27px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 1.4;
+    color: var(--text-primary);
+  }
+
+  .desk-groups {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .desk-group-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio), border-color 130ms var(--ease-studio);
+  }
+
+  .desk-group-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .desk-group-btn[aria-selected='true'] {
+    color: var(--text-primary);
+    font-weight: 600;
+    background: var(--bg-surface);
+    border-color: var(--border-hairline);
+    box-shadow: var(--v6-paper-shadow);
+  }
+
+  .desk-group-count {
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .attend-count-inline {
+    color: var(--sig-attend-ink);
+    font-weight: 600;
+  }
+
+  .desk-sort {
+    margin-left: auto;
+    font-size: var(--fs-code);
+    height: 36px;
+    padding: 0 12px;
+  }
+
+  /* Split Queue + Decision Detail */
+  .desk-split {
+    display: grid;
+    grid-template-columns: minmax(295px, 33%) minmax(0, 1fr);
+    gap: clamp(18px, 2cqw, 30px);
+    align-items: start;
+  }
+
+  .desk-mobile-select {
+    display: none;
+  }
+
+  .desk-tickets {
+    display: grid;
+    gap: 9px;
+  }
+
+  .desk-ticket {
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 13px;
+    padding: 14px 16px;
+    min-height: 80px;
+    border-radius: var(--r-lg);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--v6-paper-shadow);
+    transition: border-color 160ms var(--ease-studio), background-color 160ms var(--ease-studio), transform 120ms var(--ease-studio);
+  }
+
+  .desk-ticket:hover {
+    border-color: var(--text-muted);
+  }
+
+  .desk-ticket:active {
+    transform: scale(0.985);
+  }
+
+  .desk-ticket.is-selected {
+    border-color: color-mix(in srgb, var(--text-muted) 60%, var(--bg-surface));
+    background: var(--bg-sidebar);
+  }
+
+  .desk-ticket.inbox-card--attend {
+    border-color: color-mix(in srgb, var(--desk-attend-border) 82%, var(--bg-surface));
+    background: color-mix(in srgb, var(--sig-attend-soft) 45%, var(--bg-surface));
+    box-shadow: 0 0 0 2px var(--desk-attend-halo);
+  }
+
+  .desk-ticket-symbol {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--r-md);
+    background: var(--bg-sidebar);
+    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .desk-ticket-symbol.chip--attend {
+    height: 36px;
+    padding: 0;
+    border: none;
+    background: var(--sig-attend-soft);
+    color: var(--sig-attend-ink);
+  }
+
+  .desk-ticket-text {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .desk-ticket-text strong {
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desk-ticket-text > span {
+    font-size: var(--fs-code);
+    line-height: 1.5;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desk-ticket-time {
+    align-self: start;
+    margin-top: 4px;
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  /* Clear / Empty state */
+  .desk-clear {
+    padding: 50px 20px;
+    text-align: center;
+    display: grid;
+    justify-items: center;
+    gap: 22px;
+    border-radius: var(--r-2xl);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--v6-paper-shadow);
+  }
+
+  .desk-clear h2 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 650;
+    line-height: 1.4;
+    letter-spacing: -0.03em;
+    color: var(--text-primary);
+  }
+
+  .desk-clear-icon {
+    color: var(--text-muted);
+  }
+
+  .desk-clear p {
+    margin: 0;
+    max-width: 460px;
+  }
+
+  .desk-clear-promises {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .inbox-empty-notice {
+    max-width: 560px;
+    justify-content: center;
+    text-align: left;
+    margin: 2px 0 6px;
+  }
+
+  .desk-clear-promises li {
+    padding: 4px 10px;
+    border-radius: var(--r-xs);
+    background: var(--bg-sidebar);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+  }
+
+  @container desk (max-width: 930px) {
+    .desk-split {
+      grid-template-columns: 285px minmax(0, 1fr);
+    }
+    .desk-ticket {
+      padding: 12px;
+      gap: 10px;
+    }
+  }
+
+  @container desk (max-width: 760px) {
+    .desk-bar {
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .desk-groups {
+      gap: 0;
+    }
+    .desk-group-btn {
+      padding: 0 8px;
+    }
+    .desk-split {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    .desk-mobile-select {
+      display: block;
+      width: 100%;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--border-subtle-emphasis);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: var(--fs-ui);
+    }
+    .desk-tickets {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      display: none;
+    }
+  }
+
+  @container desk (max-width: 600px) {
+    .desk-bar {
+      gap: 12px;
+      margin-bottom: 13px;
+    }
+    .desk-bar h1 {
+      font-size: 23px;
+    }
+    .desk-groups {
+      order: 3;
+      width: 100%;
+      justify-content: space-between;
+    }
+    .desk-group-btn {
+      height: 44px;
+      padding: 0 8px;
+      gap: 4px;
+      font-size: var(--fs-code);
+    }
+    .desk-tickets {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 5px;
+    }
+    .desk-ticket {
+      min-height: 58px;
+      padding: 9px 12px;
+    }
+    .desk-ticket-text {
+      gap: 1px;
+    }
+  }
+}

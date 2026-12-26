@@ -1,0 +1,388 @@
+@layer features {
+  .settings-category-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .settings-category-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--r-xs);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+  }
+
+  .settings-category-tab:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .settings-category-tab.is-active {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .settings-category-nav {
+    margin-left: auto;
+    border: 1px solid var(--border-hairline);
+  }
+
+  .settings-content-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Roster single-column list + scrollable editor */
+  .roster-split-view {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .roster-list-column {
+    width: 280px;
+    flex: 0 0 280px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border-hairline);
+    background-color: var(--bg-sidebar);
+  }
+
+  .roster-list-scroller {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .roster-role-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    text-align: left;
+    padding: 9px 10px;
+    border-radius: var(--r-xs);
+    border-left: 2px solid transparent;
+    transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+  }
+
+  .roster-role-row.is-active {
+    background-color: var(--bg-active);
+    border-left-color: var(--text-primary);
+  }
+
+  .roster-role-row__name {
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .roster-role-row.is-active .roster-role-row__name {
+    font-weight: 600;
+  }
+
+  .settings-shell .roster-role-row .roster-role-row__meta {
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+  }
+
+  .roster-role-row__skills {
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .roster-role-row__warn {
+    font-size: var(--fs-code);
+    color: var(--semantic-danger-fg);
+    font-weight: 500;
+  }
+
+  .roster-detail-column {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px 26px 48px;
+  }
+
+  .roster-editor-form {
+    max-width: 880px;
+  }
+
+  .roster-editor-form .field input[type='checkbox'],
+  .roster-editor-form .field input[type='radio'] {
+    width: auto;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    flex: 0 0 auto;
+  }
+
+  .roster-editor-form .field .roster-checkbox-label {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    white-space: nowrap;
+    color: var(--text-primary);
+    cursor: pointer;
+    align-self: flex-start;
+  }
+
+  .roster-editor-form .field .segmented {
+    align-self: flex-start;
+    background: var(--bg-sunken);
+    border-radius: var(--r-sm);
+  }
+
+  .roster-editor-form .segmented-btn[aria-checked='true'],
+  .segmented-btn[aria-checked='true'] {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: var(--v6-paper-shadow);
+  }
+
+  .roster-editor-form .textarea-tall {
+    min-height: 96px;
+  }
+
+  .roster-narrow-bar {
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .roster-engine-alert {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid var(--semantic-danger-fg);
+    border-radius: var(--r-xs);
+    background-color: var(--bg-surface);
+  }
+
+  .roster-error-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .roster-partial-warning {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--semantic-danger-border);
+    border-radius: var(--r-xs);
+    background: var(--semantic-danger-bg);
+    color: var(--semantic-danger-fg);
+    font-size: var(--fs-code);
+  }
+
+  .roster-delete-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--semantic-danger-border);
+    border-radius: var(--r-xs);
+    background: var(--semantic-danger-bg);
+    max-width: 520px;
+  }
+
+  .roster-save-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .roster-save-bar__status {
+    min-height: 20px;
+  }
+
+  .roster-save-feedback {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-code);
+  }
+
+  .roster-save-feedback--saved {
+    color: var(--status-success);
+    font-weight: 500;
+  }
+
+  .roster-save-feedback--dirty {
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  /* Clean vertical list for EnginesView (replaces nested bordered chip boxes) */
+  .engine-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .engine-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 4px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .engine-row--compact {
+    padding: 10px 4px;
+    gap: 4px;
+  }
+
+  .engine-row.is-highlighted {
+    padding-left: 12px;
+    border-left: 2px solid var(--text-primary);
+    background-color: var(--bg-surface);
+  }
+
+  .engine-row__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .engine-row__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .engine-consequence-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .engine-consequence-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--fs-code);
+    line-height: 1.5;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .settings-shell .v6-engine-card .engine-consequence-item--warn-neutral {
+    border-color: var(--border-strong);
+    background-color: var(--bg-intent-active);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .engine-nosuspend-note {
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--border-subtle-emphasis);
+    border-radius: var(--r-xs);
+    background-color: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  .engine-recovery-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border-hairline);
+    border-left: 2px solid var(--semantic-danger-fg);
+    border-radius: var(--r-xs);
+    background-color: var(--bg-surface);
+  }
+
+  /* Room members modal & header menu (zero 3-layer closed border nesting) */
+  .room-strategy-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .room-strategy-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 2px;
+    border-bottom: 1px solid var(--border-hairline);
+    cursor: pointer;
+  }
+
+  .group-header-menu-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .group-header-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    min-width: 210px;
+    z-index: var(--z-popover);
+  }
+
+  @media (min-width: 1024px) and (max-width: 1319px) {
+    .roster-list-column {
+      width: 240px;
+      flex: 0 0 240px;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .roster-split-view .roster-list-column {
+      width: 100%;
+      max-height: none;
+      flex: 1 1 auto;
+      border-right: none;
+      border-bottom: none;
+    }
+
+    .roster-detail-column {
+      padding: 16px 16px 48px;
+    }
+  }
+}

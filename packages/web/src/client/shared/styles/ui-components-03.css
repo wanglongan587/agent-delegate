@@ -1,0 +1,157 @@
+@layer ui {
+  /* ==========================================================================
+     M4 设置 · 通用（07 §4 S7 / §8.2 #10：主题开关从顶栏移到这里）
+     纪律：只用 token；≥13px；圆角只用 4 个 radius token；间距走 8px 栅格。
+     ========================================================================== */
+  .settings-general-wrap {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .general-theme-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .general-theme-option {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 160px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-size: var(--fs-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .general-theme-option:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  /* 选中态必须一眼可辨：描边 + 底色 + 字重（三者同时变，不靠颜色单独承担） */
+  .general-theme-option.is-active {
+    background: var(--bg-active);
+    border-color: var(--border-strong);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  .general-theme-option.is-active .general-theme-label {
+    font-weight: 600;
+  }
+
+  .general-theme-label {
+    font-size: var(--fs-ui);
+    color: var(--text-primary);
+  }
+
+  .general-theme-hint {
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .general-shortcuts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .general-shortcut-row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-size: var(--fs-ui);
+    color: var(--text-secondary);
+  }
+
+  .general-shortcut-row .kbd {
+    flex-shrink: 0;
+    min-width: 56px;
+    justify-content: center;
+  }
+
+  .general-version {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-size: var(--fs-ui);
+    color: var(--text-primary);
+  }
+
+  /* ── M5 ① 提案被拦卡（07 §6 失败态：计划期拦，不能不管） ─────────────────────── */
+
+  .proposal-rejected-card {
+    gap: 10px;
+  }
+
+  /* 历史卡（已有新提案）不再用「需要你」的琥珀描边——不再声称需要你。 */
+  .turn-entry--system[data-proposal-superseded='true'] {
+    border-left-color: var(--border-hairline);
+    background: transparent;
+  }
+
+  .turn-entry--system[data-proposal-superseded='true'] .why {
+    border-color: var(--border-hairline);
+    background: var(--bg-sunken);
+  }
+
+  .proposal-rejected-card__why {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .proposal-rejected-card__pairs {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--fs-ui);
+    color: var(--text-primary);
+  }
+
+  .proposal-rejected-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .proposal-rejected-card__actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: auto;
+    min-height: 30px;
+    padding: 6px 12px;
+    white-space: normal;
+    text-align: left;
+  }
+
+  .proposal-rejected-card__hint {
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  /* 主按钮里的说明文字必须跟着按钮自己的文字色走（否则深色主题下浅灰压在白底上对比度不足）。 */
+  .proposal-rejected-card__actions .btn-primary .proposal-rejected-card__hint {
+    color: inherit;
+    opacity: 0.78;
+  }
+
+  .proposal-rejected-card__sent {
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+}

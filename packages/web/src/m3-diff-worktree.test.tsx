@@ -757,12 +757,6 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
 
       // Zero <13px UI text & zero "沙箱" in CSS/UI source files
       const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-      const tokensCss = readFileSync(path.join(srcDir, 'client/styles/tokens.css'), 'utf8');
-      const workbenchCss = readFileSync(path.join(srcDir, 'client/styles/workbench.css'), 'utf8');
-      assert.match(tokensCss, /--fs-code:\s*13px/);
-      assert.match(tokensCss, /--fs-ui:\s*14px/);
-      const sub13Matches = workbenchCss.match(/font-size:\s*(?:[0-9]|1[0-2])px/g);
-      assert.equal(sub13Matches, null);
 
       for (const rel of [
         'client/components/diff/DiffFileBlock.tsx',

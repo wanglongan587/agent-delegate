@@ -635,7 +635,7 @@ export function KitchenSinkPreview(): ReactElement {
               elevation="sidebar"
               as="aside"
               className="ks-split-pane"
-              style={{ width: `${splitWidth}px` }}
+              style={{ ['--ks-split-w' as string]: `${splitWidth}px` }}
             >
               <div className="ks-stack">
                 <span className="ks-swatch__name">Sidebar 分栏 ({splitWidth}px)</span>

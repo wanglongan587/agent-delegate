@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -1934,23 +1931,5 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
     } finally {
       await dom.cleanup();
     }
-  });
-
-  it('enforces v4 Studio CSS breakpoints and ClearType typography without -webkit-font-smoothing: antialiased', () => {
-    const cssDir = path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      '..',
-      'src',
-      'client',
-      'styles',
-    );
-    const workbenchCss = readFileSync(path.join(cssDir, 'workbench.css'), 'utf8');
-    const tokensCss = readFileSync(path.join(cssDir, 'tokens.css'), 'utf8');
-
-    assert.match(workbenchCss, /@media \(max-width:\s*1319px\)/);
-    assert.match(workbenchCss, /@media \(max-width:\s*1023px\)/);
-    assert.match(workbenchCss, /@container composer/);
-    assert.equal(workbenchCss.includes('-webkit-font-smoothing: antialiased'), false);
-    assert.equal(tokensCss.includes('-webkit-font-smoothing: antialiased'), false);
   });
 });

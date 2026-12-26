@@ -52,11 +52,6 @@
     "packages/daemon/src/transport/mobile/m5-mobile-wiring.test.ts",
     "packages/daemon/src/transport/mobile/m5-mobile.test.ts",
     "packages/desktop/scripts/track3-desktop-dialog.test.mjs",
-    "packages/web/src/client/styles/fix-composer.css",
-    "packages/web/src/client/styles/fix-evidence.css",
-    "packages/web/src/client/styles/fix-navigation.css",
-    "packages/web/src/client/styles/fix-overlays.css",
-    "packages/web/src/client/styles/fix-thread.css",
     "packages/web/src/fix-b1.test.tsx",
     "packages/web/src/fix-b2.test.tsx",
     "packages/web/src/fix-b3.test.tsx",
@@ -72,7 +67,6 @@
     "packages/web/src/m3-room-model.test.ts",
     "packages/web/src/m4-challenger-web.test.tsx",
     "packages/web/src/m4-palette-model.test.ts",
-    "packages/web/src/m4-polish-lint.test.ts",
     "packages/web/src/m4-polish-ui.test.tsx",
     "packages/web/src/m4-ux-remediation.test.tsx",
     "packages/web/src/m5-proposal-card.test.tsx",
@@ -81,7 +75,6 @@
     "packages/web/src/phase3-ux.test.tsx",
     "packages/web/src/step1-overlay-focus.test.tsx",
     "packages/web/src/step1-primitives.test.tsx",
-    "packages/web/src/step1-tokens-responsive.test.ts",
     "packages/web/src/step1r-shared-cleanup.test.tsx",
     "packages/web/src/step2a1-navigation.test.tsx",
     "packages/web/src/step2b1-composer.test.tsx",
@@ -106,5 +99,6 @@
     "tests/e2e/tier3/",
     "tests/e2e/tier4/"
   ],
-  "distPollutionExemptPackages": []
+  "distPollutionExemptPackages": [],
+  "fixCssExemptions": []
 }

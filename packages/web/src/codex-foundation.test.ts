@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, mock } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type { EventEnvelope, Message, ToolCallFullOutputResponse } from '@agent-delegate/contracts';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { isClickableBacktickPath, isLocalFileHref } from './client/shared/lib/path-linkifier.js';
@@ -52,84 +50,6 @@ function makeAgentMessage(id: number, channelId: string, runId: string): Message
     createdAt: '2026-12-09T00:00:05.000Z',
   };
 }
-
-describe('Phase 6 CSS & Red Line invariants', () => {
-  const stylesDir = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '..',
-    'src',
-    'client',
-    'styles',
-  );
-  const tokensCss = readFileSync(path.join(stylesDir, 'tokens.css'), 'utf8');
-  const componentsCss = readFileSync(path.join(stylesDir, 'components.css'), 'utf8');
-  const workbenchCss = readFileSync(path.join(stylesDir, 'workbench.css'), 'utf8');
-
-  it('enforces platform-native-first ClearType typography, 880px stream width, and Codex tokens without font-smoothing', () => {
-    for (const css of [tokensCss, componentsCss, workbenchCss]) {
-      assert.equal(css.includes('font-smoothing'), false);
-      assert.equal(css.includes('沙箱'), false);
-      assert.equal(css.match(/font-size:\s*(?:[0-9]|1[0-2])px/g), null);
-    }
-
-    assert.match(tokensCss, /--lh-body:\s*1\.7;/);
-    assert.match(tokensCss, /--stream-max-w:\s*880px;/);
-    assert.equal(tokensCss.includes('Noto Sans SC'), false);
-
-    // Unified cross-platform native font stacks (no Inter fallback needed)
-    const sansLine = /--font-sans:\s*([^;]+);/.exec(tokensCss)?.[1] ?? '';
-    assert.ok(sansLine.includes('Segoe UI Variable Text'));
-    assert.ok(sansLine.includes('SF Pro Text'));
-    assert.ok(sansLine.includes('PingFang SC'));
-    assert.ok(sansLine.includes('Microsoft YaHei UI'));
-    assert.equal(sansLine.includes('Inter'), false);
-
-    const monoLine = /--font-mono:\s*([^;]+);/.exec(tokensCss)?.[1] ?? '';
-    assert.ok(monoLine.indexOf('Consolas') < monoLine.indexOf('JetBrains Mono'));
-
-    // Step 1 Swiss Rational Minimalism 4-level elevation & hairline tokens
-    assert.match(tokensCss, /--bg-canvas:\s*#0B0C0E;/);
-    assert.match(tokensCss, /--bg-sidebar:\s*#111215;/);
-    assert.match(tokensCss, /--bg-surface:\s*#17181C;/);
-    assert.match(tokensCss, /--bg-overlay:\s*#1E2025;/);
-    assert.match(tokensCss, /--border-hairline:\s*rgba\(255,\s*255,\s*255,\s*0\.07\);/);
-
-    assert.match(tokensCss, /--bg-canvas:\s*#FAFAFB;/);
-    assert.match(tokensCss, /--bg-sidebar:\s*#F3F4F6;/);
-    assert.match(tokensCss, /--bg-surface:\s*#FFFFFF;/);
-    assert.match(tokensCss, /--border-hairline:\s*rgba\(0,\s*0,\s*0,\s*0\.06\);/);
-    assert.match(tokensCss, /--ease-out-rapid:\s*cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\);/);
-
-    // Line-height var(--lh-body), no 68ch cap, 880px stream & composer, preserved breakpoints
-    assert.match(componentsCss, /\.markdown-view\s*\{[^}]*line-height:\s*var\(--lh-body\);/s);
-    assert.equal(componentsCss.includes('max-width: 68ch'), false);
-    assert.equal(workbenchCss.includes('max-width: 68ch'), false);
-    assert.match(workbenchCss, /\.turn-body\s*\{[^}]*line-height:\s*var\(--lh-body\);/s);
-    assert.match(workbenchCss, /\.stream-inner\s*\{[^}]*max-width:\s*var\(--stream-max-w\);/s);
-    assert.match(workbenchCss, /\.composer-frame\s*\{[^}]*max-width:\s*var\(--stream-max-w\);/s);
-    assert.match(workbenchCss, /@media \(max-width:\s*1319px\)/);
-    assert.match(workbenchCss, /@media \(max-width:\s*1023px\)/);
-    assert.match(workbenchCss, /@container composer/);
-
-    // Codex stream & markdown component selectors
-    for (const selector of [
-      '.md-table',
-      '.md-code-card',
-      '.codex-file-link',
-      '.codex-file-glyph',
-      '.turn-entry--user',
-      '.turn-hover-toolbar',
-      '.turn-thinking-header',
-      '.turn-tool-group',
-      '.codex-shell-card',
-      '.stream-settle-warning',
-      '.composer-box',
-    ]) {
-      assert.ok(workbenchCss.includes(selector), `Missing ${selector} in workbench.css`);
-    }
-    assert.match(workbenchCss, /\.codex-shell-card-output\s*\{[^}]*max-height:\s*220px;/s);
-  });
-});
 
 describe('Phase 6 syntax-highlight.ts (15 languages + lowlight + line-length guard)', () => {
   it('supports all 15 LanguageFamily members + plain and exhaustively maps KEYWORDS_BY_LANG', () => {

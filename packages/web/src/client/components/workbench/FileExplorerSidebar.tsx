@@ -641,7 +641,7 @@ export function FileExplorerSidebar({
     <aside
       id="file-explorer-sidebar"
       className="file-explorer-sidebar"
-      style={width !== undefined ? { width: `${width}px` } : undefined}
+      style={!isOverlayMode && width !== undefined ? { width: `${width}px` } : undefined}
       aria-label="文件管理器"
       onKeyDown={(ev) => {
         if (

@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   ChannelMember,
@@ -19,11 +16,6 @@ import { useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
-
-const testDir = path.dirname(fileURLToPath(import.meta.url));
-const stylesDir = existsSync(path.resolve(testDir, '../src/client/styles'))
-  ? path.resolve(testDir, '../src/client/styles')
-  : path.resolve(testDir, './client/styles');
 
 async function flushMicrotasks(rounds = 8): Promise<void> {
   for (let i = 0; i < rounds; i += 1) {
@@ -440,12 +432,6 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       const anchorChildren = dom.container.querySelectorAll('.ui-composer-shell__autocomplete > *');
       assert.equal(anchorChildren.length, 1, 'Single positioning anchor must hold exactly 1 overlay');
       assert.ok(dom.container.querySelector('.mention-popover[role="listbox"]'));
-
-      // Static CSS check: fix-composer.css scopes z-index to --z-popover (45 < Modal 50 < Drawer 60) and eliminates ghost box
-      const fixCss = readFileSync(path.join(stylesDir, 'fix-composer.css'), 'utf8');
-      assert.match(fixCss, /\.ui-composer-shell__autocomplete[\s\S]*z-index:\s*var\(--z-popover\);/);
-      assert.match(fixCss, /\.ui-composer-shell__autocomplete[\s\S]*background-color:\s*transparent;/);
-      assert.match(fixCss, /\.ui-popover\.composer-run-popover\s*\{[\s\S]*z-index:\s*var\(--z-popover\);/);
     } finally {
       console.warn = origWarn;
       await dom.cleanup();

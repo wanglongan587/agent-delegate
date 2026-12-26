@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type { Channel, EventEnvelope, ExecutionPlan, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
@@ -20,11 +17,6 @@ import { useReviewStore } from './client/stores/review-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 import { switchSurface } from './client/stores/ui-actions.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
-
-const testDir = dirname(fileURLToPath(import.meta.url));
-const clientDir = existsSync(resolve(testDir, '../src/client'))
-  ? resolve(testDir, '../src/client')
-  : resolve(testDir, './client');
 
 async function flushMicrotasks(ticks = 6): Promise<void> {
   for (let i = 0; i < ticks; i += 1) {
@@ -676,19 +668,5 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
     useChatStore.setState({ selectedChannelId: 'ch_t1' });
     switchSurface(2);
     assert.ok(['ch_r1', 'ch_r2'].includes(useChatStore.getState().selectedChannelId ?? ''));
-  });
-
-  it('CSS 静态纪律：fix-overlays.css 仅保留输入框收缩、Toast 层级、高对比度且不重建 palette.css，位置与外观归属 presence-shell.css', () => {
-    assert.equal(existsSync(join(clientDir, 'styles/palette.css')), false, '禁止重建 palette.css');
-    const css = readFileSync(join(clientDir, 'styles/fix-overlays.css'), 'utf8');
-    const shellCss = readFileSync(join(clientDir, 'styles/presence-shell.css'), 'utf8');
-    assert.match(css, /\.ui-command-input[\s\S]*flex-shrink:\s*0\s*;/);
-    assert.match(css, /--z-toast:\s*90\s*;/);
-    assert.match(css, /\.toast-stack\.v6-toasts[\s\S]*z-index:\s*var\(--z-toast\)\s*;/);
-    assert.equal(/bottom:\s*64px/.test(css), false, 'fix-overlays.css 不得再将 v6 通知覆盖回右下角');
-    assert.match(shellCss, /\.toast-stack\.v6-toasts[\s\S]*left:\s*50%\s*;[\s\S]*transform:\s*translateX\(-50%\)\s*;/);
-    assert.match(shellCss, /\.toast\.v6-toast\[data-level='attend'\][\s\S]*var\(--sig-attend\)/);
-    assert.match(css, /@media\s*\(forced-colors:\s*active\)/);
-    assert.match(css, /\.ui-pill-select__option\[data-highlight-mode='pointer'\]:not\(:focus-visible\)/);
   });
 });

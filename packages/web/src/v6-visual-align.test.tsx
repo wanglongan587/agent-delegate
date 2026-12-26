@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   DoctorReport,
@@ -37,9 +34,6 @@ import { formatHandoffChannelTitle, useRoomCardsStore } from './client/stores/ro
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
 
 async function flushMicrotasks(rounds = 8): Promise<void> {
   for (let i = 0; i < rounds; i += 1) {
@@ -549,19 +543,6 @@ describe('Presence v6 visual alignment regressions', () => {
   });
 
   it('D-37: settings vertical nav stacks tabs to 100% width on desktop and supports ArrowDown/ArrowUp', async () => {
-    const css = readFileSync(
-      join(__dirname, '..', 'src', 'client', 'styles', 'presence-surfaces.css'),
-      'utf8',
-    );
-    assert.match(
-      css,
-      /\.settings-shell\s+\.settings-category-tabs\s*\{[^}]*flex-direction:\s*column[^}]*width:\s*100%/s,
-    );
-    assert.match(
-      css,
-      /@media\s*\(max-width:\s*860px\)[\s\S]*\.settings-shell\s+\.settings-category-tabs\s*\{[^}]*flex-direction:\s*row/s,
-    );
-
     setSharedApiClient(makeStubApiClient());
     useAppStore.setState({
       authStatus: 'authenticated',
@@ -848,34 +829,6 @@ describe('Presence v6 visual alignment regressions', () => {
   });
 
   it('P2-1/P2-3/P2-4: mobile single-row header, expandable room reason, natural engine grid, and compact first-run details', async () => {
-    const surfacesCss = readFileSync(
-      join(__dirname, '..', 'src', 'client', 'styles', 'presence-surfaces.css'),
-      'utf8',
-    );
-    const navCss = readFileSync(
-      join(__dirname, '..', 'src', 'client', 'styles', 'fix-navigation.css'),
-      'utf8',
-    );
-    assert.match(surfacesCss, /\.settings-shell\s+\.engine-list\s*\{[^}]*align-items:\s*start/s);
-    assert.match(
-      navCss,
-      /@media\s*\(max-width:\s*720px\)[\s\S]*\.center-stream\s+\.center-header\s*\{[^}]*flex-wrap:\s*nowrap/s,
-    );
-    // P1-R3-1: nowrap/ellipsis must NOT apply at tablet/compact-desktop breakpoints (<=1023px / reading <=760px).
-    const mq1023Start = surfacesCss.indexOf('@media (max-width: 1023px)');
-    const container760Start = surfacesCss.indexOf('@container reading (max-width: 760px)');
-    const mq720Start = surfacesCss.indexOf('@media (max-width: 720px)');
-    assert.ok(mq1023Start >= 0 && container760Start > mq1023Start && mq720Start > container760Start);
-    const mq1023Block = surfacesCss.slice(mq1023Start, container760Start);
-    const container760Block = surfacesCss.slice(container760Start, mq720Start);
-    const mq720Block = surfacesCss.slice(mq720Start, surfacesCss.indexOf('@container reading (max-width: 580px)', mq720Start));
-    assert.equal(/\.room-queue__why[^{]*\{[^}]*(?:white-space:\s*nowrap|text-overflow:\s*ellipsis)/s.test(mq1023Block), false);
-    assert.equal(/\.room-queue__why[^{]*\{[^}]*(?:white-space:\s*nowrap|text-overflow:\s*ellipsis)/s.test(container760Block), false);
-    assert.match(
-      mq720Block,
-      /\.room-queue__why\[role='button'\]:not\(\[data-expanded='true'\]\)\s*\{[^}]*white-space:\s*nowrap[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/s,
-    );
-
     const dom = await createDomCtx(390, 844);
     try {
       // RoomRoutingSpine reason toggles data-expanded, aria-expanded, and visible full text

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -51,27 +51,6 @@ import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const testDir = path.dirname(fileURLToPath(import.meta.url));
-const clientDir = existsSync(path.resolve(testDir, '../src/client'))
-  ? path.resolve(testDir, '../src/client')
-  : path.resolve(testDir, './client');
-const stylesDir = path.join(clientDir, 'styles');
-
-function stripCssComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, '');
-}
-
-function readCssFiles(): Array<{ readonly name: string; readonly text: string }> {
-  return readdirSync(stylesDir)
-    .filter((f) => f.endsWith('.css'))
-    .sort()
-    .map((name) => ({ name, text: stripCssComments(readFileSync(joinPath(stylesDir, name), 'utf8')) }));
-}
-
-function joinPath(...parts: string[]): string {
-  return path.join(...parts);
-}
-
 function walkTsFiles(dir: string, out: string[] = []): string[] {
   for (const ent of readdirSync(dir)) {
     const abs = path.join(dir, ent);
@@ -80,118 +59,6 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
     else if (ent.endsWith('.ts') || ent.endsWith('.tsx')) out.push(abs);
   }
   return out;
-}
-
-function loadFullMainCss(): string {
-  const workbenchRaw = readFileSync(path.join(stylesDir, 'workbench.css'), 'utf8').replace(
-    /^@import\s+['"]\.\/([^'"]+)['"]\s*;\s*$/gm,
-    (_m, rel: string) => readFileSync(path.join(stylesDir, rel), 'utf8'),
-  );
-  const orderedRest = [
-    'primitives.css',
-    'presence-shell.css',
-    'presence-inbox-layout.css',
-    'presence-inbox-detail.css',
-    'presence-output.css',
-    'presence-surfaces.css',
-  ]
-    .filter((f) => existsSync(path.join(stylesDir, f)))
-    .map((f) => readFileSync(path.join(stylesDir, f), 'utf8'));
-  return [workbenchRaw, ...orderedRest].join('\n');
-}
-
-interface RootRule {
-  readonly selectorList: readonly string[];
-  readonly maxWidth: number | null;
-  readonly declarations: Record<string, string>;
-  readonly order: number;
-}
-
-function parseRootRules(rawCss: string): RootRule[] {
-  const css = stripCssComments(rawCss);
-  const rules: RootRule[] = [];
-  let order = 0;
-  function parseDecls(body: string): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const m of body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
-      out[m[1]!] = m[2]!.trim();
-    }
-    return out;
-  }
-  function scanBlock(src: string, maxWidth: number | null): void {
-    let i = 0;
-    while (i < src.length) {
-      while (i < src.length && /\s/.test(src[i]!)) i += 1;
-      if (i >= src.length) break;
-      const open = src.indexOf('{', i);
-      if (open === -1) break;
-      const header = src.slice(i, open).trim();
-      let depth = 1;
-      let j = open + 1;
-      while (j < src.length && depth > 0) {
-        if (src[j] === '{') depth += 1;
-        else if (src[j] === '}') depth -= 1;
-        j += 1;
-      }
-      const body = src.slice(open + 1, j - 1);
-      i = j;
-      if (header.startsWith('@media')) {
-        const mw = /max-width:\s*(\d+)px/i.exec(header);
-        if (mw) scanBlock(body, Number(mw[1]));
-        continue;
-      }
-      if (header.startsWith('@')) continue;
-      const selectors = header
-        .split(',')
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0);
-      if (selectors.some((s) => s.startsWith(':root'))) {
-        const declarations = parseDecls(body);
-        if (Object.keys(declarations).length > 0) {
-          rules.push({ selectorList: selectors, maxWidth, declarations, order: order++ });
-        }
-      }
-    }
-  }
-  scanBlock(css, null);
-  return rules;
-}
-
-function selectorMatchesRoot(selector: string, theme: 'dark' | 'light' | null): number | null {
-  if (!selector.startsWith(':root')) return null;
-  const rest = selector.slice(':root'.length).trim();
-  if (rest === '') return 10;
-  const attr = /^\[data-theme=['"](dark|light)['"]\]$/.exec(rest);
-  if (attr) return theme === attr[1] ? 20 : null;
-  return null;
-}
-
-function resolveCascadeVar(
-  rules: readonly RootRule[],
-  varName: string,
-  theme: 'dark' | 'light' | null,
-  viewportWidth: number,
-): string | undefined {
-  let winner: { specificity: number; order: number; value: string } | null = null;
-  for (const rule of rules) {
-    if (rule.maxWidth !== null && viewportWidth > rule.maxWidth) continue;
-    const val = rule.declarations[varName];
-    if (val === undefined) continue;
-    let bestSpec = -1;
-    for (const sel of rule.selectorList) {
-      const spec = selectorMatchesRoot(sel, theme);
-      if (spec !== null && spec > bestSpec) bestSpec = spec;
-    }
-    if (bestSpec < 0) continue;
-    if (
-      winner === null ||
-      bestSpec > winner.specificity ||
-      (bestSpec === winner.specificity && rule.order > winner.order)
-    ) {
-      winner = { specificity: bestSpec, order: rule.order, value: val };
-    }
-  }
-  return winner?.value;
 }
 
 function makeJsonResponse(status: number, body: unknown): Response {
@@ -804,41 +671,6 @@ afterEach(() => {
 });
 
 describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () => {
-  it('M01-001 counterevidence: zero .diff-line-add-btn occurrences in client CSS/TSX', () => {
-    const cssHits = readCssFiles().filter((f) => f.text.includes('diff-line-add-btn'));
-    const tsHits = walkTsFiles(clientDir).filter((f) =>
-      readFileSync(f, 'utf8').includes('diff-line-add-btn'),
-    );
-    assert.deepEqual(cssHits, []);
-    assert.deepEqual(tsHits, []);
-  });
-
-  it('A1 (M02-001, M04-001, M01-002, M01-004, M02-002): tokens, contrast, active guard, keyframes, and zero attend leak', () => {
-    const cssFiles = readCssFiles();
-    const shell = cssFiles.find((f) => f.name === 'presence-shell.css')!.text;
-    const assets = cssFiles.find((f) => f.name === 'assets.css')!.text;
-
-    // M02-001: --sig-verify-solid in presence-shell.css must match #2B63F2 (not #2f6bff)
-    assert.equal(/--sig-verify-solid:\s*#2f6bff\b/i.test(shell), false, 'presence-shell.css must not override --sig-verify-solid to #2f6bff');
-    assert.match(shell, /--sig-verify-solid:\s*#2B63F2\b/i);
-
-    // M04-001: .btn:active must guard :not(:disabled)
-    assert.equal(/\.btn:active\s*\{/.test(shell), false, '.btn:active must include :not(:disabled)');
-    assert.match(shell, /\.btn:active:not\(:disabled\)/);
-
-    // M01-004 / M01-011: --sig-attend-ink in light theme must be #9A4A06 and no raw #df8b2e leak
-    assert.match(shell, /--sig-attend-ink:\s*#9A4A06\b/i);
-    assert.equal(/#df8b2e/i.test(shell), false, 'presence-shell.css must not use raw #df8b2e');
-
-    // M01-002: assets.css must not reference undefined var(--danger)
-    assert.equal(/var\(--danger\)/.test(assets), false, 'assets.css must not use undefined var(--danger)');
-
-    // M02-002: single @keyframes presence-pulse definition across CSS
-    const pulseDefs = cssFiles.flatMap((f) =>
-      [...f.text.matchAll(/@keyframes\s+presence-pulse\b/g)].map(() => f.name),
-    );
-    assert.equal(pulseDefs.length, 1, `Expected 1 @keyframes presence-pulse, found ${pulseDefs.length} (${pulseDefs.join(', ')})`);
-  });
 
   it('A2 (M13-003): plan-less thread, {} diff payload, reviewChannelId === null, and non-ready_to_merge never leak foreign diff or enter write mode', async () => {
     resetAllStores();
@@ -1142,18 +974,6 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
   });
 
   it('A3 (M13-002): D3-A responsive widths in full main.tsx cascade & >=1660px async ready_to_merge auto-expand', async () => {
-    const css = loadFullMainCss();
-    const rules = parseRootRules(css);
-
-    for (const width of [1024, 1100, 1280, 1319]) {
-      assert.equal(resolveCascadeVar(rules, '--sidebar-w', 'light', width), '232px', `width ${width} --sidebar-w`);
-      assert.equal(resolveCascadeVar(rules, '--diffpane-w', 'light', width), '390px', `width ${width} --diffpane-w`);
-    }
-    for (const width of [1320, 1440]) {
-      assert.equal(resolveCascadeVar(rules, '--sidebar-w', 'light', width), '260px', `width ${width} --sidebar-w`);
-      assert.equal(resolveCascadeVar(rules, '--diffpane-w', 'light', width), '460px', `width ${width} --diffpane-w`);
-    }
-
     // >=1660px async ready_to_merge auto-expand
     resetAllStores();
     const ws = makeWs('ws_wide');
@@ -1593,27 +1413,6 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     } finally {
       await dom.cleanup();
     }
-  });
-
-  it('A8 (M11-003, M11-006, M04-003): review-file / diff-file-block / diff-split-cell do not clip comments, flex height, or focus rings', () => {
-    const cssFiles = readCssFiles();
-    const reviewCss = cssFiles.find((f) => f.name === 'review.css')!.text;
-    const workbenchCss = cssFiles.find((f) => f.name === 'workbench.css')!.text;
-
-    const reviewFileRule = /\.review-file\s*\{([^}]*)\}/.exec(reviewCss)?.[1] ?? '';
-    assert.equal(/overflow\s*:\s*hidden\b/.test(reviewFileRule), false, '.review-file must not clip comments with overflow: hidden');
-
-    const diffFileBlockRule = /\.diff-file-block\s*\{([^}]*)\}/.exec(workbenchCss)?.[1] ?? '';
-    assert.match(diffFileBlockRule, /flex-shrink\s*:\s*0\b/, '.diff-file-block must set flex-shrink: 0');
-
-    const splitCellRule = /\.diff-split-cell\s*\{([^}]*)\}/.exec(workbenchCss)?.[1] ?? '';
-    assert.equal(/overflow\s*:\s*hidden\b/.test(splitCellRule), false, '.diff-split-cell must not clip focus rings with overflow: hidden');
-  });
-
-  it('A9 (M04-002): .quick-open-popover does not statically pin left: 0 on right-anchored container', () => {
-    const workbenchCss = readCssFiles().find((f) => f.name === 'workbench.css')!.text;
-    const popoverRule = /\.quick-open-popover\s*\{([^}]*)\}/.exec(workbenchCss)?.[1] ?? '';
-    assert.equal(/\bleft\s*:\s*0\s*;/.test(popoverRule), false, '.quick-open-popover must not statically pin left: 0 on right-edge anchor');
   });
 
   it('A10 (M10-001): UnifiedComposer blocks plain-text steer when pendingImages exist, preserves previews & draft', async () => {

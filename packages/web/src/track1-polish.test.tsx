@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type {
@@ -29,14 +27,6 @@ import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
-
-const stylesDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'src',
-  'client',
-  'styles',
-);
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -494,34 +484,7 @@ describe('Track 1 Polish (F1–F5) regressions', () => {
     }
   });
 
-  it('F3: unifies v6 toast positioning in presence-shell.css (desktop top-center, mobile bottom-center) without stale bottom-right override in components.css', () => {
-    const componentsCss = readFileSync(path.join(stylesDir, 'components.css'), 'utf8');
-    const shellCss = readFileSync(path.join(stylesDir, 'presence-shell.css'), 'utf8');
-    const match = /\.toast-stack\s*\{([\s\S]*?)\}/m.exec(componentsCss);
-    assert.ok(match, '.toast-stack rule must exist in components.css');
-    const baseBody = match[1] ?? '';
-    assert.equal(/right\s*:\s*16px/i.test(baseBody), false, 'components.css must not carry stale bottom-right positioning');
-    assert.equal(/bottom\s*:\s*64px/i.test(baseBody), false, 'components.css must not carry stale bottom-right offset');
-    assert.match(shellCss, /\.toast-stack\.v6-toasts[\s\S]*left:\s*50%;[\s\S]*top:\s*calc\(var\(--v6-toast-top-offset,\s*64px\)\s*\+\s*8px\);/);
-    assert.match(shellCss, /@media\s*\(max-width:\s*767px\)[\s\S]*\.toast-stack\.v6-toasts[\s\S]*bottom:\s*calc\(var\(--v6-toast-bottom-offset,\s*0px\)\s*\+\s*10px\);/);
-  });
-
   it('F4: allows breadcrumb repo prefix to truncate cleanly with title tooltip so 1024px header title and stat pill stay separated', async () => {
-    const workbenchCss = readFileSync(path.join(stylesDir, 'workbench.css'), 'utf8');
-    const repoBlock = /\.stage-header__repo,\s*\.center-header-repo\s*\{([\s\S]*?)\}/m.exec(
-      workbenchCss,
-    );
-    assert.ok(repoBlock, '.center-header-repo rule must exist in workbench.css');
-    const repoBody = repoBlock[1] ?? '';
-    assert.equal(
-      /flex-shrink\s*:\s*0\s*;/.test(repoBody),
-      false,
-      '.center-header-repo must allow shrinking so it does not crush <h1> at 1024px',
-    );
-    assert.match(repoBody, /text-overflow\s*:\s*ellipsis\s*;/);
-    assert.match(repoBody, /overflow\s*:\s*hidden\s*;/);
-    assert.match(repoBody, /max-width\s*:/);
-
     resetAllStores();
     setSharedApiClient(
       new ApiClient({
@@ -567,13 +530,6 @@ describe('Track 1 Polish (F1–F5) regressions', () => {
   });
 
   it('F5: clamps manual drag / End key / resize width on #pane-resizer at 1024px to prevent horizontal overflow', async () => {
-    const workbenchCss = readFileSync(path.join(stylesDir, 'workbench.css'), 'utf8');
-    assert.match(
-      workbenchCss,
-      /max-width\s*:\s*min\(680px,\s*calc\(100%\s*-\s*345px\)\)/,
-      'workbench.css must cap .right-workbench max-width at <=1319px to calc(100% - 345px)',
-    );
-
     resetAllStores();
     setSharedApiClient(
       new ApiClient({

@@ -83,6 +83,27 @@ describe('tooling/checks/check-code-quality', () => {
       assert.ok(rules.has('stylelint:declaration-no-important'));
       assert.ok(rules.has('no-source-text-test'));
       assert.match(formatCodeQualityReport(failRes), /How to fix:/);
+
+      // Verify CSS @layer and ClearType / no-gradient enforcement when layers.css is present
+      fs.mkdirSync(path.join(root, 'packages/web/src/client/shared/styles'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/client/shared/styles/layers.css'),
+        '@layer reset, tokens, base, ui, features, utilities;\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/styles/bad.css'),
+        '.unlayered { -webkit-font-smoothing: antialiased; background: linear-gradient(#000, #fff); }\n',
+      );
+      const layerFail = await checkCodeQuality({
+        repoRoot: root,
+        baselinePath,
+        eslintConfigPath: path.join(REAL_REPO_ROOT, 'eslint.config.mjs'),
+        stylelintConfigPath: path.join(REAL_REPO_ROOT, '.stylelintrc.json'),
+      });
+      const layerRules = new Set(layerFail.violations.map((v) => v.rule));
+      assert.ok(layerRules.has('css-missing-layer'));
+      assert.ok(layerRules.has('css-no-font-smoothing'));
+      assert.ok(layerRules.has('css-no-gradient'));
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -166,6 +166,53 @@ export async function checkCodeQuality(options = {}) {
         });
       }
     }
+
+    // 2b. CSS @layer & Design-System static invariants across packages/web/**/*.css
+    const layersEntry = path.join(repoRoot, 'packages/web/src/client/shared/styles/layers.css');
+    if (fs.existsSync(layersEntry)) {
+      const layersRaw = fs.readFileSync(layersEntry, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+      if (!/@layer\s+reset\s*,\s*tokens\s*,\s*base\s*,\s*ui\s*,\s*features\s*,\s*utilities\s*;/.test(layersRaw)) {
+        violations.push({
+          rule: 'css-layer-order',
+          path: 'packages/web/src/client/shared/styles/layers.css',
+          message: 'layers.css must declare canonical "@layer reset, tokens, base, ui, features, utilities;"',
+          fix: 'Restore "@layer reset, tokens, base, ui, features, utilities;" at the top of packages/web/src/client/shared/styles/layers.css.',
+        });
+      }
+      for (const relCss of fs
+        .globSync(cssPattern, { cwd: repoRoot })
+        .map((p) => p.replace(/\\/g, '/'))
+        .filter((p) => !/(?:^|\/)(?:node_modules|dist|dist-test|target|staging)(?:\/|$)/.test(p))
+        .sort()) {
+        if (relCss === 'packages/web/src/client/shared/styles/layers.css') continue;
+        const rawCss = fs.readFileSync(path.join(repoRoot, relCss), 'utf8');
+        const strippedCss = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
+        if (!/@layer\s+(?:reset|tokens|base|ui|features|utilities)\s*\{/.test(strippedCss)) {
+          violations.push({
+            rule: 'css-missing-layer',
+            path: relCss,
+            message: `Stylesheet "${relCss}" contains unlayered CSS rules outside @layer`,
+            fix: `Wrap all rules in "${relCss}" inside @layer <reset|tokens|base|ui|features|utilities> { ... }.`,
+          });
+        }
+        if (/(?:-webkit-font-smoothing|-moz-osx-font-smoothing)\s*:/.test(strippedCss)) {
+          violations.push({
+            rule: 'css-no-font-smoothing',
+            path: relCss,
+            message: `Stylesheet "${relCss}" declares forbidden font-smoothing (breaks Windows ClearType)`,
+            fix: `Remove -webkit-font-smoothing / -moz-osx-font-smoothing from "${relCss}".`,
+          });
+        }
+        if (/(?:linear|radial|conic)-gradient\s*\(/i.test(strippedCss)) {
+          violations.push({
+            rule: 'css-no-gradient',
+            path: relCss,
+            message: `Stylesheet "${relCss}" uses a CSS gradient (forbidden by flat rational surface tokens)`,
+            fix: `Replace gradient in "${relCss}" with solid semantic surface tokens from tokens.css.`,
+          });
+        }
+      }
+    }
   }
 
   for (const [rel, allowedCount] of Object.entries(baseline.stylelintExemptions)) {

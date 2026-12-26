@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   ChannelMember,
@@ -54,12 +52,6 @@ import { useSystemLogStore } from './client/stores/system-log-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const testDir = dirname(fileURLToPath(import.meta.url));
-const clientDir = existsSync(resolve(testDir, '../src/client'))
-  ? resolve(testDir, '../src/client')
-  : resolve(testDir, './client');
-const stylesDir = join(clientDir, 'styles');
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -1067,29 +1059,6 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
     } finally {
       await dom.cleanup();
     }
-
-    // C1 CSS & dead-code assertions
-    assert.equal(existsSync(join(clientDir, 'components/room/RoomQueueBar.tsx')), false);
-    assert.equal(existsSync(join(stylesDir, 'palette.css')), false);
-    const inboxCss = readFileSync(join(stylesDir, 'inbox.css'), 'utf8');
-    assert.equal(/min-height:\s*100vh\s*;/.test(inboxCss), false);
-    assert.match(inboxCss, /min-height:\s*100dvh\s*;/);
-    const workbenchCss = readFileSync(join(stylesDir, 'workbench.css'), 'utf8');
-    for (const dead of [
-      '.sidebar-health-trigger',
-      '.turn-entry--director',
-      '.rebuttal-quote',
-      '.consensus-surface',
-      '.scan-roots-list',
-      '.subtabs',
-      '.work-trace',
-    ]) {
-      assert.equal(workbenchCss.includes(dead), false, `Dead selector still in workbench.css: ${dead}`);
-    }
-    const reviewCss = readFileSync(join(stylesDir, 'review.css'), 'utf8');
-    assert.equal(reviewCss.includes('.review-outline-item'), false);
-    const compCss = readFileSync(join(stylesDir, 'components.css'), 'utf8');
-    assert.match(compCss, /--modal-max-width,\s*680px/);
   });
 
   it('窄屏 (900x800) 全宽审阅：直接进入、跨频道 preserveReviewTarget、宽屏缩窄保持隔离与 Esc 退出恢复', async () => {
@@ -1417,13 +1386,6 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
     } finally {
       await domResize.cleanup();
     }
-
-    // 3. CSS 静态核验：@media (max-width: 1023px) 下 .app-shell--review-full 强制显示 #diff-pane 且隐藏 #center-pane
-    const workbenchCss = readFileSync(join(stylesDir, 'workbench.css'), 'utf8');
-    assert.match(
-      workbenchCss,
-      /@media\s*\(max-width:\s*1023px\)[\s\S]*?\.app-shell\.app-shell--review-full\s+#diff-pane/,
-    );
   });
 
   it('Post-review safety regressions: C1/C2/H1/H2/H3/H4/H5/H6/H7', async () => {

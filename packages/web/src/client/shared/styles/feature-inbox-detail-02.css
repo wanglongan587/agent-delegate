@@ -1,0 +1,184 @@
+@layer features {
+  .desk-halt:hover {
+    background: var(--sig-del-soft);
+    color: var(--sig-del);
+  }
+
+  .desk-active-steer {
+    flex: 1 1 100%;
+    padding-top: 6px;
+  }
+
+  /* Native Confirmation <dialog> */
+  .desk-confirm-dialog {
+    width: min(410px, 92vw);
+    padding: 26px;
+    border: 1px solid var(--border-subtle-emphasis);
+    border-radius: var(--r-2xl);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .desk-confirm-dialog::backdrop {
+    background: var(--scrim-backdrop);
+  }
+
+  .desk-confirm-dialog h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    line-height: 1.4;
+  }
+
+  .desk-confirm-desc {
+    margin: 14px 0 24px;
+    font-size: var(--fs-ui);
+    line-height: 1.8;
+    color: var(--text-secondary);
+  }
+
+  .desk-confirm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  @container desk (max-width: 930px) {
+    .desk-risks {
+      gap: 12px;
+    }
+    .inbox-card .desk-guard-art {
+      width: 25%;
+    }
+    .desk-active-source {
+      display: none;
+    }
+    .desk-active-agent {
+      min-width: 100px;
+    }
+    .desk-active-time {
+      margin-left: auto;
+    }
+  }
+
+  @container desk (max-width: 760px) {
+    .desk-decision {
+      min-height: 0;
+    }
+  }
+
+  @container desk (max-width: 600px) {
+    .desk-decision {
+      --desk-pad: 16px;
+    }
+    .desk-decision-top {
+      gap: 0;
+      padding-bottom: 18px;
+    }
+    .inbox-card .desk-guard-art {
+      display: none;
+    }
+    .desk-decision h2 {
+      font-size: 20px;
+    }
+    .desk-risks {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    .desk-risks dt:not(:first-child) {
+      margin-top: 9px;
+    }
+    .desk-decision-foot {
+      padding: 13px;
+      gap: 6px;
+    }
+    .desk-decision-foot :is(.btn, .ui-btn) {
+      height: 44px;
+      padding: 0 10px;
+    }
+    .desk-decision-foot .desk-minor {
+      min-height: 44px;
+      padding: 0;
+    }
+    .desk-origin .desk-sep {
+      display: none;
+    }
+    .desk-activity {
+      padding: 0 14px;
+    }
+    .desk-active-row,
+    .desk-active-row:has(.desk-active-steer) {
+      flex-wrap: wrap;
+      padding: 9px 0;
+      gap: 6px;
+    }
+    .desk-active-work {
+      order: 5;
+      flex: 1 0 100%;
+      width: 100%;
+      white-space: normal;
+    }
+    .desk-active-agent {
+      min-width: 0;
+    }
+    .desk-active-time {
+      margin-right: 2px;
+    }
+  }
+
+  /* Entrance animations strictly via @starting-style */
+  .desk-decision,
+  .desk-decision-top,
+  .desk-decision-body,
+  .desk-activity {
+    transition: opacity 160ms var(--ease-studio), transform 160ms var(--ease-studio);
+  }
+
+  @starting-style {
+    .desk-decision,
+    .desk-decision-top,
+    .desk-decision-body,
+    .desk-activity {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @media (max-height: 830px) and (min-width: 768px) {
+    .desk-decision {
+      min-height: 396px;
+      --desk-pad: 23px;
+    }
+    .desk-decision-top {
+      padding-bottom: 16px;
+    }
+    .inbox-card .desk-guard-art {
+      max-height: 115px;
+    }
+    .desk-decision-body {
+      padding-bottom: 16px;
+    }
+    .desk-decision-foot {
+      padding-block: 14px;
+    }
+    .desk-activity {
+      margin-top: 18px;
+    }
+    .desk-activity-head,
+    .desk-active-row {
+      min-height: 46px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .desk-decision,
+    .desk-decision-top,
+    .desk-decision-body,
+    .desk-activity {
+      transition: opacity 100ms linear;
+      transform: none;
+    }
+  }
+}

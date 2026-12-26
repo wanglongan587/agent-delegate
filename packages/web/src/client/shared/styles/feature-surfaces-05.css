@@ -1,0 +1,185 @@
+@layer features {
+  .settings-shell .roster-advanced-summary__lead {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .settings-shell .roster-advanced-summary__chevron {
+    color: var(--text-muted);
+    transition: transform 120ms var(--ease-studio);
+    flex: none;
+  }
+
+  .settings-shell .roster-advanced-details[open] .roster-advanced-summary__chevron {
+    transform: rotate(90deg);
+  }
+
+  .settings-shell .roster-advanced-summary:hover {
+    color: var(--text-primary);
+  }
+
+  .settings-shell .roster-advanced-summary__title {
+    font-weight: 500;
+  }
+
+  .settings-shell .roster-advanced-summary__meta {
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+  }
+
+  .settings-shell .roster-advanced-body {
+    display: grid;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .settings-shell .roster-save-bar {
+    gap: 8px;
+    padding-top: 12px;
+  }
+
+  .settings-shell .roster-save-bar__status:empty {
+    display: none;
+  }
+
+  .settings-shell input[type='checkbox'],
+  .settings-shell input[type='radio'] {
+    width: auto;
+    flex-shrink: 0;
+    accent-color: var(--text-primary);
+  }
+
+  @media (max-width: 1023px) {
+    .settings-shell .roster-split-view {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .settings-shell .roster-editor-form .form-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .settings-shell .trust-radio {
+      grid-template-columns: 18px minmax(0, 1fr);
+      align-items: start;
+    }
+    .settings-shell .trust-radio__effect,
+    .settings-shell .trust-radio__when {
+      grid-column: 2;
+    }
+  }
+
+  /* 主题：保留真实 3 态（跟随系统 / 亮色 / 暗色），外观对齐原型 .segmented 分段控件 */
+  .settings-shell .general-theme-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+  }
+
+  .settings-shell .general-theme-option {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 3px 10px;
+    border: 0;
+    border-radius: var(--r-xs);
+    background: transparent;
+    color: var(--text-secondary);
+    box-shadow: none;
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+  }
+
+  .settings-shell .general-theme-option:hover {
+    border-color: transparent;
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  .settings-shell .general-theme-option.is-active {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: var(--v6-paper-shadow);
+  }
+
+  .settings-shell .general-theme-option .general-theme-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* 记忆与规则：页面 chrome 与 v6 surface 同构（不新增规则实体契约，不画新增/停用动作） */
+  .assets-doc {
+    padding: 14px 16px;
+    border-radius: var(--r-lg);
+    box-shadow: var(--v6-paper-shadow);
+  }
+
+  @media (max-width: 860px) {
+    .settings-shell:not(.is-inactive) {
+      display: flex;
+      flex-direction: column;
+      padding: 18px 16px 36px;
+      gap: 16px;
+    }
+    .settings-shell .settings-category-bar {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      position: static;
+      padding: 0 0 8px;
+      border-bottom: 1px solid var(--border-hairline);
+      overflow-x: auto;
+    }
+    .settings-shell .settings-category-tabs {
+      flex-direction: row;
+      align-items: center;
+      width: auto;
+    }
+    .settings-shell .settings-category-tab {
+      width: auto;
+    }
+    .settings-shell .settings-category-nav {
+      margin-left: auto;
+      margin-top: 0;
+    }
+    .settings-shell .settings-content-body {
+      width: 100%;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .v6-ev-full-grid {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 8px;
+    }
+    .v6-ev-outline,
+    .v6-ev-full-progress {
+      display: none;
+    }
+  }
+
+  /* 证据台宽度（D3-A）：≥1320px 用 460px，1024–1319px 用 390px */
+  :root {
+    --diffpane-w: 460px;
+  }
+
+  @media (max-width: 1319px) {
+    :root {
+      --diffpane-w: 390px;
+    }
+  }
+}

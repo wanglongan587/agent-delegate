@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import {
@@ -37,11 +35,6 @@ import { usePaletteStore } from './client/stores/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
-
-const testDir = dirname(fileURLToPath(import.meta.url));
-const surfacesCssPath = existsSync(resolve(testDir, '../src/client/styles/presence-surfaces.css'))
-  ? resolve(testDir, '../src/client/styles/presence-surfaces.css')
-  : resolve(testDir, './client/styles/presence-surfaces.css');
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -821,25 +814,6 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
     } finally {
       await dom.cleanup();
     }
-  });
-
-  it('CSS rules in assets.css & presence-surfaces.css fix checkbox/radio, skill toggle chips, roster grid, segmented aria-checked, quota track, and narrow list max-height', () => {
-    const css = readFileSync(
-      existsSync(resolve(testDir, '../src/client/styles/assets.css'))
-        ? resolve(testDir, '../src/client/styles/assets.css')
-        : resolve(testDir, './client/styles/assets.css'),
-      'utf8',
-    );
-    const surfacesCss = readFileSync(surfacesCssPath, 'utf8');
-    assert.match(css, /\.roster-editor-form\s+\.field\s+input\[type='checkbox'\]/);
-    assert.match(surfacesCss, /\.settings-shell\s+\.roster-skill-toggle/);
-    assert.match(
-      surfacesCss,
-      /\.settings-shell\s+\.roster-split-view\s*\{[^}]*grid-template-columns:\s*260px\s+minmax\(0,\s*1fr\);/s,
-    );
-    assert.match(css, /\.segmented-btn\[aria-checked='true'\]/);
-    assert.match(css, /\.engine-quota__bar[\s\S]*background:\s*var\(--bg-intent-active\)/);
-    assert.match(css, /@media\s*\(max-width:\s*1023px\)[\s\S]*\.roster-list-column[\s\S]*max-height:\s*none/);
   });
 });
 

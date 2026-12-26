@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   DiffFileEntry,
@@ -1115,12 +1113,6 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       formatScopeTabTitle({ scope: 'role:FE', totalAdditions: 3, totalDeletions: 1 }).label,
       '角色 FE 变更 (+3 -1)',
     );
-
-    const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-    const fixEvCss = readFileSync(path.join(srcDir, 'client/styles/fix-evidence.css'), 'utf8');
-    assert.match(fixEvCss, /\.diff-hunk-bar\s*\{[\s\S]*?justify-content:\s*flex-start;/);
-    assert.match(fixEvCss, /\.review-file\s+\.diff-hunk-bar\s*\{[\s\S]*?background:\s*var\(--bg-sunken\);/);
-    assert.match(fixEvCss, /@media\s*\(max-width:\s*1023px\)[\s\S]*?\.v6-ev-head/);
 
     // QuickFilePickerPopover restores focus on clear & surfaces search error honestly
     setSharedApiClient(

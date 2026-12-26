@@ -1,0 +1,418 @@
+@layer features {
+  .v6-byline-mono {
+    min-width: 25px;
+    width: auto;
+    height: 25px;
+    padding: 0 2px;
+    white-space: nowrap;
+    line-height: 1.5;
+    border-radius: var(--r-xs);
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: var(--fs-code);
+    font-weight: 600;
+  }
+
+  .v6-byline-name {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  /* Room speech stance label matching Prototype */
+  .v6-speech-stance {
+    font-size: var(--fs-code);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .center-stream .turn-body {
+    font-size: var(--v6-reading-fs);
+    line-height: var(--v6-reading-lh);
+    color: var(--text-primary);
+    margin-top: 0;
+  }
+
+  .center-stream .markdown-view {
+    font-size: var(--v6-reading-fs);
+    line-height: var(--v6-reading-lh);
+    color: var(--text-primary);
+  }
+
+  .center-stream .markdown-view p {
+    margin: 0 0 16px;
+  }
+
+  .center-stream .markdown-view p:last-child {
+    margin-bottom: 0;
+  }
+
+  .center-stream .markdown-view h1,
+  .center-stream .markdown-view h2,
+  .center-stream .markdown-view h3,
+  .center-stream .markdown-view h4,
+  .center-stream .markdown-view h5,
+  .center-stream .markdown-view h6 {
+    font-family: var(--font-sans);
+  }
+
+  .center-stream .markdown-view h1 {
+    font-size: 22px;
+    line-height: 1.4;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    margin: 34px 0 12px;
+  }
+
+  .center-stream .markdown-view h2 {
+    font-size: 20px;
+    line-height: 1.45;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    margin: 32px 0 12px;
+  }
+
+  .center-stream .markdown-view h3 {
+    font-size: 20px;
+    line-height: 1.5;
+    font-weight: 650;
+    margin: 32px 0 12px;
+  }
+
+  .center-stream .markdown-view h4 {
+    font-size: 16.5px;
+    line-height: 1.55;
+    font-weight: 600;
+    margin: 22px 0 8px;
+  }
+
+  .center-stream .markdown-view :is(h1, h2, h3, h4):first-child {
+    margin-top: 0;
+  }
+
+  .center-stream .markdown-view strong,
+  .center-stream .markdown-view b {
+    font-weight: 650;
+  }
+
+  .center-stream .markdown-view strong code,
+  .center-stream .markdown-view b code {
+    font-weight: 500;
+  }
+
+  .center-stream .markdown-view ul,
+  .center-stream .markdown-view ol {
+    margin: 0 0 16px;
+    padding-left: 20px;
+  }
+
+  .center-stream .markdown-view li {
+    margin: 4px 0;
+    line-height: var(--v6-reading-lh);
+  }
+
+  .center-stream .markdown-view li::marker {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .center-stream .markdown-view li > p {
+    margin: 0 0 6px;
+  }
+
+  .center-stream .markdown-view li > p:last-child {
+    margin-bottom: 0;
+  }
+
+  .center-stream .markdown-view li > :is(ul, ol) {
+    margin: 6px 0 4px;
+    padding-left: 20px;
+  }
+
+  .center-stream .markdown-view ul.md-task-list {
+    list-style: none;
+    padding-left: 2px;
+  }
+
+  .center-stream .markdown-view .md-task-checkbox {
+    margin-top: 7px;
+  }
+
+  .center-stream .markdown-view blockquote {
+    margin: 16px 0;
+    padding: 6px 16px;
+    border-left: 2px solid var(--border-subtle-emphasis);
+    background: transparent;
+    color: var(--text-secondary);
+  }
+
+  .center-stream .markdown-view :is(.md-table-wrapper, .md-code-card, blockquote):last-child {
+    margin-bottom: 0;
+  }
+
+  .center-stream .markdown-view hr {
+    border: 0;
+    border-top: 1px solid var(--border-hairline);
+    margin: 20px 0;
+  }
+
+  /* 只有真正的行内代码才带胶囊底；代码卡（pre > code）是一整块平面，不逐行上底色 */
+  .center-stream .markdown-view :not(pre) > code {
+    font-size: 0.9em;
+    line-height: 1.5;
+    padding: 2px 5px;
+    margin: 0;
+    border: none;
+    border-radius: var(--r-2xs);
+    background: var(--bg-sunken);
+    vertical-align: baseline;
+  }
+
+  /* Inside solo user bubbles (--bg-sunken), step inline code up to --bg-hover so pills stay visible */
+  .center-stream:not([data-channel-type='group']) .turn-entry--user .markdown-view :not(pre) > code {
+    background: var(--bg-hover);
+  }
+
+  .center-stream .markdown-view pre code {
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: inherit;
+  }
+
+  /* File / cite refs in prose: matching Prototype .prose .cite (blue inline monospace, transparent bg) */
+  .center-stream .markdown-view .codex-file-link {
+    display: inline;
+    padding: 2px 0;
+    margin: 0 2px;
+    border-radius: var(--r-2xs);
+    background: transparent;
+    box-decoration-break: clone;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    line-height: 1.5;
+    font-weight: 400;
+    color: var(--sig-verify);
+    text-decoration: none;
+    text-align: left;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+
+  .center-stream .markdown-view .codex-file-link:hover {
+    background: transparent;
+    color: var(--sig-verify);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .center-stream .markdown-view .codex-file-glyph {
+    display: inline;
+    margin-right: 4px;
+  }
+
+  .center-stream .markdown-view .md-file-chip {
+    display: inline-flex;
+    align-items: baseline;
+    margin: 0 2px;
+    padding: 2px 0;
+    border-radius: var(--r-2xs);
+    background: transparent;
+    color: var(--sig-verify);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    line-height: 1.5;
+    font-weight: 400;
+    text-decoration: none;
+    text-align: left;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+
+  .center-stream .markdown-view .md-file-chip:hover {
+    background: transparent;
+    color: var(--sig-verify);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  /* Codex Borderless Tables (Prototype Screenshot 3: horizontal dividers only, ZERO row hover) */
+  .center-stream .md-table-wrapper {
+    margin: 0 0 16px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    /* workbench.css caps the legacy scroll box at min(520px, 70vh); reading tables are uncapped */
+    max-block-size: none;
+  }
+
+  .center-stream .md-table {
+    font-size: 14.5px;
+    line-height: 1.65;
+  }
+
+  .center-stream .md-table th {
+    background: transparent;
+    padding: 7px 18px 7px 0;
+    border-bottom: 1px solid var(--border-subtle-emphasis);
+    color: var(--text-primary);
+    font-weight: 600;
+    /* workbench.css pins th to nowrap; the prototype wraps long headers */
+    white-space: normal;
+  }
+
+  .center-stream .md-table td {
+    padding: 11px 18px 11px 0;
+    border-bottom: 1px solid var(--border-hairline);
+    vertical-align: middle;
+  }
+
+  .center-stream .md-table :is(th, td):last-child {
+    padding-right: 0;
+  }
+
+  /* Prototype column width hints (presence.css :is(th,td):first-child / :nth-child(2)),
+     scoped strictly to 3-column tables so 4+ column tables size naturally without crushing columns. */
+  .center-stream .md-table:has(> thead > tr > th:nth-child(3):last-child) :is(th, td):first-child {
+    width: 25%;
+  }
+
+  .center-stream .md-table:has(> thead > tr > th:nth-child(3):last-child) :is(th, td):nth-child(2) {
+    width: 37%;
+  }
+
+  .center-stream .md-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .center-stream .markdown-view .md-table td:first-child code {
+    background: transparent;
+    padding: 0;
+    font-size: 14px;
+  }
+
+  /* Code Cards inside reading stream */
+  .center-stream .md-code-card {
+    margin: 16px 0;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-canvas);
+  }
+
+  .center-stream .md-code-card-header {
+    padding: 6px 12px;
+    font-size: var(--fs-code);
+    line-height: 1.5;
+    border-bottom: 1px solid var(--border-hairline);
+    color: var(--text-muted);
+  }
+
+  .center-stream .md-code-card pre {
+    padding: 14px 16px;
+    font-size: var(--fs-code);
+    line-height: 1.6;
+  }
+
+  /* Quiet collapsed tool / thinking toggles — 1:1 with Prototype .byline .progress-row + .tool-list */
+  .center-stream .turn-thinking-wrap,
+  .center-stream .turn-tool-group,
+  .center-stream .live-turn-spine-wrap {
+    gap: 0;
+  }
+
+  /* 计时紧贴活动文案（原型 .byline .progress-row），不再被 flex-grow 推到整栏右缘 */
+  .center-stream .ui-execution-spine__headline {
+    flex: 0 1 auto;
+    color: inherit;
+    font-weight: 400;
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine {
+    width: auto;
+    align-self: flex-start;
+    min-height: 24px;
+    padding: 3px 4px;
+    gap: 6px;
+    border-radius: var(--r-xs);
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: var(--fs-code);
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine__chevron {
+    order: -1;
+    color: currentColor;
+    transition: transform 180ms var(--ease-studio);
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine__metrics,
+  .center-stream .live-turn-spine-wrap .ui-execution-spine__sep {
+    color: inherit;
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine__dot--streaming {
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid var(--text-secondary);
+    background-color: transparent;
+  }
+
+  .center-stream .turn-thinking-chev,
+  .center-stream .live-turn-spine-wrap .ui-execution-spine__chevron {
+    width: 12px;
+    height: 12px;
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine:has(.ui-execution-spine__chevron) .ui-execution-spine__dot {
+    display: none;
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine[aria-expanded='true'] {
+    color: var(--text-secondary);
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine:hover {
+    background: var(--bg-intent-hover);
+    color: var(--text-secondary);
+  }
+
+  .center-stream .live-turn-spine-wrap .ui-execution-spine:focus-visible {
+    background-color: transparent;
+    outline: 2px solid var(--sig-verify);
+    outline-offset: 2px;
+  }
+
+  .center-stream .turn-tool-group-toggle:focus-visible,
+  .center-stream button.turn-thinking-header:focus-visible {
+    outline: 2px solid var(--sig-verify);
+    outline-offset: 2px;
+  }
+
+  .center-stream .live-turn-spine-wrap .live-turn-spine-detail {
+    margin: 0 0 0 4px;
+    padding: 8px 0 4px 6px;
+    border-left: 1px solid var(--border-hairline);
+    gap: 4px;
+  }
+
+  .center-stream .live-turn-spine-actions {
+    padding: 2px 8px 0;
+  }
+
+  .center-stream .live-turn-spine-actions .btn--sm {
+    height: 26px;
+    padding: 0 6px;
+    margin-left: -6px;
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+    font-weight: 400;
+  }
+
+  .center-stream .live-turn-spine-actions .btn--sm:hover {
+    color: var(--text-secondary);
+  }
+}

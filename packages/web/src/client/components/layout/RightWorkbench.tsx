@@ -1522,7 +1522,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         id="diff-pane"
         className={`diff-pane right-workbench${diffPaneCollapsed ? ' is-collapsed' : ''}${workbenchMaximized ? ' is-maximized' : ''}${explorerOpen ? ' has-explorer' : ''}${className ? ` ${className}` : ''}`}
         style={
-          hasCustomWidth && !workbenchMaximized && !explorerOpen
+          hasCustomWidth && !workbenchMaximized && !explorerOpen && viewportWidth >= 1024
             ? ({
                 width: `${effectiveDiffPaneWidth}px`,
                 '--diffpane-w': `${effectiveDiffPaneWidth}px`,

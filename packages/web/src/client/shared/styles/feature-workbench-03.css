@@ -1,0 +1,422 @@
+@layer features {
+  /* 07 §8.2 #18：悬浮「回到底部」已移除；改为输入框上沿的细条提示（在布局流内，不遮挡内容） */
+  .composer-hint-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 12px;
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    flex-shrink: 0;
+  }
+
+  .composer-hint-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-xs);
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-size: var(--fs-code);
+    cursor: pointer;
+  }
+
+  .composer-hint-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  .turn-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  /* Neutral Codex User Message Pill */
+  .turn-entry--user {
+    align-self: stretch;
+    width: 100%;
+    max-width: 100%;
+    background: transparent;
+    color: var(--text-primary);
+    border-radius: 0;
+    padding: 0 0 2px;
+    gap: 6px;
+  }
+
+  .turn-user-label {
+    display: flex;
+    align-items: center;
+    margin-bottom: 0;
+  }
+
+  .turn-user-label .turn-author {
+    font-size: var(--fs-code);
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .live-turn-settling {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .delegation-orphan-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 10px;
+    border-radius: var(--r-xs);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .turn-entry--user .turn-body,
+  .turn-entry--user .markdown-view {
+    color: var(--text-primary);
+    max-width: none;
+    font-weight: 500;
+  }
+
+  .turn-entry--user .markdown-view code {
+    background: var(--code-pill-bg);
+  }
+
+  .turn-entry--system {
+    border-left: 3px solid var(--border-subtle-emphasis);
+    background: var(--bg-sidebar);
+    padding: 10px 14px;
+    border-radius: 0 var(--r-xs) var(--r-xs) 0;
+  }
+
+  .turn-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .turn-header--group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--fs-ui);
+  }
+
+  .turn-author {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--text-primary);
+    flex-wrap: wrap;
+  }
+
+  .turn-meta {
+    font-size: var(--fs-code);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .turn-body {
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--text-primary);
+  }
+
+  /* Hover Toolbar (in DOM for accessibility, fades in on hover/focus) */
+  .turn-hover-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    opacity: 0;
+    transition: opacity 140ms var(--ease-studio);
+  }
+
+  .turn-entry:hover .turn-hover-toolbar,
+  .turn-entry:focus-within .turn-hover-toolbar {
+    opacity: 1;
+  }
+
+  .turn-entry--user .turn-hover-toolbar {
+    justify-content: flex-start;
+  }
+
+  .turn-hover-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: var(--r-xs);
+    font-size: var(--fs-code);
+    /* M4：muted 在用户气泡底上只有 4.40:1，改用 secondary（6.88:1） */
+    color: var(--text-secondary);
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+  }
+
+  .turn-hover-action:hover {
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  /* Codex Single-Line Collapsible Thinking Timer Header */
+  .turn-thinking-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .turn-thinking-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 3px 8px;
+    border-radius: var(--r-xs);
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    user-select: none;
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+  }
+
+  button.turn-thinking-header:hover {
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  .turn-thinking-body {
+    width: 100%;
+    margin: 2px 0 4px;
+    padding: 6px 12px;
+    border-left: 1px solid var(--border-hairline);
+    font-family: var(--font-sans);
+    font-size: var(--fs-code);
+    line-height: 1.65;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+
+  /* Codex Tool Group & Expandable Shell Cards */
+  .turn-tool-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .turn-tool-group-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: var(--r-xs);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+    align-self: flex-start;
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+  }
+
+  .turn-tool-group-toggle:hover {
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  .turn-tool-group-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border-hairline);
+  }
+
+  .turn-tool-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--r-xs);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+    text-align: left;
+  }
+
+  .turn-tool-row:hover {
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  .turn-tool-row-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .codex-shell-card {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+    background: var(--bg-sidebar);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .codex-shell-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .codex-shell-card-cmd {
+    padding: 8px 12px;
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .codex-shell-card-output {
+    max-height: 220px;
+    overflow: auto;
+    margin: 0;
+    padding: 8px 12px;
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    line-height: 1.55;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+
+  .codex-shell-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border-hairline);
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .stream-settle-warning {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--semantic-danger-border);
+    background: var(--semantic-danger-bg);
+    color: var(--semantic-danger-fg);
+    font-size: var(--fs-ui);
+  }
+
+  /* Skeletal Loader（静态：07 §3.2 只允许在场脉冲这一种循环动画；渐变一律不用） */
+  .skeleton-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 6px 0;
+    max-width: 58ch;
+  }
+
+  .skeleton-line {
+    height: 12px;
+    border-radius: var(--r-xs);
+    background: var(--bg-sunken);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .flat-section {
+    border-top: 1px solid var(--border-hairline);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .flat-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--fs-ui);
+    color: var(--text-secondary);
+  }
+
+  .flat-section-head strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .delegation-spine-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .delegation-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-left: 12px;
+    border-left: 1px solid var(--border-hairline);
+  }
+
+  .delegation-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 7px 10px;
+    border-radius: var(--r-xs);
+  }
+
+  .delegation-row.is-focused {
+    background: var(--bg-intent-active);
+  }
+
+  .delegation-row.is-failed {
+    border-left: 2px solid var(--semantic-danger-fg);
+    padding-left: 8px;
+  }
+
+  .delegation-row-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+}

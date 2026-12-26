@@ -1,0 +1,424 @@
+@layer ui {
+  .ui-command-empty,
+  .palette-empty {
+    padding: var(--space-4) var(--space-2);
+    color: var(--text-secondary);
+    font-size: var(--fs-ui);
+  }
+
+  /* --------------------------------------------------------------------------
+     12. Popover (Local Anchored Overlay · Concentric 10px = 4px + 6px)
+     -------------------------------------------------------------------------- */
+  .ui-popover-anchor {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .ui-popover {
+    position: fixed;
+    z-index: var(--z-floating);
+    max-width: calc(100vw - 16px);
+    overflow-y: auto;
+    padding: var(--space-1);
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-overlay);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-overlay);
+    transition:
+      opacity var(--duration-fast) var(--ease-out-rapid),
+      transform var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .ui-popover[data-side='bottom'] {
+    transform-origin: top left;
+  }
+
+  .ui-popover[data-side='bottom'][data-align='end'] {
+    transform-origin: top right;
+  }
+
+  .ui-popover[data-side='top'] {
+    transform-origin: bottom left;
+  }
+
+  .ui-popover[data-side='top'][data-align='end'] {
+    transform-origin: bottom right;
+  }
+
+  @starting-style {
+    .ui-popover {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+
+    .ui-popover[data-side='top'] {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+  }
+
+  .ui-popover__content {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    font-size: var(--fs-ui);
+  }
+
+  .ui-popover__content > :not(.ui-popover__actions) {
+    padding: var(--space-1) 6px 2px;
+  }
+
+  .ui-popover__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  /* --------------------------------------------------------------------------
+     13. EllipsisText (Boundary Single-Line Truncation + Hover Full Title)
+     -------------------------------------------------------------------------- */
+  .ui-ellipsis {
+    display: inline-block;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+
+  .ui-ellipsis--primary {
+    color: var(--text-primary);
+  }
+
+  .ui-ellipsis--secondary {
+    color: var(--text-secondary);
+  }
+
+  .ui-ellipsis--muted {
+    color: var(--text-muted);
+  }
+
+  .ui-ellipsis--mono {
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    font-variant-numeric: var(--font-tabular);
+  }
+
+  .ui-ellipsis--middle {
+    display: inline-flex;
+    align-items: baseline;
+  }
+
+  .ui-ellipsis__head {
+    flex: 0 1 auto;
+    min-width: 2.5ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-ellipsis__tail {
+    flex: 0 1 auto;
+    flex-shrink: 0;
+    max-width: 75%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* --------------------------------------------------------------------------
+     14. Purified Modal, Drawer & EmptyState Overrides
+     -------------------------------------------------------------------------- */
+  .modal-backdrop,
+  .drawer-backdrop {
+    background-color: var(--scrim-backdrop);
+    overscroll-behavior: contain;
+    transition: opacity var(--duration-base) var(--ease-out-rapid);
+  }
+
+  @starting-style {
+    .modal-backdrop,
+    .drawer-backdrop {
+      opacity: 0;
+    }
+  }
+
+  .modal-dialog {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-4xl);
+    background-color: var(--bg-overlay);
+    box-shadow: var(--shadow-overlay);
+    overscroll-behavior: contain;
+    transition:
+      opacity var(--duration-base) var(--ease-out-rapid),
+      transform var(--duration-base) var(--ease-out-rapid);
+  }
+
+  @starting-style {
+    .modal-dialog {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+  }
+
+  .drawer-slide {
+    border-left: 1px solid var(--border-hairline);
+    background-color: var(--bg-surface);
+    box-shadow: none;
+    overscroll-behavior: contain;
+    transition:
+      opacity var(--duration-base) var(--ease-out-rapid),
+      transform var(--duration-base) var(--ease-out-rapid);
+  }
+
+  @starting-style {
+    .drawer-slide {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+
+  .modal-header,
+  .modal-footer {
+    background-color: transparent;
+    border-color: var(--border-hairline);
+  }
+
+  .modal-dialog > .modal-header {
+    padding: 6px 6px 8px var(--space-4);
+  }
+
+  .modal-dialog > .modal-footer {
+    padding: 8px 6px 6px var(--space-4);
+  }
+
+  /* Concentric 10px = 4px + 6px MarkdownView code card & tactile copy trigger */
+  .md-code-card {
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-sidebar);
+  }
+
+  .md-code-card-header {
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .md-code-card-copy {
+    border-radius: var(--r-xs);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      color var(--duration-fast) var(--ease-out-rapid),
+      transform var(--duration-fast) var(--ease-out-rapid);
+  }
+
+  .md-code-card-copy:active {
+    transform: var(--tactile-press);
+  }
+
+  .md-code-card-copy:focus-visible {
+    outline: 1.5px solid var(--border-focus);
+    outline-offset: 1px;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .scroller,
+    .scroller-xy {
+      scrollbar-width: auto;
+    }
+
+    .scroller::-webkit-scrollbar,
+    .scroller-xy::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .scroller::-webkit-scrollbar-thumb,
+    .scroller-xy::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+      border-radius: var(--r-2xs);
+    }
+
+    .scroller::-webkit-scrollbar-track,
+    .scroller-xy::-webkit-scrollbar-track {
+      background-color: var(--scrollbar-track);
+    }
+  }
+
+  .empty-state {
+    padding: var(--space-4) var(--space-5);
+    border: none;
+    box-shadow: none;
+    background-color: transparent;
+  }
+
+  /* --------------------------------------------------------------------------
+     15. Kitchen Sink Preview (?ui-preview=1 Standalone Bypass Surface)
+     -------------------------------------------------------------------------- */
+  .ks-page {
+    height: 100%;
+    width: 100%;
+    overflow-y: auto;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  .ks-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: var(--space-2) var(--space-4);
+    padding: 10px var(--space-6);
+    background-color: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .ks-header__title-group {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: nowrap;
+    gap: var(--space-1) var(--space-3);
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  .ks-header__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--fs-heading);
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ks-header__subtitle {
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    font-variant-numeric: var(--font-tabular);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .ks-header__controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  .ks-main {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .ks-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .ks-section:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .ks-section__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .ks-section__title {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .ks-section__spec {
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    font-variant-numeric: var(--font-tabular);
+  }
+
+  .ks-elevation-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .ks-swatch {
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ks-swatch__name {
+    font-weight: 600;
+    font-size: var(--fs-ui);
+    color: var(--text-primary);
+  }
+
+  .ks-swatch__token {
+    font-family: var(--font-mono);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .ks-swatch__muted {
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+    font-variant-numeric: var(--font-tabular);
+  }
+
+  .ks-two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .ks-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .ks-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .ks-split-stage {
+    display: flex;
+    min-height: 192px;
+    border-top: 1px solid var(--border-hairline);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+}

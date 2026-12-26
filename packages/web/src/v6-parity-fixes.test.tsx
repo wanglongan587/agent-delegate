@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   ExecutionPlan,
@@ -42,11 +40,6 @@ import { useReviewStore } from './client/stores/review-store.js';
 import type { InboxModel, PermissionInboxCard } from './client/lib/inbox-model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const testDir = dirname(fileURLToPath(import.meta.url));
-const stylesDir = existsSync(resolve(testDir, '../src/client/styles'))
-  ? resolve(testDir, '../src/client/styles')
-  : resolve(testDir, 'client/styles');
 
 class StubResizeObserver {
   observe(): void {}
@@ -413,19 +406,6 @@ function resetStores(): void {
 }
 
 describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
-  it('Item 1: toast styles are owned by presence-shell.css with prototype top-center / mobile bottom-center and r-xl surface', () => {
-    const components = readFileSync(join(stylesDir, 'components.css'), 'utf8');
-    const overlays = readFileSync(join(stylesDir, 'fix-overlays.css'), 'utf8');
-    const shell = readFileSync(join(stylesDir, 'presence-shell.css'), 'utf8');
-
-    assert.equal(/right:\s*16px/.test(components), false);
-    assert.equal(/right:\s*16px/.test(overlays), false);
-    assert.equal(/bottom:\s*64px/.test(overlays), false);
-    assert.equal(/border-radius:\s*var\(--r-sm\)/.test(overlays.slice(overlays.indexOf('.toast-stack'))), false);
-    assert.match(shell, /\.toast-stack\.v6-toasts[\s\S]*left:\s*50%;[\s\S]*top:\s*calc\(var\(--v6-toast-top-offset,\s*64px\)\s*\+\s*8px\);/);
-    assert.match(shell, /\.toast\.v6-toast[\s\S]*border-radius:\s*var\(--r-xl\);[\s\S]*background:\s*var\(--bg-surface\);/);
-    assert.match(shell, /@media\s*\(max-width:\s*767px\)[\s\S]*\.toast-stack\.v6-toasts[\s\S]*bottom:\s*calc\(var\(--v6-toast-bottom-offset,\s*0px\)\s*\+\s*10px\);/);
-  });
 
   it('Item 2: InboxEmptyState & InboxView show initial loading instead of fake empty state', async () => {
     resetStores();

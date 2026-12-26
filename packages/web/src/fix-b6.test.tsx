@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   ChannelMember,
@@ -36,11 +33,6 @@ import { useChatStore } from './client/stores/chat-store.js';
 import { useRoomCardsStore } from './client/stores/room-store.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
-
-const testDir = path.dirname(fileURLToPath(import.meta.url));
-const stylesDir = existsSync(path.resolve(testDir, '../src/client/styles'))
-  ? path.resolve(testDir, '../src/client/styles')
-  : path.resolve(testDir, './client/styles');
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -880,15 +872,5 @@ describe('Wave B6 · 圆桌产物面板、需求卡、路由条与成员弹窗�
     } finally {
       await dom.cleanup();
     }
-  });
-
-  it('CSS 纪律校验: room.css 保持 Grid 单轴布局、理由不截断、不使用 --sig-attend 且通过字号/圆角校验', () => {
-    const roomCss = readFileSync(path.join(stylesDir, 'room.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    assert.match(roomCss, /grid-template-columns\s*:/);
-    assert.match(roomCss, /\.room-queue__actions\s*\{[\s\S]*flex-shrink\s*:\s*0/);
-    assert.match(roomCss, /\.room-queue__why[\s\S]*white-space\s*:\s*normal/);
-    assert.match(roomCss, /\.room-queue__why[\s\S]*overflow\s*:\s*visible/);
-    assert.equal(/--sig-attend|--semantic-warn/.test(roomCss), false);
-    assert.equal(/font-size:\s*(?:[0-9]|1[0-2])px/.test(roomCss), false);
   });
 });

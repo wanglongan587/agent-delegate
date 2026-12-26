@@ -865,10 +865,6 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
 
   it('CSS 静态核验：已清除 Idle 态 :focus-within 行操作泄漏并具备无悬停媒体查询与无业务 CommandPalette 原语边界', () => {
     const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-    const wbCss = readFileSync(path.join(srcDir, 'client/styles/workbench.css'), 'utf8');
-    assert.equal(wbCss.includes('.thread-row:focus-within .thread-row-actions'), false);
-    assert.match(wbCss, /\.thread-row:has\(:focus-visible\)\s+\.thread-row-actions/);
-    assert.match(wbCss, /@media\s*\(hover:\s*none\)/);
 
     assert.equal(existsSync(path.join(srcDir, 'client/shared/ui/CommandPalette.tsx')), false);
     const uiDialog = readFileSync(path.join(srcDir, 'client/shared/ui/CommandDialog.tsx'), 'utf8');
@@ -1004,12 +1000,6 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       assert.equal(sidebarNarrow.getAttribute('aria-hidden'), null);
       assert.equal(sidebarNarrow.hasAttribute('inert'), false);
       assert.equal(toggleNarrow.getAttribute('aria-expanded'), 'true');
-
-      // CSS 静态核验：窄窗关闭抽屉具备 visibility: hidden 与 pointer-events: none
-      const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-      const wbCss = readFileSync(path.join(srcDir, 'client/styles/workbench.css'), 'utf8');
-      assert.match(wbCss, /@media\s*\(max-width:\s*1023px\)[\s\S]*?\.left-sidebar\s*\{[\s\S]*?visibility:\s*hidden;/);
-      assert.match(wbCss, /\.left-sidebar\.is-drawer-open\s*\{[\s\S]*?visibility:\s*visible;/);
     } finally {
       await dom.cleanup();
     }

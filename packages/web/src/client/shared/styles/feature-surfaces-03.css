@@ -1,0 +1,425 @@
+@layer features {
+  @container reading (max-width: 580px) {
+    .center-stream[data-channel-type='group'] .v6-speech-layout {
+      gap: 8px;
+    }
+    .center-stream[data-channel-type='group'] .turn-author {
+      gap: 7px;
+    }
+    .center-stream #room-queue.room-queue {
+      gap: 2px 8px;
+      padding: 5px 12px;
+    }
+    .center-stream #room-queue .room-queue__lead {
+      gap: 6px;
+    }
+    .center-stream #room-queue .room-queue__actions {
+      gap: 6px;
+    }
+    .center-stream #room-queue .room-queue__why {
+      line-height: 1.35;
+      padding: 1px 0;
+    }
+    .center-stream #room-queue .room-queue__why[role='button']:not([data-expanded='true']) {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .center-stream #room-queue .room-queue__why[data-expanded='true'] {
+      white-space: normal;
+      overflow: visible;
+      overflow-wrap: anywhere;
+    }
+    .center-stream #room-queue #room-pick-open {
+      height: 24px;
+      min-height: 24px;
+      padding: 0 6px;
+    }
+  }
+
+  .app-shell--firstrun {
+    height: 100dvh;
+    overflow-y: auto;
+    justify-content: safe center;
+    align-items: safe center;
+    padding: 24px;
+  }
+
+  .app-shell--firstrun .firstrun {
+    margin: auto 0;
+    flex-shrink: 0;
+  }
+
+  .firstrun-grid-bg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    color: var(--border-hairline);
+    opacity: 0.55;
+    z-index: 0;
+  }
+
+  .app-shell--firstrun .firstrun-card {
+    position: relative;
+    z-index: 1;
+    padding: 28px 32px;
+    gap: 18px;
+    border-radius: var(--r-4xl);
+    background: var(--bg-surface);
+    border-color: var(--border-hairline);
+    box-shadow: var(--v6-paper-shadow);
+  }
+
+  .firstrun-promise-summary {
+    color: var(--text-secondary);
+    font-size: var(--fs-ui);
+    line-height: 1.5;
+  }
+
+  .firstrun-promise-details {
+    margin-top: 2px;
+    font-size: var(--fs-code);
+    color: var(--text-muted);
+  }
+
+  .firstrun-promise-details > summary {
+    cursor: pointer;
+    color: var(--text-muted);
+    user-select: none;
+  }
+
+  .firstrun-promise-details > summary:hover {
+    color: var(--text-primary);
+  }
+
+  .firstrun-promise-details .firstrun-promise-kinds {
+    margin-top: 6px;
+    color: var(--text-secondary);
+  }
+
+  @media (max-width: 560px) {
+    .app-shell--firstrun .firstrun-card {
+      padding: 24px 20px;
+      gap: 16px;
+    }
+    .app-shell--firstrun .firstrun-promises {
+      gap: 10px;
+    }
+    .app-shell--firstrun .firstrun-actions {
+      gap: 6px 8px;
+    }
+    .app-shell--firstrun .firstrun-actions [data-act='firstrun-virtual'],
+    .app-shell--firstrun .firstrun-actions [data-act='firstrun-skip'] {
+      margin-left: 0;
+      height: 28px;
+      padding: 0 6px;
+      font-size: var(--fs-code);
+      color: var(--text-muted);
+    }
+  }
+
+  .app-shell--firstrun .firstrun-card[data-stage='found'] {
+    padding: 24px 32px;
+    gap: 14px;
+  }
+
+  .app-shell--firstrun .firstrun-card[data-stage='found'] .firstrun-promises {
+    gap: 8px;
+  }
+
+  .app-shell--firstrun .firstrun-card[data-stage='found'] .firstrun-promises > li {
+    line-height: 1.5;
+  }
+
+  @media (min-width: 560px) {
+    .app-shell--firstrun .firstrun-card[data-stage='found'] .firstrun-promise-kinds {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 16px;
+      row-gap: 2px;
+    }
+  }
+
+  .app-shell--firstrun .firstrun-card[data-stage='found'] .firstrun-found {
+    gap: 10px;
+    padding-top: 12px;
+  }
+
+  .app-shell--firstrun .firstrun-card[data-stage='found'] .firstrun-found-list {
+    gap: 4px;
+    padding: 10px 14px 10px 26px;
+    font-size: var(--fs-code);
+  }
+
+  .app-shell--firstrun .firstrun-card[data-stage='found'] .intent {
+    padding: 10px 12px;
+  }
+
+  .app-shell--firstrun .firstrun-card h1 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+
+  .app-shell--firstrun .intent {
+    padding: 14px 16px;
+    border-radius: var(--r-md);
+    background: var(--bg-canvas);
+    transition: background-color 130ms var(--ease-studio), border-color 130ms var(--ease-studio), transform 120ms var(--ease-studio);
+  }
+
+  .app-shell--firstrun .intent:hover:not(:disabled) {
+    border-color: var(--border-subtle-emphasis);
+    background: var(--bg-surface);
+    transform: translateY(-1px);
+  }
+
+  .app-shell-auth .token-gate-card {
+    padding: 28px;
+    border-radius: var(--r-lg);
+    background: var(--bg-surface);
+    border-color: var(--border-hairline);
+    box-shadow: var(--v6-paper-shadow);
+  }
+
+  /* Prototype 2-column Settings layout (200px vertical nav + 1000px centered reading surface) */
+  .app-shell[data-active-view='settings'] .main-stage {
+    background: var(--bg-canvas);
+  }
+
+  .app-shell[data-active-view='settings'] .stage-header,
+  .app-shell[data-active-view='assets'] .stage-header {
+    min-height: 64px;
+    height: auto;
+    padding: 12px 26px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .settings-shell:not(.is-inactive) {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+    width: 100%;
+    max-width: none;
+    margin: 0 auto;
+    /* 本元素就是滚动容器（无 stage-scroll 祖先）：保留装订线，把内容宽度封在原型的 1000px */
+    padding: 24px max(clamp(16px, 3vw, 32px), calc((100% - 1000px) / 2)) 48px;
+    background: var(--bg-canvas);
+    overflow-y: auto;
+  }
+
+  .settings-shell .settings-category-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0;
+    background: transparent;
+    border-right: none;
+    border-bottom: none;
+    overflow: visible;
+    position: sticky;
+    top: 0;
+    height: auto;
+    min-height: auto;
+  }
+
+  .settings-shell .settings-category-tabs {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .settings-shell .settings-category-tab {
+    width: 100%;
+    justify-content: flex-start;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid transparent;
+    font-size: var(--fs-ui);
+    font-weight: 400;
+    color: var(--text-secondary);
+    background: transparent;
+    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+  }
+
+  .settings-shell .settings-category-tab:hover {
+    background: var(--bg-intent-hover);
+    color: var(--text-primary);
+  }
+
+  .settings-shell .settings-category-tab.is-active {
+    background: var(--bg-surface);
+    border-color: var(--border-hairline);
+    box-shadow: none;
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .settings-shell .settings-content-body {
+    min-width: 0;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+    background: transparent;
+  }
+
+  .settings-shell .full-view {
+    height: auto;
+    background: transparent;
+  }
+
+  .settings-shell .view-header {
+    padding: 0 0 16px;
+    border-bottom: none;
+    background: transparent;
+    align-items: flex-start;
+  }
+
+  .settings-shell .v6-settings-view-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .settings-shell .v6-settings-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .settings-shell .view-header h2 {
+    font-family: var(--font-sans);
+    font-size: var(--fs-heading);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .settings-shell .view-subtitle {
+    margin-top: 2px;
+    color: var(--text-secondary);
+    font-size: var(--fs-ui);
+    line-height: 1.6;
+  }
+
+  .settings-shell .studio-content {
+    padding: 0;
+    max-width: none;
+    gap: 16px;
+  }
+
+  .settings-shell .studio-section-head {
+    display: none;
+  }
+
+  .settings-shell .settings-general-wrap .studio-content {
+    padding: 16px 18px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-xl);
+    background: var(--bg-surface);
+    gap: 14px;
+  }
+
+  .settings-shell .settings-general-wrap .studio-section {
+    padding-top: 14px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .settings-shell .settings-general-wrap .studio-section:first-child {
+    padding-top: 0;
+    border-top: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .settings-shell .settings-general-wrap .studio-section:first-child .studio-section-head > span {
+    display: none;
+  }
+
+  .settings-shell .settings-general-wrap .studio-section-head {
+    display: flex;
+  }
+
+  /* 2-column Engine Cards Grid matching Prototype .engine-grid (no stray top divider) */
+  .settings-shell .engine-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    align-items: start;
+    gap: 10px;
+    border-top: none;
+  }
+
+  .settings-shell .v6-engines-readonly-details {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+  }
+
+  .settings-shell .v6-engines-readonly-summary {
+    cursor: pointer;
+    color: var(--text-muted);
+    font-size: var(--fs-code);
+    padding: 4px 0;
+  }
+
+  .settings-shell .v6-engines-readonly-summary:hover {
+    color: var(--text-secondary);
+  }
+
+  .settings-shell .v6-engines-readonly-list {
+    margin-top: 10px;
+  }
+
+  .engine-details__quota {
+    display: grid;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .engine-details .engine-nosuspend-note {
+    margin-top: 8px;
+  }
+
+  /* Actionable neutral hint when deterministic requirement card omits fields */
+  .room-card-incomplete {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-code);
+    line-height: 1.5;
+  }
+
+  .room-card-incomplete__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .settings-shell .v6-engine-card {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    padding: 14px 16px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-xl);
+    background: var(--bg-surface);
+    box-shadow: none;
+  }
+}
