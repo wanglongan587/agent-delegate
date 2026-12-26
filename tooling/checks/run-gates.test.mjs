@@ -81,14 +81,44 @@ describe('tooling/checks/run-gates', () => {
 
       // Initialize git index so check-repo-hygiene git ls-files works cleanly
       const { execFileSync } = await import('node:child_process');
-      execFileSync('git', ['init', '-q'], { cwd: root });
-      execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: root });
+      const gitEnv = { ...process.env };
+      for (const key of [
+        'GIT_DIR',
+        'GIT_WORK_TREE',
+        'GIT_INDEX_FILE',
+        'GIT_COMMON_DIR',
+        'GIT_OBJECT_DIRECTORY',
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+        'GIT_PREFIX',
+        'GIT_SUPER_PREFIX',
+      ]) {
+        delete gitEnv[key];
+      }
+      execFileSync('git', ['init', '-q'], { cwd: root, env: gitEnv });
+      execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: root, env: gitEnv });
       fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
       fs.writeFileSync(path.join(root, '.agents/environment.json'), '{"pm":"pnpm"}\n');
       fs.writeFileSync(path.join(root, '.gitignore'), '.agents/teamwork/\n.nyc_output/\n');
-      execFileSync('git', ['add', '.'], { cwd: root, stdio: 'pipe' });
+      execFileSync('git', ['add', '.'], { cwd: root, env: gitEnv, stdio: 'pipe' });
 
-      const res = await runAllStaticGates({ repoRoot: root, checksDir });
+      const sentinelIndex = path.join(root, 'parent-sentinel.index');
+      const prevGitIndex = process.env.GIT_INDEX_FILE;
+      process.env.GIT_INDEX_FILE = sentinelIndex;
+      let res;
+      try {
+        res = await runAllStaticGates({ repoRoot: root, checksDir });
+      } finally {
+        if (prevGitIndex === undefined) {
+          delete process.env.GIT_INDEX_FILE;
+        } else {
+          process.env.GIT_INDEX_FILE = prevGitIndex;
+        }
+      }
+      assert.equal(
+        fs.existsSync(sentinelIndex),
+        false,
+        'runAllStaticGates on a synthetic repo must not touch inherited GIT_INDEX_FILE',
+      );
       // Note: default baseline paths point to REAL_ROOT baselines, so synthetic repo without legacy baselined files reports stale-exemption violations, proving every gate ran!
       assert.equal(res.steps.length, 7);
       assert.deepEqual(

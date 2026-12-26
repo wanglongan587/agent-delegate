@@ -109,6 +109,28 @@ function walkRealTree(rootDir, onEntry) {
   visit(rootDir);
 }
 
+const REPO_BINDING_GIT_ENV_KEYS = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_PREFIX',
+  'GIT_SUPER_PREFIX',
+];
+
+function gitEnvForRepo(repoRoot) {
+  if (path.resolve(repoRoot) === DEFAULT_REPO_ROOT) {
+    return process.env;
+  }
+  const env = { ...process.env };
+  for (const key of REPO_BINDING_GIT_ENV_KEYS) {
+    delete env[key];
+  }
+  return env;
+}
+
 function listRepoFiles(repoRoot, explicitTrackedFiles) {
   if (Array.isArray(explicitTrackedFiles)) {
     return explicitTrackedFiles.map((f) => f.replace(/\\/g, '/')).sort();
@@ -116,6 +138,7 @@ function listRepoFiles(repoRoot, explicitTrackedFiles) {
   const out = execFileSync('git', ['ls-files'], {
     cwd: repoRoot,
     encoding: 'utf8',
+    env: gitEnvForRepo(repoRoot),
   });
   return out
     .split(/\r?\n/)
@@ -452,6 +475,7 @@ export function checkRepoHygiene(options = {}) {
         const out = execFileSync('git', ['check-ignore', mustIgnore], {
           cwd: repoRoot,
           encoding: 'utf8',
+          env: gitEnvForRepo(repoRoot),
         }).trim();
         if (out !== mustIgnore) {
           pushViolation(
@@ -473,7 +497,10 @@ export function checkRepoHygiene(options = {}) {
     if (fs.existsSync(path.join(repoRoot, '.agents/environment.json'))) {
       let ignored;
       try {
-        execFileSync('git', ['check-ignore', '-q', '.agents/environment.json'], { cwd: repoRoot });
+        execFileSync('git', ['check-ignore', '-q', '.agents/environment.json'], {
+          cwd: repoRoot,
+          env: gitEnvForRepo(repoRoot),
+        });
         ignored = true;
       } catch {
         ignored = false;

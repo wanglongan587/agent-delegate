@@ -2,41 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { launchChromium } from '../harness/browser.mjs';
 import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 const OUT_DIR = path.join(os.tmpdir(), 'ad-executor-recovery-e2e');
 fs.mkdirSync(OUT_DIR, { recursive: true });
-
-function findPlaywright() {
-  if (process.env.PLAYWRIGHT_MODULE_PATH && fs.existsSync(process.env.PLAYWRIGHT_MODULE_PATH)) {
-    return path.resolve(process.env.PLAYWRIGHT_MODULE_PATH);
-  }
-  const candidates = [];
-  const localAppData = process.env.LOCALAPPDATA;
-  if (localAppData) {
-    const cache = path.join(localAppData, 'npm-cache', '_npx');
-    if (fs.existsSync(cache)) {
-      for (const entry of fs.readdirSync(cache, { withFileTypes: true })) {
-        if (entry.isDirectory()) {
-          candidates.push(path.join(cache, entry.name, 'node_modules', 'playwright', 'index.mjs'));
-          candidates.push(path.join(cache, entry.name, 'node_modules', 'playwright-core', 'index.mjs'));
-        }
-      }
-    }
-  }
-  if (process.env.APPDATA) {
-    candidates.push(path.join(process.env.APPDATA, 'npm', 'node_modules', 'playwright', 'index.mjs'));
-    candidates.push(path.join(process.env.APPDATA, 'npm', 'node_modules', 'playwright-core', 'index.mjs'));
-  }
-  for (const sysRoot of ['/usr/local/lib/node_modules', '/usr/lib/node_modules']) {
-    candidates.push(path.join(sysRoot, 'playwright', 'index.mjs'));
-    candidates.push(path.join(sysRoot, 'playwright-core', 'index.mjs'));
-  }
-  const found = candidates.find((candidate) => fs.existsSync(candidate));
-  if (!found) throw new Error('Playwright not found; set PLAYWRIGHT_MODULE_PATH.');
-  return found;
-}
 
 function blockedScenario() {
   return {
@@ -134,11 +104,7 @@ try {
     quotaBlocked: engine.quota?.blocked === true,
   }));
 
-  const { chromium } = await import(pathToFileURL(findPlaywright()).href);
-  browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  });
+  browser = await launchChromium();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   page = await context.newPage();
   const pageErrors = [];

@@ -149,6 +149,18 @@ const nodeArgs = [
 
 const childEnv = { ...process.env };
 delete childEnv.NODE_TEST_CONTEXT;
+for (const key of [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_PREFIX',
+  'GIT_SUPER_PREFIX',
+]) {
+  delete childEnv[key];
+}
 if (childEnv['GIT_CONFIG_COUNT'] === undefined) {
   childEnv['GIT_CONFIG_COUNT'] = '1';
   childEnv['GIT_CONFIG_KEY_0'] = 'core.autocrlf';

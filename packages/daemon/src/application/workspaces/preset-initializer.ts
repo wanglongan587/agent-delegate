@@ -149,7 +149,6 @@ export class PresetInitializer {
         pending,
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, maxWaitMs);
-          timer.unref?.();
         }),
       ]);
     } finally {

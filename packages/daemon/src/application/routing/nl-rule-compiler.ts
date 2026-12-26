@@ -69,7 +69,6 @@ async function tryLlmCompileNaturalLanguage(
   const fetchImpl = options.fetchImpl ?? fetch;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 5000);
-  timer.unref?.();
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     const apiKey = resolveOpenAiEndpointApiKey({

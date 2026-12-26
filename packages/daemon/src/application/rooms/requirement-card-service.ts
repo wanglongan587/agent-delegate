@@ -314,7 +314,6 @@ export class RequirementCardService {
           this.options.extractor({ channel: baseline.channel, prompt, timeoutMs }),
           new Promise<typeof timeoutSentinel>((resolve) => {
             timer = setTimeout(() => resolve(timeoutSentinel), timeoutMs);
-            timer.unref?.();
           }),
         ]);
         if (result === timeoutSentinel || result === null || result.status !== 'completed') {
@@ -376,7 +375,6 @@ export class RequirementCardService {
         driverRunService.waitForRun(runId),
         new Promise<typeof timeoutSentinel>((resolve) => {
           timer = setTimeout(() => resolve(timeoutSentinel), timeoutMs + WAIT_TIMEOUT_BUFFER_MS);
-          timer.unref?.();
         }),
       ]);
       if (completion === timeoutSentinel) {

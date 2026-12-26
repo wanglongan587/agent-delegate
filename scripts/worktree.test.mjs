@@ -29,8 +29,27 @@ after(() => {
   }
 });
 
+const REPO_BINDING_GIT_ENV_KEYS = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_PREFIX',
+  'GIT_SUPER_PREFIX',
+];
+
+function cleanGitEnv(extra = {}) {
+  const env = { ...process.env };
+  for (const key of REPO_BINDING_GIT_ENV_KEYS) {
+    delete env[key];
+  }
+  return { ...env, ...extra };
+}
+
 function command(cwd, cmd, args) {
-  const result = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
+  const result = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: cleanGitEnv() });
   assert.equal(result.status, 0, `${cmd} ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
   return result.stdout.trim();
 }
@@ -40,7 +59,7 @@ function git(cwd, ...args) {
 }
 
 function tryGit(cwd, ...args) {
-  return spawnSync('git', args, { cwd, encoding: 'utf8' });
+  return spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanGitEnv() });
 }
 
 function makeFixture({ withUpstream = false } = {}) {
@@ -152,7 +171,7 @@ function runScript(fixture, args, { cwd = fixture.repo, env = {} } = {}) {
   return spawnSync(process.execPath, [path.join(fixture.repo, 'scripts', 'worktree.mjs'), ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, AGENT_DELEGATE_WORKTREE_SKIP_INSTALL: '1', ...env },
+    env: cleanGitEnv({ AGENT_DELEGATE_WORKTREE_SKIP_INSTALL: '1', ...env }),
   });
 }
 

@@ -157,7 +157,6 @@ export class TaskTriageRouter {
     this.activeControllers.add(ctl);
     const timeoutMs = this.l2Config?.timeoutMs ?? 800;
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
-    timer.unref?.();
 
     try {
       const rulesSummary = group.rules

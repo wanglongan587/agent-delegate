@@ -386,7 +386,6 @@ export function createV4RuntimeRoutes(
               }
             });
             const waitTimer = setTimeout(() => finishNewRun(null), steerResumeWaitMs);
-            waitTimer.unref?.();
 
             try {
               let triggeredTurnLoop = false;

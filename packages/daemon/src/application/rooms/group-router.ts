@@ -157,7 +157,6 @@ export class GroupRouter {
     this.activeAbortControllers.add(controller);
     const timeoutMs = this.l2Config.timeoutMs ?? DEFAULT_L2_TIMEOUT_MS;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    timer.unref?.();
 
     try {
       const prompt = buildOpenMausPrompt(input.room, enabledMembers, input.recentMessages, null);
