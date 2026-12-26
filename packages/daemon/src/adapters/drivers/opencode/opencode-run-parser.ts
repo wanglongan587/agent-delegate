@@ -22,9 +22,9 @@ export function parseOpenCodeJsonLine(line: string): { readonly ok: true; readon
   }
 }
 
-export type OpenCodeRunTerminal = 'completed' | 'failed';
+type OpenCodeRunTerminal = 'completed' | 'failed';
 
-export interface OpenCodeRunState {
+interface OpenCodeRunState {
   readonly nativeSessionId: string | null;
   readonly text: string;
   readonly usage:
@@ -59,11 +59,11 @@ export function createOpenCodeRunState(): OpenCodeRunState {
   };
 }
 
-export type OpenCodeRunParsed =
+type OpenCodeRunParsed =
   | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[]; readonly state: OpenCodeRunState }
   | { readonly kind: 'ignored'; readonly state: OpenCodeRunState };
 
-export interface OpenCodeRunParserContext {
+interface OpenCodeRunParserContext {
   readonly runId: string;
   readonly sessionId: string;
 }

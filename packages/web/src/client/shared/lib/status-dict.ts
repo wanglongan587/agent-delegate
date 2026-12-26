@@ -8,7 +8,7 @@ import type {
   SubtaskStatus,
 } from '@agent-delegate/contracts';
 
-export interface StatusDictEntry {
+interface StatusDictEntry {
   readonly word: string;
   readonly todo: string;
 }
@@ -87,7 +87,7 @@ export function subtaskRunStatusWord(status: SubtaskRunStatus): string {
 }
 
 /** 返回某状态的下一步引导说明（STATUS_DICT.todo，唯一来源）。 */
-export function statusNextStep(key: string): string {
+function statusNextStep(key: string): string {
   return STATUS_DICT[key]?.todo ?? '';
 }
 

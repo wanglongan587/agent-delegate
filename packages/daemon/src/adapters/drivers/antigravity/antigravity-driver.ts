@@ -41,7 +41,7 @@ import {
 
 const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
 
-export interface AntigravityDriverOptions {
+interface AntigravityDriverOptions {
   readonly supervisor: Pick<ProcessSupervisor, 'spawnManaged'>;
   readonly mounter?: Pick<SessionOverlay, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
   readonly broker: PermissionBroker;

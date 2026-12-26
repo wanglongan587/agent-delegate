@@ -80,7 +80,7 @@ export interface PlannerMcpToolHandlers {
   ) => Promise<DelegateSubtaskOutput>;
 }
 
-export interface McpPermissionServerOptions {
+interface McpPermissionServerOptions {
   readonly permissionBroker: PermissionBroker;
   readonly daemonToken?: string;
   readonly getDaemonToken?: () => string | undefined;
@@ -90,7 +90,7 @@ export interface McpPermissionServerOptions {
   readonly plannerToolHandlers?: PlannerMcpToolHandlers;
 }
 
-export interface McpSessionRegistration {
+interface McpSessionRegistration {
   readonly sessionId: string;
   readonly runId: string;
   readonly adapterId: AdapterId;
@@ -105,7 +105,7 @@ export interface McpSessionRegistration {
   readonly onEvent?: PermissionEventListener;
 }
 
-export interface McpSessionRunUpdate {
+interface McpSessionRunUpdate {
   readonly runId?: string;
   readonly processRunId?: string | null;
   readonly workspaceId?: string | null;
@@ -117,7 +117,7 @@ export interface McpSessionRunUpdate {
   readonly onEvent?: PermissionEventListener;
 }
 
-export interface RegisteredMcpSessionSummary {
+interface RegisteredMcpSessionSummary {
   readonly sessionId: string;
   readonly runId: string;
   readonly adapterId: AdapterId;

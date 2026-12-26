@@ -3,7 +3,7 @@
 // 诚实边界：文件组仅列当前计划或当前线程自身已改动文件；无计划或非工作区视图时不渲染其他线程文件。
 import type { InboxKind } from './inbox-kinds.js';
 
-export type PaletteGroup =
+type PaletteGroup =
   | '待你处理'
   | '返回简报'
   | '后台运行'
@@ -14,9 +14,9 @@ export type PaletteGroup =
   | '圆桌'
   | '文件'
   | '角色';
-export type PaletteItemGroup = Exclude<PaletteGroup, '最近'>;
+type PaletteItemGroup = Exclude<PaletteGroup, '最近'>;
 
-export type PaletteAction =
+type PaletteAction =
   | 'new-thread'
   | 'new-room'
   | 'import-workspace'
@@ -62,7 +62,7 @@ export interface PaletteRunningEntry {
   readonly meta?: string;
 }
 
-export interface PaletteBriefEntry {
+interface PaletteBriefEntry {
   readonly awayMinutes: number;
   readonly summaryText: string;
 }

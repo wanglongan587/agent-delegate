@@ -16,7 +16,7 @@ export function formatModShortcut(key: string, preferMac?: boolean): string {
   return mac ? `⌘${key}` : `Ctrl+${key}`;
 }
 
-export interface StudioShortcutEntry {
+interface StudioShortcutEntry {
   readonly id: string;
   readonly keys: string;
   readonly label: string;
@@ -42,4 +42,4 @@ export function getStudioShortcuts(preferMac?: boolean): readonly StudioShortcut
   ];
 }
 
-export const STUDIO_SHORTCUTS: readonly StudioShortcutEntry[] = getStudioShortcuts(true);
+const STUDIO_SHORTCUTS: readonly StudioShortcutEntry[] = getStudioShortcuts(true);

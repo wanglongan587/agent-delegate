@@ -5,12 +5,12 @@ import type { RawLogPointer } from '@agent-delegate/contracts';
  * `ByteOffsetLineFramer` (see `StdoutLineFrame`). Re-declared locally so the
  * JSON-RPC correlator stays transport-agnostic and free of supervisor imports.
  */
-export interface JsonRpcLineFrame extends RawLogPointer {
+interface JsonRpcLineFrame extends RawLogPointer {
   readonly line: string;
 }
 
 /** Shape of a parsed (or failed) JSON line. Never throws. */
-export type ParsedJsonRpcLine =
+type ParsedJsonRpcLine =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly error: 'empty' | 'invalid_json' };
 
@@ -35,12 +35,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export type JsonRpcServerRequestHandler = (
+type JsonRpcServerRequestHandler = (
   request: JsonRpcServerRequest,
   frame: JsonRpcLineFrame,
 ) => void | Promise<void>;
 
-export type JsonRpcNotificationHandler = (
+type JsonRpcNotificationHandler = (
   notification: JsonRpcNotification,
   frame: JsonRpcLineFrame,
 ) => void | Promise<void>;
@@ -64,7 +64,7 @@ interface PendingEntry {
   readonly timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-export type JsonRpcErrorCode = 'METHOD_NOT_FOUND' | 'RPC_ERROR' | 'TIMEOUT' | 'TRANSPORT_CLOSED' | 'INVALID_RESPONSE';
+type JsonRpcErrorCode = 'METHOD_NOT_FOUND' | 'RPC_ERROR' | 'TIMEOUT' | 'TRANSPORT_CLOSED' | 'INVALID_RESPONSE';
 
 export class JsonRpcRequestError extends Error {
   readonly code: JsonRpcErrorCode;
@@ -78,7 +78,7 @@ export class JsonRpcRequestError extends Error {
   }
 }
 
-export interface JsonRpcLineClientOptions<TFrame extends JsonRpcLineFrame = JsonRpcLineFrame> {
+interface JsonRpcLineClientOptions<TFrame extends JsonRpcLineFrame = JsonRpcLineFrame> {
   /** Called for every server response/notification line. Handlers are awaited in arrival order. */
   readonly onServerRequest?: (request: JsonRpcServerRequest, frame: TFrame) => void | Promise<void>;
   readonly onNotification?: (notification: JsonRpcNotification, frame: TFrame) => void | Promise<void>;

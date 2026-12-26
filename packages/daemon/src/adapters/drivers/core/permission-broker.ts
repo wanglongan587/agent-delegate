@@ -23,14 +23,14 @@ import {
 export type PermissionBrokerEvent = PermissionRequestedEvent | PermissionResolvedEvent;
 export type PermissionEventListener = (event: PermissionBrokerEvent) => void | Promise<void>;
 
-export interface PermissionBrokerOptions {
+interface PermissionBrokerOptions {
   readonly repository: PermissionRequestsRepository;
   readonly onEvent?: PermissionEventListener;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
 }
 
-export interface RequestApprovalInput {
+interface RequestApprovalInput {
   readonly requestId?: string;
   readonly runId: string;
   readonly sessionId: string;
@@ -53,7 +53,7 @@ export interface RequestApprovalInput {
   readonly signal?: AbortSignal;
 }
 
-export interface ApprovalOutcome {
+interface ApprovalOutcome {
   readonly requestId: string | null;
   readonly decision: PermissionDecision;
   readonly expired: boolean;
@@ -64,7 +64,7 @@ export interface ApprovalOutcome {
   readonly grantCreated?: boolean;
 }
 
-export type BrokerExpireResult =
+type BrokerExpireResult =
   | {
       readonly status: 'expired';
       readonly outcome: 'expired';

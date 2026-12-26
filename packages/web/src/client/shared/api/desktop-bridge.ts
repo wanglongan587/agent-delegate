@@ -1,4 +1,4 @@
-export interface TauriDaemonConnection {
+interface TauriDaemonConnection {
   readonly baseUrl: string;
   readonly wsUrl: string;
   readonly token: string;
@@ -6,7 +6,7 @@ export interface TauriDaemonConnection {
 
 export type ExternalEditorId = 'agy' | 'cursor' | 'code';
 
-export interface OpenExternalEditorOptions {
+interface OpenExternalEditorOptions {
   readonly line?: number;
   readonly column?: number;
 }

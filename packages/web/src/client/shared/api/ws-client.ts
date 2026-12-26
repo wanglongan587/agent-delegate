@@ -25,9 +25,9 @@ export interface WebSocketLike {
   close(code?: number, reason?: string): void;
 }
 
-export type WebSocketFactory = (url: string) => WebSocketLike;
+type WebSocketFactory = (url: string) => WebSocketLike;
 
-export interface TimerScheduler {
+interface TimerScheduler {
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
 }
@@ -39,7 +39,7 @@ export interface ReplayTruncatedContext {
   readonly latestSeqId: number;
 }
 
-export interface DaemonWsClientOptions {
+interface DaemonWsClientOptions {
   readonly wsUrl?: string;
   readonly fetchEvents: (afterSeq: number, limit: number) => Promise<EventsPageResponse>;
   readonly onEvent: (event: EventEnvelope) => void;

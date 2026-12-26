@@ -2,7 +2,7 @@ import type { Workspace } from '@agent-delegate/contracts';
 
 export type StarterIntentKind = 'review' | 'plan' | 'ask';
 
-export interface FirstRunIntentMeta {
+interface FirstRunIntentMeta {
   readonly id: StarterIntentKind;
   readonly channelTitle: string;
   readonly title: string;
@@ -10,7 +10,7 @@ export interface FirstRunIntentMeta {
   readonly draftPrompt: string;
 }
 
-export interface ThreadStarterPrompt {
+interface ThreadStarterPrompt {
   readonly title: string;
   readonly prompt: string;
 }

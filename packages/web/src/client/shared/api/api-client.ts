@@ -22,21 +22,7 @@ import { createPlansRunsAndDiffApi } from './plans-runs-diff-api.js';
 import { createRosterAndAssetsApi } from './roster-assets-api.js';
 import { createWorkspacesAndRuntimeApi } from './workspaces-api.js';
 
-export {
-  ApiClientError,
-  type ApiClientOptions,
-  clearBlobObjectUrlCache,
-  type CreateRosterAgentInput,
-  type CreateSkillInput,
-  type CreateWorkspaceInput,
-  type DaemonShutdownResponse,
-  type FetchLike,
-  getCachedBlobObjectUrl,
-  type ImportLocalSkillItemInput,
-  type ImportLocalSkillsInput,
-  type InitPresetsInput,
-  putCachedBlobObjectUrl,
-  type SyncWorkspaceMemoryInput,
+export {ApiClientError, clearBlobObjectUrlCache, type CreateRosterAgentInput, type CreateSkillInput, type CreateWorkspaceInput, getCachedBlobObjectUrl, type ImportLocalSkillsInput, type InitPresetsInput, putCachedBlobObjectUrl, type SyncWorkspaceMemoryInput
 };
 
 type WorkspacesApi = ReturnType<typeof createWorkspacesAndRuntimeApi>;

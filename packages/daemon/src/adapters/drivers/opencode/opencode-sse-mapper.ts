@@ -15,7 +15,7 @@ export interface OpenCodeSseEvent {
   readonly properties: Record<string, unknown>;
 }
 
-export interface OpenCodeSseMapperState {
+interface OpenCodeSseMapperState {
   readonly partTypes: Map<string, string>;
   readonly emittedText: Map<string, string>;
   readonly messageRoles: Map<string, string>;
@@ -35,7 +35,7 @@ export function createOpenCodeSseMapperState(): OpenCodeSseMapperState {
   };
 }
 
-export interface OpenCodeMapperContext {
+interface OpenCodeMapperContext {
   readonly runId: string;
   readonly sessionId: string;
   /** Native session id this turn is bound to; `null` until `POST /session` returned. */
@@ -43,7 +43,7 @@ export interface OpenCodeMapperContext {
   readonly state?: OpenCodeSseMapperState;
 }
 
-export type OpenCodeMappedResult =
+type OpenCodeMappedResult =
   | {
       readonly kind: 'events';
       readonly events: readonly CanonicalAgentEvent[];

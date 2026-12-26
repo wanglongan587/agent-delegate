@@ -56,7 +56,7 @@ export type PiRpcTurnOutcome =
   | { readonly kind: 'closed'; readonly exit: PiRpcExit | null; readonly message: string }
   | { readonly kind: 'handshake_failed'; readonly message: string };
 
-export interface PiRpcTurnOptions {
+interface PiRpcTurnOptions {
   readonly process: PiRpcProcess;
   readonly broker: PermissionBroker;
   readonly runId: string;
@@ -79,7 +79,7 @@ interface UiEntry {
   status: 'open' | 'answered';
 }
 
-export interface PiRpcTurnStats {
+interface PiRpcTurnStats {
   unknownRecords: number;
   ignoredSettled: number;
   duplicateSettled: number;

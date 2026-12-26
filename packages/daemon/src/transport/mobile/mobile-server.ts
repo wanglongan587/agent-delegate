@@ -18,9 +18,9 @@ import {
 } from './pairing.js';
 import { generateSelfSignedCert, type SelfSignedCert } from './self-signed-cert.js';
 
-export const MOBILE_MAX_BODY_BYTES = 16 * 1024;
+const MOBILE_MAX_BODY_BYTES = 16 * 1024;
 
-export interface MobilePendingPermission {
+interface MobilePendingPermission {
   readonly requestId: string;
   readonly toolName: string;
   readonly category: string;
@@ -30,7 +30,7 @@ export interface MobilePendingPermission {
   readonly createdAt: string;
 }
 
-export interface MobilePendingPlan {
+interface MobilePendingPlan {
   readonly planId: string;
   readonly title: string;
   readonly summary: string;
@@ -38,7 +38,7 @@ export interface MobilePendingPlan {
   readonly createdAt: string;
 }
 
-export interface MobilePendingSnapshot {
+interface MobilePendingSnapshot {
   readonly permissions: readonly MobilePendingPermission[];
   readonly plans: readonly MobilePendingPlan[];
 }
@@ -50,7 +50,7 @@ export interface MobileServices {
   approvePlan(planId: string): Promise<void> | void;
 }
 
-export interface MobileServerOptions {
+interface MobileServerOptions {
   readonly host: string;
   readonly port?: number;
   readonly services: MobileServices;
@@ -445,4 +445,3 @@ function constantTimeEqualsSafe(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ha, hb);
 }
 
-export { DEFAULT_MAX_PAIR_ATTEMPTS, DEFAULT_PAIRING_TTL_MS, DEFAULT_TOKEN_TTL_MS };

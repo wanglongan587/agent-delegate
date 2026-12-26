@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 
-export interface ResizableSplitProps {
+interface ResizableSplitProps {
   readonly side: 'left' | 'right';
   readonly size: number;
   readonly minSize: number;

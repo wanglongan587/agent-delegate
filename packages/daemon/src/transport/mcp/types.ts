@@ -37,7 +37,7 @@ export interface McpHubServerRuntimeStatus {
   readonly lastError: string | null;
 }
 
-export interface AssetsMcpServersRepoLike {
+interface AssetsMcpServersRepoLike {
   findById(id: string): McpAssetServer | null;
   list(options?: { enabledOnly?: boolean }): McpAssetServer[];
 }

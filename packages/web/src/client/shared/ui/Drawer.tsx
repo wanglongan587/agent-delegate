@@ -3,7 +3,7 @@ import { type CSSProperties, type ReactElement, type ReactNode, useId, useRef } 
 import { Button } from './Button.js';
 import { useDialogAccessibility } from './dialog-a11y.js';
 
-export interface DrawerProps {
+interface DrawerProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly title: string;

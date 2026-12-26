@@ -1,8 +1,8 @@
 import type { HTMLAttributes, ReactElement, ReactNode } from 'react';
 
-export type SurfaceElevation = 'canvas' | 'sidebar' | 'surface' | 'overlay';
-export type SurfaceRadius = 'none' | '2xs' | 'xs' | 'sm' | 'md' | 'lg';
-export type SurfaceTag =
+type SurfaceElevation = 'canvas' | 'sidebar' | 'surface' | 'overlay';
+type SurfaceRadius = 'none' | '2xs' | 'xs' | 'sm' | 'md' | 'lg';
+type SurfaceTag =
   | 'div'
   | 'section'
   | 'aside'
@@ -12,7 +12,7 @@ export type SurfaceTag =
   | 'nav'
   | 'footer';
 
-export interface SurfaceProps extends HTMLAttributes<HTMLElement> {
+interface SurfaceProps extends HTMLAttributes<HTMLElement> {
   readonly elevation: SurfaceElevation;
   readonly bordered?: boolean;
   readonly emphasisBorder?: boolean;

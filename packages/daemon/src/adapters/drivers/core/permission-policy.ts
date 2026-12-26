@@ -9,8 +9,8 @@ import {
 import { isGitMetadataPath } from '../../../domain/allow-paths/path-policy.js';
 import { categorizeTool, extractToolTargets } from '../../../domain/tools/tool-categorizer.js';
 
-export type PermissionPolicyAction = 'allow' | 'ask' | 'deny';
-export type TrustPolicyAction = PermissionPolicyAction;
+type PermissionPolicyAction = 'allow' | 'ask' | 'deny';
+type TrustPolicyAction = PermissionPolicyAction;
 
 export interface PermissionPolicyContext {
   readonly cwd?: string;
@@ -22,9 +22,9 @@ export interface PermissionPolicyContext {
   readonly allowPaths?: readonly string[];
   readonly allowedMcpTools?: readonly string[];
 }
-export type TrustPolicyContext = PermissionPolicyContext;
+type TrustPolicyContext = PermissionPolicyContext;
 
-export interface PermissionPolicyInput {
+interface PermissionPolicyInput {
   readonly toolName: string;
   readonly category?: ToolCategory;
   readonly rawInput?: unknown;
@@ -32,9 +32,9 @@ export interface PermissionPolicyInput {
   readonly command?: string;
   readonly context: PermissionPolicyContext;
 }
-export type TrustPolicyInput = PermissionPolicyInput;
+type TrustPolicyInput = PermissionPolicyInput;
 
-export interface PermissionPolicyDecision {
+interface PermissionPolicyDecision {
   readonly decision: PermissionPolicyAction;
   readonly category: ToolCategory;
   readonly reason: string;
@@ -42,9 +42,9 @@ export interface PermissionPolicyDecision {
   readonly targetPaths: readonly string[];
   readonly command?: string;
 }
-export type TrustPolicyDecision = PermissionPolicyDecision;
+type TrustPolicyDecision = PermissionPolicyDecision;
 
-export interface StartupToolPolicy {
+interface StartupToolPolicy {
   readonly mode: 'none' | 'read_only' | 'writable';
   readonly piToolsFlag: readonly string[];
   readonly claudeAllowedTools: readonly string[];
@@ -554,7 +554,7 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
   );
 }
 
-export const evaluateTrustPolicy = evaluatePermissionPolicy;
+const evaluateTrustPolicy = evaluatePermissionPolicy;
 
 /**
  * Computes adapter startup tool restriction flags (`--no-tools`, `--tools read,grep,find,ls`,

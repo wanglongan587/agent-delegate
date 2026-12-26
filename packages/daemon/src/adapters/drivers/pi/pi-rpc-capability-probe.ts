@@ -17,10 +17,10 @@ import {
 import { PiRpcProcess, type PiRpcExit, type PiRpcRecordSink, type PiRpcTransport } from './pi-rpc-process.js';
 import { classifyUiRequest, PI_RPC_PROTOCOL_VERSION, samePiSessionPath } from './pi-rpc-protocol.js';
 
-export const PI_SELFTEST_MODEL = 'agent-delegate-selftest/fake';
-export const PI_SELFTEST_TOOL = 'agent_delegate_selftest_count';
-export const DEFAULT_SELFTEST_BUDGET_MS = 15_000;
-export const FAILED_CERT_TTL_MS = 60_000;
+const PI_SELFTEST_MODEL = 'agent-delegate-selftest/fake';
+const PI_SELFTEST_TOOL = 'agent_delegate_selftest_count';
+const DEFAULT_SELFTEST_BUDGET_MS = 15_000;
+const FAILED_CERT_TTL_MS = 60_000;
 
 export interface PiRpcFlags {
   readonly noContextFiles: boolean;
@@ -39,7 +39,7 @@ export interface PiRpcCertification {
   readonly durationMs: number;
 }
 
-export interface PiRpcSpawnSurface {
+interface PiRpcSpawnSurface {
   spawnManaged(spec: ManagedSpawnSpec): Promise<ManagedProcessHandle>;
 }
 
@@ -63,7 +63,7 @@ const CREDENTIAL_KEY = /(API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)/i;
 export const LEGACY_WRITABLE_ENV = 'AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE';
 
 /** Environment for the offline self-test: no credentials, temp HOME, PI_OFFLINE=1, dead-end proxies. */
-export function buildSelftestEnv(base: NodeJS.ProcessEnv, tmp: string, sentinelUrl: string): NodeJS.ProcessEnv {
+function buildSelftestEnv(base: NodeJS.ProcessEnv, tmp: string, sentinelUrl: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(base)) {
     if (typeof v !== 'string' || CREDENTIAL_KEY.test(k) || k === LEGACY_WRITABLE_ENV) {
@@ -283,7 +283,7 @@ async function raceTimeout<T>(p: Promise<T>, ms: number): Promise<T | 'timeout'>
 
 const contentHashMemo = new Map<string, string>();
 /** SHA-256 of a file, memoized by (realpath, mtimeMs, size): any of the three changing re-hashes. */
-export function hashFileMemoized(file: string): string | null {
+function hashFileMemoized(file: string): string | null {
   try {
     const real = fs.realpathSync.native(file);
     const st = fs.statSync(real);
@@ -317,7 +317,7 @@ function findPackageJson(startFile: string): string | null {
 }
 
 /** Content fingerprint of the launcher chain + package.json + pinned assets + protocol version. */
-export function computePiBinaryFingerprint(binary: string, env: NodeJS.ProcessEnv): string {
+function computePiBinaryFingerprint(binary: string, env: NodeJS.ProcessEnv): string {
   const target = resolveSpawnTarget(binary, ['--help'], env);
   const parts: string[] = [`proto=${String(PI_RPC_PROTOCOL_VERSION)}`, `hook=${PI_APPROVAL_HOOK_SHA256}`, `selftest=${PI_SELFTEST_EXTENSION_SHA256}`];
   const files = new Set<string>([target.command]);

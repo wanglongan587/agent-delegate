@@ -29,7 +29,7 @@ export interface PillSelectOption {
   readonly disabled?: boolean;
 }
 
-export interface PillSelectProps {
+interface PillSelectProps {
   readonly value: string;
   readonly options: readonly PillSelectOption[];
   readonly prefixIcon?: ReactNode;

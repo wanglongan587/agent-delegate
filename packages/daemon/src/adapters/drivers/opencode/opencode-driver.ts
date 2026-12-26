@@ -46,7 +46,7 @@ import {
   type OpenCodeTurnRuntime,
 } from './opencode-turn-runtime.js';
 
-export interface OpenCodeDriverOptions {
+interface OpenCodeDriverOptions {
   readonly supervisor: ProcessSupervisor;
   readonly mounter: SessionOverlay;
   readonly broker: PermissionBroker;
@@ -65,8 +65,8 @@ export interface OpenCodeDriverOptions {
   readonly liveSecrets?: LiveSecretRegistry;
 }
 
-export const OPENCODE_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.opencode;
-export const OPENCODE_RUN_FALLBACK = OPENCODE_RUN_FALLBACK_CAPABILITIES;
+const OPENCODE_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.opencode;
+const OPENCODE_RUN_FALLBACK = OPENCODE_RUN_FALLBACK_CAPABILITIES;
 
 const DEFAULT_READY_MS = 15_000;
 const DEFAULT_HTTP_MS = 30_000;

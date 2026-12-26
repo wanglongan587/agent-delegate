@@ -34,7 +34,7 @@ export interface MarkdownLocalImageRenderProps {
   readonly runId?: string;
 }
 
-export interface MarkdownViewProps {
+interface MarkdownViewProps {
   readonly content: string;
   readonly className?: string;
   /** Optional base file path (e.g. `docs/design/README.md`) for resolving relative links & images. */

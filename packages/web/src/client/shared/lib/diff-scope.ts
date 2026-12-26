@@ -3,7 +3,7 @@
 // 这里只实现"计划状态"这一道，且理由必须诚实、中文、可上屏。
 import type { ExecutionPlanStatus } from '@agent-delegate/contracts';
 
-export type PlanMergeGate = {
+type PlanMergeGate = {
   readonly canMerge: boolean;
   readonly reason: string | null;
 };

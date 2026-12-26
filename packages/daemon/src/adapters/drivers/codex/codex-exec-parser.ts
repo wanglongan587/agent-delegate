@@ -10,9 +10,9 @@ import { parseJsonLineSafe } from './jsonrpc-lines.js';
  * `item.completed`, `turn.completed`, `turn.failed`, `error`).
  */
 
-export type CodexExecTerminalStatus = 'completed' | 'failed' | 'error' | 'rate_limited';
+type CodexExecTerminalStatus = 'completed' | 'failed' | 'error' | 'rate_limited';
 
-export interface CodexExecState {
+interface CodexExecState {
   readonly nativeSessionId: string | null;
   readonly text: string;
   readonly usage:
@@ -44,7 +44,7 @@ export function createCodexExecState(): CodexExecState {
   };
 }
 
-export type CodexExecParsed =
+type CodexExecParsed =
   | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[]; readonly state: CodexExecState }
   | { readonly kind: 'ignored'; readonly state: CodexExecState };
 
@@ -65,7 +65,7 @@ function withTerminal(state: CodexExecState, terminal: CodexExecTerminalStatus, 
   return { ...state, terminal, errorMessage };
 }
 
-export interface CodexExecParserContext {
+interface CodexExecParserContext {
   readonly runId: string;
   readonly sessionId: string;
 }
@@ -347,6 +347,6 @@ export function parseCodexExecLine(
 }
 
 /** Conforms the exec `usage` shape to `DriverTurnUsage`. */
-export function toDriverUsage(state: CodexExecState): CodexExecState['usage'] {
+function toDriverUsage(state: CodexExecState): CodexExecState['usage'] {
   return state.usage;
 }

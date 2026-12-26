@@ -6,7 +6,7 @@ import {
   restoreFocusAfterOverlayClose,
 } from './dialog-a11y.js';
 
-export interface CommandItem {
+interface CommandItem {
   readonly id: string;
   readonly dataId?: string;
   readonly label: string;
@@ -23,7 +23,7 @@ export interface CommandGroup {
   readonly items: readonly CommandItem[];
 }
 
-export interface CommandDialogProps {
+interface CommandDialogProps {
   readonly open: boolean;
   readonly query: string;
   readonly placeholder?: string;

@@ -12,7 +12,7 @@ export const PI_RPC_PROTOCOL_VERSION = 1;
  * (notably RPC `bash`, which bypasses `tool_call`) is rejected synchronously before it can be written.
  */
 export const PI_RPC_ALLOWED_COMMANDS = ['get_state', 'prompt', 'clear_queue', 'abort'] as const;
-export type PiRpcCommandType = (typeof PI_RPC_ALLOWED_COMMANDS)[number];
+type PiRpcCommandType = (typeof PI_RPC_ALLOWED_COMMANDS)[number];
 
 export function isAllowedPiRpcCommand(type: string): type is PiRpcCommandType {
   return (PI_RPC_ALLOWED_COMMANDS as readonly string[]).includes(type);
@@ -20,7 +20,7 @@ export function isAllowedPiRpcCommand(type: string): type is PiRpcCommandType {
 
 const DIALOG_METHODS: ReadonlySet<string> = new Set(['select', 'confirm', 'input', 'editor']);
 
-export type PiPermissionClassification =
+type PiPermissionClassification =
   /** Valid, version-1 envelope from our own hook. */
   | { readonly kind: 'ok'; readonly uiId: string; readonly toolCallId: string; readonly toolName: string }
   /** A dialog that is not ours (other title/method): answer `cancelled:true` once. */

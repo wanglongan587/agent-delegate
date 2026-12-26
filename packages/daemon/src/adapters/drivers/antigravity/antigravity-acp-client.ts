@@ -25,7 +25,7 @@ export type AcpContentBlock =
   | { readonly type: 'text'; readonly text: string }
   | { readonly type: 'image'; readonly mimeType: string; readonly data: string };
 
-export interface AcpConfigSelectOption {
+interface AcpConfigSelectOption {
   readonly value: string;
   readonly name: string;
   readonly description?: string | null;
@@ -39,7 +39,7 @@ export interface AcpSessionConfigOption {
   readonly options: readonly AcpConfigSelectOption[];
 }
 
-export interface AcpSessionInfo {
+interface AcpSessionInfo {
   readonly sessionId: string;
   readonly currentModeId: string | null;
   readonly availableModeIds: readonly string[];
@@ -47,7 +47,7 @@ export interface AcpSessionInfo {
   readonly systemPromptInjected: boolean;
 }
 
-export interface AcpInitializeResult {
+interface AcpInitializeResult {
   readonly protocolVersion: number;
   readonly agentName: string;
   readonly agentVersion: string;
@@ -56,19 +56,19 @@ export interface AcpInitializeResult {
   readonly supportsSystemPromptAppend: boolean;
 }
 
-export interface AcpPromptResult {
+interface AcpPromptResult {
   readonly stopReason: string;
   readonly usage: Record<string, unknown> | null;
 }
 
-export interface AntigravityAcpTurnHandlers {
+interface AntigravityAcpTurnHandlers {
   readonly onNotification: (notification: JsonRpcNotification, frame: StdoutLineFrame) => void;
   readonly onServerRequest: (request: JsonRpcServerRequest, frame: StdoutLineFrame) => void;
   readonly onStderrChunk?: (chunk: Buffer) => void;
   readonly onTransportClosed?: (exit: ManagedExitResult | null) => void;
 }
 
-export interface AntigravityAcpClientOptions {
+interface AntigravityAcpClientOptions {
   readonly supervisor: Pick<ProcessSupervisor, 'spawnManaged'>;
   readonly runId: string;
   readonly binary: string;

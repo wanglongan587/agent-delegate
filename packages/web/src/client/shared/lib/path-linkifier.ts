@@ -1,4 +1,4 @@
-export interface ParsedFileTarget {
+interface ParsedFileTarget {
   readonly path: string;
   readonly lineStart?: number;
   readonly lineEnd?: number;
@@ -64,7 +64,7 @@ export function toPosixSlashes(p: string): string {
   return p.replace(/\\/g, '/');
 }
 
-export function isWindowsAbsolutePath(p: string): boolean {
+function isWindowsAbsolutePath(p: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
 }
 

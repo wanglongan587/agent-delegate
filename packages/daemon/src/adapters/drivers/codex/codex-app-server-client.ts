@@ -21,40 +21,40 @@ import { JsonRpcLineClient, JsonRpcRequestError } from './jsonrpc-lines.js';
  */
 
 export const CODEX_APP_SERVER_METHOD_INITIALIZE = 'initialize';
-export const CODEX_APP_SERVER_METHOD_INITIALIZED = 'initialized';
-export const CODEX_APP_SERVER_METHOD_THREAD_START = 'thread/start';
-export const CODEX_APP_SERVER_METHOD_THREAD_RESUME = 'thread/resume';
-export const CODEX_APP_SERVER_METHOD_THREAD_FORK = 'thread/fork';
-export const CODEX_APP_SERVER_METHOD_TURN_START = 'turn/start';
-export const CODEX_APP_SERVER_METHOD_TURN_STEER = 'turn/steer';
-export const CODEX_APP_SERVER_METHOD_TURN_INTERRUPT = 'turn/interrupt';
-export const CODEX_APP_SERVER_METHOD_RATE_LIMITS = 'account/rateLimits/read';
+const CODEX_APP_SERVER_METHOD_INITIALIZED = 'initialized';
+const CODEX_APP_SERVER_METHOD_THREAD_START = 'thread/start';
+const CODEX_APP_SERVER_METHOD_THREAD_RESUME = 'thread/resume';
+const CODEX_APP_SERVER_METHOD_THREAD_FORK = 'thread/fork';
+const CODEX_APP_SERVER_METHOD_TURN_START = 'turn/start';
+const CODEX_APP_SERVER_METHOD_TURN_STEER = 'turn/steer';
+const CODEX_APP_SERVER_METHOD_TURN_INTERRUPT = 'turn/interrupt';
+const CODEX_APP_SERVER_METHOD_RATE_LIMITS = 'account/rateLimits/read';
 export const CODEX_APP_SERVER_APPROVAL_METHOD = 'item/commandExecution/requestApproval';
 export const CODEX_APP_SERVER_FILE_CHANGE_APPROVAL_METHOD = 'item/fileChange/requestApproval';
 export const CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD = 'item/permissions/requestApproval';
 
-export type CodexMcpElicitationAction = 'accept' | 'decline' | 'cancel';
+type CodexMcpElicitationAction = 'accept' | 'decline' | 'cancel';
 
-export interface CodexMcpElicitationResponse {
+interface CodexMcpElicitationResponse {
   readonly action: CodexMcpElicitationAction;
   readonly content: Record<string, unknown> | null;
   readonly _meta: Record<string, unknown> | null;
 }
 
-export const CODEX_APP_SERVER_CLIENT_INFO = { name: 'agent-delegate', version: '2.0.0' } as const;
+const CODEX_APP_SERVER_CLIENT_INFO = { name: 'agent-delegate', version: '2.0.0' } as const;
 
-export interface CodexNotificationMessage {
+interface CodexNotificationMessage {
   readonly method: string;
   readonly params: Record<string, unknown>;
 }
 
-export interface CodexServerRequestMessage {
+interface CodexServerRequestMessage {
   readonly id: string | number;
   readonly method: string;
   readonly params: Record<string, unknown>;
 }
 
-export interface CodexAppServerClientOptions {
+interface CodexAppServerClientOptions {
   readonly supervisor: ProcessSupervisor;
   /** Must satisfy `EntityIdSchema` (e.g. `${runId}_appsrv`). */
   readonly runId: string;
@@ -78,17 +78,17 @@ export interface CodexAppServerClientOptions {
   readonly extraArgs?: readonly string[];
 }
 
-export interface CodexThreadHandle {
+interface CodexThreadHandle {
   readonly threadId: string;
   readonly resumed: boolean;
 }
 
-export interface CodexTurnHandle {
+interface CodexTurnHandle {
   readonly threadId: string;
   readonly turnId: string;
 }
 
-export interface CodexInitializeResult {
+interface CodexInitializeResult {
   readonly userAgent: string;
   readonly serverName: string;
   readonly serverVersion: string;
@@ -97,21 +97,21 @@ export interface CodexInitializeResult {
 }
 
 /** Wire shape of `account/rateLimits/read` (converted by `toQuotaSnapshot`). */
-export interface CodexRateLimitWindowWire {
+interface CodexRateLimitWindowWire {
   readonly usedPercent: number;
   readonly windowDurationMins: number | null;
   /** Epoch seconds, epoch ms, or ISO string. */
   readonly resetsAt: number | string | null;
 }
 
-export interface CodexRateLimitsWire {
+interface CodexRateLimitsWire {
   readonly ordinaryUsageAllowed: boolean | null;
   readonly primary: CodexRateLimitWindowWire | null;
   readonly secondary: CodexRateLimitWindowWire | null;
   readonly rateLimitReachedType: string | null;
 }
 
-export function isRecord(v: unknown): v is Record<string, unknown> {
+function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 

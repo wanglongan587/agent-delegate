@@ -7,7 +7,7 @@ import type { ManagedProcessHandle, ManagedSpawnSpec } from '../../../ports/proc
 export type { DriverProcessSpawnInfo, DriverProcessSpawnListener };
 
 /** The minimal supervisor surface every driver consumes (`DriverSupervisor` in driver files). */
-export interface SpawnManagedSurface {
+interface SpawnManagedSurface {
   spawnManaged(spec: ManagedSpawnSpec): Promise<ManagedProcessHandle>;
 }
 

@@ -25,7 +25,7 @@ export type InboxKind = (typeof INBOX_KINDS)[number];
 
 export type PresenceState = 'attend' | 'run' | 'done';
 
-export interface InboxKindSpec {
+interface InboxKindSpec {
   readonly kind: InboxKind;
   /** 能不能不管：true = 需要你（琥珀，唯一允许打断）；false = 可以先不管（不琥珀）。 */
   readonly blocking: boolean;
@@ -90,7 +90,7 @@ export const INBOX_KIND_SPECS: Readonly<Record<InboxKind, InboxKindSpec>> = {
   },
 };
 
-export interface InboxPromise {
+interface InboxPromise {
   readonly kind: InboxKind;
   readonly text: string;
 }
@@ -109,7 +109,7 @@ export const INBOX_LATER_PROMISES: readonly InboxPromise[] = INBOX_PROMISES.filt
   (p) => !INBOX_KIND_SPECS[p.kind].blocking,
 );
 
-export function inboxKindSpec(kind: InboxKind): InboxKindSpec {
+function inboxKindSpec(kind: InboxKind): InboxKindSpec {
   return INBOX_KIND_SPECS[kind];
 }
 

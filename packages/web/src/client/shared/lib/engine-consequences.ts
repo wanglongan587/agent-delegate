@@ -10,12 +10,12 @@ import type { AdapterId } from '@agent-delegate/contracts';
 // - pi 以 `--no-mcp` 隔离启动，没有执行前权限裁决。
 // 因此设计原文的「越界时停下来问你」「越界已放行，验收时由你发现」都不上屏。
 
-export interface EngineCapabilityFacts {
+interface EngineCapabilityFacts {
   readonly interactiveApproval: boolean;
   readonly adapterId?: AdapterId;
 }
 
-export interface EngineConsequenceChips {
+interface EngineConsequenceChips {
   readonly canSuspend: string;
   readonly onEscape: string;
 }

@@ -3,7 +3,7 @@ import { categorizeTool } from '../../../domain/tools/tool-categorizer.js';
 import { toRawLogPointer } from '../_shared/driver-utils.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
 
-export interface CodexNotificationContext {
+interface CodexNotificationContext {
   readonly runId: string;
   readonly sessionId: string;
   readonly isCurrentTurn: (threadId: unknown, turnId: unknown) => boolean;
@@ -49,11 +49,11 @@ function base(ctx: CodexNotificationContext) {
   return { runId: ctx.runId, sessionId: ctx.sessionId, timestamp: new Date().toISOString() };
 }
 
-export function toRawPointer(frame: RawLogPointer): RawLogPointer {
+function toRawPointer(frame: RawLogPointer): RawLogPointer {
   return toRawLogPointer(frame);
 }
 
-export type CodexTerminalStatus = 'completed' | 'failed' | 'interrupted';
+type CodexTerminalStatus = 'completed' | 'failed' | 'interrupted';
 
 export interface CodexTurnTerminal {
   readonly kind: 'terminal';
@@ -62,7 +62,7 @@ export interface CodexTurnTerminal {
   readonly errorCode: string | null;
 }
 
-export type CodexMappedResult =
+type CodexMappedResult =
   | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[] }
   | CodexTurnTerminal
   | { readonly kind: 'ignored' };

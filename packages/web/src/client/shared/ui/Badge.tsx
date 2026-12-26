@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 
-export type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
+type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
 
-export interface BadgeProps {
+interface BadgeProps {
   readonly variant?: BadgeVariant;
   /**
    * @deprecated Step 1 compatibility prop for untouched Step 2 components.

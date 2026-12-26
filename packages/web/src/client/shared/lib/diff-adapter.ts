@@ -35,7 +35,7 @@ export interface FileWorkbenchTab {
 
 export type WorkbenchTab = AllChangesWorkbenchTab | FileWorkbenchTab;
 
-export type DiffGranularity = 'stat' | 'full';
+type DiffGranularity = 'stat' | 'full';
 
 export interface ScopedDiffKeyExtras {
   readonly planId?: string | null;
@@ -44,7 +44,7 @@ export interface ScopedDiffKeyExtras {
   readonly runId?: string | null;
 }
 
-export interface DiffRequestIdentity extends ScopedDiffKeyExtras {
+interface DiffRequestIdentity extends ScopedDiffKeyExtras {
   readonly workspaceId: string;
   readonly scope: DiffScope;
   readonly channelId?: string | null;
@@ -191,7 +191,7 @@ export function clearInFlightDiffRequests(): void {
   inFlightDiffRequests.clear();
 }
 
-export function sanitizeScopedDiffMap(
+function sanitizeScopedDiffMap(
   map: Readonly<Record<string, ScopedDiffResponse>>,
 ): Record<string, ScopedDiffResponse> {
   const cleaned: Record<string, ScopedDiffResponse> = {};

@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
 
-export type EllipsisTone = 'primary' | 'secondary' | 'muted';
-export type EllipsisTruncateMode = 'end' | 'middle';
+type EllipsisTone = 'primary' | 'secondary' | 'muted';
+type EllipsisTruncateMode = 'end' | 'middle';
 
-export interface EllipsisTextProps {
+interface EllipsisTextProps {
   readonly text: string;
   readonly mono?: boolean;
   readonly tone?: EllipsisTone;

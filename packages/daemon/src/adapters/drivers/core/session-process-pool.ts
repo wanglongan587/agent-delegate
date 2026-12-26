@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
-export const DEFAULT_SESSION_POOL_IDLE_TTL_MS = 5 * 60_000;
+const DEFAULT_SESSION_POOL_IDLE_TTL_MS = 5 * 60_000;
 
 export interface PooledSessionProcess {
   readonly fingerprint: string;

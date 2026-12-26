@@ -57,7 +57,7 @@ export function normalizeToolOutputForPreview(output: unknown): string {
 /**
  * Finds the largest byte offset `<= maxBytes` that does not split a multi-byte UTF-8 sequence.
  */
-export function findUtf8HeadBoundary(buf: Buffer, maxBytes: number): number {
+function findUtf8HeadBoundary(buf: Buffer, maxBytes: number): number {
   if (maxBytes <= 0) {
     return 0;
   }
@@ -74,7 +74,7 @@ export function findUtf8HeadBoundary(buf: Buffer, maxBytes: number): number {
 /**
  * Finds the smallest byte offset `>= startOffset` that does not start on a UTF-8 continuation byte.
  */
-export function findUtf8TailBoundary(buf: Buffer, startOffset: number): number {
+function findUtf8TailBoundary(buf: Buffer, startOffset: number): number {
   if (startOffset <= 0) {
     return 0;
   }
@@ -124,14 +124,14 @@ export function sliceUtf8TailSafe(input: string, maxBytes: number): string {
   return sliceUtf8TailFromBuffer(buf, maxBytes);
 }
 
-export interface TruncateToolOutputOptions {
+interface TruncateToolOutputOptions {
   readonly secrets?: readonly (string | undefined)[];
   readonly maxBytes: number;
   readonly headBudgetBytes?: number;
   readonly tailBudgetBytes?: number;
 }
 
-export interface TruncatedToolOutputResult {
+interface TruncatedToolOutputResult {
   readonly text: string;
   readonly truncated: boolean;
   readonly outputBytes: number;

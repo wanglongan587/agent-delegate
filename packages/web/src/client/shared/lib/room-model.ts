@@ -25,7 +25,7 @@ export interface RoomMemberLike {
   readonly unavailableLabel?: string;
 }
 
-export interface UnansweredMention {
+interface UnansweredMention {
   readonly targetAgentId: string;
   readonly targetName: string;
   /** 「你」或点名者的显示名。 */
@@ -34,7 +34,7 @@ export interface UnansweredMention {
   readonly messageId: number;
 }
 
-export type NextSpeakerReasonCode = 'picked' | 'opening' | 'unanswered_mention' | 'rotation';
+type NextSpeakerReasonCode = 'picked' | 'opening' | 'unanswered_mention' | 'rotation';
 
 export interface NextSpeaker {
   readonly agentId: string;
@@ -43,14 +43,14 @@ export interface NextSpeaker {
   readonly reasonText: string;
 }
 
-export interface DeriveNextSpeakerInput {
+interface DeriveNextSpeakerInput {
   readonly members: readonly RoomMemberLike[];
   readonly messages: readonly Message[];
   /** C3-A：点名 = 预填 @成员；发出消息前只是「待生效」的意图。 */
   readonly pickedAgentId?: string | null;
 }
 
-export interface DefaultRoomMembersSelection {
+interface DefaultRoomMembersSelection {
   readonly members: readonly RosterAgent[];
   readonly unavailableEnabled: readonly RosterAgent[];
 }
@@ -414,4 +414,3 @@ export function memberDisplayName(
   return members.find((m) => m.id === agentId)?.displayName ?? agentId;
 }
 
-export type { RosterAgent };

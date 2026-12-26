@@ -1,6 +1,6 @@
 import type { Workspace } from '@agent-delegate/contracts';
 
-export interface WorkspaceHeadInfo {
+interface WorkspaceHeadInfo {
   readonly label: string;
   readonly detail: string;
   readonly isLive: boolean;

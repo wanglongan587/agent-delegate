@@ -32,7 +32,7 @@ export function formatMemoryByteCount(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
-export interface AppendWorkspaceMemoryParams {
+interface AppendWorkspaceMemoryParams {
   readonly workspaceId: string;
   readonly sectionMarkdown: string;
   readonly loadWorkspaceMemory: (workspaceId: string) => Promise<WorkspaceMemory>;
@@ -42,7 +42,7 @@ export interface AppendWorkspaceMemoryParams {
   ) => Promise<WorkspaceMemory>;
 }
 
-export async function appendWorkspaceMemoryConclusion(
+async function appendWorkspaceMemoryConclusion(
   params: AppendWorkspaceMemoryParams,
 ): Promise<WorkspaceMemory> {
   const trimmedSection = params.sectionMarkdown.trim();
@@ -67,7 +67,7 @@ export async function appendWorkspaceMemoryConclusion(
   });
 }
 
-export function formatPlanMergeMemoryMarkdown(input: {
+function formatPlanMergeMemoryMarkdown(input: {
   readonly plan: ExecutionPlan;
   readonly targetBranch: string;
   readonly mergedCommit: string;
@@ -92,7 +92,7 @@ export function formatPlanMergeMemoryMarkdown(input: {
   return lines.join('\n');
 }
 
-export function formatPlanPrMemoryMarkdown(input: {
+function formatPlanPrMemoryMarkdown(input: {
   readonly plan: ExecutionPlan;
   readonly baseBranch: string;
   readonly headBranch: string;

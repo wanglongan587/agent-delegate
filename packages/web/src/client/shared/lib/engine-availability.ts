@@ -86,7 +86,7 @@ export function defaultModelForEngine(
   return autoModel ?? engine.defaultModel ?? engine.models[0] ?? null;
 }
 
-export type ExecutionFailureCategory =
+type ExecutionFailureCategory =
   | 'auth'
   | 'quota'
   | 'model_access'
@@ -95,7 +95,7 @@ export type ExecutionFailureCategory =
   | 'network'
   | 'unknown';
 
-export type ExecutionFailureAction =
+type ExecutionFailureAction =
   | 'relogin'
   | 'retry'
   | 'retry_with_other_engine'
@@ -103,7 +103,7 @@ export type ExecutionFailureAction =
   | 'check_permission'
   | 'switch_model';
 
-export type ExecutionFailureIcon =
+type ExecutionFailureIcon =
   | 'key'
   | 'gauge'
   | 'lock'
@@ -272,7 +272,7 @@ export function presentExecutionFailure(
   }
 }
 
-export interface AgentEngineAvailability {
+interface AgentEngineAvailability {
   readonly available: boolean;
   readonly reason: EngineAvailabilityReason | 'disabled';
   readonly label: string;

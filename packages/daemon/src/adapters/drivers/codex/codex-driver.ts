@@ -59,7 +59,7 @@ import {
 } from './codex-exec-turn.js';
 import { JsonRpcRequestError } from './jsonrpc-lines.js';
 
-export interface CodexDriverOptions {
+interface CodexDriverOptions {
   readonly supervisor: ProcessSupervisor;
   readonly mounter: SessionOverlay;
   readonly broker: PermissionBroker;

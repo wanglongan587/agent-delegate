@@ -4,8 +4,8 @@
 import type { DiffFileEntry, ExecutionPlanStatus } from '@agent-delegate/contracts';
 import { hunkLineStats } from '@agent-delegate/contracts';
 
-export type HunkDecisionState = 'accepted' | 'rejected' | 'pending';
-export type FileDecisionState = 'accepted' | 'rejected' | 'partial' | 'pending';
+type HunkDecisionState = 'accepted' | 'rejected' | 'pending';
+type FileDecisionState = 'accepted' | 'rejected' | 'partial' | 'pending';
 export type DeliveryState = 'pending' | 'merged' | 'dropped';
 
 /** hunkKey → 决定（来自 daemon 真实写回，而非原始 diff 数据）。 */
@@ -18,7 +18,7 @@ export interface HunkDecisionFingerprintEntry {
   readonly updatedAt?: string | null;
 }
 
-export interface DecisionSetFingerprintInput {
+interface DecisionSetFingerprintInput {
   readonly planId: string | null;
   readonly bulkAccepted: boolean;
   readonly decisions: readonly HunkDecisionFingerprintEntry[];
@@ -107,14 +107,14 @@ export function fileDecisionState(file: DiffFileEntry, decisions: HunkDecisions)
   return 'pending';
 }
 
-export interface VerifySubtaskLike {
+interface VerifySubtaskLike {
   readonly id: string;
   readonly status: string;
   readonly verifyCommand?: string | null;
   readonly optional?: boolean;
 }
 
-export interface VerifyRunLike {
+interface VerifyRunLike {
   readonly id?: string;
   readonly subtaskId: string;
   readonly attemptNumber?: number;
@@ -123,13 +123,13 @@ export interface VerifyRunLike {
   readonly startedAt: string;
 }
 
-export interface RawDiffTotals {
+interface RawDiffTotals {
   readonly add: number;
   readonly del: number;
   readonly hunks: number;
 }
 
-export interface VerifyStatusSummary {
+interface VerifyStatusSummary {
   readonly kind: 'none' | 'unrun' | 'failed' | 'passed';
   readonly failedCount: number;
   readonly execFailedCount?: number;

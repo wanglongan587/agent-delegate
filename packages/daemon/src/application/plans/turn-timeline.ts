@@ -17,11 +17,11 @@ import {
   truncateToolOutputForPreview,
 } from './tool-output-normalizer.js';
 
-export const MAX_PERSISTED_WORK_TRACE_STEPS = 200;
-export const MAX_PERSISTED_TIMELINE_ITEMS = 200;
-export const PER_TOOL_OUTPUT_PREVIEW_BYTES = 8_192;
-export const PER_MESSAGE_OUTPUT_BUDGET_BYTES = 65_536;
-export const OVER_BUDGET_TOOL_OUTPUT_PREVIEW_BYTES = 1_024;
+const MAX_PERSISTED_WORK_TRACE_STEPS = 200;
+const MAX_PERSISTED_TIMELINE_ITEMS = 200;
+const PER_TOOL_OUTPUT_PREVIEW_BYTES = 8_192;
+const PER_MESSAGE_OUTPUT_BUDGET_BYTES = 65_536;
+const OVER_BUDGET_TOOL_OUTPUT_PREVIEW_BYTES = 1_024;
 const MAX_SUMMARY_CHARS = 160;
 
 export const TOOL_ONLY_TURN_CONTENT = (toolCallCount: number): string =>
@@ -240,12 +240,12 @@ export function extractFallbackChangedFilesFromEvents(
   return out;
 }
 
-export interface ExtractTurnTimelineOptions {
+interface ExtractTurnTimelineOptions {
   readonly repoPath: string | null;
   readonly secrets?: readonly (string | undefined)[];
 }
 
-export interface ExtractedTurnTimelineResult {
+interface ExtractedTurnTimelineResult {
   readonly timeline: TurnTimelineItem[];
   readonly durationMs?: number;
 }

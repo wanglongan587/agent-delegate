@@ -9,9 +9,9 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-export type OverlayLayerKind = 'dialog' | 'command' | 'popover' | 'select';
+type OverlayLayerKind = 'dialog' | 'command' | 'popover' | 'select';
 
-export interface OverlayLayerOptions {
+interface OverlayLayerOptions {
   readonly kind: OverlayLayerKind;
   readonly getRootElement: () => HTMLElement | null;
   readonly getStackElement?: () => HTMLElement | null;
@@ -138,7 +138,7 @@ function isPrimarySafeAction(el: HTMLElement): boolean {
   );
 }
 
-export function pickInitialFocusTarget(container: HTMLElement): HTMLElement {
+function pickInitialFocusTarget(container: HTMLElement): HTMLElement {
   const focusables = getFocusableElements(container);
   if (focusables.length === 0) {
     return container;
@@ -302,7 +302,7 @@ export function registerOverlayLayer(
   };
 }
 
-export function hasRegisteredOverlayLayer(doc: Document): boolean {
+function hasRegisteredOverlayLayer(doc: Document): boolean {
   return pruneDisconnectedLayers(doc).length > 0;
 }
 
@@ -391,7 +391,7 @@ function resolveDialogBaseZIndex(dialogEl: HTMLElement | null): number {
   return 50;
 }
 
-export interface DialogAccessibilityHandle {
+interface DialogAccessibilityHandle {
   readonly isTopmost: () => boolean;
 }
 

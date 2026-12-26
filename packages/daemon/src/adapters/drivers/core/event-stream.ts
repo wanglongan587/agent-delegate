@@ -120,7 +120,7 @@ export function sanitizePlainJson(value: unknown): unknown {
  * Shallowly or recursively strips keys with `undefined` values from an object so optional
  * properties are omitted rather than serialized as `{ key: undefined }` (M1 Advisory #2).
  */
-export function stripUndefinedKeys<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+function stripUndefinedKeys<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
   const sanitized = sanitizePlainJson(obj);
   if (typeof sanitized === 'object' && sanitized !== null && !Array.isArray(sanitized)) {
     return sanitized as Record<string, unknown>;

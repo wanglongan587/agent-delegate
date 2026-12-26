@@ -11,13 +11,13 @@ import { normalizeToolResultContent, toRawLogPointer } from '../_shared/driver-u
 import { createCanonicalEvent } from '../core/event-stream.js';
 import { categorizeTool } from '../../../domain/tools/tool-categorizer.js';
 
-export interface AcpPermissionOption {
+interface AcpPermissionOption {
   readonly optionId: string;
   readonly name: string;
   readonly kind: 'allow_once' | 'allow_always' | 'reject_once' | 'reject_always' | string;
 }
 
-export interface UnwrappedMcpToolCall {
+interface UnwrappedMcpToolCall {
   readonly unwrapped: boolean;
   readonly serverName?: string;
   readonly mcpToolName?: string;
@@ -25,7 +25,7 @@ export interface UnwrappedMcpToolCall {
   readonly effectiveInput: unknown;
 }
 
-export interface TrackedAcpToolCall {
+interface TrackedAcpToolCall {
   readonly toolCallId: string;
   toolName: string;
   effectiveToolName: string;

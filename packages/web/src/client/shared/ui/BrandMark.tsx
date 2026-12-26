@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-export interface BrandMarkProps {
+interface BrandMarkProps {
   /** Rendered edge length in CSS pixels. */
   readonly size?: number;
   readonly className?: string;

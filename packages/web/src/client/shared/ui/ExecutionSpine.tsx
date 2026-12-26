@@ -10,7 +10,7 @@ export interface ExecutionSubtaskStats {
   readonly failed: number;
 }
 
-export interface ExecutionSpineProps {
+interface ExecutionSpineProps {
   readonly status: ExecutionSpineStatus;
   readonly elapsedSeconds?: number;
   readonly toolCallCount?: number;

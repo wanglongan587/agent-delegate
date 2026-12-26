@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const PI_APPROVAL_HOOK_SHA256 = '77b084bc8534cb9bcebd7dd75a4e5f0725fc3dd50626eb620f21987a335d1752';
 export const PI_SELFTEST_EXTENSION_SHA256 = 'cb0c54c705b66654082a8d6eab44ebfe8045165029a5b37d286af201e6a6f504';
 
-export type PiAssetName = 'approval-hook.mjs' | 'selftest-extension.mjs';
+type PiAssetName = 'approval-hook.mjs' | 'selftest-extension.mjs';
 
 export class PiAssetIntegrityError extends Error {
   constructor(message: string) {
@@ -24,7 +24,7 @@ export function resolvePiAssetPath(name: PiAssetName): string {
   return fileURLToPath(new URL(`./${name}`, import.meta.url));
 }
 
-export const PI_ASSET_EXPECTED_SHA256: Readonly<Record<PiAssetName, string>> = {
+const PI_ASSET_EXPECTED_SHA256: Readonly<Record<PiAssetName, string>> = {
   'approval-hook.mjs': PI_APPROVAL_HOOK_SHA256,
   'selftest-extension.mjs': PI_SELFTEST_EXTENSION_SHA256,
 };

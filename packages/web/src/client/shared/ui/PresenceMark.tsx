@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-export type PresenceMarkState = 'attend' | 'run' | 'done' | 'idle';
+type PresenceMarkState = 'attend' | 'run' | 'done' | 'idle';
 
 const MARK_LABELS: Readonly<Record<PresenceMarkState, string>> = {
   attend: '需要你',
@@ -9,7 +9,7 @@ const MARK_LABELS: Readonly<Record<PresenceMarkState, string>> = {
   idle: '空闲',
 };
 
-export interface PresenceMarkProps {
+interface PresenceMarkProps {
   readonly state: PresenceMarkState;
   readonly label?: string;
   readonly className?: string;

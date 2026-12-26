@@ -21,14 +21,14 @@ import {
   SandboxError,
 } from './types.js';
 
-export const CLAUDE_CONFIG_DIR_NAME = 'claude-config';
-export const CLAUDE_AUTH_FILE_NAMES = [
+const CLAUDE_CONFIG_DIR_NAME = 'claude-config';
+const CLAUDE_AUTH_FILE_NAMES = [
   '.credentials.json',
   'credentials.json',
   'settings.json',
 ] as const;
 
-export interface BuildClaudeConfigOverlayOptions {
+interface BuildClaudeConfigOverlayOptions {
   readonly overlayDir: string;
   readonly adapterId?: AdapterId;
   readonly userHomeDir?: string;

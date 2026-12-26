@@ -19,11 +19,7 @@ import type {
   ComposerShellProps,
 } from './composer-shell-types.js';
 
-export type {
-  ComposerActionItem,
-  ComposerActionPriority,
-  ComposerOverflowReport,
-  ComposerShellProps,
+export type {ComposerActionItem, ComposerOverflowReport
 };
 
 export function ComposerShell({

@@ -1,6 +1,6 @@
 import type { Channel, ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
 
-export interface ResolveChannelPlanInput {
+interface ResolveChannelPlanInput {
   readonly workspaceId: string | null;
   readonly channelId: string | null;
   readonly channelsByWorkspace: Readonly<Record<string, readonly Channel[]>>;
@@ -8,7 +8,7 @@ export interface ResolveChannelPlanInput {
   readonly planDetailsById?: Readonly<Record<string, PlanDetailResponse>>;
 }
 
-export interface ResolvedChannelPlan {
+interface ResolvedChannelPlan {
   readonly workspaceId: string | null;
   readonly channelId: string | null;
   readonly channel: Channel | null;

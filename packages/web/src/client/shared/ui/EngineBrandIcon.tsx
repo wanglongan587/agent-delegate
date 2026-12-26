@@ -1,7 +1,7 @@
 import type { AdapterId } from '@agent-delegate/contracts';
 import type { ReactElement } from 'react';
 
-export interface EngineBrandIconProps {
+interface EngineBrandIconProps {
   readonly adapterId: AdapterId | null | undefined;
   readonly size?: number;
   readonly className?: string;

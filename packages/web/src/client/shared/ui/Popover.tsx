@@ -19,7 +19,7 @@ import {
 const useIsomorphicLayoutEffect =
   typeof globalThis.window !== 'undefined' ? useLayoutEffect : useEffect;
 
-export interface PopoverProps {
+interface PopoverProps {
   readonly open: boolean;
   readonly trigger: ReactNode;
   readonly align?: 'start' | 'end';

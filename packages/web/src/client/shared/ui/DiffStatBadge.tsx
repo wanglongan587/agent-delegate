@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-export interface DiffStatBadgeProps {
+interface DiffStatBadgeProps {
   readonly additions: number;
   readonly deletions: number;
   readonly fileCount?: number;

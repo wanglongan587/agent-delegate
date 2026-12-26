@@ -1,13 +1,13 @@
 import { type KeyboardEvent, type ReactElement, useRef } from 'react';
 
-export interface SegmentedTabItem<T extends string = string> {
+interface SegmentedTabItem<T extends string = string> {
   readonly value: T;
   readonly label: string;
   readonly count?: number;
   readonly disabled?: boolean;
 }
 
-export interface SegmentedTabsProps<T extends string = string> {
+interface SegmentedTabsProps<T extends string = string> {
   readonly value: T;
   readonly items: readonly SegmentedTabItem<T>[];
   readonly size?: 'sm' | 'md';

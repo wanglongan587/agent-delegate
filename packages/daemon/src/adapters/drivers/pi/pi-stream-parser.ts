@@ -10,7 +10,6 @@ import { sanitizeNativeSessionId } from '../../../domain/runs/session-and-failur
 import { categorizeTool } from '../../../domain/tools/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../../ports/process-supervisor.js';
 
-export { toRawLogPointer };
 
 export interface PiParserEmitContext {
   readonly runId: string;
@@ -18,27 +17,27 @@ export interface PiParserEmitContext {
   readonly timestamp: string;
 }
 
-export type PiParserEvent =
+type PiParserEvent =
   | Extract<CanonicalAgentEvent, { type: 'thinking_delta' }>
   | Extract<CanonicalAgentEvent, { type: 'text_delta' }>
   | Extract<CanonicalAgentEvent, { type: 'tool_call_started' }>
   | Extract<CanonicalAgentEvent, { type: 'tool_call_updated' }>
   | Extract<CanonicalAgentEvent, { type: 'tool_call_finished' }>;
 
-export interface PiUsageSnapshot {
+interface PiUsageSnapshot {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly cachedInputTokens?: number;
   readonly costUsd?: number;
 }
 
-export interface PiAssistantSummary {
+interface PiAssistantSummary {
   readonly stopReason: string | null;
   readonly errorMessage: string | null;
   readonly usage: PiUsageSnapshot | null;
 }
 
-export interface PiParserSnapshot {
+interface PiParserSnapshot {
   readonly malformedLines: number;
   /** `id` from the `session` header line of THIS run (raw, unsanitized). */
   readonly headerSessionId: string | null;

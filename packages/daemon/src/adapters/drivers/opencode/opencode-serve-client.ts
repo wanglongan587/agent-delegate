@@ -25,7 +25,7 @@ import { SseFrameParser, parseSseJson, type SseFrame } from './sse-parser.js';
 export const OPENCODE_SERVER_USERNAME = 'opencode';
 export const OPENCODE_SERVE_READY_LINE_REGEX = /^opencode server listening on (http:\/\/127\.0\.0\.1:\d+)\s*$/;
 
-export interface OpenCodeServeClientOptions {
+interface OpenCodeServeClientOptions {
   readonly supervisor: ProcessSupervisor;
   readonly runId: string;
   readonly binary: string;
@@ -71,12 +71,12 @@ export interface OpenCodeSessionInfo {
   readonly directory: string;
 }
 
-export interface OpenCodeModelRef {
+interface OpenCodeModelRef {
   readonly providerID: string;
   readonly modelID: string;
 }
 
-export { mapReasoningEffortToOpenCodeVariant, type OpenCodeSplitModelVariant, splitOpenCodeModelVariant };
+export {splitOpenCodeModelVariant };
 
 export function parseOpenCodeModelRef(model?: string): OpenCodeModelRef | undefined {
   if (typeof model !== 'string') {

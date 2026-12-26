@@ -9,7 +9,7 @@ export const PAIRING_CODE_LENGTH = 8;
 export const DEFAULT_PAIRING_TTL_MS = 5 * 60 * 1000;
 export const DEFAULT_MAX_PAIR_ATTEMPTS = 5;
 export const DEFAULT_TOKEN_TTL_MS = 30 * 60 * 1000;
-export const TOKEN_BYTES = 32;
+const TOKEN_BYTES = 32;
 
 export function generatePairingCode(): string {
   let code = '';
@@ -20,15 +20,15 @@ export function generatePairingCode(): string {
 }
 
 /** 常量时间比较（两侧都先做 SHA-256，长度差异不会泄漏）。 */
-export function constantTimeEquals(a: string, b: string): boolean {
+function constantTimeEquals(a: string, b: string): boolean {
   const ha = crypto.createHash('sha256').update(a, 'utf8').digest();
   const hb = crypto.createHash('sha256').update(b, 'utf8').digest();
   return crypto.timingSafeEqual(ha, hb);
 }
 
-export type PairFailureReason = 'invalid' | 'expired' | 'exhausted';
+type PairFailureReason = 'invalid' | 'expired' | 'exhausted';
 
-export interface PairingCodeState {
+interface PairingCodeState {
   readonly code: string;
   readonly issuedAtMs: number;
   readonly expiresAtMs: number;

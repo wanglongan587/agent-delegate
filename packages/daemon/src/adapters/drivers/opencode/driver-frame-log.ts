@@ -22,7 +22,7 @@ import { RAW_LOG_POINTER_HEADER_MAX_BYTES } from '../../../ports/process-supervi
  * - This is NOT raw CLI output: it is the driver's normalized view of a source
  *   event (e.g. `{"source":"sse","seq":3,"event":{...}}`).
  */
-export const DRIVER_EVENTS_FILENAME = 'driver-events.jsonl';
+const DRIVER_EVENTS_FILENAME = 'driver-events.jsonl';
 
 export class DriverFrameLog {
   readonly filePath: string;

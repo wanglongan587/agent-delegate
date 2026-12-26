@@ -9,7 +9,6 @@ import { categorizeTool, extractToolTargets } from '../../../domain/tools/tool-c
 import { projectToolInputForEvent } from '../../../domain/tools/tool-input-projector.js';
 import type { StdoutLineFrame } from '../../../ports/process-supervisor.js';
 
-export { toRawLogPointer };
 
 export interface ClaudeParserEmitContext {
   readonly runId: string;
@@ -17,7 +16,7 @@ export interface ClaudeParserEmitContext {
   readonly timestamp: string;
 }
 
-export type ClaudeParserEvent =
+type ClaudeParserEvent =
   | Extract<CanonicalAgentEvent, { type: 'thinking_delta' }>
   | Extract<CanonicalAgentEvent, { type: 'text_delta' }>
   | Extract<CanonicalAgentEvent, { type: 'tool_call_started' }>
@@ -39,7 +38,7 @@ export interface ClaudeResultFrame {
   } | null;
 }
 
-export interface ClaudeParserSnapshot {
+interface ClaudeParserSnapshot {
   /** Lines that were not valid JSON objects (junk diagnostics, oversized lines). */
   readonly malformedLines: number;
   /** `session_id` from `system/init` (raw, unsanitized). */

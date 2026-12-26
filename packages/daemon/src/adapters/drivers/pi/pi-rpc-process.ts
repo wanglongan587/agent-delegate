@@ -51,7 +51,7 @@ export interface PiRpcResponse {
 }
 
 export type PiUiResponsePayload = { readonly confirmed: true } | { readonly cancelled: true };
-export type PiUiWriteResult = 'written' | 'duplicate' | 'closed' | 'failed';
+type PiUiWriteResult = 'written' | 'duplicate' | 'closed' | 'failed';
 
 /** Receiver of every non-response record (one per active turn). */
 export interface PiRpcRecordSink {
@@ -61,7 +61,7 @@ export interface PiRpcRecordSink {
   onClosed(exit: PiRpcExit): void;
 }
 
-export interface PiRpcProcessStats {
+interface PiRpcProcessStats {
   duplicateResponses: number;
   unknownResponses: number;
   oversizedLines: number;
