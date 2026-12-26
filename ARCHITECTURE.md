@@ -49,8 +49,8 @@
 
 1. **`shared/`（底层无业务耦合底座）**：
    - `shared/api`（从契约包派生的类型化 HTTP/WS 客户端与测试专用 `createTestDaemonClient`）、`shared/ui`（基础交互原语）、`shared/lib`、`shared/styles`。**严禁反向引用 `features/*` 或 `app/*`**。
-2. **`features/`（8 个垂直业务切片）**：
-   - `thread-stream`、`composer`、`plan-dag`、`rfc-room`、`diff-review`、`file-workbench`、`roster-library`、`settings-doctor`。
+2. **`features/`（9 个垂直业务切片）**：
+   - `thread-stream`、`composer`、`plan-dag`、`rfc-room`、`diff-review`、`file-workbench`、`roster-library`、`settings-doctor`、`delegation-flow`。
    - 每个切片内部实现默认完全私有，仅通过 `interface.json` + `index.ts` 暴露最小公共符号，由 `tooling/checks/check-feature-interfaces.mjs` 基于 TypeScript AST 静态拦截任何未声明符号导入或深层路径穿透。
 3. **`app/`（顶层应用装配壳）**：
    - 承载全局四表面导航骨架、7 层 LIFO `Esc` 浮层栈、快捷键与 Tauri/Browser 宿主桥接。

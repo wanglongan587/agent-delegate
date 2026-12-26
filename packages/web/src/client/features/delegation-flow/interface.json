@@ -1,0 +1,16 @@
+{
+  "owner": "@agent-delegate/web",
+  "modules": {
+    "./index.ts": {
+      "exports": [
+        "DelegationFlowPanel",
+        "DelegationFlowModal",
+        "buildDelegationTraceFrameFromReceipt",
+        "buildDelegationTraceFrameFromRule",
+        "applyDomainEventToTraceFrame",
+        "DelegationTraceFrame"
+      ],
+      "purpose": "Interactive delegation topology canvas, theater modal, and trace frame adapters."
+    }
+  }
+}

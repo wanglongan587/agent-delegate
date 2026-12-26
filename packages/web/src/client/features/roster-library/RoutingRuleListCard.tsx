@@ -41,6 +41,7 @@ interface RoutingRuleListCardProps {
   readonly onMoveRule: (index: number, delta: -1 | 1) => void;
   readonly onRemoveRule: (ruleId: string) => void;
   readonly onUpdateRule: (ruleId: string, updater: (r: TaskRoutingRule) => TaskRoutingRule) => void;
+  readonly onSelectRule?: (ruleId: string) => void;
 }
 
 export function RoutingRuleListCard({
@@ -53,6 +54,7 @@ export function RoutingRuleListCard({
   onMoveRule,
   onRemoveRule,
   onUpdateRule,
+  onSelectRule,
 }: RoutingRuleListCardProps): ReactElement {
   const [addingCondRuleId, setAddingCondRuleId] = useState<string | null>(null);
   const [newCondKind, setNewCondKind] = useState<RoutingConditionChip['kind']>('category');
@@ -139,7 +141,12 @@ export function RoutingRuleListCard({
                 key={rule.id}
                 role="listitem"
                 data-rule-id={rule.id}
-                className={`routing-rule-row${isHighlighted ? ' is-highlighted' : ''}${!rule.enabled ? ' is-disabled' : ''}`}
+                className={`routing-rule-row${isHighlighted ? ' is-highlighted' : ''}${!rule.enabled ? ' is-disabled' : ''}${onSelectRule ? ' is-previewable' : ''}`}
+                onClick={(ev) => {
+                  if (!onSelectRule) return;
+                  if ((ev.target as HTMLElement).closest('button, input, select, textarea, a')) return;
+                  onSelectRule(rule.id);
+                }}
               >
                 <div className="routing-rule-row__head">
                   <div className="routing-rule-row__title-wrap">
