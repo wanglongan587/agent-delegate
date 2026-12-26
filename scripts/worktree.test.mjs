@@ -66,7 +66,7 @@ function makeFixture({ withUpstream = false } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'agent-delegate-worktree-'));
   tempRoots.push(root);
   const remote = path.join(root, 'remote.git');
-  command(root, 'git', ['init', '--bare', remote]);
+  command(root, 'git', ['init', '--bare', '-b', 'main', remote]);
 
   const repo = path.join(root, 'agent-delegate');
   command(root, 'git', ['init', '-b', 'main', repo]);
@@ -90,7 +90,7 @@ function makeFixture({ withUpstream = false } = {}) {
   let upstreamClone = null;
   if (withUpstream) {
     upstream = path.join(root, 'upstream.git');
-    command(root, 'git', ['init', '--bare', upstream]);
+    command(root, 'git', ['init', '--bare', '-b', 'main', upstream]);
     git(repo, 'remote', 'add', 'upstream', upstream);
     git(repo, 'push', 'upstream', 'main');
     upstreamClone = path.join(root, 'upstream-clone');

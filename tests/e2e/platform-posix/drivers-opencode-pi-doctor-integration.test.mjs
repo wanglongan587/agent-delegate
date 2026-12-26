@@ -757,8 +757,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             assert.equal(typeof report.ok, 'boolean');
             assert.equal(report.sqliteWal, true);
             assert.equal(report.git.installed, true);
-            assert.equal(report.adapters.length, 4);
-            for (const id of ['claude-code', 'codex', 'opencode', 'pi']) {
+            assert.equal(report.adapters.length, 5);
+            for (const id of ['claude-code', 'codex', 'opencode', 'pi', 'antigravity']) {
               const entry = report.adapters.find((a) => a.adapterId === id);
               assert.ok(entry, `Missing adapter ${id} in Doctor report`);
               assert.equal(entry.installed, false);
