@@ -242,8 +242,6 @@ export async function startMobileServer(options: MobileServerOptions): Promise<R
     ...(options.now !== undefined ? { now: options.now } : {}),
   });
 
-  let origin = '';
-
   const requireToken = (req: import('node:http').IncomingMessage): string | null => {
     const header = req.headers['authorization'];
     if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null;
@@ -416,7 +414,7 @@ export async function startMobileServer(options: MobileServerOptions): Promise<R
   });
 
   const address = server.address() as AddressInfo;
-  origin = `https://${options.host}:${address.port}`;
+  const origin = `https://${options.host}:${address.port}`;
   const issued = pairing.issue();
   options.onStarted?.({
     origin,

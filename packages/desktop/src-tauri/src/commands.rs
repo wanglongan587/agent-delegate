@@ -484,4 +484,15 @@ mod tests {
             err
         );
     }
+
+    #[test]
+    fn pick_local_folder_requires_calling_webview_window() {
+        fn _assert_sig<F, Fut>(_f: F)
+        where
+            F: Fn(tauri::AppHandle, tauri::WebviewWindow) -> Fut,
+            Fut: std::future::Future<Output = Result<Option<String>, String>>,
+        {
+        }
+        _assert_sig(pick_local_folder);
+    }
 }

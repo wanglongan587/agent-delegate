@@ -537,10 +537,10 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
     const dbPath = path.join(paths.stateDir, 'state.sqlite');
     const repoDir = createTempRepo(tmp, 'repo-pr');
 
-    let plan1Id = '';
-    let plannerChannelId = '';
-    let workspaceId = '';
-    let plannerAgentId = '';
+    let plan1Id: string;
+    let plannerChannelId: string;
+    let workspaceId: string;
+    let plannerAgentId: string;
 
     // Boot #1: create PR with cleanupWorktrees: true
     {

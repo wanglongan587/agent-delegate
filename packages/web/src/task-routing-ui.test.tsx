@@ -685,7 +685,7 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
   });
 
   it('merges same-kind condition chips (OR within chip), edits fallback planners, syncs global routing updates to inherited workspaces, and clears live receipt on agent message', async () => {
-    let savedBody: Record<string, unknown> | null = null;
+    let savedBody: Record<string, unknown> | null;
     const wsA: Workspace = { ...sampleWs, id: 'ws_a', name: 'Workspace A' };
     const wsB: Workspace = { ...sampleWs, id: 'ws_b', name: 'Workspace B' };
 

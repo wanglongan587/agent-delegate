@@ -380,7 +380,7 @@ export class PrivateLogFileWriter {
         );
       }
       if (code === 'EACCES') {
-        let lst: fs.Stats | null = null;
+        let lst: fs.Stats | null;
         try {
           lst = fs.lstatSync(resolved);
         } catch {
@@ -546,7 +546,7 @@ export function readRawLogPointer(pointer: RawLogPointer): Buffer {
       );
     }
     if (code === 'EACCES') {
-      let lst: fs.Stats | null = null;
+      let lst: fs.Stats | null;
       try {
         lst = fs.lstatSync(resolved);
       } catch {

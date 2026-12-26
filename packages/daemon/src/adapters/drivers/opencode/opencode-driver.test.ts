@@ -1446,7 +1446,7 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
         allowPaths: ['src/'],
       });
       assert.equal(padded.result.status, 'completed');
-      assert.match(padded.result.text, /Permission rejected for:  src\/padded\.ts /);
+      assert.match(padded.result.text, /Permission rejected for: {2}src\/padded\.ts /);
       assert.equal(padded.events.some((e) => e.type === 'permission_requested'), false);
     } finally {
       await h.cleanup();

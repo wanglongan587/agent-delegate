@@ -74,7 +74,7 @@ describe('AD-02 (I09/R04): Persistent channel_turn_queue across daemon shutdown 
     });
 
     let channelId = '';
-    let workspaceId = '';
+    let workspaceId: string;
 
     try {
       assert.ok(bundle1 !== undefined);
@@ -202,7 +202,7 @@ describe('AD-02 (I09/R04): Persistent channel_turn_queue across daemon shutdown 
       },
     });
 
-    let lastSeqAfterQ1Q2 = 0;
+    let lastSeqAfterQ1Q2: number;
     try {
       assert.ok(bundle2 !== undefined);
       assert.equal(sawServerListeningBeforeDrain, true, 'Queue drain must start AFTER server.start()');
@@ -233,6 +233,7 @@ describe('AD-02 (I09/R04): Persistent channel_turn_queue across daemon shutdown 
         const queueRows = handle2.store.repos.channelQueue.listAll();
         throw new Error(
           `${(err as Error).message}\nmsgs=${JSON.stringify(msgs.body.messages.map((m) => ({ id: m.id, senderType: m.senderType, content: m.content })))}\nqueueRows=${JSON.stringify(queueRows)}\nevents=${JSON.stringify(evs.map((e) => ({ seq: e.seq_id, type: e.event_type, payload: e.payload })))}`,
+          { cause: err },
         );
       }
 

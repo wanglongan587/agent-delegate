@@ -92,7 +92,7 @@ describe('M2 ModelProbeService', () => {
       "provider": { "p": { "options": { "apiKey": "v,}", }, }, },
     }`;
     const escapedStripped = stripJsoncCommentsAndTrailingCommas(escaped);
-    let escapedParsed: Record<string, unknown> | null = null;
+    let escapedParsed: Record<string, unknown> | null;
     try {
       escapedParsed = JSON.parse(escapedStripped) as Record<string, unknown>;
     } catch {

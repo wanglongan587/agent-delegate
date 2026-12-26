@@ -3,25 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { verifyDesktopManifest } from './verify-desktop-manifest.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const commandsRsPath = path.resolve(__dirname, '../src-tauri/src/commands.rs');
+const desktopRoot = path.resolve(__dirname, '..');
+const capabilitiesPath = path.join(desktopRoot, 'src-tauri/capabilities/default.json');
 
-describe('Track 3 (T3-2): Tauri native folder picker parent-window ownership', () => {
-  it('binds pick_local_folder dialog to the calling WebviewWindow via set_parent(&window)', () => {
-    const src = fs.readFileSync(commandsRsPath, 'utf8');
-    const fnMatch = /pub\s+async\s+fn\s+pick_local_folder[\s\S]*?\n\}/m.exec(src);
-    assert.ok(fnMatch, 'pick_local_folder command must exist in commands.rs');
-    const fnBody = fnMatch[0];
-    assert.match(
-      fnBody,
-      /window\s*:\s*tauri::WebviewWindow/,
-      'pick_local_folder must receive calling tauri::WebviewWindow',
+describe('Desktop native folder picker capability contract', () => {
+  it('enables dialog:default on the main window and passes manifest verification', () => {
+    const manifest = verifyDesktopManifest({ desktopRoot, requireFrontendDist: false });
+    assert.ok(manifest, 'verifyDesktopManifest must succeed for the desktop package');
+
+    const capability = JSON.parse(fs.readFileSync(capabilitiesPath, 'utf8'));
+    assert.equal(capability.identifier, 'default');
+    assert.ok(
+      Array.isArray(capability.windows) && capability.windows.includes('main'),
+      'default capability must target the main window',
     );
-    assert.match(
-      fnBody,
-      /\.set_parent\s*\(\s*&window\s*\)/,
-      'pick_local_folder must call .set_parent(&window) so Windows #32770 folder dialog stays modal above the main window',
+    assert.ok(
+      Array.isArray(capability.permissions) && capability.permissions.includes('dialog:default'),
+      'default capability must include dialog:default for the native folder picker',
     );
   });
 });

@@ -161,8 +161,32 @@ export function normalizeAllowPath(rawPath: string): string {
  * macOS HFS+ default-ignorable Unicode characters that filesystems may silently drop
  * during path lookup (e.g. CVE-2014-9390 `.gi\u200ct`, `.g\u200bit`, `.git\ufeff`, `.gi\u00adt`, `.\u200b.`).
  */
-const HFS_IGNORABLE_CHAR_REGEX =
-  /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]/g;
+function stripHfsIgnorableChars(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (
+      code === 0x00ad ||
+      code === 0x034f ||
+      code === 0x061c ||
+      code === 0x115f ||
+      code === 0x1160 ||
+      code === 0x17b4 ||
+      code === 0x17b5 ||
+      code === 0x180e ||
+      (code >= 0x200b && code <= 0x200f) ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2060 && code <= 0x206f) ||
+      code === 0x3164 ||
+      code === 0xfeff ||
+      code === 0xffa0
+    ) {
+      continue;
+    }
+    out += value[i];
+  }
+  return out;
+}
 
 /**
  * Validates that a string is a safe POSIX repository-relative file or directory path:
@@ -214,7 +238,7 @@ export function isValidRelativeAllowPath(value: string): boolean {
     if (seg.length === 0 || seg.trim().length === 0 || seg === '.' || seg === '..') {
       return false;
     }
-    const segNoIgnorable = seg.replace(HFS_IGNORABLE_CHAR_REGEX, '');
+    const segNoIgnorable = stripHfsIgnorableChars(seg);
     if (
       segNoIgnorable.length === 0 ||
       segNoIgnorable.trim().length === 0 ||

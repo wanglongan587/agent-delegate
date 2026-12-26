@@ -584,7 +584,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       await flushMicrotasks(6);
     });
 
-    let savedPreference: string | null = null;
+    let savedPreference: string | null;
     const domA = await createDomCtx();
     const mediaA = installMatchMedia(domA);
     try {

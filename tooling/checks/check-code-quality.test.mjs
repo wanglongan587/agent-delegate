@@ -31,7 +31,7 @@ function makeTempQualityRepo() {
 }
 
 describe('tooling/checks/check-code-quality', () => {
-  it('accurately detects readFileSync source/CSS text tests while allowing fixture JSON reads', () => {
+  it('accurately detects readFileSync source/CSS text tests while allowing fixture JSON and temp-dir reads', () => {
     assert.equal(
       detectSourceTextReadInTest(
         'packages/web/src/bad.test.tsx',
@@ -41,8 +41,29 @@ describe('tooling/checks/check-code-quality', () => {
     );
     assert.equal(
       detectSourceTextReadInTest(
+        'packages/desktop/scripts/bad.test.mjs',
+        "import fs from 'node:fs';\nimport path from 'node:path';\nconst rsPath = path.resolve(__dirname, '../src-tauri/src/commands.rs');\nconst s = fs.readFileSync(rsPath, 'utf8');",
+      ),
+      true,
+    );
+    assert.equal(
+      detectSourceTextReadInTest(
         'packages/daemon/src/ok.test.ts',
         "import { readFileSync } from 'node:fs';\nconst data = readFileSync('fixtures/sample.json', 'utf8');",
+      ),
+      false,
+    );
+    assert.equal(
+      detectSourceTextReadInTest(
+        'packages/daemon/src/ok-temp.test.ts',
+        "import fs from 'node:fs';\nimport os from 'node:os';\nimport path from 'node:path';\nconst repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-'));\nconst text = fs.readFileSync(path.join(repoDir, 'src', 'app.ts'), 'utf8');",
+      ),
+      false,
+    );
+    assert.equal(
+      detectSourceTextReadInTest(
+        'packages/daemon/src/ok-log.test.ts',
+        "import fs from 'node:fs';\nconst msg = 'src/evil.ts';\nconst text = fs.readFileSync(result.logPath!, 'utf8');",
       ),
       false,
     );

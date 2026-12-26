@@ -251,21 +251,17 @@ export class CodexAppServerClient {
       });
     this.exitWatch = exitWatch;
 
-    let result: unknown;
-    try {
-      result = await this.client.request(
-        this.write.bind(this),
-        CODEX_APP_SERVER_METHOD_INITIALIZE,
-        { clientInfo: CODEX_APP_SERVER_CLIENT_INFO },
-        this.options.initializeTimeoutMs,
-      );
-    } catch (err) {
-      // Do NOT wait for the child here: a live child that refuses `initialize`
-      // (e.g. -32601 from an older build) must fail the handshake immediately;
-      // reaping is the caller's `kill()`/`close()` job. The exit watch is already
-      // attached and observed, so it can never surface as an unhandled rejection.
-      throw err;
-    }
+    // Do NOT wait for the child here if `initialize` fails: a live child that
+    // refuses `initialize` (e.g. -32601 from an older build) must fail the
+    // handshake immediately; reaping is the caller's `kill()`/`close()` job.
+    // The exit watch is already attached and observed, so it can never surface
+    // as an unhandled rejection.
+    const result: unknown = await this.client.request(
+      this.write.bind(this),
+      CODEX_APP_SERVER_METHOD_INITIALIZE,
+      { clientInfo: CODEX_APP_SERVER_CLIENT_INFO },
+      this.options.initializeTimeoutMs,
+    );
     if (!isRecord(result)) {
       throw new JsonRpcRequestError('INVALID_RESPONSE', 'initialize returned a non-object result.');
     }

@@ -534,7 +534,7 @@ export class ChannelQueueService {
           if (list === undefined || list.length === 0) {
             return null;
           }
-          let idle = false;
+          let idle: boolean;
           try {
             idle = await this.isChannelIdleFn(channelId);
           } catch {

@@ -471,7 +471,7 @@ export function checkRepoHygiene(options = {}) {
       }
     }
     if (fs.existsSync(path.join(repoRoot, '.agents/environment.json'))) {
-      let ignored = false;
+      let ignored;
       try {
         execFileSync('git', ['check-ignore', '-q', '.agents/environment.json'], { cwd: repoRoot });
         ignored = true;

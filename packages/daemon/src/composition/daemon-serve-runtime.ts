@@ -84,7 +84,7 @@ function isLiveNonZombiePid(pid: number): boolean {
 }
 
 async function assertNoLiveDaemonForStateDir(paths: StatePaths): Promise<void> {
-  let existingInfo: DaemonInfo | null = null;
+  let existingInfo: DaemonInfo | null;
   try {
     existingInfo = readDaemonInfo(paths);
   } catch (err) {
@@ -98,7 +98,7 @@ async function assertNoLiveDaemonForStateDir(paths: StatePaths): Promise<void> {
     return;
   }
 
-  let existingToken: string | null = null;
+  let existingToken: string | null;
   try {
     existingToken = readDaemonToken(paths);
   } catch (err) {

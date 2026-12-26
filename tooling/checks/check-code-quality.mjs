@@ -34,34 +34,156 @@ function collectTestFiles(repoRoot) {
   return results.sort();
 }
 
+const TEMP_DIR_CALL_RE =
+  /^(?:mkdtempSync|mkdtemp|tmpdir|createTempRepo|createTempGitRepo|initializeStateRoot|createTempDir|createHarness|makeTemp\w*)$/;
+const TEMP_PATH_IDENT_RE =
+  /^(?:repoDir|repoPath|tmp|tmpDir|tmpRoot|tmpDesktop|tmpIcons|stateDir|sandboxDir|sbDir|folderDir|folderPath|worktreePath|integrationPath|integrationWorktreePath|subtaskWorktreePath|logPath|stderrPath|stdoutPath|sessionPath|mcpConfigPath|codexConfigPath|piSessionPath|gitConfigPath|evidenceFile|dir|wt|wt2|wtFs|integ|restored|p1)$/;
+const SOURCE_EXT_RE = /\.(?:css|tsx|ts|rs)$/;
+const SOURCE_DIR_RE = /(?:^|\/)(?:styles|components|src-tauri\/src)(?:\/|$)/;
+
+function unwrapExpr(node) {
+  let cur = node;
+  while (
+    cur &&
+    (ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isTypeAssertionExpression(cur))
+  ) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
+function exprContainsTempFactory(node) {
+  let found = false;
+  function walk(n) {
+    if (found) return;
+    if (ts.isCallExpression(n)) {
+      const e = n.expression;
+      const name = ts.isIdentifier(e)
+        ? e.text
+        : ts.isPropertyAccessExpression(e)
+          ? e.name.text
+          : '';
+      if (TEMP_DIR_CALL_RE.test(name)) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(n, walk);
+  }
+  walk(node);
+  return found;
+}
+
 export function detectSourceTextReadInTest(relPath, content) {
-  if (!/\breadFileSync\b/.test(content)) return false;
+  if (!/\b(?:readFileSync|readFile)\b/.test(content)) return false;
   const scriptKind = relPath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, true, scriptKind);
 
-  let usesReadFileSync = false;
-  let referencesSourceOrCss = false;
+  const bindings = new Map();
+  const tempVars = new Set();
 
-  function visit(node) {
-    if (ts.isCallExpression(node)) {
-      const expr = node.expression;
-      const isReadSync =
-        (ts.isIdentifier(expr) && expr.text === 'readFileSync') ||
-        (ts.isPropertyAccessExpression(expr) && expr.name.text === 'readFileSync');
-      if (isReadSync) {
-        usesReadFileSync = true;
+  function collectBindings(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const name = node.name.text;
+      if (!bindings.has(name)) {
+        bindings.set(name, node.initializer);
+      }
+      if (exprContainsTempFactory(node.initializer) || TEMP_PATH_IDENT_RE.test(name)) {
+        tempVars.add(name);
       }
     }
-    if (ts.isStringLiteralLike(node)) {
-      if (/\.(?:css|tsx|ts|rs)$/.test(node.text) || /(?:^|\/)(?:styles|components|src)(?:\/|$)/.test(node.text)) {
-        referencesSourceOrCss = true;
+    ts.forEachChild(node, collectBindings);
+  }
+  collectBindings(sf);
+
+  function referencesTempRoot(node, depth = 0, seen = new Set()) {
+    if (!node || depth > 4) return false;
+    const u = unwrapExpr(node);
+    if (ts.isIdentifier(u)) {
+      if (TEMP_PATH_IDENT_RE.test(u.text) || tempVars.has(u.text)) return true;
+      if (seen.has(u.text)) return false;
+      const bound = bindings.get(u.text);
+      if (bound) {
+        seen.add(u.text);
+        return referencesTempRoot(bound, depth + 1, seen);
+      }
+      return false;
+    }
+    if (ts.isPropertyAccessExpression(u)) {
+      if (TEMP_PATH_IDENT_RE.test(u.name.text)) return true;
+      return referencesTempRoot(u.expression, depth + 1, seen);
+    }
+    if (exprContainsTempFactory(u)) return true;
+    let found = false;
+    ts.forEachChild(u, (child) => {
+      if (!found && referencesTempRoot(child, depth + 1, seen)) {
+        found = true;
+      }
+    });
+    return found;
+  }
+
+  function referencesSourceLiteral(node, depth = 0, seen = new Set()) {
+    if (!node || depth > 4) return false;
+    const u = unwrapExpr(node);
+    if (ts.isStringLiteralLike(u)) {
+      const text = u.text.replace(/\\/g, '/');
+      if (SOURCE_EXT_RE.test(text) || SOURCE_DIR_RE.test(text)) {
+        return true;
+      }
+      return false;
+    }
+    if (ts.isTemplateExpression(u)) {
+      const combined = [u.head.text, ...u.templateSpans.map((s) => s.literal.text)]
+        .join('')
+        .replace(/\\/g, '/');
+      if (SOURCE_EXT_RE.test(combined) || SOURCE_DIR_RE.test(combined)) {
+        return true;
+      }
+    }
+    if (ts.isIdentifier(u)) {
+      if (seen.has(u.text)) return false;
+      const bound = bindings.get(u.text);
+      if (bound) {
+        seen.add(u.text);
+        return referencesSourceLiteral(bound, depth + 1, seen);
+      }
+      return false;
+    }
+    let found = false;
+    ts.forEachChild(u, (child) => {
+      if (!found && referencesSourceLiteral(child, depth + 1, seen)) {
+        found = true;
+      }
+    });
+    return found;
+  }
+
+  let detected = false;
+  function visit(node) {
+    if (detected) return;
+    if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+      const expr = node.expression;
+      const isReadCall =
+        (ts.isIdentifier(expr) && (expr.text === 'readFileSync' || expr.text === 'readFile')) ||
+        (ts.isPropertyAccessExpression(expr) &&
+          (expr.name.text === 'readFileSync' || expr.name.text === 'readFile'));
+      if (isReadCall) {
+        const arg0 = node.arguments[0];
+        if (!referencesTempRoot(arg0) && referencesSourceLiteral(arg0)) {
+          detected = true;
+          return;
+        }
       }
     }
     ts.forEachChild(node, visit);
   }
 
   visit(sf);
-  return usesReadFileSync && referencesSourceOrCss;
+  return detected;
 }
 
 export async function checkCodeQuality(options = {}) {

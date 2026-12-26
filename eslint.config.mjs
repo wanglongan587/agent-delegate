@@ -146,6 +146,26 @@ export default tseslint.config(
     },
   },
   {
+    files: ['**/*.{test,spec}.{ts,tsx,mjs}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|rs)$/]",
+          message:
+            'Do not read .css/.tsx/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|rs)$/]",
+          message:
+            'Do not read .css/.tsx/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.{ts,tsx,mts,mjs}'],
     languageOptions: {
       globals: {
