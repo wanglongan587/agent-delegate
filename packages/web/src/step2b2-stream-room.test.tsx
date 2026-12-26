@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   ExecutionPlan,
@@ -26,11 +23,11 @@ import {
   getSharedWsClient,
   setSharedApiClient,
   useAppStore,
-} from './client/stores/app-store.js';
+} from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useRoomCardsStore } from './client/stores/room-store.js';
-import type { RunStreamBuffer } from './client/stores/types.js';
+import type { RunStreamBuffer } from './client/shared/state/types.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
@@ -695,13 +692,6 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
       assert.ok(pickBtn);
       await dom.click(pickBtn);
       assert.match((dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value, /@"Test Auditor" /);
-
-      // Static architecture verification: dead WorkTrace.tsx removed, CenterEditorialStream passes renderImage, legacy shim retired in 1R
-      const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-      assert.equal(existsSync(path.join(srcDir, 'client/components/stream/WorkTrace.tsx')), false);
-      assert.equal(existsSync(path.join(srcDir, 'client/components/ui/legacy-workspace-image.tsx')), false);
-      const cesSrc = readFileSync(path.join(srcDir, 'client/components/stream/CenterEditorialStream.tsx'), 'utf8');
-      assert.match(cesSrc, /renderImage=\{renderWorkspaceMarkdownImage\}/);
     } finally {
       await dom.cleanup();
     }

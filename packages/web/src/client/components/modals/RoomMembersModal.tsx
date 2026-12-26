@@ -7,7 +7,7 @@ import type {
 import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { adapterDisplayName, getAgentAvailability } from '../../shared/lib/engine-availability.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { Badge, Button, Modal } from '../../shared/ui/index.js';
 

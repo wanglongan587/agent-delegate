@@ -23,7 +23,7 @@ import { EvidenceArtifactsTab, EvidenceTerminalTab } from './client/components/w
 import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
 import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
 import { getVocab, resolveWorkspaceHead } from './client/shared/lib/vocab.js';
-import { setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';

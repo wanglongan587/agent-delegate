@@ -2,10 +2,10 @@ import { type ReactElement, useEffect, useState } from 'react';
 import {
   getCachedBlobObjectUrl,
   putCachedBlobObjectUrl,
-} from '../../shared/api/api-client.js';
-import { getSharedApiClient } from '../../stores/app-store.js';
+} from '../api/api-client.js';
+import { getSharedApiClient } from '../state/app-store.js';
 
-export interface WorkspaceMarkdownImageProps {
+interface WorkspaceMarkdownImageProps {
   readonly workspaceId: string;
   readonly channelId?: string | null;
   readonly subtaskId?: string;
@@ -14,10 +14,6 @@ export interface WorkspaceMarkdownImageProps {
   readonly alt: string;
 }
 
-/**
- * Business-layer authenticated workspace image renderer injected into `<MarkdownView renderImage={...} />`.
- * Migrates stream consumers off the Step 1 `components/ui/legacy-workspace-image.tsx` shim.
- */
 export function WorkspaceMarkdownImage({
   workspaceId,
   channelId,

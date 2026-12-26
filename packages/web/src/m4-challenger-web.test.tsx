@@ -8,7 +8,7 @@ import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { getTauriDaemonConnection } from './client/shared/api/desktop-bridge.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 

@@ -53,8 +53,8 @@ import {
   registerDomainEventListener,
   registerReplayTruncatedListener,
   registerWorkspaceAppliedListener,
-} from './app-store.js';
-import type { ApprovePlanOutcome, PlanStoreSnapshot } from './types.js';
+} from '../shared/state/app-store.js';
+import type { ApprovePlanOutcome, PlanStoreSnapshot } from '../shared/state/types.js';
 
 export type SubtaskActionKind = 'pause' | 'continue';
 

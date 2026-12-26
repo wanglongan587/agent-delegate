@@ -16,7 +16,7 @@ import {
   getSharedWsClient,
   setSharedApiClient,
   useAppStore,
-} from './client/stores/app-store.js';
+} from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';

@@ -19,7 +19,7 @@ import { SettingsView } from './components/views/SettingsView.js';
 import { restoreFocusToVisibleTarget, useStudioNavigation } from './hooks/useStudioNavigation.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './shared/api/auth.js';
 import { resolveChannelPlan } from './shared/lib/plan-selector.js';
-import { applyThemePreferenceToDocument, getSharedWsClient, useAppStore } from './stores/app-store.js';
+import { applyThemePreferenceToDocument, getSharedWsClient, useAppStore } from './shared/state/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
 import { useInboxStore } from './stores/inbox-store.js';
 import { usePlanStore } from './stores/plan-store.js';

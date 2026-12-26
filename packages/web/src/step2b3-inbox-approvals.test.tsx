@@ -27,15 +27,15 @@ import {
   type ActiveRunFact,
   type BriefFact,
   type InboxModel,
-} from './client/lib/inbox-model.js';
+} from './client/shared/lib/inbox-model.js';
 import {
   getSharedWsClient,
   setSharedApiClient,
   useAppStore,
-} from './client/stores/app-store.js';
+} from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
-import { usePaletteStore } from './client/stores/palette-store.js';
+import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
@@ -2341,7 +2341,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
 
   it('B-02/B-06/B-07/B-11 边界加固回归：glob/混合路径校验准确、已解决权限不被陈旧刷新在流内复活、过期兜底禁用审批、短离开不生假简报', async () => {
     // 1) B-06: glob allowPaths 与混合路径准确判定
-    const { derivePermissionPathCheck } = await import('./client/lib/inbox-model.js');
+    const { derivePermissionPathCheck } = await import('./client/shared/lib/inbox-model.js');
     const globInside = derivePermissionPathCheck(
       ['packages/core/src/parser.ts'],
       ['packages/core/src/**'],

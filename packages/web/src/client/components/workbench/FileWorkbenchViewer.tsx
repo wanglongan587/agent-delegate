@@ -65,10 +65,10 @@ import {
   resolveFullMergeGate,
 } from '../../shared/lib/merge-gate.js';
 import type { WorkspaceVocab } from '../../shared/lib/vocab.js';
-import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
+import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
-import type { DiffViewMode } from '../../stores/types.js';
+import type { DiffViewMode } from '../../shared/state/types.js';
 import {
   type FileTabMode,
   type FileWorkbenchTab,
@@ -76,7 +76,7 @@ import {
   useWorkbenchStore,
 } from '../../stores/workbench-store.js';
 import { DiffFileBlock } from '../diff/DiffFileBlock.js';
-import { WorkspaceMarkdownImage } from '../stream/WorkspaceMarkdownImage.js';
+import { WorkspaceMarkdownImage } from '../../shared/ui/WorkspaceMarkdownImage.js';
 import { Button, Popover } from '../../shared/ui/index.js';
 import { type MarkdownLocalImageRenderProps, MarkdownView } from '../../shared/ui/MarkdownView.js';
 import { QuickFilePickerPopover } from './QuickFilePickerPopover.js';

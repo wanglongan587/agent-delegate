@@ -28,7 +28,7 @@ import {
   replaceOrRemoveAutoMentionToken,
   type RoomMemberLike,
 } from './client/shared/lib/room-model.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useRoomCardsStore } from './client/stores/room-store.js';
 

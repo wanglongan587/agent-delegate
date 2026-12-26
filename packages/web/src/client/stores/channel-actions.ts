@@ -6,7 +6,7 @@ import {
   selectAvailableEngine,
 } from '../shared/lib/engine-availability.js';
 import { pickDefaultRoomMembers } from '../shared/lib/room-model.js';
-import { useAppStore } from './app-store.js';
+import { useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from './chat-store.js';
 
 function errorMessage(err: unknown, fallback: string): string {

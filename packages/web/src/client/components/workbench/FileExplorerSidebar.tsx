@@ -27,7 +27,7 @@ import {
 } from 'react';
 import { isImageFilePath, isMarkdownFilePath } from '../../shared/lib/path-linkifier.js';
 import { fileChangeStatusLabel } from '../../shared/lib/status-dict.js';
-import { getSharedApiClient } from '../../stores/app-store.js';
+import { getSharedApiClient } from '../../shared/state/app-store.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 
 export interface FileExplorerSidebarProps {

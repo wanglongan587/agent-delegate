@@ -28,7 +28,7 @@ import {
   type PermissionInboxCard,
   type PlanInboxCard,
   type StalledInboxCard,
-} from '../../lib/inbox-model.js';
+} from '../../shared/lib/inbox-model.js';
 import type { PermissionLifecycleEntry } from '../../stores/inbox-store.js';
 import { Button } from '../../shared/ui/index.js';
 import { SteerInline } from './SteerInline.js';

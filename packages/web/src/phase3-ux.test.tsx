@@ -21,7 +21,7 @@ import { SettingsView } from './client/components/views/SettingsView.js';
 import { Button, Drawer, Modal } from './client/shared/ui/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { formatFullTimestamp, formatRelativeTime } from './client/shared/lib/format-time.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 

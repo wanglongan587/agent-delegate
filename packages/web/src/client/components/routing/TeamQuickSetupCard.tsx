@@ -2,7 +2,7 @@ import { supportsPlannerMcp } from '@agent-delegate/contracts';
 import { Check, Plus, SlidersHorizontal, Sparkles, Wand2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { Badge, Button } from '../../shared/ui/index.js';
 import { QuickRoleDrawer } from './QuickRoleDrawer.js';
 

@@ -13,8 +13,6 @@
     "packages/daemon/src/transport/mobile/m5-mobile.test.ts": 1,
     "packages/daemon/src/transport/mobile/mobile-server.ts": 1,
     "packages/web/src/client/components/settings/EnginesView.tsx": 1,
-    "packages/web/src/client/stores/app-store.ts": 1,
-    "packages/web/src/client/stores/inbox-store.ts": 1,
     "packages/web/src/task-routing-ui.test.tsx": 1,
     "packages/web/src/v6-restore.test.tsx": 1,
     "scripts/real-cli-smoke.mjs": 2,
@@ -56,14 +54,6 @@
     "packages/daemon/src/transport/http/m5-plan-routes.test.ts",
     "packages/daemon/src/transport/http/v4-diff-routes.test.ts",
     "packages/desktop/scripts/desktop.test.mjs",
-    "packages/desktop/scripts/track3-desktop-dialog.test.mjs",
-    "packages/web/src/brand-mark.test.tsx",
-    "packages/web/src/codex-ui-redesign.test.tsx",
-    "packages/web/src/m3-diff-worktree.test.tsx",
-    "packages/web/src/m4-ux-remediation.test.tsx",
-    "packages/web/src/step1-primitives.test.tsx",
-    "packages/web/src/step2a1-navigation.test.tsx",
-    "packages/web/src/step2b2-stream-room.test.tsx",
-    "packages/web/src/step2c1a-diff-read.test.tsx"
+    "packages/desktop/scripts/track3-desktop-dialog.test.mjs"
   ]
 }

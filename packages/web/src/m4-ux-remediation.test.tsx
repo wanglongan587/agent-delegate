@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   DriversModelsResponse,
@@ -22,14 +19,9 @@ import { CenterEditorialStream } from './client/components/stream/CenterEditoria
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { bootstrapTokenFromLocation } from './client/shared/api/auth.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-
-const testDir = dirname(fileURLToPath(import.meta.url));
-const clientDir = existsSync(resolve(testDir, '../src/client'))
-  ? resolve(testDir, '../src/client')
-  : resolve(testDir, 'client');
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -900,22 +892,20 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
     assert.equal(handoffBodies.length, 0);
   });
 
-  it('enforces zero "沙箱" wording and zero <13px inline fontSize across modified TSX files', () => {
-    const files = [
-      resolve(clientDir, 'App.tsx'),
-      resolve(clientDir, 'components/diff/DiffFileBlock.tsx'),
-      resolve(clientDir, 'components/layout/RightWorkbench.tsx'),
-      resolve(clientDir, 'components/stream/TurnThinkingHeader.tsx'),
-      resolve(clientDir, 'components/stream/TurnToolGroup.tsx'),
-      resolve(clientDir, 'components/stream/CenterEditorialStream.tsx'),
-      resolve(clientDir, 'components/stream/UnifiedComposer.tsx'),
-    ];
-    for (const f of files) {
-      const text = readFileSync(f, 'utf8');
-      assert.equal(text.includes('沙箱'), false, `${f} must not contain "沙箱"`);
-      for (const m of text.matchAll(/fontSize:\s*['"](\d+(?:\.\d+)?)px['"]/g)) {
-        assert.ok(Number(m[1]) >= 13, `${f} has inline fontSize < 13px`);
+  it('renders App shell with zero "沙箱" wording and zero <13px inline font-size', async () => {
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement(App));
+      const text = dom.container.textContent ?? '';
+      assert.equal(text.includes('沙箱'), false);
+      for (const el of dom.container.querySelectorAll<HTMLElement>('[style*="font-size"]')) {
+        const match = /font-size:\s*(\d+(?:\.\d+)?)px/i.exec(el.getAttribute('style') ?? '');
+        if (match !== null) {
+          assert.ok(Number(match[1]) >= 13, `Rendered element has <13px font-size: ${match[0]}`);
+        }
       }
+    } finally {
+      await dom.cleanup();
     }
   });
 });

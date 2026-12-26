@@ -58,3 +58,22 @@ export function formatFullTimestamp(isoString: string): string {
   }
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
 }
+
+export function formatThinkingDuration(ms: number, isRunning: boolean): string {
+  const safeMs = Math.max(0, ms);
+  if (!isRunning && safeMs < 1000) {
+    return '<1s';
+  }
+  const totalSec = Math.floor(safeMs / 1000);
+  if (totalSec < 60) {
+    return `${totalSec}s`;
+  }
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  if (mins < 60) {
+    return secs === 0 ? `${mins}m` : `${mins}m ${String(secs).padStart(2, '0')}s`;
+  }
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins === 0 ? `${hours}h` : `${hours}h ${remMins}m`;
+}

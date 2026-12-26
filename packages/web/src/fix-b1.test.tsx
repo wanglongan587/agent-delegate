@@ -15,15 +15,15 @@ import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
 import { WorkspaceImportDialog } from './client/components/layout/WorkspaceImportDialog.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
-import type { BriefFact, InboxModel } from './client/lib/inbox-model.js';
+import type { BriefFact, InboxModel } from './client/shared/lib/inbox-model.js';
 import {
   getSharedWsClient,
   setSharedApiClient,
   useAppStore,
-} from './client/stores/app-store.js';
+} from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
-import { usePaletteStore } from './client/stores/palette-store.js';
+import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';

@@ -1,13 +1,16 @@
 import { ArrowLeft, PanelLeft, Search } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
-import { isNarrowViewportNow, useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
+import { isNarrowViewportNow, useIsNarrowViewport } from '../../shared/lib/viewport-focus.js';
 import { formatModShortcut } from '../../shared/lib/platform.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
+import {
+  openInboxTodoDrawer,
+  useInboxBridgeStore,
+} from '../../shared/state/inbox-bridge.js';
+import { usePaletteStore } from '../../shared/state/palette-store.js';
+import type { SettingsSection } from '../../shared/state/types.js';
 import { useChatStore } from '../../stores/chat-store.js';
-import { useInboxStore } from '../../stores/inbox-store.js';
-import { usePaletteStore } from '../../stores/palette-store.js';
-import type { SettingsSection } from '../../stores/types.js';
 import { returnToNavigationOrigin } from '../../stores/ui-actions.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 
@@ -85,11 +88,11 @@ export function HeaderAttendPill({
   readonly forceVisible?: boolean;
 }): ReactElement | null {
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
-  const attentionCount = useInboxStore((s) => s.model.attentionCount);
-  const runningCount = useInboxStore((s) => s.model.running.length);
-  const laterCount = useInboxStore((s) => s.model.later.length);
-  const brief = useInboxStore((s) => s.brief);
-  const openTodoDrawer = useInboxStore((s) => s.openTodoDrawer);
+  const attentionCount = useInboxBridgeStore((s) => s.model.attentionCount);
+  const runningCount = useInboxBridgeStore((s) => s.model.running.length);
+  const laterCount = useInboxBridgeStore((s) => s.model.later.length);
+  const brief = useInboxBridgeStore((s) => s.brief);
+  const openTodoDrawer = openInboxTodoDrawer;
 
   const hasAttend = attentionCount > 0;
   const hasActivity = runningCount > 0 || laterCount > 0 || brief !== null;

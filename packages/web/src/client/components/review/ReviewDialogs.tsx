@@ -4,8 +4,11 @@ import {
   computeReviewTotals,
   countVerifyFailures,
 } from '../../shared/lib/merge-gate.js';
-import { useAppStore } from '../../stores/app-store.js';
-import { useInboxStore } from '../../stores/inbox-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
+import {
+  notifyInboxPlanDeliveryResolved,
+  useInboxBridgeStore,
+} from '../../shared/state/inbox-bridge.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import { DropDeliveryDialog } from './DropDeliveryDialog.js';
@@ -55,12 +58,14 @@ export function ReviewDialogs(): ReactElement | null {
 
   async function handleConfirmMerge(): Promise<void> {
     try {
-      const inbox = useInboxStore.getState();
+      const targetPlanId = planId;
       const matchingCard =
-        planId !== null
-          ? inbox.model.cards.find(
-              (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === planId,
-            )
+        targetPlanId !== null
+          ? useInboxBridgeStore
+              .getState()
+              .model.cards.find(
+                (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
+              )
           : undefined;
       const res = await confirmMerge();
       const isFolder = res.targetBranch === 'local';
@@ -68,15 +73,12 @@ export function ReviewDialogs(): ReactElement | null {
         typeof res.mergedCommit === 'string' && res.mergedCommit.length > 0 && res.mergedCommit !== 'local'
           ? res.mergedCommit.slice(0, 7)
           : null;
-      if (matchingCard !== undefined) {
-        inbox.recordResolved(
-          matchingCard,
-          isFolder
-            ? '已交付到本地目录'
-            : `已合入 ${res.targetBranch}${commitLabel ? ` (${commitLabel})` : ''}`,
-        );
+      const summary = isFolder
+        ? '已交付到本地目录'
+        : `已合入 ${res.targetBranch}${commitLabel ? ` (${commitLabel})` : ''}`;
+      if (targetPlanId !== null) {
+        notifyInboxPlanDeliveryResolved(targetPlanId, 'merge', summary, matchingCard);
       }
-      void inbox.refresh().catch(() => {});
       pushNotification(
         'success',
         isFolder ? '已交付到本地目录' : `已合入 ${res.targetBranch}`,
@@ -91,23 +93,23 @@ export function ReviewDialogs(): ReactElement | null {
 
   async function handleConfirmDrop(): Promise<void> {
     try {
-      const inbox = useInboxStore.getState();
       const targetPlanId = planId;
       const matchingCard =
         targetPlanId !== null
-          ? inbox.model.cards.find(
-              (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
-            )
+          ? useInboxBridgeStore
+              .getState()
+              .model.cards.find(
+                (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
+              )
           : undefined;
       await confirmDrop();
       const receipt =
         targetPlanId !== null ? usePlanStore.getState().deliveryReceiptsByPlanId[targetPlanId] : undefined;
       const cleanedCount = receipt?.cleanedWorktreePaths?.length ?? 0;
       const targetLabel = receipt?.targetBranch ?? plan?.targetBranch ?? 'main';
-      if (matchingCard !== undefined) {
-        inbox.recordResolved(matchingCard, '已放弃这次交付');
+      if (targetPlanId !== null) {
+        notifyInboxPlanDeliveryResolved(targetPlanId, 'drop', '已放弃这次交付', matchingCard);
       }
-      void inbox.refresh().catch(() => {});
       pushNotification(
         'info',
         '已放弃这次交付',

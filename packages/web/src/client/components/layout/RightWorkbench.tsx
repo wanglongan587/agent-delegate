@@ -38,7 +38,7 @@ import { computeRawDiffTotals, computeReviewTotals } from '../../shared/lib/merg
 import { isMarkdownFilePath } from '../../shared/lib/path-linkifier.js';
 import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';

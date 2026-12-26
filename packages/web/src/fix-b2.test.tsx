@@ -26,7 +26,7 @@ import {
   INBOX_PROMISES,
 } from './client/shared/lib/inbox-kinds.js';
 import { FIRST_RUN_INTENTS } from './client/shared/lib/starter-intents.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';

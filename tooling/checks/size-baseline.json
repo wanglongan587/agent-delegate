@@ -47,7 +47,7 @@
     },
     "packages/web/src/client/components/stream/TurnToolGroup.tsx": {
       "owner": "@agent-delegate/web",
-      "lines": 1223,
+      "lines": 1040,
       "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
     },
     "packages/web/src/client/components/stream/UnifiedComposer.tsx": {
@@ -65,16 +65,6 @@
       "lines": 2349,
       "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
     },
-    "packages/web/src/client/lib/inbox-model.ts": {
-      "owner": "@agent-delegate/web",
-      "lines": 1006,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
-    "packages/web/src/client/stores/app-store.ts": {
-      "owner": "@agent-delegate/web",
-      "lines": 2621,
-      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
-    },
     "packages/web/src/client/stores/chat-store.ts": {
       "owner": "@agent-delegate/web",
       "lines": 2055,
@@ -82,7 +72,7 @@
     },
     "packages/web/src/client/stores/inbox-store.ts": {
       "owner": "@agent-delegate/web",
-      "lines": 1923,
+      "lines": 1921,
       "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
     },
     "packages/web/src/client/stores/plan-store.ts": {

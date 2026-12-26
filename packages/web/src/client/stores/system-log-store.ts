@@ -5,7 +5,7 @@ import type { EventEnvelope, ExecutionPlan } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import type { InternalTextKind } from '../shared/lib/internal-text.js';
 import { computeRawDiffTotals, computeReviewTotals } from '../shared/lib/merge-gate.js';
-import { registerDomainEventListener } from './app-store.js';
+import { registerDomainEventListener } from '../shared/state/app-store.js';
 import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useReviewStore } from './review-store.js';

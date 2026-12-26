@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { formatThinkingDuration } from '../../shared/lib/format-time.js';
 import { prefersReducedMotion } from '../../shared/lib/motion.js';
 
 export interface TurnThinkingHeaderProps {
@@ -23,25 +24,6 @@ function parseExplicitTimestamp(startedAt?: string | number): number | null {
     }
   }
   return null;
-}
-
-export function formatThinkingDuration(ms: number, isRunning: boolean): string {
-  const safeMs = Math.max(0, ms);
-  if (!isRunning && safeMs < 1000) {
-    return '<1s';
-  }
-  const totalSec = Math.floor(safeMs / 1000);
-  if (totalSec < 60) {
-    return `${totalSec}s`;
-  }
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  if (mins < 60) {
-    return secs === 0 ? `${mins}m` : `${mins}m ${String(secs).padStart(2, '0')}s`;
-  }
-  const hours = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  return remMins === 0 ? `${hours}h` : `${hours}h ${remMins}m`;
 }
 
 export function TurnThinkingHeader({

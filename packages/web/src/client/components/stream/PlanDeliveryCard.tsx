@@ -1,7 +1,7 @@
 import { AlertTriangle, Check, CheckCircle2, Expand, RefreshCw, X } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
-import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
+import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import {
   computeRawDiffTotals,
@@ -12,7 +12,7 @@ import {
   resolveFullMergeGate,
   verifyStatusSummary,
 } from '../../shared/lib/merge-gate.js';
-import type { SubtaskDrawerFocusIntent } from '../../stores/types.js';
+import type { SubtaskDrawerFocusIntent } from '../../shared/state/types.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import { prefersReducedMotion } from '../../shared/lib/motion.js';
 

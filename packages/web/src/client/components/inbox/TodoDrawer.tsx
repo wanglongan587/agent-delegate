@@ -33,8 +33,8 @@ import {
   type PlanInboxCard,
   type RunningRow,
   type StalledInboxCard,
-} from '../../lib/inbox-model.js';
-import { useAppStore } from '../../stores/app-store.js';
+} from '../../shared/lib/inbox-model.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { isExpiredOrStaleError, useInboxStore } from '../../stores/inbox-store.js';
 import {

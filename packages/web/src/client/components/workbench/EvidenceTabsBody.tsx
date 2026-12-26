@@ -11,7 +11,7 @@ import { Check, ChevronDown, Copy, GitBranch, RotateCcw, Terminal } from 'lucide
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { planStatusWord, subtaskStatusWord } from '../../shared/lib/status-dict.js';
 import { verifySummaryLabel } from '../../shared/lib/merge-gate.js';
-import type { RunStreamBuffer } from '../../stores/types.js';
+import type { RunStreamBuffer } from '../../shared/state/types.js';
 import { PresenceMark } from '../../shared/ui/PresenceMark.js';
 
 export type EvidenceTabId = 'plan' | 'changes' | 'files' | 'terminal' | 'artifacts';

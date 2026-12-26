@@ -1,7 +1,3 @@
 {
-  "violations": [
-    "no-circular::packages/web/src/client/hooks/useStudioNavigation.ts::packages/web/src/client/stores/ui-actions.ts::[packages/web/src/client/stores/ui-actions.ts -> packages/web/src/client/hooks/useStudioNavigation.ts]",
-    "no-circular::packages/web/src/client/stores/inbox-store.ts::packages/web/src/client/stores/review-store.ts::[packages/web/src/client/stores/review-store.ts -> packages/web/src/client/stores/inbox-store.ts]",
-    "web-no-reverse-into-components::packages/web/src/client/lib/stream-model.ts::packages/web/src/client/components/stream/TurnToolGroup.tsx"
-  ]
+  "violations": []
 }

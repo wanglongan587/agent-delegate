@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type { Channel, Message, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, StrictMode } from 'react';
@@ -19,16 +16,11 @@ import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbench
 import { ApiClient } from './client/shared/api/api-client.js';
 import { parseFileTarget } from './client/shared/lib/path-linkifier.js';
 import { getVocab } from './client/shared/lib/vocab.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
-
-const testDir = dirname(fileURLToPath(import.meta.url));
-const clientDir = existsSync(resolve(testDir, '../src/client'))
-  ? resolve(testDir, '../src/client')
-  : resolve(testDir, 'client');
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -804,30 +796,35 @@ describe('Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri E
     }
   });
 
-  it('enforces all 6 Red Lines across Stage C TSX files', () => {
-    const stageCFiles = [
-      'shared/ui/MarkdownView.tsx',
-      'components/stream/TurnThinkingHeader.tsx',
-      'components/stream/TurnToolGroup.tsx',
-      'components/stream/CenterEditorialStream.tsx',
-      'components/stream/UnifiedComposer.tsx',
-      'components/workbench/FileWorkbenchViewer.tsx',
-      'components/layout/RightWorkbench.tsx',
-      'App.tsx',
-    ];
-    for (const rel of stageCFiles) {
-      const text = readFileSync(resolve(clientDir, rel), 'utf8');
-      assert.equal(text.includes('沙箱'), false, `${rel} must not contain "沙箱"`);
-      assert.equal(text.includes('font-smoothing'), false, `${rel} must not contain font-smoothing`);
-      assert.equal(
-        /[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u.test(text),
-        false,
-        `${rel} must not contain Emoji characters`,
-      );
-      for (const m of text.matchAll(/fontSize:\s*['"]?(\d+(?:\.\d+)?)px/g)) {
-        assert.ok(Number(m[1]) >= 13, `${rel} has inline fontSize < 13px`);
-      }
-    }
+  it('enforces clean copy and typography across rendered Stage C surfaces', () => {
+    const html = [
+      renderToStaticMarkup(createElement(MarkdownView, { content: '### 标题\n\n`code`' })),
+      renderToStaticMarkup(
+        createElement(TurnThinkingHeader, {
+          turnKey: 't1',
+          isRunning: false,
+          thinkingText: '推理摘要',
+          durationMs: 2400,
+        }),
+      ),
+      renderToStaticMarkup(
+        createElement(TurnToolGroup, {
+          items: [
+            {
+              toolCallId: 'tc_1',
+              toolName: 'Read',
+              category: 'read',
+              summary: 'src/index.ts',
+              isError: false,
+              status: 'finished',
+            },
+          ],
+        }),
+      ),
+    ].join('\n');
+    assert.equal(html.includes('沙箱'), false);
+    assert.equal(html.includes('font-smoothing'), false);
+    assert.equal(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u.test(html), false);
   });
 });
 

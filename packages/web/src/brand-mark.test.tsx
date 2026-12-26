@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import type { Channel, Workspace } from '@agent-delegate/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
+import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
+import { EmptyThreadStarter } from './client/components/stream/EmptyThreadStarter.js';
 import { BrandMark } from './client/shared/ui/BrandMark.js';
-
-// Compiled to packages/web/dist/*.test.js; source files stay under packages/web/src.
-const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 describe('Delegate Seal BrandMark', () => {
   it('renders the canonical two-piece arrow-A seal with no text, amber, or reserved signal colors', () => {
@@ -31,19 +29,63 @@ describe('Delegate Seal BrandMark', () => {
     assert.notEqual(micro, canonical);
   });
 
-  it('keeps sidebar, empty starter, and first run on the shared BrandMark with no legacy AD asset', () => {
-    const files = [
-      'client/components/layout/LeftSidebar.tsx',
-      'client/components/stream/EmptyThreadStarter.tsx',
-      'client/components/firstrun/FirstRunView.tsx',
+  it('renders shared BrandMark across LeftSidebar, EmptyThreadStarter, and FirstRunView with no legacy AD mark', () => {
+    const ws: Workspace = {
+      id: 'ws_brand',
+      name: 'BrandWorkspace',
+      kind: 'git',
+      repoPath: '/repo/brand',
+      defaultBranch: 'main',
+      defaultTrustMode: 'sandbox_smart',
+      worktreeInitHook: null,
+      worktreeInclude: [],
+      memoryPath: null,
+      linkedRepoDocPaths: [],
+      createdAt: '2026-04-01T00:00:00.000Z',
+      updatedAt: '2026-04-01T00:00:00.000Z',
+    };
+    const ch: Channel = {
+      id: 'ch_brand',
+      workspaceId: 'ws_brand',
+      type: 'planner',
+      title: '新对话',
+      isolationMode: 'local',
+      pinned: false,
+      plannerAgentId: null,
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
+      activePlanId: null,
+      createdAt: '2026-04-01T00:00:00.000Z',
+      updatedAt: '2026-04-01T00:00:00.000Z',
+    };
+
+    const surfaces = [
+      { name: 'LeftSidebar', html: renderToStaticMarkup(<LeftSidebar />) },
+      {
+        name: 'EmptyThreadStarter',
+        html: renderToStaticMarkup(
+          <EmptyThreadStarter
+            workspace={ws}
+            channel={ch}
+            creatingChannel={false}
+            onOpenWorkspaceImport={() => {}}
+            onOpenEnginesSettings={() => {}}
+            onQuickCreateChannel={() => {}}
+            onSelectStarterPrompt={() => {}}
+          />,
+        ),
+      },
+      { name: 'FirstRunView', html: renderToStaticMarkup(<FirstRunView />) },
     ];
-    for (const rel of files) {
-      const source = fs.readFileSync(path.join(SOURCE_ROOT, rel), 'utf8');
-      assert.match(source, /<BrandMark\b/, `${rel} must render BrandMark`);
+
+    for (const surface of surfaces) {
+      assert.match(surface.html, /data-brand-mark=/, `${surface.name} must render BrandMark`);
       assert.doesNotMatch(
-        source,
-        /brand-square|>\s*AD\s*<|M5 23 14 8h4/,
-        `${rel} still carries the legacy AD or inline mark`,
+        surface.html,
+        /brand-square|>\s*AD\s*</,
+        `${surface.name} must not render legacy AD mark`,
       );
     }
   });

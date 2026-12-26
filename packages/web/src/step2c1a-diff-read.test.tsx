@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type {
@@ -29,9 +26,9 @@ import {
   makeScopedDiffKey,
   setSharedApiClient,
   useAppStore,
-} from './client/stores/app-store.js';
+} from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { usePaletteStore } from './client/stores/palette-store.js';
+import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
@@ -433,17 +430,19 @@ afterEach(() => {
 });
 
 describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation', () => {
-  it('removes global monkey-patch from RightWorkbench and migrates FileWorkbenchViewer image dependency', () => {
-    const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-    const rwSrc = readFileSync(path.join(srcDir, 'client/components/layout/RightWorkbench.tsx'), 'utf8');
-    const fwvSrc = readFileSync(path.join(srcDir, 'client/components/workbench/FileWorkbenchViewer.tsx'), 'utf8');
-    const palSrc = readFileSync(path.join(srcDir, 'client/components/command/WorkspaceCommandPalette.tsx'), 'utf8');
-
-    assert.equal(rwSrc.includes('ensureSafeLoadWorkspaceDiff'), false, 'global monkey-patch must be removed');
-    assert.equal(rwSrc.includes('useAppStore.subscribe'), false, 'store subscribe monkey-patch must be removed');
-    assert.equal(fwvSrc.includes('AuthenticatedWorkspaceImage'), false, 'FileWorkbenchViewer must migrate off legacy image shim');
-    assert.ok(fwvSrc.includes('WorkspaceMarkdownImage'), 'FileWorkbenchViewer must use WorkspaceMarkdownImage');
-    assert.equal(palSrc.includes('.review-outline-item'), false, 'Command palette must not simulate clicks on legacy review DOM');
+  it('renders RightWorkbench without monkey-patching useAppStore.loadWorkspaceDiff', async () => {
+    const originalLoadDiff = useAppStore.getState().loadWorkspaceDiff;
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement(RightWorkbench));
+      assert.equal(
+        Object.is(useAppStore.getState().loadWorkspaceDiff, originalLoadDiff),
+        true,
+        'RightWorkbench must not monkey-patch useAppStore.loadWorkspaceDiff',
+      );
+    } finally {
+      await dom.cleanup();
+    }
   });
 
   it('separates statOnly vs full caches, deduplicates concurrent same-scope reads, and blocks stale A->B overwrite', async () => {

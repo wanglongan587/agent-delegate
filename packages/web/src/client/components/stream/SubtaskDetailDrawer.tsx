@@ -2,12 +2,12 @@ import type { ExecutionPlanStatus, RosterAgent, Subtask } from '@agent-delegate/
 import { RefreshCw } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { subtaskRunStatusWord, subtaskStatusWord } from '../../shared/lib/status-dict.js';
 import { getScrollBehavior } from '../../shared/lib/motion.js';
-import type { SubtaskDrawerFocusIntent } from '../../stores/types.js';
+import type { SubtaskDrawerFocusIntent } from '../../shared/state/types.js';
 import { Badge, Button, Drawer } from '../../shared/ui/index.js';
 
 export interface SubtaskDetailDrawerProps {

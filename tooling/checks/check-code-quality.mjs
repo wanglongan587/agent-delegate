@@ -215,6 +215,36 @@ export async function checkCodeQuality(options = {}) {
     }
   }
 
+  // 2c. Web client TSX/TS inline typography & ClearType static invariants
+  const webClientDir = path.join(repoRoot, 'packages/web/src/client');
+  if (fs.existsSync(webClientDir)) {
+    for (const relTsx of fs
+      .globSync('packages/web/src/client/**/*.{ts,tsx}', { cwd: repoRoot })
+      .map((p) => p.replace(/\\/g, '/'))
+      .filter((p) => !/\.(?:test|spec)\.[jt]sx?$/.test(p))
+      .sort()) {
+      const rawTsx = fs.readFileSync(path.join(repoRoot, relTsx), 'utf8');
+      if (/font-smoothing|WebkitFontSmoothing|MozOsxFontSmoothing/.test(rawTsx)) {
+        violations.push({
+          rule: 'web-no-font-smoothing',
+          path: relTsx,
+          message: `Web client module "${relTsx}" uses forbidden font-smoothing style`,
+          fix: `Remove inline font-smoothing from "${relTsx}" to preserve Windows ClearType legibility.`,
+        });
+      }
+      for (const m of rawTsx.matchAll(/fontSize:\s*['"]?(\d+(?:\.\d+)?)px/g)) {
+        if (Number(m[1]) < 13) {
+          violations.push({
+            rule: 'web-min-font-size',
+            path: relTsx,
+            message: `Web client module "${relTsx}" sets inline fontSize "${m[1]}px" (< 13px minimum)`,
+            fix: `Use design-system typography tokens (>= 13px) in "${relTsx}".`,
+          });
+        }
+      }
+    }
+  }
+
   for (const [rel, allowedCount] of Object.entries(baseline.stylelintExemptions)) {
     const actual = actualStyleCounts.get(rel) ?? 0;
     if (actual === 0) {

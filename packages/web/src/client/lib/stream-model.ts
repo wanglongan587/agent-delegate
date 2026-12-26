@@ -5,14 +5,14 @@ import type {
   TurnTimelineItem,
 } from '@agent-delegate/contracts';
 import type { ExecutionSpineStatus, ExecutionSubtaskStats } from '../shared/ui/ExecutionSpine.js';
+import { isUserStoppedReason } from '../shared/lib/engine-availability.js';
+import { planStatusWord, subtaskStatusWord } from '../shared/lib/status-dict.js';
 import {
   timelineItemToTurnToolItem,
   toolCallEntryToTurnToolItem,
   type TurnToolItem,
-} from '../components/stream/TurnToolGroup.js';
-import type { RunStreamBuffer } from '../stores/types.js';
-import { isUserStoppedReason } from '../shared/lib/engine-availability.js';
-import { planStatusWord, subtaskStatusWord } from '../shared/lib/status-dict.js';
+} from '../shared/lib/turn-tool-item.js';
+import type { RunStreamBuffer } from '../shared/state/types.js';
 
 export function splitThinkingBlocks(content: string): {
   readonly thinking: string | null;

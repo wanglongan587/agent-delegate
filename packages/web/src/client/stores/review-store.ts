@@ -10,9 +10,9 @@ import type {
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import { ApiClientError } from '../shared/api/api-client.js';
-import { getSharedApiClient, useAppStore } from './app-store.js';
+import { getSharedApiClient, useAppStore } from '../shared/state/app-store.js';
+import { requestInboxRefresh } from '../shared/state/inbox-bridge.js';
 import { useChatStore } from './chat-store.js';
-import { useInboxStore } from './inbox-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useWorkbenchStore } from './workbench-store.js';
 import {
@@ -1171,7 +1171,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
         },
       );
 
-      void useInboxStore.getState().refresh().catch(() => {});
+      void requestInboxRefresh().catch(() => {});
       void usePlanStore.getState().loadWorkspacePlans(res.plan.workspaceId).catch(() => {});
 
       if (matchesContext(gen, planId, workspaceId, channelId)) {
@@ -1220,7 +1220,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
           : '计划已取消，无需重复放弃。';
       set({ applying: false, delivery: terminalDelivery, error: msg });
       await Promise.allSettled([
-        useInboxStore.getState().refresh(),
+        requestInboxRefresh(),
         usePlanStore.getState().loadPlanDetail(planId),
         ...(workspaceId !== null
           ? [usePlanStore.getState().loadWorkspacePlans(workspaceId)]
@@ -1304,7 +1304,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
           subtaskCount: detail?.subtasks.length ?? null,
         },
       );
-      void useInboxStore.getState().refresh().catch(() => {});
+      void requestInboxRefresh().catch(() => {});
       void usePlanStore.getState().loadWorkspacePlans(res.plan.workspaceId).catch(() => {});
       if (!isStillActiveContext()) {
         return;
@@ -1354,7 +1354,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
       }
       if (isTerminalConflict) {
         const [, detailRes] = await Promise.allSettled([
-          useInboxStore.getState().refresh(),
+          requestInboxRefresh(),
           usePlanStore.getState().loadPlanDetail(planId),
           ...(workspaceId !== null
             ? [usePlanStore.getState().loadWorkspacePlans(workspaceId)]

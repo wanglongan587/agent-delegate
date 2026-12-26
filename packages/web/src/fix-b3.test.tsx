@@ -27,7 +27,7 @@ import { MarkdownView } from './client/shared/ui/MarkdownView.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { classifyInternalText } from './client/shared/lib/internal-text.js';
 import { deriveLiveTurnSpine } from './client/lib/stream-model.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';

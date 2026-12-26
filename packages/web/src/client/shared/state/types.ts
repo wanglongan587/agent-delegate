@@ -31,8 +31,8 @@ import type {
   WorkspaceWorktreesResponse,
   WorktreeMergeConflictPayload,
 } from '@agent-delegate/contracts';
-import type { ApiClientError } from '../shared/api/api-client.js';
-import type { WsConnectionStatus } from '../shared/api/ws-client.js';
+import type { ApiClientError } from '../api/api-client.js';
+import type { WsConnectionStatus } from '../api/ws-client.js';
 
 export type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'invalid_token';
 export type ThemeMode = 'dark' | 'light';
@@ -196,7 +196,6 @@ export interface AppStoreSnapshot {
   readonly activeRunsByAgentId: Readonly<Record<string, AgentLiveStatus>>;
   readonly notifications: readonly ClientNotification[];
   readonly loading: boolean;
-  /** 首次 loadInitialData 是否已结束（成功或失败）。用于区分「尚未加载」与「真正没有项目」。 */
   readonly initialDataLoaded: boolean;
   readonly error: string | null;
 }

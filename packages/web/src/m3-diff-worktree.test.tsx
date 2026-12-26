@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type {
@@ -28,7 +25,7 @@ import {
   makeScopedDiffKey,
   setSharedApiClient,
   useAppStore,
-} from './client/stores/app-store.js';
+} from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 
@@ -754,24 +751,11 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       assert.equal(fullText.includes('文档修订对比'), false);
       assert.equal(fullText.includes('确认全部修订'), false);
       assert.equal(fullText.includes('沙箱'), false);
-
-      // Zero <13px UI text & zero "沙箱" in CSS/UI source files
-      const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-
-      for (const rel of [
-        'client/components/diff/DiffFileBlock.tsx',
-        'client/components/diff/UnifiedDiffTable.tsx',
-        'client/components/diff/SplitDiffGrid.tsx',
-        'client/components/layout/RightWorkbench.tsx',
-        'client/components/layout/StageHeader.tsx',
-        'client/components/stream/UnifiedComposer.tsx',
-        'client/components/stream/ChangedFilesStrip.tsx',
-        'client/components/stream/TurnThinkingHeader.tsx',
-        'client/components/stream/TurnToolGroup.tsx',
-      ]) {
-        const src = readFileSync(path.join(srcDir, rel), 'utf8');
-        assert.equal(src.includes('沙箱'), false, `${rel} must not contain 沙箱`);
-        assert.equal(/fontSize:\s*['"]?(?:[0-9]|1[0-2])px/.test(src), false, `${rel} has <13px fontSize`);
+      for (const el of dom.container.querySelectorAll<HTMLElement>('[style*="font-size"]')) {
+        const match = /font-size:\s*(\d+(?:\.\d+)?)px/i.exec(el.getAttribute('style') ?? '');
+        if (match !== null) {
+          assert.ok(Number(match[1]) >= 13, `Rendered element has <13px font-size: ${match[0]}`);
+        }
       }
     } finally {
       await dom.cleanup();

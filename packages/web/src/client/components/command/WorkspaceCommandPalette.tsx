@@ -1,6 +1,6 @@
 import { type ReactElement, useEffect, useMemo } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
-import type { InboxCard } from '../../lib/inbox-model.js';
+import type { InboxCard } from '../../shared/lib/inbox-model.js';
 import {
   applyRecents,
   buildPaletteItems,
@@ -14,14 +14,14 @@ import {
 } from '../../shared/lib/palette-model.js';
 import { isMacPlatform } from '../../shared/lib/platform.js';
 import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
-import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
-import { usePaletteStore } from '../../stores/palette-store.js';
+import { usePaletteStore } from '../../shared/state/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import { useSystemLogStore } from '../../stores/system-log-store.js';
-import type { SettingsSection } from '../../stores/types.js';
+import type { SettingsSection } from '../../shared/state/types.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import {
   createNewRoom,

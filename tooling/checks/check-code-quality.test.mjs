@@ -104,6 +104,20 @@ describe('tooling/checks/check-code-quality', () => {
       assert.ok(layerRules.has('css-missing-layer'));
       assert.ok(layerRules.has('css-no-font-smoothing'));
       assert.ok(layerRules.has('css-no-gradient'));
+
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/client/bad-inline.tsx'),
+        'export const s = { fontSize: "11px", WebkitFontSmoothing: "antialiased" };\n',
+      );
+      const inlineFail = await checkCodeQuality({
+        repoRoot: root,
+        baselinePath,
+        eslintConfigPath: path.join(REAL_REPO_ROOT, 'eslint.config.mjs'),
+        stylelintConfigPath: path.join(REAL_REPO_ROOT, '.stylelintrc.json'),
+      });
+      const inlineRules = new Set(inlineFail.violations.map((v) => v.rule));
+      assert.ok(inlineRules.has('web-min-font-size'));
+      assert.ok(inlineRules.has('web-no-font-smoothing'));
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -4,8 +4,8 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import { useAppStore } from '../../stores/app-store.js';
-import type { SettingsSection } from '../../stores/types.js';
+import { useAppStore } from '../../shared/state/app-store.js';
+import type { SettingsSection } from '../../shared/state/types.js';
 import { EnginesView } from '../settings/EnginesView.js';
 import { GeneralView } from '../settings/GeneralView.js';
 import { RosterView } from '../settings/RosterView.js';

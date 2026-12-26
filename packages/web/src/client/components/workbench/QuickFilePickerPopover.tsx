@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { isMarkdownFilePath } from '../../shared/lib/path-linkifier.js';
 import { fileChangeStatusLabel } from '../../shared/lib/status-dict.js';
-import { getSharedApiClient } from '../../stores/app-store.js';
+import { getSharedApiClient } from '../../shared/state/app-store.js';
 
 export interface QuickFilePickerPopoverProps {
   readonly workspaceId: string | null;

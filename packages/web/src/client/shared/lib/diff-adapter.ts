@@ -94,14 +94,6 @@ export function isValidPlanDiffPayload(value: unknown): value is PlanDiffRespons
 }
 
 /**
- * Matches ONLY `{}` (empty stub object returned by legacy unmocked endpoints).
- * Deliberately rejects `{ files: null }` or any malformed object with keys.
- */
-export function isEmptyStubObject(value: unknown): boolean {
-  return isObjectRecord(value) && Object.keys(value).length === 0;
-}
-
-/**
  * Explicit compatibility adapter converting a legacy PlanDiffResponse into ScopedDiffResponse
  * using the shared canonical hunk parser so hunk keys stay consistent across workbench and review.
  */

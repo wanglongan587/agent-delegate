@@ -3,8 +3,8 @@ import { AlertTriangle, BookOpen, Check, Copy, FileText, Pencil, RefreshCw, Save
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import { formatMemoryByteCount, validateMemoryMarkdown } from '../../shared/lib/workspace-memory.js';
-import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
-import { usePaletteStore } from '../../stores/palette-store.js';
+import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import { usePaletteStore } from '../../shared/state/palette-store.js';
 import { RoutingGroupEditor } from '../routing/RoutingGroupEditor.js';
 import { Button, EmptyState, SegmentedTabs } from '../../shared/ui/index.js';
 

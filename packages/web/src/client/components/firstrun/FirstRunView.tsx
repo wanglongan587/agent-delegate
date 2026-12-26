@@ -11,7 +11,7 @@ import {
 } from '../../shared/lib/inbox-kinds.js';
 import { FIRST_RUN_INTENTS, type StarterIntentKind } from '../../shared/lib/starter-intents.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { TeamQuickSetupCard } from '../routing/TeamQuickSetupCard.js';

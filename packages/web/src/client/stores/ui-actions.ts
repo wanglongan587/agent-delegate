@@ -1,8 +1,8 @@
 // 全局 UI 动作（⌘⇧\ 全宽审阅 / ⌘\ 证据台 / ⌘1–3 surface / ⌘N）——键盘与命令面板同源，不各写一份。
 import type { Channel } from '@agent-delegate/contracts';
 import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
-import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../hooks/useStudioNavigation.js';
-import { useAppStore, makeScopedDiffKey } from './app-store.js';
+import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../shared/lib/viewport-focus.js';
+import { makeScopedDiffKey, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useReviewStore } from './review-store.js';

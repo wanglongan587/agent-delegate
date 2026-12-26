@@ -3,7 +3,7 @@ import { afterEach, describe, it } from 'node:test';
 import { decodeHunkId, type ExecutionPlan } from '@agent-delegate/contracts';
 import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
 import { clearInFlightDiffRequests } from './client/shared/lib/diff-adapter.js';
-import { setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { resolveFullMergeGate } from './client/shared/lib/merge-gate.js';

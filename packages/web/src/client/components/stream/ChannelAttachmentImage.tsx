@@ -4,7 +4,7 @@ import {
   getCachedBlobObjectUrl,
   putCachedBlobObjectUrl,
 } from '../../shared/api/api-client.js';
-import { getSharedApiClient } from '../../stores/app-store.js';
+import { getSharedApiClient } from '../../shared/state/app-store.js';
 import { Modal } from '../../shared/ui/index.js';
 
 export interface ChannelAttachmentImageProps {

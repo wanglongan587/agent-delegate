@@ -6,7 +6,7 @@ import { type ReactElement, useMemo, useState } from 'react';
 import { INTERNAL_KIND_LABELS, type InternalTextKind } from '../../shared/lib/internal-text.js';
 import { computeRawDiffTotals } from '../../shared/lib/merge-gate.js';
 import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
-import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';

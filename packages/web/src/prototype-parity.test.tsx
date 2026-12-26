@@ -9,9 +9,9 @@ import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeade
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
 import { presentExecutionFailure } from './client/shared/lib/engine-availability.js';
-import { createAppStore, useAppStore } from './client/stores/app-store.js';
+import { createAppStore, useAppStore } from './client/shared/state/app-store.js';
 import { createChatStore } from './client/stores/chat-store.js';
-import type { RunStreamBuffer } from './client/stores/types.js';
+import type { RunStreamBuffer } from './client/shared/state/types.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

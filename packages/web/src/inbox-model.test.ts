@@ -27,7 +27,7 @@ import {
   STALLED_THRESHOLD_MS,
   type ActiveRunFact,
   type InboxModelInput,
-} from './client/lib/inbox-model.js';
+} from './client/shared/lib/inbox-model.js';
 
 const NOW = '2026-05-01T12:00:00.000Z';
 const MIN = 60_000;

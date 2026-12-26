@@ -14,7 +14,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { ApiClient } from './client/shared/api/api-client.js';
-import { makeScopedDiffKey, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { makeScopedDiffKey, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';

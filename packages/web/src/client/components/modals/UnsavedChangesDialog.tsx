@@ -1,5 +1,5 @@
 import { type ReactElement } from 'react';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { Button, Modal } from '../../shared/ui/index.js';
 
 /**

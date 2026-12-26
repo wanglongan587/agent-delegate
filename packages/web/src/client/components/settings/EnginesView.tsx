@@ -19,7 +19,7 @@ import {
   engineAvailabilityLabel,
 } from '../../shared/lib/engine-availability.js';
 import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { Button } from '../../shared/ui/index.js';
 
 function adapterMonogram(adapterId: string): string {

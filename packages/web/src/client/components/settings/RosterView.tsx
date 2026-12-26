@@ -21,7 +21,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
+import { useIsNarrowViewport } from '../../shared/lib/viewport-focus.js';
 import {
   engineAvailabilityDetail,
   engineAvailabilityLabel,
@@ -29,7 +29,7 @@ import {
 } from '../../shared/lib/engine-availability.js';
 import { engineDisplayName } from '../../shared/lib/engine-consequences.js';
 import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
-import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
+import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
 import { Badge, Button } from '../../shared/ui/index.js';
 
 /**

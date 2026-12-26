@@ -7,7 +7,7 @@ import {
   type InboxCard,
   type PermissionInboxCard,
   type PlanInboxCard,
-} from '../../lib/inbox-model.js';
+} from '../../shared/lib/inbox-model.js';
 
 export type DeskGroup = 'now' | 'later' | 'history';
 

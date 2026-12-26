@@ -4,7 +4,7 @@
 // 不缓存假数据：拉取失败就显示错误态，不写「未生成」之外的假状态。
 import type { Channel, RequirementCard, RequirementCardListRole } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import { getSharedApiClient, useAppStore } from './app-store.js';
+import { getSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from './chat-store.js';
 
 export interface RoomCardsState {

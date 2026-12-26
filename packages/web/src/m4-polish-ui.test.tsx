@@ -9,9 +9,9 @@ import { WorkspaceCommandPalette as CommandPalette } from './client/components/c
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
 import { formatModShortcut, isMacPlatform } from './client/shared/lib/platform.js';
-import { useAppStore } from './client/stores/app-store.js';
+import { useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { usePaletteStore } from './client/stores/palette-store.js';
+import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';

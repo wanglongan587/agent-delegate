@@ -9,7 +9,7 @@ import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 
 import { countVerifyFailures, getLatestSubtaskRun } from '../../shared/lib/merge-gate.js';
 import { planStatusWord } from '../../shared/lib/status-dict.js';
 import { PresenceMark } from '../../shared/ui/PresenceMark.js';
-import { formatThinkingDuration } from './TurnThinkingHeader.js';
+import { formatThinkingDuration } from '../../shared/lib/format-time.js';
 
 export interface PlanDockProps {
   readonly plan: ExecutionPlan;

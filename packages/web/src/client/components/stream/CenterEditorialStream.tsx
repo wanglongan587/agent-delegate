@@ -136,19 +136,19 @@ import {
   derivePermissionImpact,
   derivePermissionPathCheck,
   formatTrustModeLabel,
-} from '../../lib/inbox-model.js';
+} from '../../shared/lib/inbox-model.js';
 import { getVocab } from '../../shared/lib/vocab.js';
 import { isTauriDesktop, openExternalEditor } from '../../shared/api/desktop-bridge.js';
 import { formatModShortcut } from '../../shared/lib/platform.js';
 import { permissionCategoryLabel, planStatusWord } from '../../shared/lib/status-dict.js';
 import { classifyInternalText } from '../../shared/lib/internal-text.js';
-import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
+import { focusInboxStreamCard, isExpiredOrStaleError, openInboxTodoDrawer, requestInboxRefresh, resolveInboxPermissionViaBridge, useInboxBridgeStore } from '../../shared/state/inbox-bridge.js';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
-import { isExpiredOrStaleError, useInboxStore } from '../../stores/inbox-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-store.js';
-import type { RunStreamBuffer } from '../../stores/types.js';
+import type { RunStreamBuffer } from '../../shared/state/types.js';
 import {
   consumePendingScrollRestore,
   rememberNavigationOrigin,
@@ -156,7 +156,7 @@ import {
 } from '../../stores/ui-actions.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
-import { isNarrowViewportNow, useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
+import { isNarrowViewportNow, useIsNarrowViewport } from '../../shared/lib/viewport-focus.js';
 import {
   HeaderAttendPill,
   HeaderReturnOriginButton,
@@ -217,7 +217,7 @@ import {
   UnifiedComposer,
 } from './UnifiedComposer.js';
 import { ChannelAttachmentImage } from './ChannelAttachmentImage.js';
-import { WorkspaceMarkdownImage } from './WorkspaceMarkdownImage.js';
+import { WorkspaceMarkdownImage } from '../../shared/ui/WorkspaceMarkdownImage.js';
 
 async function fileToBase64(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
@@ -528,14 +528,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const pushNotification = useAppStore((s) => s.pushNotification);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
   const findOrCreatePlannerAgent = useAppStore((s) => s.findOrCreatePlannerAgent);
-  const targetStreamCard = useInboxStore((s) => s.targetStreamCard);
-  const focusStreamCard = useInboxStore((s) => s.focusStreamCard);
-  const inboxModel = useInboxStore((s) => s.model);
-  const inboxBrief = useInboxStore((s) => s.brief);
-  const openTodoDrawer = useInboxStore((s) => s.openTodoDrawer);
+  const targetStreamCard = useInboxBridgeStore((s) => s.targetStreamCard);
+  const focusStreamCard = focusInboxStreamCard;
+  const inboxModel = useInboxBridgeStore((s) => s.model);
+  const inboxBrief = useInboxBridgeStore((s) => s.brief);
+  const openTodoDrawer = openInboxTodoDrawer;
   const navigationOrigin = useAppStore((s) => s.navigationOrigin);
-  const permissionLifecycleById = useInboxStore((s) => s.permissionLifecycleById);
-  const resolveInboxPermission = useInboxStore((s) => s.resolvePermission);
+  const permissionLifecycleById = useInboxBridgeStore((s) => s.permissionLifecycleById);
+  const resolveInboxPermission = resolveInboxPermissionViaBridge;
 
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
@@ -2212,7 +2212,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       if (outcome.ok) {
         pushNotification('success', '执行计划已批准', '正在派发执行子任务。');
       }
-      void useInboxStore.getState().refresh().catch(() => {});
+      void requestInboxRefresh().catch(() => {});
     } catch (err) {
       const expired = isExpiredOrStaleError(err);
       pushNotification(
@@ -2225,7 +2225,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             : '无法批准当前执行计划。',
       );
       if (expired) {
-        void useInboxStore.getState().refresh().catch(() => {});
+        void requestInboxRefresh().catch(() => {});
       }
     } finally {
       inFlightPlanActionRef.current.delete(planId);
@@ -2240,7 +2240,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     try {
       await cancelPlan(plan.id, { cleanupWorktrees: true });
       pushNotification('warning', '执行计划已取消', `已取消计划「${plan.title}」。`);
-      void useInboxStore.getState().refresh().catch(() => {});
+      void requestInboxRefresh().catch(() => {});
     } catch (err) {
       const expired = isExpiredOrStaleError(err);
       pushNotification(
@@ -2253,7 +2253,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             : '无法取消该执行计划。',
       );
       if (expired) {
-        void useInboxStore.getState().refresh().catch(() => {});
+        void requestInboxRefresh().catch(() => {});
       }
     } finally {
       inFlightPlanActionRef.current.delete(plan.id);
@@ -2264,7 +2264,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     requestId: string,
     decision: PermissionDecision,
   ): Promise<void> {
-    const sharedLifecycle = useInboxStore.getState().permissionLifecycleById[requestId];
+    const sharedLifecycle = useInboxBridgeStore.getState().permissionLifecycleById[requestId];
     if (
       inFlightPermIdsRef.current.has(requestId) ||
       permStateById[requestId]?.expired === true ||
@@ -4068,7 +4068,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           variant="ghost"
                           onClick={() => {
                             void useAppStore.getState().refreshPendingPermissions();
-                            void useInboxStore.getState().refresh();
+                            void requestInboxRefresh();
                           }}
                         >
                           刷新

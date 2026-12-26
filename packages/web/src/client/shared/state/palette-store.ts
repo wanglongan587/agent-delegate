@@ -1,7 +1,5 @@
-// M4 命令面板 · UI 状态（07 §5.7：最近使用置顶）
-// 最近使用按 item id 记忆并持久化到 localStorage（跨会话可用；读取失败时静默退化为空）。
 import { create } from 'zustand';
-import { pushRecent } from '../shared/lib/palette-model.js';
+import { pushRecent } from '../lib/palette-model.js';
 
 const RECENTS_KEY = 'ad:palette-recents';
 const RECENTS_LIMIT = 5;
@@ -26,11 +24,11 @@ function saveRecents(ids: readonly string[]): void {
   try {
     globalThis.localStorage?.setItem(RECENTS_KEY, JSON.stringify(ids));
   } catch {
-    // 隐私模式/配额满：只在内存里记，不影响使用。
+    // Fallback to in-memory recents when storage is disabled or full.
   }
 }
 
-export interface PaletteStore {
+interface PaletteStore {
   readonly open: boolean;
   readonly query: string;
   readonly activeIndex: number;

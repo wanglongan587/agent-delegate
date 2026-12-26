@@ -32,12 +32,12 @@ import { ApiClient } from './client/shared/api/api-client.js';
 import { buildPaletteItems } from './client/shared/lib/palette-model.js';
 import { getScrollBehavior } from './client/shared/lib/motion.js';
 import { getVocab } from './client/shared/lib/vocab.js';
-import { createAppStore, getSharedApiClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { createAppStore, getSharedApiClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
-import type { InboxModel, PermissionInboxCard } from './client/lib/inbox-model.js';
+import type { InboxModel, PermissionInboxCard } from './client/shared/lib/inbox-model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

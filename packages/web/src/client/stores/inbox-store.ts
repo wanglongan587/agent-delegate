@@ -15,7 +15,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import { ApiClient, ApiClientError } from '../shared/api/api-client.js';
+import { ApiClient } from '../shared/api/api-client.js';
 import {
   deriveBrief,
   deriveInbox,
@@ -28,13 +28,26 @@ import {
   type InboxCard,
   type InboxModel,
   type PlanInboxCard,
-} from '../lib/inbox-model.js';
-import { getSharedApiClient, registerDomainEventListener, useAppStore } from './app-store.js';
+} from '../shared/lib/inbox-model.js';
 import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
+import {
+  getSharedApiClient,
+  registerDomainEventListener,
+  useAppStore,
+} from '../shared/state/app-store.js';
+import {
+  isExpiredOrStaleError,
+  type PermissionLifecycleEntry,
+  registerInboxBridgeHandlers,
+  type StreamCardTarget,
+  syncInboxBridgeSnapshot,
+} from '../shared/state/inbox-bridge.js';
+import type { ApprovePlanOutcome } from '../shared/state/types.js';
 import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useReviewStore } from './review-store.js';
-import type { ApprovePlanOutcome } from './types.js';
+
+export { isExpiredOrStaleError, type PermissionLifecycleEntry, type StreamCardTarget };
 
 const EVENTS_PAGE_SIZE = 5000;
 const MAX_EVENT_PAGES = 4;
@@ -147,12 +160,7 @@ const EMPTY_MODEL: InboxModel = {
 };
 
 function createInitialSourceStatuses(): Record<InboxSourceKey, InboxSourceStatus> {
-  const empty: InboxSourceStatus = {
-    loading: false,
-    error: null,
-    lastSuccessAt: null,
-    stale: false,
-  };
+  const empty: InboxSourceStatus = { loading: false, error: null, lastSuccessAt: null, stale: false };
   return {
     channels: { ...empty },
     plans: { ...empty },
@@ -661,7 +669,7 @@ async function loadRawInputs(
   );
 
   let activeRunsError: unknown = null;
-  let activeRuns: readonly ActiveRunFact[] = previous?.activeRuns ?? [];
+  let activeRuns: readonly ActiveRunFact[];
   let activeRunsCoverage: ActiveRunsCoverage | null = prevCoverage;
   let activeRunsFresh = false;
   try {
@@ -785,19 +793,6 @@ async function loadRawInputs(
   };
 }
 
-export interface PermissionLifecycleEntry {
-  readonly status: 'pending_submit' | 'resolved' | 'expired';
-  readonly decision?: PermissionDecision;
-  readonly message?: string;
-}
-
-export interface StreamCardTarget {
-  readonly cardId: string;
-  readonly requestId: string | null;
-  readonly channelId: string;
-  readonly nonce: number;
-}
-
 export interface ResolvedInboxEntry {
   readonly card: InboxCard;
   readonly outcome: string;
@@ -874,32 +869,6 @@ export interface InboxStore {
   openThread(channelId: string | null, workspaceId?: string | null): void;
   openSubtask(subtaskId: string | null, planId?: string | null): void;
   reset(): void;
-}
-
-export function isExpiredOrStaleError(err: unknown): boolean {
-  if (err instanceof ApiClientError) {
-    if (err.status === 404 || err.status === 409 || err.status === 410) {
-      return true;
-    }
-    const code = err.code?.toUpperCase() ?? '';
-    if (
-      code.includes('EXPIRED') ||
-      code.includes('ALREADY_RESOLVED') ||
-      code.includes('NOT_FOUND') ||
-      code.includes('STALE')
-    ) {
-      return true;
-    }
-  }
-  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-  return (
-    msg.includes('expired') ||
-    msg.includes('already resolved') ||
-    msg.includes('not found') ||
-    msg.includes('已过期') ||
-    msg.includes('已处理') ||
-    msg.includes('失效')
-  );
 }
 
 let rawInputs: RawInputs | null = null;
@@ -1893,6 +1862,35 @@ registerDomainEventListener((event) => {
     return;
   }
   scheduleRefresh();
+});
+
+registerInboxBridgeHandlers({
+  refresh: () => useInboxStore.getState().refresh(),
+  openTodoDrawer: (focusCardId) => useInboxStore.getState().openTodoDrawer(focusCardId),
+  focusStreamCard: (target) => useInboxStore.getState().focusStreamCard(target),
+  resolvePermission: (requestId, decision) =>
+    useInboxStore.getState().resolvePermission(requestId, decision),
+  onPlanDeliveryResolved: (planId, _kind, outcomeSummary, preMatchedCard) => {
+    const inbox = useInboxStore.getState();
+    const card =
+      preMatchedCard ??
+      inbox.model.cards.find(
+        (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === planId,
+      );
+    if (card !== undefined) {
+      inbox.recordResolved(card, outcomeSummary);
+    }
+    void inbox.refresh().catch(() => {});
+  },
+});
+
+useInboxStore.subscribe((state) => {
+  syncInboxBridgeSnapshot({
+    model: state.model,
+    brief: state.brief,
+    targetStreamCard: state.targetStreamCard,
+    permissionLifecycleById: state.permissionLifecycleById,
+  });
 });
 
 // 同步全局时钟、doctorReport 变更重推导，以及未保存草稿弹窗取消后的 TodoDrawer 上下文恢复（M06-003 / M06-008 / M06-009）。

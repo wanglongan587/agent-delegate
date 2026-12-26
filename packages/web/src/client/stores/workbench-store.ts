@@ -12,7 +12,7 @@ import {
   getSharedApiClient,
   registerDomainEventListener,
   useAppStore,
-} from './app-store.js';
+} from '../shared/state/app-store.js';
 
 import type {
   AllChangesWorkbenchTab,

@@ -31,11 +31,11 @@ import {
   restoreFocusToVisibleTarget,
   useIsNarrowViewport,
 } from '../../hooks/useStudioNavigation.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';
-import { usePaletteStore } from '../../stores/palette-store.js';
+import { usePaletteStore } from '../../shared/state/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
 import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions.js';

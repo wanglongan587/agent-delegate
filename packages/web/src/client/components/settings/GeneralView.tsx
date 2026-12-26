@@ -2,8 +2,8 @@
 // 诚实边界：快捷键是只读清单（不是可编辑的假开关）；版本取 /api/health 的真实值。
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import { getStudioShortcuts } from '../../shared/lib/platform.js';
-import { useAppStore } from '../../stores/app-store.js';
-import type { ThemePreference } from '../../stores/types.js';
+import { useAppStore } from '../../shared/state/app-store.js';
+import type { ThemePreference } from '../../shared/state/types.js';
 
 const THEME_OPTIONS: ReadonlyArray<{ readonly value: ThemePreference; readonly label: string; readonly hint: string }> = [
   { value: 'system', label: '跟随系统', hint: '随系统外观切换' },

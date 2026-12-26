@@ -33,14 +33,14 @@ import {
   registerReplayTruncatedListener,
   registerSelectedChannelIdGetter,
   useAppStore,
-} from './app-store.js';
+} from '../shared/state/app-store.js';
 import type {
   ChatStoreSnapshot,
   QueuedMessageItem,
   RunStreamBuffer,
   StreamTimelineMarker,
   ToolCallEntry,
-} from './types.js';
+} from '../shared/state/types.js';
 
 const PENDING_PERSIST_TIMEOUT_MS = 5_000;
 const pendingPersistTimersByRunId = new Map<string, ReturnType<typeof setTimeout>>();
@@ -161,7 +161,7 @@ export interface ChatStoreActions {
   ): Promise<QueueChannelMessageResponse>;
   abortChannel(channelId: string): Promise<AbortChannelResponse>;
   pruneTerminalStreams(channelId?: string, options?: { readonly subtaskId?: string }): void;
-  openSubtaskDrawer(subtaskId: string | null, intent?: import('./types.js').SubtaskDrawerFocusIntent): void;
+  openSubtaskDrawer(subtaskId: string | null, intent?: import('../shared/state/types.js').SubtaskDrawerFocusIntent): void;
   setChannelDraft(channelId: string, draft: string): void;
   clearChannelDraft(channelId: string): void;
   clearChannelDraftIfVersion(channelId: string, expectedVersion: number): boolean;

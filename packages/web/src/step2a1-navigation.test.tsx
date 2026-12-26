@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   DoctorReport,
@@ -18,15 +15,15 @@ import { App } from './client/App.js';
 import { WorkspaceCommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
-import type { BriefFact, InboxModel } from './client/lib/inbox-model.js';
+import type { BriefFact, InboxModel } from './client/shared/lib/inbox-model.js';
 import {
   getSharedWsClient,
   setSharedApiClient,
   useAppStore,
-} from './client/stores/app-store.js';
+} from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';
-import { usePaletteStore } from './client/stores/palette-store.js';
+import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
@@ -863,19 +860,17 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
     }
   });
 
-  it('CSS 静态核验：已清除 Idle 态 :focus-within 行操作泄漏并具备无悬停媒体查询与无业务 CommandPalette 原语边界', () => {
-    const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-
-    assert.equal(existsSync(path.join(srcDir, 'client/shared/ui/CommandPalette.tsx')), false);
-    const uiDialog = readFileSync(path.join(srcDir, 'client/shared/ui/CommandDialog.tsx'), 'utf8');
-    assert.equal(uiDialog.includes('stores/'), false, 'shared/ui/CommandDialog.tsx 不得直接依赖业务 store');
-
-    // LeftSidebar retired standalone #sidebar-inbox in 2B-3 (migrated to global TodoDrawer + CommandPalette)
-    // and subagent-tree in 2B-2; retains #sidebar-assets until 2C-2
-    const sidebarSrc = readFileSync(path.join(srcDir, 'client/components/layout/LeftSidebar.tsx'), 'utf8');
-    assert.equal(sidebarSrc.includes('id="sidebar-inbox"'), false);
-    assert.match(sidebarSrc, /id="sidebar-assets"/);
-    assert.equal(sidebarSrc.includes('className="subagent-tree"'), false);
+  it('侧栏 DOM 核验：已退休旧 #sidebar-inbox 与 .subagent-tree，并保留 #sidebar-assets 入口', async () => {
+    seedAuthenticatedApp();
+    const dom = await createDomCtx(1440, 900);
+    try {
+      await dom.render(createElement(App));
+      assert.equal(dom.container.querySelector('#sidebar-inbox'), null);
+      assert.notEqual(dom.container.querySelector('#sidebar-assets'), null);
+      assert.equal(dom.container.querySelector('.subagent-tree'), null);
+    } finally {
+      await dom.cleanup();
+    }
   });
 
   it('设置页顶部提供鼠标返回入口，侧栏收起时也能从设置返回原工作区', async () => {

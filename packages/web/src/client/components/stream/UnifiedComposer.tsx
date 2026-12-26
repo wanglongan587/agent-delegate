@@ -67,9 +67,9 @@ import {
 } from '../../shared/lib/engine-availability.js';
 import { formatModShortcut } from '../../shared/lib/platform.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
 import { type ChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
-import type { QueuedMessageItem, SettingsSection } from '../../stores/types.js';
+import type { QueuedMessageItem, SettingsSection } from '../../shared/state/types.js';
 import type { ComposerActionItem } from '../../shared/ui/ComposerShell.js';
 import {
   isElementFocusable,

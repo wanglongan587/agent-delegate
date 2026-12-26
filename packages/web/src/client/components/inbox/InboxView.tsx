@@ -27,16 +27,16 @@ import type {
   InboxCard,
   PermissionInboxCard,
   PlanInboxCard,
-} from '../../lib/inbox-model.js';
+} from '../../shared/lib/inbox-model.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import {
   isExpiredOrStaleError,
   useInboxStore,
   type ResolvedInboxEntry,
 } from '../../stores/inbox-store.js';
-import { usePaletteStore } from '../../stores/palette-store.js';
+import { usePaletteStore } from '../../shared/state/palette-store.js';
 import {
   createNewRoom,
   createNewThread,

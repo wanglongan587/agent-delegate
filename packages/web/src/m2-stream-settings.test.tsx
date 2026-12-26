@@ -24,7 +24,7 @@ import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeade
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
 import { ApiClient } from './client/shared/api/api-client.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 

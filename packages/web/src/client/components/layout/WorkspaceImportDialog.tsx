@@ -2,7 +2,7 @@ import type { Workspace } from '@agent-delegate/contracts';
 import { FolderOpen } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { isTauriDesktop, pickLocalFolder } from '../../shared/api/desktop-bridge.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { Button, Modal } from '../../shared/ui/index.js';
