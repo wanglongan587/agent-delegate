@@ -6,7 +6,7 @@ import {
 } from '@agent-delegate/contracts';
 import type { ClipboardEvent } from 'react';
 import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { useChatStore } from '../thread-stream/model.js';
 
 export interface ComposerSubmitOutcome {
   readonly ok: boolean;

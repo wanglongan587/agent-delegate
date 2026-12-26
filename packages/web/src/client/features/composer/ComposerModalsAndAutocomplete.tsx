@@ -4,7 +4,7 @@ import type { CSSProperties, ReactElement, RefObject } from 'react';
 import type { AutocompleteItem, AutocompleteTrigger } from '../../shared/lib/composer-parser.js';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { Button, Modal } from '../../shared/ui/index.js';
-import type { ChannelQueueKnowledge } from '../../stores/chat-store.js';
+import type { ChannelQueueKnowledge } from '../thread-stream/model.js';
 import type { PendingComposerImage } from './composer-stop-and-images.js';
 
 interface ComposerPrimaryCtaProps {

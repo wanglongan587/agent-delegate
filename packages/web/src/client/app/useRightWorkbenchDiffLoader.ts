@@ -18,7 +18,7 @@ import {
 import { resolveDefaultDiffScope } from '../shared/lib/diff-scope.js';
 import { computeReviewTotals } from '../shared/lib/merge-gate.js';
 import { makeScopedDiffKey, useAppStore } from '../shared/state/app-store.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
 import { useReviewStore } from '../features/diff-review/model.js';
 import { useWorkbenchStore, type WorkbenchTab } from '../features/file-workbench/model.js';

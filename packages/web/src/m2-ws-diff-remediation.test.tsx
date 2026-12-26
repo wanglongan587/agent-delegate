@@ -26,7 +26,7 @@ import {
   setSharedApiClient,
   useAppStore,
 } from './client/shared/state/app-store.js';
-import { createChatStore, useChatStore } from './client/stores/chat-store.js';
+import { createChatStore, useChatStore } from './client/features/thread-stream/model.js';
 import { createPlanStore, usePlanStore } from './client/features/plan-dag/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {

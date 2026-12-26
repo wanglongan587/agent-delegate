@@ -12,7 +12,7 @@ import {
 } from '../../../shared/lib/merge-gate.js';
 import { getSharedApiClient, useAppStore } from '../../../shared/state/app-store.js';
 import { requestInboxRefresh } from '../../../shared/state/inbox-bridge.js';
-import { useChatStore } from '../../../stores/chat-store.js';
+import { useChatStore } from '../../thread-stream/model.js';
 import { usePlanStore } from '../../plan-dag/model.js';
 import {
   buildDecisionEntriesFromServer,

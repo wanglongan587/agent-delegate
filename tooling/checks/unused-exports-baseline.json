@@ -171,14 +171,6 @@
     "packages/daemon/src/transport/mobile/pairing.ts#PairingCodeState",
     "packages/daemon/src/transport/mobile/pairing.ts#TOKEN_BYTES",
     "packages/daemon/src/transport/mobile/pairing.ts#constantTimeEquals",
-    "packages/web/src/client/components/stream/CenterEditorialStream.tsx#CenterEditorialStreamProps",
-    "packages/web/src/client/components/stream/ChangedFilesStrip.tsx#ChangedFilesStripProps",
-    "packages/web/src/client/components/stream/ChannelAttachmentImage.tsx#ChannelAttachmentImageProps",
-    "packages/web/src/client/components/stream/EmptyThreadStarter.tsx#EmptyThreadStarterProps",
-    "packages/web/src/client/components/stream/LiveTurnExecutionSpine.tsx#LiveTurnExecutionSpineProps",
-    "packages/web/src/client/components/stream/SystemLogDock.tsx#SystemLogDockProps",
-    "packages/web/src/client/components/stream/TurnThinkingHeader.tsx#TurnThinkingHeaderProps",
-    "packages/web/src/client/components/stream/TurnToolGroup.tsx#TurnToolGroupProps",
     "packages/web/src/client/shared/api/api-client.ts#ApiClientOptions",
     "packages/web/src/client/shared/api/api-client.ts#DaemonShutdownResponse",
     "packages/web/src/client/shared/api/api-client.ts#FetchLike",
@@ -275,13 +267,6 @@
     "packages/web/src/client/shared/ui/index.ts#SurfaceRadius",
     "packages/web/src/client/shared/ui/index.ts#SurfaceTag",
     "packages/web/src/client/shared/ui/index.ts#codexMarkdownUrlTransform",
-    "packages/web/src/client/shared/ui/index.ts#stabilizeStreamingMarkdown",
-    "packages/web/src/client/stores/chat-store.ts#ChannelSubmissionKind",
-    "packages/web/src/client/stores/chat-store.ts#ChatStore",
-    "packages/web/src/client/stores/chat-store.ts#ChatStoreActions",
-    "packages/web/src/client/stores/chat-store.ts#ChatStoreDeps",
-    "packages/web/src/client/stores/chat-store.ts#ChatStoreExtendedSnapshot",
-    "packages/web/src/client/stores/chat-store.ts#PendingChannelSubmission",
-    "packages/web/src/client/stores/system-log-store.ts#SystemLogStore"
+    "packages/web/src/client/shared/ui/index.ts#stabilizeStreamingMarkdown"
   ]
 }

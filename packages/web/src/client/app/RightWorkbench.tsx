@@ -21,7 +21,7 @@ import {
 } from '../shared/lib/viewport-focus.js';
 import { getVocab } from '../shared/lib/vocab.js';
 import { useAppStore } from '../shared/state/app-store.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
 import { useReviewStore } from '../features/diff-review/model.js';
 import { EMPTY_CHANNEL_WORKBENCH, useWorkbenchStore } from '../features/file-workbench/model.js';

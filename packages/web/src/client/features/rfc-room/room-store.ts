@@ -2,7 +2,7 @@
 import type { Channel, RequirementCard, RequirementCardListRole } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { useChatStore } from '../thread-stream/model.js';
 
 interface RoomCardsState {
   readonly cardsByChannelId: Readonly<Record<string, readonly RequirementCard[]>>;

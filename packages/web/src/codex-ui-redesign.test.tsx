@@ -4,9 +4,9 @@ import type { Channel, Message, RosterAgent, Workspace } from '@agent-delegate/c
 import { Window } from 'happy-dom';
 import { act, createElement, StrictMode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
-import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
-import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
+import { CenterEditorialStream } from './client/features/thread-stream/index.js';
+import { TurnThinkingHeader } from './client/features/thread-stream/index.js';
+import { TurnToolGroup } from './client/features/thread-stream/index.js';
 import {
   codexMarkdownUrlTransform,
   MarkdownView,
@@ -17,10 +17,10 @@ import { ApiClient } from './client/shared/api/api-client.js';
 import { parseFileTarget } from './client/shared/lib/path-linkifier.js';
 import { getVocab } from './client/shared/lib/vocab.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';
-import { useSystemLogStore } from './client/stores/system-log-store.js';
+import { useSystemLogStore } from './client/features/thread-stream/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

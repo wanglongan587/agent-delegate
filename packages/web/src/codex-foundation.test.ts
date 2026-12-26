@@ -13,7 +13,7 @@ import {
   renderHighlightedLine,
   tokenizeCodeLine,
 } from './client/shared/lib/syntax-highlight.js';
-import { createChatStore } from './client/stores/chat-store.js';
+import { createChatStore } from './client/features/thread-stream/model.js';
 
 function makeMockResponse(status: number, body: unknown): Response {
   return new Response(body === undefined ? '' : JSON.stringify(body), {

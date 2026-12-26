@@ -15,7 +15,7 @@ import type {
 import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { makeScopedDiffKey, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';

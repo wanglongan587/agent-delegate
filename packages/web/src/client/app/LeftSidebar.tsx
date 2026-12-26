@@ -20,7 +20,7 @@ import {
 } from '../shared/lib/viewport-focus.js';
 import { resolveWorkspaceHead } from '../shared/lib/vocab.js';
 import { useAppStore } from '../shared/state/app-store.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
 import { resolveDefaultPlannerConfig } from './channel-actions.js';
 import { useInboxStore } from './inbox/inbox-store.js';

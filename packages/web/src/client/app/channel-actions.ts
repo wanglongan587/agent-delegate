@@ -7,7 +7,7 @@ import {
 } from '../shared/lib/engine-availability.js';
 import { pickDefaultRoomMembers } from '../shared/lib/room-model.js';
 import { useAppStore } from '../shared/state/app-store.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;

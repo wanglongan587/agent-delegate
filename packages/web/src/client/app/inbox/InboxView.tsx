@@ -26,7 +26,7 @@ import { rememberNavigationOrigin } from '../../shared/state/navigation-origin.j
 import { usePaletteStore } from '../../shared/state/palette-store.js';
 import { Button } from '../../shared/ui/index.js';
 import { SidebarToggleButton } from '../../shared/ui/StageHeaderChrome.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { useChatStore } from '../../features/thread-stream/model.js';
 import { createNewRoom, createNewThread } from '../ui-actions.js';
 import type { DeskGroup, DeskQueueItem } from './inbox-desk-helpers.js';
 import { useInboxStore, type ResolvedInboxEntry } from './inbox-store.js';

@@ -24,7 +24,7 @@ import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import { getVocab } from './client/shared/lib/vocab.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {

@@ -27,7 +27,7 @@ import {
 } from './client/shared/lib/inbox-kinds.js';
 import { FIRST_RUN_INTENTS } from './client/shared/lib/starter-intents.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';

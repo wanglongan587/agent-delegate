@@ -59,7 +59,7 @@ import {
   setSharedApiClient,
   useAppStore,
 } from './client/shared/state/app-store.js';
-import { createChatStore } from './client/stores/chat-store.js';
+import { createChatStore } from './client/features/thread-stream/model.js';
 import { createPlanStore } from './client/features/plan-dag/model.js';
 import { App } from './client/app/App.js';
 

@@ -6,9 +6,9 @@ import {
 } from '../shared/lib/viewport-focus.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { useReviewStore } from '../features/diff-review/model.js';
-import { useSystemLogStore } from '../stores/system-log-store.js';
+import { useSystemLogStore } from '../features/thread-stream/model.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import {

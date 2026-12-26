@@ -13,7 +13,7 @@ import { act, createElement, type ReactElement } from 'react';
 import { CenterStream } from './client/app/CenterStream.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 

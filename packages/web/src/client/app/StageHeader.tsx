@@ -10,7 +10,7 @@ import {
   HeaderSearchCompactButton,
   SidebarToggleButton,
 } from '../shared/ui/StageHeaderChrome.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
 
 const SETTINGS_LABELS: Readonly<Record<SettingsSection, string>> = {

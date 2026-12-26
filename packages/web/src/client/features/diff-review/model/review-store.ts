@@ -5,7 +5,7 @@ import {
 } from '../../../shared/lib/merge-gate.js';
 import { useAppStore } from '../../../shared/state/app-store.js';
 import { registerReviewStatsReader } from '../../../shared/state/review-bridge.js';
-import { useChatStore } from '../../../stores/chat-store.js';
+import { useChatStore } from '../../thread-stream/model.js';
 import { usePlanStore } from '../../plan-dag/model.js';
 import { createReviewDecisionActions } from './review-decision-actions.js';
 import { createReviewLoadActions } from './review-load-actions.js';

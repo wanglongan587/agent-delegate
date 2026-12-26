@@ -9,7 +9,7 @@ import type {
 } from '../../shared/lib/inbox-model.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { rememberNavigationOrigin } from '../../shared/state/navigation-origin.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { useChatStore } from '../../features/thread-stream/model.js';
 import type { ConfirmAction, DeskQueueItem } from './inbox-desk-helpers.js';
 import { isExpiredOrStaleError, useInboxStore } from './inbox-store.js';
 

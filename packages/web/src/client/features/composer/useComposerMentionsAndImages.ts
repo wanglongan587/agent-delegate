@@ -24,7 +24,7 @@ import {
   resolveMentionsFromText,
   resolveSkillsFromText,
 } from '../../shared/lib/composer-parser.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { useChatStore } from '../thread-stream/model.js';
 import {
   type ComposerSubmitOutcome,
   extractClipboardImageFiles,

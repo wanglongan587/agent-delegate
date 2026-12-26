@@ -33,7 +33,7 @@ import { buildPaletteItems } from './client/shared/lib/palette-model.js';
 import { getScrollBehavior } from './client/shared/lib/motion.js';
 import { getVocab } from './client/shared/lib/vocab.js';
 import { createAppStore, getSharedApiClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';

@@ -1,11 +1,11 @@
 import { ScrollText } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { deriveLiveTurnSpine } from '../../shared/lib/stream-model.js';
-import type { RunStreamBuffer } from '../../shared/state/types.js';
-import { ExecutionSpine } from '../../shared/ui/index.js';
+import { deriveLiveTurnSpine } from '../../../shared/lib/stream-model.js';
+import type { RunStreamBuffer } from '../../../shared/state/types.js';
+import { ExecutionSpine } from '../../../shared/ui/index.js';
 import { TurnToolGroup, type TurnToolItem } from './TurnToolGroup.js';
 
-export interface LiveTurnExecutionSpineProps {
+interface LiveTurnExecutionSpineProps {
   readonly stream: RunStreamBuffer;
   readonly thinkingText: string | null;
   readonly leadingTools?: readonly TurnToolItem[];

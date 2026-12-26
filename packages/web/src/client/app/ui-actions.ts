@@ -3,10 +3,10 @@ import type { Channel } from '@agent-delegate/contracts';
 import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
 import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../shared/lib/viewport-focus.js';
 import { makeScopedDiffKey, useAppStore } from '../shared/state/app-store.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
 import { useReviewStore } from '../features/diff-review/model.js';
-import { useSystemLogStore } from '../stores/system-log-store.js';
+import { useSystemLogStore } from '../features/thread-stream/model.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
 import { createPlannerChannel, createRoomChannel } from './channel-actions.js';
 

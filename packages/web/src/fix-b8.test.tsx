@@ -6,15 +6,15 @@ import { act, createElement } from 'react';
 import { App } from './client/app/App.js';
 import { WorkspaceCommandPalette } from './client/app/WorkspaceCommandPalette.js';
 import { UnsavedChangesDialog } from './client/app/UnsavedChangesDialog.js';
-import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
+import { SystemLogDock } from './client/features/thread-stream/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { dispatchDomainEvent, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
-import { useSystemLogStore } from './client/stores/system-log-store.js';
+import { useSystemLogStore } from './client/features/thread-stream/model.js';
 import { switchSurface } from './client/app/ui-actions.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 

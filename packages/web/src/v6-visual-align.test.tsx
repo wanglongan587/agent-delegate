@@ -22,14 +22,14 @@ import {
   useRoomCardsStore,
 } from './client/features/rfc-room/index.js';
 import { EnginesView, SettingsView } from './client/features/settings-doctor/index.js';
-import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
+import { CenterEditorialStream } from './client/features/thread-stream/index.js';
 import { UnifiedComposer } from './client/features/composer/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import { INBOX_KINDS } from './client/shared/lib/inbox-kinds.js';
 import { DaemonWsClient } from './client/shared/api/ws-client.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';

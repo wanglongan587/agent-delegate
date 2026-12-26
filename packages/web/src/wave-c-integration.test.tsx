@@ -24,7 +24,7 @@ import { RoomMembersModal, useRoomCardsStore } from './client/features/rfc-room/
 import { DropDeliveryDialog } from './client/features/diff-review/index.js';
 import { MergeReceiptDialog } from './client/features/diff-review/index.js';
 import { GeneralView, SettingsView } from './client/features/settings-doctor/index.js';
-import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
+import { CenterEditorialStream } from './client/features/thread-stream/index.js';
 import { PlanDeliveryCard } from './client/features/plan-dag/index.js';
 import { Modal } from './client/shared/ui/Modal.js';
 import { EvidenceArtifactsTab } from './client/features/file-workbench/index.js';
@@ -40,12 +40,12 @@ import {
   setSharedApiClient,
   useAppStore,
 } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
-import { useSystemLogStore } from './client/stores/system-log-store.js';
+import { useSystemLogStore } from './client/features/thread-stream/model.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

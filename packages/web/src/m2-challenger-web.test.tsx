@@ -4,7 +4,7 @@ import type { EventEnvelope, Message, Workspace } from '@agent-delegate/contract
 import { ApiClient } from './client/shared/api/api-client.js';
 import { DaemonWsClient, type WebSocketLike } from './client/shared/api/ws-client.js';
 import { createAppStore, getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { createChatStore, useChatStore } from './client/stores/chat-store.js';
+import { createChatStore, useChatStore } from './client/features/thread-stream/model.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {

@@ -1,9 +1,9 @@
 import { ChevronRight } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { formatThinkingDuration } from '../../shared/lib/format-time.js';
-import { prefersReducedMotion } from '../../shared/lib/motion.js';
+import { formatThinkingDuration } from '../../../shared/lib/format-time.js';
+import { prefersReducedMotion } from '../../../shared/lib/motion.js';
 
-export interface TurnThinkingHeaderProps {
+interface TurnThinkingHeaderProps {
   readonly turnKey?: string | number;
   readonly isRunning?: boolean;
   readonly hasToolCalls?: boolean;

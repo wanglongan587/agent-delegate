@@ -19,7 +19,7 @@ export interface ChangedFileItem {
   readonly tooLarge?: boolean;
 }
 
-export interface ChangedFilesStripProps {
+interface ChangedFilesStripProps {
   readonly files: readonly ChangedFileItem[];
   readonly focusedPath?: string | null;
   readonly onSelectFile: (filePath: string) => void;

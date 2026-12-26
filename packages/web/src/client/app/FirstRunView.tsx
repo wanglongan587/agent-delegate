@@ -14,7 +14,7 @@ import { FIRST_RUN_INTENTS, type StarterIntentKind } from '../shared/lib/starter
 import { getVocab } from '../shared/lib/vocab.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { BrandMark } from '../shared/ui/index.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 
 type Stage = 'pick' | 'found';

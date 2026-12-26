@@ -22,7 +22,7 @@ import {
   syncInboxBridgeSnapshot,
 } from '../../shared/state/inbox-bridge.js';
 import type { ApprovePlanOutcome } from '../../shared/state/types.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { useChatStore } from '../../features/thread-stream/model.js';
 import {
   executeInboxApprovePlan,
   executeInboxAskAgentResolveConflict,

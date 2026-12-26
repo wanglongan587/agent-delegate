@@ -27,7 +27,7 @@ import { AwayLandingBanner } from './client/app/inbox/AwayLandingBanner.js';
 import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { MergeReceiptDialog } from './client/features/diff-review/index.js';
 import { ReviewDialogs } from './client/features/diff-review/index.js';
-import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
+import { CenterEditorialStream } from './client/features/thread-stream/index.js';
 import { PlanDeliveryCard } from './client/features/plan-dag/index.js';
 import { UnifiedComposer } from './client/features/composer/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
@@ -40,13 +40,13 @@ import {
   setSharedApiClient,
   useAppStore,
 } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
 import { useRoomCardsStore } from './client/features/rfc-room/model.js';
-import { useSystemLogStore } from './client/stores/system-log-store.js';
+import { useSystemLogStore } from './client/features/thread-stream/model.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

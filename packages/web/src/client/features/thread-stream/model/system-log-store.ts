@@ -3,12 +3,12 @@
 // 并在具备真实 diff / A6 回执数据时附带同源 +N −M 统计。
 import type { EventEnvelope, ExecutionPlan } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import type { InternalTextKind } from '../shared/lib/internal-text.js';
-import { computeRawDiffTotals, computeReviewTotals } from '../shared/lib/merge-gate.js';
-import { registerDomainEventListener } from '../shared/state/app-store.js';
-import { getReviewStatsSnapshot } from '../shared/state/review-bridge.js';
+import type { InternalTextKind } from '../../../shared/lib/internal-text.js';
+import { computeRawDiffTotals, computeReviewTotals } from '../../../shared/lib/merge-gate.js';
+import { registerDomainEventListener } from '../../../shared/state/app-store.js';
+import { getReviewStatsSnapshot } from '../../../shared/state/review-bridge.js';
 import { useChatStore } from './chat-store.js';
-import { getPlanBridgeReader } from '../shared/state/plan-bridge.js';
+import { getPlanBridgeReader } from '../../../shared/state/plan-bridge.js';
 
 export interface SystemLogEntry {
   readonly id: string;
@@ -29,7 +29,7 @@ export interface SystemLogDiffStats {
   readonly label?: string;
 }
 
-export interface SystemLogStore {
+interface SystemLogStore {
   readonly entriesByChannel: Readonly<Record<string, readonly SystemLogEntry[]>>;
   readonly domainEntriesByChannel: Readonly<Record<string, readonly SystemLogEntry[]>>;
   readonly seenSeqIds: Readonly<Record<number, true>>;

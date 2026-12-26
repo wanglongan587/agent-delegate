@@ -14,7 +14,7 @@ import { act, createElement, type ReactElement } from 'react';
 import { UnifiedComposer } from './client/features/composer/index.js';
 import { CommandDialog } from './client/shared/ui/index.js';
 import { useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
 

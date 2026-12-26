@@ -2,7 +2,7 @@ import type { Channel, UpdateChannelRequest } from '@agent-delegate/contracts';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { AutocompleteItem } from '../../shared/lib/composer-parser.js';
 import { isElementFocusable } from '../../shared/ui/dialog-a11y.js';
-import type { ChannelQueueKnowledge } from '../../stores/chat-store.js';
+import type { ChannelQueueKnowledge } from '../thread-stream/model.js';
 import {
   collectChannelStopProgress,
   type ComposerSubmitOutcome,

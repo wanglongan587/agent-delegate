@@ -9,7 +9,7 @@ import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { getAgentAvailability } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Button, Modal } from '../../shared/ui/index.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { useChatStore } from '../thread-stream/model.js';
 import {
   RoomAvailableRosterSection,
   RoomCurrentMembersSection,

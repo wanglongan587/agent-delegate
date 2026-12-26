@@ -6,7 +6,7 @@ import {
   restoreFocusAfterOverlayClose,
 } from '../../shared/ui/dialog-a11y.js';
 import { Button } from '../../shared/ui/index.js';
-import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
+import { resolveChannelQueueKnowledge, useChatStore } from '../../features/thread-stream/model.js';
 import type { ConfirmAction } from './inbox-desk-helpers.js';
 
 interface InboxConfirmDialogProps {

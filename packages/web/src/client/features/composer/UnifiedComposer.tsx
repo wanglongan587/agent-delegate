@@ -34,7 +34,7 @@ import { getVocab } from '../../shared/lib/vocab.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import type { QueuedMessageItem, SettingsSection } from '../../shared/state/types.js';
 import { ComposerShell } from '../../shared/ui/index.js';
-import { type ChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
+import { type ChannelQueueKnowledge, useChatStore } from '../thread-stream/model.js';
 import { QuickRoleDrawer } from '../roster-library/index.js';
 import { ComposerAgentModelPopover } from './ComposerAgentModelPopover.js';
 import { ComposerBannerStack } from './ComposerBannerStack.js';

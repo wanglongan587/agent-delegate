@@ -19,12 +19,12 @@ import { LeftSidebar } from './client/app/LeftSidebar.js';
 import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { EnginesView, SettingsView } from './client/features/settings-doctor/index.js';
 import { RosterView } from './client/features/roster-library/index.js';
-import { EmptyThreadStarter } from './client/components/stream/EmptyThreadStarter.js';
-import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
-import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
+import { EmptyThreadStarter } from './client/features/thread-stream/index.js';
+import { TurnThinkingHeader } from './client/features/thread-stream/index.js';
+import { TurnToolGroup } from './client/features/thread-stream/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {

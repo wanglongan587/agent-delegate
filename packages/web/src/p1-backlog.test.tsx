@@ -17,7 +17,7 @@ import { FirstRunView } from './client/app/FirstRunView.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { createRoomChannel } from './client/app/channel-actions.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 
 class StubResizeObserver {
   observe(): void {}

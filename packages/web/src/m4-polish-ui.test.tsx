@@ -6,15 +6,15 @@ import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type { Channel, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { WorkspaceCommandPalette as CommandPalette } from './client/app/WorkspaceCommandPalette.js';
-import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
+import { SystemLogDock } from './client/features/thread-stream/index.js';
 import { SettingsView } from './client/features/settings-doctor/index.js';
 import { formatModShortcut, isMacPlatform } from './client/shared/lib/platform.js';
 import { useAppStore } from './client/shared/state/app-store.js';
-import { useChatStore } from './client/stores/chat-store.js';
+import { useChatStore } from './client/features/thread-stream/model.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
-import { useSystemLogStore } from './client/stores/system-log-store.js';
+import { useSystemLogStore } from './client/features/thread-stream/model.js';
 
 async function flushMicrotasks(ticks = 12): Promise<void> {
   await act(async () => {

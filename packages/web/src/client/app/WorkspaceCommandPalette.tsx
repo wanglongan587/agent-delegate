@@ -19,7 +19,7 @@ import { rememberNavigationOrigin } from '../shared/state/navigation-origin.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
 import type { SettingsSection } from '../shared/state/types.js';
 import { CommandDialog, type CommandGroup } from '../shared/ui/CommandDialog.js';
-import { useChatStore } from '../stores/chat-store.js';
+import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
 import { useReviewStore } from '../features/diff-review/model.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';

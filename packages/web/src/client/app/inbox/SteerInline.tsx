@@ -1,6 +1,6 @@
 import { AlertTriangle, Send } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
+import { resolveChannelQueueKnowledge, useChatStore } from '../../features/thread-stream/model.js';
 
 interface StopInlineProps {
   readonly channelId: string;

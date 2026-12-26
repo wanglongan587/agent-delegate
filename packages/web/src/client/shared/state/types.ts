@@ -34,7 +34,7 @@ import type {
 import type { ApiClientError } from '../api/api-client.js';
 import type { WsConnectionStatus } from '../api/ws-client.js';
 
-export type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'invalid_token';
+type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'invalid_token';
 export type ThemeMode = 'dark' | 'light';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type RightWorkbenchTab = 'dag' | 'stream' | 'diff';
@@ -64,7 +64,7 @@ export type StreamTimelineMarker =
   | { readonly kind: 'tool'; readonly atTextOffset: number; readonly toolCallId: string }
   | { readonly kind: 'steer'; readonly atTextOffset: number; readonly messageId: number };
 
-export interface RunStreamUsage {
+interface RunStreamUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly cachedInputTokens?: number;
@@ -100,7 +100,7 @@ export interface AgentLiveStatus {
   readonly state: 'idle' | 'running' | 'rate_limited' | 'error';
 }
 
-export interface RunUsageWatermark {
+interface RunUsageWatermark {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly turnCounted: boolean;

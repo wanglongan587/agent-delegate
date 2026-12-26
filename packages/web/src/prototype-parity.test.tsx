@@ -4,13 +4,13 @@ import type { DoctorReport, DriversModelsResponse, RosterAgent } from '@agent-de
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { LiveTurnExecutionSpine } from './client/components/stream/LiveTurnExecutionSpine.js';
-import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
-import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
+import { LiveTurnExecutionSpine } from './client/features/thread-stream/index.js';
+import { TurnThinkingHeader } from './client/features/thread-stream/index.js';
+import { TurnToolGroup } from './client/features/thread-stream/index.js';
 import { SettingsView } from './client/features/settings-doctor/index.js';
 import { presentExecutionFailure } from './client/shared/lib/engine-availability.js';
 import { createAppStore, useAppStore } from './client/shared/state/app-store.js';
-import { createChatStore } from './client/stores/chat-store.js';
+import { createChatStore } from './client/features/thread-stream/model.js';
 import type { RunStreamBuffer } from './client/shared/state/types.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

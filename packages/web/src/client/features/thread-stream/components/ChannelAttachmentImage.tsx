@@ -3,11 +3,11 @@ import { type ReactElement, useEffect, useState } from 'react';
 import {
   getCachedBlobObjectUrl,
   putCachedBlobObjectUrl,
-} from '../../shared/api/api-client.js';
-import { getSharedApiClient } from '../../shared/state/app-store.js';
-import { Modal } from '../../shared/ui/index.js';
+} from '../../../shared/api/api-client.js';
+import { getSharedApiClient } from '../../../shared/state/app-store.js';
+import { Modal } from '../../../shared/ui/index.js';
 
-export interface ChannelAttachmentImageProps {
+interface ChannelAttachmentImageProps {
   readonly channelId: string;
   readonly attachment: MessageAttachment;
 }
