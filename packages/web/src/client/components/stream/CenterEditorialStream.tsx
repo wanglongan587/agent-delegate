@@ -38,7 +38,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import {
   type ExecutionFailurePresentation,
   adapterDisplayName,
@@ -48,7 +48,7 @@ import {
   presentExecutionFailure,
   selectAlternativeEngine,
   selectAvailableEngine,
-} from '../../lib/engine-availability.js';
+} from '../../shared/lib/engine-availability.js';
 
 function toKnownAdapterId(id: string | null | undefined): AdapterId | null {
   switch (id) {
@@ -137,11 +137,11 @@ import {
   derivePermissionPathCheck,
   formatTrustModeLabel,
 } from '../../lib/inbox-model.js';
-import { getVocab } from '../../lib/vocab.js';
-import { isTauriDesktop, openExternalEditor } from '../../lib/desktop-bridge.js';
-import { formatModShortcut } from '../../lib/platform.js';
-import { permissionCategoryLabel, planStatusWord } from '../../lib/status-dict.js';
-import { classifyInternalText } from '../../lib/internal-text.js';
+import { getVocab } from '../../shared/lib/vocab.js';
+import { isTauriDesktop, openExternalEditor } from '../../shared/api/desktop-bridge.js';
+import { formatModShortcut } from '../../shared/lib/platform.js';
+import { permissionCategoryLabel, planStatusWord } from '../../shared/lib/status-dict.js';
+import { classifyInternalText } from '../../shared/lib/internal-text.js';
 import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
 import { isExpiredOrStaleError, useInboxStore } from '../../stores/inbox-store.js';
@@ -155,7 +155,7 @@ import {
   returnToNavigationOrigin,
 } from '../../stores/ui-actions.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
-import { resolveChannelPlan } from '../../lib/plan-selector.js';
+import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
 import {
   HeaderAttendPill,
@@ -188,12 +188,12 @@ import {
   replaceOrRemoveAutoMentionToken,
   toRoomMembers,
   type RoomMemberLike,
-} from '../../lib/room-model.js';
+} from '../../shared/lib/room-model.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
-import { Button, MarkdownView } from '../ui/index.js';
-import { isNodeLike, registerOverlayLayer } from '../ui/dialog-a11y.js';
-import { PresenceMark } from '../ui/PresenceMark.js';
-import type { MarkdownLocalImageRenderProps } from '../ui/MarkdownView.js';
+import { Button, MarkdownView } from '../../shared/ui/index.js';
+import { isNodeLike, registerOverlayLayer } from '../../shared/ui/dialog-a11y.js';
+import { PresenceMark } from '../../shared/ui/PresenceMark.js';
+import type { MarkdownLocalImageRenderProps } from '../../shared/ui/MarkdownView.js';
 import { type ChangedFileItem, ChangedFilesStrip } from './ChangedFilesStrip.js';
 import { DelegationList } from './DelegationList.js';
 import { EmptyThreadStarter } from './EmptyThreadStarter.js';

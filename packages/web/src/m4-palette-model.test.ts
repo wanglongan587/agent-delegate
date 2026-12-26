@@ -12,7 +12,7 @@ import {
   pushRecent,
   type PaletteItem,
   type PaletteSource,
-} from './client/lib/palette-model.js';
+} from './client/shared/lib/palette-model.js';
 
 function baseSource(overrides: Partial<PaletteSource> = {}): PaletteSource {
   return {

@@ -14,15 +14,15 @@ import type {
 } from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { MarkdownView } from './client/components/ui/MarkdownView.js';
-import { ApiClient, clearBlobObjectUrlCache } from './client/lib/api-client.js';
+import { MarkdownView } from './client/shared/ui/MarkdownView.js';
+import { ApiClient, clearBlobObjectUrlCache } from './client/shared/api/api-client.js';
 import {
   foldPathToWorkspaceRelative,
   isClickableBacktickPath,
   parseFileTarget,
   resolveRelativeFilePath,
-} from './client/lib/path-linkifier.js';
-import { tokenizeCodeLine } from './client/lib/syntax-highlight.js';
+} from './client/shared/lib/path-linkifier.js';
+import { tokenizeCodeLine } from './client/shared/lib/syntax-highlight.js';
 import {
   makeScopedDiffKey,
   setSharedApiClient,

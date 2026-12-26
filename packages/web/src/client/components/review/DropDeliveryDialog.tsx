@@ -1,6 +1,6 @@
 import { type ReactElement, useRef } from 'react';
-import { useDialogAccessibility } from '../ui/dialog-a11y.js';
-import type { ReviewTotals } from '../../lib/merge-gate.js';
+import { useDialogAccessibility } from '../../shared/ui/dialog-a11y.js';
+import type { ReviewTotals } from '../../shared/lib/merge-gate.js';
 
 export interface DropDeliveryDialogProps {
   readonly open: boolean;

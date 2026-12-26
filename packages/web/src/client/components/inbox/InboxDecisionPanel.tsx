@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { formatRelativeTime } from '../../lib/format-time.js';
+import { formatRelativeTime } from '../../shared/lib/format-time.js';
 import {
   deriveBlockedReasonFallback,
   derivePermissionConsequence,
@@ -30,7 +30,7 @@ import {
   type StalledInboxCard,
 } from '../../lib/inbox-model.js';
 import type { PermissionLifecycleEntry } from '../../stores/inbox-store.js';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 import { SteerInline } from './SteerInline.js';
 import {
   CardKindIcon,

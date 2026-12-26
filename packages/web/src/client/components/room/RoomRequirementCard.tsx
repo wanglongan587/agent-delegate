@@ -1,7 +1,7 @@
 import type { RequirementCard } from '@agent-delegate/contracts';
 import { AlertTriangle, CircleAlert, FileText, RefreshCw, Undo2 } from 'lucide-react';
 import { type ReactElement } from 'react';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 
 /**
  * M3 需求卡（07 §4 S5）。两种形态：

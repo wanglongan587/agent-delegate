@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   ComposerShell,
   type ComposerOverflowReport,
-} from './client/components/ui/ComposerShell.js';
+} from './client/shared/ui/ComposerShell.js';
 import {
   Badge,
   Button,
@@ -29,8 +29,8 @@ import {
   ResizableSplit,
   SegmentedTabs,
   Surface,
-} from './client/components/ui/index.js';
-import { KitchenSinkPreview } from './client/components/ui/KitchenSinkPreview.js';
+} from './client/shared/ui/index.js';
+import { KitchenSinkPreview } from './client/shared/ui/KitchenSinkPreview.js';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const clientDir = existsSync(resolve(testDir, '../src/client'))
@@ -188,7 +188,7 @@ describe('Step 1 Token Constitution & Zero-Store Primitive Purity', () => {
     ];
 
     for (const file of purePrimitiveFiles) {
-      const text = readFileSync(join(clientDir, 'components/ui', file), 'utf8');
+      const text = readFileSync(join(clientDir, 'shared/ui', file), 'utf8');
       assert.equal(
         /from\s+['"][^'"]*stores\//.test(text),
         false,

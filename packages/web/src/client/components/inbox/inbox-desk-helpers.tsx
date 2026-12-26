@@ -1,6 +1,6 @@
 import { Clock, FileWarning, GitBranch, ListChecks, Package, ShieldAlert } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { INBOX_KIND_SPECS } from '../../lib/inbox-kinds.js';
+import { INBOX_KIND_SPECS } from '../../shared/lib/inbox-kinds.js';
 import {
   describePermissionCommand,
   permissionWhatRepeatsCommand,

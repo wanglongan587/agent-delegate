@@ -17,8 +17,8 @@ import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { App } from './client/App.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import {
   getSharedWsClient,
   setSharedApiClient,

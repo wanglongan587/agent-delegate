@@ -6,7 +6,7 @@ import {
   createInitialCursorStreamState,
   type CursorStreamState,
   parseWsServerFrame,
-} from '../../index.js';
+} from '../../../index.js';
 
 export type WsConnectionStatus =
   | 'DISCONNECTED'

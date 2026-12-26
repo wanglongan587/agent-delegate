@@ -4,8 +4,8 @@ import {
   defaultModelForEngine,
   getAgentAvailability,
   selectAvailableEngine,
-} from '../lib/engine-availability.js';
-import { pickDefaultRoomMembers } from '../lib/room-model.js';
+} from '../shared/lib/engine-availability.js';
+import { pickDefaultRoomMembers } from '../shared/lib/room-model.js';
 import { useAppStore } from './app-store.js';
 import { useChatStore } from './chat-store.js';
 

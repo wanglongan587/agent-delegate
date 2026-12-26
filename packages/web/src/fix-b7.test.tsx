@@ -20,12 +20,12 @@ import { EnginesView } from './client/components/settings/EnginesView.js';
 import { GeneralView } from './client/components/settings/GeneralView.js';
 import { RosterView } from './client/components/settings/RosterView.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import {
   engineConsequenceChips,
   engineConsequenceDetailLines,
-} from './client/lib/engine-consequences.js';
+} from './client/shared/lib/engine-consequences.js';
 import {
   dispatchDomainEvent,
   getSharedWsClient,

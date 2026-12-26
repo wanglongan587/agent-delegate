@@ -56,7 +56,7 @@ import {
   resolveMentionsFromText,
   resolveSkillsFromText,
   shortModelLabel,
-} from '../../lib/composer-parser.js';
+} from '../../shared/lib/composer-parser.js';
 import {
   adapterDisplayName,
   defaultModelForEngine,
@@ -64,25 +64,25 @@ import {
   engineAvailabilityLabel,
   getEngineAvailability,
   selectAvailableEngine,
-} from '../../lib/engine-availability.js';
-import { formatModShortcut } from '../../lib/platform.js';
-import { getVocab } from '../../lib/vocab.js';
+} from '../../shared/lib/engine-availability.js';
+import { formatModShortcut } from '../../shared/lib/platform.js';
+import { getVocab } from '../../shared/lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { type ChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
 import type { QueuedMessageItem, SettingsSection } from '../../stores/types.js';
-import type { ComposerActionItem } from '../ui/ComposerShell.js';
+import type { ComposerActionItem } from '../../shared/ui/ComposerShell.js';
 import {
   isElementFocusable,
   isNodeLike,
   registerOverlayLayer,
-} from '../ui/dialog-a11y.js';
+} from '../../shared/ui/dialog-a11y.js';
 import {
   Button,
   ComposerShell,
   Modal,
   PillSelect,
   Popover,
-} from '../ui/index.js';
+} from '../../shared/ui/index.js';
 import {
   ComposerAgentModelPopover,
   effortDisplayLabel,

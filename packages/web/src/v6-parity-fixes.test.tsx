@@ -28,12 +28,12 @@ import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js
 import { SubtaskDetailDrawer } from './client/components/stream/SubtaskDetailDrawer.js';
 import { RosterView } from './client/components/settings/RosterView.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
-import { MarkdownView } from './client/components/ui/MarkdownView.js';
+import { MarkdownView } from './client/shared/ui/MarkdownView.js';
 import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { buildPaletteItems } from './client/lib/palette-model.js';
-import { getScrollBehavior } from './client/lib/motion.js';
-import { getVocab } from './client/lib/vocab.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { buildPaletteItems } from './client/shared/lib/palette-model.js';
+import { getScrollBehavior } from './client/shared/lib/motion.js';
+import { getVocab } from './client/shared/lib/vocab.js';
 import { createAppStore, getSharedApiClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';

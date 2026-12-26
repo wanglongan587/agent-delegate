@@ -7,40 +7,21 @@ import {
   isMarkdownFilePath,
   parseFileTarget,
   toPosixSlashes,
-} from '../lib/path-linkifier.js';
+} from '../shared/lib/path-linkifier.js';
 import {
   getSharedApiClient,
   registerDomainEventListener,
   useAppStore,
 } from './app-store.js';
 
-export type FileTabMode = 'rendered' | 'source' | 'diff' | 'image';
+import type {
+  AllChangesWorkbenchTab,
+  FileTabMode,
+  FileWorkbenchTab,
+  WorkbenchTab,
+} from '../shared/lib/diff-adapter.js';
 
-export interface AllChangesWorkbenchTab {
-  readonly id: 'all_changes';
-  readonly kind: 'all_changes';
-  readonly pinned: true;
-}
-
-export interface FileWorkbenchTab {
-  readonly id: string;
-  readonly kind: 'file';
-  readonly path: string;
-  readonly displayPath: string;
-  readonly pinned: boolean;
-  readonly mode: FileTabMode;
-  readonly isExternal: boolean;
-  readonly lineStart?: number;
-  readonly lineEnd?: number;
-  readonly column?: number;
-  readonly workspaceId?: string;
-  readonly channelId?: string;
-  readonly subtaskId?: string;
-  readonly runId?: string;
-  readonly notice?: string | null;
-}
-
-export type WorkbenchTab = AllChangesWorkbenchTab | FileWorkbenchTab;
+export type { AllChangesWorkbenchTab, FileTabMode, FileWorkbenchTab, WorkbenchTab };
 
 export interface ChannelWorkbenchState {
   readonly open: boolean;

@@ -21,7 +21,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import {
   dispatchDomainEvent,
   getSharedWsClient,

@@ -2,7 +2,7 @@ import { Activity, AlertTriangle, ChevronDown, ExternalLink, MessageCircle, Squa
 import type { ReactElement } from 'react';
 import type { RunningRow } from '../../lib/inbox-model.js';
 import type { ActiveRunsCoverage } from '../../stores/inbox-store.js';
-import { PresenceMark } from '../ui/PresenceMark.js';
+import { PresenceMark } from '../../shared/ui/PresenceMark.js';
 import { SteerInline } from './SteerInline.js';
 import {
   formatElapsedCompact,

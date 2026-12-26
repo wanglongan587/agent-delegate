@@ -1,7 +1,7 @@
 import { CircleAlert, FileText, RefreshCw } from 'lucide-react';
 import { type ReactElement, useEffect } from 'react';
 import { useRoomCardsStore } from '../../stores/room-store.js';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 
 /**
  * M3 圆桌产物面板（07 §4 S4「圆桌只显示本房间产物」/ §11.1 #10）。

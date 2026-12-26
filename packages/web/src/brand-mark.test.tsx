@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BrandMark } from './client/components/ui/BrandMark.js';
+import { BrandMark } from './client/shared/ui/BrandMark.js';
 
 // Compiled to packages/web/dist/*.test.js; source files stay under packages/web/src.
 const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');

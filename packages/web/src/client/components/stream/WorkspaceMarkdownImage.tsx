@@ -2,7 +2,7 @@ import { type ReactElement, useEffect, useState } from 'react';
 import {
   getCachedBlobObjectUrl,
   putCachedBlobObjectUrl,
-} from '../../lib/api-client.js';
+} from '../../shared/api/api-client.js';
 import { getSharedApiClient } from '../../stores/app-store.js';
 
 export interface WorkspaceMarkdownImageProps {

@@ -4,7 +4,7 @@ import {
 } from '@agent-delegate/contracts';
 import { AlertTriangle, GitMerge, Link2, Minimize2 } from 'lucide-react';
 import { type ReactElement, useRef, useState } from 'react';
-import { Badge, Button } from '../ui/index.js';
+import { Badge, Button } from '../../shared/ui/index.js';
 
 /**
  * M5 ①「提案被拦」卡（07 §6 失败态：两个子任务改同一文件 → 计划期拦，不能不管）。

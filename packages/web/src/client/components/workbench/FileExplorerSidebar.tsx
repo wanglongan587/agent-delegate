@@ -25,8 +25,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { isImageFilePath, isMarkdownFilePath } from '../../lib/path-linkifier.js';
-import { fileChangeStatusLabel } from '../../lib/status-dict.js';
+import { isImageFilePath, isMarkdownFilePath } from '../../shared/lib/path-linkifier.js';
+import { fileChangeStatusLabel } from '../../shared/lib/status-dict.js';
 import { getSharedApiClient } from '../../stores/app-store.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 

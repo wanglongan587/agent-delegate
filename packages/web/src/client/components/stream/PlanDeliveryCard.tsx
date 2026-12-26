@@ -11,10 +11,10 @@ import {
   isSubtaskVerifyFailed,
   resolveFullMergeGate,
   verifyStatusSummary,
-} from '../../lib/merge-gate.js';
+} from '../../shared/lib/merge-gate.js';
 import type { SubtaskDrawerFocusIntent } from '../../stores/types.js';
 import { useReviewStore } from '../../stores/review-store.js';
-import { prefersReducedMotion } from '../../lib/motion.js';
+import { prefersReducedMotion } from '../../shared/lib/motion.js';
 
 export interface PlanDeliveryCardProps {
   readonly plan: ExecutionPlan;

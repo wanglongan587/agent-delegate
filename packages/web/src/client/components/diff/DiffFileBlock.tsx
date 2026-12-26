@@ -6,10 +6,10 @@ import {
   computeReviewTotals,
   fileDecisionState,
   hunkDecisionState,
-} from '../../lib/merge-gate.js';
-import type { WorkspaceVocab } from '../../lib/vocab.js';
+} from '../../shared/lib/merge-gate.js';
+import type { WorkspaceVocab } from '../../shared/lib/vocab.js';
 import type { DiffViewMode } from '../../stores/types.js';
-import { Badge, Button } from '../ui/index.js';
+import { Badge, Button } from '../../shared/ui/index.js';
 import { SplitDiffGrid } from './SplitDiffGrid.js';
 import { UnifiedDiffTable } from './UnifiedDiffTable.js';
 

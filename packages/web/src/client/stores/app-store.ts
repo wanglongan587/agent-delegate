@@ -61,12 +61,12 @@ import {
   type ImportLocalSkillsInput,
   type InitPresetsInput,
   type SyncWorkspaceMemoryInput,
-} from '../lib/api-client.js';
+} from '../shared/api/api-client.js';
 import {
   bootstrapTokenFromLocation,
   clearStoredToken,
   setStoredToken,
-} from '../lib/auth.js';
+} from '../shared/api/auth.js';
 import {
   type ScopedDiffKeyExtras,
   adaptPlanDiffToScopedDiff,
@@ -77,13 +77,13 @@ import {
   isValidScopedDiffPayload,
   makeDiffInFlightKey,
   makeScopedDiffCacheKey,
-} from '../lib/diff-adapter.js';
+} from '../shared/lib/diff-adapter.js';
 import {
   getTauriDaemonConnection,
   listenDaemonReconnected,
-} from '../lib/desktop-bridge.js';
-import { adapterDisplayName } from '../lib/engine-availability.js';
-import { DaemonWsClient, type WsConnectionStatus } from '../lib/ws-client.js';
+} from '../shared/api/desktop-bridge.js';
+import { adapterDisplayName } from '../shared/lib/engine-availability.js';
+import { DaemonWsClient, type WsConnectionStatus } from '../shared/api/ws-client.js';
 import type {
   AgentLiveStatus,
   AppStoreSnapshot,

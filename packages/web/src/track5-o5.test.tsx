@@ -4,7 +4,7 @@ import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { DoctorReport, Workspace } from '@agent-delegate/contracts';
 import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import {
   getSharedWsClient,
   setSharedApiClient,

@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import {
   INTERNAL_KIND_LABELS,
   classifyInternalText,
-} from './client/lib/internal-text.js';
+} from './client/shared/lib/internal-text.js';
 
 describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)', () => {
   it('routes planner wakeup prompt echoes to system log', () => {

@@ -1,7 +1,7 @@
 // 设置 · 通用（07 §4 S7 / §8.2 #10：主题开关从顶栏移到这里；快捷键与版本同页）
 // 诚实边界：快捷键是只读清单（不是可编辑的假开关）；版本取 /api/health 的真实值。
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
-import { getStudioShortcuts } from '../../lib/platform.js';
+import { getStudioShortcuts } from '../../shared/lib/platform.js';
 import { useAppStore } from '../../stores/app-store.js';
 import type { ThemePreference } from '../../stores/types.js';
 

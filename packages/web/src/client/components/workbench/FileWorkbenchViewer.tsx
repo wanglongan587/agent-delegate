@@ -27,7 +27,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { getScrollBehavior } from '../../lib/motion.js';
+import { getScrollBehavior } from '../../shared/lib/motion.js';
 import {
   type ReactElement,
   useCallback,
@@ -41,30 +41,30 @@ import {
   isTauriDesktop,
   openExternalEditor,
   revealInFileExplorer,
-} from '../../lib/desktop-bridge.js';
+} from '../../shared/api/desktop-bridge.js';
 import {
   adaptPlanDiffToScopedDiff,
   isValidPlanDiffPayload,
   isValidScopedDiffPayload,
-} from '../../lib/diff-adapter.js';
+} from '../../shared/lib/diff-adapter.js';
 import {
   isImageFilePath,
   isMarkdownFilePath,
   toPosixSlashes,
-} from '../../lib/path-linkifier.js';
+} from '../../shared/lib/path-linkifier.js';
 import {
   MAX_HIGHLIGHT_TOTAL_LINES,
   renderTokensForLine,
   tokenizeCodeBlock,
-} from '../../lib/syntax-highlight.js';
+} from '../../shared/lib/syntax-highlight.js';
 import {
   computeReviewTotals,
   countVerifyFailures,
   fileDecisionState,
   isBulkAckSatisfied,
   resolveFullMergeGate,
-} from '../../lib/merge-gate.js';
-import type { WorkspaceVocab } from '../../lib/vocab.js';
+} from '../../shared/lib/merge-gate.js';
+import type { WorkspaceVocab } from '../../shared/lib/vocab.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
@@ -77,8 +77,8 @@ import {
 } from '../../stores/workbench-store.js';
 import { DiffFileBlock } from '../diff/DiffFileBlock.js';
 import { WorkspaceMarkdownImage } from '../stream/WorkspaceMarkdownImage.js';
-import { Button, Popover } from '../ui/index.js';
-import { type MarkdownLocalImageRenderProps, MarkdownView } from '../ui/MarkdownView.js';
+import { Button, Popover } from '../../shared/ui/index.js';
+import { type MarkdownLocalImageRenderProps, MarkdownView } from '../../shared/ui/MarkdownView.js';
 import { QuickFilePickerPopover } from './QuickFilePickerPopover.js';
 
 function renderWorkspaceMarkdownImage(props: MarkdownLocalImageRenderProps): ReactElement | null {

@@ -5,7 +5,7 @@ import {
   type SyntaxToken,
   renderTokensForLine,
   tokenizeCodeBlock,
-} from '../../lib/syntax-highlight.js';
+} from '../../shared/lib/syntax-highlight.js';
 
 export interface SplitDiffGridProps {
   readonly lines: readonly DiffHunkLine[];

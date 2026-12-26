@@ -11,18 +11,18 @@ import {
 } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { getScrollBehavior } from '../../lib/motion.js';
+import { getScrollBehavior } from '../lib/motion.js';
 import {
   isClickableBacktickPath,
   isLocalFileHref,
   parseFileTarget,
   resolveRelativeFilePath,
   slugifyHeading,
-} from '../../lib/path-linkifier.js';
+} from '../lib/path-linkifier.js';
 import {
   MAX_HIGHLIGHT_TOTAL_LINES,
   renderHighlightedLine,
-} from '../../lib/syntax-highlight.js';
+} from '../lib/syntax-highlight.js';
 
 export interface MarkdownLocalImageRenderProps {
   readonly filePath: string;

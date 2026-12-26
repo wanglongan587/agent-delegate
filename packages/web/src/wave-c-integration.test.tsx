@@ -29,15 +29,15 @@ import { GeneralView } from './client/components/settings/GeneralView.js';
 import { RosterView } from './client/components/settings/RosterView.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js';
-import { Modal } from './client/components/ui/Modal.js';
+import { Modal } from './client/shared/ui/Modal.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
 import { EvidenceArtifactsTab } from './client/components/workbench/EvidenceTabsBody.js';
 import { FileExplorerSidebar } from './client/components/workbench/FileExplorerSidebar.js';
 import { QuickFilePickerPopover } from './client/components/workbench/QuickFilePickerPopover.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
-import { getStudioShortcuts } from './client/lib/platform.js';
-import { getVocab } from './client/lib/vocab.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
+import { getStudioShortcuts } from './client/shared/lib/platform.js';
+import { getVocab } from './client/shared/lib/vocab.js';
 import {
   createAppStore,
   getSharedWsClient,

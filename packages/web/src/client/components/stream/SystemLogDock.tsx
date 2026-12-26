@@ -3,9 +3,9 @@
 // M4 / B8（07 §4 S2）：关键词搜索（含事件类型/标签）+ 类型过滤 + 「复制全部」（空结果禁用、真写剪贴板后才提示）+ 如实计数 + A6 同源 +N −M 统计 + 空态说明。
 import { Copy, ScrollText, X } from 'lucide-react';
 import { type ReactElement, useMemo, useState } from 'react';
-import { INTERNAL_KIND_LABELS, type InternalTextKind } from '../../lib/internal-text.js';
-import { computeRawDiffTotals } from '../../lib/merge-gate.js';
-import { resolveChannelPlan } from '../../lib/plan-selector.js';
+import { INTERNAL_KIND_LABELS, type InternalTextKind } from '../../shared/lib/internal-text.js';
+import { computeRawDiffTotals } from '../../shared/lib/merge-gate.js';
+import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';

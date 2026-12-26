@@ -1,21 +1,21 @@
 import { FolderOpen, Inbox, ListChecks, RefreshCw, Shield, Users } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isTauriDesktop, pickLocalFolder } from '../../lib/desktop-bridge.js';
-import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
-import { pickDefaultRoomMembers } from '../../lib/room-model.js';
+import { isTauriDesktop, pickLocalFolder } from '../../shared/api/desktop-bridge.js';
+import { adapterDisplayName, getAgentAvailability } from '../../shared/lib/engine-availability.js';
+import { pickDefaultRoomMembers } from '../../shared/lib/room-model.js';
 import {
   INBOX_BLOCKING_PROMISES,
   INBOX_KIND_SPECS,
   INBOX_LATER_PROMISES,
   INBOX_PROMISES,
-} from '../../lib/inbox-kinds.js';
-import { FIRST_RUN_INTENTS, type StarterIntentKind } from '../../lib/starter-intents.js';
-import { getVocab } from '../../lib/vocab.js';
+} from '../../shared/lib/inbox-kinds.js';
+import { FIRST_RUN_INTENTS, type StarterIntentKind } from '../../shared/lib/starter-intents.js';
+import { getVocab } from '../../shared/lib/vocab.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { TeamQuickSetupCard } from '../routing/TeamQuickSetupCard.js';
-import { BrandMark } from '../ui/index.js';
+import { BrandMark } from '../../shared/ui/index.js';
 
 type Stage = 'pick' | 'found';
 type Intent = StarterIntentKind;

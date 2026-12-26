@@ -18,12 +18,12 @@ import type {
 import { WorkspaceCommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import {
   clearInFlightDiffRequests,
   disambiguateFileTabLabels,
   formatScopeTabTitle,
-} from './client/lib/diff-adapter.js';
+} from './client/shared/lib/diff-adapter.js';
 import {
   getSharedWsClient,
   makeScopedDiffKey,
@@ -44,10 +44,17 @@ function makeJsonResponse(status: number, body: unknown): Response {
 }
 
 async function flushMicrotasks(ticks = 8): Promise<void> {
-  for (let i = 0; i < ticks; i += 1) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
-    });
+  const drain = async (): Promise<void> => {
+    for (let i = 0; i < ticks; i += 1) {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    }
+  };
+  if ((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT === true) {
+    await act(drain);
+  } else {
+    await drain();
   }
 }
 

@@ -28,15 +28,15 @@ import type {
   WorkspaceMemory,
   WorkspaceWorktreesResponse,
 } from '@agent-delegate/contracts';
-import { ApiClient, ApiClientError } from './client/lib/api-client.js';
+import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
 import {
   getTauriDaemonConnection,
   isTauriDesktop,
   listenDaemonReconnected,
   openExternalEditor,
   pickLocalFolder,
-} from './client/lib/desktop-bridge.js';
-import { getVocab } from './client/lib/vocab.js';
+} from './client/shared/api/desktop-bridge.js';
+import { getVocab } from './client/shared/lib/vocab.js';
 import {
   bootstrapTokenFromLocation,
   clearStoredToken,
@@ -47,12 +47,12 @@ import {
   type HistoryLike,
   type LocationLike,
   type StorageLike,
-} from './client/lib/auth.js';
+} from './client/shared/api/auth.js';
 import {
   DaemonWsClient,
   type WebSocketLike,
   type WsConnectionStatus,
-} from './client/lib/ws-client.js';
+} from './client/shared/api/ws-client.js';
 import {
   createAppStore,
   makeScopedDiffKey,

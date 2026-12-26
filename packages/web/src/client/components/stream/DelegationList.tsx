@@ -1,12 +1,12 @@
 import type { ExecutionPlan, RosterAgent, Subtask, SubtaskRun } from '@agent-delegate/contracts';
 import { Pause, Play, ScrollText } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
-import { shortModelLabel } from '../../lib/composer-parser.js';
-import { sortSubtaskRunsAsc } from '../../lib/merge-gate.js';
-import { subtaskStatusWord } from '../../lib/status-dict.js';
+import { shortModelLabel } from '../../shared/lib/composer-parser.js';
+import { sortSubtaskRunsAsc } from '../../shared/lib/merge-gate.js';
+import { subtaskStatusWord } from '../../shared/lib/status-dict.js';
 import { derivePlanExecutionSpine } from '../../lib/stream-model.js';
 import type { SubtaskActionKind } from '../../stores/plan-store.js';
-import { Button, ExecutionSpine } from '../ui/index.js';
+import { Button, ExecutionSpine } from '../../shared/ui/index.js';
 
 export interface DelegationListProps {
   readonly plan: ExecutionPlan;

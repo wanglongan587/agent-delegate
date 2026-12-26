@@ -23,14 +23,14 @@ import {
 } from './client/components/room/RoomRequirementCard.js';
 import { RoomRoutingSpine } from './client/components/room/RoomRoutingSpine.js';
 import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import {
   deriveNextSpeaker,
   derivePickedAgentFromDraft,
   formatRoomMentionToken,
   replaceOrRemoveAutoMentionToken,
   type RoomMemberLike,
-} from './client/lib/room-model.js';
+} from './client/shared/lib/room-model.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useRoomCardsStore } from './client/stores/room-store.js';

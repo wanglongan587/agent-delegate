@@ -1,4 +1,3 @@
-/// <reference path="./highlight-powershell.d.ts" />
 import { common, createLowlight } from 'lowlight';
 import powershell from 'highlight.js/lib/languages/powershell';
 import { createElement, type ReactNode } from 'react';

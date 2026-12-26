@@ -6,7 +6,34 @@ import {
   type WorkspaceKind,
   parsePlanDiffToScopedDiff,
 } from '@agent-delegate/contracts';
-import type { WorkbenchTab } from '../stores/workbench-store.js';
+
+export type FileTabMode = 'rendered' | 'source' | 'diff' | 'image';
+
+export interface AllChangesWorkbenchTab {
+  readonly id: 'all_changes';
+  readonly kind: 'all_changes';
+  readonly pinned: true;
+}
+
+export interface FileWorkbenchTab {
+  readonly id: string;
+  readonly kind: 'file';
+  readonly path: string;
+  readonly displayPath: string;
+  readonly pinned: boolean;
+  readonly mode: FileTabMode;
+  readonly isExternal: boolean;
+  readonly lineStart?: number;
+  readonly lineEnd?: number;
+  readonly column?: number;
+  readonly workspaceId?: string;
+  readonly channelId?: string;
+  readonly subtaskId?: string;
+  readonly runId?: string;
+  readonly notice?: string | null;
+}
+
+export type WorkbenchTab = AllChangesWorkbenchTab | FileWorkbenchTab;
 
 export type DiffGranularity = 'stat' | 'full';
 

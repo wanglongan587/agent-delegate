@@ -3,8 +3,8 @@
 // 并在具备真实 diff / A6 回执数据时附带同源 +N −M 统计。
 import type { EventEnvelope, ExecutionPlan } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import type { InternalTextKind } from '../lib/internal-text.js';
-import { computeRawDiffTotals, computeReviewTotals } from '../lib/merge-gate.js';
+import type { InternalTextKind } from '../shared/lib/internal-text.js';
+import { computeRawDiffTotals, computeReviewTotals } from '../shared/lib/merge-gate.js';
 import { registerDomainEventListener } from './app-store.js';
 import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';

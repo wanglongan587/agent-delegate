@@ -3,7 +3,7 @@ import {
   computeRawDiffTotals,
   computeReviewTotals,
   countVerifyFailures,
-} from '../../lib/merge-gate.js';
+} from '../../shared/lib/merge-gate.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';

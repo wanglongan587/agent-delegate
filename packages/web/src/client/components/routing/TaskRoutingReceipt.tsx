@@ -1,9 +1,9 @@
 import type { TaskRoutingReceipt } from '@agent-delegate/contracts';
 import { ChevronDown, ChevronRight, GitBranch, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
-import { adapterDisplayName } from '../../lib/engine-availability.js';
+import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 
 export interface TaskRoutingReceiptProps {
   readonly receipt: TaskRoutingReceipt;

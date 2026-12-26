@@ -25,26 +25,26 @@ import {
   restoreFocusToVisibleTarget,
   useIsNarrowViewport,
 } from '../../hooks/useStudioNavigation.js';
-import { ApiClientError } from '../../lib/api-client.js';
+import { ApiClientError } from '../../shared/api/api-client.js';
 import {
   adaptPlanDiffToScopedDiff,
   disambiguateFileTabLabels,
   formatScopeTabTitle,
   isValidPlanDiffPayload,
   isValidScopedDiffPayload,
-} from '../../lib/diff-adapter.js';
-import { resolveDefaultDiffScope, resolvePlanMergeGate } from '../../lib/diff-scope.js';
-import { computeRawDiffTotals, computeReviewTotals } from '../../lib/merge-gate.js';
-import { isMarkdownFilePath } from '../../lib/path-linkifier.js';
-import { resolveChannelPlan } from '../../lib/plan-selector.js';
-import { getVocab } from '../../lib/vocab.js';
+} from '../../shared/lib/diff-adapter.js';
+import { resolveDefaultDiffScope, resolvePlanMergeGate } from '../../shared/lib/diff-scope.js';
+import { computeRawDiffTotals, computeReviewTotals } from '../../shared/lib/merge-gate.js';
+import { isMarkdownFilePath } from '../../shared/lib/path-linkifier.js';
+import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
+import { getVocab } from '../../shared/lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
 import { openSystemLogDock } from '../../stores/ui-actions.js';
-import { planStatusWord } from '../../lib/status-dict.js';
+import { planStatusWord } from '../../shared/lib/status-dict.js';
 import {
   EMPTY_CHANNEL_WORKBENCH,
   useWorkbenchStore,
@@ -57,8 +57,8 @@ import {
 } from '../workbench/EvidenceTabsBody.js';
 import { FileExplorerSidebar } from '../workbench/FileExplorerSidebar.js';
 import { FileWorkbenchViewer } from '../workbench/FileWorkbenchViewer.js';
-import { Modal } from '../ui/Modal.js';
-import { Popover } from '../ui/Popover.js';
+import { Modal } from '../../shared/ui/Modal.js';
+import { Popover } from '../../shared/ui/Popover.js';
 import { QuickFilePickerPopover } from '../workbench/QuickFilePickerPopover.js';
 import { SnapshotRestoreDialog } from '../workbench/SnapshotRestoreDialog.js';
 import { WorktreeActionDialog } from '../workbench/WorktreeActionDialog.js';

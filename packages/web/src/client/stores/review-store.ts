@@ -9,7 +9,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import { ApiClientError } from '../lib/api-client.js';
+import { ApiClientError } from '../shared/api/api-client.js';
 import { getSharedApiClient, useAppStore } from './app-store.js';
 import { useChatStore } from './chat-store.js';
 import { useInboxStore } from './inbox-store.js';
@@ -26,7 +26,7 @@ import {
   type HunkDecisionFingerprintEntry,
   type HunkDecisions,
   type ReviewTotals,
-} from '../lib/merge-gate.js';
+} from '../shared/lib/merge-gate.js';
 
 export interface ReviewPendingNavTarget {
   readonly workspaceId: string;

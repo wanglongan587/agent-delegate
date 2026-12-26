@@ -13,14 +13,14 @@ import {
   engineConsequenceDetailLines,
   engineConsequenceShortChips,
   engineDisplayName,
-} from '../../lib/engine-consequences.js';
+} from '../../shared/lib/engine-consequences.js';
 import {
   engineAvailabilityDetail,
   engineAvailabilityLabel,
-} from '../../lib/engine-availability.js';
-import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+} from '../../shared/lib/engine-availability.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import { useAppStore } from '../../stores/app-store.js';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 
 function adapterMonogram(adapterId: string): string {
   switch (adapterId) {

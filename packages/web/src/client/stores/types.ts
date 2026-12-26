@@ -31,8 +31,8 @@ import type {
   WorkspaceWorktreesResponse,
   WorktreeMergeConflictPayload,
 } from '@agent-delegate/contracts';
-import type { ApiClientError } from '../lib/api-client.js';
-import type { WsConnectionStatus } from '../lib/ws-client.js';
+import type { ApiClientError } from '../shared/api/api-client.js';
+import type { WsConnectionStatus } from '../shared/api/ws-client.js';
 
 export type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'invalid_token';
 export type ThemeMode = 'dark' | 'light';

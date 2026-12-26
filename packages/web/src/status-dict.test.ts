@@ -12,8 +12,8 @@ import {
   runStatusWord,
   subtaskRunStatusWord,
   subtaskStatusWord,
-} from './client/lib/status-dict.js';
-import { resolvePlanMergeGate } from './client/lib/diff-scope.js';
+} from './client/shared/lib/status-dict.js';
+import { resolvePlanMergeGate } from './client/shared/lib/diff-scope.js';
 
 describe('status dictionary (07 §5.5 / §8.2 #8 · M0 状态中文化)', () => {
   it('keeps the prototype STATUS dictionary verbatim as the single source', () => {

@@ -4,15 +4,15 @@ import type {
   Subtask,
   TurnTimelineItem,
 } from '@agent-delegate/contracts';
-import type { ExecutionSpineStatus, ExecutionSubtaskStats } from '../components/ui/ExecutionSpine.js';
+import type { ExecutionSpineStatus, ExecutionSubtaskStats } from '../shared/ui/ExecutionSpine.js';
 import {
   timelineItemToTurnToolItem,
   toolCallEntryToTurnToolItem,
   type TurnToolItem,
 } from '../components/stream/TurnToolGroup.js';
 import type { RunStreamBuffer } from '../stores/types.js';
-import { isUserStoppedReason } from './engine-availability.js';
-import { planStatusWord, subtaskStatusWord } from './status-dict.js';
+import { isUserStoppedReason } from '../shared/lib/engine-availability.js';
+import { planStatusWord, subtaskStatusWord } from '../shared/lib/status-dict.js';
 
 export function splitThinkingBlocks(content: string): {
   readonly thinking: string | null;

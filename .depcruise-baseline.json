@@ -1,10 +1,7 @@
 {
   "violations": [
     "no-circular::packages/web/src/client/hooks/useStudioNavigation.ts::packages/web/src/client/stores/ui-actions.ts::[packages/web/src/client/stores/ui-actions.ts -> packages/web/src/client/hooks/useStudioNavigation.ts]",
-    "no-circular::packages/web/src/client/lib/diff-adapter.ts::packages/web/src/client/stores/workbench-store.ts::[packages/web/src/client/stores/workbench-store.ts -> packages/web/src/client/stores/app-store.ts -> packages/web/src/client/lib/diff-adapter.ts]",
     "no-circular::packages/web/src/client/stores/inbox-store.ts::packages/web/src/client/stores/review-store.ts::[packages/web/src/client/stores/review-store.ts -> packages/web/src/client/stores/inbox-store.ts]",
-    "web-no-reverse-into-components::packages/web/src/client/hooks/useStudioNavigation.ts::packages/web/src/client/components/ui/dialog-a11y.ts",
-    "web-no-reverse-into-components::packages/web/src/client/lib/stream-model.ts::packages/web/src/client/components/stream/TurnToolGroup.tsx",
-    "web-no-reverse-into-components::packages/web/src/client/lib/stream-model.ts::packages/web/src/client/components/ui/ExecutionSpine.tsx"
+    "web-no-reverse-into-components::packages/web/src/client/lib/stream-model.ts::packages/web/src/client/components/stream/TurnToolGroup.tsx"
   ]
 }

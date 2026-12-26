@@ -3,9 +3,9 @@ import { type ReactElement, useEffect, useState } from 'react';
 import {
   getCachedBlobObjectUrl,
   putCachedBlobObjectUrl,
-} from '../../lib/api-client.js';
+} from '../../shared/api/api-client.js';
 import { getSharedApiClient } from '../../stores/app-store.js';
-import { Modal } from '../ui/index.js';
+import { Modal } from '../../shared/ui/index.js';
 
 export interface ChannelAttachmentImageProps {
   readonly channelId: string;

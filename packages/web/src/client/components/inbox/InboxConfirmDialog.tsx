@@ -5,8 +5,8 @@ import {
   type OverlayLayerHandle,
   registerOverlayLayer,
   restoreFocusAfterOverlayClose,
-} from '../ui/dialog-a11y.js';
-import { Button } from '../ui/index.js';
+} from '../../shared/ui/dialog-a11y.js';
+import { Button } from '../../shared/ui/index.js';
 import type { ConfirmAction } from './inbox-desk-helpers.js';
 
 export interface InboxConfirmDialogProps {

@@ -55,11 +55,6 @@
       "lines": 2384,
       "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
     },
-    "packages/web/src/client/components/ui/ComposerShell.tsx": {
-      "owner": "@agent-delegate/web",
-      "lines": 1071,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
     "packages/web/src/client/components/workbench/FileExplorerSidebar.tsx": {
       "owner": "@agent-delegate/web",
       "lines": 943,
@@ -68,11 +63,6 @@
     "packages/web/src/client/components/workbench/FileWorkbenchViewer.tsx": {
       "owner": "@agent-delegate/web",
       "lines": 2349,
-      "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
-    },
-    "packages/web/src/client/lib/api-client.ts": {
-      "owner": "@agent-delegate/web",
-      "lines": 1227,
       "splitPlan": "Decompose into Feature-Sliced modules under client/features/<slice>/ with sub-components, hooks, and public interface.json (<500 lines each)."
     },
     "packages/web/src/client/lib/inbox-model.ts": {
@@ -107,7 +97,7 @@
     },
     "packages/web/src/client/stores/workbench-store.ts": {
       "owner": "@agent-delegate/web",
-      "lines": 903,
+      "lines": 884,
       "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
     },
     "packages/web/src/client/styles/assets.css": {

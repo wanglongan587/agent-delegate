@@ -1,9 +1,9 @@
 import { AlertTriangle, Check, Inbox, Plus, RefreshCw, RotateCcw } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { formatRelativeTime } from '../../lib/format-time.js';
-import { INBOX_KIND_SPECS, INBOX_PROMISES } from '../../lib/inbox-kinds.js';
+import { formatRelativeTime } from '../../shared/lib/format-time.js';
+import { INBOX_KIND_SPECS, INBOX_PROMISES } from '../../shared/lib/inbox-kinds.js';
 import type { ActiveRunsCoverage } from '../../stores/inbox-store.js';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 import {
   CardKindIcon,
   cardKindLabel,

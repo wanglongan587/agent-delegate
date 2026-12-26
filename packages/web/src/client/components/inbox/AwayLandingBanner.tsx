@@ -1,7 +1,7 @@
 import { type ReactElement } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 
 /**
  * 离开 ≥30 分钟且存在阻塞项时的首次自动落地摘要条（契约 3.6）。

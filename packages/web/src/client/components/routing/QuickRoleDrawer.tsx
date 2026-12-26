@@ -8,9 +8,9 @@ import {
 } from '@agent-delegate/contracts';
 import { Check, Info, Shield, Terminal, Wrench } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
-import { adapterDisplayName } from '../../lib/engine-availability.js';
+import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
-import { Button, Drawer } from '../ui/index.js';
+import { Button, Drawer } from '../../shared/ui/index.js';
 
 export interface QuickRoleDrawerProps {
   readonly open: boolean;

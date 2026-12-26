@@ -11,7 +11,7 @@ import { LiveTurnExecutionSpine } from './client/components/stream/LiveTurnExecu
 import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
-import { presentExecutionFailure } from './client/lib/engine-availability.js';
+import { presentExecutionFailure } from './client/shared/lib/engine-availability.js';
 import { createAppStore, useAppStore } from './client/stores/app-store.js';
 import { createChatStore } from './client/stores/chat-store.js';
 import type { RunStreamBuffer } from './client/stores/types.js';

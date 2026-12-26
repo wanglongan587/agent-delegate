@@ -16,8 +16,8 @@ import { act, createElement, type ReactElement } from 'react';
 import { App } from './client/App.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
 import { WorkspaceImportDialog } from './client/components/layout/WorkspaceImportDialog.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import type { BriefFact, InboxModel } from './client/lib/inbox-model.js';
 import {
   getSharedWsClient,

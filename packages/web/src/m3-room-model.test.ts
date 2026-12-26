@@ -14,11 +14,11 @@ import {
   ROUTING_REASON_WORDS,
   routingReasonWord,
   toRoomMembers,
-} from './client/lib/room-model.js';
+} from './client/shared/lib/room-model.js';
 import {
   engineConsequenceChips,
   engineConsequenceDetailLines,
-} from './client/lib/engine-consequences.js';
+} from './client/shared/lib/engine-consequences.js';
 
 function makeMember(id: string, displayName: string, enabled = true): RosterAgent {
   return {

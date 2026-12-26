@@ -19,17 +19,17 @@ import type {
   RosterAgent,
   Subtask,
 } from '@agent-delegate/contracts';
-import { adapterDisplayName } from './engine-availability.js';
+import { adapterDisplayName } from '../shared/lib/engine-availability.js';
 import {
   computeReviewTotals,
   countVerifyFailures,
   getLatestSubtaskRun,
   verifySummaryLabel,
   type ReviewTotals,
-} from './merge-gate.js';
-import { permissionCategoryLabel, planStatusWord } from './status-dict.js';
+} from '../shared/lib/merge-gate.js';
+import { permissionCategoryLabel, planStatusWord } from '../shared/lib/status-dict.js';
 export { permissionCategoryLabel };
-import { INBOX_KIND_SPECS, type InboxKind, type PresenceState } from './inbox-kinds.js';
+import { INBOX_KIND_SPECS, type InboxKind, type PresenceState } from '../shared/lib/inbox-kinds.js';
 
 /** 「无进展」阈值：20 分钟没有任何输出（07 §6 失败态表）。 */
 export const STALLED_THRESHOLD_MS = 20 * 60 * 1000;

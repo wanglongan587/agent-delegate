@@ -12,7 +12,7 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
-import { CommandDialog } from './client/components/ui/index.js';
+import { CommandDialog } from './client/shared/ui/index.js';
 import { useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 

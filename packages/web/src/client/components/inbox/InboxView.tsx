@@ -20,7 +20,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import type {
   ConflictInboxCard,
   DeliveryInboxCard,
@@ -28,7 +28,7 @@ import type {
   PermissionInboxCard,
   PlanInboxCard,
 } from '../../lib/inbox-model.js';
-import { getVocab } from '../../lib/vocab.js';
+import { getVocab } from '../../shared/lib/vocab.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import {
@@ -43,7 +43,7 @@ import {
   rememberNavigationOrigin,
 } from '../../stores/ui-actions.js';
 import { SidebarToggleButton } from '../layout/StageHeader.js';
-import { Button } from '../ui/index.js';
+import { Button } from '../../shared/ui/index.js';
 import {
   type ConfirmAction,
   type DeskGroup,

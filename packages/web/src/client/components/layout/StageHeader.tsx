@@ -1,8 +1,8 @@
 import { ArrowLeft, PanelLeft, Search } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
-import { formatModShortcut } from '../../lib/platform.js';
-import { getVocab } from '../../lib/vocab.js';
+import { formatModShortcut } from '../../shared/lib/platform.js';
+import { getVocab } from '../../shared/lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';

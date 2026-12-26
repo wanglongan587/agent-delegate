@@ -23,9 +23,9 @@ import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js
 import { SubtaskDetailDrawer } from './client/components/stream/SubtaskDetailDrawer.js';
 import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
-import { MarkdownView } from './client/components/ui/MarkdownView.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { classifyInternalText } from './client/lib/internal-text.js';
+import { MarkdownView } from './client/shared/ui/MarkdownView.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { classifyInternalText } from './client/shared/lib/internal-text.js';
 import { deriveLiveTurnSpine } from './client/lib/stream-model.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';

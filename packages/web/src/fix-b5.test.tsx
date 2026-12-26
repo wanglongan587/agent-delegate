@@ -24,14 +24,14 @@ import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { EvidenceArtifactsTab, EvidenceTerminalTab } from './client/components/workbench/EvidenceTabsBody.js';
 import { FileExplorerSidebar } from './client/components/workbench/FileExplorerSidebar.js';
 import { QuickFilePickerPopover } from './client/components/workbench/QuickFilePickerPopover.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { disambiguateFileTabLabels, formatScopeTabTitle } from './client/lib/diff-adapter.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { disambiguateFileTabLabels, formatScopeTabTitle } from './client/shared/lib/diff-adapter.js';
 import {
   MAX_HIGHLIGHT_TOTAL_LINES,
   detectLanguageFromPathOrHint,
   tokenizeCodeBlock,
-} from './client/lib/syntax-highlight.js';
-import { getVocab } from './client/lib/vocab.js';
+} from './client/shared/lib/syntax-highlight.js';
+import { getVocab } from './client/shared/lib/vocab.js';
 import {
   getSharedWsClient,
   makeScopedDiffKey,

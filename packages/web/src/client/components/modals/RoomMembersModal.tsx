@@ -6,10 +6,10 @@ import type {
 } from '@agent-delegate/contracts';
 import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
+import { adapterDisplayName, getAgentAvailability } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
-import { Badge, Button, Modal } from '../ui/index.js';
+import { Badge, Button, Modal } from '../../shared/ui/index.js';
 
 export interface RoomMembersModalProps {
   readonly open: boolean;

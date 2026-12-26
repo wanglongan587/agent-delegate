@@ -42,12 +42,12 @@ import type {
   WorktreeSubtaskCreatedPayload,
 } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import { ApiClient, ApiClientError } from '../lib/api-client.js';
+import { ApiClient, ApiClientError } from '../shared/api/api-client.js';
 import {
   dedupeInFlightDiffRequest,
   isValidPlanDiffPayload,
   makeDiffInFlightKey,
-} from '../lib/diff-adapter.js';
+} from '../shared/lib/diff-adapter.js';
 import {
   getSharedApiClient,
   registerDomainEventListener,

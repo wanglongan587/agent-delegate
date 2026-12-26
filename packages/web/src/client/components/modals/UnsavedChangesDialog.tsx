@@ -1,6 +1,6 @@
 import { type ReactElement } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
-import { Button, Modal } from '../ui/index.js';
+import { Button, Modal } from '../../shared/ui/index.js';
 
 /**
  * Unsaved draft protection modal (Contract §3.7 / 2C-2):

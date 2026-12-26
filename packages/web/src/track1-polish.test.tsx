@@ -17,8 +17,8 @@ import type {
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { StageHeader } from './client/components/layout/StageHeader.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { adaptPlanDiffToScopedDiff, clearInFlightDiffRequests } from './client/lib/diff-adapter.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { adaptPlanDiffToScopedDiff, clearInFlightDiffRequests } from './client/shared/lib/diff-adapter.js';
 import {
   getSharedWsClient,
   makeScopedDiffKey,

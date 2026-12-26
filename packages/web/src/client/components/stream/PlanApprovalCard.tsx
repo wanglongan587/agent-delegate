@@ -1,8 +1,8 @@
 import type { ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/contracts';
 import { AlertTriangle, Pencil, Square } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import { planStatusWord, STATUS_DICT } from '../../lib/status-dict.js';
-import { Button } from '../ui/index.js';
+import { planStatusWord, STATUS_DICT } from '../../shared/lib/status-dict.js';
+import { Button } from '../../shared/ui/index.js';
 
 export interface PlanApprovalCardProps {
   readonly plan: ExecutionPlan;

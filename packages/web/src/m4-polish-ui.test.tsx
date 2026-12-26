@@ -8,7 +8,7 @@ import type { Channel, RosterAgent, Workspace } from '@agent-delegate/contracts'
 import { WorkspaceCommandPalette as CommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
-import { formatModShortcut, isMacPlatform } from './client/lib/platform.js';
+import { formatModShortcut, isMacPlatform } from './client/shared/lib/platform.js';
 import { useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePaletteStore } from './client/stores/palette-store.js';

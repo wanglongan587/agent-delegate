@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { decodeHunkId, type ExecutionPlan } from '@agent-delegate/contracts';
-import { ApiClient, ApiClientError } from './client/lib/api-client.js';
-import { clearInFlightDiffRequests } from './client/lib/diff-adapter.js';
+import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
+import { clearInFlightDiffRequests } from './client/shared/lib/diff-adapter.js';
 import { setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
-import { resolveFullMergeGate } from './client/lib/merge-gate.js';
+import { resolveFullMergeGate } from './client/shared/lib/merge-gate.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

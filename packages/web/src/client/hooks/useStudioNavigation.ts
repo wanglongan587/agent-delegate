@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { isElementFocusable } from '../components/ui/dialog-a11y.js';
+import { isElementFocusable } from '../shared/ui/dialog-a11y.js';
 import { useAppStore } from '../stores/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
 import { useInboxStore } from '../stores/inbox-store.js';

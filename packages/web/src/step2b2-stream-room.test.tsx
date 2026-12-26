@@ -16,7 +16,7 @@ import { act, createElement, type ReactElement } from 'react';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import {
   deriveLiveTurnSpine,
   derivePlanExecutionSpine,

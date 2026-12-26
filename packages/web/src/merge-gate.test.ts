@@ -11,7 +11,7 @@ import {
   resolveFullMergeGate,
   verifyStatusSummary,
   type MergeGateInput,
-} from './client/lib/merge-gate.js';
+} from './client/shared/lib/merge-gate.js';
 
 function makeFile(path: string, hunkCount: number, addPer: number, delPer: number): DiffFileEntry {
   return {

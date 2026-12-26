@@ -14,7 +14,7 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
-import { insertMentionToken, resolveMentionsFromText } from './client/lib/composer-parser.js';
+import { insertMentionToken, resolveMentionsFromText } from './client/shared/lib/composer-parser.js';
 import { useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 

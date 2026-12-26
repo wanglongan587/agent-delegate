@@ -19,7 +19,7 @@ import {
   INBOX_KINDS,
   INBOX_KIND_SPECS,
   INBOX_PROMISES,
-} from './client/lib/inbox-kinds.js';
+} from './client/shared/lib/inbox-kinds.js';
 import {
   deriveBrief,
   deriveInbox,

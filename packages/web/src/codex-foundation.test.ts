@@ -4,8 +4,8 @@ import path from 'node:path';
 import { describe, it, mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { EventEnvelope, Message, ToolCallFullOutputResponse } from '@agent-delegate/contracts';
-import { ApiClient } from './client/lib/api-client.js';
-import { isClickableBacktickPath, isLocalFileHref } from './client/lib/path-linkifier.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { isClickableBacktickPath, isLocalFileHref } from './client/shared/lib/path-linkifier.js';
 import {
   detectLanguageFromPathOrHint,
   KEYWORDS_BY_LANG,
@@ -14,7 +14,7 @@ import {
   MAX_HIGHLIGHT_TOTAL_LINES,
   renderHighlightedLine,
   tokenizeCodeLine,
-} from './client/lib/syntax-highlight.js';
+} from './client/shared/lib/syntax-highlight.js';
 import { createChatStore } from './client/stores/chat-store.js';
 
 function makeMockResponse(status: number, body: unknown): Response {

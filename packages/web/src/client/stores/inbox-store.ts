@@ -15,7 +15,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import { ApiClient, ApiClientError } from '../lib/api-client.js';
+import { ApiClient, ApiClientError } from '../shared/api/api-client.js';
 import {
   deriveBrief,
   deriveInbox,
@@ -30,7 +30,7 @@ import {
   type PlanInboxCard,
 } from '../lib/inbox-model.js';
 import { getSharedApiClient, registerDomainEventListener, useAppStore } from './app-store.js';
-import { resolveChannelPlan } from '../lib/plan-selector.js';
+import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
 import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useReviewStore } from './review-store.js';

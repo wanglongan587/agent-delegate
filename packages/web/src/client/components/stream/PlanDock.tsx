@@ -6,9 +6,9 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 'react';
-import { countVerifyFailures, getLatestSubtaskRun } from '../../lib/merge-gate.js';
-import { planStatusWord } from '../../lib/status-dict.js';
-import { PresenceMark } from '../ui/PresenceMark.js';
+import { countVerifyFailures, getLatestSubtaskRun } from '../../shared/lib/merge-gate.js';
+import { planStatusWord } from '../../shared/lib/status-dict.js';
+import { PresenceMark } from '../../shared/ui/PresenceMark.js';
 import { formatThinkingDuration } from './TurnThinkingHeader.js';
 
 export interface PlanDockProps {

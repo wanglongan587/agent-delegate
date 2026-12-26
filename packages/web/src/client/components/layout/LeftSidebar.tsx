@@ -39,13 +39,13 @@ import { usePaletteStore } from '../../stores/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
 import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions.js';
-import { formatModShortcut } from '../../lib/platform.js';
-import { resolveChannelPlan } from '../../lib/plan-selector.js';
-import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
-import { resolveWorkspaceHead } from '../../lib/vocab.js';
-import { BrandMark, Button, Modal } from '../ui/index.js';
-import { isElementFocusable, isNodeLike, registerOverlayLayer } from '../ui/dialog-a11y.js';
-import { PresenceMark } from '../ui/PresenceMark.js';
+import { formatModShortcut } from '../../shared/lib/platform.js';
+import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
+import { adapterDisplayName, getAgentAvailability } from '../../shared/lib/engine-availability.js';
+import { resolveWorkspaceHead } from '../../shared/lib/vocab.js';
+import { BrandMark, Button, Modal } from '../../shared/ui/index.js';
+import { isElementFocusable, isNodeLike, registerOverlayLayer } from '../../shared/ui/dialog-a11y.js';
+import { PresenceMark } from '../../shared/ui/PresenceMark.js';
 
 export interface LeftSidebarProps {
   readonly className?: string;

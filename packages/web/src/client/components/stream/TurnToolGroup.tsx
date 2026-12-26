@@ -7,7 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiClientError } from '../../lib/api-client.js';
+import { ApiClientError } from '../../shared/api/api-client.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import type { ToolCallEntry } from '../../stores/types.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';

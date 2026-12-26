@@ -17,15 +17,15 @@ import { AwayLandingBanner } from './client/components/inbox/AwayLandingBanner.j
 import { InboxView } from './client/components/inbox/InboxView.js';
 import { TodoDrawer } from './client/components/inbox/TodoDrawer.js';
 import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesDialog.js';
-import { ApiClient, ApiClientError } from './client/lib/api-client.js';
+import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
 import {
   INBOX_BLOCKING_PROMISES,
   INBOX_KINDS,
   INBOX_KIND_SPECS,
   INBOX_LATER_PROMISES,
   INBOX_PROMISES,
-} from './client/lib/inbox-kinds.js';
-import { FIRST_RUN_INTENTS } from './client/lib/starter-intents.js';
+} from './client/shared/lib/inbox-kinds.js';
+import { FIRST_RUN_INTENTS } from './client/shared/lib/starter-intents.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';

@@ -19,9 +19,9 @@ import { App } from './client/App.js';
 import { PlanApprovalCard } from './client/components/stream/PlanApprovalCard.js';
 import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js';
 import { PlanProposalRejectedCard } from './client/components/stream/PlanProposalRejectedCard.js';
-import { ApiClient, ApiClientError } from './client/lib/api-client.js';
-import { setStoredToken } from './client/lib/auth.js';
-import { INBOX_KINDS, INBOX_PROMISES } from './client/lib/inbox-kinds.js';
+import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
+import { setStoredToken } from './client/shared/api/auth.js';
+import { INBOX_KINDS, INBOX_PROMISES } from './client/shared/lib/inbox-kinds.js';
 import {
   deriveInbox,
   type ActiveRunFact,

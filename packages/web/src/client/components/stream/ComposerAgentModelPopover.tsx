@@ -29,15 +29,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import { shortModelLabel } from '../../lib/composer-parser.js';
+import { shortModelLabel } from '../../shared/lib/composer-parser.js';
 import {
   adapterDisplayName,
   defaultModelForEngine,
   engineAvailabilityDetail,
   engineAvailabilityLabel,
   getEngineAvailability,
-} from '../../lib/engine-availability.js';
-import { EngineBrandIcon } from '../ui/index.js';
+} from '../../shared/lib/engine-availability.js';
+import { EngineBrandIcon } from '../../shared/ui/index.js';
 
 export function effortDisplayLabel(effort: ReasoningEffort | null | undefined): string {
   switch (effort) {

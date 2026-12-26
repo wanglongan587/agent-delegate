@@ -7,9 +7,9 @@ import {
   type NextSpeaker,
   type RoomMemberLike,
   routingReasonWord,
-} from '../../lib/room-model.js';
-import { registerOverlayLayer } from '../ui/dialog-a11y.js';
-import { Button } from '../ui/index.js';
+} from '../../shared/lib/room-model.js';
+import { registerOverlayLayer } from '../../shared/ui/dialog-a11y.js';
+import { Button } from '../../shared/ui/index.js';
 
 export interface LastRealRoutingSummary {
   readonly speakerId: string | null;

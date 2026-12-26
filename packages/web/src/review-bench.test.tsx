@@ -13,7 +13,7 @@ import type {
   Workspace,
 } from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import { makeScopedDiffKey, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';

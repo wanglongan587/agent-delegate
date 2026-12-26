@@ -14,11 +14,11 @@ import {
   codexMarkdownUrlTransform,
   MarkdownView,
   stabilizeStreamingMarkdown,
-} from './client/components/ui/MarkdownView.js';
+} from './client/shared/ui/MarkdownView.js';
 import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { parseFileTarget } from './client/lib/path-linkifier.js';
-import { getVocab } from './client/lib/vocab.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { parseFileTarget } from './client/shared/lib/path-linkifier.js';
+import { getVocab } from './client/shared/lib/vocab.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
@@ -806,7 +806,7 @@ describe('Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri E
 
   it('enforces all 6 Red Lines across Stage C TSX files', () => {
     const stageCFiles = [
-      'components/ui/MarkdownView.tsx',
+      'shared/ui/MarkdownView.tsx',
       'components/stream/TurnThinkingHeader.tsx',
       'components/stream/TurnToolGroup.tsx',
       'components/stream/CenterEditorialStream.tsx',

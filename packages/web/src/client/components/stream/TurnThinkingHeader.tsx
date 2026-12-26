@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { prefersReducedMotion } from '../../lib/motion.js';
+import { prefersReducedMotion } from '../../shared/lib/motion.js';
 
 export interface TurnThinkingHeaderProps {
   readonly turnKey?: string | number;

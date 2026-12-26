@@ -10,7 +10,7 @@ import { App } from './client/App.js';
 import { WorkspaceCommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesDialog.js';
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import { dispatchDomainEvent, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/stores/inbox-store.js';

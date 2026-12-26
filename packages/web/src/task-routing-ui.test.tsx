@@ -17,8 +17,8 @@ import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesD
 import { RoutingGroupEditor } from './client/components/routing/RoutingGroupEditor.js';
 import { TaskRoutingReceiptBar } from './client/components/routing/TaskRoutingReceipt.js';
 import { UnifiedComposer } from './client/components/stream/UnifiedComposer.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import {
   getSharedWsClient,
   setSharedApiClient,

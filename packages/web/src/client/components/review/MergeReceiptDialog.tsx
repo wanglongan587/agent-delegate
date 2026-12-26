@@ -1,12 +1,12 @@
 import { type ReactElement, useRef } from 'react';
 import type { ExecutionPlanStatus } from '@agent-delegate/contracts';
-import { useDialogAccessibility } from '../ui/dialog-a11y.js';
+import { useDialogAccessibility } from '../../shared/ui/dialog-a11y.js';
 import {
   isBulkAckSatisfied,
   resolveFullMergeGate,
   type DeliveryState,
   type ReviewTotals,
-} from '../../lib/merge-gate.js';
+} from '../../shared/lib/merge-gate.js';
 
 export interface MergeReceiptDialogProps {
   readonly open: boolean;

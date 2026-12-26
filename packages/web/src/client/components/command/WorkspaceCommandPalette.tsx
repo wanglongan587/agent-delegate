@@ -1,5 +1,5 @@
 import { type ReactElement, useEffect, useMemo } from 'react';
-import { adapterDisplayName } from '../../lib/engine-availability.js';
+import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import type { InboxCard } from '../../lib/inbox-model.js';
 import {
   applyRecents,
@@ -11,9 +11,9 @@ import {
   type PaletteItem,
   type PaletteRunningEntry,
   type PaletteSource,
-} from '../../lib/palette-model.js';
-import { isMacPlatform } from '../../lib/platform.js';
-import { resolveChannelPlan } from '../../lib/plan-selector.js';
+} from '../../shared/lib/palette-model.js';
+import { isMacPlatform } from '../../shared/lib/platform.js';
+import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
@@ -32,7 +32,7 @@ import {
   switchSurface,
   toggleEvidencePane,
 } from '../../stores/ui-actions.js';
-import { CommandDialog, type CommandGroup } from '../ui/CommandDialog.js';
+import { CommandDialog, type CommandGroup } from '../../shared/ui/CommandDialog.js';
 
 function formatCardLabel(card: InboxCard): string {
   switch (card.kind) {

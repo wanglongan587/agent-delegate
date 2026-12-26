@@ -8,8 +8,8 @@ import {
   Modal,
   PillSelect,
   Popover,
-} from './client/components/ui/index.js';
-import { isElementFocusable } from './client/components/ui/dialog-a11y.js';
+} from './client/shared/ui/index.js';
+import { isElementFocusable } from './client/shared/ui/dialog-a11y.js';
 
 async function flushMicrotasks(ticks = 5): Promise<void> {
   for (let i = 0; i < ticks; i += 1) {

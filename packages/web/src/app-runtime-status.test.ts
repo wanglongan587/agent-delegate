@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { EventEnvelope, RuntimeStatusResponse } from '@agent-delegate/contracts';
 import { createAppStore } from './client/stores/app-store.js';
-import type { ApiClient } from './client/lib/api-client.js';
+import type { ApiClient } from './client/shared/api/api-client.js';
 
 function runtimeStatus(activeRuns: number, latestSeqId: number): RuntimeStatusResponse {
   return {

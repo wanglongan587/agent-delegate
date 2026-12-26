@@ -26,11 +26,11 @@ import {
   engineAvailabilityDetail,
   engineAvailabilityLabel,
   selectAvailableEngine,
-} from '../../lib/engine-availability.js';
-import { engineDisplayName } from '../../lib/engine-consequences.js';
-import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+} from '../../shared/lib/engine-availability.js';
+import { engineDisplayName } from '../../shared/lib/engine-consequences.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
-import { Badge, Button } from '../ui/index.js';
+import { Badge, Button } from '../../shared/ui/index.js';
 
 /**
  * M3 C7-A：信任档 radio 组（后端只有三档；「只读」是每次 run 的上下文标志，不是角色档位）。

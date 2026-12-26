@@ -1,10 +1,10 @@
 import type { Channel, Workspace } from '@agent-delegate/contracts';
 import { ArrowRight, FolderOpen, ListChecks, Users } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { getThreadStarterPrompts } from '../../lib/starter-intents.js';
-import { getVocab } from '../../lib/vocab.js';
+import { getThreadStarterPrompts } from '../../shared/lib/starter-intents.js';
+import { getVocab } from '../../shared/lib/vocab.js';
 import { TeamQuickSetupCard } from '../routing/TeamQuickSetupCard.js';
-import { BrandMark, Button } from '../ui/index.js';
+import { BrandMark, Button } from '../../shared/ui/index.js';
 
 export interface EmptyThreadStarterProps {
   readonly workspace: Workspace | null;

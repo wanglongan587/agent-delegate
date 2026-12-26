@@ -23,8 +23,8 @@ import type {
   UpdateGroupRoomRequest,
 } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import type { ApiClient } from '../lib/api-client.js';
-import { foldPathToWorkspaceRelative } from '../lib/path-linkifier.js';
+import type { ApiClient } from '../shared/api/api-client.js';
+import { foldPathToWorkspaceRelative } from '../shared/lib/path-linkifier.js';
 import {
   type DaemonReconnectedInfo,
   getSharedApiClient,

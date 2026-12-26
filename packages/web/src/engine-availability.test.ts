@@ -6,7 +6,7 @@ import {
   engineAvailabilityLabel,
   getAgentAvailability,
   presentExecutionFailure,
-} from './client/lib/engine-availability.js';
+} from './client/shared/lib/engine-availability.js';
 
 describe('engine recovery presentation', () => {
   it('turns provider quota jargon into an actionable recovery path', () => {

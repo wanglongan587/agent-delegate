@@ -17,8 +17,8 @@ import type {
 } from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { ReviewDialogs } from './client/components/review/ReviewDialogs.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { clearInFlightDiffRequests } from './client/lib/diff-adapter.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { clearInFlightDiffRequests } from './client/shared/lib/diff-adapter.js';
 import {
   getSharedWsClient,
   makeScopedDiffKey,

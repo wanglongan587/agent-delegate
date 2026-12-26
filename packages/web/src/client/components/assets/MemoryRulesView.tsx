@@ -1,12 +1,12 @@
 import type { AgentMemo, McpServerRef, RosterAgent, Workspace, WorkspaceMemory } from '@agent-delegate/contracts';
 import { AlertTriangle, BookOpen, Check, Copy, FileText, Pencil, RefreshCw, Save, Undo2 } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
-import { formatMemoryByteCount, validateMemoryMarkdown } from '../../lib/workspace-memory.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
+import { formatMemoryByteCount, validateMemoryMarkdown } from '../../shared/lib/workspace-memory.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { usePaletteStore } from '../../stores/palette-store.js';
 import { RoutingGroupEditor } from '../routing/RoutingGroupEditor.js';
-import { Button, EmptyState, SegmentedTabs } from '../ui/index.js';
+import { Button, EmptyState, SegmentedTabs } from '../../shared/ui/index.js';
 
 /**
  * M3 记忆与规则（07 §4 S6；M3-WORKNOTES §4 C5-A）。

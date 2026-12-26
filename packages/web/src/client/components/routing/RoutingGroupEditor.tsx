@@ -34,10 +34,10 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { adapterDisplayName } from '../../lib/engine-availability.js';
-import { formatRelativeTime } from '../../lib/format-time.js';
+import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
+import { formatRelativeTime } from '../../shared/lib/format-time.js';
 import { useAppStore } from '../../stores/app-store.js';
-import { Badge, Button, Modal } from '../ui/index.js';
+import { Badge, Button, Modal } from '../../shared/ui/index.js';
 import { QuickRoleDrawer } from './QuickRoleDrawer.js';
 import { TaskRoutingReceiptBar } from './TaskRoutingReceipt.js';
 

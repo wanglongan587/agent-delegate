@@ -11,14 +11,14 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import { CenterStream } from './client/components/layout/CenterStream.js';
-import { CommandDialog } from './client/components/ui/CommandDialog.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { CommandDialog } from './client/shared/ui/CommandDialog.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import {
   applyAutocompleteReplacement,
   detectAutocompleteTrigger,
   resolveMentionsFromText,
   resolveSkillsFromText,
-} from './client/lib/composer-parser.js';
+} from './client/shared/lib/composer-parser.js';
 import {
   getSharedWsClient,
   setSharedApiClient,

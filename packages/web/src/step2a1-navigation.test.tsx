@@ -16,8 +16,8 @@ import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import { App } from './client/App.js';
 import { WorkspaceCommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
-import { ApiClient } from './client/lib/api-client.js';
-import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
+import { ApiClient } from './client/shared/api/api-client.js';
+import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import type { BriefFact, InboxModel } from './client/lib/inbox-model.js';
 import {
   getSharedWsClient,
@@ -870,9 +870,9 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
     assert.match(wbCss, /\.thread-row:has\(:focus-visible\)\s+\.thread-row-actions/);
     assert.match(wbCss, /@media\s*\(hover:\s*none\)/);
 
-    assert.equal(existsSync(path.join(srcDir, 'client/components/ui/CommandPalette.tsx')), false);
-    const uiDialog = readFileSync(path.join(srcDir, 'client/components/ui/CommandDialog.tsx'), 'utf8');
-    assert.equal(uiDialog.includes('stores/'), false, 'components/ui/CommandDialog.tsx 不得直接依赖业务 store');
+    assert.equal(existsSync(path.join(srcDir, 'client/shared/ui/CommandPalette.tsx')), false);
+    const uiDialog = readFileSync(path.join(srcDir, 'client/shared/ui/CommandDialog.tsx'), 'utf8');
+    assert.equal(uiDialog.includes('stores/'), false, 'shared/ui/CommandDialog.tsx 不得直接依赖业务 store');
 
     // LeftSidebar retired standalone #sidebar-inbox in 2B-3 (migrated to global TodoDrawer + CommandPalette)
     // and subagent-tree in 2B-2; retains #sidebar-assets until 2C-2

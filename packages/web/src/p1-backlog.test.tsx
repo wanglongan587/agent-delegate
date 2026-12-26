@@ -14,7 +14,7 @@ import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
 import { RoomMembersModal } from './client/components/modals/RoomMembersModal.js';
 import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import { setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { createRoomChannel } from './client/stores/channel-actions.js';
 import { useChatStore } from './client/stores/chat-store.js';

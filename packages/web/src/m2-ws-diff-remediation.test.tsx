@@ -13,12 +13,12 @@ import type {
   WorkspaceWorktreesResponse,
 } from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { ApiClient } from './client/lib/api-client.js';
+import { ApiClient } from './client/shared/api/api-client.js';
 import {
   DaemonWsClient,
   type ReplayTruncatedContext,
   type WebSocketLike,
-} from './client/lib/ws-client.js';
+} from './client/shared/api/ws-client.js';
 import {
   createAppStore,
   getSharedWsClient,

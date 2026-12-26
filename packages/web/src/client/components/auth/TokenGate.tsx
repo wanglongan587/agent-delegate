@@ -1,7 +1,7 @@
 import { Eye, EyeOff, KeyRound, ShieldAlert, Terminal } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
-import { Badge, Button } from '../ui/index.js';
+import { Badge, Button } from '../../shared/ui/index.js';
 
 export interface TokenGateProps {
   readonly onAuthenticated?: () => void;

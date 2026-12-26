@@ -14,14 +14,14 @@ import {
   Users,
 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import {
   INBOX_BLOCKING_PROMISES,
   INBOX_KIND_SPECS,
   INBOX_LATER_PROMISES,
   INBOX_PROMISES,
   isInboxKind,
-} from '../../lib/inbox-kinds.js';
+} from '../../shared/lib/inbox-kinds.js';
 import {
   derivePermissionPathCheck,
   formatTrustModeLabel,
@@ -42,8 +42,8 @@ import {
   createNewThread,
   rememberNavigationOrigin,
 } from '../../stores/ui-actions.js';
-import { Button, Drawer } from '../ui/index.js';
-import { PresenceMark } from '../ui/PresenceMark.js';
+import { Button, Drawer } from '../../shared/ui/index.js';
+import { PresenceMark } from '../../shared/ui/PresenceMark.js';
 import type { ConfirmAction } from './inbox-desk-helpers.js';
 import { InboxConfirmDialog } from './InboxConfirmDialog.js';
 import { SteerInline, StopInline } from './SteerInline.js';
