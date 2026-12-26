@@ -62,18 +62,18 @@ test(
       '--test',
       resolveContractsDistTestPath(),
       'packages/daemon/dist-test/adapters/sqlite/channel-adapter-override.test.js',
-      'packages/web/dist-test/app-runtime-status.test.js',
-      'packages/web/dist-test/engine-availability.test.js',
+      'packages/web/dist-test/client/shared/state/runtime-status.test.js',
+      'packages/web/dist-test/client/shared/lib/engine-availability.test.js',
     ]);
 
     if (process.env.AD_SKIP_BROWSER_RESILIENCE !== '1') {
       run(process.execPath, [
         '--disable-warning=ExperimentalWarning',
-        'tests/e2e-wave2/executor-recovery.mjs',
+        'tests/e2e/browser/executor-recovery.mjs',
       ]);
       run(process.execPath, [
         '--disable-warning=ExperimentalWarning',
-        'tests/e2e-wave2/browser-smoke.mjs',
+        'tests/e2e/browser/browser-smoke.mjs',
       ]);
     }
   },

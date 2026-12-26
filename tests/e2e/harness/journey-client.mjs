@@ -17,7 +17,7 @@ import {
   runCli,
   sleep,
   startDaemon,
-} from '../../e2e/harness/index.mjs';
+} from './index.mjs';
 
 export {
   CLI_BIN,
@@ -584,14 +584,14 @@ export async function startWave2Daemon({
       try {
         await collector.close();
       } catch (err) {
-        process.stderr.write(`[wave2-client] Warning closing WS collector: ${String(err)}\n`);
+        process.stderr.write(`[journey-client] Warning closing WS collector: ${String(err)}\n`);
       }
     }
 
     try {
       await daemon.stop({ signal: 'SIGTERM', graceMs: 4_000 });
     } catch (err) {
-      process.stderr.write(`[wave2-client] Warning stopping daemon ${daemonPid}: ${String(err)}\n`);
+      process.stderr.write(`[journey-client] Warning stopping daemon ${daemonPid}: ${String(err)}\n`);
     }
 
     await world.cleanup();

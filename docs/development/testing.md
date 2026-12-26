@@ -52,8 +52,7 @@ pnpm run test:worktree
 node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
 
 # 4. 跨平台契约与守护进程 E2E（Windows 使用 --platform cross，Linux/macOS 使用 --platform all）
-node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all --platform auto
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
+node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform auto --suite journeys
 
 # 5. 执行韧性回归与真实 Chromium 浏览器故障切换/工作台全链路冒烟
 pnpm run test:resilience

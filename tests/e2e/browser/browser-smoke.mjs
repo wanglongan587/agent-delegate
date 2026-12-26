@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { startWave2Daemon } from './harness/wave2-client.mjs';
+import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 

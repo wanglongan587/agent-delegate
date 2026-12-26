@@ -51,7 +51,7 @@ import {
   withFreshDaemon,
   writeTeeWrapperStub,
 } from './harness/index.mjs';
-import { executeTestFiles, resolveTierTestFiles } from './run-e2e.mjs';
+import { executeTestFiles, resolveTestFiles } from './run-e2e.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -678,15 +678,15 @@ async function runGateA() {
       }
     }
 
-    if (rel === 'run-e2e.mjs' || /^tier[1-4][\\/]/.test(rel)) {
+    if (rel === 'run-e2e.mjs' || /^(?:journeys|platform-posix|platform-windows)[\\/]/.test(rel)) {
       if (content.includes('entrypointBin')) {
         throw new Error(`Production file ${rel} must not override daemon entrypointBin`);
       }
     }
   }
 
-  // Collect all tier1..tier4 test files via registerHooks preload in isolated child process
-  const tierFiles = resolveTierTestFiles('all', E2E_ROOT);
+  // Collect all journey/platform test files via registerHooks preload in isolated child process
+  const tierFiles = resolveTestFiles({ platform: 'all', suite: 'journeys', e2eRoot: E2E_ROOT });
   const collectorDriver = `
     import { pathToFileURL } from 'node:url';
     const files = JSON.parse(process.env.E2E_TIER_FILES || '[]');

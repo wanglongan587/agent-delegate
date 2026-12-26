@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { startWave2Daemon } from '../harness/wave2-client.mjs';
+import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto modes, L1 router, teammate relay & R/W permissions) E2E', () => {
   it('verifies OpenMaus Group Chat L0/L1 routing, defaultResponderMode switching, delta session reuse, project R/W vs virtual toolless mode, and teammate relay', async () => {

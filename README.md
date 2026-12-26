@@ -114,8 +114,7 @@ agent-delegate/
 ├── pnpm-workspace.yaml         # Workspace packages & zero-build security policy
 ├── tsconfig.base.json          # Shared TypeScript (~5.9.3, ES2023, NodeNext) config
 ├── tests/
-│   ├── e2e/                    # Contract & daemon E2E suites
-│   └── e2e-wave2/              # Multi-agent E2E suites & Chromium browser resilience smoke
+│   └── e2e/                    # Unified journeys, platform-posix/windows, browser & harness suites
 └── packages/
     ├── shared/                 # Isomorphic Zod contracts (evolving to @agent-delegate/contracts)
     ├── daemon/                 # @agent-delegate/daemon local daemon & CLI drivers
@@ -195,22 +194,19 @@ pnpm -r test
 # Run standalone real-CLI smoke script in CI self-test mode (uses fake-* stubs)
 node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
 
-# Run Wave 1 E2E suite (276 contract & daemon tests)
-env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all
-
-# Run Wave 2 end-to-end suites (multi-agent workflows)
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
+# Run unified E2E suites (journeys + POSIX platform on Linux/macOS; --platform cross on Windows)
+env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform auto --suite journeys
 
 # Execution resilience gate: build, engine availability/failover unit tests, real browser recovery flow,
 # and the legacy workbench browser smoke
 pnpm test:resilience
 
-# List or filter Wave 2 E2E suites
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs --list
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs --filter "create-pr"
+# List or filter unified E2E journey suites
+node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --list --platform cross
+node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --filter "create-pr" --platform cross
 
 # Run Chromium browser smoke against the built SPA
-node --disable-warning=ExperimentalWarning tests/e2e-wave2/browser-smoke.mjs
+node --disable-warning=ExperimentalWarning tests/e2e/browser/browser-smoke.mjs
 
 # Clean compiled dist artifacts
 pnpm -r clean

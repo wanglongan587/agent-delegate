@@ -54,7 +54,7 @@ export function resolveWebDistDir(options?: StaticSpaOptions): string | undefine
 
   const moduleDir = import.meta.dirname;
   if (typeof moduleDir === 'string' && moduleDir.length > 0) {
-    const monorepoCandidate = path.resolve(moduleDir, '..', '..', '..', 'web', 'dist', 'client');
+    const monorepoCandidate = path.resolve(moduleDir, '..', '..', '..', '..', 'web', 'dist', 'client');
     if (fs.existsSync(monorepoCandidate)) {
       return monorepoCandidate;
     }

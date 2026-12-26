@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { startWave2Daemon } from '../harness/wave2-client.mjs';
+import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Steer/Queue/Abort & Worktree Isolation E2E', () => {
   it('probes 5 executable drivers (antigravity/claude/codex/opencode/pi efforts) + 2 readonly integrations (cursor/antigravity)', async () => {

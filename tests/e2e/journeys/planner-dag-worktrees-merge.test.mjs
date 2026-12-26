@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { startWave2Daemon } from '../harness/wave2-client.mjs';
+import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks, PermissionBroker, Merge/GC & Negative Gates E2E', () => {
   it('runs dirty repo -> propose_plan -> 409/dirty_snapshot -> parallel codex/opencode/pi + permission resolve -> review/delivery -> diff/logs -> merge + GC', async () => {

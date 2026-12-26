@@ -54,10 +54,8 @@ jobs:
         run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test
         run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
-      - name: Run Wave 1 E2E suites (full POSIX + cross-platform)
-        run: env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all --platform all
-      - name: Run Wave 2 E2E suites
-        run: node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
+      - name: Run unified E2E suites (journeys + POSIX platform)
+        run: env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform all --suite journeys
       - name: Install isolated Playwright Chromium and run browser smoke + execution resilience
         run: |
           npm install --prefix "$RUNNER_TEMP/pw-smoke" --no-save playwright
@@ -102,10 +100,8 @@ jobs:
         run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test
         run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
-      - name: Run cross-platform Wave 1 E2E suites on Windows
-        run: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all --platform cross
-      - name: Run Wave 2 E2E suites
-        run: node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
+      - name: Run cross-platform E2E journey suites on Windows
+        run: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform cross --suite journeys
       - name: Run execution resilience unit & failover regressions
         run: pnpm run test:resilience -- --skip-browser
 

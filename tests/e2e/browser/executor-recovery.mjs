@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { startWave2Daemon } from './harness/wave2-client.mjs';
+import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 const OUT_DIR = path.join(os.tmpdir(), 'ad-executor-recovery-e2e');
 fs.mkdirSync(OUT_DIR, { recursive: true });

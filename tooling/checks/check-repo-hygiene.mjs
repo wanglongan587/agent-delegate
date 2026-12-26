@@ -572,8 +572,8 @@ export function checkRepoHygiene(options = {}) {
     }
 
     if (
-      /^tests\/e2e-wave2\/[^/]+\.mjs$/i.test(rel) &&
-      !['run-e2e-wave2.mjs', 'browser-smoke.mjs', 'executor-recovery.mjs'].includes(
+      /^tests\/e2e\/browser\/[^/]+\.mjs$/i.test(rel) &&
+      !['browser-smoke.mjs', 'executor-recovery.mjs'].includes(
         path.posix.basename(rel),
       )
     ) {

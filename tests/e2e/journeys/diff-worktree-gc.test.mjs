@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { startWave2Daemon } from '../harness/wave2-client.mjs';
+import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 function gitInDir(cwd, args) {
   return spawnSync('git', ['--no-optional-locks', '-c', 'core.quotepath=false', ...args], {

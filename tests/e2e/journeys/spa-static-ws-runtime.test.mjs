@@ -8,7 +8,7 @@ import {
   WEB_DIST_INDEX,
   assertCleanCliResult,
   startWave2Daemon,
-} from '../harness/wave2-client.mjs';
+} from '../harness/journey-client.mjs';
 
 function extractReferencedAssets(indexHtml) {
   const refs = [];

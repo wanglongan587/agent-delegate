@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { FAKE_BINS, startWave2Daemon, waitUntil } from '../harness/wave2-client.mjs';
+import { FAKE_BINS, startWave2Daemon, waitUntil } from '../harness/journey-client.mjs';
 
 describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Skills E2E', () => {
   it('verifies doctor, presets, room templates, git/repo-less workspaces, two-level memory sync, skill scan/import + symlink rejection, roster CRUD, and sandbox mount', async () => {

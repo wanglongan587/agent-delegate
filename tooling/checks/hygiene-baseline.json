@@ -1,12 +1,6 @@
 {
   "docAndArtifactExemptions": [],
-  "legacyNamingExemptions": [
-    "tests/e2e-wave2/",
-    "tests/e2e/tier1/",
-    "tests/e2e/tier2/",
-    "tests/e2e/tier3/",
-    "tests/e2e/tier4/"
-  ],
+  "legacyNamingExemptions": [],
   "distPollutionExemptPackages": [],
   "fixCssExemptions": []
 }
