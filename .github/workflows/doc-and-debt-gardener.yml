@@ -1,0 +1,41 @@
+name: Doc and Debt Gardener
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gardener:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: "pnpm"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify zero node-gyp native addons
+        run: |
+          if [ -n "$(find node_modules \( -name '*.node' -o -name 'binding.gyp' \) -print -quit)" ]; then
+            echo "Forbidden native addon or binding.gyp detected in node_modules" >&2
+            find node_modules \( -name '*.node' -o -name 'binding.gyp' \) >&2
+            exit 1
+          fi
+      - name: Build and typecheck workspace
+        run: pnpm -r build && pnpm -r typecheck
+      - name: Run all static gates (zero-baselines, docs, unused-exports, contracts, depcruise, hygiene)
+        run: pnpm run check:gates
+      - name: Run governance gate self-tests (Clean-Stderr)
+        run: pnpm run test:tooling
+      - name: Run domain & application mutation testing
+        run: pnpm run test:mutate

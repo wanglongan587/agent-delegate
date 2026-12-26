@@ -52,6 +52,32 @@ describe('tooling/checks/run-gates', () => {
       // Empty baselines in synthetic root
       const checksDir = path.join(root, 'tooling/checks');
       fs.mkdirSync(checksDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(checksDir, 'hygiene-baseline.json'),
+        JSON.stringify({
+          docAndArtifactExemptions: [],
+          legacyNamingExemptions: [],
+          distPollutionExemptPackages: [],
+          fixCssExemptions: [],
+        }),
+      );
+      fs.writeFileSync(path.join(checksDir, 'size-baseline.json'), JSON.stringify({ modules: {} }));
+      fs.writeFileSync(
+        path.join(checksDir, 'quality-baseline.json'),
+        JSON.stringify({
+          eslintExemptions: {},
+          stylelintExemptions: {},
+          sourceTextTestExemptions: [],
+        }),
+      );
+      fs.writeFileSync(
+        path.join(checksDir, 'unused-exports-baseline.json'),
+        JSON.stringify({ unusedExports: [] }),
+      );
+      fs.copyFileSync(
+        path.join(THIS_DIR, 'check-zero-baselines.mjs'),
+        path.join(checksDir, 'check-zero-baselines.mjs'),
+      );
 
       // Initialize git index so check-repo-hygiene git ls-files works cleanly
       const { execFileSync } = await import('node:child_process');
@@ -64,7 +90,7 @@ describe('tooling/checks/run-gates', () => {
 
       const res = await runAllStaticGates({ repoRoot: root, checksDir });
       // Note: default baseline paths point to REAL_ROOT baselines, so synthetic repo without legacy baselined files reports stale-exemption violations, proving every gate ran!
-      assert.equal(res.steps.length, 6);
+      assert.equal(res.steps.length, 7);
       assert.deepEqual(
         res.steps.map((s) => s.name),
         [
@@ -74,6 +100,7 @@ describe('tooling/checks/run-gates', () => {
           'feature-interfaces',
           'unused-exports',
           'code-quality',
+          'zero-baselines',
         ],
       );
     } finally {

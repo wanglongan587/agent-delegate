@@ -73,6 +73,16 @@ export async function runAllStaticGates(options = {}) {
     );
   }
 
+  const checkZeroBaselinesPath = path.join(checksDir, 'check-zero-baselines.mjs');
+  if (fs.existsSync(checkZeroBaselinesPath)) {
+    const mod = await import(pathToFileURL(checkZeroBaselinesPath).href);
+    await runStep(
+      'zero-baselines',
+      () => mod.checkZeroBaselines({ repoRoot }),
+      mod.formatZeroBaselinesReport,
+    );
+  }
+
   const failedSteps = steps.filter((s) => !s.ok);
   return {
     ok: failedSteps.length === 0,
