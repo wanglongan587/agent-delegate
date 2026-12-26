@@ -158,11 +158,35 @@ function extractMarkdownLinks(markdown) {
   return links;
 }
 
+const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+function parseSymbolDirective(rawSpec) {
+  const trimmed = rawSpec.trim();
+  const hashIdx = trimmed.indexOf('#');
+  if (hashIdx <= 0) return null;
+  const targetSpec = trimmed.slice(0, hashIdx);
+  if (!targetSpec || /\s/.test(targetSpec)) return null;
+  const rawSymList = trimmed.slice(hashIdx + 1).trim();
+  if (!rawSymList) return null;
+  const syms = [];
+  for (const part of rawSymList.split(',')) {
+    const sym = part.trim();
+    if (!IDENT_RE.test(sym)) return null;
+    syms.push(sym);
+  }
+  return { targetSpec, syms };
+}
+
 function stripInlineCodeSpans(text) {
   return text
-    .split('\n')
-    .map((line) => line.replace(/(`+)([^`]|`(?!\1))*?\1/g, (m) => ' '.repeat(m.length)))
-    .join('\n');
+    .replace(/\r\n/g, '\n')
+    .split(/(\n[ \t]*\n)/)
+    .map((chunk, idx) =>
+      idx % 2 === 1
+        ? chunk
+        : chunk.replace(/(`+)([^`]|`(?!\1))*?\1/g, (m) => m.replace(/[^\n]/g, ' ')),
+    )
+    .join('');
 }
 
 export function extractAdrDecisionBody(markdown) {
@@ -174,12 +198,11 @@ export function extractAdrDecisionBody(markdown) {
   }
   while (idx < lines.length) {
     const trimmed = lines[idx].trim();
+    const headerDirective = /^<!--\s*@symbols:([\s\S]*?)-->$/.exec(trimmed);
     if (
       trimmed === '' ||
       /^-\s+\*\*(?:Status|Date|Deciders|Supersedes|Superseded-by)\*\*:/i.test(trimmed) ||
-      /^<!--\s*@symbols:\s*[^\s#]+#\s*[A-Za-z_$][A-Za-z0-9_$]*(?:\s*,\s*[A-Za-z_$][A-Za-z0-9_$]*)*\s*-->$/.test(
-        trimmed,
-      )
+      (headerDirective !== null && parseSymbolDirective(headerDirective[1]) !== null)
     ) {
       idx += 1;
       continue;
@@ -193,7 +216,7 @@ function isProductionSymbolTarget(targetRel) {
   if (!targetRel || targetRel.startsWith('..') || path.isAbsolute(targetRel)) return false;
   if (!/^(?:packages|tooling|scripts)\//.test(targetRel)) return false;
   if (targetRel.startsWith('packages/test-kit/')) return false;
-  const isProdBinJs = /^packages\/[^/]+\/bin\/[^/]+\.js$/i.test(targetRel);
+  const isProdBinJs = /^packages\/[^/]+\/bin\/.+\.js$/i.test(targetRel);
   if (!isProdBinJs && (!/\.(?:ts|tsx|mts|mjs|rs)$/i.test(targetRel) || targetRel.endsWith('.d.ts'))) {
     return false;
   }
@@ -233,9 +256,129 @@ function resolveTsModulePath(fromDir, spec) {
 }
 
 function hasExportModifier(node) {
-  return Boolean(
-    node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
-  );
+  return Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
+}
+
+function hasDefaultModifier(node) {
+  return Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword));
+}
+
+function extractTsBindingNames(nameNode, symbols) {
+  if (ts.isIdentifier(nameNode)) {
+    symbols.add(nameNode.text);
+  } else if (ts.isObjectBindingPattern(nameNode) || ts.isArrayBindingPattern(nameNode)) {
+    for (const el of nameNode.elements) {
+      if (ts.isBindingElement(el)) extractTsBindingNames(el.name, symbols);
+    }
+  }
+}
+
+function stripRustCommentsAndLiterals(source) {
+  let out = '';
+  for (let i = 0; i < source.length; ) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      let depth = 1;
+      i += 2;
+      while (i < source.length && depth > 0) {
+        if (source[i] === '/' && source[i + 1] === '*') {
+          depth += 1;
+          i += 2;
+        } else if (source[i] === '*' && source[i + 1] === '/') {
+          depth -= 1;
+          i += 2;
+        } else {
+          if (source[i] === '\n') out += '\n';
+          i += 1;
+        }
+      }
+      out += ' ';
+      continue;
+    }
+    if ((ch === 'r' || (ch === 'b' && next === 'r')) && (i === 0 || !/[A-Za-z0-9_]/.test(source[i - 1]))) {
+      let j = ch === 'b' ? i + 2 : i + 1;
+      let hashes = 0;
+      while (j < source.length && source[j] === '#') {
+        hashes += 1;
+        j += 1;
+      }
+      if (source[j] === '"') {
+        j += 1;
+        const closeSeq = `"${'#'.repeat(hashes)}`;
+        const end = source.indexOf(closeSeq, j);
+        i = end >= 0 ? end + closeSeq.length : source.length;
+        out += '""';
+        continue;
+      }
+    }
+    if (ch === '"') {
+      i += 1;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+        } else if (source[i] === '"') {
+          i += 1;
+          break;
+        } else {
+          if (source[i] === '\n') out += '\n';
+          i += 1;
+        }
+      }
+      out += '""';
+      continue;
+    }
+    if (ch === "'") {
+      const charLit = /^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^'\\\n])'/.exec(source.slice(i));
+      if (charLit) {
+        i += charLit[0].length;
+        out += "''";
+        continue;
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function stripRustCfgTestItems(code) {
+  const cfgRe = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]/g;
+  let result = '';
+  let cursor = 0;
+  let match;
+  while ((match = cfgRe.exec(code)) !== null) {
+    if (match.index < cursor) continue;
+    result += code.slice(cursor, match.index);
+    let i = match.index + match[0].length;
+    let braceDepth = 0;
+    let startedBlock = false;
+    while (i < code.length) {
+      const c = code[i];
+      if (!startedBlock && c === ';') {
+        i += 1;
+        break;
+      }
+      if (c === '{') {
+        braceDepth += 1;
+        startedBlock = true;
+      } else if (c === '}' && startedBlock) {
+        braceDepth -= 1;
+        if (braceDepth === 0) {
+          i += 1;
+          break;
+        }
+      }
+      i += 1;
+    }
+    cursor = i;
+    cfgRe.lastIndex = i;
+  }
+  return result + code.slice(cursor);
 }
 
 export function collectExportedSymbolsFromCode(absFilePath, visited = new Set()) {
@@ -250,8 +393,7 @@ export function collectExportedSymbolsFromCode(absFilePath, visited = new Set())
   const symbols = new Set();
 
   if (ext === '.rs') {
-    // Strip #[cfg(test)] mod tests { ... } blocks before scanning pub symbols
-    const prodContent = content.replace(/#\[cfg\(test\)\][\s\S]*$/m, '');
+    const prodContent = stripRustCfgTestItems(stripRustCommentsAndLiterals(content));
     const itemRe =
       /\bpub(?:\s*\([^)]*\))?\s+(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?(?:fn|struct|enum|trait|type|const|static|mod)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
     let m;
@@ -277,15 +419,13 @@ export function collectExportedSymbolsFromCode(absFilePath, visited = new Set())
         ts.isInterfaceDeclaration(stmt) ||
         ts.isTypeAliasDeclaration(stmt) ||
         ts.isEnumDeclaration(stmt)) &&
-      hasExportModifier(stmt) &&
-      stmt.name
+      hasExportModifier(stmt)
     ) {
-      symbols.add(stmt.name.text);
+      if (stmt.name) symbols.add(stmt.name.text);
+      if (hasDefaultModifier(stmt)) symbols.add('default');
     } else if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
-        if (ts.isIdentifier(decl.name)) {
-          symbols.add(decl.name.text);
-        }
+        extractTsBindingNames(decl.name, symbols);
       }
     } else if (ts.isExportAssignment(stmt)) {
       symbols.add('default');
@@ -488,36 +628,17 @@ export function checkDocs(options = {}) {
     let dm;
     while ((dm = directiveRe.exec(strippedForDirectives)) !== null) {
       const rawSpec = dm[1].trim();
-      const hashIdx = rawSpec.indexOf('#');
-      if (hashIdx <= 0) {
+      const parsedDirective = parseSymbolDirective(rawSpec);
+      if (!parsedDirective) {
         violations.push({
           rule: 'invalid-symbol-directive',
           path: rel,
-          message: `Malformed @symbols directive "<!-- @symbols: ${rawSpec} -->" (expected "<relative-path>#<SymbolA,SymbolB>")`,
-          fix: `Format the directive in ${rel} as "<!-- @symbols: <relative-path>#<ExportedSymbol> -->".`,
-        });
-        continue;
-      }
-      const targetSpec = rawSpec.slice(0, hashIdx).trim();
-      const rawSymList = rawSpec.slice(hashIdx + 1).trim();
-      const syms = rawSymList
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (
-        !targetSpec ||
-        /\s/.test(targetSpec) ||
-        syms.length === 0 ||
-        syms.some((s) => !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(s))
-      ) {
-        violations.push({
-          rule: 'invalid-symbol-directive',
-          path: rel,
-          message: `Malformed @symbols directive "<!-- @symbols: ${rawSpec} -->" (must list at least one valid exported identifier)`,
+          message: `Malformed @symbols directive "<!-- @symbols: ${rawSpec} -->" (expected "<relative-path>#<ExportedSymbol>[,<ExportedSymbol2>]")`,
           fix: `Format the directive in ${rel} as "<!-- @symbols: <relative-path>#<ExportedSymbol>[,<ExportedSymbol2>] -->".`,
         });
         continue;
       }
+      const { targetSpec, syms } = parsedDirective;
       const targetFile = path.resolve(mdDir, targetSpec);
       const targetRel = path.relative(repoRoot, targetFile).replace(/\\/g, '/');
       if (targetRel.startsWith('..') || path.isAbsolute(targetRel)) {

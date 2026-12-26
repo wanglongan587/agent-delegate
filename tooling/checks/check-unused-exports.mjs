@@ -58,8 +58,11 @@ function getProdPackageDir(relPath) {
   const [, pkgDir, subPath] = match;
   if (!/^(?:src|bin)\//.test(subPath)) return null;
   if (/\.(?:test|spec)\.[^/]+$/i.test(subPath)) return null;
-  if (/(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?)\//i.test(subPath)) return null;
-  if (/test-fixture|test-harness/i.test(subPath)) return null;
+  if (/(?:^|\/)(?:__tests__|__mocks__)\//i.test(subPath)) return null;
+  if (pkgDir !== 'test-kit') {
+    if (/(?:^|\/)(?:tests?|fixtures?)\//i.test(subPath)) return null;
+    if (/test-fixture|test-harness/i.test(subPath)) return null;
+  }
   return pkgDir;
 }
 
@@ -79,7 +82,7 @@ function collectSourceFiles(repoRoot) {
         } else if (ent.isFile()) {
           if (ent.name.endsWith('.d.ts')) continue;
           const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
-          if (/\.(?:ts|tsx|mts|mjs)$/.test(ent.name) || /^packages\/[^/]+\/bin\/[^/]+\.js$/.test(rel)) {
+          if (/\.(?:ts|tsx|mts|mjs)$/.test(ent.name) || /^packages\/[^/]+\/bin\/.+\.js$/.test(rel)) {
             results.push(rel);
           }
         }
@@ -232,6 +235,18 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         continue;
       }
 
+      if (
+        ts.isImportEqualsDeclaration(stmt) &&
+        ts.isExternalModuleReference(stmt.moduleReference) &&
+        ts.isStringLiteralLike(stmt.moduleReference.expression)
+      ) {
+        const spec = stmt.moduleReference.expression.text;
+        markProdPackageUsed(prodPkgDir, spec);
+        const target = resolveImportTarget(relPath, spec, fileSet, pkgEntryMap);
+        markConsumed(target, '*');
+        continue;
+      }
+
       if (ts.isExportDeclaration(stmt)) {
         const spec =
           stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)
@@ -379,37 +394,44 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
   return { declaredExports, consumed, usedProdPackagesByPkgDir };
 }
 
-function getAutomaticJsxRuntimePackage(repoRoot, pkgDir, files) {
+function getAutomaticJsxRuntimePackages(repoRoot, pkgDir, files) {
+  const runtimes = new Set();
   const hasProdTsx = files.some(
     (relPath) => getProdPackageDir(relPath) === pkgDir && relPath.endsWith('.tsx'),
   );
-  if (!hasProdTsx) return null;
+  if (!hasProdTsx) return runtimes;
   const absPkgDir = path.join(repoRoot, 'packages', pkgDir);
-  if (!fs.existsSync(absPkgDir)) return null;
+  if (!fs.existsSync(absPkgDir)) return runtimes;
   for (const ent of fs.readdirSync(absPkgDir, { withFileTypes: true })) {
     if (
       !ent.isFile() ||
       !/^tsconfig.*\.json$/i.test(ent.name) ||
-      /^tsconfig\.test\.json$/i.test(ent.name)
+      /^tsconfig\.(?:.*\.)?(?:test|spec|e2e)(?:\..*)?\.json$/i.test(ent.name)
     ) {
       continue;
     }
     const filePath = path.join(absPkgDir, ent.name);
     const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = ts.parseConfigFileTextToJson(filePath, raw);
-    const compilerOptions = parsed.config?.compilerOptions;
-    if (
-      compilerOptions &&
-      (compilerOptions.jsx === 'react-jsx' || compilerOptions.jsx === 'react-jsxdev')
-    ) {
+    if (!parsed.config || parsed.error) continue;
+    const resolved = ts.parseJsonConfigFileContent(
+      parsed.config,
+      ts.sys,
+      absPkgDir,
+      undefined,
+      filePath,
+    );
+    const jsx = resolved.options?.jsx;
+    if (jsx === ts.JsxEmit.ReactJSX || jsx === ts.JsxEmit.ReactJSXDev) {
       const importSource =
-        typeof compilerOptions.jsxImportSource === 'string' && compilerOptions.jsxImportSource.trim()
-          ? compilerOptions.jsxImportSource.trim()
+        typeof resolved.options.jsxImportSource === 'string' &&
+        resolved.options.jsxImportSource.trim()
+          ? resolved.options.jsxImportSource.trim()
           : 'react';
-      return extractBarePackageName(importSource) ?? importSource;
+      runtimes.add(extractBarePackageName(importSource) ?? importSource);
     }
   }
-  return null;
+  return runtimes;
 }
 
 export function checkUnusedExports(options = {}) {
@@ -481,9 +503,8 @@ export function checkUnusedExports(options = {}) {
       if (prodDeps.length === 0) continue;
 
       const usedDeps = new Set(usedProdPackagesByPkgDir.get(pkgDir) ?? []);
-      const automaticJsxPkg = getAutomaticJsxRuntimePackage(repoRoot, pkgDir, files);
-      if (automaticJsxPkg) {
-        usedDeps.add(automaticJsxPkg);
+      for (const jsxPkg of getAutomaticJsxRuntimePackages(repoRoot, pkgDir, files)) {
+        usedDeps.add(jsxPkg);
       }
 
       for (const depName of prodDeps) {

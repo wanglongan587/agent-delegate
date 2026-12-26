@@ -234,6 +234,73 @@ describe('tooling/checks/check-unused-exports', () => {
     }
   });
 
+  it('resolves inherited tsconfig extends for automatic JSX runtime, excludes tsconfig.spec.json, and recognizes import=require & nested bin/*.js', () => {
+    const { root, baselinePath } = makeTempWorkspace();
+    try {
+      // Base tsconfig defines react-jsx; packages/ui inherits it via extends
+      fs.writeFileSync(
+        path.join(root, 'tsconfig.jsx-base.json'),
+        JSON.stringify({ compilerOptions: { jsx: 'react-jsx' } }),
+      );
+      fs.mkdirSync(path.join(root, 'packages/ui/src'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/ui/package.json'),
+        JSON.stringify({ name: '@agent-delegate/ui', dependencies: { react: '^19.0.0' } }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/ui/tsconfig.json'),
+        JSON.stringify({ extends: '../../tsconfig.jsx-base.json' }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/ui/src/index.tsx'),
+        'export function App() { return <div />; }\n',
+      );
+
+      // packages/spec-only has react-jsx ONLY in tsconfig.spec.json -> must still flag unused react
+      fs.mkdirSync(path.join(root, 'packages/spec-only/src'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/spec-only/package.json'),
+        JSON.stringify({ name: '@agent-delegate/spec-only', dependencies: { react: '^19.0.0' } }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/spec-only/tsconfig.spec.json'),
+        JSON.stringify({ compilerOptions: { jsx: 'react-jsx' } }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/spec-only/src/index.tsx'),
+        'export function SpecApp() { return <div />; }\n',
+      );
+
+      // packages/daemon uses TS `import x = require(...)` and nested `bin/sub/cli.js`
+      fs.mkdirSync(path.join(root, 'packages/daemon/bin/sub'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/daemon',
+          dependencies: { 'cjs-dep': '^1.0.0', 'nested-bin-dep': '^1.0.0' },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/index.ts'),
+        "import cjs = require('cjs-dep');\nexport const value = cjs;\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/bin/sub/cli.js'),
+        "import 'nested-bin-dep';\n",
+      );
+
+      const res = checkUnusedExports({ repoRoot: root, baselinePath });
+      assert.equal(res.ok, false);
+      const unusedDeps = res.violations
+        .filter((v) => v.rule === 'unused-prod-dependency')
+        .map((v) => `${v.path}:${v.symbol}`)
+        .sort();
+      assert.deepEqual(unusedDeps, ['packages/spec-only/package.json:react']);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies the live repository passes checkUnusedExports with zero unused production dependencies', () => {
     const res = checkUnusedExports();
     assert.equal(res.ok, true, formatUnusedExportsReport(res));

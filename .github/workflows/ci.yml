@@ -61,7 +61,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/stryker-incremental.json
-          key: stryker-incremental-${{ runner.os }}-${{ hashFiles('stryker.config.mjs', 'tsconfig.base.json', 'packages/contracts/tsconfig.build.json', 'packages/daemon/tsconfig.test.json', 'packages/contracts/src/**/*.ts', 'packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts') }}
+          key: stryker-incremental-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'stryker.config.mjs', 'tsconfig.base.json', 'packages/contracts/tsconfig.build.json', 'packages/daemon/tsconfig.test.json', 'packages/contracts/src/**/*.ts', 'packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts') }}
           restore-keys: |
             stryker-incremental-${{ runner.os }}-
       - name: Run incremental mutation testing gate

@@ -284,6 +284,110 @@ describe('tooling/checks/check-docs', () => {
     }
   });
 
+  it('handles Rust comments/mid-file #[cfg(test)], TS destructured/default exports, multiline inline code spans, and strict @symbols syntax', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-hardening-'));
+    try {
+      fs.mkdirSync(path.join(root, 'docs/adr'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/desktop/src-tauri/src'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/bin/sub'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(root, 'packages/desktop/src-tauri/src/lib.rs'),
+        [
+          '// pub fn ghost_line_comment() {}',
+          '/* pub fn ghost_block_comment() {} */',
+          '#[cfg(test)]',
+          'mod helper_tests {',
+          '  pub fn test_only_rs() {}',
+          '}',
+          'pub fn real_after_cfg_test() {}',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/exports.ts'),
+        'export const { foo, bar: baz } = { foo: 1, bar: 2 };\nexport default function mainFn() {}\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/bin/sub/cli.js'),
+        'export function nestedBin() {}\n',
+      );
+      // Multiline inline code span in guide must NOT produce false violations
+      fs.writeFileSync(
+        path.join(root, 'docs/guide.md'),
+        '# Guide\n\nUse `<!-- @symbols:\n../../packages/fake/src/no.ts#Ghost -->` in docs.\n',
+      );
+      // 0001: valid Rust prod fn after #[cfg(test)], destructured TS exports, default export, nested bin/*.js
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0001-valid.md'),
+        [
+          '# Valid',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-26',
+          '<!-- @symbols: ../../packages/desktop/src-tauri/src/lib.rs#real_after_cfg_test -->',
+          '<!-- @symbols: ../../packages/daemon/src/exports.ts#foo,baz,mainFn,default -->',
+          '<!-- @symbols: ../../packages/daemon/bin/sub/cli.js#nestedBin -->',
+          '',
+          'Body.',
+          '',
+        ].join('\n'),
+      );
+      // 0002: commented-out Rust symbols and #[cfg(test)] Rust symbols must fail
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0002-rust-ghosts.md'),
+        [
+          '# Rust Ghosts',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-26',
+          '<!-- @symbols: ../../packages/desktop/src-tauri/src/lib.rs#ghost_line_comment,ghost_block_comment,test_only_rs -->',
+          '',
+          'Body.',
+          '',
+        ].join('\n'),
+      );
+      // 0003: trailing comma & space before # must be rejected as malformed consistently
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0003-malformed.md'),
+        [
+          '# Malformed',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-26',
+          '<!-- @symbols: ../../packages/daemon/src/exports.ts#foo, -->',
+          '<!-- @symbols: ../../packages/daemon/src/exports.ts # baz -->',
+          '',
+          'Body.',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/README.md'),
+        '# Docs\n- [Guide](./guide.md)\n- [0001](./adr/0001-valid.md)\n- [0002](./adr/0002-rust-ghosts.md)\n- [0003](./adr/0003-malformed.md)\n',
+      );
+
+      const res = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(res.ok, false);
+      assert.equal(
+        res.violations.some((v) => v.path === 'docs/guide.md' || v.path === 'docs/adr/0001-valid.md'),
+        false,
+        `guide.md and 0001-valid.md should pass: ${formatDocsReport(res)}`,
+      );
+      const rustGhostDead = res.violations.filter(
+        (v) => v.path === 'docs/adr/0002-rust-ghosts.md' && v.rule === 'dead-code-symbol-reference',
+      );
+      assert.equal(rustGhostDead.length, 3);
+      const malformed = res.violations.filter(
+        (v) => v.path === 'docs/adr/0003-malformed.md' && v.rule === 'invalid-symbol-directive',
+      );
+      assert.equal(malformed.length, 2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies the live repository passes checkDocs with zero violations', () => {
     const res = checkDocs();
     assert.equal(res.ok, true, formatDocsReport(res));
