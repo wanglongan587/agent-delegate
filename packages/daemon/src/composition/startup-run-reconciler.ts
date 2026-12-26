@@ -5,7 +5,7 @@ import {
   SafeSessionIdSchema,
 } from '@agent-delegate/contracts';
 import { INTERRUPTED_RUN_ERROR_MESSAGE } from '../application/runs/index.js';
-import type { DaemonServeConfigureContext } from '../cli/daemon-serve-runtime.js';
+import type { DaemonServeConfigureContext } from './daemon-serve-runtime.js';
 
 export interface InterruptedChannelRunsReconciliationResult {
   readonly reconciledProcessRunIds: readonly string[];

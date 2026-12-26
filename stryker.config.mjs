@@ -22,7 +22,7 @@ export default {
   tap: {
     testFiles: [
       'packages/daemon/dist-test/domain/**/*.test.js',
-      'packages/daemon/dist-test/application/**/*.test.js',
+      'packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.test.js',
     ],
     nodeArgs: ['--test', '--test-isolation=none', '--test-reporter=tap'],
   },

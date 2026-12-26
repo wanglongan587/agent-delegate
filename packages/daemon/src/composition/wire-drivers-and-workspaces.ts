@@ -3,23 +3,23 @@ import path from 'node:path';
 import type { DiffScope } from '@agent-delegate/contracts';
 import type { DriverRunService } from '../application/runs/index.js';
 import { assertPathContained } from '../config/index.js';
-import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
-import { AntigravityDriver } from '../drivers/antigravity/index.js';
-import { ClaudeCodeDriver } from '../drivers/claude-code/index.js';
-import { CodexDriver } from '../drivers/codex/index.js';
-import { DriverRegistry } from '../drivers/core/driver-registry.js';
-import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
-import type { PermissionBroker } from '../drivers/core/permission-broker.js';
-import { OpenCodeDriver } from '../drivers/opencode/index.js';
-import { PiDriver } from '../drivers/pi/index.js';
-import type { GroupService } from '../group/index.js';
-import type { SessionOverlay } from '../overlay/session-overlay.js';
-import type { DagOrchestrator, FolderSnapshotService, WorktreeManager } from '../planner/index.js';
+import type { DriverProcessSpawnInfo } from '../adapters/drivers/_shared/driver-process-info.js';
+import { AntigravityDriver } from '../adapters/drivers/antigravity/index.js';
+import { ClaudeCodeDriver } from '../adapters/drivers/claude-code/index.js';
+import { CodexDriver } from '../adapters/drivers/codex/index.js';
+import { DriverRegistry } from '../adapters/drivers/core/driver-registry.js';
+import type { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
+import type { PermissionBroker } from '../adapters/drivers/core/permission-broker.js';
+import { OpenCodeDriver } from '../adapters/drivers/opencode/index.js';
+import { PiDriver } from '../adapters/drivers/pi/index.js';
+import type { GroupService } from '../application/rooms/index.js';
+import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
+import type { DagOrchestrator, FolderSnapshotService, WorktreeManager } from '../application/plans/index.js';
 import {
   type ChannelQueueService,
   DaemonServiceError,
   WorkspaceService,
-} from '../services/index.js';
+} from '../application/workspaces/index.js';
 import type { ConfigureM5ServerContext } from './runtime-types.js';
 
 export function createRegisteredDriverRegistry(params: {

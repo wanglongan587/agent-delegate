@@ -239,6 +239,12 @@ export interface AgentDriverRegistryPort {
   probeAll?(opts?: DriverProbeOptions): Promise<AdapterDoctorStatus[]>;
 }
 
+export interface ProbingDriverRegistryPort extends AgentDriverRegistryPort {
+  has?(adapterId: AdapterId): boolean;
+  require?(adapterId: AdapterId): AgentDriver;
+  probeAll(opts?: DriverProbeOptions): Promise<AdapterDoctorStatus[]>;
+}
+
 export interface DriverProcessSpawnInfo {
   readonly processRunId: string;
   readonly driverRunId?: string;
@@ -287,4 +293,96 @@ export interface PermissionBrokerPort {
   expirePendingForRun(runId: string, reason?: string): unknown;
   list(filter?: PermissionListFilter): readonly PermissionRequest[];
   disposeAll(): void;
+}
+
+export const CLAUDE_CODE_KNOWN_MODELS: readonly string[] = [
+  'claude-sonnet-4-5',
+  'claude-opus-4-1',
+  'claude-haiku-4-5',
+];
+
+export interface OpenCodeSplitModelVariant {
+  readonly baseModel: string | undefined;
+  readonly variant: string | undefined;
+}
+
+export function mapReasoningEffortToOpenCodeVariant(effort?: ReasoningEffort): string | undefined {
+  switch (effort) {
+    case 'low':
+      return 'low';
+    case 'medium':
+      return 'medium';
+    case 'high':
+    case 'xhigh':
+      return 'high';
+    case 'max':
+    case 'ultra':
+      return 'max';
+    default:
+      return undefined;
+  }
+}
+
+export function splitOpenCodeModelVariant(
+  model?: string,
+  reasoningEffort?: ReasoningEffort,
+): OpenCodeSplitModelVariant {
+  let baseModel: string | undefined;
+  let explicitVariant: string | undefined;
+  if (typeof model === 'string') {
+    const trimmed = model.trim();
+    if (trimmed.length > 0) {
+      const hashIdx = trimmed.lastIndexOf('#');
+      if (hashIdx > 0) {
+        const prefix = trimmed.slice(0, hashIdx).trim();
+        const suffix = trimmed.slice(hashIdx + 1).trim();
+        baseModel = prefix.length > 0 ? prefix : undefined;
+        if (suffix.length > 0) {
+          explicitVariant = suffix;
+        }
+      } else {
+        baseModel = trimmed;
+      }
+    }
+  }
+  const variant = explicitVariant ?? mapReasoningEffortToOpenCodeVariant(reasoningEffort);
+  return { baseModel, variant };
+}
+
+function isPlainToolObj(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeToolTextBlock(block: unknown): string {
+  if (typeof block === 'string') {
+    return block;
+  }
+  if (isPlainToolObj(block) && typeof block['text'] === 'string') {
+    return block['text'];
+  }
+  return '';
+}
+
+export function normalizeToolResultContent(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (content === undefined || content === null) {
+    return '';
+  }
+  if (Array.isArray(content)) {
+    const parts = content.map(normalizeToolTextBlock).filter((s) => s.length > 0);
+    if (parts.length === 0) {
+      return JSON.stringify(content);
+    }
+    return parts.join('\n');
+  }
+  if (isPlainToolObj(content)) {
+    const inner = content['content'];
+    if (inner !== undefined) {
+      return normalizeToolResultContent(inner);
+    }
+    return JSON.stringify(content);
+  }
+  return String(content);
 }

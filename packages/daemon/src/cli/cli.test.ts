@@ -20,8 +20,8 @@ import {
   readDaemonInfo,
   writeDaemonInfo,
 } from '../config/index.js';
-import { SqliteStore } from '../db/sqlite-store.js';
-import { runDaemonServe, startDaemonRuntime } from './daemon-serve-runtime.js';
+import { SqliteStore } from '../adapters/sqlite/sqlite-store.js';
+import { runDaemonServe, startDaemonRuntime } from '../composition/daemon-serve-runtime.js';
 import {
   createDefaultCliRegistry,
   runCli,

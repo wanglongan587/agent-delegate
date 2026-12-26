@@ -6,7 +6,7 @@ import { readDaemonInfo, removeDaemonInfoIfMatches } from '../../config/daemon-i
 import { readDaemonToken } from '../../config/daemon-token.js';
 import { ensureStateDirectories, resolveStatePaths } from '../../config/state-paths.js';
 import { formatHostForUrl, resolveListenConfig } from '../../security/loopback.js';
-import { readProcStat } from '../../supervisor/proc-identity.js';
+import { readProcStat } from '../../config/proc-identity.js';
 import { probeDaemonHealth } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
@@ -42,7 +42,7 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
     }
 
     // ONLY `daemon serve` dynamically imports the SQLite + Supervisor + DaemonServer runtime.
-    const { runDaemonServe } = await import('../daemon-serve-runtime.js');
+    const { runDaemonServe } = await import('../../composition/daemon-serve-runtime.js');
     const { m5ConfigureServer } = await import('../../composition/create-daemon-runtime.js');
     return await runDaemonServe({
       stateDir: ctx.global.stateDir,

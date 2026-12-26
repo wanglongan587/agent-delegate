@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { startDaemonRuntime } from './daemon-serve-runtime.js';
+import { startDaemonRuntime } from '../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 

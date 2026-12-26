@@ -20,7 +20,7 @@
 ## 2. 新增或演进外部 CLI 驱动（Driver）
 
 1. **遵守标准内部四件套与注册表端口**：
-   - 在驱动适配目录下（注意事项见 [`../../packages/daemon/src/drivers/AGENTS.md`](../../packages/daemon/src/drivers/AGENTS.md)）按职责拆分为：
+   - 在驱动适配目录下（注意事项见 [`../../packages/daemon/src/adapters/drivers/AGENTS.md`](../../packages/daemon/src/adapters/drivers/AGENTS.md)）按职责拆分为：
      - `protocol-client.ts`：负责受管子进程派生、JSON-RPC / ACP / 流式标准输入输出帧收发；
      - `event-mapper.ts`：**100% 纯函数**，将外部 CLI 原始帧归一化为 `CanonicalAgentEvent`（无子进程依赖，支持毫秒级脱敏 Transcript 回放测试）；
      - `config-injector.ts`：在 `<stateDir>/sessions/<sessionId>/` 内组装隔离环境变量、技能挂载与 MCP 配置，确保用户业务仓库零污染；

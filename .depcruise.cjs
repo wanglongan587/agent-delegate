@@ -64,7 +64,7 @@ module.exports = {
         pathNot: '\\.(test|spec)\\.ts$',
       },
       to: {
-        path: '^packages/daemon/src/(ports|application|adapters|transport|composition|cli|server|services|drivers|overlay|sandbox|db)/',
+        path: '^packages/daemon/src/(ports|application|adapters|transport|composition|cli|config|security)/',
       },
     },
     {
@@ -77,7 +77,7 @@ module.exports = {
         pathNot: '\\.(test|spec)\\.ts$',
       },
       to: {
-        path: '^packages/daemon/src/(application|adapters|transport|composition|cli|server)/',
+        path: '^packages/daemon/src/(application|adapters|transport|composition|cli)/',
       },
     },
     {
@@ -90,7 +90,7 @@ module.exports = {
         pathNot: '\\.(test|spec)\\.ts$',
       },
       to: {
-        path: '^packages/daemon/src/(adapters|transport|composition|cli|server)/',
+        path: '^packages/daemon/src/(adapters|transport|composition|cli)/',
       },
     },
     {
@@ -125,11 +125,11 @@ module.exports = {
       comment:
         'Business, driver, doctor, routing, group, and planner modules must never reverse-import HTTP/WS transport (server/ or transport/). Move shared utilities to domain/ or services to application/.',
       from: {
-        path: '^packages/daemon/src/(domain|ports|application|adapters|doctor|drivers|group|planner|routing|services|overlay|db|config)/',
+        path: '^packages/daemon/src/(domain|ports|application|adapters|config)/',
         pathNot: '\\.(test|spec)\\.ts$|test-fixture|test-harness',
       },
       to: {
-        path: '^packages/daemon/src/(server|transport)/',
+        path: '^packages/daemon/src/transport/',
         pathNot: '\\.(test|spec)\\.ts$|test-fixture|test-harness',
       },
     },

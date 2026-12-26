@@ -4,14 +4,14 @@ import { DriverRunService } from '../application/runs/index.js';
 import type {
   DaemonServeConfigureContext,
   DaemonServeConfigureResult,
-} from '../cli/daemon-serve-runtime.js';
-import { CodexQuotaClient, DoctorService, ModelProbeService } from '../doctor/index.js';
-import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';
-import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
-import { PermissionBroker } from '../drivers/core/permission-broker.js';
-import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../group/index.js';
-import type { RunningMobileServer } from '../mobile/mobile-server.js';
-import { SessionOverlay } from '../overlay/session-overlay.js';
+} from './daemon-serve-runtime.js';
+import { CodexQuotaClient, DoctorService, ModelProbeService } from '../application/doctor/index.js';
+import { processLiveSecrets } from '../ports/live-secret-registry.js';
+import { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
+import { PermissionBroker } from '../adapters/drivers/core/permission-broker.js';
+import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../application/rooms/index.js';
+import type { RunningMobileServer } from '../transport/mobile/mobile-server.js';
+import { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
 import {
   buildChannelSessionIds,
   createPlannerMcpToolHandlers,
@@ -22,9 +22,9 @@ import {
   TurnSnapshotService,
   WorktreeManager,
   WorktreeSnapshotService,
-} from '../planner/index.js';
-import { RoutingGroupService, TaskTriageRouter } from '../routing/index.js';
-import { resolveConfiguredAgentAvailability } from '../services/agent-availability.js';
+} from '../application/plans/index.js';
+import { RoutingGroupService, TaskTriageRouter } from '../application/routing/index.js';
+import { resolveConfiguredAgentAvailability } from '../application/workspaces/agent-availability.js';
 import {
   ChannelAttachmentService,
   ChannelQueueService,
@@ -33,7 +33,7 @@ import {
   RosterService,
   SkillService,
   WorkspaceFileService,
-} from '../services/index.js';
+} from '../application/workspaces/index.js';
 import { registerRuntimeHttpRoutes, startMobileSurface } from './register-runtime-routes.js';
 import {
   buildDriverEnvWithoutL2Secrets,
@@ -87,7 +87,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     onProcessSpawned: (info) => runService?.handleProcessSpawned(info),
   });
 
-  const quotaClient = new CodexQuotaClient({ env: driverEnv, ...homeOpt });
+  const quotaClient = new CodexQuotaClient({ env: driverEnv, supervisor: ctx.supervisor, ...homeOpt });
   const doctor = new DoctorService({
     registry,
     quotaClient,

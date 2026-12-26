@@ -412,7 +412,7 @@ export async function checkContracts(options = {}) {
         rule: 'missing-route-2xx-contract',
         path: r.file,
         message: `HTTP route "${key}" registered in ${r.file} has no 2xx positive black-box contract test`,
-        fix: `Add a 2xx positive contract test for "${key}" (validating response against @agent-delegate/contracts Zod schema) in packages/daemon/src/server/protocol-contracts.test.ts or the owning route test file.`,
+        fix: `Add a 2xx positive contract test for "${key}" (validating response against @agent-delegate/contracts Zod schema) in packages/daemon/src/transport/http/protocol-contracts.test.ts or the owning route test file.`,
       });
     }
     if (!cov.has4xx) {
@@ -420,7 +420,7 @@ export async function checkContracts(options = {}) {
         rule: 'missing-route-4xx-contract',
         path: r.file,
         message: `HTTP route "${key}" registered in ${r.file} has no 4xx rejection black-box contract test`,
-        fix: `Add a 4xx auth/validation rejection contract test for "${key}" in packages/daemon/src/server/protocol-contracts.test.ts or the owning route test file.`,
+        fix: `Add a 4xx auth/validation rejection contract test for "${key}" in packages/daemon/src/transport/http/protocol-contracts.test.ts or the owning route test file.`,
       });
     }
   }

@@ -1,3 +1,5 @@
+import { PERMISSION_MCP_TOOL_NAME } from '@agent-delegate/contracts';
+import { type DaemonMcpTransport, resolveMcpStdioBridgePath } from './mcp-bridge-paths.js';
 import type {
   AdapterId,
   McpServerRef,
@@ -159,4 +161,117 @@ export interface SessionOverlayPort<TBaseline = unknown> {
       readonly skipNestedGitScan?: boolean;
     },
   ): Promise<AllowPathsVerificationPortResult>;
+}
+
+export type SandboxErrorCode =
+  | 'INVALID_SKILL'
+  | 'MISSING_SKILL_MD'
+  | 'INVALID_SKILL_NAME'
+  | 'DUPLICATE_SKILL_NAME'
+  | 'SKILL_PATH_ESCAPE'
+  | 'INVALID_SESSION_TOKEN'
+  | 'INVALID_MCP_URL'
+  | 'RESERVED_MCP_SERVER_NAME'
+  | 'DUPLICATE_MCP_SERVER_NAME'
+  | 'SECRET_LEAK_DETECTED'
+  | 'MEMORY_FILE_TOO_LARGE'
+  | 'SANDBOX_CORRUPTED'
+  | 'NOT_A_GIT_REPOSITORY'
+  | 'GIT_COMMAND_FAILED'
+  | 'GIT_STATUS_PARSE_ERROR'
+  | 'BASELINE_MISMATCH'
+  | 'SNAPSHOT_LIMIT_EXCEEDED';
+
+export class SandboxError extends Error {
+  readonly code: SandboxErrorCode;
+  readonly targetPath?: string;
+
+  constructor(
+    code: SandboxErrorCode,
+    message: string,
+    options?: { targetPath?: string; cause?: unknown },
+  ) {
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+    this.name = 'SandboxError';
+    this.code = code;
+    if (options?.targetPath !== undefined) {
+      this.targetPath = options.targetPath;
+    }
+  }
+}
+
+export const MAX_SKILL_SCAN_DEPTH = 16;
+export const MAX_SKILL_SCAN_ENTRIES = 1_000;
+
+export type CodexApprovalPolicy = 'on-request' | 'never';
+export type CodexSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
+
+export function resolveCodexSandboxPolicy(input: {
+  readonly disableAllTools?: boolean;
+  readonly workspaceBound?: boolean;
+  readonly readOnly?: boolean;
+  readonly trustMode?: TrustMode;
+}): { readonly approvalPolicy: CodexApprovalPolicy; readonly sandboxMode: CodexSandboxMode } {
+  if (input.disableAllTools === true || input.workspaceBound === false || input.readOnly === true) {
+    return { approvalPolicy: 'on-request', sandboxMode: 'read-only' };
+  }
+  return { approvalPolicy: 'on-request', sandboxMode: 'workspace-write' };
+}
+
+export function buildPiMcpConfig(input: {
+  readonly mcpServerName: string;
+  readonly mcpUrl?: string;
+  readonly daemonMcpTransport?: DaemonMcpTransport;
+  readonly sessionMcpToken: string;
+  readonly mcpRefs: readonly McpServerRef[];
+  readonly includeDaemonMcp?: boolean;
+  readonly disableAllTools?: boolean;
+}): Record<string, unknown> {
+  const mcpServers: Record<string, unknown> = {};
+  if (!input.disableAllTools) {
+    if (input.includeDaemonMcp !== false && input.mcpUrl !== undefined) {
+      if (input.daemonMcpTransport === 'stdio') {
+        mcpServers[input.mcpServerName] = {
+          type: 'stdio',
+          command: process.execPath,
+          args: [resolveMcpStdioBridgePath()],
+          env: {
+            AGENT_DELEGATE_MCP_URL: input.mcpUrl,
+            AGENT_DELEGATE_MCP_TOKEN: input.sessionMcpToken,
+          },
+          exposure: 'direct',
+          toolExposure: { [PERMISSION_MCP_TOOL_NAME]: 'hidden' },
+        };
+      } else {
+        mcpServers[input.mcpServerName] = {
+          type: 'http',
+          url: input.mcpUrl,
+          headers: { Authorization: `Bearer ${input.sessionMcpToken}` },
+          exposure: 'direct',
+          toolExposure: { [PERMISSION_MCP_TOOL_NAME]: 'hidden' },
+        };
+      }
+    }
+    for (const ref of input.mcpRefs) {
+      if (ref.transport === 'streamable_http') {
+        const entry: Record<string, unknown> = { type: 'http', url: ref.url, exposure: 'direct' };
+        if (ref.headers !== undefined && Object.keys(ref.headers).length > 0) {
+          entry['headers'] = { ...ref.headers };
+        }
+        mcpServers[ref.id] = entry;
+      } else {
+        const entry: Record<string, unknown> = {
+          type: 'stdio',
+          command: ref.command,
+          args: [...ref.args],
+          exposure: 'direct',
+        };
+        if (ref.env !== undefined && Object.keys(ref.env).length > 0) {
+          entry['env'] = { ...ref.env };
+        }
+        mcpServers[ref.id] = entry;
+      }
+    }
+  }
+  return { autoEnableCodemode: false, mcpServers };
 }

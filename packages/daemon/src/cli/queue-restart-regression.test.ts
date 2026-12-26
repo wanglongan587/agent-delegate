@@ -8,9 +8,9 @@ import {
   QueueChannelMessageResponseSchema,
   type RosterAgent,
 } from '@agent-delegate/contracts';
-import { SqliteStore } from '../db/sqlite-store.js';
+import { SqliteStore } from '../adapters/sqlite/sqlite-store.js';
 import { cleanupDir, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv } from '@agent-delegate/test-kit';
-import { startDaemonRuntime } from './daemon-serve-runtime.js';
+import { startDaemonRuntime } from '../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 

@@ -4,7 +4,7 @@ import { readDaemonToken } from '../../config/daemon-token.js';
 import { StateRootSecurityError } from '../../config/fs-security.js';
 import { resolveStatePaths } from '../../config/state-paths.js';
 import { formatHostForUrl } from '../../security/loopback.js';
-import { isDeadProcState, readProcStat } from '../../supervisor/proc-identity.js';
+import { isDeadProcState, readProcStat } from '../../config/proc-identity.js';
 import { DaemonHttpError, probeDaemonHealth, requestDaemonJson } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliExecutionContext } from '../registry.js';

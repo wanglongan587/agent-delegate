@@ -61,7 +61,7 @@ test(
       '--disable-warning=ExperimentalWarning',
       '--test',
       resolveContractsDistTestPath(),
-      'packages/daemon/dist-test/db/channel-adapter-override.test.js',
+      'packages/daemon/dist-test/adapters/sqlite/channel-adapter-override.test.js',
       'packages/web/dist-test/app-runtime-status.test.js',
       'packages/web/dist-test/engine-availability.test.js',
     ]);

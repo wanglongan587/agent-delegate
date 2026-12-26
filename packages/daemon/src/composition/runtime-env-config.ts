@@ -1,4 +1,4 @@
-import type { GroupRouterL2Config } from '../group/index.js';
+import type { GroupRouterL2Config } from '../application/rooms/index.js';
 
 export const ENV_L2_ENDPOINT_URL = 'AGENT_DELEGATE_L2_ENDPOINT_URL';
 export const ENV_L2_API_KEY = 'AGENT_DELEGATE_L2_API_KEY';

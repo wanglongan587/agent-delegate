@@ -13,7 +13,7 @@ import { runCli } from './main.js';
 import { M5_CLI_COMMANDS } from './commands/client-commands.js';
 import { RUN_WAIT_EXIT_CODES } from './commands/run.js';
 import { api, cleanupDir, getRun, isTerminal, listEvents, makeIsolatedEnv, type IsolatedEnv, waitForNewRunId, waitForRunStatus } from '@agent-delegate/test-kit';
-import { startDaemonRuntime, type RunningDaemonHandle } from './daemon-serve-runtime.js';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {

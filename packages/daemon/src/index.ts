@@ -7,18 +7,18 @@ export * from './domain/runs/codex-quota-policy.js';
 export * from './domain/runs/turn-event-projection.js';
 export * from './ports/index.js';
 export * from './application/runs/index.js';
-export * from './db/index.js';
-export * from './supervisor/index.js';
+export * from './adapters/sqlite/index.js';
+export * from './adapters/supervisor/index.js';
 export * from './security/index.js';
-export * from './bus/index.js';
-export * from './services/index.js';
-export * from './group/index.js';
-export * from './planner/index.js';
-export * from './routing/index.js';
-export * from './server/index.js';
+export * from './adapters/bus/index.js';
+export * from './application/workspaces/index.js';
+export * from './application/rooms/index.js';
+export * from './application/plans/index.js';
+export * from './application/routing/index.js';
+export * from './transport/http/index.js';
 export * from './cli/index.js';
-export * from './doctor/index.js';
-export * from './mcp-hub/index.js';
+export * from './application/doctor/index.js';
+export * from './transport/mcp/index.js';
 export * from './composition/runtime-types.js';
 export * from './composition/runtime-env-config.js';
 export * from './composition/startup-run-reconciler.js';
@@ -30,4 +30,4 @@ export {
   type RunningDaemonHandle,
   runDaemonServe,
   startDaemonRuntime,
-} from './cli/daemon-serve-runtime.js';
+} from './composition/daemon-serve-runtime.js';

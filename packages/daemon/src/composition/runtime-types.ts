@@ -1,11 +1,11 @@
 import type { DriverRunService } from '../application/runs/index.js';
-import type { DaemonServeConfigureContext } from '../cli/daemon-serve-runtime.js';
-import type { CodexQuotaClient, DoctorService, ModelProbeService } from '../doctor/index.js';
-import type { DriverRegistry } from '../drivers/core/driver-registry.js';
-import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
-import type { PermissionBroker } from '../drivers/core/permission-broker.js';
-import type { GroupRouterL2Config, GroupService } from '../group/index.js';
-import type { SessionOverlay } from '../overlay/session-overlay.js';
+import type { DaemonServeConfigureContext } from './daemon-serve-runtime.js';
+import type { CodexQuotaClient, DoctorService, ModelProbeService } from '../application/doctor/index.js';
+import type { DriverRegistry } from '../adapters/drivers/core/driver-registry.js';
+import type { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
+import type { PermissionBroker } from '../adapters/drivers/core/permission-broker.js';
+import type { GroupRouterL2Config, GroupService } from '../application/rooms/index.js';
+import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
 import type {
   DagOrchestrator,
   DiffRevertService,
@@ -15,9 +15,9 @@ import type {
   TurnSnapshotService,
   WorktreeManager,
   WorktreeSnapshotService,
-} from '../planner/index.js';
+} from '../application/plans/index.js';
 import type { SilentGitInitInput, SilentGitInitResult } from '../ports/workspace-vcs.js';
-import type { RoutingGroupService, TaskTriageRouter } from '../routing/index.js';
+import type { RoutingGroupService, TaskTriageRouter } from '../application/routing/index.js';
 import type {
   ChannelQueueService,
   PresetInitializer,
@@ -25,7 +25,7 @@ import type {
   SkillService,
   WorkspaceFileService,
   WorkspaceService,
-} from '../services/index.js';
+} from '../application/workspaces/index.js';
 
 export interface M5RuntimeBundle {
   readonly registry: DriverRegistry;

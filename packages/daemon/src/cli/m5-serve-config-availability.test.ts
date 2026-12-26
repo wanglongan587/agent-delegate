@@ -5,7 +5,7 @@ import {
   type DoctorReport,
   type RosterAgent,
 } from '@agent-delegate/contracts';
-import { startDaemonRuntime } from './daemon-serve-runtime.js';
+import { startDaemonRuntime } from '../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../composition/runtime-types.js';
 import { cleanupDir, makeIsolatedEnv } from '@agent-delegate/test-kit';

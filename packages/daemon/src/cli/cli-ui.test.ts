@@ -12,7 +12,7 @@ import { makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { M5_CLI_COMMANDS } from './commands/client-commands.js';
 import { resolveBrowserLaunchCommand, resolveDesktopExecutablePath } from './commands/ui.js';
 import { runCli } from './main.js';
-import { startDaemonRuntime, type RunningDaemonHandle } from './daemon-serve-runtime.js';
+import { startDaemonRuntime, type RunningDaemonHandle } from '../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {

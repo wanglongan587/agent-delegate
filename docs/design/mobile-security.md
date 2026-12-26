@@ -74,7 +74,7 @@
 
 ## 6. 落地验证（实现后回填）
 
-契约测试：`packages/daemon/src/mobile/m5-mobile.test.ts`（14 条）+ `m5-mobile-wiring.test.ts`（真实 daemon 接线，1 条）。
+契约测试：`packages/daemon/src/transport/mobile/m5-mobile.test.ts`（14 条）+ `m5-mobile-wiring.test.ts`（真实 daemon 接线，1 条）。
 变异：`evidence/m5-mutation-n`（去掉 CSRF 守卫）、`m5-mutation-o`（接受主 token）、`m5-mutation-p-r2`（token 永不过期）——三处全红。
 
 | 控制项 | 契约测试 | 状态 |

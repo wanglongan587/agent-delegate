@@ -10,7 +10,7 @@ import {
   StateRootSecurityError,
 } from '../../config/fs-security.js';
 import type { StatePaths } from '../../config/state-paths.js';
-import { isDeadProcState, isPidAlive, readProcStat } from '../../supervisor/proc-identity.js';
+import { isDeadProcState, isPidAlive, readProcStat } from '../../config/proc-identity.js';
 import { sanitizeSecretText } from '../io.js';
 
 const DEFAULT_START_TIMEOUT_MS = 20_000;

@@ -12,15 +12,15 @@ const STDERR_MIRROR_REPORTER_URL = pathToFileURL(
 ).href;
 
 function copyDaemonDriverMjsAssets(pkgDir, outDirName) {
-  const bridgeSrc = path.join(pkgDir, 'src/drivers/core/mcp-stdio-bridge.mjs');
+  const bridgeSrc = path.join(pkgDir, 'src/adapters/drivers/core/mcp-stdio-bridge.mjs');
   if (fs.existsSync(bridgeSrc)) {
-    const coreDest = path.join(pkgDir, outDirName, 'drivers/core');
+    const coreDest = path.join(pkgDir, outDirName, 'adapters/drivers/core');
     fs.mkdirSync(coreDest, { recursive: true });
     fs.copyFileSync(bridgeSrc, path.join(coreDest, 'mcp-stdio-bridge.mjs'));
   }
-  const piSrcDir = path.join(pkgDir, 'src/drivers/pi');
+  const piSrcDir = path.join(pkgDir, 'src/adapters/drivers/pi');
   if (fs.existsSync(piSrcDir)) {
-    const piDest = path.join(pkgDir, outDirName, 'drivers/pi');
+    const piDest = path.join(pkgDir, outDirName, 'adapters/drivers/pi');
     for (const file of ['approval-hook.mjs', 'selftest-extension.mjs']) {
       const src = path.join(piSrcDir, file);
       if (fs.existsSync(src)) {

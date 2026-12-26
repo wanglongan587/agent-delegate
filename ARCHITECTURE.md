@@ -33,7 +33,7 @@
    - 仅依赖 `domain/`、`ports/` 与契约包（**严禁直接 import `adapters/` 或 `transport/`**）。
    - 承载 `runs/`（运行生命周期与重启终态懒重建）、`plans/`（并发准入与 DAG 副作用调度）、`rooms/`、`workspaces/` 与 `doctor/`。
 4. **`adapters/`（第 4 层：基础设施适配器层，横向彼此隔离）**：
-   - 实现 `ports/`，子目录 `sqlite/`、`git-overlay/`（Worktree + `<stateDir>/sessions/` 配置叠加，相关平台雷区见 [`packages/daemon/src/overlay/AGENTS.md`](./packages/daemon/src/overlay/AGENTS.md)）、`drivers/`（五类 CLI 标准内部四件套：`protocol-client` / 纯函数 `event-mapper` / `config-injector` / 薄驱动门面，见 [`packages/daemon/src/drivers/AGENTS.md`](./packages/daemon/src/drivers/AGENTS.md)）、`supervisor/` 与 `bus/` 之间**严禁横向互相依赖**。
+   - 实现 `ports/`，子目录 `sqlite/`、`git-overlay/`（Worktree + `<stateDir>/sessions/` 配置叠加，相关平台雷区见 [`packages/daemon/src/adapters/git-overlay/AGENTS.md`](./packages/daemon/src/adapters/git-overlay/AGENTS.md)）、`drivers/`（五类 CLI 标准内部四件套：`protocol-client` / 纯函数 `event-mapper` / `config-injector` / 薄驱动门面，见 [`packages/daemon/src/adapters/drivers/AGENTS.md`](./packages/daemon/src/adapters/drivers/AGENTS.md)）、`supervisor/` 与 `bus/` 之间**严禁横向互相依赖**。
 5. **`transport/`（第 5 层：传输协议层）**：
    - 包含按业务资源组织的 `http/` 路由（`plans` / `runs` / `rooms` / `workspaces` / `files` / `diff` / `roster` / `doctor`）、`ws/` 游标重放流、`mcp/` 角色隔离工具网关与 `mobile/` 独立 HTTPS 配对审批网关（安全边界见 [`docs/design/mobile-security.md`](./docs/design/mobile-security.md)）。
 6. **`composition/`（第 6 层：唯一依赖注入装配根）**：
