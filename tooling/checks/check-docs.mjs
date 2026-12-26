@@ -158,6 +158,13 @@ function extractMarkdownLinks(markdown) {
   return links;
 }
 
+function stripInlineCodeSpans(text) {
+  return text
+    .split('\n')
+    .map((line) => line.replace(/(`+)([^`]|`(?!\1))*?\1/g, (m) => ' '.repeat(m.length)))
+    .join('\n');
+}
+
 export function extractAdrDecisionBody(markdown) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   let idx = 0;
@@ -170,7 +177,9 @@ export function extractAdrDecisionBody(markdown) {
     if (
       trimmed === '' ||
       /^-\s+\*\*(?:Status|Date|Deciders|Supersedes|Superseded-by)\*\*:/i.test(trimmed) ||
-      /^<!--\s*@symbols:\s*[^\s#]+#[A-Za-z0-9_$,\s]+\s*-->$/.test(trimmed)
+      /^<!--\s*@symbols:\s*[^\s#]+#\s*[A-Za-z_$][A-Za-z0-9_$]*(?:\s*,\s*[A-Za-z_$][A-Za-z0-9_$]*)*\s*-->$/.test(
+        trimmed,
+      )
     ) {
       idx += 1;
       continue;
@@ -184,8 +193,12 @@ function isProductionSymbolTarget(targetRel) {
   if (!targetRel || targetRel.startsWith('..') || path.isAbsolute(targetRel)) return false;
   if (!/^(?:packages|tooling|scripts)\//.test(targetRel)) return false;
   if (targetRel.startsWith('packages/test-kit/')) return false;
-  if (!/\.(?:ts|tsx|mts|mjs|rs)$/i.test(targetRel) || targetRel.endsWith('.d.ts')) return false;
+  const isProdBinJs = /^packages\/[^/]+\/bin\/[^/]+\.js$/i.test(targetRel);
+  if (!isProdBinJs && (!/\.(?:ts|tsx|mts|mjs|rs)$/i.test(targetRel) || targetRel.endsWith('.d.ts'))) {
+    return false;
+  }
   if (/\.(?:test|spec)\.[^/]+$/i.test(targetRel)) return false;
+  if (/(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?)\//i.test(targetRel)) return false;
   if (/test-fixture|test-harness/i.test(targetRel)) return false;
   return true;
 }
@@ -469,19 +482,50 @@ export function checkDocs(options = {}) {
       }
     }
 
-    // Also support <!-- @symbols: relative/path.ts#SymA,SymB --> directives (outside fenced code blocks)
-    const strippedForDirectives = stripFencedCodeBlocks(content);
-    const directiveRe = /<!--\s*@symbols:\s*([^\s#]+)#([A-Za-z0-9_$,\s]+)\s*-->/g;
+    // Also support <!-- @symbols: relative/path.ts#SymA,SymB --> directives (outside fenced and inline code)
+    const strippedForDirectives = stripInlineCodeSpans(stripFencedCodeBlocks(content));
+    const directiveRe = /<!--\s*@symbols:([\s\S]*?)-->/g;
     let dm;
     while ((dm = directiveRe.exec(strippedForDirectives)) !== null) {
-      const targetFile = path.resolve(mdDir, dm[1]);
+      const rawSpec = dm[1].trim();
+      const hashIdx = rawSpec.indexOf('#');
+      if (hashIdx <= 0) {
+        violations.push({
+          rule: 'invalid-symbol-directive',
+          path: rel,
+          message: `Malformed @symbols directive "<!-- @symbols: ${rawSpec} -->" (expected "<relative-path>#<SymbolA,SymbolB>")`,
+          fix: `Format the directive in ${rel} as "<!-- @symbols: <relative-path>#<ExportedSymbol> -->".`,
+        });
+        continue;
+      }
+      const targetSpec = rawSpec.slice(0, hashIdx).trim();
+      const rawSymList = rawSpec.slice(hashIdx + 1).trim();
+      const syms = rawSymList
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (
+        !targetSpec ||
+        /\s/.test(targetSpec) ||
+        syms.length === 0 ||
+        syms.some((s) => !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(s))
+      ) {
+        violations.push({
+          rule: 'invalid-symbol-directive',
+          path: rel,
+          message: `Malformed @symbols directive "<!-- @symbols: ${rawSpec} -->" (must list at least one valid exported identifier)`,
+          fix: `Format the directive in ${rel} as "<!-- @symbols: <relative-path>#<ExportedSymbol>[,<ExportedSymbol2>] -->".`,
+        });
+        continue;
+      }
+      const targetFile = path.resolve(mdDir, targetSpec);
       const targetRel = path.relative(repoRoot, targetFile).replace(/\\/g, '/');
       if (targetRel.startsWith('..') || path.isAbsolute(targetRel)) {
         violations.push({
           rule: 'link-escapes-repo',
           path: rel,
-          message: `@symbols target "${dm[1]}" escapes repository root`,
-          fix: `Point <!-- @symbols: ${dm[1]}#... --> in ${rel} to a repository-internal production source module.`,
+          message: `@symbols target "${targetSpec}" escapes repository root`,
+          fix: `Point <!-- @symbols: ${targetSpec}#... --> in ${rel} to a repository-internal production source module.`,
         });
         continue;
       }
@@ -489,8 +533,8 @@ export function checkDocs(options = {}) {
         violations.push({
           rule: 'dead-code-symbol-reference',
           path: rel,
-          message: `@symbols target file "${dm[1]}" (${targetRel}) does not exist`,
-          fix: `Point <!-- @symbols: ${dm[1]}#... --> in ${rel} to an existing source module.`,
+          message: `@symbols target file "${targetSpec}" (${targetRel}) does not exist`,
+          fix: `Point <!-- @symbols: ${targetSpec}#... --> in ${rel} to an existing source module.`,
         });
         continue;
       }
@@ -500,21 +544,19 @@ export function checkDocs(options = {}) {
           rule: 'non-production-symbol-reference',
           path: rel,
           message: `@symbols target "${targetRel}" is not a production code module (tests, test-kit, declarations, and non-code files are excluded)`,
-          fix: `Point <!-- @symbols: ${dm[1]}#... --> in ${rel} to a live production module under packages/ (excluding test-kit/tests), tooling/, or scripts/.`,
+          fix: `Point <!-- @symbols: ${targetSpec}#... --> in ${rel} to a live production module under packages/ (excluding test-kit/tests), tooling/, or scripts/.`,
         });
         continue;
       }
       const exported = getExports(targetFile);
-      for (const rawSym of dm[2].split(',')) {
-        const sym = rawSym.trim();
-        if (!sym) continue;
+      for (const sym of syms) {
         checkedSymbols += 1;
         if (!exported.has(sym)) {
           violations.push({
             rule: 'dead-code-symbol-reference',
             path: rel,
             message: `@symbols symbol "${sym}" is not exported by ${targetRel}`,
-            fix: `Update <!-- @symbols: ${dm[1]}#... --> in ${rel} to list only live exported symbols of ${targetRel}.`,
+            fix: `Update <!-- @symbols: ${targetSpec}#... --> in ${rel} to list only live exported symbols of ${targetRel}.`,
           });
         } else {
           liveProdSymbolsByFile.set(rel, (liveProdSymbolsByFile.get(rel) ?? 0) + 1);

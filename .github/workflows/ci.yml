@@ -61,7 +61,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/stryker-incremental.json
-          key: stryker-incremental-${{ runner.os }}-${{ hashFiles('stryker.config.mjs', 'packages/contracts/src/**/*.ts', 'packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts') }}
+          key: stryker-incremental-${{ runner.os }}-${{ hashFiles('stryker.config.mjs', 'tsconfig.base.json', 'packages/contracts/tsconfig.build.json', 'packages/daemon/tsconfig.test.json', 'packages/contracts/src/**/*.ts', 'packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts') }}
           restore-keys: |
             stryker-incremental-${{ runner.os }}-
       - name: Run incremental mutation testing gate
@@ -125,20 +125,30 @@ jobs:
         shell: pwsh
         run: |
           $pwPrefix = Join-Path $env:RUNNER_TEMP "pw-smoke"
-          npm install --prefix $pwPrefix --no-save playwright-core
+          npm install --prefix $pwPrefix --no-save --no-audit --no-fund playwright-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pwEntry = Join-Path $pwPrefix "node_modules\playwright-core\index.mjs"
+          if (-not (Test-Path $pwEntry)) {
+            Write-Error "Expected playwright-core ESM entrypoint not found at $pwEntry."
+            exit 1
+          }
           $edgeCandidates = @(
             "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
             "C:\Program Files\Microsoft\Edge\Application\msedge.exe"
           )
           $edgeExe = $edgeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $edgeExe) {
+            $cmd = Get-Command msedge.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $edgeExe = $cmd.Source }
+          }
+          if (-not $edgeExe) {
             Write-Error "Pre-installed Microsoft Edge executable not found on Windows runner."
             exit 1
           }
-          $env:PLAYWRIGHT_MODULE_PATH = Join-Path $pwPrefix "node_modules\playwright-core\index.mjs"
+          $env:PLAYWRIGHT_MODULE_PATH = $pwEntry
           $env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = $edgeExe
           pnpm run test:resilience
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   ci-ok:
     name: ci-ok

@@ -56,9 +56,10 @@ function getProdPackageDir(relPath) {
   const match = /^packages\/([^/]+)\/(.+)$/.exec(relPath);
   if (!match) return null;
   const [, pkgDir, subPath] = match;
+  if (!/^(?:src|bin)\//.test(subPath)) return null;
   if (/\.(?:test|spec)\.[^/]+$/i.test(subPath)) return null;
+  if (/(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?)\//i.test(subPath)) return null;
   if (/test-fixture|test-harness/i.test(subPath)) return null;
-  if (subPath.startsWith('scripts/')) return null;
   return pkgDir;
 }
 
@@ -287,12 +288,12 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
       }
     }
 
-    // Walk dynamic import('...'), require('...'), import.meta.resolve('...'), and import('...').Type references
+    // Walk dynamic import('...'), require('...'), require.resolve('...'), import.meta.resolve('...'), and import('...').Type references
     function visitDynamic(node) {
       if (
         ts.isCallExpression(node) &&
         node.arguments.length >= 1 &&
-        ts.isStringLiteral(node.arguments[0])
+        ts.isStringLiteralLike(node.arguments[0])
       ) {
         const spec = node.arguments[0].text;
         if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
@@ -304,14 +305,17 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         } else if (
           ts.isPropertyAccessExpression(node.expression) &&
           node.expression.name.text === 'resolve' &&
-          ts.isMetaProperty(node.expression.expression)
+          ((ts.isIdentifier(node.expression.expression) &&
+            node.expression.expression.text === 'require') ||
+            (ts.isMetaProperty(node.expression.expression) &&
+              node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword))
         ) {
           markProdPackageUsed(prodPkgDir, spec);
         }
       } else if (
         ts.isImportTypeNode(node) &&
         ts.isLiteralTypeNode(node.argument) &&
-        ts.isStringLiteral(node.argument.literal)
+        ts.isStringLiteralLike(node.argument.literal)
       ) {
         markProdPackageUsed(prodPkgDir, node.argument.literal.text);
         const target = resolveImportTarget(
@@ -375,21 +379,37 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
   return { declaredExports, consumed, usedProdPackagesByPkgDir };
 }
 
-function usesAutomaticReactJsxRuntime(repoRoot, pkgDir, files) {
+function getAutomaticJsxRuntimePackage(repoRoot, pkgDir, files) {
   const hasProdTsx = files.some(
     (relPath) => getProdPackageDir(relPath) === pkgDir && relPath.endsWith('.tsx'),
   );
-  if (!hasProdTsx) return false;
+  if (!hasProdTsx) return null;
   const absPkgDir = path.join(repoRoot, 'packages', pkgDir);
-  if (!fs.existsSync(absPkgDir)) return false;
+  if (!fs.existsSync(absPkgDir)) return null;
   for (const ent of fs.readdirSync(absPkgDir, { withFileTypes: true })) {
-    if (!ent.isFile() || !/^tsconfig.*\.json$/i.test(ent.name)) continue;
-    const raw = fs.readFileSync(path.join(absPkgDir, ent.name), 'utf8');
-    if (/"jsx"\s*:\s*"react-jsx(?:dev)?"/.test(raw)) {
-      return true;
+    if (
+      !ent.isFile() ||
+      !/^tsconfig.*\.json$/i.test(ent.name) ||
+      /^tsconfig\.test\.json$/i.test(ent.name)
+    ) {
+      continue;
+    }
+    const filePath = path.join(absPkgDir, ent.name);
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const parsed = ts.parseConfigFileTextToJson(filePath, raw);
+    const compilerOptions = parsed.config?.compilerOptions;
+    if (
+      compilerOptions &&
+      (compilerOptions.jsx === 'react-jsx' || compilerOptions.jsx === 'react-jsxdev')
+    ) {
+      const importSource =
+        typeof compilerOptions.jsxImportSource === 'string' && compilerOptions.jsxImportSource.trim()
+          ? compilerOptions.jsxImportSource.trim()
+          : 'react';
+      return extractBarePackageName(importSource) ?? importSource;
     }
   }
-  return false;
+  return null;
 }
 
 export function checkUnusedExports(options = {}) {
@@ -461,8 +481,9 @@ export function checkUnusedExports(options = {}) {
       if (prodDeps.length === 0) continue;
 
       const usedDeps = new Set(usedProdPackagesByPkgDir.get(pkgDir) ?? []);
-      if (usesAutomaticReactJsxRuntime(repoRoot, pkgDir, files)) {
-        usedDeps.add('react');
+      const automaticJsxPkg = getAutomaticJsxRuntimePackage(repoRoot, pkgDir, files);
+      if (automaticJsxPkg) {
+        usedDeps.add(automaticJsxPkg);
       }
 
       for (const depName of prodDeps) {

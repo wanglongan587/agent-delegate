@@ -226,7 +226,18 @@ describe('packages/desktop manifest & portable node staging', () => {
         );
 
         // Verify staged ESM dependencies resolve from staged daemon directory without symlinks
+        // and retired zombie dependencies (ADR 0014) are absent from the staged runtime tree.
         const stagedDaemonDir = path.join(staged.runtimeDir, 'packages/daemon');
+        assert.equal(
+          fs.existsSync(path.join(stagedDaemonDir, 'node_modules/jsonc-parser')),
+          false,
+          'retired zombie dep jsonc-parser must not be staged',
+        );
+        assert.equal(
+          fs.existsSync(path.join(stagedDaemonDir, 'node_modules/@decimalturn/toml-patch')),
+          false,
+          'retired zombie dep @decimalturn/toml-patch must not be staged',
+        );
         execFileSync(
           process.execPath,
           [

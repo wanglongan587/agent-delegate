@@ -190,6 +190,100 @@ describe('tooling/checks/check-docs', () => {
     }
   });
 
+  it('ignores inline-code @symbols examples, rejects malformed/empty directives & test-dir targets, and accepts bin/*.js entrypoints', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-edge-'));
+    try {
+      fs.mkdirSync(path.join(root, 'docs/adr'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/__tests__'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/bin'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/desktop/src-tauri/tests'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/live.ts'),
+        'export const liveFn = () => 1;\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/__tests__/helper.ts'),
+        'export const helperFn = () => 1;\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/desktop/src-tauri/tests/integration.rs'),
+        'pub fn rs_test_helper() {}\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/bin/cli.js'),
+        'export function cliEntry() {}\n',
+      );
+
+      // Guide with inline-code @symbols example must NOT trigger false-positive violations
+      fs.writeFileSync(
+        path.join(root, 'docs/guide.md'),
+        '# Guide\n\nUse `<!-- @symbols: ../../packages/fake/src/example.ts#FakeSym -->` in headers.\n',
+      );
+      // 0001: Accepted ADR with ONLY inline-code @symbols must NOT bypass adr-missing-live-symbols
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0001-inline-bypass.md'),
+        '# Inline Only\n\n- **Status**: Accepted\n- **Date**: 2026-12-26\n\nMentioned `<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->` in prose.\n',
+      );
+      // 0002: Accepted ADR with empty/malformed @symbols directive alongside a real one
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0002-empty-symbols.md'),
+        '# Empty Symbols\n\n- **Status**: Accepted\n- **Date**: 2026-12-26\n<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->\n<!-- @symbols: ../../packages/daemon/src/live.ts# ,   -->\n\nBody.\n',
+      );
+      // 0003: Accepted ADR pointing into __tests__/ and Rust tests/ directories
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0003-test-dirs.md'),
+        '# Test Dirs\n\n- **Status**: Accepted\n- **Date**: 2026-12-26\n<!-- @symbols: ../../packages/daemon/src/__tests__/helper.ts#helperFn -->\n<!-- @symbols: ../../packages/desktop/src-tauri/tests/integration.rs#rs_test_helper -->\n\nBody.\n',
+      );
+      // 0004: Accepted ADR pointing to a live packages/*/bin/*.js production entrypoint (must pass)
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0004-bin-entry.md'),
+        '# Bin Entry\n\n- **Status**: Accepted\n- **Date**: 2026-12-26\n<!-- @symbols: ../../packages/daemon/bin/cli.js#cliEntry -->\n\nBody.\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/README.md'),
+        [
+          '# Docs',
+          '- [Guide](./guide.md)',
+          '- [0001](./adr/0001-inline-bypass.md)',
+          '- [0002](./adr/0002-empty-symbols.md)',
+          '- [0003](./adr/0003-test-dirs.md)',
+          '- [0004](./adr/0004-bin-entry.md)',
+          '',
+        ].join('\n'),
+      );
+
+      const res = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(res.ok, false);
+      const byPathRule = new Set(res.violations.map((v) => `${v.path}:${v.rule}`));
+      assert.equal(
+        res.violations.some((v) => v.path === 'docs/guide.md'),
+        false,
+        `guide.md inline-code example must not fail: ${formatDocsReport(res)}`,
+      );
+      assert.equal(
+        byPathRule.has('docs/adr/0001-inline-bypass.md:adr-missing-live-symbols'),
+        true,
+      );
+      assert.equal(
+        byPathRule.has('docs/adr/0002-empty-symbols.md:invalid-symbol-directive'),
+        true,
+      );
+      assert.equal(
+        byPathRule.has('docs/adr/0003-test-dirs.md:non-production-symbol-reference'),
+        true,
+      );
+      assert.equal(byPathRule.has('docs/adr/0003-test-dirs.md:adr-missing-live-symbols'), true);
+      assert.equal(
+        res.violations.some((v) => v.path === 'docs/adr/0004-bin-entry.md'),
+        false,
+        `bin/*.js production entrypoint should pass: ${formatDocsReport(res)}`,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies the live repository passes checkDocs with zero violations', () => {
     const res = checkDocs();
     assert.equal(res.ok, true, formatDocsReport(res));

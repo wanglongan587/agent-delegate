@@ -163,6 +163,77 @@ describe('tooling/checks/check-unused-exports', () => {
     }
   });
 
+  it('excludes package-root configs, __tests__/ helpers, and test-only tsconfigs while recognizing require.resolve and template-literal imports', () => {
+    const { root, baselinePath } = makeTempWorkspace();
+    try {
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/__tests__'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/daemon',
+          dependencies: {
+            'config-only-dep': '^1.0.0',
+            'require-resolve-dep': '^1.0.0',
+            'template-import-dep': '^1.0.0',
+            'test-dir-dep': '^1.0.0',
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/eslint.config.mjs'),
+        "import cfg from 'config-only-dep'; export default cfg;\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/__tests__/helper.ts'),
+        "import 'test-dir-dep';\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/index.ts'),
+        [
+          "export const resolved = require.resolve('require-resolve-dep');",
+          'export const load = () => import(`template-import-dep`);',
+          '',
+        ].join('\n'),
+      );
+
+      // Web package with react-jsx ONLY in tsconfig.test.json (and commented out in tsconfig.json) must NOT mask unused react
+      fs.mkdirSync(path.join(root, 'packages/web/src'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/web/package.json'),
+        JSON.stringify({
+          name: '@agent-delegate/web',
+          dependencies: { react: '^19.0.0' },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/tsconfig.json'),
+        '{\n  "compilerOptions": {\n    // "jsx": "react-jsx"\n    "jsx": "preserve"\n  }\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/tsconfig.test.json'),
+        JSON.stringify({ compilerOptions: { jsx: 'react-jsx' } }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/index.tsx'),
+        'export function App() { return <div />; }\n',
+      );
+
+      const res = checkUnusedExports({ repoRoot: root, baselinePath });
+      assert.equal(res.ok, false);
+      const unusedDeps = res.violations
+        .filter((v) => v.rule === 'unused-prod-dependency')
+        .map((v) => `${v.path}:${v.symbol}`)
+        .sort();
+      assert.deepEqual(unusedDeps, [
+        'packages/daemon/package.json:config-only-dep',
+        'packages/daemon/package.json:test-dir-dep',
+        'packages/web/package.json:react',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies the live repository passes checkUnusedExports with zero unused production dependencies', () => {
     const res = checkUnusedExports();
     assert.equal(res.ok, true, formatUnusedExportsReport(res));

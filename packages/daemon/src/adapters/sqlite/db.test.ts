@@ -2352,6 +2352,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           'native_sessions_fts_docsize',
           'native_sessions_fts_idx',
           'native_sessions_index',
+          'idx_native_sessions_source_mtime',
           'asset_sync_ledger',
           'asset_sync_settings',
           'assets_memory_blocks',
@@ -2360,9 +2361,13 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           assert.equal(
             v14Store.queryOne("SELECT name FROM sqlite_master WHERE name = ?", dropped),
             null,
-            `Expected retired table "${dropped}" to be dropped`,
+            `Expected retired sqlite object "${dropped}" to be dropped`,
           );
         }
+
+        // Re-executing V14 SQL directly when retired tables are already gone must remain a safe no-op
+        v14Store.exec(V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION.sql);
+        assert.deepEqual(v14Store.queryAll('PRAGMA foreign_key_check'), []);
 
         // process_runs.context_receipt_json column & persisted data remain intact (ADR 0014)
         const prCols = v14Store.queryAll<{ name: string }>('PRAGMA table_info(process_runs)');
