@@ -4,7 +4,7 @@ import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
 import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../shared/lib/viewport-focus.js';
 import { makeScopedDiffKey, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
-import { usePlanStore } from '../stores/plan-store.js';
+import { usePlanStore } from '../features/plan-dag/model.js';
 import { useReviewStore } from '../features/diff-review/model.js';
 import { useSystemLogStore } from '../stores/system-log-store.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';

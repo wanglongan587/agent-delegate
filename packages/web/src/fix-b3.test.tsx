@@ -17,20 +17,20 @@ import type {
 } from '@agent-delegate/contracts';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { ChangedFilesStrip } from './client/components/stream/ChangedFilesStrip.js';
-import { DelegationList } from './client/components/stream/DelegationList.js';
-import { PlanApprovalCard } from './client/components/stream/PlanApprovalCard.js';
-import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js';
-import { SubtaskDetailDrawer } from './client/components/stream/SubtaskDetailDrawer.js';
+import { DelegationList } from './client/features/plan-dag/index.js';
+import { PlanApprovalCard } from './client/features/plan-dag/index.js';
+import { PlanDeliveryCard } from './client/features/plan-dag/index.js';
+import { SubtaskDetailDrawer } from './client/features/plan-dag/index.js';
 import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { MarkdownView } from './client/shared/ui/MarkdownView.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { classifyInternalText } from './client/shared/lib/internal-text.js';
-import { deriveLiveTurnSpine } from './client/lib/stream-model.js';
+import { deriveLiveTurnSpine } from './client/shared/lib/stream-model.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
-import { usePlanStore } from './client/stores/plan-store.js';
+import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 

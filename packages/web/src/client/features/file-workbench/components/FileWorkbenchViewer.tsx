@@ -13,7 +13,7 @@ import {
 } from '../../../shared/lib/merge-gate.js';
 import { useAppStore } from '../../../shared/state/app-store.js';
 import { Button } from '../../../shared/ui/index.js';
-import { usePlanStore } from '../../../stores/plan-store.js';
+import { usePlanStore } from '../../plan-dag/model.js';
 import { useReviewStore } from '../../diff-review/model.js';
 import { AllChangesDiffFilesList } from './AllChangesDiffFilesList.js';
 import { AllChangesReviewHeader } from './AllChangesReviewHeader.js';

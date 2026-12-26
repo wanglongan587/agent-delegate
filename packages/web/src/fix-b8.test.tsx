@@ -12,7 +12,7 @@ import { dispatchDomainEvent, setSharedApiClient, useAppStore } from './client/s
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
-import { usePlanStore } from './client/stores/plan-store.js';
+import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 import { switchSurface } from './client/app/ui-actions.js';

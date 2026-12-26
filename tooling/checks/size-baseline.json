@@ -14,11 +14,6 @@
       "owner": "@agent-delegate/web",
       "lines": 2035,
       "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
-    },
-    "packages/web/src/client/stores/plan-store.ts": {
-      "owner": "@agent-delegate/web",
-      "lines": 1771,
-      "splitPlan": "Split monolithic store into typed shared/api cache and feature-scoped Zustand slices under client/features/*/model/ (<450 lines each)."
     }
   }
 }

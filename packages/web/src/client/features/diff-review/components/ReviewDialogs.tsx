@@ -9,7 +9,7 @@ import {
   notifyInboxPlanDeliveryResolved,
   useInboxBridgeStore,
 } from '../../../shared/state/inbox-bridge.js';
-import { usePlanStore } from '../../../stores/plan-store.js';
+import { usePlanStore } from '../../plan-dag/model.js';
 import { useReviewStore } from '../model.js';
 import { DropDeliveryDialog } from './DropDeliveryDialog.js';
 import { MergeReceiptDialog } from './MergeReceiptDialog.js';

@@ -4,15 +4,15 @@ import type {
   Subtask,
   TurnTimelineItem,
 } from '@agent-delegate/contracts';
-import type { ExecutionSpineStatus, ExecutionSubtaskStats } from '../shared/ui/ExecutionSpine.js';
-import { isUserStoppedReason } from '../shared/lib/engine-availability.js';
-import { planStatusWord, subtaskStatusWord } from '../shared/lib/status-dict.js';
+import type { ExecutionSpineStatus, ExecutionSubtaskStats } from '../ui/ExecutionSpine.js';
+import { isUserStoppedReason } from './engine-availability.js';
+import { planStatusWord, subtaskStatusWord } from './status-dict.js';
 import {
   timelineItemToTurnToolItem,
   toolCallEntryToTurnToolItem,
   type TurnToolItem,
-} from '../shared/lib/turn-tool-item.js';
-import type { RunStreamBuffer } from '../shared/state/types.js';
+} from './turn-tool-item.js';
+import type { RunStreamBuffer } from '../state/types.js';
 
 export function splitThinkingBlocks(content: string): {
   readonly thinking: string | null;
@@ -46,7 +46,7 @@ export function messageThinkingText(msg: Message): string | null {
     : (persistedThinking ?? parsed.thinking);
 }
 
-export type TimelineRenderChunk =
+type TimelineRenderChunk =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'tools'; readonly items: readonly TurnToolItem[] };
 
@@ -79,7 +79,7 @@ export function groupPersistedTimeline(
   return chunks;
 }
 
-export interface LiveStreamSegment {
+interface LiveStreamSegment {
   readonly steeredMessage?: Message;
   readonly chunks: readonly TimelineRenderChunk[];
 }
@@ -205,7 +205,7 @@ export function selectChannelLiveStreams(
   return result;
 }
 
-export interface AttentionSubtaskSummary {
+interface AttentionSubtaskSummary {
   readonly id: string;
   readonly title: string;
   readonly status: Subtask['status'];
@@ -213,7 +213,7 @@ export interface AttentionSubtaskSummary {
   readonly kind: 'failed' | 'blocked';
 }
 
-export interface PlanSpineSummary {
+interface PlanSpineSummary {
   readonly status: ExecutionSpineStatus;
   readonly headline: string;
   readonly subtaskStats: ExecutionSubtaskStats;
@@ -345,7 +345,7 @@ export function derivePlanExecutionSpine(
   };
 }
 
-export interface LiveTurnSpineSummary {
+interface LiveTurnSpineSummary {
   readonly hasProcess: boolean;
   readonly status: ExecutionSpineStatus;
   readonly headline: string;

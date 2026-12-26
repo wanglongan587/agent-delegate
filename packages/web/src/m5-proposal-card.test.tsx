@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type { PlanProposalRejectedMetadata } from '@agent-delegate/contracts';
-import { PlanProposalRejectedCard } from './client/components/stream/PlanProposalRejectedCard.js';
+import { PlanProposalRejectedCard } from './client/features/plan-dag/index.js';
 
 async function flushMicrotasks(ticks = 6): Promise<void> {
   for (let i = 0; i < ticks; i += 1) {

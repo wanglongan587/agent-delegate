@@ -18,14 +18,14 @@ import {
   deriveLiveTurnSpine,
   derivePlanExecutionSpine,
   selectChannelLiveStreams,
-} from './client/lib/stream-model.js';
+} from './client/shared/lib/stream-model.js';
 import {
   getSharedWsClient,
   setSharedApiClient,
   useAppStore,
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { usePlanStore } from './client/stores/plan-store.js';
+import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useRoomCardsStore } from './client/features/rfc-room/model.js';
 import type { RunStreamBuffer } from './client/shared/state/types.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';

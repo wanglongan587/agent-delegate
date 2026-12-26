@@ -13,7 +13,7 @@ import {
 import { getSharedApiClient, useAppStore } from '../../../shared/state/app-store.js';
 import { requestInboxRefresh } from '../../../shared/state/inbox-bridge.js';
 import { useChatStore } from '../../../stores/chat-store.js';
-import { usePlanStore } from '../../../stores/plan-store.js';
+import { usePlanStore } from '../../plan-dag/model.js';
 import {
   buildDecisionEntriesFromServer,
   deliveryFromStatus,

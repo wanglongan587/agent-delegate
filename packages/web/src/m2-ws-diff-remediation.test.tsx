@@ -27,7 +27,7 @@ import {
   useAppStore,
 } from './client/shared/state/app-store.js';
 import { createChatStore, useChatStore } from './client/stores/chat-store.js';
-import { createPlanStore, usePlanStore } from './client/stores/plan-store.js';
+import { createPlanStore, usePlanStore } from './client/features/plan-dag/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

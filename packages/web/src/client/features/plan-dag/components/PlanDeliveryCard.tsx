@@ -1,8 +1,8 @@
 import { AlertTriangle, Check, CheckCircle2, Expand, RefreshCw, X } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
-import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
-import { usePlanStore } from '../../stores/plan-store.js';
+import { getSharedApiClient, useAppStore } from '../../../shared/state/app-store.js';
+import { usePlanStore } from '../model.js';
 import {
   computeRawDiffTotals,
   computeReviewTotals,
@@ -11,12 +11,12 @@ import {
   isSubtaskVerifyFailed,
   resolveFullMergeGate,
   verifyStatusSummary,
-} from '../../shared/lib/merge-gate.js';
-import type { SubtaskDrawerFocusIntent } from '../../shared/state/types.js';
-import { useReviewStore } from '../../features/diff-review/model.js';
-import { prefersReducedMotion } from '../../shared/lib/motion.js';
+} from '../../../shared/lib/merge-gate.js';
+import type { SubtaskDrawerFocusIntent } from '../../../shared/state/types.js';
+import { useReviewStore } from '../../diff-review/model.js';
+import { prefersReducedMotion } from '../../../shared/lib/motion.js';
 
-export interface PlanDeliveryCardProps {
+interface PlanDeliveryCardProps {
   readonly plan: ExecutionPlan;
   readonly detail: PlanDetailResponse | undefined;
   readonly workspaceId: string;

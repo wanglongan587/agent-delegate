@@ -145,7 +145,7 @@ import { classifyInternalText } from '../../shared/lib/internal-text.js';
 import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
 import { focusInboxStreamCard, isExpiredOrStaleError, openInboxTodoDrawer, requestInboxRefresh, resolveInboxPermissionViaBridge, useInboxBridgeStore } from '../../shared/state/inbox-bridge.js';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
-import { usePlanStore } from '../../stores/plan-store.js';
+import { usePlanStore } from '../../features/plan-dag/model.js';
 import { useReviewStore } from '../../features/diff-review/model.js';
 import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-store.js';
 import type { RunStreamBuffer } from '../../shared/state/types.js';
@@ -168,7 +168,7 @@ import {
   messageThinkingText,
   selectChannelLiveStreams,
   splitThinkingBlocks,
-} from '../../lib/stream-model.js';
+} from '../../shared/lib/stream-model.js';
 import {
   RoomCardErrorBanner,
   RoomHandoffCardStatus,
@@ -195,14 +195,14 @@ import { isNodeLike, registerOverlayLayer } from '../../shared/ui/dialog-a11y.js
 import { PresenceMark } from '../../shared/ui/PresenceMark.js';
 import type { MarkdownLocalImageRenderProps } from '../../shared/ui/MarkdownView.js';
 import { type ChangedFileItem, ChangedFilesStrip } from './ChangedFilesStrip.js';
-import { DelegationList } from './DelegationList.js';
+import { DelegationList } from '../../features/plan-dag/index.js';
 import { EmptyThreadStarter } from './EmptyThreadStarter.js';
 import { LiveTurnExecutionSpine } from './LiveTurnExecutionSpine.js';
-import { PlanApprovalCard } from './PlanApprovalCard.js';
-import { PlanDeliveryCard } from './PlanDeliveryCard.js';
-import { PlanDock } from './PlanDock.js';
-import { PlanProposalRejectedCard } from './PlanProposalRejectedCard.js';
-import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
+import { PlanApprovalCard } from '../../features/plan-dag/index.js';
+import { PlanDeliveryCard } from '../../features/plan-dag/index.js';
+import { PlanDock } from '../../features/plan-dag/index.js';
+import { PlanProposalRejectedCard } from '../../features/plan-dag/index.js';
+import { SubtaskDetailDrawer } from '../../features/plan-dag/index.js';
 import { SystemLogDock } from './SystemLogDock.js';
 import { TaskRoutingReceiptBar } from '../../features/roster-library/index.js';
 import { TurnThinkingHeader } from './TurnThinkingHeader.js';

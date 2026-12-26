@@ -29,7 +29,7 @@ import {
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
-import { usePlanStore } from './client/stores/plan-store.js';
+import { usePlanStore } from './client/features/plan-dag/model.js';
 import { useReviewStore } from './client/features/diff-review/model.js';
 import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 

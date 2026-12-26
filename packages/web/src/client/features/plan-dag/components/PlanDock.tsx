@@ -6,12 +6,12 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 'react';
-import { countVerifyFailures, getLatestSubtaskRun } from '../../shared/lib/merge-gate.js';
-import { planStatusWord } from '../../shared/lib/status-dict.js';
-import { PresenceMark } from '../../shared/ui/PresenceMark.js';
-import { formatThinkingDuration } from '../../shared/lib/format-time.js';
+import { countVerifyFailures, getLatestSubtaskRun } from '../../../shared/lib/merge-gate.js';
+import { planStatusWord } from '../../../shared/lib/status-dict.js';
+import { PresenceMark } from '../../../shared/ui/PresenceMark.js';
+import { formatThinkingDuration } from '../../../shared/lib/format-time.js';
 
-export interface PlanDockProps {
+interface PlanDockProps {
   readonly plan: ExecutionPlan;
   readonly detail: PlanDetailResponse | undefined;
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;

@@ -4,7 +4,7 @@ import {
 } from '@agent-delegate/contracts';
 import { AlertTriangle, GitMerge, Link2, Minimize2 } from 'lucide-react';
 import { type ReactElement, useRef, useState } from 'react';
-import { Badge, Button } from '../../shared/ui/index.js';
+import { Badge, Button } from '../../../shared/ui/index.js';
 
 /**
  * M5 ①「提案被拦」卡（07 §6 失败态：两个子任务改同一文件 → 计划期拦，不能不管）。
@@ -16,7 +16,7 @@ import { Badge, Button } from '../../shared/ui/index.js';
  * 三个动作（07 §6：合并 / 串行化 / 缩小允许路径）**不直接改 DAG / allowPaths**，
  * 而是把一条指令发给规划者 agent，让它重新出计划——如实说明，不承诺「点一下就修好」。
  */
-export interface PlanProposalRejectedCardProps {
+interface PlanProposalRejectedCardProps {
   readonly rejected: PlanProposalRejectedMetadata;
   /** 这张卡之后已经有新的计划提案：降级为历史记录（不假装还需要你处理）。 */
   readonly superseded: boolean;

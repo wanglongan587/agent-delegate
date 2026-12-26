@@ -10,7 +10,7 @@ import type {
   HunkDecisions,
   ReviewTotals,
 } from '../../../shared/lib/merge-gate.js';
-import { usePlanStore } from '../../../stores/plan-store.js';
+import { usePlanStore } from '../../plan-dag/model.js';
 
 export interface ReviewPendingNavTarget {
   readonly workspaceId: string;

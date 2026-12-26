@@ -8,7 +8,7 @@ import { computeRawDiffTotals, computeReviewTotals } from '../shared/lib/merge-g
 import { registerDomainEventListener } from '../shared/state/app-store.js';
 import { getReviewStatsSnapshot } from '../shared/state/review-bridge.js';
 import { useChatStore } from './chat-store.js';
-import { usePlanStore } from './plan-store.js';
+import { getPlanBridgeReader } from '../shared/state/plan-bridge.js';
 
 export interface SystemLogEntry {
   readonly id: string;
@@ -58,18 +58,7 @@ function payloadString(payload: Record<string, unknown> | null, key: string): st
 }
 
 function findPlanInStores(planId: string): ExecutionPlan | null {
-  const planState = usePlanStore.getState();
-  const detail = planState.planDetailsById[planId];
-  if (detail !== undefined) {
-    return detail.plan;
-  }
-  for (const list of Object.values(planState.plansByWorkspace)) {
-    const found = list.find((p) => p.id === planId);
-    if (found !== undefined) {
-      return found;
-    }
-  }
-  return null;
+  return getPlanBridgeReader()?.findPlanById(planId) ?? null;
 }
 
 function resolveVerifiedEventChannel(event: EventEnvelope): string | null {
@@ -149,7 +138,7 @@ export function resolveTruthfulPlanStats(
   planId: string,
   subtaskId?: string,
 ): SystemLogDiffStats | null {
-  const planState = usePlanStore.getState();
+  const planReader = getPlanBridgeReader();
   if (subtaskId === undefined) {
     const review = getReviewStatsSnapshot();
     if (review !== null && review.planId === planId && review.diff !== null) {
@@ -164,7 +153,7 @@ export function resolveTruthfulPlanStats(
       };
     }
 
-    const receipt = planState.deliveryReceiptsByPlanId[planId];
+    const receipt = planReader?.getReceipt(planId);
     if (receipt !== undefined) {
       const target = receipt.plannedTotals ?? receipt.rawTotals;
       if (target !== null) {
@@ -185,8 +174,7 @@ export function resolveTruthfulPlanStats(
     }
   }
 
-  const diffKey = subtaskId !== undefined ? `${planId}:${subtaskId}` : planId;
-  const planDiff = planState.planDiffsByKey[diffKey] ?? planState.planDiffStatsByKey[diffKey];
+  const planDiff = planReader?.getDiff(planId, subtaskId);
   if (planDiff !== undefined && Array.isArray(planDiff.files)) {
     let add = 0;
     let del = 0;

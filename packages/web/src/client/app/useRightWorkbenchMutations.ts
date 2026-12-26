@@ -10,7 +10,7 @@ import { ApiClientError } from '../shared/api/api-client.js';
 import type { getVocab } from '../shared/lib/vocab.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
-import { usePlanStore } from '../stores/plan-store.js';
+import { usePlanStore } from '../features/plan-dag/model.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
 
 interface UseRightWorkbenchMutationsOptions {

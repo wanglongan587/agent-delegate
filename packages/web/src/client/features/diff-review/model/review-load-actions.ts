@@ -6,7 +6,7 @@ import {
 } from '../../../shared/lib/merge-gate.js';
 import { getSharedApiClient, useAppStore } from '../../../shared/state/app-store.js';
 import { useChatStore } from '../../../stores/chat-store.js';
-import { usePlanStore } from '../../../stores/plan-store.js';
+import { usePlanStore } from '../../plan-dag/model.js';
 import { useWorkbenchStore } from '../../file-workbench/model.js';
 import {
   buildDecisionEntriesFromServer,

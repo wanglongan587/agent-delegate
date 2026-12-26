@@ -25,7 +25,7 @@ import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { usePlanStore } from './client/stores/plan-store.js';
+import { usePlanStore } from './client/features/plan-dag/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
