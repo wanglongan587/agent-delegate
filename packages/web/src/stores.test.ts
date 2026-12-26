@@ -61,7 +61,7 @@ import {
 } from './client/shared/state/app-store.js';
 import { createChatStore } from './client/stores/chat-store.js';
 import { createPlanStore } from './client/stores/plan-store.js';
-import { App } from './client/App.js';
+import { App } from './client/app/App.js';
 
 function createMemoryStorage(): StorageLike & { map: Map<string, string> } {
   const map = new Map<string, string>();

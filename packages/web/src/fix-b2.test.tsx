@@ -12,11 +12,11 @@ import type {
   Subtask,
   Workspace,
 } from '@agent-delegate/contracts';
-import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
-import { AwayLandingBanner } from './client/components/inbox/AwayLandingBanner.js';
-import { InboxView } from './client/components/inbox/InboxView.js';
-import { TodoDrawer } from './client/components/inbox/TodoDrawer.js';
-import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesDialog.js';
+import { FirstRunView } from './client/app/FirstRunView.js';
+import { AwayLandingBanner } from './client/app/inbox/AwayLandingBanner.js';
+import { InboxView } from './client/app/inbox/InboxView.js';
+import { TodoDrawer } from './client/app/inbox/TodoDrawer.js';
+import { UnsavedChangesDialog } from './client/app/UnsavedChangesDialog.js';
 import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
 import {
   INBOX_BLOCKING_PROMISES,
@@ -28,7 +28,7 @@ import {
 import { FIRST_RUN_INTENTS } from './client/shared/lib/starter-intents.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';

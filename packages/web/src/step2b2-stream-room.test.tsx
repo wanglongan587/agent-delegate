@@ -10,9 +10,9 @@ import type {
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
-import { CenterStream } from './client/components/layout/CenterStream.js';
-import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { CenterStream } from './client/app/CenterStream.js';
+import { LeftSidebar } from './client/app/LeftSidebar.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import {
   deriveLiveTurnSpine,

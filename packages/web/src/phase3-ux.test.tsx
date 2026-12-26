@@ -14,9 +14,9 @@ import type {
   Subtask,
   Workspace,
 } from '@agent-delegate/contracts';
-import { App } from './client/App.js';
-import { CenterStream } from './client/components/layout/CenterStream.js';
-import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
+import { App } from './client/app/App.js';
+import { CenterStream } from './client/app/CenterStream.js';
+import { LeftSidebar } from './client/app/LeftSidebar.js';
 import { SettingsView } from './client/features/settings-doctor/index.js';
 import { Button, Drawer, Modal } from './client/shared/ui/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';

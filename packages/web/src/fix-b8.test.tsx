@@ -3,19 +3,19 @@ import { afterEach, describe, it } from 'node:test';
 import type { Channel, EventEnvelope, ExecutionPlan, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
-import { App } from './client/App.js';
-import { WorkspaceCommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
-import { UnsavedChangesDialog } from './client/components/modals/UnsavedChangesDialog.js';
+import { App } from './client/app/App.js';
+import { WorkspaceCommandPalette } from './client/app/WorkspaceCommandPalette.js';
+import { UnsavedChangesDialog } from './client/app/UnsavedChangesDialog.js';
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { dispatchDomainEvent, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
-import { switchSurface } from './client/stores/ui-actions.js';
+import { switchSurface } from './client/app/ui-actions.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
 async function flushMicrotasks(ticks = 6): Promise<void> {

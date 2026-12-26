@@ -3,14 +3,14 @@ import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { DoctorReport, Workspace } from '@agent-delegate/contracts';
-import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
+import { FirstRunView } from './client/app/FirstRunView.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import {
   getSharedWsClient,
   setSharedApiClient,
   useAppStore,
 } from './client/shared/state/app-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
 

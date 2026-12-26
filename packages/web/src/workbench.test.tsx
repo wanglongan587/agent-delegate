@@ -17,8 +17,8 @@ import type {
   Workspace,
   WorkspaceWorktreesResponse,
 } from '@agent-delegate/contracts';
-import { App } from './client/App.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { App } from './client/app/App.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';

@@ -1,27 +1,4 @@
-import type {
-  AbortChannelResponse,
-  AddChannelMemberRequest,
-  Channel,
-  ChannelMember,
-  ChannelQueueUpdatedPayload,
-  CreateChannelRequestInput,
-  EventEnvelope,
-  GroupRoutingDecisionPayload,
-  GroupTurnStatePayload,
-  Message,
-  PostChannelMessageRequestInput,
-  QueueChannelMessageRequest,
-  QueueChannelMessageRequestInput,
-  QueueChannelMessageResponse,
-  RoomAgentSession,
-  SteerChannelRequest,
-  SteerChannelResponse,
-  SubtaskRunOutputPayload,
-  ToolCategory,
-  UpdateChannelMemberRequest,
-  UpdateChannelRequest,
-  UpdateGroupRoomRequest,
-} from '@agent-delegate/contracts';
+import type { AbortChannelResponse, AddChannelMemberRequest, Channel, ChannelMember, ChannelQueueUpdatedPayload, CreateChannelRequestInput, EventEnvelope, GroupRoutingDecisionPayload, GroupTurnStatePayload, Message, PostChannelMessageRequestInput, QueueChannelMessageRequest, QueueChannelMessageRequestInput, QueueChannelMessageResponse, RoomAgentSession, SteerChannelRequest, SteerChannelResponse, SubtaskRunOutputPayload, ToolCategory, UpdateChannelMemberRequest, UpdateChannelRequest, UpdateGroupRoomRequest } from '@agent-delegate/contracts';
 import { create } from 'zustand';
 import type { ApiClient } from '../shared/api/api-client.js';
 import { foldPathToWorkspaceRelative } from '../shared/lib/path-linkifier.js';
@@ -34,13 +11,8 @@ import {
   registerSelectedChannelIdGetter,
   useAppStore,
 } from '../shared/state/app-store.js';
-import type {
-  ChatStoreSnapshot,
-  QueuedMessageItem,
-  RunStreamBuffer,
-  StreamTimelineMarker,
-  ToolCallEntry,
-} from '../shared/state/types.js';
+import { registerNavigationChannelHooks } from '../shared/state/navigation-origin.js';
+import type { ChatStoreSnapshot, QueuedMessageItem, RunStreamBuffer, StreamTimelineMarker, ToolCallEntry } from '../shared/state/types.js';
 
 const PENDING_PERSIST_TIMEOUT_MS = 5_000;
 const pendingPersistTimersByRunId = new Map<string, ReturnType<typeof setTimeout>>();
@@ -2041,6 +2013,14 @@ export const useChatStore = createChatStore({
 });
 
 registerSelectedChannelIdGetter(() => useChatStore.getState().selectedChannelId);
+registerNavigationChannelHooks({
+  getSelectedChannelId: () => useChatStore.getState().selectedChannelId,
+  selectChannel: (channelId) => useChatStore.getState().selectChannel(channelId),
+  subscribeSelectedChannelId: (listener) =>
+    useChatStore.subscribe((state, prev) => {
+      if (state.selectedChannelId !== prev.selectedChannelId) listener();
+    }),
+});
 
 registerDomainEventListener((event) => {
   useChatStore.getState().handleDomainEvent(event);

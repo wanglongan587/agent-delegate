@@ -15,7 +15,7 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { App } from './client/App.js';
+import { App } from './client/app/App.js';
 import { PlanApprovalCard } from './client/components/stream/PlanApprovalCard.js';
 import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js';
 import { PlanProposalRejectedCard } from './client/components/stream/PlanProposalRejectedCard.js';
@@ -34,7 +34,7 @@ import {
   useAppStore,
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';

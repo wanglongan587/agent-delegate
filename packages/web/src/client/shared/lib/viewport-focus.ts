@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isElementFocusable } from '../ui/dialog-a11y.js';
 
-export const NARROW_VIEWPORT_QUERY = '(max-width: 1023px)';
+const NARROW_VIEWPORT_QUERY = '(max-width: 1023px)';
 
 export function getNarrowMediaQueryList(): MediaQueryList | null {
   if (

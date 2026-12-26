@@ -10,7 +10,7 @@ import type {
   RosterAgent,
   Workspace,
 } from '@agent-delegate/contracts';
-import { CenterStream } from './client/components/layout/CenterStream.js';
+import { CenterStream } from './client/app/CenterStream.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import {
   getSharedWsClient,

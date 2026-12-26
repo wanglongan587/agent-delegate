@@ -12,7 +12,7 @@ import type {
   Workspace,
   WorkspaceWorktreesResponse,
 } from '@agent-delegate/contracts';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import {
   DaemonWsClient,

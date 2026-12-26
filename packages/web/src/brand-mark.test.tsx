@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Channel, Workspace } from '@agent-delegate/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
-import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
+import { FirstRunView } from './client/app/FirstRunView.js';
+import { LeftSidebar } from './client/app/LeftSidebar.js';
 import { EmptyThreadStarter } from './client/components/stream/EmptyThreadStarter.js';
 import { BrandMark } from './client/shared/ui/BrandMark.js';
 

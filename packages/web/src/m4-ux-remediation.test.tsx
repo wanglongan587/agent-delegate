@@ -13,8 +13,8 @@ import type {
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
-import { App } from './client/App.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { App } from './client/app/App.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { ApiClient } from './client/shared/api/api-client.js';

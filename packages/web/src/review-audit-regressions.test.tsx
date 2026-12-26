@@ -13,9 +13,9 @@ import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { WorkspaceCommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
-import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { WorkspaceCommandPalette } from './client/app/WorkspaceCommandPalette.js';
+import { LeftSidebar } from './client/app/LeftSidebar.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { MergeReceiptDialog } from './client/components/review/MergeReceiptDialog.js';
 import { ReviewDialogs } from './client/components/review/ReviewDialogs.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
@@ -30,7 +30,7 @@ import {
   useAppStore,
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';

@@ -18,7 +18,7 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import { DiffFileBlock } from './client/components/diff/DiffFileBlock.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { EvidenceArtifactsTab, EvidenceTerminalTab } from './client/components/workbench/EvidenceTabsBody.js';
 import { FileExplorerSidebar } from './client/components/workbench/FileExplorerSidebar.js';
 import { QuickFilePickerPopover } from './client/components/workbench/QuickFilePickerPopover.js';

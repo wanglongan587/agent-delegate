@@ -20,11 +20,11 @@ import type {
   Workspace,
   WorkspaceMemory,
 } from '@agent-delegate/contracts';
-import { TokenGate } from './client/components/auth/TokenGate.js';
-import { CenterStream } from './client/components/layout/CenterStream.js';
-import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { StageHeader } from './client/components/layout/StageHeader.js';
-import { WorkspaceImportDialog } from './client/components/layout/WorkspaceImportDialog.js';
+import { TokenGate } from './client/app/TokenGate.js';
+import { CenterStream } from './client/app/CenterStream.js';
+import { LeftSidebar } from './client/app/LeftSidebar.js';
+import { StageHeader } from './client/app/StageHeader.js';
+import { WorkspaceImportDialog } from './client/app/WorkspaceImportDialog.js';
 import {
   Badge,
   Button,

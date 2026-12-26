@@ -16,10 +16,10 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { App } from './client/App.js';
+import { App } from './client/app/App.js';
 import { MemoryRulesView, RosterView } from './client/features/roster-library/index.js';
 import { DiffFileBlock } from './client/components/diff/DiffFileBlock.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { RoomMembersModal, useRoomCardsStore } from './client/features/rfc-room/index.js';
 import { DropDeliveryDialog } from './client/components/review/DropDeliveryDialog.js';
 import { MergeReceiptDialog } from './client/components/review/MergeReceiptDialog.js';
@@ -41,7 +41,7 @@ import {
   useAppStore,
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';

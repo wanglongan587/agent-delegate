@@ -57,7 +57,7 @@ import './shared/styles/feature-routing-02.css';
 import './shared/styles/utilities.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App.js';
+import { App } from './app/App.js';
 
 const rootEl = document.getElementById('root');
 if (rootEl !== null) {

@@ -12,7 +12,7 @@ import {
   type Skill,
   type Workspace,
 } from '@agent-delegate/contracts';
-import { App } from './client/App.js';
+import { App } from './client/app/App.js';
 import { MemoryRulesView, RosterView } from './client/features/roster-library/index.js';
 import { EnginesView, GeneralView, SettingsView } from './client/features/settings-doctor/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';

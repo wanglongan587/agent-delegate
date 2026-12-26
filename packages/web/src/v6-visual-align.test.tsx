@@ -13,8 +13,8 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { App } from './client/App.js';
-import { FirstRunView } from './client/components/firstrun/FirstRunView.js';
+import { App } from './client/app/App.js';
+import { FirstRunView } from './client/app/FirstRunView.js';
 import {
   formatHandoffChannelTitle,
   RoomRequirementCard,
@@ -30,7 +30,7 @@ import { INBOX_KINDS } from './client/shared/lib/inbox-kinds.js';
 import { DaemonWsClient } from './client/shared/api/ws-client.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';

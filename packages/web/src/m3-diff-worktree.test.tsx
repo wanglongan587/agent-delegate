@@ -16,8 +16,8 @@ import type {
   Workspace,
   WorkspaceApplyResponse,
 } from '@agent-delegate/contracts';
-import { CenterStream } from './client/components/layout/CenterStream.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { CenterStream } from './client/app/CenterStream.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import {
   dispatchDomainEvent,

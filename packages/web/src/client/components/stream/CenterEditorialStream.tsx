@@ -153,7 +153,7 @@ import {
   consumePendingScrollRestore,
   rememberNavigationOrigin,
   returnToNavigationOrigin,
-} from '../../stores/ui-actions.js';
+} from '../../shared/state/navigation-origin.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../shared/lib/viewport-focus.js';
@@ -161,7 +161,7 @@ import {
   HeaderAttendPill,
   HeaderReturnOriginButton,
   HeaderSearchCompactButton,
-} from '../layout/StageHeader.js';
+} from '../../shared/ui/StageHeaderChrome.js';
 import {
   buildLiveStreamSegments,
   groupPersistedTimeline,

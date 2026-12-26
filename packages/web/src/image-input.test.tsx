@@ -10,7 +10,7 @@ import {
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
-import { CenterStream } from './client/components/layout/CenterStream.js';
+import { CenterStream } from './client/app/CenterStream.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';

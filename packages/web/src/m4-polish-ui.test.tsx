@@ -5,7 +5,7 @@ import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type { Channel, RosterAgent, Workspace } from '@agent-delegate/contracts';
-import { WorkspaceCommandPalette as CommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
+import { WorkspaceCommandPalette as CommandPalette } from './client/app/WorkspaceCommandPalette.js';
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
 import { SettingsView } from './client/features/settings-doctor/index.js';
 import { formatModShortcut, isMacPlatform } from './client/shared/lib/platform.js';

@@ -14,9 +14,9 @@ import type {
   SubtaskLogsResponse,
   Workspace,
 } from '@agent-delegate/contracts';
-import { CenterStream } from './client/components/layout/CenterStream.js';
-import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { CenterStream } from './client/app/CenterStream.js';
+import { LeftSidebar } from './client/app/LeftSidebar.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { EnginesView, SettingsView } from './client/features/settings-doctor/index.js';
 import { RosterView } from './client/features/roster-library/index.js';
 import { EmptyThreadStarter } from './client/components/stream/EmptyThreadStarter.js';

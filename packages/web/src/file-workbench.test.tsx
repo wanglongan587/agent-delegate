@@ -12,8 +12,8 @@ import type {
   ScopedDiffResponse,
   Workspace,
 } from '@agent-delegate/contracts';
-import { CenterStream } from './client/components/layout/CenterStream.js';
-import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { CenterStream } from './client/app/CenterStream.js';
+import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { MarkdownView } from './client/shared/ui/MarkdownView.js';
 import { ApiClient, clearBlobObjectUrlCache } from './client/shared/api/api-client.js';
 import {

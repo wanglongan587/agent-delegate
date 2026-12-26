@@ -10,9 +10,9 @@ import type {
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
-import { App } from './client/App.js';
-import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { WorkspaceImportDialog } from './client/components/layout/WorkspaceImportDialog.js';
+import { App } from './client/app/App.js';
+import { LeftSidebar } from './client/app/LeftSidebar.js';
+import { WorkspaceImportDialog } from './client/app/WorkspaceImportDialog.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import type { BriefFact, InboxModel } from './client/shared/lib/inbox-model.js';
@@ -22,7 +22,7 @@ import {
   useAppStore,
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useInboxStore } from './client/stores/inbox-store.js';
+import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
