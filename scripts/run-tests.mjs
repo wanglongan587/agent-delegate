@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -61,9 +62,16 @@ const rawArgs = process.argv.slice(2);
 const compileOnly = rawArgs.includes('--compile-only');
 const skipCompile = rawArgs.includes('--skip-compile');
 const tapMode = rawArgs.includes('--tap');
+const integrationOnly = rawArgs.includes('--integration');
+const includeAll = rawArgs.includes('--all');
 
 const passthroughArgs = rawArgs.filter(
-  (arg) => arg !== '--compile-only' && arg !== '--skip-compile' && arg !== '--tap',
+  (arg) =>
+    arg !== '--compile-only' &&
+    arg !== '--skip-compile' &&
+    arg !== '--tap' &&
+    arg !== '--integration' &&
+    arg !== '--all',
 );
 
 if (!skipCompile) {
@@ -74,11 +82,22 @@ if (compileOnly) {
   process.exit(0);
 }
 
-const testFiles = fs.globSync('dist-test/**/*.test.js').sort();
+const allCompiledTests = fs.globSync('dist-test/**/*.test.js');
+const selectedTests = includeAll
+  ? allCompiledTests
+  : integrationOnly
+    ? allCompiledTests.filter((file) => file.endsWith('.integration.test.js'))
+    : allCompiledTests.filter((file) => !file.endsWith('.integration.test.js'));
+
+const testFiles = selectedTests
+  .map((file) => ({ file, size: fs.statSync(file).size }))
+  .sort((a, b) => b.size - a.size || a.file.localeCompare(b.file))
+  .map((entry) => entry.file);
 
 if (testFiles.length === 0) {
+  const modeLabel = includeAll ? 'all' : integrationOnly ? 'integration' : 'unit';
   process.stderr.write(
-    `[run-tests] Error: No compiled test files matched "dist-test/**/*.test.js" in ${process.cwd()}.\n` +
+    `[run-tests] Error: No compiled ${modeLabel} test files matched in ${process.cwd()}.\n` +
       'How to fix: Ensure tsconfig.test.json sets outDir to "./dist-test" and includes "src/**/*.test.ts(x)".\n',
   );
   process.exit(1);
@@ -96,12 +115,23 @@ const hasReporterFlag = normalizedExtraArgs.some(
   (arg) => arg === '--test-reporter' || arg.startsWith('--test-reporter='),
 );
 
+const DEFAULT_TEST_CONCURRENCY = Math.min(
+  8,
+  Math.max(
+    4,
+    Number(process.env['AD_TEST_CONCURRENCY']) ||
+      (typeof os.availableParallelism === 'function'
+        ? os.availableParallelism()
+        : os.cpus().length),
+  ),
+);
+
 const nodeArgs = [
   '--expose-gc',
   '--disable-warning=ExperimentalWarning',
   '--test',
   ...(!hasConcurrencyFlag && !normalizedExtraArgs.some((a) => a.startsWith('--test-concurrency='))
-    ? ['--test-concurrency=4']
+    ? [`--test-concurrency=${DEFAULT_TEST_CONCURRENCY}`]
     : []),
   ...(tapMode && !hasReporterFlag
     ? ['--test-reporter=tap']
@@ -119,6 +149,11 @@ const nodeArgs = [
 
 const childEnv = { ...process.env };
 delete childEnv.NODE_TEST_CONTEXT;
+if (childEnv['GIT_CONFIG_COUNT'] === undefined) {
+  childEnv['GIT_CONFIG_COUNT'] = '1';
+  childEnv['GIT_CONFIG_KEY_0'] = 'core.autocrlf';
+  childEnv['GIT_CONFIG_VALUE_0'] = 'false';
+}
 
 const result = spawnSync(process.execPath, nodeArgs, {
   stdio: 'inherit',

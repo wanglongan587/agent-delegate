@@ -50,6 +50,8 @@ jobs:
         run: pnpm run check
       - name: Run full workspace unit tests (Clean-Stderr)
         run: pnpm -r test
+      - name: Run daemon heavy subprocess/worktree integration tests (Clean-Stderr)
+        run: pnpm --filter @agent-delegate/daemon run test:integration
       - name: Run worktree helper tests
         run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test
@@ -96,6 +98,8 @@ jobs:
           node packages/desktop/scripts/bundle-portable-node.mjs
       - name: Run full workspace unit tests (Clean-Stderr)
         run: pnpm -r test
+      - name: Run daemon heavy subprocess/worktree integration tests (Clean-Stderr)
+        run: pnpm --filter @agent-delegate/daemon run test:integration
       - name: Run worktree helper tests
         run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test

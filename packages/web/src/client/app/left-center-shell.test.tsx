@@ -130,8 +130,8 @@ async function createDomTestContext(): Promise<DomTestContext> {
     async render(element) {
       await act(async () => {
         root.render(element);
+        await flushMicrotasks();
       });
-      await flushMicrotasks();
     },
     async setInputValue(el, value) {
       const proto =
@@ -149,8 +149,8 @@ async function createDomTestContext(): Promise<DomTestContext> {
         el.selectionEnd = value.length;
         el.dispatchEvent(new globalThis.Event('input', { bubbles: true }));
         el.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+        await flushMicrotasks();
       });
-      await flushMicrotasks();
     },
     async setSelectValue(el, value) {
       const descriptor = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value');
@@ -161,8 +161,8 @@ async function createDomTestContext(): Promise<DomTestContext> {
           el.value = value;
         }
         el.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+        await flushMicrotasks();
       });
-      await flushMicrotasks();
     },
     async click(el) {
       await act(async () => {
@@ -178,6 +178,7 @@ async function createDomTestContext(): Promise<DomTestContext> {
     },
     async cleanup() {
       await act(async () => {
+        await flushMicrotasks();
         root.unmount();
       });
       await win.close();

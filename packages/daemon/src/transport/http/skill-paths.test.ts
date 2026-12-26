@@ -96,11 +96,23 @@ describe('M6 E1: invalid skillPaths on POST /api/driver-runs is a 400 client err
       fs.mkdirSync(skillsMirrorDir, { recursive: true, mode: 0o700 });
       fs.writeFileSync(path.join(skillsMirrorDir, 'stale-regular-file'), 'not a symlink', { mode: 0o600 });
 
-      const res = await api<{ code?: string }>(handle, 'POST', '/api/driver-runs', {
-        adapterId: 'claude-code',
-        sessionId,
-        prompt: '[scenario:happy-chat] corrupt sandbox',
-      });
+      const capturedStderr: string[] = [];
+      const origWrite = process.stderr.write;
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        capturedStderr.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      let res: { status: number; body: { code?: string } };
+      try {
+        res = await api<{ code?: string }>(handle, 'POST', '/api/driver-runs', {
+          adapterId: 'claude-code',
+          sessionId,
+          prompt: '[scenario:happy-chat] corrupt sandbox',
+        });
+      } finally {
+        process.stderr.write = origWrite;
+      }
+      assert.match(capturedStderr.join(''), /SANDBOX_CORRUPTED/);
       assert.equal(res.status, 500, `internal sandbox corruption must stay 500, got ${res.status}: ${JSON.stringify(res.body)}`);
       assert.equal(res.body.code, 'INTERNAL_ERROR');
 

@@ -121,12 +121,24 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       fs.mkdirSync(notGitDir, { recursive: true });
 
       // Invalid non-git repoPath -> 400 NOT_A_GIT_REPO
-      const notGitRes = await m3Api<ApiErrorBody>(handle, 'POST', '/api/workspaces', {
-        name: 'Bad Git',
-        repoPath: notGitDir,
-      });
+      const origWrite = process.stderr.write;
+      const capturedDiag: string[] = [];
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        capturedDiag.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      let notGitRes: { status: number; body: ApiErrorBody };
+      try {
+        notGitRes = await m3Api<ApiErrorBody>(handle, 'POST', '/api/workspaces', {
+          name: 'Bad Git',
+          repoPath: notGitDir,
+        });
+      } finally {
+        process.stderr.write = origWrite;
+      }
       assert.equal(notGitRes.status, 400);
       assert.equal(notGitRes.body.code, 'NOT_A_GIT_REPO');
+      assert.match(capturedDiag.join(''), /code=NOT_A_GIT_REPO/);
 
       // Repo-less rejecting defaultBranch -> 400 INVALID_BODY
       const badRepoLess = await m3Api<ApiErrorBody>(handle, 'POST', '/api/workspaces', {

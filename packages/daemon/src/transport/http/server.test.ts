@@ -479,13 +479,25 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       });
 
       // Unexpected handler throw returns sanitized 500 with ZERO stack/token leakage.
-      const boomRes = await sendRawHttp(
-        port,
-        `GET /api/boom HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
-      );
+      const boomStderr: string[] = [];
+      const origWrite = process.stderr.write;
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        boomStderr.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      let boomRes;
+      try {
+        boomRes = await sendRawHttp(
+          port,
+          `GET /api/boom HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+        );
+      } finally {
+        process.stderr.write = origWrite;
+      }
       assert.equal(boomRes.statusCode, 500);
       assert.equal(boomRes.body.includes(fx.daemonToken), false);
       assert.equal(boomRes.body.includes('secret crash'), false);
+      assert.match(boomStderr.join(''), /agent-delegate-daemon route error: method=GET path=\/api\/boom/);
 
       // HttpRequestError maps cleanly to 409.
       const conflictRes = await sendRawHttp(

@@ -73,12 +73,13 @@ describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns',
     try {
       initGitRepo(repoDir);
 
-      // Create >25,000 non-ignored nested directories (251 * 101 = 25,351 dirs) + a nested .git repo in cache/
+      // Create >100 non-ignored nested directories (12 * 11 = 132 dirs) so maxNestedGitScanDirs=50
+      // genuinely triggers when not bypassed, without stalling Windows NTFS metadata with 25k+ dirs.
       const bulkRoot = path.join(repoDir, 'deep-tree');
-      for (let i = 0; i < 251; i += 1) {
+      for (let i = 0; i < 12; i += 1) {
         const parent = path.join(bulkRoot, `bucket_${String(i).padStart(3, '0')}`);
         fs.mkdirSync(parent, { recursive: true });
-        for (let j = 0; j < 100; j += 1) {
+        for (let j = 0; j < 10; j += 1) {
           fs.mkdirSync(path.join(parent, `d_${j}`));
         }
       }
@@ -104,10 +105,19 @@ describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns',
         'sub init',
       ]);
 
-      // 1. Direct verifier check: skipNestedGitScan=true + allowWholeWorkspace=true succeeds on >25,000 dirs + nested .git
+      // 1a. Prove the dir-limit guard genuinely fires when bypass is NOT enabled
+      await assert.rejects(
+        () =>
+          captureWorkspaceBaseline(repoDir, {
+            skipNestedGitScan: false,
+            maxNestedGitScanDirs: 50,
+          }),
+      );
+
+      // 1b. Direct verifier check: skipNestedGitScan=true + allowWholeWorkspace=true succeeds above limit + nested .git
       const baseline = await captureWorkspaceBaseline(repoDir, {
         skipNestedGitScan: true,
-        maxNestedGitScanDirs: 10,
+        maxNestedGitScanDirs: 50,
       });
       assert.equal(baseline.mode, 'git');
       assert.equal(baseline.skipNestedGitScan, true);
@@ -349,10 +359,10 @@ describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns',
         const folder20kDir = path.join(tmp, 'folder-20k');
         fs.mkdirSync(path.join(folder20kDir, 'notes'), { recursive: true });
         fs.writeFileSync(path.join(folder20kDir, 'notes', 'intro.md'), '# Folder 20k\n', 'utf8');
-        for (let b = 0; b < 201; b += 1) {
+        for (let b = 0; b < 10; b += 1) {
           const bucket = path.join(folder20kDir, 'tree', `b_${String(b).padStart(3, '0')}`);
           fs.mkdirSync(bucket, { recursive: true });
-          for (let d = 0; d < 100; d += 1) {
+          for (let d = 0; d < 10; d += 1) {
             fs.mkdirSync(path.join(bucket, `d_${d}`), { recursive: true });
           }
         }

@@ -310,25 +310,41 @@ describe('M3 Challenger Regressions (AD-01 MCP Hub, AD-25, AD-26, AD-27)', () =>
         'Content-Type': 'application/json',
       };
 
-      const secretDir = path.join(iso.tmp, 'secret-parent', 'missing-repo');
-      const rWin = await fetch(`${baseUrl}/api/workspaces`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ name: 'bad', kind: 'git', path: secretDir }),
-      });
+      const origWrite = process.stderr.write;
+      const capturedDiag: string[] = [];
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        capturedDiag.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      let rWin: Response;
+      let rUnc: Response;
+      try {
+        const secretDir = path.join(iso.tmp, 'secret-parent', 'missing-repo');
+        rWin = await fetch(`${baseUrl}/api/workspaces`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ name: 'bad', kind: 'git', path: secretDir }),
+        });
+
+        rUnc = await fetch(`${baseUrl}/api/workspaces`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ name: 'bad-unc', kind: 'git', path: '\\\\secret-nas\\share\\leaf' }),
+        });
+      } finally {
+        process.stderr.write = origWrite;
+      }
       assert.equal(rWin.status, 400);
       const sWin = JSON.stringify(await rWin.json());
       assert.equal(sWin.includes('secret-parent'), false);
       assert.equal(/[A-Za-z]:\\/.test(sWin), false);
 
-      const rUnc = await fetch(`${baseUrl}/api/workspaces`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ name: 'bad-unc', kind: 'git', path: '\\\\secret-nas\\share\\leaf' }),
-      });
       assert.equal(rUnc.status, 400);
       const sUnc = JSON.stringify(await rUnc.json());
       assert.equal(sUnc.includes('secret-nas'), false);
+      const diagText = capturedDiag.join('');
+      assert.match(diagText, /code=INVALID_REPO.*target=missing-repo/);
+      assert.match(diagText, /code=INVALID_REPO.*target=leaf/);
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);

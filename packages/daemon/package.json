@@ -26,7 +26,8 @@
     "typecheck": "tsc -b tsconfig.build.json && tsc -p tsconfig.test.json --noEmit",
     "test:compile": "node ../../scripts/run-tests.mjs --compile-only",
     "test:fast": "pnpm run test:compile && node ../../tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test dist-test/index.test.js dist-test/domain/allow-paths/*.test.js dist-test/domain/plan/*.test.js dist-test/domain/security/*.test.js dist-test/domain/paths/*.test.js dist-test/domain/tools/*.test.js dist-test/domain/runs/*.test.js dist-test/domain/routing/*.test.js dist-test/domain/room/*.test.js dist-test/application/plans/concurrency-admission.test.js dist-test/adapters/sqlite/*.test.js dist-test/transport/http/protocol-contracts.test.js dist-test/adapters/drivers/driver-transcript-replay.test.js",
-    "test": "pnpm run build && node ../../tooling/checks/run-with-clean-stderr.mjs -- node ../../scripts/run-tests.mjs"
+    "test": "node ../../tooling/checks/run-with-clean-stderr.mjs -- node ../../scripts/run-tests.mjs",
+    "test:integration": "pnpm run build && node ../../tooling/checks/run-with-clean-stderr.mjs -- node ../../scripts/run-tests.mjs --integration --concurrency=8"
   },
   "dependencies": {
     "@agent-delegate/contracts": "workspace:*",

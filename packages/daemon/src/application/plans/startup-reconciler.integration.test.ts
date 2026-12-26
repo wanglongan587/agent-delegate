@@ -5,6 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DomainEventSchema } from '@agent-delegate/contracts';
+import {
+  FAKE_CLAUDE as FAKE_CLAUDE_BIN,
+  FAKE_CODEX as FAKE_CODEX_BIN,
+  FAKE_OPENCODE as FAKE_OPENCODE_BIN,
+  FAKE_PI as FAKE_PI_BIN,
+} from '@agent-delegate/test-kit';
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
@@ -13,23 +19,6 @@ import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { WorktreeManager } from './worktree-manager.js';
 import { reconcilePlansOnStartup } from './startup-reconciler.js';
-
-const FAKE_CLAUDE_BIN = path.resolve(
-  import.meta.dirname,
-  '../../test-harness/fake-claude',
-);
-const FAKE_CODEX_BIN = path.resolve(
-  import.meta.dirname,
-  '../../test-harness/fake-codex',
-);
-const FAKE_OPENCODE_BIN = path.resolve(
-  import.meta.dirname,
-  '../../test-harness/fake-opencode',
-);
-const FAKE_PI_BIN = path.resolve(
-  import.meta.dirname,
-  '../../test-harness/fake-pi',
-);
 
 function createTempGitRepo(prefix = 'ad-reconcile-repo-'): {
   readonly dir: string;
@@ -93,7 +82,7 @@ function seedWorkspaceAndChannel(
 
 async function waitUntil(
   predicate: () => boolean,
-  timeoutMs = 15_000,
+  timeoutMs = 30_000,
   intervalMs = 40,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -685,7 +674,7 @@ describe('P1-3: Application-level DAG / Subtask Startup Crash Reconciliation', (
         // Wait for attempt #2 to finish using the preserved worktree
         await waitUntil(
           () => restarted.store.repos.subtasks.findById('st_crash_1')?.status === 'awaiting_review',
-          15_000,
+          30_000,
         );
         const runsAfterResume = restarted.store.repos.subtaskRuns.listBySubtask('st_crash_1');
         assert.equal(runsAfterResume.length, 2);

@@ -26,7 +26,7 @@
     "check:contracts": "node --disable-warning=ExperimentalWarning tooling/checks/check-contracts.mjs",
     "check:gates": "node --disable-warning=ExperimentalWarning tooling/checks/run-gates.mjs",
     "check": "pnpm -r build && pnpm -r typecheck && pnpm run check:gates && node tooling/checks/run-with-clean-stderr.mjs -- node --disable-warning=ExperimentalWarning --test tooling/checks/*.test.mjs && pnpm --filter @agent-delegate/contracts run test && pnpm --filter @agent-delegate/test-kit run test && pnpm --filter @agent-delegate/desktop run test && pnpm --filter @agent-delegate/daemon run test:fast",
-    "check:full": "pnpm run check && pnpm run test:worktree && pnpm --filter @agent-delegate/web run test && pnpm --filter @agent-delegate/daemon run test && pnpm run test:resilience",
+    "check:full": "pnpm run check && pnpm run test:worktree && pnpm -r test && pnpm --filter @agent-delegate/daemon run test:integration && pnpm run test:resilience",
     "test:resilience": "node --disable-warning=ExperimentalWarning scripts/verify-execution-resilience.mjs",
     "desktop:check": "pnpm --filter @agent-delegate/web run build && pnpm --filter @agent-delegate/desktop run desktop:check",
     "desktop:dev": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:dev",

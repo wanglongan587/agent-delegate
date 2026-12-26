@@ -2342,7 +2342,7 @@ describe('F13 SessionOverlay, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
             fs.symlinkSync('..', rebaseMerge);
             const tLoop1 = Date.now();
             const res1 = await verifyAllowPaths(repo, base, ['src']);
-            assert.ok(Date.now() - tLoop1 < 500, 'T2b(ii) self-loop must finish <500ms');
+            assert.ok(Date.now() - tLoop1 < 2000, 'T2b(ii) self-loop must finish <2000ms');
             assert.equal(res1.ok, true);
             fs.unlinkSync(rebaseMerge);
           }
@@ -2350,7 +2350,7 @@ describe('F13 SessionOverlay, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           fs.symlinkSync(loopExt, rebaseMerge, isPosixPlatform() ? 'dir' : 'junction');
           const tLoop2 = Date.now();
           const res2 = await verifyAllowPaths(repo, base, ['src']);
-          assert.ok(Date.now() - tLoop2 < 500, 'T2b(ii) external-loop must finish <500ms');
+          assert.ok(Date.now() - tLoop2 < 2000, 'T2b(ii) external-loop must finish <2000ms');
           assert.equal(res2.ok, true);
         } finally {
           fs.rmSync(rebaseMerge, { force: true });

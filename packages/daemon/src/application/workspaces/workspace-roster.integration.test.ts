@@ -336,55 +336,67 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       });
       assert.equal(ws3.defaultBranch, 'main');
 
-      // Non-existent path
-      assert.throws(
-        () => service.createWorkspace({ name: 'Missing', repoPath: path.join(rootDir, 'nope') }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
-      );
+      const origWrite = process.stderr.write;
+      const capturedDiag: string[] = [];
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        capturedDiag.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      try {
+        // Non-existent path
+        assert.throws(
+          () => service.createWorkspace({ name: 'Missing', repoPath: path.join(rootDir, 'nope') }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
+        );
 
-      // File instead of directory
-      const filePath = path.join(rootDir, 'not-a-dir.txt');
-      fs.writeFileSync(filePath, 'hi', 'utf8');
-      assert.throws(
-        () => service.createWorkspace({ name: 'File', repoPath: filePath }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
-      );
+        // File instead of directory
+        const filePath = path.join(rootDir, 'not-a-dir.txt');
+        fs.writeFileSync(filePath, 'hi', 'utf8');
+        assert.throws(
+          () => service.createWorkspace({ name: 'File', repoPath: filePath }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
+        );
 
-      // Broken symlink (directory junction on Windows works unprivileged)
-      const brokenLink = path.join(rootDir, 'broken-repo-link');
-      fs.symlinkSync(path.join(rootDir, 'missing-target'), brokenLink, DIR_SYMLINK_TYPE);
-      assert.throws(
-        () => service.createWorkspace({ name: 'BrokenLink', repoPath: brokenLink }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
-      );
+        // Broken symlink (directory junction on Windows works unprivileged)
+        const brokenLink = path.join(rootDir, 'broken-repo-link');
+        fs.symlinkSync(path.join(rootDir, 'missing-target'), brokenLink, DIR_SYMLINK_TYPE);
+        assert.throws(
+          () => service.createWorkspace({ name: 'BrokenLink', repoPath: brokenLink }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
+        );
 
-      // Real directory that is NOT a git repo (legacy { name, repoPath } without path or kind: 'folder') -> 400 NOT_A_GIT_REPO
-      const plainDir = path.join(rootDir, 'plain-dir');
-      fs.mkdirSync(plainDir);
-      assert.throws(
-        () => service.createWorkspace({ name: 'PlainDir', repoPath: plainDir }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError &&
-          err.statusCode === 400 &&
-          err.code === 'NOT_A_GIT_REPO' &&
-          !err.message.includes(rootDir) &&
-          !JSON.stringify(err.details ?? {}).includes(rootDir),
-      );
+        // Real directory that is NOT a git repo (legacy { name, repoPath } without path or kind: 'folder') -> 400 NOT_A_GIT_REPO
+        const plainDir = path.join(rootDir, 'plain-dir');
+        fs.mkdirSync(plainDir);
+        assert.throws(
+          () => service.createWorkspace({ name: 'PlainDir', repoPath: plainDir }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'NOT_A_GIT_REPO' &&
+            !err.message.includes(rootDir) &&
+            !JSON.stringify(err.details ?? {}).includes(rootDir),
+        );
 
-      // AD-27: Verify INVALID_REPO errors also redact absolute host paths from message & details
-      assert.throws(
-        () => service.createWorkspace({ name: 'MissingRedacted', repoPath: path.join(rootDir, 'secret-missing') }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError &&
-          err.statusCode === 400 &&
-          err.code === 'INVALID_REPO' &&
-          err.message.includes('secret-missing') &&
-          !err.message.includes(rootDir) &&
-          !JSON.stringify(err.details ?? {}).includes(rootDir),
-      );
+        // AD-27: Verify INVALID_REPO errors also redact absolute host paths from message & details
+        assert.throws(
+          () => service.createWorkspace({ name: 'MissingRedacted', repoPath: path.join(rootDir, 'secret-missing') }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'INVALID_REPO' &&
+            err.message.includes('secret-missing') &&
+            !err.message.includes(rootDir) &&
+            !JSON.stringify(err.details ?? {}).includes(rootDir),
+        );
+      } finally {
+        process.stderr.write = origWrite;
+      }
+      assert.match(capturedDiag.join(''), /code=INVALID_REPO/);
+      assert.match(capturedDiag.join(''), /code=NOT_A_GIT_REPO/);
     });
 
     it('supports zero-config { path } import for Git repos (.worktreeinclude + docs) and non-Git folder workspaces', () => {
@@ -436,19 +448,30 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.equal(renamedFolder.name, 'Q4 Specs');
       assert.equal(renamedFolder.defaultBranch, null);
 
-      // syncWorkspaceMemory still rejects folder workspace with NOT_A_GIT_REPO
-      assert.throws(
-        () => service.syncWorkspaceMemory(folderWs.id, { direction: 'from_repo' }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
-      );
+      const origDiagWrite = process.stderr.write;
+      const capturedDiag2: string[] = [];
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        capturedDiag2.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      try {
+        // syncWorkspaceMemory still rejects folder workspace with NOT_A_GIT_REPO
+        assert.throws(
+          () => service.syncWorkspaceMemory(folderWs.id, { direction: 'from_repo' }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
+        );
 
-      // Explicit kind: 'git' on non-Git folder rejects with 400 NOT_A_GIT_REPO
-      assert.throws(
-        () => service.createWorkspace({ path: officeDir, kind: 'git' }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
-      );
+        // Explicit kind: 'git' on non-Git folder rejects with 400 NOT_A_GIT_REPO
+        assert.throws(
+          () => service.createWorkspace({ path: officeDir, kind: 'git' }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
+        );
+      } finally {
+        process.stderr.write = origDiagWrite;
+      }
+      assert.match(capturedDiag2.join(''), /code=NOT_A_GIT_REPO/);
     });
 
     it('validates PATCH repo-less invariants when clearing or keeping repoPath null', () => {

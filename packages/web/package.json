@@ -22,7 +22,7 @@
     "build": "tsc -b tsconfig.build.json && tsc -b tsconfig.client.json && node scripts/build-client.mjs",
     "typecheck": "tsc -b tsconfig.build.json && tsc -b tsconfig.client.json && tsc -p tsconfig.test.json --noEmit",
     "test:compile": "node ../../scripts/run-tests.mjs --compile-only",
-    "test": "pnpm run build && node ../../tooling/checks/run-with-clean-stderr.mjs -- node ../../scripts/run-tests.mjs"
+    "test": "node ../../tooling/checks/run-with-clean-stderr.mjs -- node ../../scripts/run-tests.mjs --concurrency=4"
   },
   "dependencies": {
     "@agent-delegate/contracts": "workspace:*",

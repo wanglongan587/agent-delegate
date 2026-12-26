@@ -233,10 +233,22 @@ describe('M6 error provenance: client skill-path faults are 400, server-owned fa
       // The real message is proven preserved at the route layer by (B-handler) below. (Since Wave 2 / L3
       // the daemon writes ONE secret-redacted stderr line for unhandled route errors — see
       // `w2-internal-error-logging.test.ts`; the HTTP body is still the generic payload.)
-      const res = await api<ApiErrorBody>(handle, 'POST', '/api/driver-runs', {
-        adapterId: 'codex',
-        prompt: '[scenario:happy-chat] symlinked codex home',
-      });
+      const capturedStderr: string[] = [];
+      const origWrite = process.stderr.write;
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        capturedStderr.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      let res: { status: number; body: ApiErrorBody };
+      try {
+        res = await api<ApiErrorBody>(handle, 'POST', '/api/driver-runs', {
+          adapterId: 'codex',
+          prompt: '[scenario:happy-chat] symlinked codex home',
+        });
+      } finally {
+        process.stderr.write = origWrite;
+      }
+      assert.match(capturedStderr.join(''), /SYMLINK_REJECTED/);
 
       assert.equal(res.status, 500, `symlinked ~/.codex is a server condition: must stay 500, not 400, got ${res.status}: ${JSON.stringify(res.body)}`);
       assert.equal(res.body.code, 'INTERNAL_ERROR');
@@ -263,12 +275,24 @@ describe('M6 error provenance: client skill-path faults are 400, server-owned fa
       fs.mkdirSync(skillPath, { recursive: true, mode: 0o700 });
       fs.writeFileSync(path.join(skillPath, 'SKILL.md'), '# ok', { mode: 0o600 });
 
-      const res = await api<ApiErrorBody>(handle, 'POST', '/api/driver-runs', {
-        adapterId: 'claude-code',
-        sessionId,
-        prompt: '[scenario:happy-chat] corrupt sandbox',
-        skillPaths: [skillPath],
-      });
+      const capturedStderr: string[] = [];
+      const origWrite = process.stderr.write;
+      process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+        capturedStderr.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      }) as typeof process.stderr.write;
+      let res: { status: number; body: ApiErrorBody };
+      try {
+        res = await api<ApiErrorBody>(handle, 'POST', '/api/driver-runs', {
+          adapterId: 'claude-code',
+          sessionId,
+          prompt: '[scenario:happy-chat] corrupt sandbox',
+          skillPaths: [skillPath],
+        });
+      } finally {
+        process.stderr.write = origWrite;
+      }
+      assert.match(capturedStderr.join(''), /SANDBOX_CORRUPTED/);
       assert.equal(res.status, 500, `SANDBOX_CORRUPTED must stay 500 even when skillPaths are present, got ${res.status}: ${JSON.stringify(res.body)}`);
       assert.equal(res.body.code, 'INTERNAL_ERROR');
 

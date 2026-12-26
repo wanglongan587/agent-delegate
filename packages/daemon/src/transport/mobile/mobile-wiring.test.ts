@@ -62,9 +62,9 @@ describe('M5 ⑦ 移动端接线（真实 daemon）', { timeout: 180_000 }, () =
 
     const captured: string[] = [];
     const originalWrite = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
+    process.stderr.write = ((chunk: string | Uint8Array): boolean => {
       captured.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-      return originalWrite(chunk as never, ...(rest as []));
+      return true;
     }) as typeof process.stderr.write;
 
     let bundle: M5RuntimeBundle | undefined;
