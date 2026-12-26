@@ -21,13 +21,13 @@ import { InboxView } from './client/app/inbox/InboxView.js';
 import { TodoDrawer } from './client/app/inbox/TodoDrawer.js';
 import { WorkspaceImportDialog } from './client/app/WorkspaceImportDialog.js';
 import { UnsavedChangesDialog } from './client/app/UnsavedChangesDialog.js';
-import { ReviewDialogs } from './client/components/review/ReviewDialogs.js';
+import { ReviewDialogs } from './client/features/diff-review/index.js';
 import { PlanDeliveryCard } from './client/components/stream/PlanDeliveryCard.js';
 import { SubtaskDetailDrawer } from './client/components/stream/SubtaskDetailDrawer.js';
 import { RosterView } from './client/features/roster-library/index.js';
 import { SettingsView } from './client/features/settings-doctor/index.js';
 import { MarkdownView } from './client/shared/ui/MarkdownView.js';
-import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
+import { FileWorkbenchViewer } from './client/features/file-workbench/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { buildPaletteItems } from './client/shared/lib/palette-model.js';
 import { getScrollBehavior } from './client/shared/lib/motion.js';
@@ -36,7 +36,7 @@ import { createAppStore, getSharedApiClient, setSharedApiClient, useAppStore } f
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
 import type { InboxModel, PermissionInboxCard } from './client/shared/lib/inbox-model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

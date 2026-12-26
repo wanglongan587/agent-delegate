@@ -21,8 +21,8 @@ import type { SettingsSection } from '../shared/state/types.js';
 import { CommandDialog, type CommandGroup } from '../shared/ui/CommandDialog.js';
 import { useChatStore } from '../stores/chat-store.js';
 import { usePlanStore } from '../stores/plan-store.js';
-import { useReviewStore } from '../stores/review-store.js';
-import { useWorkbenchStore } from '../stores/workbench-store.js';
+import { useReviewStore } from '../features/diff-review/model.js';
+import { useWorkbenchStore } from '../features/file-workbench/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import {
   createNewRoom,

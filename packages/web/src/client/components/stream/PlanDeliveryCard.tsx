@@ -13,7 +13,7 @@ import {
   verifyStatusSummary,
 } from '../../shared/lib/merge-gate.js';
 import type { SubtaskDrawerFocusIntent } from '../../shared/state/types.js';
-import { useReviewStore } from '../../stores/review-store.js';
+import { useReviewStore } from '../../features/diff-review/model.js';
 import { prefersReducedMotion } from '../../shared/lib/motion.js';
 
 export interface PlanDeliveryCardProps {

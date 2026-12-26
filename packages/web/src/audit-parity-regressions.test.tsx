@@ -19,16 +19,16 @@ import { RightWorkbench } from './client/app/RightWorkbench.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { EmptyThreadStarter } from './client/components/stream/EmptyThreadStarter.js';
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
-import { EvidenceArtifactsTab, EvidenceTerminalTab } from './client/components/workbench/EvidenceTabsBody.js';
-import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
+import { EvidenceArtifactsTab, EvidenceTerminalTab } from './client/features/file-workbench/index.js';
+import { FileWorkbenchViewer } from './client/features/file-workbench/index.js';
 import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
 import { getVocab, resolveWorkspaceHead } from './client/shared/lib/vocab.js';
 import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

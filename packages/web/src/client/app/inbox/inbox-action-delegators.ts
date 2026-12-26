@@ -10,7 +10,7 @@ import { useAppStore } from '../../shared/state/app-store.js';
 import type { ApprovePlanOutcome } from '../../shared/state/types.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import { useReviewStore } from '../../stores/review-store.js';
+import { useReviewStore } from '../../features/diff-review/model.js';
 
 export interface InboxDelegatorDeps {
   readonly getCards: () => readonly InboxCard[];

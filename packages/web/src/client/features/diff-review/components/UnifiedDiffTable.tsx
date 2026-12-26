@@ -5,9 +5,9 @@ import {
   type SyntaxToken,
   renderTokensForLine,
   tokenizeCodeBlock,
-} from '../../shared/lib/syntax-highlight.js';
+} from '../../../shared/lib/syntax-highlight.js';
 
-export interface UnifiedDiffTableProps {
+interface UnifiedDiffTableProps {
   readonly lines: readonly DiffHunkLine[];
   readonly filePath?: string;
   readonly totalDiffLines?: number;

@@ -12,14 +12,14 @@ import {
   MarkdownView,
   stabilizeStreamingMarkdown,
 } from './client/shared/ui/MarkdownView.js';
-import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
+import { FileWorkbenchViewer } from './client/features/file-workbench/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { parseFileTarget } from './client/shared/lib/path-linkifier.js';
 import { getVocab } from './client/shared/lib/vocab.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {

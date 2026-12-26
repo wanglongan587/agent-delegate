@@ -4,7 +4,7 @@ import { type FormEvent, type ReactElement, useEffect, useMemo, useRef, useState
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import { useWorkbenchStore } from '../../stores/workbench-store.js';
+import { useWorkbenchStore } from '../../features/file-workbench/model.js';
 import { subtaskRunStatusWord, subtaskStatusWord } from '../../shared/lib/status-dict.js';
 import { getScrollBehavior } from '../../shared/lib/motion.js';
 import type { SubtaskDrawerFocusIntent } from '../../shared/state/types.js';

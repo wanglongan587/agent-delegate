@@ -8,11 +8,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { isMarkdownFilePath } from '../../shared/lib/path-linkifier.js';
-import { fileChangeStatusLabel } from '../../shared/lib/status-dict.js';
-import { getSharedApiClient } from '../../shared/state/app-store.js';
+import { isMarkdownFilePath } from '../../../shared/lib/path-linkifier.js';
+import { fileChangeStatusLabel } from '../../../shared/lib/status-dict.js';
+import { getSharedApiClient } from '../../../shared/state/app-store.js';
 
-export interface QuickFilePickerPopoverProps {
+interface QuickFilePickerPopoverProps {
   readonly workspaceId: string | null;
   readonly channelId: string | null;
   readonly workspaceKind: 'git' | 'folder' | 'virtual' | null;

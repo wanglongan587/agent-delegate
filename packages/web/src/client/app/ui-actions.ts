@@ -5,9 +5,9 @@ import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../shared/lib/
 import { makeScopedDiffKey, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
 import { usePlanStore } from '../stores/plan-store.js';
-import { useReviewStore } from '../stores/review-store.js';
+import { useReviewStore } from '../features/diff-review/model.js';
 import { useSystemLogStore } from '../stores/system-log-store.js';
-import { useWorkbenchStore } from '../stores/workbench-store.js';
+import { useWorkbenchStore } from '../features/file-workbench/model.js';
 import { createPlannerChannel, createRoomChannel } from './channel-actions.js';
 
 const recentRoomByWorkspace = new Map<string, string>();

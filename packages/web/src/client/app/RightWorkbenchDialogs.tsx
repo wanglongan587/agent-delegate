@@ -1,7 +1,7 @@
 import type { Workspace } from '@agent-delegate/contracts';
 import type { ReactElement } from 'react';
-import { SnapshotRestoreDialog } from '../components/workbench/SnapshotRestoreDialog.js';
-import { WorktreeActionDialog } from '../components/workbench/WorktreeActionDialog.js';
+import { SnapshotRestoreDialog } from '../features/file-workbench/index.js';
+import { WorktreeActionDialog } from '../features/file-workbench/index.js';
 import type { getVocab } from '../shared/lib/vocab.js';
 import { Modal } from '../shared/ui/Modal.js';
 import type { useRightWorkbenchMutations } from './useRightWorkbenchMutations.js';

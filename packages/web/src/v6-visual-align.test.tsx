@@ -32,8 +32,8 @@ import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/sha
 import { useChatStore } from './client/stores/chat-store.js';
 import { useInboxStore } from './client/app/inbox/inbox-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

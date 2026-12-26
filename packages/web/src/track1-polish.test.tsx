@@ -25,8 +25,8 @@ import {
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

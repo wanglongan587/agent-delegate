@@ -9,7 +9,7 @@ import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
 import { makeScopedDiffKey, useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import { useReviewStore } from '../../stores/review-store.js';
+import { useReviewStore } from '../../features/diff-review/model.js';
 import {
   mergeSystemLogEntries,
   resolveTruthfulPlanStats,

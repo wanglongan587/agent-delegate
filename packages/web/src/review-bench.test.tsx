@@ -17,8 +17,8 @@ import { ApiClient } from './client/shared/api/api-client.js';
 import { makeScopedDiffKey, setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 async function flush(ticks = 6): Promise<void> {
   for (let i = 0; i < ticks; i += 1) {

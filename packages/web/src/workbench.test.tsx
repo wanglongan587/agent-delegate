@@ -19,7 +19,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { App } from './client/app/App.js';
 import { RightWorkbench } from './client/app/RightWorkbench.js';
-import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
+import { FileWorkbenchViewer } from './client/features/file-workbench/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/shared/api/auth.js';
 import { getVocab } from './client/shared/lib/vocab.js';

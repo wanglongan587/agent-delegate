@@ -1,9 +1,9 @@
 import type { Workspace, WorktreeSnapshot } from '@agent-delegate/contracts';
 import { AlertTriangle } from 'lucide-react';
 import { type ReactElement, useRef } from 'react';
-import { useDialogAccessibility } from '../../shared/ui/dialog-a11y.js';
+import { useDialogAccessibility } from '../../../shared/ui/dialog-a11y.js';
 
-export interface SnapshotRestoreDialogProps {
+interface SnapshotRestoreDialogProps {
   readonly open: boolean;
   readonly restoring: boolean;
   readonly workspace: Workspace | null;

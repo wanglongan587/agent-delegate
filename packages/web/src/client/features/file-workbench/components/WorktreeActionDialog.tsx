@@ -1,7 +1,7 @@
 import { type ReactElement, useRef } from 'react';
-import { useDialogAccessibility } from '../../shared/ui/dialog-a11y.js';
+import { useDialogAccessibility } from '../../../shared/ui/dialog-a11y.js';
 
-export interface WorktreeActionDialogProps {
+interface WorktreeActionDialogProps {
   readonly open: boolean;
   readonly kind: 'merge' | 'discard';
   readonly busy: boolean;

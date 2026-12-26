@@ -3,14 +3,14 @@ import {
   computeRawDiffTotals,
   computeReviewTotals,
   countVerifyFailures,
-} from '../../shared/lib/merge-gate.js';
-import { useAppStore } from '../../shared/state/app-store.js';
+} from '../../../shared/lib/merge-gate.js';
+import { useAppStore } from '../../../shared/state/app-store.js';
 import {
   notifyInboxPlanDeliveryResolved,
   useInboxBridgeStore,
-} from '../../shared/state/inbox-bridge.js';
-import { usePlanStore } from '../../stores/plan-store.js';
-import { useReviewStore } from '../../stores/review-store.js';
+} from '../../../shared/state/inbox-bridge.js';
+import { usePlanStore } from '../../../stores/plan-store.js';
+import { useReviewStore } from '../model.js';
 import { DropDeliveryDialog } from './DropDeliveryDialog.js';
 import { MergeReceiptDialog } from './MergeReceiptDialog.js';
 

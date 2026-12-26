@@ -1,22 +1,5 @@
-import type {
-  DiffFileEntry,
-  FileGitStatus,
-  FileSearchEntry,
-  FileTreeEntry,
-} from '@agent-delegate/contracts';
-import {
-  ChevronDown,
-  ChevronRight,
-  Crosshair,
-  FileCode,
-  FileText,
-  Folder,
-  FolderOpen,
-  Image as ImageIcon,
-  Layers,
-  Search,
-  X,
-} from 'lucide-react';
+import type { FileSearchEntry, FileTreeEntry } from '@agent-delegate/contracts';
+import { ChevronDown, ChevronRight, Crosshair, Layers, Search, X } from 'lucide-react';
 import {
   type ReactElement,
   useCallback,
@@ -25,165 +8,22 @@ import {
   useRef,
   useState,
 } from 'react';
-import { isImageFilePath, isMarkdownFilePath } from '../../shared/lib/path-linkifier.js';
-import { fileChangeStatusLabel } from '../../shared/lib/status-dict.js';
-import { getSharedApiClient } from '../../shared/state/app-store.js';
-import { useWorkbenchStore } from '../../stores/workbench-store.js';
+import { getSharedApiClient } from '../../../shared/state/app-store.js';
+import { useWorkbenchStore } from '../model.js';
+import {
+  buildChangedFilesTree,
+  type FileExplorerSidebarProps,
+  renderFileTypeIcon,
+  renderStatusLetter,
+  statusTextClass,
+} from './file-explorer-helpers.js';
+import {
+  renderChangedTreeNodes,
+  renderWorkspaceTreeDir,
+  SearchResultsList,
+} from './FileExplorerTreeRenderers.js';
 
-export interface FileExplorerSidebarProps {
-  readonly workspaceId: string | null;
-  readonly workspaceKind: 'git' | 'folder' | 'virtual' | null;
-  readonly channelId: string | null;
-  readonly changedFiles: readonly DiffFileEntry[];
-  readonly planTouchedFiles?: readonly DiffFileEntry[];
-  readonly activeTabId: string | null;
-  readonly activeFilePath: string | null;
-  readonly externalSessionFiles: readonly string[];
-  readonly isWorktreeChannel?: boolean;
-  readonly hasActivePlan?: boolean;
-  readonly canMergeWorktree?: boolean;
-  readonly canDiscardWorktree?: boolean;
-  readonly applyingWorktree?: boolean;
-  readonly discardingWorktree?: boolean;
-  readonly isOverlayMode?: boolean;
-  readonly onCloseOverlay?: () => void;
-  readonly onOpenAllChanges: () => void;
-  readonly onSelectChangedFile: (filePath: string, isDoubleClick: boolean, isDeleted: boolean) => void;
-  readonly onSelectPlanTouchedFile?: (filePath: string, isDoubleClick: boolean, isDeleted: boolean) => void;
-  readonly onSelectWorkspaceFile: (filePath: string, isDoubleClick: boolean) => void;
-  readonly onMergeWorktree?: () => void;
-  readonly onDiscardWorktree?: () => void;
-  readonly width?: number;
-  readonly overviewLabel?: string;
-  readonly overviewTitle?: string;
-}
-
-interface ChangedTreeDirNode {
-  readonly kind: 'directory';
-  readonly name: string;
-  readonly path: string;
-  readonly children: ChangedTreeNode[];
-}
-
-interface ChangedTreeFileNode {
-  readonly kind: 'file';
-  readonly name: string;
-  readonly path: string;
-  readonly status: FileGitStatus;
-}
-
-type ChangedTreeNode = ChangedTreeDirNode | ChangedTreeFileNode;
-
-function buildChangedFilesTree(files: readonly DiffFileEntry[]): ChangedTreeNode[] {
-  const root: ChangedTreeNode[] = [];
-  const dirMap = new Map<string, ChangedTreeDirNode>();
-
-  const ensureDir = (dirPath: string): ChangedTreeDirNode => {
-    const existing = dirMap.get(dirPath);
-    if (existing !== undefined) {
-      return existing;
-    }
-    const parts = dirPath.split('/');
-    const name = parts[parts.length - 1] ?? dirPath;
-    const node: ChangedTreeDirNode = {
-      kind: 'directory',
-      name,
-      path: dirPath,
-      children: [],
-    };
-    dirMap.set(dirPath, node);
-    if (parts.length === 1) {
-      root.push(node);
-    } else {
-      const parent = ensureDir(parts.slice(0, -1).join('/'));
-      parent.children.push(node);
-    }
-    return node;
-  };
-
-  for (const file of files) {
-    const clean = file.filePath.replace(/\\/g, '/').replace(/^\.\//, '');
-    const parts = clean.split('/').filter((s) => s.length > 0);
-    if (parts.length === 0) {
-      continue;
-    }
-    const name = parts[parts.length - 1]!;
-    const leaf: ChangedTreeFileNode = {
-      kind: 'file',
-      name,
-      path: clean,
-      status: file.status,
-    };
-    if (parts.length === 1) {
-      root.push(leaf);
-    } else {
-      const parent = ensureDir(parts.slice(0, -1).join('/'));
-      parent.children.push(leaf);
-    }
-  }
-
-  const sortNodes = (nodes: ChangedTreeNode[]): void => {
-    nodes.sort((a, b) => {
-      if (a.kind !== b.kind) {
-        return a.kind === 'directory' ? -1 : 1;
-      }
-      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-    });
-    for (const n of nodes) {
-      if (n.kind === 'directory') {
-        sortNodes(n.children);
-      }
-    }
-  };
-  sortNodes(root);
-  return root;
-}
-
-function renderFileTypeIcon(filePath: string): ReactElement {
-  if (isMarkdownFilePath(filePath)) {
-    return (
-      <span className="fe-md-icon mono" aria-hidden="true">
-        M↓
-      </span>
-    );
-  }
-  if (isImageFilePath(filePath)) {
-    return <ImageIcon size={13} strokeWidth={1.6} className="fe-file-icon shrink-0" aria-hidden="true" />;
-  }
-  if (/\.(txt|log|csv|env|lock)$/i.test(filePath)) {
-    return <FileText size={13} strokeWidth={1.6} className="fe-file-icon shrink-0" aria-hidden="true" />;
-  }
-  return <FileCode size={13} strokeWidth={1.6} className="fe-file-icon shrink-0" aria-hidden="true" />;
-}
-
-function renderStatusLetter(status: FileGitStatus): ReactElement {
-  const glyph =
-    status === 'added' || status === 'untracked'
-      ? 'A'
-      : status === 'deleted'
-        ? 'D'
-        : status === 'renamed'
-          ? 'R'
-          : 'M';
-  const cls =
-    status === 'added' || status === 'untracked'
-      ? 'fe-status--added'
-      : status === 'deleted'
-        ? 'fe-status--deleted'
-        : 'fe-status--modified';
-  return (
-    <span className={`fe-status-letter mono ${cls}`} aria-label={fileChangeStatusLabel(status)}>
-      {glyph}
-    </span>
-  );
-}
-
-function statusTextClass(status: FileGitStatus | null): string {
-  if (status === 'deleted') {
-    return 'fe-text--deleted';
-  }
-  return '';
-}
+export type { FileExplorerSidebarProps };
 
 export function FileExplorerSidebar({
   workspaceId,
@@ -220,7 +60,9 @@ export function FileExplorerSidebar({
   const [allFilesSectionOpen, setAllFilesSectionOpen] = useState(true);
   const [collapsedChangedDirs, setCollapsedChangedDirs] = useState<ReadonlySet<string>>(new Set());
   const [expandedDirs, setExpandedDirs] = useState<ReadonlySet<string>>(new Set());
-  const [entriesByDir, setEntriesByDir] = useState<Readonly<Record<string, readonly FileTreeEntry[]>>>({});
+  const [entriesByDir, setEntriesByDir] = useState<
+    Readonly<Record<string, readonly FileTreeEntry[]>>
+  >({});
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(new Set());
   const [treeError, setTreeError] = useState<string | null>(null);
   const [searchEntries, setSearchEntries] = useState<readonly FileSearchEntry[]>([]);
@@ -246,7 +88,6 @@ export function FileExplorerSidebar({
     };
   }, []);
 
-  // 150ms debounce for filter input
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedFilter(filterText.trim());
@@ -294,7 +135,6 @@ export function FileExplorerSidebar({
     [workspaceId, workspaceKind, channelId, setRootEntries],
   );
 
-  // Reset & load root when workspace or channel changes
   useEffect(() => {
     expandedDirsRef.current = new Set();
     setEntriesByDir({});
@@ -307,7 +147,6 @@ export function FileExplorerSidebar({
     }
   }, [workspaceId, workspaceKind, channelId, loadDirectory]);
 
-  // Silent refresh on real WS bus events (refreshes root + currently expanded dirs)
   useEffect(() => {
     if (refreshNonce === lastRefreshNonceRef.current) {
       return;
@@ -322,7 +161,6 @@ export function FileExplorerSidebar({
     }
   }, [refreshNonce, workspaceId, workspaceKind, loadDirectory]);
 
-  // Filter search API when debouncedFilter is non-empty (abortable + explicit error state)
   useEffect(() => {
     if (debouncedFilter.length === 0 || workspaceId === null || workspaceKind === 'virtual') {
       setSearchEntries([]);
@@ -393,11 +231,7 @@ export function FileExplorerSidebar({
         }
         return next;
       });
-      if (isDir) {
-        setHighlightedDirPath(clean);
-      } else {
-        setHighlightedDirPath(null);
-      }
+      setHighlightedDirPath(isDir ? clean : null);
       await Promise.all(['', ...ancestorDirs].map((d) => loadDirectory(d)));
       if (revealScrollTimerRef.current !== null) {
         clearTimeout(revealScrollTimerRef.current);
@@ -413,14 +247,20 @@ export function FileExplorerSidebar({
     [workspaceId, workspaceKind, loadDirectory],
   );
 
-  // Auto-reveal when revealNonce advances (including initial mount right after handleDirectoryTarget/revealPathInExplorer)
   useEffect(() => {
     if (revealNonce === 0 || revealTargetPath === null || revealNonce <= consumedRevealNonce) {
       return;
     }
     markRevealConsumed(revealNonce);
     void revealAncestors(revealTargetPath, revealTargetIsDir);
-  }, [revealNonce, consumedRevealNonce, revealTargetPath, revealTargetIsDir, markRevealConsumed, revealAncestors]);
+  }, [
+    revealNonce,
+    consumedRevealNonce,
+    revealTargetPath,
+    revealTargetIsDir,
+    markRevealConsumed,
+    revealAncestors,
+  ]);
 
   const effectivePlanTouched = useMemo(
     () => (planTouchedFiles !== undefined ? planTouchedFiles : hasActivePlan ? changedFiles : []),
@@ -428,17 +268,13 @@ export function FileExplorerSidebar({
   );
 
   const filteredPlanTouched = useMemo(() => {
-    if (debouncedFilter.length === 0) {
-      return effectivePlanTouched;
-    }
+    if (debouncedFilter.length === 0) return effectivePlanTouched;
     const q = debouncedFilter.toLowerCase();
     return effectivePlanTouched.filter((f) => f.filePath.toLowerCase().includes(q));
   }, [effectivePlanTouched, debouncedFilter]);
 
   const filteredChangedFiles = useMemo(() => {
-    if (debouncedFilter.length === 0) {
-      return changedFiles;
-    }
+    if (debouncedFilter.length === 0) return changedFiles;
     const q = debouncedFilter.toLowerCase();
     return changedFiles.filter((f) => f.filePath.toLowerCase().includes(q));
   }, [changedFiles, debouncedFilter]);
@@ -472,169 +308,24 @@ export function FileExplorerSidebar({
   function toggleChangedDir(dirPath: string): void {
     setCollapsedChangedDirs((prev) => {
       const next = new Set(prev);
-      if (next.has(dirPath)) {
-        next.delete(dirPath);
-      } else {
-        next.add(dirPath);
-      }
+      if (next.has(dirPath)) next.delete(dirPath);
+      else next.add(dirPath);
       return next;
     });
   }
 
   function handleLocateActiveOrCollapse(): void {
-    if (activeFilePath !== null && !activeFilePath.startsWith('/') && !/^[A-Za-z]:/.test(activeFilePath)) {
+    if (
+      activeFilePath !== null &&
+      !activeFilePath.startsWith('/') &&
+      !/^[A-Za-z]:/.test(activeFilePath)
+    ) {
       setFilterText('');
       void revealAncestors(activeFilePath, false);
     } else {
       setExpandedDirs(new Set());
       setHighlightedDirPath(null);
     }
-  }
-
-  function renderChangedNodes(nodes: readonly ChangedTreeNode[], depth: number): ReactElement[] {
-    const out: ReactElement[] = [];
-    for (const node of nodes) {
-      if (node.kind === 'directory') {
-        const isCollapsed = collapsedChangedDirs.has(node.path);
-        out.push(
-          <button
-            key={`chg-dir:${node.path}`}
-            type="button"
-            className="fe-row fe-row--dir"
-            style={{ paddingLeft: `${10 + depth * 14}px` }}
-            onClick={() => toggleChangedDir(node.path)}
-          >
-            <span className="fe-row-left">
-              {isCollapsed ? (
-                <ChevronRight size={13} strokeWidth={1.6} className="muted shrink-0" />
-              ) : (
-                <ChevronDown size={13} strokeWidth={1.6} className="muted shrink-0" />
-              )}
-              {isCollapsed ? (
-                <Folder size={13} strokeWidth={1.6} className="muted shrink-0" />
-              ) : (
-                <FolderOpen size={13} strokeWidth={1.6} className="muted shrink-0" />
-              )}
-              <span className="truncate">{node.name}</span>
-            </span>
-            <span className="fe-mod-dot" title="包含已更改文件" aria-hidden="true" />
-          </button>,
-        );
-        if (!isCollapsed) {
-          out.push(...renderChangedNodes(node.children, depth + 1));
-        }
-      } else {
-        const isActive = activeFilePath === node.path;
-        out.push(
-          <button
-            key={`chg-file:${node.path}`}
-            type="button"
-            className={`fe-row fe-row--file${isActive ? ' is-selected' : ''}`}
-            style={{ paddingLeft: `${24 + depth * 14}px` }}
-            title={node.path}
-            onClick={() => onSelectChangedFile(node.path, false, node.status === 'deleted')}
-            onDoubleClick={() => onSelectChangedFile(node.path, true, node.status === 'deleted')}
-          >
-            <span className={`fe-row-left ${statusTextClass(node.status)}`}>
-              {renderFileTypeIcon(node.path)}
-              <span className="truncate">{node.name}</span>
-            </span>
-            {renderStatusLetter(node.status)}
-          </button>,
-        );
-      }
-    }
-    return out;
-  }
-
-  function renderWorkspaceDir(dirPath: string, depth: number): ReactElement[] {
-    const entries = entriesByDir[dirPath];
-    if (entries === undefined) {
-      return loadingDirs.has(dirPath)
-        ? [
-            <div
-              key={`loading:${dirPath}`}
-              className="fe-empty-row"
-              style={{ paddingLeft: `${24 + depth * 14}px` }}
-            >
-              加载中…
-            </div>,
-          ]
-        : [];
-    }
-    const out: ReactElement[] = [];
-    for (const entry of entries) {
-      if (entry.kind === 'directory') {
-        const isExpanded = expandedDirs.has(entry.relativePath);
-        const isHighlighted = highlightedDirPath === entry.relativePath;
-        out.push(
-          <button
-            key={`dir:${entry.relativePath}`}
-            ref={(el) => {
-              if (el !== null) {
-                nodeRefs.current.set(entry.relativePath, el);
-              } else {
-                nodeRefs.current.delete(entry.relativePath);
-              }
-            }}
-            type="button"
-            data-tree-dir={entry.relativePath}
-            className={`fe-row fe-row--dir${entry.isIgnored ? ' is-ignored' : ''}${isHighlighted ? ' is-highlighted-dir' : ''}`}
-            style={{ paddingLeft: `${10 + depth * 14}px` }}
-            aria-expanded={isExpanded}
-            onClick={() => toggleDir(entry.relativePath)}
-          >
-            <span className="fe-row-left">
-              {isExpanded ? (
-                <ChevronDown size={13} strokeWidth={1.6} className="muted shrink-0" />
-              ) : (
-                <ChevronRight size={13} strokeWidth={1.6} className="muted shrink-0" />
-              )}
-              {isExpanded ? (
-                <FolderOpen size={13} strokeWidth={1.6} className="muted shrink-0" />
-              ) : (
-                <Folder size={13} strokeWidth={1.6} className="muted shrink-0" />
-              )}
-              <span className="truncate">{entry.name}</span>
-            </span>
-            {entry.hasModifiedDescendant ? (
-              <span className="fe-mod-dot" title="包含未提交更改" aria-hidden="true" />
-            ) : null}
-          </button>,
-        );
-        if (isExpanded) {
-          out.push(...renderWorkspaceDir(entry.relativePath, depth + 1));
-        }
-      } else {
-        const isActive = activeFilePath === entry.relativePath;
-        out.push(
-          <button
-            key={`file:${entry.relativePath}`}
-            ref={(el) => {
-              if (el !== null) {
-                nodeRefs.current.set(entry.relativePath, el);
-              } else {
-                nodeRefs.current.delete(entry.relativePath);
-              }
-            }}
-            type="button"
-            data-tree-file={entry.relativePath}
-            className={`fe-row fe-row--file${entry.isIgnored ? ' is-ignored' : ''}${isActive ? ' is-selected' : ''}`}
-            style={{ paddingLeft: `${24 + depth * 14}px` }}
-            title={entry.relativePath}
-            onClick={() => onSelectWorkspaceFile(entry.relativePath, false)}
-            onDoubleClick={() => onSelectWorkspaceFile(entry.relativePath, true)}
-          >
-            <span className={`fe-row-left ${statusTextClass(entry.gitStatus)}`}>
-              {renderFileTypeIcon(entry.relativePath)}
-              <span className="truncate">{entry.name}</span>
-            </span>
-            {entry.gitStatus !== null ? renderStatusLetter(entry.gitStatus) : null}
-          </button>,
-        );
-      }
-    }
-    return out;
   }
 
   return (
@@ -657,7 +348,6 @@ export function FileExplorerSidebar({
         }
       }}
     >
-      {/* 1. Top filter & locate bar */}
       <div className="fe-filter-bar">
         <div className="fe-filter-box">
           <Search size={13} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
@@ -670,9 +360,7 @@ export function FileExplorerSidebar({
             value={filterText}
             onChange={(ev) => setFilterText(ev.target.value)}
             onKeyDown={(ev) => {
-              if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
-                return;
-              }
+              if (ev.nativeEvent.isComposing || ev.keyCode === 229) return;
               if (ev.key === 'Escape' && filterText.length > 0) {
                 ev.preventDefault();
                 ev.stopPropagation();
@@ -703,7 +391,6 @@ export function FileExplorerSidebar({
       </div>
 
       <div className="fe-scroll scroller">
-        {/* 2. Overview clickable row (no duplicate zero-count badge per §8.2 #21) */}
         {workspaceKind !== 'virtual' ? (
           <div className="fe-section">
             <button
@@ -720,7 +407,6 @@ export function FileExplorerSidebar({
           </div>
         ) : null}
 
-        {/* 2b. Pinned section: 本计划触碰的文件 (§8.4 A17, without replacing full directory tree) */}
         {workspaceKind !== 'virtual' && hasActivePlan ? (
           <div className="fe-section" data-fe-group="plan-touched">
             <button
@@ -737,7 +423,8 @@ export function FileExplorerSidebar({
               <span>本计划触碰的文件</span>
               {effectivePlanTouched.length > 0 ? (
                 <span className="fe-count-badge mono ml-auto">
-                  {debouncedFilter.length > 0 && filteredPlanTouched.length !== effectivePlanTouched.length
+                  {debouncedFilter.length > 0 &&
+                  filteredPlanTouched.length !== effectivePlanTouched.length
                     ? `${filteredPlanTouched.length}/${effectivePlanTouched.length}`
                     : effectivePlanTouched.length}
                 </span>
@@ -786,7 +473,6 @@ export function FileExplorerSidebar({
           </div>
         ) : null}
 
-        {/* 3. Upper collapsible tree: 已更改的文件 (omitted if identical to pinned plan-touched section) */}
         {workspaceKind !== 'virtual' && !hasActivePlan ? (
           <div className="fe-section">
             <button
@@ -822,14 +508,18 @@ export function FileExplorerSidebar({
                 </div>
               ) : (
                 <div className="fe-tree-group" data-fe-section="changed">
-                  {renderChangedNodes(changedTree, 0)}
+                  {renderChangedTreeNodes(changedTree, 0, {
+                    collapsedChangedDirs,
+                    activeFilePath,
+                    toggleChangedDir,
+                    onSelectChangedFile,
+                  })}
                 </div>
               )
             ) : null}
           </div>
         ) : null}
 
-        {/* 4. Lower collapsible tree: ⌄ 所有文件 (or External Session Files for virtual workspace) */}
         <div className="fe-section">
           <button
             type="button"
@@ -904,35 +594,26 @@ export function FileExplorerSidebar({
                   </button>
                 </div>
               ) : (
-                <div className="fe-tree-group">
-                  {searchEntries.map((entry) => {
-                    const isActive = activeFilePath === entry.relativePath;
-                    return (
-                      <button
-                        key={`srch:${entry.relativePath}`}
-                        type="button"
-                        data-tree-file={entry.relativePath}
-                        className={`fe-row fe-row--file${isActive ? ' is-selected' : ''}`}
-                        style={{ paddingLeft: '14px' }}
-                        title={entry.relativePath}
-                        onClick={() => onSelectWorkspaceFile(entry.relativePath, false)}
-                        onDoubleClick={() => onSelectWorkspaceFile(entry.relativePath, true)}
-                      >
-                        <span className={`fe-row-left ${statusTextClass(entry.gitStatus)}`}>
-                          {renderFileTypeIcon(entry.relativePath)}
-                          <span className="truncate">{entry.relativePath}</span>
-                        </span>
-                        {entry.gitStatus !== null ? renderStatusLetter(entry.gitStatus) : null}
-                      </button>
-                    );
-                  })}
-                </div>
+                <SearchResultsList
+                  entries={searchEntries}
+                  activeFilePath={activeFilePath}
+                  onSelectWorkspaceFile={onSelectWorkspaceFile}
+                />
               )
             ) : treeError !== null ? (
               <div className="fe-empty-row text-danger">{treeError}</div>
             ) : (
               <div className="fe-tree-group" data-fe-section="all">
-                {renderWorkspaceDir('', 0)}
+                {renderWorkspaceTreeDir('', 0, {
+                  entriesByDir,
+                  loadingDirs,
+                  expandedDirs,
+                  highlightedDirPath,
+                  activeFilePath,
+                  nodeRefs,
+                  toggleDir,
+                  onSelectWorkspaceFile,
+                })}
               </div>
             )
           ) : null}

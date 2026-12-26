@@ -9,10 +9,10 @@ import type {
 } from '@agent-delegate/contracts';
 import { Check, ChevronDown, Copy, GitBranch, RotateCcw, Terminal } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { planStatusWord, subtaskStatusWord } from '../../shared/lib/status-dict.js';
-import { verifySummaryLabel } from '../../shared/lib/merge-gate.js';
-import type { RunStreamBuffer } from '../../shared/state/types.js';
-import { PresenceMark } from '../../shared/ui/PresenceMark.js';
+import { planStatusWord, subtaskStatusWord } from '../../../shared/lib/status-dict.js';
+import { verifySummaryLabel } from '../../../shared/lib/merge-gate.js';
+import type { RunStreamBuffer } from '../../../shared/state/types.js';
+import { PresenceMark } from '../../../shared/ui/PresenceMark.js';
 
 export type EvidenceTabId = 'plan' | 'changes' | 'files' | 'terminal' | 'artifacts';
 
@@ -39,7 +39,7 @@ function formatRunDuration(startedAt: string, finishedAt: string | null): string
   return `${min}m${String(rem).padStart(2, '0')}s`;
 }
 
-export interface EvidencePlanTabProps {
+interface EvidencePlanTabProps {
   readonly plan: ExecutionPlan | null;
   readonly detail: PlanDetailResponse | undefined;
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;
@@ -270,7 +270,7 @@ export function EvidencePlanTab({
   );
 }
 
-export interface EvidenceTerminalTabProps {
+interface EvidenceTerminalTabProps {
   readonly detail: PlanDetailResponse | undefined;
   readonly messages: readonly Message[];
   readonly liveStreams?: readonly RunStreamBuffer[];
@@ -555,7 +555,7 @@ export function EvidenceTerminalTab({
   );
 }
 
-export interface EvidenceArtifactsTabProps {
+interface EvidenceArtifactsTabProps {
   readonly isRoom: boolean;
   readonly workspaceId: string | null;
   readonly channelId: string | null;

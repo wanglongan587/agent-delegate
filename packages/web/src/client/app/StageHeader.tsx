@@ -11,7 +11,7 @@ import {
   SidebarToggleButton,
 } from '../shared/ui/StageHeaderChrome.js';
 import { useChatStore } from '../stores/chat-store.js';
-import { useWorkbenchStore } from '../stores/workbench-store.js';
+import { useWorkbenchStore } from '../features/file-workbench/model.js';
 
 const SETTINGS_LABELS: Readonly<Record<SettingsSection, string>> = {
   engines: '引擎',

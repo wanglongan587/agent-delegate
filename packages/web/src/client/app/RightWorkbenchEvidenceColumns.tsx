@@ -11,14 +11,14 @@ import {
   EvidencePlanTab,
   EvidenceTerminalTab,
   type EvidenceTabId,
-} from '../components/workbench/EvidenceTabsBody.js';
-import { FileExplorerSidebar } from '../components/workbench/FileExplorerSidebar.js';
+} from '../features/file-workbench/index.js';
+import { FileExplorerSidebar } from '../features/file-workbench/index.js';
 import { useRoomCardsStore } from '../features/rfc-room/model.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
 import { usePlanStore } from '../stores/plan-store.js';
-import { useReviewStore } from '../stores/review-store.js';
-import { useWorkbenchStore, type WorkbenchTab } from '../stores/workbench-store.js';
+import { useReviewStore } from '../features/diff-review/model.js';
+import { useWorkbenchStore, type WorkbenchTab } from '../features/file-workbench/model.js';
 import type { useRightWorkbenchDiffLoader } from './useRightWorkbenchDiffLoader.js';
 
 export function RightWorkbenchNonViewerTab({

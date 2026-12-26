@@ -146,7 +146,7 @@ import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../shared
 import { focusInboxStreamCard, isExpiredOrStaleError, openInboxTodoDrawer, requestInboxRefresh, resolveInboxPermissionViaBridge, useInboxBridgeStore } from '../../shared/state/inbox-bridge.js';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import { useReviewStore } from '../../stores/review-store.js';
+import { useReviewStore } from '../../features/diff-review/model.js';
 import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-store.js';
 import type { RunStreamBuffer } from '../../shared/state/types.js';
 import {
@@ -154,7 +154,7 @@ import {
   rememberNavigationOrigin,
   returnToNavigationOrigin,
 } from '../../shared/state/navigation-origin.js';
-import { useWorkbenchStore } from '../../stores/workbench-store.js';
+import { useWorkbenchStore } from '../../features/file-workbench/model.js';
 import { resolveChannelPlan } from '../../shared/lib/plan-selector.js';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../shared/lib/viewport-focus.js';
 import {

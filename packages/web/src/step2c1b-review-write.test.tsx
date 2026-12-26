@@ -16,7 +16,7 @@ import type {
   Workspace,
 } from '@agent-delegate/contracts';
 import { RightWorkbench } from './client/app/RightWorkbench.js';
-import { ReviewDialogs } from './client/components/review/ReviewDialogs.js';
+import { ReviewDialogs } from './client/features/diff-review/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { clearInFlightDiffRequests } from './client/shared/lib/diff-adapter.js';
 import {
@@ -27,9 +27,9 @@ import {
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
 import { openFullReview } from './client/app/ui-actions.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

@@ -16,15 +16,15 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react';
-import type { EvidenceTabId } from '../components/workbench/EvidenceTabsBody.js';
-import { QuickFilePickerPopover } from '../components/workbench/QuickFilePickerPopover.js';
+import type { EvidenceTabId } from '../features/file-workbench/index.js';
+import { QuickFilePickerPopover } from '../features/file-workbench/index.js';
 import { isMarkdownFilePath } from '../shared/lib/path-linkifier.js';
 import { planStatusWord } from '../shared/lib/status-dict.js';
 import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../shared/lib/viewport-focus.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { Popover } from '../shared/ui/Popover.js';
-import { useReviewStore } from '../stores/review-store.js';
-import { useWorkbenchStore, type WorkbenchTab } from '../stores/workbench-store.js';
+import { useReviewStore } from '../features/diff-review/model.js';
+import { useWorkbenchStore, type WorkbenchTab } from '../features/file-workbench/model.js';
 
 interface RightWorkbenchHeaderAndTopbarProps {
   readonly workbenchMaximized: boolean;

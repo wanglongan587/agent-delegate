@@ -6,14 +6,14 @@ import {
   computeReviewTotals,
   fileDecisionState,
   hunkDecisionState,
-} from '../../shared/lib/merge-gate.js';
-import type { WorkspaceVocab } from '../../shared/lib/vocab.js';
-import type { DiffViewMode } from '../../shared/state/types.js';
-import { Badge, Button } from '../../shared/ui/index.js';
+} from '../../../shared/lib/merge-gate.js';
+import type { WorkspaceVocab } from '../../../shared/lib/vocab.js';
+import type { DiffViewMode } from '../../../shared/state/types.js';
+import { Badge, Button } from '../../../shared/ui/index.js';
 import { SplitDiffGrid } from './SplitDiffGrid.js';
 import { UnifiedDiffTable } from './UnifiedDiffTable.js';
 
-export interface DiffFilePlanReviewProps {
+interface DiffFilePlanReviewProps {
   readonly decisions: HunkDecisions;
   readonly readOnly: boolean;
   readonly canComment?: boolean;
@@ -23,7 +23,7 @@ export interface DiffFilePlanReviewProps {
   readonly onAddComment: (text: string) => Promise<void> | void;
 }
 
-export interface DiffFileBlockProps {
+interface DiffFileBlockProps {
   readonly entry: DiffFileEntry;
   readonly vocab: WorkspaceVocab;
   readonly viewMode: DiffViewMode;

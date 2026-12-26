@@ -11,7 +11,7 @@ import type { getVocab } from '../shared/lib/vocab.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
 import { usePlanStore } from '../stores/plan-store.js';
-import { useWorkbenchStore } from '../stores/workbench-store.js';
+import { useWorkbenchStore } from '../features/file-workbench/model.js';
 
 interface UseRightWorkbenchMutationsOptions {
   readonly selectedWorkspace: Workspace | null;

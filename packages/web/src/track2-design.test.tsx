@@ -19,7 +19,7 @@ import {
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
 

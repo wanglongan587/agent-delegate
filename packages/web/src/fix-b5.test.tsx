@@ -17,11 +17,11 @@ import type {
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
-import { DiffFileBlock } from './client/components/diff/DiffFileBlock.js';
+import { DiffFileBlock } from './client/features/diff-review/index.js';
 import { RightWorkbench } from './client/app/RightWorkbench.js';
-import { EvidenceArtifactsTab, EvidenceTerminalTab } from './client/components/workbench/EvidenceTabsBody.js';
-import { FileExplorerSidebar } from './client/components/workbench/FileExplorerSidebar.js';
-import { QuickFilePickerPopover } from './client/components/workbench/QuickFilePickerPopover.js';
+import { EvidenceArtifactsTab, EvidenceTerminalTab } from './client/features/file-workbench/index.js';
+import { FileExplorerSidebar } from './client/features/file-workbench/index.js';
+import { QuickFilePickerPopover } from './client/features/file-workbench/index.js';
 import { ApiClient } from './client/shared/api/api-client.js';
 import { disambiguateFileTabLabels, formatScopeTabTitle } from './client/shared/lib/diff-adapter.js';
 import {
@@ -38,9 +38,9 @@ import {
 } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
 import { useRoomCardsStore } from './client/features/rfc-room/model.js';
-import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useWorkbenchStore } from './client/features/file-workbench/model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

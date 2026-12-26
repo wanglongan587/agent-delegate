@@ -5,7 +5,7 @@ import { ApiClient, ApiClientError } from './client/shared/api/api-client.js';
 import { clearInFlightDiffRequests } from './client/shared/lib/diff-adapter.js';
 import { setSharedApiClient, useAppStore } from './client/shared/state/app-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
 import { resolveFullMergeGate } from './client/shared/lib/merge-gate.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {

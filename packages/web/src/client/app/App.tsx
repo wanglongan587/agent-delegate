@@ -1,12 +1,12 @@
 import { RefreshCw, WifiOff, X } from 'lucide-react';
 import { type ReactElement, useRef } from 'react';
-import { ReviewDialogs } from '../components/review/ReviewDialogs.js';
+import { ReviewDialogs } from '../features/diff-review/index.js';
 import { MemoryRulesView } from '../features/roster-library/index.js';
 import { SettingsView } from '../features/settings-doctor/index.js';
 import { restoreFocusToVisibleTarget } from '../shared/lib/viewport-focus.js';
 import { getSharedWsClient, useAppStore } from '../shared/state/app-store.js';
 import { Button } from '../shared/ui/index.js';
-import { useWorkbenchStore } from '../stores/workbench-store.js';
+import { useWorkbenchStore } from '../features/file-workbench/model.js';
 import { CenterStream } from './CenterStream.js';
 import { FirstRunView } from './FirstRunView.js';
 import { AwayLandingBanner } from './inbox/AwayLandingBanner.js';

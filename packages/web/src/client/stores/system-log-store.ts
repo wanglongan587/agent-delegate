@@ -6,9 +6,9 @@ import { create } from 'zustand';
 import type { InternalTextKind } from '../shared/lib/internal-text.js';
 import { computeRawDiffTotals, computeReviewTotals } from '../shared/lib/merge-gate.js';
 import { registerDomainEventListener } from '../shared/state/app-store.js';
+import { getReviewStatsSnapshot } from '../shared/state/review-bridge.js';
 import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
-import { useReviewStore } from './review-store.js';
 
 export interface SystemLogEntry {
   readonly id: string;
@@ -151,8 +151,8 @@ export function resolveTruthfulPlanStats(
 ): SystemLogDiffStats | null {
   const planState = usePlanStore.getState();
   if (subtaskId === undefined) {
-    const review = useReviewStore.getState();
-    if (review.planId === planId && review.diff !== null) {
+    const review = getReviewStatsSnapshot();
+    if (review !== null && review.planId === planId && review.diff !== null) {
       const planned = computeReviewTotals(review.diff.files, review.decisions);
       const raw = computeRawDiffTotals(review.diff.files);
       return {

@@ -7,9 +7,9 @@ import {
 import { useAppStore } from '../shared/state/app-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
 import { useChatStore } from '../stores/chat-store.js';
-import { useReviewStore } from '../stores/review-store.js';
+import { useReviewStore } from '../features/diff-review/model.js';
 import { useSystemLogStore } from '../stores/system-log-store.js';
-import { useWorkbenchStore } from '../stores/workbench-store.js';
+import { useWorkbenchStore } from '../features/file-workbench/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import {
   createNewThread,

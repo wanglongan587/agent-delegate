@@ -7,8 +7,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { EvidenceTabId } from '../components/workbench/EvidenceTabsBody.js';
-import { FileWorkbenchViewer } from '../components/workbench/FileWorkbenchViewer.js';
+import type { EvidenceTabId } from '../features/file-workbench/index.js';
+import { FileWorkbenchViewer } from '../features/file-workbench/index.js';
 import { useRoomCardsStore } from '../features/rfc-room/model.js';
 import { disambiguateFileTabLabels } from '../shared/lib/diff-adapter.js';
 import { resolvePlanMergeGate } from '../shared/lib/diff-scope.js';
@@ -23,8 +23,8 @@ import { getVocab } from '../shared/lib/vocab.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
 import { usePlanStore } from '../stores/plan-store.js';
-import { useReviewStore } from '../stores/review-store.js';
-import { EMPTY_CHANNEL_WORKBENCH, useWorkbenchStore } from '../stores/workbench-store.js';
+import { useReviewStore } from '../features/diff-review/model.js';
+import { EMPTY_CHANNEL_WORKBENCH, useWorkbenchStore } from '../features/file-workbench/model.js';
 import { RightWorkbenchDialogs } from './RightWorkbenchDialogs.js';
 import {
   RightWorkbenchExplorerColumn,

@@ -13,7 +13,7 @@ import { useAppStore } from './client/shared/state/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePaletteStore } from './client/shared/state/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
-import { useReviewStore } from './client/stores/review-store.js';
+import { useReviewStore } from './client/features/diff-review/model.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 
 async function flushMicrotasks(ticks = 12): Promise<void> {

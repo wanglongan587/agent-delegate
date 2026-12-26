@@ -15,7 +15,7 @@ import {
   type TurnToolItem,
 } from '../../shared/lib/turn-tool-item.js';
 import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
-import { useWorkbenchStore } from '../../stores/workbench-store.js';
+import { useWorkbenchStore } from '../../features/file-workbench/model.js';
 
 export {
   type LegacyWorkTraceStep,
