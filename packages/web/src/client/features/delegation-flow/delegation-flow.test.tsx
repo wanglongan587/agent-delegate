@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { EventEnvelope, RosterAgent, TaskRoutingGroup, TaskRoutingReceipt } from '@agent-delegate/contracts';
+import type { Channel, EventEnvelope, Message, RosterAgent, TaskRoutingGroup, TaskRoutingReceipt } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { useAppStore } from '../../shared/state/app-store.js';
+import { TaskRoutingReceiptBar } from '../roster-library/index.js';
 import {
   applyDomainEventToTraceFrame,
   buildDelegationTraceFrameFromReceipt,
   buildDelegationTraceFrameFromRule,
   DelegationFlowPanel,
+  DelegationLiveSidebar,
   describeTopologyPattern,
   type DelegationTraceFrame,
   type TurnTraceStatus,
@@ -93,6 +95,13 @@ const RECEIPT_MANUAL_OVERRIDE: TaskRoutingReceipt = {
   manualOverride: true, reason: '命中前端规则；已按本轮手选覆盖为 Codex (gpt-6.3-astra)',
 };
 
+const PLANNER_CHANNEL: Channel = {
+  id: 'ch_planner_1', workspaceId: 'ws_1', type: 'planner', title: '修复对话流', pinned: false,
+  plannerAgentId: null, activePlanId: null, defaultRoleId: null, sessionAdapterOverride: null,
+  sessionModelOverride: null, sessionEffortOverride: null, isolationMode: 'local',
+  autoApprovePlans: false, createdAt: NOW, updatedAt: NOW,
+};
+
 const DOM_KEYS = ['window', 'document', 'location', 'HTMLElement', 'Element', 'Node', 'HTMLInputElement', 'Event', 'KeyboardEvent', 'MouseEvent', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'] as const;
 let activeCleanup: (() => Promise<void>) | null = null;
 afterEach(async () => { if (activeCleanup) { await activeCleanup(); activeCleanup = null; } });
@@ -114,10 +123,11 @@ async function mountDom() {
   globalThis.document.body.appendChild(container);
   const root = createRoot(container);
   const tick = () => new Promise((r) => setTimeout(r, 0));
-  activeCleanup = async () => {
+    activeCleanup = async () => {
     await act(async () => { root.unmount(); await tick(); });
     container.remove(); await win.happyDOM.close();
     for (const k of DOM_KEYS) { const d = prev.get(k); if (d) Object.defineProperty(globalThis, k, d); else Reflect.deleteProperty(globalThis, k); }
+    useAppStore.setState({ topologySidebarOpen: false, pinnedTopologySelection: null, latestRoutingReceiptByChannelId: {} });
   };
   return {
     container,
@@ -270,5 +280,80 @@ describe('delegation-flow trace model & geometry', () => {
     const frameWithTime = buildDelegationTraceFrameFromReceipt(RECEIPT_MANUAL_OVERRIDE, { group: GROUP, rosterAgents: ROSTER, entryNodeId: 'e_chat', turnStatus: 'completed', startedAt: NOW });
     const d = new Date(NOW);
     assert.equal(frameWithTime.steps[0]?.meta, `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`);
+  });
+
+  it('supports conversation modal simplification, real selectedModel/manual override display, Esc focus return, and pinned right live sidebar', async () => {
+    const dom = await mountDom();
+    await act(async () => {
+      useAppStore.setState({
+        rosterAgents: [...ROSTER], theme: 'light',
+        activeRoutingGroupByScope: { __global__: { persisted: true, inheritedFromGlobal: false, group: GROUP } },
+        latestRoutingReceiptByChannelId: {},
+      });
+    });
+    const persistedMsg: Message = {
+      id: 42, channelId: PLANNER_CHANNEL.id, senderType: 'agent', senderAgentId: 'preset_frontend_executor',
+      content: '已完成页面改造', metadata: { routingReceipt: RECEIPT_MANUAL_OVERRIDE }, createdAt: NOW,
+    };
+    await dom.render(createElement('div', null,
+      createElement(TaskRoutingReceiptBar, {
+        receipt: RECEIPT_MANUAL_OVERRIDE, turnStatus: 'completed', isolationMode: 'local',
+        startedAt: NOW, channelId: PLANNER_CHANNEL.id, messageId: persistedMsg.id,
+      }),
+      createElement(DelegationLiveSidebar, { activeChannel: PLANNER_CHANNEL, messages: [persistedMsg], channelLiveStreams: [] }),
+    ));
+    assert.ok(dom.container.textContent?.includes('直派 + 复核'));
+    assert.ok(dom.container.textContent?.includes('本轮手选'));
+
+    const openBtn = dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-open-topology"]')!;
+    openBtn.focus();
+    await dom.click(openBtn);
+    const modal = globalThis.document.querySelector('.df-theater-modal');
+    assert.ok(modal?.textContent?.includes('本轮委派拓扑 · 专职直派 + 自动复核'));
+    assert.ok(modal!.textContent?.includes('gpt-6.3-astra'));
+    assert.equal(modal!.querySelector('[data-act="df-modal-theme-toggle"]'), null);
+    assert.equal(modal!.querySelector('[data-act="df-modal-reduced-motion"]'), null);
+    assert.equal(modal!.querySelector('.df-dryrun-bar'), null);
+    assert.equal(modal!.querySelector('.df-scenario-pill'), null);
+    assert.equal(modal!.querySelector<HTMLDetailsElement>('.df-inspector__details')?.open, false);
+
+    await act(async () => {
+      globalThis.document.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.equal(globalThis.document.querySelector('.df-theater-modal'), null);
+    assert.equal(globalThis.document.activeElement, openBtn);
+
+    await dom.click(dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-pin-topology"]')!);
+    const sidebar = dom.container.querySelector('[data-testid="delegation-live-sidebar"]');
+    assert.ok(sidebar?.textContent?.includes('专职直派 + 自动复核') && sidebar.textContent.includes('gpt-6.3-astra'));
+    assert.ok(sidebar!.querySelector('[data-testid="df-sidebar-mini-topo"]'));
+
+    await act(async () => {
+      useAppStore.setState({
+        latestRoutingReceiptByChannelId: {
+          [PLANNER_CHANNEL.id]: {
+            ...RECEIPT_FE, executionMode: 'planner_dag', selectedRoleName: 'MP 主规划器',
+            selectedAdapterId: 'claude-code', selectedModel: 'claude-sonnet-4-6',
+            verifyReviewerRoleId: null, verifyReviewerRoleName: null,
+          },
+        },
+      });
+    });
+    await dom.click(dom.container.querySelector('[data-act="df-sidebar-follow-latest"]')!);
+    await dom.render(createElement(DelegationLiveSidebar, {
+      activeChannel: PLANNER_CHANNEL, messages: [persistedMsg], channelLiveStreams: [],
+      activePlanSubtasks: [
+        { id: 'sub_1', planId: 'plan_1', title: '前端改造', prompt: 'fe', status: 'merged', dependsOn: [], allowPaths: [], optional: false, assigneeRosterId: 'preset_frontend_executor', ephemeralSpec: null, verifyCommand: null, orderIndex: 0, createdAt: NOW, updatedAt: NOW } as never,
+        { id: 'sub_2', planId: 'plan_1', title: '后端修复', prompt: 'be', status: 'running', dependsOn: [], allowPaths: [], optional: false, assigneeRosterId: 'preset_backend_executor', ephemeralSpec: null, verifyCommand: null, orderIndex: 1, createdAt: NOW, updatedAt: NOW } as never,
+      ],
+      pendingPermissionCount: 1,
+    }));
+    const liveSidebar = dom.container.querySelector('[data-testid="delegation-live-sidebar"]');
+    assert.ok(liveSidebar?.textContent?.includes('MP 主规划器') && liveSidebar.textContent.includes('1/2 完成'));
+    assert.ok(liveSidebar?.querySelector('[data-testid="df-sidebar-permission-alert"]'));
+
+    await dom.click(dom.container.querySelector('[data-act="df-sidebar-close"]')!);
+    assert.equal(dom.container.querySelector('[data-testid="delegation-live-sidebar"]'), null);
   });
 });
