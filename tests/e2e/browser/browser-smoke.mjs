@@ -291,13 +291,16 @@ async function runBrowserSmoke() {
     await roleCapsuleBtn.click();
     const roleMenu = page.locator('[role="menu"][aria-label="选择智能体与本会话模型"]');
     await roleMenu.waitFor({ state: 'visible', timeout: 10_000 });
-    await roleMenu.locator('button.engine-choice[data-adapter-id="claude-code"]').click();
+    const claudeChoice = roleMenu.locator('button.engine-choice[data-adapter-id="claude-code"]');
+    await claudeChoice.click();
+    await roleMenu.locator('button.engine-choice[data-adapter-id="claude-code"][aria-checked="true"]').waitFor({ state: 'visible', timeout: 10_000 });
     const effortGroup = roleMenu.locator('[role="group"][aria-label="本会话推理强度覆盖"]');
     await effortGroup.getByRole('button', { name: '高', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
-    assert.equal(await effortGroup.getByRole('button', { name: '极高', exact: true }).count(), 0);
+    await effortGroup.getByRole('button', { name: '极高', exact: true }).waitFor({ state: 'hidden', timeout: 10_000 });
 
     // Select Codex engine explicitly — popover stays open and immediately updates efforts
     await roleMenu.locator('button.engine-choice[data-adapter-id="codex"]').click();
+    await roleMenu.locator('button.engine-choice[data-adapter-id="codex"][aria-checked="true"]').waitFor({ state: 'visible', timeout: 10_000 });
     await effortGroup.getByRole('button', { name: '极高', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
     await roleCapsuleBtn.click();
     await roleMenu.waitFor({ state: 'hidden', timeout: 10_000 });

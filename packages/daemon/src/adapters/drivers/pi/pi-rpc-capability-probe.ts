@@ -367,6 +367,7 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
     binary: opts.binary,
     args: ['--help'],
     env: probeEnv,
+    cwd: opts.workRoot ?? os.tmpdir(),
     timeoutMs: Math.min(5_000, remaining()),
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
   });
@@ -385,6 +386,7 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
     binary: opts.binary,
     args: ['--version'],
     env: probeEnv,
+    cwd: opts.workRoot ?? os.tmpdir(),
     timeoutMs: Math.min(5_000, remaining()),
   });
   version = ver.ok ? ver.stdout.trim().split(/\r?\n/)[0] ?? null : null;

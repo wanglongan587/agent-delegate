@@ -456,6 +456,9 @@ export class CodexDriver implements AgentDriver {
         binaryPath: rt.req.binaryPath,
         env: rt.env,
       });
+      if (rt.timedOut && !rt.userAborted) {
+        return finishCodexTimedOut(rt);
+      }
       if (rt.abortRequested) {
         return finishCodexAborted(rt, null);
       }
@@ -468,6 +471,9 @@ export class CodexDriver implements AgentDriver {
                 : {}),
             })
           : null;
+      if (rt.timedOut && !rt.userAborted) {
+        return finishCodexTimedOut(rt);
+      }
       if (rt.abortRequested) {
         return finishCodexAborted(rt, null);
       }

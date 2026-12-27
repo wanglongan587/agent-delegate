@@ -456,6 +456,25 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     }
   });
 
+  it('timeoutMs expiring during captureWorkspaceBaseline returns timed_out instead of aborted', { timeout: 30_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-baseline-timeout-');
+    try {
+      const delayedMounter = Object.create(h.mounter) as typeof h.mounter;
+      delayedMounter.captureWorkspaceBaseline = async (cwd, options) => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return h.mounter.captureWorkspaceBaseline(cwd, options);
+      };
+      const driver = makeDriver(h, { mounter: delayedMounter });
+      const { result } = await runTurn(driver, h, '[scenario:hang] wait', { timeoutMs: 40, sessionId: 'sess_oto_base' });
+      assert.equal(result.status, 'timed_out');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(h.spawns.length, 0);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('orphan-grandchild: natural completion reaps the detached grandchild (F6 contract); abort reaps it too', { timeout: 60_000 }, async () => {
     // Force Tier-2 subreaper explicitly on Linux so the F6 natural-exit reap contract is
     // asserted against the backend that guarantees it (host auto-detection varies).

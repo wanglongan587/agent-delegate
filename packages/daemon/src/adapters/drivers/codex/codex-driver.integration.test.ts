@@ -415,6 +415,25 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     }
   });
 
+  it('timeoutMs expiring during captureWorkspaceBaseline returns timed_out instead of aborted', { timeout: 30_000 }, async () => {
+    const h = createLiveHarness('ad-m5-codex-baseline-timeout-');
+    try {
+      const delayedMounter = Object.create(h.mounter) as typeof h.mounter;
+      delayedMounter.captureWorkspaceBaseline = async (cwd, options) => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return h.mounter.captureWorkspaceBaseline(cwd, options);
+      };
+      const driver = makeDriver(h, { mounter: delayedMounter });
+      const { result } = await runTurn(driver, h, '[scenario:hang] wait', { timeoutMs: 40, sessionId: 'sess_to_base' });
+      assert.equal(result.status, 'timed_out');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(h.spawns.length, 0);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('L6 regression: aborted app-server turn leaves no ref\'d grace Timeout behind (abort-path race twin)', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-codex-abort-timer-');
     try {

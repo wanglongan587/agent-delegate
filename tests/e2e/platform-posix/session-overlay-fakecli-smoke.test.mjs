@@ -50,6 +50,9 @@ if (args.includes('--version')) {
   process.stdout.write('claude 1.0.0-cats-stub\\n');
   process.exit(0);
 }
+if (args[0] === 'auth' || args.includes('--help') || args.includes('-h')) {
+  process.exit(1);
+}
 const tools = [
   { id: 'tc_read', name: 'Read', input: { file_path: 'README.md' }, out: 'ok-read' },
   { id: 'tc_edit', name: 'Edit', input: { file_path: 'allowed/a.txt', old_string: 'a', new_string: 'b' }, out: 'ok-edit' },
@@ -109,6 +112,9 @@ const args = process.argv.slice(2);
 if (args.includes('--version')) {
   process.stdout.write('claude 1.0.0-double-approve-stub\\n');
   process.exit(0);
+}
+if (args[0] === 'auth' || args.includes('--help') || args.includes('-h')) {
+  process.exit(1);
 }
 process.stdin.resume();
 
@@ -306,6 +312,9 @@ const args = process.argv.slice(2);
 if (args.includes('--version')) {
   process.stdout.write('claude 1.0.0-inscope-stub\\n');
   process.exit(0);
+}
+if (args[0] === 'auth' || args.includes('--help') || args.includes('-h')) {
+  process.exit(1);
 }
 
 let ran = false;
@@ -962,6 +971,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           env: {
             ...process.env,
             HOME: world.fakeHome,
+            FAKE_CLI_STATE_DIR: path.join(world.rootDir, 'fake-cli-state'),
             ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
           },
         });
@@ -1022,6 +1032,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           env: {
             ...process.env,
             HOME: world.fakeHome,
+            FAKE_CLI_STATE_DIR: path.join(world.rootDir, 'fake-cli-state'),
             ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
             OPENCODE_SERVER_PASSWORD: ocPassword,
           },
@@ -1278,7 +1289,14 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           '--permission-prompt-tool',
           'mcp__delegate__approve_tool',
         ],
-        { stdio: ['pipe', 'pipe', 'pipe'], cwd: repo.repoDir }
+        {
+          stdio: ['pipe', 'pipe', 'pipe'],
+          cwd: repo.repoDir,
+          env: {
+            ...process.env,
+            FAKE_CLI_STATE_DIR: path.join(world.rootDir, 'fake-cli-state'),
+          },
+        }
       );
       world.tracker.trackProcess(standaloneChild, { label: 'standalone-f15-perm' });
       const standaloneExit = new Promise((resolve) => {
