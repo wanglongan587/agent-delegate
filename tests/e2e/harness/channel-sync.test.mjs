@@ -44,6 +44,18 @@ function makeFakeDom(state) {
   };
 
   return {
+    querySelectorAll: (selector) => {
+      if (selector === '#left-sidebar .thread-row.is-active [data-row-more-for]') {
+        if (!state.activeSidebarChannelId) return [];
+        return [
+          {
+            getAttribute: (name) =>
+              name === 'data-row-more-for' ? state.activeSidebarChannelId : null,
+          },
+        ];
+      }
+      return [];
+    },
     querySelector: (selector) => {
       const activeMatch = /^#left-sidebar \.thread-row\.is-active \[data-row-more-for="([^"]+)"\]$/.exec(
         selector,
@@ -59,7 +71,8 @@ function makeFakeDom(state) {
         return { hasAttribute: (attr) => attr === 'disabled' && Boolean(state.composerDisabled) };
       }
       if (selector === '#composer-mount button.capsule-btn') {
-        return state.engineBtnVisible ? {} : null;
+        if (!state.engineBtnVisible) return null;
+        return { hasAttribute: (attr) => attr === 'disabled' && Boolean(state.engineBtnDisabled) };
       }
       return null;
     },

@@ -23,39 +23,91 @@ const EXCLUDED_DIRS = new Set([
 const ROOT_AGENTS_MAX_LINES = 75;
 const MODULE_AGENTS_MAX_LINES = 30;
 
+function splitBlockquotePrefix(line) {
+  let idx = 0;
+  let quoteDepth = 0;
+  while (idx < line.length) {
+    let spaces = 0;
+    while (idx + spaces < line.length && line[idx + spaces] === ' ' && spaces < 3) {
+      spaces += 1;
+    }
+    if (line[idx + spaces] === '>') {
+      quoteDepth += 1;
+      idx += spaces + 1;
+      if (line[idx] === ' ') idx += 1;
+    } else {
+      break;
+    }
+  }
+  return { quoteDepth, rest: line.slice(idx) };
+}
+
+function stripLeadingBlockquoteMarkers(line, count) {
+  let idx = 0;
+  let stripped = 0;
+  while (stripped < count && idx < line.length) {
+    let spaces = 0;
+    while (idx + spaces < line.length && line[idx + spaces] === ' ' && spaces < 3) {
+      spaces += 1;
+    }
+    if (line[idx + spaces] === '>') {
+      stripped += 1;
+      idx += spaces + 1;
+      if (line[idx] === ' ') idx += 1;
+    } else {
+      return null;
+    }
+  }
+  return stripped === count ? line.slice(idx) : null;
+}
+
 export function stripFencedCodeBlocks(markdown) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const out = [];
   let inFence = false;
   let fenceChar = '';
   let fenceLen = 0;
+  let fenceQuoteDepth = 0;
 
   for (const line of lines) {
-    if (!inFence) {
-      const openMatch = /^[ ]{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if (openMatch) {
-        const token = openMatch[1];
-        const infoString = openMatch[2];
-        // Per CommonMark §4.5, backtick fence info strings cannot contain backticks.
-        if (token[0] !== '`' || !infoString.includes('`')) {
-          inFence = true;
-          fenceChar = token[0];
-          fenceLen = token.length;
-          out.push('');
-          continue;
+    if (inFence) {
+      const inner =
+        fenceQuoteDepth > 0 ? stripLeadingBlockquoteMarkers(line, fenceQuoteDepth) : line;
+      if (inner === null) {
+        // Closing the enclosing blockquote terminates any fenced code block inside it.
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+        fenceQuoteDepth = 0;
+      } else {
+        const closeMatch = /^[ ]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(inner);
+        if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+          inFence = false;
+          fenceChar = '';
+          fenceLen = 0;
+          fenceQuoteDepth = 0;
         }
+        out.push('');
+        continue;
       }
-      out.push(line);
-      continue;
     }
 
-    const closeMatch = /^[ ]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-    if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
-      inFence = false;
-      fenceChar = '';
-      fenceLen = 0;
+    const { quoteDepth, rest } = splitBlockquotePrefix(line);
+    const openMatch = /^[ ]{0,3}(`{3,}|~{3,})(.*)$/.exec(rest);
+    if (openMatch) {
+      const token = openMatch[1];
+      const infoString = openMatch[2];
+      // Per CommonMark §4.5, backtick fence info strings cannot contain backticks.
+      if (token[0] !== '`' || !infoString.includes('`')) {
+        inFence = true;
+        fenceChar = token[0];
+        fenceLen = token.length;
+        fenceQuoteDepth = quoteDepth;
+        out.push('');
+        continue;
+      }
     }
-    out.push('');
+    out.push(line);
   }
 
   return out.join('\n');
@@ -66,15 +118,23 @@ function stripIndentedCodeBlocks(markdown) {
   const out = [];
   let canStartIndentedCode = true;
   let inIndentedCode = false;
+  let prevQuoteDepth = 0;
 
   for (const line of lines) {
-    if (/^[ \t]*$/.test(line)) {
+    const { quoteDepth, rest } = splitBlockquotePrefix(line);
+    if (quoteDepth !== prevQuoteDepth) {
+      canStartIndentedCode = true;
+      inIndentedCode = false;
+      prevQuoteDepth = quoteDepth;
+    }
+
+    if (/^[ \t]*$/.test(rest)) {
       out.push(line);
       canStartIndentedCode = true;
       continue;
     }
 
-    if (/^(?:[ ]{4}|[ ]{0,3}\t)/.test(line)) {
+    if (/^(?:[ ]{4}|[ ]{0,3}\t)/.test(rest)) {
       if (inIndentedCode || canStartIndentedCode) {
         inIndentedCode = true;
         out.push('');
@@ -88,13 +148,15 @@ function stripIndentedCodeBlocks(markdown) {
     inIndentedCode = false;
     out.push(line);
     canStartIndentedCode =
-      /^[ ]{0,3}#{1,6}(?:\s|$)/.test(line) || /^[ ]{0,3}(?:[-*_][ \t]*){3,}$/.test(line);
+      /^[ ]{0,3}#{1,6}(?:\s|$)/.test(rest) || /^[ ]{0,3}(?:[-*_][ \t]*){3,}$/.test(rest);
   }
 
   return out.join('\n');
 }
 
-function maskInlineCodeSpans(text, { preserveBacktickLinkLabels = false } = {}) {
+const ASCII_PUNCT_RE = /^[!-/:-@[-`{-~]$/;
+
+function maskInlineCodeSpans(text, { preserveBacktickLinkLabels = false, maskChar = ' ' } = {}) {
   return text
     .replace(/\r\n/g, '\n')
     .split(/(\n[ \t]*\n)/)
@@ -103,6 +165,13 @@ function maskInlineCodeSpans(text, { preserveBacktickLinkLabels = false } = {}) 
       let out = '';
       let i = 0;
       while (i < chunk.length) {
+        // CommonMark §2.4/§6.1: backslash-escaped ASCII punctuation outside a code span
+        // (including `\`` and `\\`) is literal and cannot open a code span.
+        if (chunk[i] === '\\' && i + 1 < chunk.length && ASCII_PUNCT_RE.test(chunk[i + 1])) {
+          out += chunk.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
         if (chunk[i] !== '`') {
           out += chunk[i];
           i += 1;
@@ -147,7 +216,7 @@ function maskInlineCodeSpans(text, { preserveBacktickLinkLabels = false } = {}) 
         ) {
           out += span;
         } else {
-          out += span.replace(/[^\n]/g, ' ');
+          out += span.replace(/[^\n]/g, maskChar);
         }
         i = closeEnd;
       }
@@ -278,7 +347,11 @@ function parseStandaloneSymbolDirectiveLine(line) {
 }
 
 function extractSymbolDirectives(markdown) {
-  const masked = maskInlineCodeSpans(stripIndentedCodeBlocks(stripFencedCodeBlocks(markdown)));
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  const rawLines = normalized.split('\n');
+  const masked = maskInlineCodeSpans(stripIndentedCodeBlocks(stripFencedCodeBlocks(normalized)), {
+    maskChar: '_',
+  });
   const directiveRe = /<!--\s*@symbols:([\s\S]*?)-->/g;
   const directives = [];
   let match;
@@ -292,8 +365,8 @@ function extractSymbolDirectives(markdown) {
     const lineNum = masked.slice(0, lineStart).split('\n').length;
     const raw = match[1].trim();
     const isSingleLine = !match[0].includes('\n') && endIdx <= lineEnd;
-    const fullLine = masked.slice(lineStart, lineEnd);
-    const parsed = isSingleLine ? parseStandaloneSymbolDirectiveLine(fullLine) : null;
+    const rawLine = rawLines[lineNum - 1] ?? '';
+    const parsed = isSingleLine ? parseStandaloneSymbolDirectiveLine(rawLine) : null;
 
     if (parsed) {
       directives.push({
@@ -324,27 +397,63 @@ function parseAdrStatus(statusVal) {
   return null;
 }
 
-export function extractAdrDecisionBody(markdown) {
+function parseAdrDocument(markdown) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   let idx = 0;
+  let title = null;
+  let statusRaw = null;
+  let dateRaw = null;
+
   while (idx < lines.length && lines[idx].trim() === '') idx += 1;
-  if (idx < lines.length && /^#\s+/.test(lines[idx])) {
-    idx += 1;
+  if (idx < lines.length) {
+    const titleMatch = /^#\s+(\S.*)$/.exec(lines[idx]);
+    if (titleMatch) {
+      title = titleMatch[1].trim();
+      idx += 1;
+    } else if (/^#\s+/.test(lines[idx])) {
+      idx += 1;
+    }
   }
+
   while (idx < lines.length) {
     const line = lines[idx];
     const trimmed = line.trim();
-    if (
-      trimmed === '' ||
-      /^[ ]{0,3}-\s+\*\*(?:Status|Date|Deciders|Supersedes|Superseded-by)\*\*:/i.test(line) ||
-      parseStandaloneSymbolDirectiveLine(line) !== null
-    ) {
+    if (trimmed === '') {
+      idx += 1;
+      continue;
+    }
+    const metaMatch = /^[ ]{0,3}-\s+\*\*(Status|Date|Deciders|Supersedes|Superseded-by)\*\*:\s*(.*)$/i.exec(
+      line,
+    );
+    if (metaMatch) {
+      const key = metaMatch[1].toLowerCase();
+      const val = metaMatch[2].trim();
+      if (key === 'status' && statusRaw === null && val.length > 0) {
+        statusRaw = val;
+      } else if (key === 'date' && dateRaw === null) {
+        const dMatch = /^(\d{4}-\d{2}-\d{2})\b/.exec(val);
+        if (dMatch) dateRaw = dMatch[1];
+      }
+      idx += 1;
+      continue;
+    }
+    if (parseStandaloneSymbolDirectiveLine(line) !== null) {
       idx += 1;
       continue;
     }
     break;
   }
-  return lines.slice(idx).join('\n').trim();
+
+  return {
+    title,
+    statusRaw,
+    dateRaw,
+    body: lines.slice(idx).join('\n').trim(),
+  };
+}
+
+export function extractAdrDecisionBody(markdown) {
+  return parseAdrDocument(markdown).body;
 }
 
 function isProductionSymbolTarget(targetRel) {
@@ -369,16 +478,30 @@ export function hashAdrDecisionBody(markdown) {
 function resolveTsModulePath(fromDir, spec) {
   const base = path.resolve(fromDir, spec);
   const candidates = [base];
-  if (/\.(?:js|mjs)$/i.test(base)) {
-    const stem = base.replace(/\.(?:js|mjs)$/i, '');
-    candidates.unshift(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.mjs`);
+  if (/\.(?:[cm]?js|jsx)$/i.test(base)) {
+    const stem = base.replace(/\.(?:[cm]?js|jsx)$/i, '');
+    candidates.unshift(
+      `${stem}.ts`,
+      `${stem}.tsx`,
+      `${stem}.mts`,
+      `${stem}.cts`,
+      `${stem}.mjs`,
+      `${stem}.cjs`,
+      `${stem}.jsx`,
+    );
   } else if (!path.extname(base)) {
     candidates.push(
       `${base}.ts`,
       `${base}.tsx`,
+      `${base}.mts`,
+      `${base}.cts`,
       `${base}.mjs`,
+      `${base}.cjs`,
+      `${base}.jsx`,
       path.join(base, 'index.ts'),
       path.join(base, 'index.tsx'),
+      path.join(base, 'index.mts'),
+      path.join(base, 'index.cts'),
       path.join(base, 'index.mjs'),
     );
   }
@@ -624,12 +747,12 @@ function readBalancedBracket(code, openBracketIdx) {
 
 function isTestOnlyRustAttribute(rawAttrInner) {
   const trimmed = rawAttrInner.trim();
-  if (/^cfg\s*\(/.test(trimmed) && trimmed.endsWith(')')) {
+  if (/^(?:::)?(?:[A-Za-z_][A-Za-z0-9_]*::)*cfg\s*\(/.test(trimmed) && trimmed.endsWith(')')) {
     const openParen = trimmed.indexOf('(');
     const innerExpr = trimmed.slice(openParen + 1, -1);
     return evalRustCfgForProd(innerExpr) === 'false';
   }
-  if (/^(?:[A-Za-z_][A-Za-z0-9_]*::)*test(?:\s*\([\s\S]*\))?$/.test(trimmed)) {
+  if (/^(?:::)?(?:[A-Za-z_][A-Za-z0-9_]*::)*test(?:\s*\([\s\S]*\))?$/.test(trimmed)) {
     return true;
   }
   return false;
@@ -657,7 +780,7 @@ function isSemicolonOnlyRustItemStart(slice) {
   }
   if (/^(?:use|type|static)\b/.test(rest)) return true;
   if (/^extern\s+crate\b/.test(rest)) return true;
-  if (/^const\b/.test(rest) && !/^const\s+(?:unsafe\s+)?(?:extern\b|fn\b)/.test(rest)) {
+  if (/^const\b/.test(rest) && !/^const\s+(?:(?:async|unsafe)\s+)*(?:extern\b|fn\b)/.test(rest)) {
     return true;
   }
   return false;
@@ -708,24 +831,65 @@ function skipRustAttachedItem(code, startIdx) {
 function stripRustTestItems(code) {
   let out = '';
   let i = 0;
-  let braceDepth = 0;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let currentItemStart = 0;
+  const blockStack = [];
 
   while (i < code.length) {
     const ch = code[i];
-    if (ch === '{') {
-      braceDepth += 1;
+    if (ch === '(') {
+      parenDepth += 1;
       out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1);
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '[') {
+      bracketDepth += 1;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '{') {
+      if (parenDepth === 0 && bracketDepth === 0) {
+        blockStack.push({ itemStart: currentItemStart });
+        out += ch;
+        currentItemStart = out.length;
+      } else {
+        out += ch;
+      }
       i += 1;
       continue;
     }
     if (ch === '}') {
-      braceDepth = Math.max(0, braceDepth - 1);
       out += ch;
+      if (parenDepth === 0 && bracketDepth === 0) {
+        if (blockStack.length > 0) blockStack.pop();
+        currentItemStart = out.length;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === ';' && parenDepth === 0 && bracketDepth === 0) {
+      out += ch;
+      currentItemStart = out.length;
       i += 1;
       continue;
     }
 
-    if (ch === '#') {
+    if (ch === '#' && parenDepth === 0 && bracketDepth === 0) {
       let j = i + 1;
       while (j < code.length && /\s/.test(code[j])) j += 1;
 
@@ -738,21 +902,26 @@ function stripRustTestItems(code) {
           if (closeBracket !== -1) {
             const inner = code.slice(k + 1, closeBracket);
             if (isTestOnlyRustAttribute(inner)) {
-              if (braceDepth === 0) {
-                return out;
+              if (blockStack.length === 0) {
+                return '';
               }
-              // Skip remainder of the enclosing block up to its matching '}'
+              // Strip the entire enclosing item/module header and body up to and including its closing '}'
+              const enclosing = blockStack.pop();
+              out = `${out.slice(0, enclosing.itemStart)} `;
+              currentItemStart = out.length;
               let innerDepth = 0;
               let skipIdx = closeBracket + 1;
               while (skipIdx < code.length) {
                 if (code[skipIdx] === '{') innerDepth += 1;
                 else if (code[skipIdx] === '}') {
-                  if (innerDepth === 0) break;
+                  if (innerDepth === 0) {
+                    skipIdx += 1;
+                    break;
+                  }
                   innerDepth -= 1;
                 }
                 skipIdx += 1;
               }
-              out += ' ';
               i = skipIdx;
               continue;
             }
@@ -790,6 +959,7 @@ function stripRustTestItems(code) {
         if (parsedAny) {
           if (hasTestOnlyAttr) {
             out += ' ';
+            currentItemStart = out.length;
             i = skipRustAttachedItem(code, scan);
             continue;
           }
@@ -820,10 +990,15 @@ export function collectExportedSymbolsFromCode(absFilePath, visited = new Set())
 
   if (ext === '.rs') {
     const prodContent = stripRustTestItems(stripRustCommentsAndLiterals(content));
-    const itemRe =
-      /\bpub(?:\s*\([^)]*\))?\s+(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?(?:fn|struct|enum|trait|type|const|static|mod)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+    const fnItemRe =
+      /\bpub(?:\s*\([^)]*\))?\s+(?:(?:const|async|unsafe)\s+)*(?:extern(?:\s+"[^"]*")?\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/g;
     let m;
-    while ((m = itemRe.exec(prodContent)) !== null) {
+    while ((m = fnItemRe.exec(prodContent)) !== null) {
+      symbols.add(m[1]);
+    }
+    const otherItemRe =
+      /\bpub(?:\s*\([^)]*\))?\s+(?:unsafe\s+)?(?:struct|enum|trait|type|static|mod|const(?!\s+(?:async|unsafe|extern|fn)\b))\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+    while ((m = otherItemRe.exec(prodContent)) !== null) {
       symbols.add(m[1]);
     }
     const useRe = /\bpub\s+use\s+[^;]*?\b([A-Za-z_][A-Za-z0-9_]*)\s*;/g;
@@ -834,7 +1009,13 @@ export function collectExportedSymbolsFromCode(absFilePath, visited = new Set())
   }
 
   const scriptKind =
-    ext === '.tsx' ? ts.ScriptKind.TSX : ext === '.ts' || ext === '.mts' ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+    ext === '.tsx'
+      ? ts.ScriptKind.TSX
+      : ext === '.jsx'
+        ? ts.ScriptKind.JSX
+        : ext === '.ts' || ext === '.mts' || ext === '.cts'
+          ? ts.ScriptKind.TS
+          : ts.ScriptKind.JS;
   const sf = ts.createSourceFile(normalizedPath, content, ts.ScriptTarget.Latest, true, scriptKind);
   const dir = path.dirname(normalizedPath);
 
@@ -852,6 +1033,8 @@ export function collectExportedSymbolsFromCode(absFilePath, visited = new Set())
       } else if (stmt.name) {
         symbols.add(stmt.name.text);
       }
+    } else if (ts.isModuleDeclaration(stmt) && hasExportModifier(stmt) && ts.isIdentifier(stmt.name)) {
+      symbols.add(stmt.name.text);
     } else if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
         extractTsBindingNames(decl.name, symbols);
@@ -1163,7 +1346,10 @@ export function checkDocs(options = {}) {
     const absAdr = path.join(repoRoot, rel);
     const content = fs.readFileSync(absAdr, 'utf8').replace(/\r\n/g, '\n');
 
-    if (!/^#\s+\S+/m.test(content)) {
+    const adrDoc = parseAdrDocument(content);
+    const parsedStatus = adrDoc.statusRaw ? parseAdrStatus(adrDoc.statusRaw) : null;
+
+    if (!adrDoc.title) {
       violations.push({
         rule: 'adr-missing-title',
         path: rel,
@@ -1172,11 +1358,7 @@ export function checkDocs(options = {}) {
       });
     }
 
-    const statusMatch = /^-\s+\*\*Status\*\*:\s*(.+)$/m.exec(content);
-    const dateMatch = /^-\s+\*\*Date\*\*:\s*(\d{4}-\d{2}-\d{2})\b/m.exec(content);
-    const parsedStatus = statusMatch ? parseAdrStatus(statusMatch[1]) : null;
-
-    if (!statusMatch) {
+    if (!adrDoc.statusRaw) {
       violations.push({
         rule: 'adr-missing-metadata',
         path: rel,
@@ -1187,7 +1369,7 @@ export function checkDocs(options = {}) {
       violations.push({
         rule: 'adr-invalid-status',
         path: rel,
-        message: `ADR "${rel}" has non-standard Status "${statusMatch[1].trim()}"`,
+        message: `ADR "${rel}" has non-standard Status "${adrDoc.statusRaw}"`,
         fix: `Use one of: "Accepted", "Proposed", "Deprecated", or "Superseded by [ADR NNNN](./NNNN-...)".`,
       });
     } else {
@@ -1212,7 +1394,7 @@ export function checkDocs(options = {}) {
       }
     }
 
-    if (!dateMatch) {
+    if (!adrDoc.dateRaw) {
       violations.push({
         rule: 'adr-missing-metadata',
         path: rel,
@@ -1222,7 +1404,7 @@ export function checkDocs(options = {}) {
     }
 
     if (lockedBodies) {
-      const actualHash = hashAdrDecisionBody(content);
+      const actualHash = crypto.createHash('sha256').update(adrDoc.body, 'utf8').digest('hex');
       const expectedHash = lockedBodies[rel];
       if (expectedHash && actualHash !== expectedHash) {
         violations.push({

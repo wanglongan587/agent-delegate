@@ -371,7 +371,7 @@ function applyV14RetireNativeSessionAndAssetHubTables(store: SqliteStoreLike): v
       store.exec(CREATE_RETIRED_ASSET_HUB_ARCHIVE_SQL);
       const archivedAt = new Date().toISOString();
       for (const { table, keyColumn, rows } of pendingArchiveEntries) {
-        const expectedKeys = new Set<string>();
+        const expectedPayloads = new Map<string, string>();
         for (const row of rows) {
           const rawKey = row[keyColumn];
           if (typeof rawKey !== 'string' || rawKey.trim().length === 0) {
@@ -380,7 +380,11 @@ function applyV14RetireNativeSessionAndAssetHubTables(store: SqliteStoreLike): v
             );
           }
           const payloadJson = JSON.stringify(row, (_k, value) =>
-            typeof value === 'bigint' ? Number(value) : value,
+            typeof value === 'bigint'
+              ? value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)
+                ? Number(value)
+                : value.toString()
+              : value,
           );
           store.run(
             `INSERT OR REPLACE INTO ${RETIRED_ASSET_HUB_ARCHIVE_TABLE} (source_table, row_key, payload_json, archived_at)
@@ -390,16 +394,16 @@ function applyV14RetireNativeSessionAndAssetHubTables(store: SqliteStoreLike): v
             payloadJson,
             archivedAt,
           );
-          expectedKeys.add(rawKey);
+          expectedPayloads.set(rawKey, payloadJson);
         }
 
-        const verifiedRows = store.queryAll<{ row_key: string }>(
-          `SELECT row_key FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE} WHERE source_table = ?`,
+        const verifiedRows = store.queryAll<{ row_key: string; payload_json: string }>(
+          `SELECT row_key, payload_json FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE} WHERE source_table = ?`,
           table,
         );
-        const verifiedKeys = new Set(verifiedRows.map((r) => r.row_key));
-        for (const key of expectedKeys) {
-          if (!verifiedKeys.has(key)) {
+        const verifiedPayloads = new Map(verifiedRows.map((r) => [r.row_key, r.payload_json]));
+        for (const [key, expectedPayload] of expectedPayloads) {
+          if (verifiedPayloads.get(key) !== expectedPayload) {
             throw new Error(
               `Archive verification failed for ${table}#${key}; aborting v14 migration without dropping source tables.`,
             );

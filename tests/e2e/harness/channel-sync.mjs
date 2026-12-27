@@ -300,10 +300,13 @@ export async function waitForCreatedChannelReady(page, triggerAction, options = 
 
   await page.waitForFunction(
     (targetChannelId) => {
-      const activeMoreBtn = document.querySelector(
-        `#left-sidebar .thread-row.is-active [data-row-more-for="${targetChannelId}"]`,
+      const activeMoreNodes = document.querySelectorAll(
+        '#left-sidebar .thread-row.is-active [data-row-more-for]',
       );
-      if (activeMoreBtn === null) return false;
+      const hasActiveMoreBtn = Array.from(activeMoreNodes).some(
+        (el) => el.getAttribute('data-row-more-for') === targetChannelId,
+      );
+      if (!hasActiveMoreBtn) return false;
       const streamRoot = document.querySelector('#center-stream');
       if (streamRoot === null) return false;
       if (streamRoot.getAttribute('data-channel-id') !== targetChannelId) return false;
@@ -312,7 +315,7 @@ export async function waitForCreatedChannelReady(page, triggerAction, options = 
       const composerInput = document.querySelector('#composer-input');
       if (composerInput === null || composerInput.hasAttribute('disabled')) return false;
       const engineBtn = document.querySelector('#composer-mount button.capsule-btn');
-      if (engineBtn === null) return false;
+      if (engineBtn === null || engineBtn.hasAttribute('disabled')) return false;
       return true;
     },
     createdId,

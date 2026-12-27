@@ -415,10 +415,30 @@ describe('tooling/checks/check-docs', () => {
           '#[cfg(test)]',
           'pub fn ArrLeak() -> [u8; 4] { pub fn NestedLeak() {} [0; 4] }',
           '',
-          'mod inner_test_mod {',
+          'pub mod inner_test_mod {',
           '  #![cfg(test)]',
           '  pub fn InnerLeak() {}',
           '}',
+          '',
+          'pub fn inner_cfg_fn() {',
+          '  #![cfg(all(test, windows))]',
+          '  let _ = 1;',
+          '}',
+          '',
+          '#[::tokio::test]',
+          'pub async fn LeadingColonAsyncUnit() {}',
+          '',
+          '#[::core::prelude::v1::test]',
+          'pub fn LeadingColonCoreUnit() {}',
+          '',
+          '#[core::cfg(all(test, windows))]',
+          'pub fn CoreCfgLeak() {}',
+          '',
+          '#[cfg(not(test))]',
+          'pub const unsafe fn ProdConstUnsafe() -> usize { 1 }',
+          '',
+          '#[cfg(not(test))]',
+          'pub extern "C" fn ProdExternC() {}',
           '',
           '#[cfg(not(test))]',
           'pub fn ProdNotTest() {}',
@@ -451,12 +471,20 @@ describe('tooling/checks/check-docs', () => {
         'StackedLeak',
         'ArrLeak',
         'NestedLeak',
+        'inner_test_mod',
         'InnerLeak',
+        'inner_cfg_fn',
+        'LeadingColonAsyncUnit',
+        'LeadingColonCoreUnit',
+        'CoreCfgLeak',
+        'unsafe',
         'RawLiteralGhost',
       ]) {
         assert.equal(exported.has(forbidden), false, `Test-only Rust symbol "${forbidden}" must not leak`);
       }
       for (const expected of [
+        'ProdConstUnsafe',
+        'ProdExternC',
         'ProdNotTest',
         'ProdAnyTestWindows',
         'ProdAllNotTestWindows',
@@ -546,7 +574,13 @@ describe('tooling/checks/check-docs', () => {
           'Double-backtick cross-line span: ``prefix `inner` ```',
           '<!-- @symbols: ../../packages/fake/src/nope.ts#Ghost3 -->``.',
           '',
-          'Normal link check still works: [`liveFn`](../packages/daemon/src/live.ts) and [Section One](#section-one).',
+          '> ~~~html',
+          '> <!-- @symbols: ../../packages/fake/src/nope.ts#Ghost4 -->',
+          '> ~~~',
+          '',
+          '>     <!-- @symbols: ../../packages/fake/src/nope.ts#Ghost5 -->',
+          '',
+          'Escaped backtick \\` must not swallow normal links: [`liveFn`](../packages/daemon/src/live.ts) and [Section One](#section-one) and `ok`.',
           '',
         ].join('\n'),
       );
@@ -693,6 +727,88 @@ describe('tooling/checks/check-docs', () => {
       assert.equal(lineRules.has('invalid-symbol-directive'), true);
       assert.equal(lineRules.has('adr-missing-live-symbols'), true);
       assert.equal(lineRules.has('adr-accepted-body-tampered'), true);
+
+      // Trailing inline code on the same line as @symbols must fail BOTH directive validation AND body lock (no masking-to-space drift)
+      fs.writeFileSync(
+        validAdrPath,
+        [
+          '# Locked Valid',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn --> `trailing`',
+          '',
+          'Immutable decision body.',
+          '',
+        ].join('\n'),
+      );
+      const resTrailingCode = checkDocs({ repoRoot: root, lockedAdrBodies: locks });
+      const trailingRules = new Set(
+        resTrailingCode.violations
+          .filter((v) => v.path === 'docs/adr/0003-locked-valid.md')
+          .map((v) => v.rule),
+      );
+      assert.equal(trailingRules.has('invalid-symbol-directive'), true);
+      assert.equal(trailingRules.has('adr-missing-live-symbols'), true);
+      assert.equal(trailingRules.has('adr-accepted-body-tampered'), true);
+
+      // Escaped backtick before a real directive must NOT swallow it, and fenced Status must NOT spoof missing header metadata
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0005-escaped-tick-and-fenced-meta.md'),
+        [
+          '# Fenced Meta',
+          '',
+          '- **Date**: 2026-12-27',
+          '',
+          '```markdown',
+          '- **Status**: Proposed',
+          '```',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0006-escaped-tick-live.md'),
+        [
+          '# Escaped Tick Live',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '',
+          'Use \\` literal backtick then `code`:',
+          '<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->',
+          'and `tail`.',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/README.md'),
+        [
+          '# Docs',
+          '- [Guide](./guide.md)',
+          '- [0001](./adr/0001-indented-example.md)',
+          '- [0002](./adr/0002-backtick-trick.md)',
+          '- [0003](./adr/0003-locked-valid.md)',
+          '- [0004](./adr/0004-bad-status.md)',
+          '- [0005](./adr/0005-escaped-tick-and-fenced-meta.md)',
+          '- [0006](./adr/0006-escaped-tick-live.md)',
+          '',
+        ].join('\n'),
+      );
+      const resEdge = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(
+        resEdge.violations.some(
+          (v) =>
+            v.path === 'docs/adr/0005-escaped-tick-and-fenced-meta.md' &&
+            v.rule === 'adr-missing-metadata',
+        ),
+        true,
+        'Fenced code block must not satisfy missing ADR Status header metadata',
+      );
+      assert.equal(
+        resEdge.violations.some((v) => v.path === 'docs/adr/0006-escaped-tick-live.md'),
+        false,
+        `Escaped backtick must not swallow standalone @symbols directive: ${formatDocsReport(resEdge)}`,
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -174,9 +174,16 @@ function hasDefaultModifier(node) {
   return Boolean(mods?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword));
 }
 
-function unwrapParens(expr) {
+function unwrapExpr(expr) {
   let cur = expr;
-  while (cur && ts.isParenthesizedExpression(cur)) {
+  while (
+    cur &&
+    (ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isTypeAssertionExpression(cur))
+  ) {
     cur = cur.expression;
   }
   return cur;
@@ -203,49 +210,61 @@ function isUnshadowedOrAliasRequireIdent(expr, scopes) {
 }
 
 function isDirectRequireNodeModuleCall(expr, scopes) {
-  const unwrapped = unwrapParens(expr);
+  const unwrapped = unwrapExpr(expr);
   if (!unwrapped || !ts.isCallExpression(unwrapped) || unwrapped.arguments.length < 1) {
     return false;
   }
   if (!ts.isStringLiteralLike(unwrapped.arguments[0])) return false;
   if (!isNodeModuleSpecifier(unwrapped.arguments[0].text)) return false;
-  return isUnshadowedOrAliasRequireIdent(unwrapParens(unwrapped.expression), scopes);
+  return isUnshadowedOrAliasRequireIdent(unwrapExpr(unwrapped.expression), scopes);
 }
 
-function isCreateRequireCall(expr, scopes) {
-  const unwrapped = unwrapParens(expr);
-  if (!unwrapped || !ts.isCallExpression(unwrapped)) return false;
-  const callee = unwrapParens(unwrapped.expression);
-  if (ts.isIdentifier(callee)) {
-    return lookupScopeBinding(scopes, callee.text) === 'createRequire';
+function isModuleNamespaceExpr(expr, scopes) {
+  const unwrapped = unwrapExpr(expr);
+  if (!unwrapped) return false;
+  if (ts.isIdentifier(unwrapped) && lookupScopeBinding(scopes, unwrapped.text) === 'moduleNs') {
+    return true;
   }
-  if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'createRequire') {
-    const target = unwrapParens(callee.expression);
-    if (ts.isIdentifier(target) && lookupScopeBinding(scopes, target.text) === 'moduleNs') {
-      return true;
-    }
-    if (isDirectRequireNodeModuleCall(target, scopes)) {
-      return true;
-    }
+  return isDirectRequireNodeModuleCall(unwrapped, scopes);
+}
+
+function isCreateRequireRef(expr, scopes) {
+  const unwrapped = unwrapExpr(expr);
+  if (!unwrapped) return false;
+  if (ts.isIdentifier(unwrapped)) {
+    return lookupScopeBinding(scopes, unwrapped.text) === 'createRequire';
+  }
+  if (ts.isPropertyAccessExpression(unwrapped) && unwrapped.name.text === 'createRequire') {
+    return isModuleNamespaceExpr(unwrapped.expression, scopes);
   }
   return false;
 }
 
+function isCreateRequireCall(expr, scopes) {
+  const unwrapped = unwrapExpr(expr);
+  if (!unwrapped || !ts.isCallExpression(unwrapped)) return false;
+  return isCreateRequireRef(unwrapped.expression, scopes);
+}
+
 function bindVariableDeclaration(decl, targetScope, scopes) {
-  const init = decl.initializer ? unwrapParens(decl.initializer) : null;
+  const init = decl.initializer ? unwrapExpr(decl.initializer) : null;
   if (ts.isIdentifier(decl.name)) {
     if (init && isCreateRequireCall(init, scopes)) {
       targetScope.set(decl.name.text, 'requireAlias');
       return;
     }
-    if (init && isDirectRequireNodeModuleCall(init, scopes)) {
+    if (init && isCreateRequireRef(init, scopes)) {
+      targetScope.set(decl.name.text, 'createRequire');
+      return;
+    }
+    if (init && isModuleNamespaceExpr(init, scopes)) {
       targetScope.set(decl.name.text, 'moduleNs');
       return;
     }
     targetScope.set(decl.name.text, 'other');
     return;
   }
-  if (ts.isObjectBindingPattern(decl.name) && init && isDirectRequireNodeModuleCall(init, scopes)) {
+  if (ts.isObjectBindingPattern(decl.name) && init && isModuleNamespaceExpr(init, scopes)) {
     for (const el of decl.name.elements) {
       if (!ts.isBindingElement(el)) continue;
       const propName = el.propertyName
@@ -300,13 +319,13 @@ function registerHoistedVarDeclarations(rootNode, targetScope, scopes) {
   ts.forEachChild(rootNode, walk);
 }
 
-function registerDirectStatementBindings(statements, targetScope, scopes) {
-  // First hoist function/class declarations and module imports
+function registerDirectStatementBindings(statements, targetScope, scopes, varScope = targetScope) {
+  // First hoist function/class declarations and value-level module imports
   for (const stmt of statements) {
     if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
       const isNodeMod = isNodeModuleSpecifier(stmt.moduleSpecifier.text);
       const clause = stmt.importClause;
-      if (!clause) continue;
+      if (!clause || clause.isTypeOnly) continue;
       if (clause.name) {
         targetScope.set(clause.name.text, isNodeMod ? 'moduleNs' : 'other');
       }
@@ -315,6 +334,7 @@ function registerDirectStatementBindings(statements, targetScope, scopes) {
           targetScope.set(clause.namedBindings.name.text, isNodeMod ? 'moduleNs' : 'other');
         } else if (ts.isNamedImports(clause.namedBindings)) {
           for (const el of clause.namedBindings.elements) {
+            if (el.isTypeOnly) continue;
             const imported = (el.propertyName ?? el.name).text;
             targetScope.set(
               el.name.text,
@@ -325,6 +345,7 @@ function registerDirectStatementBindings(statements, targetScope, scopes) {
       }
     } else if (
       ts.isImportEqualsDeclaration(stmt) &&
+      !stmt.isTypeOnly &&
       ts.isExternalModuleReference(stmt.moduleReference) &&
       ts.isStringLiteralLike(stmt.moduleReference.expression)
     ) {
@@ -340,8 +361,10 @@ function registerDirectStatementBindings(statements, targetScope, scopes) {
   // Then register variable declarations in source order so `const { createRequire } = require('node:module'); const req = createRequire(...)` resolves cleanly
   for (const stmt of statements) {
     if (ts.isVariableStatement(stmt)) {
+      const isBlockScoped = (stmt.declarationList.flags & ts.NodeFlags.BlockScoped) !== 0;
+      const destScope = isBlockScoped ? targetScope : varScope;
       for (const decl of stmt.declarationList.declarations) {
-        bindVariableDeclaration(decl, targetScope, scopes);
+        bindVariableDeclaration(decl, destScope, scopes);
       }
     }
   }
@@ -492,8 +515,9 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     // import.meta.resolve('...'), and import('...').Type references with lexical scope tracking.
     const rootScope = new Map();
     const scopes = [rootScope];
-    registerDirectStatementBindings(sf.statements, rootScope, scopes);
+    const varScopes = [rootScope];
     registerHoistedVarDeclarations(sf, rootScope, scopes);
+    registerDirectStatementBindings(sf.statements, rootScope, scopes, rootScope);
 
     function visitDynamic(node) {
       if (
@@ -502,7 +526,7 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         ts.isStringLiteralLike(node.arguments[0])
       ) {
         const spec = node.arguments[0].text;
-        const callee = unwrapParens(node.expression);
+        const callee = unwrapExpr(node.expression);
         if (callee.kind === ts.SyntaxKind.ImportKeyword) {
           markProdPackageUsed(prodPkgDir, spec);
           const target = resolveImportTarget(relPath, spec, fileSet, pkgEntryMap);
@@ -515,10 +539,10 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         } else if (
           ts.isPropertyAccessExpression(callee) &&
           callee.name.text === 'resolve' &&
-          (isUnshadowedOrAliasRequireIdent(unwrapParens(callee.expression), scopes) ||
-            isCreateRequireCall(unwrapParens(callee.expression), scopes) ||
-            (ts.isMetaProperty(unwrapParens(callee.expression)) &&
-              unwrapParens(callee.expression).keywordToken === ts.SyntaxKind.ImportKeyword))
+          (isUnshadowedOrAliasRequireIdent(unwrapExpr(callee.expression), scopes) ||
+            isCreateRequireCall(unwrapExpr(callee.expression), scopes) ||
+            (ts.isMetaProperty(unwrapExpr(callee.expression)) &&
+              unwrapExpr(callee.expression).keywordToken === ts.SyntaxKind.ImportKeyword))
         ) {
           markProdPackageUsed(prodPkgDir, spec);
         }
@@ -548,8 +572,10 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
           for (const n of names) fnScope.set(n, 'other');
         }
         scopes.push(fnScope);
+        varScopes.push(fnScope);
         registerHoistedVarDeclarations(node, fnScope, scopes);
         ts.forEachChild(node, visitDynamic);
+        varScopes.pop();
         scopes.pop();
         return;
       }
@@ -557,7 +583,24 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
       if (ts.isBlock(node) || ts.isModuleBlock(node)) {
         const blockScope = new Map();
         scopes.push(blockScope);
-        registerDirectStatementBindings(node.statements, blockScope, scopes);
+        registerDirectStatementBindings(
+          node.statements,
+          blockScope,
+          scopes,
+          varScopes[varScopes.length - 1],
+        );
+        ts.forEachChild(node, visitDynamic);
+        scopes.pop();
+        return;
+      }
+
+      if (ts.isCaseBlock(node)) {
+        const caseBlockScope = new Map();
+        scopes.push(caseBlockScope);
+        const curVarScope = varScopes[varScopes.length - 1];
+        for (const clause of node.clauses) {
+          registerDirectStatementBindings(clause.statements, caseBlockScope, scopes, curVarScope);
+        }
         ts.forEachChild(node, visitDynamic);
         scopes.pop();
         return;

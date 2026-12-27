@@ -2613,6 +2613,78 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       } finally {
         recovered.close();
       }
+
+      // Case C: Partially populated legacy DB (only assets_memory_blocks non-empty) with real
+      // multiline/unicode/quote content_md, plus mid-archive failure on the 2nd table rolling back the 1st.
+      const partialPath = path.join(tmp, 'v13-partial-unicode.sqlite');
+      const multilineMd = '# 历史规则\n- Preserve "quotes" & \'apostrophes\'\n- Emoji: 🔒\n- Backslash: C:\\repo\\file';
+      const v13Partial = new SqliteStore({ dbPath: partialPath, migrations: v1ToV13 });
+      try {
+        v13Partial.run(
+          `INSERT INTO assets_memory_blocks (id, name, title, scope, target_id, content_md, priority, enabled, created_at, updated_at)
+           VALUES ('mb_uni', 'unicode_rules', '中文记忆块', 'global', NULL, ?, 5, 1, ?, ?)`,
+          multilineMd,
+          ts,
+          ts,
+        );
+      } finally {
+        v13Partial.close();
+      }
+      const partialUpgraded = new SqliteStore({ dbPath: partialPath });
+      try {
+        const archived = partialUpgraded.queryAll<{ source_table: string; row_key: string; payload_json: string }>(
+          `SELECT source_table, row_key, payload_json FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}`,
+        );
+        assert.equal(archived.length, 1);
+        assert.equal(archived[0]?.source_table, 'assets_memory_blocks');
+        assert.equal(archived[0]?.row_key, 'mb_uni');
+        const parsed = JSON.parse(archived[0]!.payload_json) as Record<string, unknown>;
+        assert.equal(parsed['content_md'], multilineMd);
+        assert.equal(parsed['title'], '中文记忆块');
+        assert.deepEqual(partialUpgraded.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(partialUpgraded.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+      } finally {
+        partialUpgraded.close();
+      }
+
+      // Mid-archive failure on 2nd table (assets_memory_blocks) after 1st table (assets_mcp_servers) succeeded
+      const midFailPath = path.join(tmp, 'v13-mid-archive-fail.sqlite');
+      const v13Mid = new SqliteStore({ dbPath: midFailPath, migrations: v1ToV13 });
+      try {
+        seedHistoricalAssets(v13Mid);
+        v13Mid.exec(`
+          CREATE TABLE ${RETIRED_ASSET_HUB_ARCHIVE_TABLE} (
+            source_table TEXT NOT NULL,
+            row_key TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            archived_at TEXT NOT NULL,
+            PRIMARY KEY (source_table, row_key)
+          );
+          CREATE TRIGGER fail_on_second_table BEFORE INSERT ON ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}
+          WHEN NEW.source_table = 'assets_memory_blocks'
+          BEGIN
+            SELECT RAISE(ABORT, 'mid-archive second-table failure');
+          END;
+        `);
+      } finally {
+        v13Mid.close();
+      }
+      assert.throws(() => {
+        new SqliteStore({ dbPath: midFailPath });
+      }, /mid-archive second-table failure/);
+      const inspectMidFail = new SqliteStore({ dbPath: midFailPath, autoMigrate: false });
+      try {
+        assert.equal(inspectMidFail.listAppliedMigrations().length, 13);
+        // 1st table insert must ALSO have rolled back cleanly, and ALL source tables must remain intact
+        const partialArchiveCount = inspectMidFail.queryOne<{ cnt: number }>(
+          `SELECT COUNT(*) AS cnt FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}`,
+        );
+        assert.equal(partialArchiveCount?.cnt, 0);
+        assert.ok(inspectMidFail.queryOne("SELECT id FROM assets_mcp_servers WHERE id = 'mcp_hist'"));
+        assert.ok(inspectMidFail.queryOne("SELECT id FROM assets_memory_blocks WHERE id = 'mb_hist'"));
+      } finally {
+        inspectMidFail.close();
+      }
     } finally {
       removeTempDirSync(tmp);
     }
