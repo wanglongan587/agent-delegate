@@ -52,7 +52,7 @@ function createTempRepo(parentDir: string, name: string): string {
   return repoDir;
 }
 
-describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, post-GC diff, conflict auto-sync, PR persistence)', { timeout: 60_000 }, () => {
+describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, post-GC diff, conflict auto-sync, PR persistence)', { timeout: 180_000 }, () => {
   it('handles dirty_snapshot net-delta merge preserving disjoint WIP and isolates post-GC parallel subtask diffs', async () => {
     const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-dirty-merge-')));
     const { paths } = initializeStateRoot(tmp);

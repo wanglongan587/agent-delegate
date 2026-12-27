@@ -268,9 +268,10 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
     const captureFile = path.join(iso.tmp, 'opened-urls.log');
     const fakeBrowserPath = path.join(iso.tmp, 'fake-browser.sh');
     if (isPosixPlatform()) {
+      const tmpCapture = `${captureFile}.tmp`;
       fs.writeFileSync(
         fakeBrowserPath,
-        `#!/bin/sh\nprintf '%s\\n' "$1" >> ${JSON.stringify(captureFile)}\n`,
+        `#!/bin/sh\nprintf '%s\\n' "$1" > ${JSON.stringify(tmpCapture)} && mv ${JSON.stringify(tmpCapture)} ${JSON.stringify(captureFile)}\n`,
         { mode: 0o755 },
       );
     }
@@ -313,13 +314,20 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
       assert.equal(defaultRes.stdout.trim(), expectedUrl);
 
       if (isPosixPlatform()) {
-        // Wait briefly for detached script to flush URL to captureFile
+        // Wait briefly for detached script to atomically write URL to captureFile
         const deadline = Date.now() + 3000;
-        while (!fs.existsSync(captureFile) && Date.now() < deadline) {
+        let captured = '';
+        while (Date.now() < deadline) {
+          if (fs.existsSync(captureFile)) {
+            captured = fs.readFileSync(captureFile, 'utf8').trim();
+            if (captured.length > 0) {
+              break;
+            }
+          }
           await new Promise((r) => setTimeout(r, 25));
         }
         assert.equal(fs.existsSync(captureFile), true, 'Expected default ui command to launch BROWSER');
-        assert.equal(fs.readFileSync(captureFile, 'utf8').trim(), expectedUrl);
+        assert.equal(captured, expectedUrl);
       }
 
       // 4. Desktop binary resolution respects CI / NODE_TEST_CONTEXT / NO_BROWSER / BROWSER and resolves AGENT_DELEGATE_DESKTOP_BIN

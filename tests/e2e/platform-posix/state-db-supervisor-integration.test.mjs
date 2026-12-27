@@ -605,6 +605,9 @@ if (process.argv.includes('--list-models')) {
   console.log('anthropic/claude-sonnet-4-5');
   process.exit(0);
 }
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  process.exit(0);
+}
 process.stdin.resume();
 process.stdout.write(JSON.stringify({ type: 'session', id: 'sess-orphan-1' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');
@@ -702,6 +705,9 @@ if (process.argv.includes('--version') || process.argv.includes('-v')) {
 }
 if (process.argv.includes('--list-models')) {
   console.log('anthropic/claude-sonnet-4-5');
+  process.exit(0);
+}
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
   process.exit(0);
 }
 const sessionIdx = process.argv.indexOf('--session');

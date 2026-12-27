@@ -14,6 +14,7 @@ import { connectWs } from './ws-client.mjs';
 function buildDaemonEnv({
   stateDir,
   fakeHome,
+  fakeCliStateDir,
   host,
   port,
   supervisorBackend,
@@ -58,6 +59,11 @@ function buildDaemonEnv({
     cleanBase.AGENT_DELEGATE_ANTIGRAVITY_BIN = binOverrides?.antigravity ?? binOverrides?.agy ?? FAKE_BINS.agy;
     // Wave 1 fake-CLI E2E suites exercise fake-pi in non-strict JSON legacy mode unless overridden via env.
     cleanBase.AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE = '1';
+    const resolvedFakeCliStateDir =
+      fakeCliStateDir ?? (fakeHome ? path.join(fakeHome, '.fake-cli-state') : null);
+    if (resolvedFakeCliStateDir) {
+      cleanBase.FAKE_CLI_STATE_DIR = resolvedFakeCliStateDir;
+    }
   } else if (binOverrides) {
     if (binOverrides.claude) cleanBase.AGENT_DELEGATE_CLAUDE_BIN = binOverrides.claude;
     if (binOverrides.codex) cleanBase.AGENT_DELEGATE_CODEX_BIN = binOverrides.codex;
@@ -83,6 +89,7 @@ export async function startDaemon(options = {}) {
   const {
     stateDir,
     fakeHome,
+    fakeCliStateDir,
     host = '127.0.0.1',
     port = 0,
     supervisorBackend,
@@ -115,6 +122,7 @@ export async function startDaemon(options = {}) {
   const daemonEnv = buildDaemonEnv({
     stateDir,
     fakeHome,
+    fakeCliStateDir,
     host,
     port,
     supervisorBackend,
@@ -579,6 +587,7 @@ export async function withFreshDaemon(optionsOrFn, maybeFn) {
     daemon = await startDaemon({
       stateDir: options.stateDir !== undefined ? options.stateDir : world.stateDir,
       fakeHome: options.fakeHome !== undefined ? options.fakeHome : world.fakeHome,
+      fakeCliStateDir: path.join(world.rootDir, 'fake-cli-state'),
       tracker: world.tracker,
       ...options,
     });
@@ -613,6 +622,7 @@ export function createSuiteDaemon(options = {}) {
         daemon = await startDaemon({
           stateDir: world.stateDir,
           fakeHome: world.fakeHome,
+          fakeCliStateDir: path.join(world.rootDir, 'fake-cli-state'),
           tracker: world.tracker,
           ...options,
         });
