@@ -4,8 +4,8 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { startWave2Daemon } from '../harness/journey-client.mjs';
 
-describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto modes, L1 router, teammate relay & R/W permissions) E2E', () => {
-  it('verifies OpenMaus Group Chat L0/L1 routing, defaultResponderMode switching, delta session reuse, project R/W vs virtual toolless mode, and teammate relay', async () => {
+describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto modes, L1 router, teammate relay & read-only permissions) E2E', () => {
+  it('verifies OpenMaus Group Chat L0/L1 routing, defaultResponderMode switching, delta session reuse, project read-only vs virtual toolless mode, and teammate relay', async () => {
     const d = await startWave2Daemon({
       label: 'm4',
       seedAuth: true,
@@ -237,7 +237,7 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
       assert.equal(lastTwoSenders.includes(critic.id), true);
       assert.equal(lastTwoSenders.includes(architect.id), true);
 
-      // 5. Verify toolless mode on virtual workspace (repoPath: null) vs R/W enabled on project-bound room
+      // 5. Verify toolless mode on virtual workspace (repoPath: null) vs strict read-only on project-bound room
       const virtualWs = (
         await d.api('POST', '/api/workspaces', { name: 'M4 Virtual Space', repoPath: null })
       ).json.workspace;
@@ -264,32 +264,33 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
       assert.match(toollessMsgs[1].content, /Tools disabled/);
       assert.equal(toollessMsgs[1].metadata?.inspectedFiles, undefined);
 
-      // Project-bound GroupRoom runs with readOnly: false and cwd = repo.repoDir
-      const rwRepo = d.createGitRepo({ label: 'm4-rw-group' });
-      const rwWs = (
-        await d.api('POST', '/api/workspaces', { name: 'M4 RW Group WS', repoPath: rwRepo.repoDir })
+      // Project-bound GroupRoom runs with readOnly: true, allowWholeWorkspace: false, and cwd = repo.repoDir;
+      // a simulated direct write by the CLI is caught by post-turn read-only verification and reported as a system error.
+      const roRepo = d.createGitRepo({ label: 'm4-ro-group' });
+      const roWs = (
+        await d.api('POST', '/api/workspaces', { name: 'M4 Read-Only Group WS', repoPath: roRepo.repoDir })
       ).json.workspace;
-      const rwRoom = (
-        await d.api('POST', `/api/workspaces/${rwWs.id}/channels`, {
+      const roRoom = (
+        await d.api('POST', `/api/workspaces/${roWs.id}/channels`, {
           type: 'group',
-          title: '# RW Project Group',
+          title: '# Read-Only Project Group',
           members: [{ rosterAgentId: architect.id }],
         })
       ).json.channel;
-      await d.api('POST', `/api/channels/${rwRoom.id}/messages`, {
+      await d.api('POST', `/api/channels/${roRoom.id}/messages`, {
         content: '@Architect [scenario:worktree-edit] [edit:src/group-fix.ts] Apply direct fix in group room',
       });
       await wsCollector.waitForEvent(
         (ev) =>
           ev.event_type === 'group.turn_state' &&
-          ev.channel_id === rwRoom.id &&
+          ev.channel_id === roRoom.id &&
           ev.payload?.state === 'idle',
         15_000,
       );
-      const rwMsgs = (await d.api('GET', `/api/channels/${rwRoom.id}/messages`)).json.messages;
-      assert.equal(rwMsgs.length, 2);
-      assert.equal(rwMsgs[1].senderType, 'agent');
-      assert.equal(fs.existsSync(path.join(rwRepo.repoDir, 'src', 'group-fix.ts')), true);
+      const roMsgs = (await d.api('GET', `/api/channels/${roRoom.id}/messages`)).json.messages;
+      assert.equal(roMsgs.length, 2);
+      assert.equal(roMsgs[1].senderType, 'system');
+      assert.match(roMsgs[1].content, /Out-of-scope edits detected: src\/group-fix\.ts/);
     } finally {
       if (wsCollector) {
         await wsCollector.close();
