@@ -3,6 +3,7 @@
   "modules": {
     "./index.ts": {
       "exports": [
+        "DelegationFlowPanel",
         "describeTopologyPattern",
         "buildDelegationTraceFrameFromReceipt",
         "buildDelegationTraceFrameFromRule",
@@ -10,7 +11,7 @@
         "DelegationTraceFrame",
         "TurnTraceStatus"
       ],
-      "purpose": "Pure delegation trace frame model, topology pattern classification, and layout geometry helpers."
+      "purpose": "Interactive delegation topology canvas, inspector, and Settings routing studio."
     }
   }
 }

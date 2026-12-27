@@ -1,3 +1,4 @@
+export { DelegationFlowPanel } from './DelegationFlowPanel.js';
 export {
   applyDomainEventToTraceFrame,
   buildDelegationTraceFrameFromReceipt,

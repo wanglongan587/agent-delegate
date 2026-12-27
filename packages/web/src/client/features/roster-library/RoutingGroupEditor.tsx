@@ -11,6 +11,7 @@ import { History, Info, Play, Save, Sparkles, Wand2 } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Badge, Button } from '../../shared/ui/index.js';
+import { DelegationFlowPanel } from '../delegation-flow/index.js';
 import { QuickRoleDrawer } from './QuickRoleDrawer.js';
 import {
   cloneRoutingRule,
@@ -22,6 +23,7 @@ import {
 import { RoutingMetaAndPoolCards } from './RoutingMetaAndPoolCards.js';
 import { RoutingModals } from './RoutingModals.js';
 import { RoutingRuleListCard } from './RoutingRuleListCard.js';
+import { TaskRoutingReceiptBar } from './TaskRoutingReceipt.js';
 
 interface RoutingGroupEditorProps {
   readonly workspaceId: string | null;
@@ -88,6 +90,8 @@ export function RoutingGroupEditor({
   const [dryRunPrompt, setDryRunPrompt] = useState('');
   const [dryRunning, setDryRunning] = useState(false);
   const [dryRunReceipt, setDryRunReceipt] = useState<TaskRoutingReceipt | null>(null);
+  const [dryRunSeq, setDryRunSeq] = useState(0);
+  const [previewRuleSeq, setPreviewRuleSeq] = useState(0);
 
   const dirty = useMemo(() => {
     if (baseline === null) return false;
@@ -143,6 +147,11 @@ export function RoutingGroupEditor({
   const effectiveGroup: TaskRoutingGroup = useMemo(
     () => (activeEntry !== null ? activeEntry.group : synthesizeFallbackGroup(rosterAgents, workspaceId)),
     [activeEntry, rosterAgents, workspaceId],
+  );
+
+  const liveDraftGroup: TaskRoutingGroup = useMemo(
+    () => ({ ...effectiveGroup, name: draftName, note: draftNote, mainPlannerRoleId: draftMainPlannerId || effectiveGroup.mainPlannerRoleId, fallbackPlannerRoleIds: [...draftFallbackPlanners], candidateRolePoolIds: [...draftPoolIds], rules: [...draftRules] }),
+    [effectiveGroup, draftName, draftNote, draftMainPlannerId, draftFallbackPlanners, draftPoolIds, draftRules],
   );
 
   const hydrateFromGroup = useCallback((group: TaskRoutingGroup): void => {
@@ -409,6 +418,7 @@ export function RoutingGroupEditor({
     try {
       const res = await dryRunRouting({ workspaceId, prompt });
       setDryRunReceipt(res.receipt);
+      setDryRunSeq((n) => n + 1);
       setHighlightedRuleId(res.receipt.matchedRuleId);
     } catch (err) {
       pushNotification('error', '试算派工失败', err instanceof Error ? err.message : '无法试算该任务的派工路径。');
@@ -495,6 +505,25 @@ export function RoutingGroupEditor({
         </div>
       ) : null}
 
+      <DelegationFlowPanel
+        mode="studio"
+        group={liveDraftGroup}
+        rosterAgents={rosterAgents}
+        doctorReport={doctorReport}
+        driversModels={driversModels}
+        dryRunPrompt={dryRunPrompt}
+        onChangeDryRunPrompt={setDryRunPrompt}
+        dryRunning={dryRunning}
+        dryRunReceipt={dryRunReceipt}
+        dryRunSeq={dryRunSeq}
+        onDryRun={(p) => handleDryRun(p)}
+        previewRuleId={highlightedRuleId}
+        previewRuleSeq={previewRuleSeq}
+      />
+      {!dryRunModalOpen && dryRunReceipt !== null ? (
+        <TaskRoutingReceiptBar receipt={dryRunReceipt} />
+      ) : null}
+
       <RoutingMetaAndPoolCards
         draftName={draftName}
         onChangeName={setDraftName}
@@ -539,6 +568,10 @@ export function RoutingGroupEditor({
         onMoveRule={handleMoveRule}
         onRemoveRule={handleRemoveRule}
         onUpdateRule={updateRule}
+        onSelectRule={(ruleId) => {
+          setHighlightedRuleId(ruleId);
+          setPreviewRuleSeq((n) => n + 1);
+        }}
       />
 
       <QuickRoleDrawer
