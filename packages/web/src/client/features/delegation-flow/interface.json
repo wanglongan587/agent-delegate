@@ -4,6 +4,8 @@
     "./index.ts": {
       "exports": [
         "DelegationFlowPanel",
+        "DelegationFlowModal",
+        "DelegationLiveSidebar",
         "describeTopologyPattern",
         "buildDelegationTraceFrameFromReceipt",
         "buildDelegationTraceFrameFromRule",
@@ -11,7 +13,7 @@
         "DelegationTraceFrame",
         "TurnTraceStatus"
       ],
-      "purpose": "Interactive delegation topology canvas, inspector, and Settings routing studio."
+      "purpose": "Interactive delegation topology canvas, conversation modal, pinned right live sidebar, and trace frame adapters."
     }
   }
 }
