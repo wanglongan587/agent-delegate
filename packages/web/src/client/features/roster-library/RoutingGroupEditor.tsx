@@ -11,7 +11,7 @@ import { History, Info, Play, Save, Sparkles, Wand2 } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Badge, Button } from '../../shared/ui/index.js';
-import { DelegationFlowPanel } from '../delegation-flow/index.js';
+import { DelegationFlowModal, DelegationFlowPanel } from '../delegation-flow/index.js';
 import { QuickRoleDrawer } from './QuickRoleDrawer.js';
 import {
   cloneRoutingRule,
@@ -87,6 +87,7 @@ export function RoutingGroupEditor({
   const [rollingBackRev, setRollingBackRev] = useState<number | null>(null);
 
   const [dryRunModalOpen, setDryRunModalOpen] = useState(false);
+  const [theaterModalOpen, setTheaterModalOpen] = useState(false);
   const [dryRunPrompt, setDryRunPrompt] = useState('');
   const [dryRunning, setDryRunning] = useState(false);
   const [dryRunReceipt, setDryRunReceipt] = useState<TaskRoutingReceipt | null>(null);
@@ -519,9 +520,19 @@ export function RoutingGroupEditor({
         onDryRun={(p) => handleDryRun(p)}
         previewRuleId={highlightedRuleId}
         previewRuleSeq={previewRuleSeq}
+        onOpenTheater={() => setTheaterModalOpen(true)}
       />
       {!dryRunModalOpen && dryRunReceipt !== null ? (
-        <TaskRoutingReceiptBar receipt={dryRunReceipt} />
+        <TaskRoutingReceiptBar
+          receipt={dryRunReceipt}
+          turnStatus="dryrun"
+          hidePinAction
+          onEditRules={() => {
+            globalThis.document
+              ?.querySelector('[aria-label="有序派工规则列表"]')
+              ?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+          }}
+        />
       ) : null}
 
       <RoutingMetaAndPoolCards
@@ -572,6 +583,22 @@ export function RoutingGroupEditor({
           setHighlightedRuleId(ruleId);
           setPreviewRuleSeq((n) => n + 1);
         }}
+      />
+
+      <DelegationFlowModal
+        open={theaterModalOpen}
+        onClose={() => setTheaterModalOpen(false)}
+        mode="studio"
+        workspaceId={workspaceId}
+        group={liveDraftGroup}
+        rosterAgents={rosterAgents}
+        doctorReport={doctorReport}
+        driversModels={driversModels}
+        initialPrompt={dryRunPrompt}
+        dryRunReceipt={dryRunReceipt}
+        dryRunSeq={dryRunSeq}
+        dryRunning={dryRunning}
+        onDryRun={(p) => handleDryRun(p)}
       />
 
       <QuickRoleDrawer

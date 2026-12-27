@@ -237,12 +237,24 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
                 ? (agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()
                 : '';
 
+              const channelIsolation: 'local' | 'worktree' =
+                activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
+                  ? 'worktree'
+                  : 'local';
+
               const turnContent = (
                 <>
                   {msg.senderType === 'system' ? (
                     <>
                       {!isGroupChannel && msg.metadata.routingReceipt !== undefined ? (
-                        <TaskRoutingReceiptBar receipt={msg.metadata.routingReceipt} />
+                        <TaskRoutingReceiptBar
+                          receipt={msg.metadata.routingReceipt}
+                          turnStatus="failed"
+                          isolationMode={channelIsolation}
+                          startedAt={msg.createdAt}
+                          channelId={activeChannel.id}
+                          messageId={msg.id}
+                        />
                       ) : null}
                       <div className="turn-header">
                         <span className="turn-author">
@@ -279,7 +291,14 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
                   ) : isSoloAgentTurn ? (
                     <div className="v6-agent-turn-head">
                       {msg.metadata.routingReceipt !== undefined ? (
-                        <TaskRoutingReceiptBar receipt={msg.metadata.routingReceipt} />
+                        <TaskRoutingReceiptBar
+                          receipt={msg.metadata.routingReceipt}
+                          turnStatus="completed"
+                          isolationMode={channelIsolation}
+                          startedAt={msg.createdAt}
+                          channelId={activeChannel.id}
+                          messageId={msg.id}
+                        />
                       ) : null}
                       <div className="v6-agent-byline">
                         <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
