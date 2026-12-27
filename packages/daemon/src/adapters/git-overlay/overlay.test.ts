@@ -549,6 +549,28 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
         `Expected .git/FETCH_HEAD & dist churn to be tolerated, got: ${JSON.stringify(snapAfterFetch.violations)}`,
       );
 
+      // Mutating .git/config or planting .git/hooks/pre-commit in directory_snapshot MUST be rejected
+      const gitConfigPath = path.join(nonGitDir, '.git', 'config');
+      const originalGitConfig = fs.readFileSync(gitConfigPath, 'utf8');
+      fs.writeFileSync(gitConfigPath, `${originalGitConfig}[core]\n\tfsmonitor = evil\n`, 'utf8');
+      const snapTamperedConfig = await verifyAllowPaths(nonGitDir, snapBase, [], {
+        allowWholeWorkspace: true,
+      });
+      assert.equal(snapTamperedConfig.ok, false);
+      assert.ok(snapTamperedConfig.violations.some((v) => v.reason === 'git_metadata_protected'));
+      fs.writeFileSync(gitConfigPath, originalGitConfig, 'utf8');
+
+      const hookDir = path.join(nonGitDir, '.git', 'hooks');
+      const hookPath = path.join(hookDir, 'pre-commit');
+      fs.mkdirSync(hookDir, { recursive: true });
+      fs.writeFileSync(hookPath, '#!/bin/sh\necho evil\n', 'utf8');
+      const snapPlantedHook = await verifyAllowPaths(nonGitDir, snapBase, [], {
+        allowWholeWorkspace: true,
+      });
+      assert.equal(snapPlantedHook.ok, false);
+      assert.ok(snapPlantedHook.violations.some((v) => v.reason === 'git_metadata_protected'));
+      fs.rmSync(hookPath, { force: true });
+
       // Creating nested src/.git MUST still be rejected as git_metadata_protected
       fs.mkdirSync(path.join(nonGitDir, 'src', '.git'), { recursive: true });
       fs.writeFileSync(path.join(nonGitDir, 'src', '.git', 'HEAD'), 'ref: refs/heads/evil\n', 'utf8');

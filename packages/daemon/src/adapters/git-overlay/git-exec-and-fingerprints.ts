@@ -16,6 +16,7 @@ import {
   GIT_EXEC_TIMEOUT_MS,
   GIT_MAX_BUFFER_BYTES,
   LARGE_FILE_STAT_FINGERPRINT_BYTES,
+  safeReadlink,
   WORKSPACE_DEFERRED_BULKY_DIRS,
   WORKSPACE_GIT_CONTROL_FILES,
 } from './git-fs-primitives.js';
@@ -433,6 +434,96 @@ export async function queryGitStagedIndexFingerprints(
   return result;
 }
 
+function recordDotGitSecurityEntriesInSnapshot(
+  dotGitAbs: string,
+  dotGitRel: string,
+  entries: Map<string, WorktreeEntryFingerprint>,
+): void {
+  const recordSingle = (subRel: string): void => {
+    try {
+      const fp = fingerprintWorktreePath(path.join(dotGitAbs, subRel));
+      if (fp.kind !== 'missing') {
+        entries.set(`${dotGitRel}/${subRel}`, fp);
+      }
+    } catch {
+      // Unreadable or non-directory intermediate path.
+    }
+  };
+
+  for (const controlFile of ['config', 'config.worktree', 'commondir', 'gitdir']) {
+    recordSingle(controlFile);
+  }
+
+  const guardDirAndFiles = (subDir: string, files: readonly string[]): void => {
+    const dirAbs = path.join(dotGitAbs, subDir);
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(dirAbs);
+    } catch {
+      return;
+    }
+    if (stat.isSymbolicLink()) {
+      entries.set(`${dotGitRel}/${subDir}`, { kind: 'symlink', target: safeReadlink(dirAbs) });
+      return;
+    }
+    if (!stat.isDirectory()) {
+      recordSingle(subDir);
+      return;
+    }
+    for (const file of files) {
+      recordSingle(`${subDir}/${file}`);
+    }
+  };
+
+  guardDirAndFiles('objects/info', ['alternates']);
+  guardDirAndFiles('info', ['exclude', 'attributes', 'grafts', 'sparse-checkout']);
+
+  const hooksDir = path.join(dotGitAbs, 'hooks');
+  let hooksStat: fs.Stats;
+  try {
+    hooksStat = fs.lstatSync(hooksDir);
+  } catch {
+    return;
+  }
+  if (hooksStat.isSymbolicLink()) {
+    entries.set(`${dotGitRel}/hooks`, { kind: 'symlink', target: safeReadlink(hooksDir) });
+    return;
+  }
+  if (!hooksStat.isDirectory()) {
+    recordSingle('hooks');
+    return;
+  }
+
+  let scanned = 0;
+  const walkHooks = (currentDir: string, relBase: string, depth: number): void => {
+    if (depth > 4 || scanned >= 500) {
+      return;
+    }
+    let dirents: fs.Dirent[];
+    try {
+      dirents = fs.readdirSync(currentDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of dirents) {
+      scanned += 1;
+      if (scanned > 500) {
+        return;
+      }
+      const abs = path.join(currentDir, entry.name);
+      const rel = `${relBase}/${entry.name}`;
+      if (entry.isSymbolicLink()) {
+        entries.set(`${dotGitRel}/${rel}`, { kind: 'symlink', target: safeReadlink(abs) });
+      } else if (entry.isDirectory()) {
+        walkHooks(abs, rel, depth + 1);
+      } else {
+        recordSingle(rel);
+      }
+    }
+  };
+  walkHooks(hooksDir, 'hooks', 0);
+}
+
 export function captureDirectorySnapshot(
   realCwd: string,
   maxFiles: number,
@@ -492,9 +583,11 @@ export function captureDirectorySnapshot(
 
       if (dirent.isDirectory()) {
         if (isGitMetadataSegmentFast(dirent.name)) {
-          // Record `.git` directory presence + HEAD hash without recursing into objects/worktrees/FETCH_HEAD.
+          // Record `.git` presence, HEAD hash, and high-risk control/hook/alternates entries
+          // without recursing into objects/, worktrees/, logs/, refs/remotes/, or FETCH_HEAD.
           const headHash = hashRegularFileNoFollow(path.join(abs, 'HEAD'));
           entries.set(rel, { kind: 'dir', nestedGitHead: headHash ? headHash.sha256 : null });
+          recordDotGitSecurityEntriesInSnapshot(abs, rel, entries);
           continue;
         }
         queue.push({ dir: abs, relPrefix: rel, depth: current.depth + 1 });
