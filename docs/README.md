@@ -37,8 +37,9 @@
 - [`adr/0009-session-overlay-replacing-legacy-sandbox-gateway.md`](./adr/0009-session-overlay-replacing-legacy-sandbox-gateway.md)：以 `SessionOverlay`（`<stateDir>/sessions/`）取代旧 `sandbox/` 网关及启动期幂等迁移
 - [`adr/0010-unified-thread-triage-and-rfc-review-rooms.md`](./adr/0010-unified-thread-triage-and-rfc-review-rooms.md)：统一对话三级委派分流、盘中实时控制（Steer/Queue/Abort）与结构化 RFC 评审室
 - [`adr/0011-detached-worktree-slots-and-non-git-folder-snapshots.md`](./adr/0011-detached-worktree-slots-and-non-git-folder-snapshots.md)：Detached HEAD 15 槽位滚动工作树、审阅/还原解耦与非 Git 文件夹轻量快照
-- [`adr/0012-readonly-native-session-fts-and-honest-context-receipts.md`](./adr/0012-readonly-native-session-fts-and-honest-context-receipts.md)：六类外部会话只读 FTS5 索引、无损 AST 资产同步与诚实上下文回执
+- [`adr/0012-readonly-native-session-fts-and-honest-context-receipts.md`](./adr/0012-readonly-native-session-fts-and-honest-context-receipts.md)：六类外部会话只读 FTS5 索引、无损 AST 资产同步与诚实上下文回执（已标记 `Superseded`，由 ADR 0014 取代）
 - [`adr/0013-hexagonal-daemon-feature-sliced-web-and-pure-js-fitness-gates.md`](./adr/0013-hexagonal-daemon-feature-sliced-web-and-pure-js-fitness-gates.md)：Daemon 七层六边形架构、Web Feature-Sliced + CSS `@layer`、测试物理隔离与十道纯 JS 机械门禁
+- [`adr/0014-retire-asset-hub-and-native-session-fts.md`](./adr/0014-retire-asset-hub-and-native-session-fts.md)：正式退役外部会话 FTS5 索引与 AST 资产同步中心，清理僵尸依赖、安全归档非空历史资产并清理已退役表，保留预留列 `process_runs.context_receipt_json` 并启用 `Accepted` ADR 存活生产符号门禁
 
 ---
 

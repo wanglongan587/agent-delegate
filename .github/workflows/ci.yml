@@ -3,6 +3,11 @@ name: CI
 on:
   push:
   pull_request:
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
 
 permissions:
   contents: read
@@ -52,6 +57,22 @@ jobs:
         run: pnpm -r test
       - name: Run daemon heavy subprocess/worktree integration tests (Clean-Stderr)
         run: pnpm --filter @agent-delegate/daemon run test:integration
+      - name: Compute Stryker cache environment fingerprint
+        id: stryker-env
+        env:
+          ENV_HASH: ${{ hashFiles('pnpm-lock.yaml', 'package.json', 'stryker.config.mjs', 'tsconfig.base.json', 'packages/contracts/package.json', 'packages/contracts/tsconfig.build.json', 'packages/contracts/src/**/*.ts', '!packages/contracts/src/**/*.test.ts', 'packages/test-kit/package.json', 'packages/test-kit/tsconfig.build.json', 'packages/test-kit/src/**/*.ts', '!packages/test-kit/src/**/*.test.ts', 'packages/daemon/package.json', 'packages/daemon/tsconfig.test.json', 'scripts/run-tests.mjs') }}
+        run: |
+          echo "node_major=$(node -p 'process.versions.node.split(".")[0]')" >> "$GITHUB_OUTPUT"
+          echo "env_hash=$ENV_HASH" >> "$GITHUB_OUTPUT"
+      - name: Restore Stryker incremental mutation cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/stryker-incremental.json
+          key: stryker-incremental-${{ runner.os }}-node${{ steps.stryker-env.outputs.node_major }}-${{ steps.stryker-env.outputs.env_hash }}-${{ hashFiles('packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts') }}
+          restore-keys: |
+            stryker-incremental-${{ runner.os }}-node${{ steps.stryker-env.outputs.node_major }}-${{ steps.stryker-env.outputs.env_hash }}-
+      - name: Run incremental mutation testing gate
+        run: pnpm run test:mutate
       - name: Run worktree helper tests
         run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test
@@ -107,8 +128,34 @@ jobs:
         run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
       - name: Run cross-platform E2E journey suites on Windows
         run: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform cross --suite journeys
-      - name: Run execution resilience unit & failover regressions
-        run: pnpm run test:resilience -- --skip-browser
+      - name: Install isolated playwright-core and run Windows host Edge browser resilience regressions
+        shell: pwsh
+        run: |
+          $pwPrefix = Join-Path $env:RUNNER_TEMP "pw-smoke"
+          npm install --prefix $pwPrefix --no-save --no-audit --no-fund playwright-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pwEntry = Join-Path $pwPrefix "node_modules\playwright-core\index.mjs"
+          if (-not (Test-Path $pwEntry)) {
+            Write-Error "Expected playwright-core ESM entrypoint not found at $pwEntry."
+            exit 1
+          }
+          $edgeCandidates = @(
+            "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            "C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+          )
+          $edgeExe = $edgeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $edgeExe) {
+            $cmd = Get-Command msedge.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $edgeExe = $cmd.Source }
+          }
+          if (-not $edgeExe) {
+            Write-Error "Pre-installed Microsoft Edge executable not found on Windows runner."
+            exit 1
+          }
+          $env:PLAYWRIGHT_MODULE_PATH = $pwEntry
+          $env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = $edgeExe
+          pnpm run test:resilience
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   ci-ok:
     name: ci-ok

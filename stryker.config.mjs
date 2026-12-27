@@ -4,6 +4,9 @@ export default {
   testRunner: 'tap',
   coverageAnalysis: 'perTest',
   inPlace: true,
+  // Mutating precompiled dist-test/**/*.js under tap needs no @ts-nocheck preprocessing;
+  // keeping it off prevents Stryker inPlace backup/restore from stripping POSIX +x bits on bin scripts.
+  disableTypeChecks: false,
   tempDirName: '.cache/stryker-tmp',
   cleanTempDir: 'always',
   htmlReporter: {
@@ -24,7 +27,12 @@ export default {
       'packages/daemon/dist-test/domain/**/*.test.js',
       'packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.test.js',
     ],
-    nodeArgs: ['--test', '--test-isolation=none', '--test-reporter=tap'],
+    nodeArgs: [
+      '--disable-warning=ExperimentalWarning',
+      '--test',
+      '--experimental-test-isolation=none',
+      '--test-reporter=tap',
+    ],
   },
   incremental: true,
   incrementalFile: '.cache/stryker-incremental.json',

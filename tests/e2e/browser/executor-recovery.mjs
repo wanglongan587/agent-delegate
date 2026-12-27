@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchChromium } from '../harness/browser.mjs';
+import { waitForCreatedChannelReady } from '../harness/channel-sync.mjs';
 import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 const OUT_DIR = path.join(os.tmpdir(), 'ad-executor-recovery-e2e');
@@ -48,9 +49,9 @@ async function newChannel(page) {
     const status = document.querySelector('button.v6-engine-pill')?.textContent ?? '';
     return status.length > 0 && !status.includes('加载');
   });
-  await page.keyboard.press('Control+n');
-  await page.locator('#composer-input').waitFor({ state: 'visible' });
-  await page.locator('#composer-mount button.capsule-btn').first().waitFor({ state: 'visible' });
+  return waitForCreatedChannelReady(page, () => page.keyboard.press('Control+n'), {
+    timeoutMs: 15_000,
+  });
 }
 
 async function sendHello(page) {
@@ -70,6 +71,19 @@ async function openEngineMenu(page) {
 let d;
 let browser;
 let page;
+let releaseWorkspacesGate = null;
+let workspacesGatePromise = null;
+const armWorkspacesGate = () => {
+  workspacesGatePromise = new Promise((resolve) => {
+    releaseWorkspacesGate = resolve;
+  });
+};
+const releaseWorkspaces = () => {
+  const release = releaseWorkspacesGate;
+  releaseWorkspacesGate = null;
+  workspacesGatePromise = null;
+  release?.();
+};
 const report = { status: 'running', checks: [] };
 try {
   d = await startWave2Daemon({
@@ -114,12 +128,20 @@ try {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
 
-  // Cold-start gate: an existing workspace must not turn into an import dialog just because
-  // its initial request is still in flight.
-  await page.route('**/api/workspaces', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 350));
+  // Cold-start gate: hold GET /api/workspaces deterministically while verifying that an
+  // in-flight initial request never flashes a legacy sidebar create button or import dialog.
+  const workspacesRouteHandler = async (route) => {
+    const req = route.request();
+    const isListWorkspaces =
+      req.method() === 'GET' && new URL(req.url()).pathname === '/api/workspaces';
+    const pendingGate = isListWorkspaces ? workspacesGatePromise : null;
+    if (pendingGate !== null) {
+      await pendingGate;
+    }
     await route.continue();
-  });
+  };
+  await page.route('**/api/workspaces', workspacesRouteHandler);
+  armWorkspacesGate();
   await page.goto(`${d.baseUrl}/#token=${d.token}`, { waitUntil: 'domcontentloaded' });
   await page.locator('aside#left-sidebar').waitFor({ state: 'visible' });
   // 07 §8.2 #19：侧栏常驻「新建对话」已移除（入口 = 收件箱头部 / ⌘N / 命令面板）；
@@ -130,6 +152,8 @@ try {
     '侧栏不得再有常驻「新建对话」',
   );
   await page.locator('#btn-sidebar-search').waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await page.locator('[role="dialog"][aria-modal="true"]').count(), 0);
+  releaseWorkspaces();
   // M2 真首启（07 §4 S8）：加载完成后没有工作空间 → 首屏换成真首启（无侧栏 / 无仓库 / 无引擎数），
   // 且同样不得弹出导入对话框（冷启动竞态仍然被拦）。
   await page.locator('#first-run').waitFor({ state: 'visible', timeout: 20_000 });
@@ -144,8 +168,9 @@ try {
   await page.locator('#firstrun-found [data-act="firstrun-skip"]').click();
   await page.locator('#topbar-breadcrumb').getByText('main').waitFor({ state: 'visible' });
 
-  // Reload with an existing workspace and the same delayed request to reproduce the original
-  // cold-start race at the moment the sidebar first appears.
+  // Reload with an existing workspace and hold the initial request deterministically to
+  // reproduce the original cold-start race at the moment the sidebar first appears.
+  armWorkspacesGate();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('aside#left-sidebar').waitFor({ state: 'visible' });
   // 创建入口的冷启动门禁改由命令面板「新对话」项验证（07 §8.2 #19 + §5.7）。
@@ -166,9 +191,11 @@ try {
     'true',
     '初始加载期「新建对话」必须被门禁（没有工作区）',
   );
+  releaseWorkspaces();
   await page.locator('#left-sidebar .ws-header').first().waitFor({ state: 'visible' });
   assert.equal(await paletteNewThreadDisabled(), 'false');
   assert.equal(await page.locator('[role="dialog"][aria-modal="true"]').count(), 0);
+  await page.unroute('**/api/workspaces', workspacesRouteHandler);
   report.checks.push('cold-start new-chat race blocked');
 
   await newChannel(page);
@@ -283,6 +310,7 @@ try {
   console.error(report.error);
   process.exitCode = 1;
 } finally {
+  releaseWorkspaces();
   fs.writeFileSync(path.join(OUT_DIR, 'report.json'), JSON.stringify(report, null, 2));
   if (browser) await browser.close();
   if (d) await d.dispose();

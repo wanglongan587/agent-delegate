@@ -1,3 +1,4 @@
+import type { SqliteStoreLike } from './row-normalizer.js';
 import type { SqliteMigration } from './schema-foundation-migrations.js';
 
 export const V11_ROSTER_DEFAULT_STANCE_SQL = `
@@ -295,4 +296,131 @@ export const V13_ANTIGRAVITY_ADAPTER_MIGRATION: SqliteMigration = {
   name: '0013_antigravity_adapter',
   sql: V13_ANTIGRAVITY_ADAPTER_SQL,
   disableForeignKeys: true,
+};
+
+export const RETIRED_ASSET_HUB_ARCHIVE_TABLE = 'retired_asset_hub_archive';
+
+const RETIRED_ASSET_HUB_ARCHIVABLE_TABLES = [
+  { table: 'assets_mcp_servers', keyColumn: 'id' },
+  { table: 'assets_memory_blocks', keyColumn: 'id' },
+  { table: 'asset_sync_settings', keyColumn: 'target_cli' },
+  { table: 'asset_sync_ledger', keyColumn: 'id' },
+] as const;
+
+const CREATE_RETIRED_ASSET_HUB_ARCHIVE_SQL = `
+CREATE TABLE IF NOT EXISTS retired_asset_hub_archive (
+  source_table TEXT NOT NULL CHECK (
+    source_table IN (
+      'assets_mcp_servers',
+      'assets_memory_blocks',
+      'asset_sync_settings',
+      'asset_sync_ledger'
+    )
+  ),
+  row_key TEXT NOT NULL CHECK (length(trim(row_key)) > 0),
+  payload_json TEXT NOT NULL CHECK (
+    json_valid(payload_json)
+    AND json_type(payload_json) = 'object'
+  ),
+  archived_at TEXT NOT NULL CHECK (length(trim(archived_at)) > 0),
+  PRIMARY KEY (source_table, row_key)
+);
+`;
+
+const DROP_RETIRED_ASSET_HUB_TABLES_SQL = `
+DROP TABLE IF EXISTS asset_sync_ledger;
+DROP TABLE IF EXISTS asset_sync_settings;
+DROP TABLE IF EXISTS assets_memory_blocks;
+DROP TABLE IF EXISTS assets_mcp_servers;
+`;
+
+export const V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_SQL = `
+-- Always drop rebuildable external-session FTS5/index cache tables.
+-- Legacy asset-hub tables (assets_mcp_servers, assets_memory_blocks, asset_sync_settings,
+-- asset_sync_ledger) are dropped directly when empty, or atomically archived into
+-- retired_asset_hub_archive before dropping when non-empty.
+DROP TABLE IF EXISTS native_sessions_fts;
+DROP TABLE IF EXISTS native_sessions_index;
+`;
+
+function applyV14RetireNativeSessionAndAssetHubTables(store: SqliteStoreLike): void {
+  store.withTransaction(() => {
+    const existingTables = new Set(
+      store
+        .queryAll<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('assets_mcp_servers', 'assets_memory_blocks', 'asset_sync_settings', 'asset_sync_ledger')",
+        )
+        .map((r) => r.name),
+    );
+
+    const pendingArchiveEntries: Array<{
+      readonly table: (typeof RETIRED_ASSET_HUB_ARCHIVABLE_TABLES)[number]['table'];
+      readonly keyColumn: string;
+      readonly rows: Record<string, unknown>[];
+    }> = [];
+
+    for (const spec of RETIRED_ASSET_HUB_ARCHIVABLE_TABLES) {
+      if (!existingTables.has(spec.table)) continue;
+      const rows = store.queryAll<Record<string, unknown>>(`SELECT * FROM ${spec.table}`);
+      if (rows.length > 0) {
+        pendingArchiveEntries.push({ ...spec, rows });
+      }
+    }
+
+    if (pendingArchiveEntries.length > 0) {
+      store.exec(CREATE_RETIRED_ASSET_HUB_ARCHIVE_SQL);
+      const archivedAt = new Date().toISOString();
+      for (const { table, keyColumn, rows } of pendingArchiveEntries) {
+        const expectedPayloads = new Map<string, string>();
+        for (const row of rows) {
+          const rawKey = row[keyColumn];
+          if (typeof rawKey !== 'string' || rawKey.trim().length === 0) {
+            throw new Error(
+              `Cannot archive row from "${table}": missing non-empty primary key "${keyColumn}".`,
+            );
+          }
+          const payloadJson = JSON.stringify(row, (_k, value) =>
+            typeof value === 'bigint'
+              ? value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)
+                ? Number(value)
+                : value.toString()
+              : value,
+          );
+          store.run(
+            `INSERT OR REPLACE INTO ${RETIRED_ASSET_HUB_ARCHIVE_TABLE} (source_table, row_key, payload_json, archived_at)
+             VALUES (?, ?, ?, ?)`,
+            table,
+            rawKey,
+            payloadJson,
+            archivedAt,
+          );
+          expectedPayloads.set(rawKey, payloadJson);
+        }
+
+        const verifiedRows = store.queryAll<{ row_key: string; payload_json: string }>(
+          `SELECT row_key, payload_json FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE} WHERE source_table = ?`,
+          table,
+        );
+        const verifiedPayloads = new Map(verifiedRows.map((r) => [r.row_key, r.payload_json]));
+        for (const [key, expectedPayload] of expectedPayloads) {
+          if (verifiedPayloads.get(key) !== expectedPayload) {
+            throw new Error(
+              `Archive verification failed for ${table}#${key}; aborting v14 migration without dropping source tables.`,
+            );
+          }
+        }
+      }
+    }
+
+    // Only drop rebuildable indexes and legacy asset tables after archival & verification succeed.
+    store.exec(V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_SQL);
+    store.exec(DROP_RETIRED_ASSET_HUB_TABLES_SQL);
+  });
+}
+
+export const V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION: SqliteMigration = {
+  version: 14,
+  name: '0014_retire_native_session_and_asset_hub_tables',
+  sql: V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_SQL,
+  apply: applyV14RetireNativeSessionAndAssetHubTables,
 };

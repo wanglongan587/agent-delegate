@@ -2,6 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-03-01
+<!-- @symbols: ../../packages/daemon/src/adapters/sqlite/sqlite-store.ts#SqliteStore -->
 
 仓库 `v1.0.0` 原为约千行规模的纯 Python 脚本，但升级为具备常驻守护进程（Daemon）、多路复用实时事件流、内置 MCP 服务端与三栏可视化工作台的完整产品后，决定在原仓库切为 `pnpm workspaces` 三包结构（`packages/shared`、`packages/daemon`、`packages/web`），统一采用 **Node.js 22 LTS + TypeScript** 构建后端与 CLI 薄客户端，使用 Node 22 原生内置的 `node:sqlite`（开启 WAL 模式）承担结构化持久化，并确立**零 `node-gyp` C++ 原生扩展依赖**的硬约束。
 

@@ -31,9 +31,7 @@
   },
   "dependencies": {
     "@agent-delegate/contracts": "workspace:*",
-    "@decimalturn/toml-patch": "^3.3.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "jsonc-parser": "^3.3.1",
     "ws": "^8.23.0",
     "zod": "^3.25.76"
   },

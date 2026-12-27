@@ -2,6 +2,9 @@
 
 - **Status**: Accepted (partially superseded by [ADR 0009](./0009-session-overlay-replacing-legacy-sandbox-gateway.md))
 - **Date**: 2026-03-01
+<!-- @symbols: ../../packages/daemon/src/adapters/drivers/claude-code/claude-code-driver.ts#ClaudeCodeDriver -->
+<!-- @symbols: ../../packages/daemon/src/adapters/drivers/codex/codex-driver.ts#CodexDriver -->
+<!-- @symbols: ../../packages/daemon/src/adapters/drivers/opencode/opencode-driver.ts#OpenCodeDriver -->
 
 `AgentDriver` 适配层不采用最省事的“每次发言重启单向 `exec` 子进程 + 往业务代码库临时写入 `CLAUDE.md` / `AGENTS.md`”方案，而是优先对接各 CLI 的**原生双向控制协议**（Claude Code `stream-json` + `--permission-prompt-tool`、Codex `app-server` JSON-RPC、OpenCode `serve` 会话 API，在驱动出口实时归一化为 `CanonicalAgentEvent`），同时将角色提示词、`SKILL.md` 软链与受控 MCP 配置组装在**应用私有状态目录下的会话沙箱**中，通过 CLI 原生隔离参数或环境变量挂载。
 

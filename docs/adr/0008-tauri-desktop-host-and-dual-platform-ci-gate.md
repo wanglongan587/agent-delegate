@@ -2,6 +2,8 @@
 
 - **Status**: Accepted (supersedes [ADR 0006](./0006-zero-native-workbench-and-runtime-refinements.md) §5(1–2) & [ADR 0007](./0007-v4-windows-desktop-unified-workbench.md) §1)
 - **Date**: 2026-06-01
+<!-- @symbols: ../../packages/desktop/scripts/bundle-portable-node.mjs#bundlePortableNode -->
+<!-- @symbols: ../../packages/desktop/src-tauri/src/lib.rs#run -->
 
 ## Context
 

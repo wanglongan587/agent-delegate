@@ -17,6 +17,7 @@ import {
   V11_ROSTER_DEFAULT_STANCE_MIGRATION,
   V12_TASK_ROUTING_GROUPS_MIGRATION,
   V13_ANTIGRAVITY_ADAPTER_MIGRATION,
+  V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION,
 } from './schema-routing-adapter-migrations.js';
 
 export interface AppliedMigrationRecord {
@@ -78,6 +79,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V11_ROSTER_DEFAULT_STANCE_MIGRATION,
   V12_TASK_ROUTING_GROUPS_MIGRATION,
   V13_ANTIGRAVITY_ADAPTER_MIGRATION,
+  V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {
@@ -208,7 +210,11 @@ export function runMigrations(
             appliedByPeer = race;
             return;
           }
-          store.exec(migration.sql);
+          if (migration.apply !== undefined) {
+            migration.apply(store);
+          } else {
+            store.exec(migration.sql);
+          }
           if (migration.disableForeignKeys === true) {
             const fkViolations = store.queryAll<Record<string, unknown>>(
               'PRAGMA foreign_key_check',
@@ -271,7 +277,11 @@ export function runMigrations(
       }
       const appliedAt = new Date().toISOString();
       store.withTransaction(() => {
-        store.exec(migration.sql);
+        if (migration.apply !== undefined) {
+          migration.apply(store);
+        } else {
+          store.exec(migration.sql);
+        }
         store.run(
           'INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)',
           migration.version,

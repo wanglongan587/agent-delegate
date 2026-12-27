@@ -2,6 +2,8 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-25
+<!-- @symbols: ../../tooling/checks/run-gates.mjs#runAllStaticGates -->
+<!-- @symbols: ../../tooling/checks/check-feature-interfaces.mjs#checkFeatureInterfaces -->
 
 ## Context
 
