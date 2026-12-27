@@ -315,7 +315,6 @@ export async function runProbeCommand(opts: RunProbeCommandOptions): Promise<Run
                 childClosedPromise,
                 new Promise<void>((res) => {
                   posixTimer = setTimeout(res, Math.max(0, posixDeadline - Date.now()));
-                  posixTimer.unref?.();
                 }),
               ]);
             } finally {
@@ -342,8 +341,7 @@ export async function runProbeCommand(opts: RunProbeCommandOptions): Promise<Run
                   break;
                 }
                 await new Promise<void>((res) => {
-                  const t = setTimeout(res, Math.min(Math.max(1, posixDeadline - Date.now()), 10));
-                  t.unref?.();
+                  setTimeout(res, Math.min(Math.max(1, posixDeadline - Date.now()), 10));
                 });
               }
             }
