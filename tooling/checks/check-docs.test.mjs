@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   checkDocs,
+  collectExportedSymbolsFromCode,
   computeCurrentAdrLocks,
   formatDocsReport,
 } from './check-docs.mjs';
@@ -327,7 +328,7 @@ describe('tooling/checks/check-docs', () => {
           '- **Status**: Accepted',
           '- **Date**: 2026-12-26',
           '<!-- @symbols: ../../packages/desktop/src-tauri/src/lib.rs#real_after_cfg_test -->',
-          '<!-- @symbols: ../../packages/daemon/src/exports.ts#foo,baz,mainFn,default -->',
+          '<!-- @symbols: ../../packages/daemon/src/exports.ts#foo,baz,default -->',
           '<!-- @symbols: ../../packages/daemon/bin/sub/cli.js#nestedBin -->',
           '',
           'Body.',
@@ -383,6 +384,374 @@ describe('tooling/checks/check-docs', () => {
         (v) => v.path === 'docs/adr/0003-malformed.md' && v.rule === 'invalid-symbol-directive',
       );
       assert.equal(malformed.length, 2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('B3: strips Rust #[cfg(all(test,...))], #[test], stacked/nested/inner test attrs while preserving #[cfg(not(test))] and #[cfg(any(test, windows))]', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-b3-rust-'));
+    try {
+      fs.mkdirSync(path.join(root, 'docs/adr'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/desktop/src-tauri/src'), { recursive: true });
+
+      const rsPath = path.join(root, 'packages/desktop/src-tauri/src/lib.rs');
+      fs.writeFileSync(
+        rsPath,
+        [
+          '#[cfg(all(test, windows))]',
+          'pub fn Leak() {}',
+          '',
+          '#[test]',
+          'pub fn Unit() {}',
+          '',
+          '#[tokio::test(flavor = "current_thread")]',
+          'pub async fn AsyncUnit() {}',
+          '',
+          '#[allow(dead_code)]',
+          '#[cfg(all(windows, any(test, all(test, unix))))]',
+          'pub fn StackedLeak() {}',
+          '',
+          '#[cfg(test)]',
+          'pub fn ArrLeak() -> [u8; 4] { pub fn NestedLeak() {} [0; 4] }',
+          '',
+          'mod inner_test_mod {',
+          '  #![cfg(test)]',
+          '  pub fn InnerLeak() {}',
+          '}',
+          '',
+          '#[cfg(not(test))]',
+          'pub fn ProdNotTest() {}',
+          '',
+          '#[cfg(any(test, windows))]',
+          'pub fn ProdAnyTestWindows() {}',
+          '',
+          '#[cfg(all(not(test), windows))]',
+          'pub fn ProdAllNotTestWindows() {}',
+          '',
+          '#[cfg_attr(test, allow(dead_code))]',
+          'pub fn ProdCfgAttr() {}',
+          '',
+          '// #[cfg(test)]',
+          'pub fn ProdAfterCommentedCfg() {',
+          '  let _ = "#[cfg(test)]";',
+          '  let _ = r#"pub fn RawLiteralGhost() {}"#;',
+          '}',
+          '',
+          'pub fn ProdAfterTestMod() {}',
+          '',
+        ].join('\n'),
+      );
+
+      const exported = collectExportedSymbolsFromCode(rsPath);
+      for (const forbidden of [
+        'Leak',
+        'Unit',
+        'AsyncUnit',
+        'StackedLeak',
+        'ArrLeak',
+        'NestedLeak',
+        'InnerLeak',
+        'RawLiteralGhost',
+      ]) {
+        assert.equal(exported.has(forbidden), false, `Test-only Rust symbol "${forbidden}" must not leak`);
+      }
+      for (const expected of [
+        'ProdNotTest',
+        'ProdAnyTestWindows',
+        'ProdAllNotTestWindows',
+        'ProdCfgAttr',
+        'ProdAfterCommentedCfg',
+        'ProdAfterTestMod',
+      ]) {
+        assert.equal(exported.has(expected), true, `Production Rust symbol "${expected}" must be recognized`);
+      }
+
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0001-rust-leak.md'),
+        [
+          '# Rust Leak',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '<!-- @symbols: ../../packages/desktop/src-tauri/src/lib.rs#Leak,Unit -->',
+          '',
+          'Body.',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0002-rust-prod.md'),
+        [
+          '# Rust Prod',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '<!-- @symbols: ../../packages/desktop/src-tauri/src/lib.rs#ProdNotTest,ProdAnyTestWindows,ProdAfterTestMod -->',
+          '',
+          'Body.',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/README.md'),
+        '# Docs\n- [0001](./adr/0001-rust-leak.md)\n- [0002](./adr/0002-rust-prod.md)\n',
+      );
+
+      const res = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(res.ok, false);
+      const leakViolations = res.violations.filter((v) => v.path === 'docs/adr/0001-rust-leak.md');
+      assert.equal(
+        leakViolations.some((v) => v.rule === 'adr-missing-live-symbols'),
+        true,
+        'Accepted ADR referencing only test-only Rust symbols must fail adr-missing-live-symbols',
+      );
+      assert.equal(
+        leakViolations.filter((v) => v.rule === 'dead-code-symbol-reference').length,
+        2,
+      );
+      assert.equal(
+        res.violations.some((v) => v.path === 'docs/adr/0002-rust-prod.md'),
+        false,
+        `Valid production Rust symbols must pass: ${formatDocsReport(res)}`,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('B4 & M3 & Minor-1: excludes indented/multi-backtick/cross-line code examples, unifies ADR directive & body-hash parsing, and rejects Accepted_v2', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-b4-m3-'));
+    try {
+      fs.mkdirSync(path.join(root, 'docs/adr'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/live.ts'),
+        'export function liveFn() { return 1; }\nexport function secondFn() { return 2; }\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/guide.md'),
+        [
+          '# Guide',
+          '',
+          '## Section One',
+          '',
+          'Indented example:',
+          '',
+          '    <!-- @symbols: ../../packages/fake/src/nope.ts#Ghost -->',
+          '',
+          'Single-backtick span containing triple backticks: `prefix ``` <!-- @symbols: ../../packages/fake/src/nope.ts#Ghost2 -->`.',
+          '',
+          'Double-backtick cross-line span: ``prefix `inner` ```',
+          '<!-- @symbols: ../../packages/fake/src/nope.ts#Ghost3 -->``.',
+          '',
+          'Normal link check still works: [`liveFn`](../packages/daemon/src/live.ts) and [Section One](#section-one).',
+          '',
+        ].join('\n'),
+      );
+      // 0001: 4-space indented @symbols example only -> must report adr-missing-live-symbols
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0001-indented-example.md'),
+        [
+          '# Indented Example',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '',
+          '    <!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->',
+          '',
+        ].join('\n'),
+      );
+      // 0002: single-backtick inline code containing ``` + @symbols -> must report adr-missing-live-symbols
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0002-backtick-trick.md'),
+        [
+          '# Backtick Trick',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '',
+          'See `foo ``` <!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->` in prose.',
+          '',
+        ].join('\n'),
+      );
+      // 0003: valid standalone directive, locked body
+      const validAdrPath = path.join(root, 'docs/adr/0003-locked-valid.md');
+      fs.writeFileSync(
+        validAdrPath,
+        [
+          '# Locked Valid',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->',
+          '',
+          'Immutable decision body.',
+          '',
+        ].join('\n'),
+      );
+      // 0004: illegal status Accepted_v2 must be rejected as adr-invalid-status
+      fs.writeFileSync(
+        path.join(root, 'docs/adr/0004-bad-status.md'),
+        '# Bad Status\n\n- **Status**: Accepted_v2\n- **Date**: 2026-12-27\n\nBody.\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'docs/README.md'),
+        [
+          '# Docs',
+          '- [Guide](./guide.md)',
+          '- [0001](./adr/0001-indented-example.md)',
+          '- [0002](./adr/0002-backtick-trick.md)',
+          '- [0003](./adr/0003-locked-valid.md)',
+          '- [0004](./adr/0004-bad-status.md)',
+          '',
+        ].join('\n'),
+      );
+
+      const locks = computeCurrentAdrLocks(root);
+      const res1 = checkDocs({ repoRoot: root, lockedAdrBodies: locks });
+      assert.equal(res1.ok, false);
+      assert.equal(
+        res1.violations.some((v) => v.path === 'docs/guide.md'),
+        false,
+        `guide.md code examples and normal links should pass: ${formatDocsReport(res1)}`,
+      );
+      const byPathRule1 = new Set(res1.violations.map((v) => `${v.path}:${v.rule}`));
+      assert.equal(byPathRule1.has('docs/adr/0001-indented-example.md:adr-missing-live-symbols'), true);
+      assert.equal(byPathRule1.has('docs/adr/0002-backtick-trick.md:adr-missing-live-symbols'), true);
+      assert.equal(res1.violations.some((v) => v.path === 'docs/adr/0003-locked-valid.md'), false);
+      assert.equal(byPathRule1.has('docs/adr/0004-bad-status.md:adr-invalid-status'), true);
+
+      // Adding another valid standalone @symbols directive in header must NOT tamper locked body hash
+      fs.writeFileSync(
+        validAdrPath,
+        [
+          '# Locked Valid',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn -->',
+          '<!-- @symbols: ../../packages/daemon/src/live.ts#secondFn -->',
+          '',
+          'Immutable decision body.',
+          '',
+        ].join('\n'),
+      );
+      const resValidMeta = checkDocs({ repoRoot: root, lockedAdrBodies: locks });
+      assert.equal(
+        resValidMeta.violations.some((v) => v.path === 'docs/adr/0003-locked-valid.md'),
+        false,
+        `Valid standalone header directive must not alter body hash: ${formatDocsReport(resValidMeta)}`,
+      );
+
+      // Multiline @symbols directive must fail BOTH directive validation AND body lock (no drift)
+      fs.writeFileSync(
+        validAdrPath,
+        [
+          '# Locked Valid',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '<!-- @symbols:',
+          '../../packages/daemon/src/live.ts#liveFn -->',
+          '',
+          'Immutable decision body.',
+          '',
+        ].join('\n'),
+      );
+      const resMultiline = checkDocs({ repoRoot: root, lockedAdrBodies: locks });
+      const multiRules = new Set(
+        resMultiline.violations
+          .filter((v) => v.path === 'docs/adr/0003-locked-valid.md')
+          .map((v) => v.rule),
+      );
+      assert.equal(multiRules.has('invalid-symbol-directive'), true);
+      assert.equal(multiRules.has('adr-missing-live-symbols'), true);
+      assert.equal(multiRules.has('adr-accepted-body-tampered'), true);
+
+      // Multiple directives on a single line must fail BOTH directive validation AND body lock
+      fs.writeFileSync(
+        validAdrPath,
+        [
+          '# Locked Valid',
+          '',
+          '- **Status**: Accepted',
+          '- **Date**: 2026-12-27',
+          '<!-- @symbols: ../../packages/daemon/src/live.ts#liveFn --> <!-- @symbols: ../../packages/daemon/src/live.ts#secondFn -->',
+          '',
+          'Immutable decision body.',
+          '',
+        ].join('\n'),
+      );
+      const resMultiOnLine = checkDocs({ repoRoot: root, lockedAdrBodies: locks });
+      const lineRules = new Set(
+        resMultiOnLine.violations
+          .filter((v) => v.path === 'docs/adr/0003-locked-valid.md')
+          .map((v) => v.rule),
+      );
+      assert.equal(lineRules.has('invalid-symbol-directive'), true);
+      assert.equal(lineRules.has('adr-missing-live-symbols'), true);
+      assert.equal(lineRules.has('adr-accepted-body-tampered'), true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('B5: enforces exact TS default export and export * re-export semantics including destructuring and cycles', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-b5-ts-'));
+    try {
+      const srcDir = path.join(root, 'packages/daemon/src');
+      fs.mkdirSync(srcDir, { recursive: true });
+
+      fs.writeFileSync(path.join(srcDir, 'a.ts'), 'export default function Local() {}\n');
+      fs.writeFileSync(path.join(srcDir, 'anon.ts'), 'export default function () {}\n');
+      fs.writeFileSync(path.join(srcDir, 'cls.ts'), 'export default class DefaultCls {}\n');
+      fs.writeFileSync(
+        path.join(srcDir, 'named.ts'),
+        [
+          'export function NamedFn() {}',
+          'export const { objA, objB: renamedB } = { objA: 1, objB: 2 };',
+          'export const [arrFirst, , arrThird] = [1, 2, 3];',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(path.join(srcDir, 'mod.ts'), "export * from './a.js';\n");
+      fs.writeFileSync(
+        path.join(srcDir, 'star-mixed.ts'),
+        "export * from './a.js';\nexport * from './named.js';\n",
+      );
+      fs.writeFileSync(path.join(srcDir, 're-default.ts'), "export { default } from './a.js';\n");
+      fs.writeFileSync(path.join(srcDir, 'alias-default.ts'), "export { default as Foo } from './a.js';\n");
+      fs.writeFileSync(
+        path.join(srcDir, 'cyc-a.ts'),
+        "export * from './cyc-b.js';\nexport const CycA = 1;\n",
+      );
+      fs.writeFileSync(
+        path.join(srcDir, 'cyc-b.ts'),
+        "export * from './cyc-a.js';\nexport const CycB = 2;\n",
+      );
+
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'a.ts'))].sort(), ['default']);
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'anon.ts'))].sort(), ['default']);
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'cls.ts'))].sort(), ['default']);
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'mod.ts'))].sort(), []);
+      assert.deepEqual(
+        [...collectExportedSymbolsFromCode(path.join(srcDir, 'star-mixed.ts'))].sort(),
+        ['NamedFn', 'arrFirst', 'arrThird', 'objA', 'renamedB'],
+      );
+      assert.deepEqual(
+        [...collectExportedSymbolsFromCode(path.join(srcDir, 're-default.ts'))].sort(),
+        ['default'],
+      );
+      assert.deepEqual(
+        [...collectExportedSymbolsFromCode(path.join(srcDir, 'alias-default.ts'))].sort(),
+        ['Foo'],
+      );
+      assert.deepEqual(
+        [...collectExportedSymbolsFromCode(path.join(srcDir, 'cyc-a.ts'))].sort(),
+        ['CycA', 'CycB'],
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

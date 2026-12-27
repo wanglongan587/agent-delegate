@@ -82,6 +82,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
+  const loadingMessages = useChatStore((s) => s.loadingMessages);
+  const hasChannelMessages = useChatStore(
+    (s) =>
+      s.selectedChannelId !== null &&
+      Object.prototype.hasOwnProperty.call(s.messagesByChannel, s.selectedChannelId),
+  );
   const channelMembers = useChatStore((s) => s.channelMembers);
   const draftByChannelId = useChatStore((s) => s.draftByChannelId);
   const pendingSubmissionByChannelId = useChatStore((s) => s.pendingSubmissionByChannelId);
@@ -498,6 +504,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           id="center-stream"
           ref={messageListRef}
           className="stream-scroll scroller"
+          data-channel-id={activeChannel.id}
+          data-messages-ready={hasChannelMessages && !loadingMessages ? 'true' : 'false'}
           aria-label="频道消息列表"
           onScroll={() => {
             const el = messageListRef.current;

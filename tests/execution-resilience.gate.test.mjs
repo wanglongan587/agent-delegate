@@ -64,6 +64,7 @@ test(
       'packages/daemon/dist-test/adapters/sqlite/channel-adapter-override.test.js',
       'packages/web/dist-test/client/shared/state/runtime-status.test.js',
       'packages/web/dist-test/client/shared/lib/engine-availability.test.js',
+      'tests/e2e/harness/channel-sync.test.mjs',
     ]);
 
     if (process.env.AD_SKIP_BROWSER_RESILIENCE !== '1') {

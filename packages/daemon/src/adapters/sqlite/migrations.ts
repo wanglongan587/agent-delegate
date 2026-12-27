@@ -210,7 +210,11 @@ export function runMigrations(
             appliedByPeer = race;
             return;
           }
-          store.exec(migration.sql);
+          if (migration.apply !== undefined) {
+            migration.apply(store);
+          } else {
+            store.exec(migration.sql);
+          }
           if (migration.disableForeignKeys === true) {
             const fkViolations = store.queryAll<Record<string, unknown>>(
               'PRAGMA foreign_key_check',
@@ -273,7 +277,11 @@ export function runMigrations(
       }
       const appliedAt = new Date().toISOString();
       store.withTransaction(() => {
-        store.exec(migration.sql);
+        if (migration.apply !== undefined) {
+          migration.apply(store);
+        } else {
+          store.exec(migration.sql);
+        }
         store.run(
           'INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)',
           migration.version,

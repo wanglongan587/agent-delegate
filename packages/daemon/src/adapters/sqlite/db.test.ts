@@ -11,6 +11,7 @@ import { PRIVATE_FILE_MODE, isPosixPlatform, StateRootSecurityError } from '../.
 import {
   DEFAULT_MIGRATIONS,
   MigrationChecksumMismatchError,
+  RETIRED_ASSET_HUB_ARCHIVE_TABLE,
   SqliteStore,
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -2268,17 +2269,35 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
     }
   });
 
-  it('Migration v14 (ADR 0014): drops retired native-session/asset-hub tables while preserving process_runs.context_receipt_json', () => {
-    const tmp = makeTempDir('ad-v14-mig-');
+  it('Migration v14 (ADR 0014): drops rebuildable indexes & empty asset tables cleanly (23 active tables) and preserves process_runs.context_receipt_json', () => {
+    const tmp = makeTempDir('ad-v14-mig-empty-');
     try {
-      const dbPath = path.join(tmp, 'v14-upgrade.sqlite');
+      // 1. Fresh DB check: exact 23 active tables, integrity_check ok, foreign_key_check empty
+      const freshPath = path.join(tmp, 'fresh.sqlite');
+      const freshStore = new SqliteStore({ dbPath: freshPath });
+      try {
+        const freshTables = freshStore
+          .queryAll<{ name: string }>(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
+          )
+          .map((r) => r.name);
+        assert.deepEqual(freshTables, [...EXPECTED_TABLES]);
+        assert.equal(freshTables.length, 23);
+        assert.deepEqual(freshStore.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(freshStore.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+      } finally {
+        freshStore.close();
+      }
+
+      // 2. Standard v13 -> v14 upgrade with rebuildable native-session index rows but EMPTY asset tables
+      const dbPath = path.join(tmp, 'v14-empty-upgrade.sqlite');
       const v1ToV13 = DEFAULT_MIGRATIONS.filter((m) => m.version <= 13);
       const ts = '2026-12-26T00:00:00.000Z';
 
       const v13Store = new SqliteStore({ dbPath, migrations: v1ToV13 });
       try {
         assert.equal(v13Store.listAppliedMigrations().length, 13);
-        // Seed rows in retired ADR 0012 tables + live tables to confirm clean non-destructive upgrade
+        // Rebuildable external-session cache rows may exist and should still be dropped cleanly
         v13Store.run(
           `INSERT INTO native_sessions_index (id, source, native_session_id, title, file_path, indexed_at)
            VALUES ('ns_1', 'codex', 'sess_1', 'Old Session', '/tmp/s.jsonl', ?)`,
@@ -2289,29 +2308,14 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
            VALUES ('ns_1', 'Old Session', '/tmp', 'legacy excerpt')`,
         );
         v13Store.run(
-          `INSERT INTO asset_sync_ledger (id, asset_kind, asset_id, target_cli, target_path, last_synced_sha256, last_synced_at)
-           VALUES ('asl_1', 'skill', 'sk_1', 'codex', '/tmp/codex', 'deadbeef', ?)`,
-          ts,
-        );
-        v13Store.run(
-          `INSERT INTO asset_sync_settings (target_cli, updated_at) VALUES ('codex', ?)`,
-          ts,
-        );
-        v13Store.run(
-          `INSERT INTO assets_memory_blocks (id, name, title, created_at, updated_at)
-           VALUES ('mb_1', 'block_1', 'Legacy Block', ?, ?)`,
-          ts,
-          ts,
-        );
-        v13Store.run(
-          `INSERT INTO assets_mcp_servers (id, name, transport, created_at, updated_at)
-           VALUES ('mcp_1', 'legacy_mcp', 'stdio', ?, ?)`,
-          ts,
-          ts,
-        );
-        v13Store.run(
           `INSERT INTO workspaces (id, name, kind, created_at, updated_at)
            VALUES ('ws_v14', 'Surviving WS', 'virtual', ?, ?)`,
+          ts,
+          ts,
+        );
+        v13Store.run(
+          `INSERT INTO channels (id, workspace_id, type, title, created_at, updated_at)
+           VALUES ('ch_v14', 'ws_v14', 'planner', 'Surviving Channel', ?, ?)`,
           ts,
           ts,
         );
@@ -2336,6 +2340,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         );
         assert.deepEqual(v14Store.runMigrations(DEFAULT_MIGRATIONS), []);
         assert.deepEqual(v14Store.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(v14Store.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
 
         const remainingTables = v14Store
           .queryAll<{ name: string }>(
@@ -2343,6 +2348,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           )
           .map((r) => r.name);
         assert.deepEqual(remainingTables, [...EXPECTED_TABLES]);
+        assert.equal(remainingTables.length, 23);
 
         for (const dropped of [
           'native_sessions_fts',
@@ -2357,17 +2363,30 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           'asset_sync_settings',
           'assets_memory_blocks',
           'assets_mcp_servers',
+          RETIRED_ASSET_HUB_ARCHIVE_TABLE,
         ]) {
           assert.equal(
-            v14Store.queryOne("SELECT name FROM sqlite_master WHERE name = ?", dropped),
+            v14Store.queryOne('SELECT name FROM sqlite_master WHERE name = ?', dropped),
             null,
-            `Expected retired sqlite object "${dropped}" to be dropped`,
+            `Expected sqlite object "${dropped}" to be absent on empty-asset upgrade`,
           );
         }
 
-        // Re-executing V14 SQL directly when retired tables are already gone must remain a safe no-op
+        // Re-executing V14 SQL and apply() when retired tables are already gone must remain a safe no-op
         v14Store.exec(V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION.sql);
+        V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION.apply?.(v14Store);
         assert.deepEqual(v14Store.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(v14Store.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+
+        // Existing FK enforcement remains intact after upgrade
+        assert.throws(() => {
+          v14Store.run(
+            `INSERT INTO channels (id, workspace_id, type, title, created_at, updated_at)
+             VALUES ('ch_orphan', 'ws_missing', 'planner', 'Bad FK', ?, ?)`,
+            ts,
+            ts,
+          );
+        });
 
         // process_runs.context_receipt_json column & persisted data remain intact (ADR 0014)
         const prCols = v14Store.queryAll<{ name: string }>('PRAGMA table_info(process_runs)');
@@ -2382,6 +2401,217 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.equal(v14Store.repos.workspaces.findById('ws_v14')?.name, 'Surviving WS');
       } finally {
         v14Store.close();
+      }
+    } finally {
+      removeTempDirSync(tmp);
+    }
+  });
+
+  it('Migration v14 (ADR 0014): losslessly archives non-empty historical assets across v5->v14 and v13->v14 upgrades and rolls back cleanly on archive failure', () => {
+    const tmp = makeTempDir('ad-v14-mig-assets-');
+    try {
+      const ts = '2026-12-26T00:00:00.000Z';
+      const seedHistoricalAssets = (store: SqliteStore): void => {
+        store.run(
+          `INSERT INTO native_sessions_index (id, source, native_session_id, title, file_path, indexed_at)
+           VALUES ('ns_hist', 'codex', 'sess_hist', 'Rebuildable Cache', '/tmp/hist.jsonl', ?)`,
+          ts,
+        );
+        store.run(
+          `INSERT INTO native_sessions_fts (session_pk, title, cwd, transcript_excerpt)
+           VALUES ('ns_hist', 'Rebuildable Cache', '/tmp', 'cached transcript')`,
+        );
+        store.run(
+          `INSERT INTO assets_memory_blocks (id, name, title, scope, target_id, content_md, priority, enabled, created_at, updated_at)
+           VALUES ('mb_hist', 'coding_rules', 'Coding Rules', 'workspace', 'ws_hist', '# Never drop user memory\\n- Keep tests deterministic', 10, 1, ?, ?)`,
+          ts,
+          ts,
+        );
+        store.run(
+          `INSERT INTO assets_mcp_servers (id, name, transport, command, args_json, url, env_keys_json, bearer_token_env_var, lifecycle, scope, enabled, created_at, updated_at)
+           VALUES ('mcp_hist', 'github_mcp', 'stdio', 'npx', '["-y","@modelcontextprotocol/server-github"]', NULL, '["GITHUB_TOKEN","ORG_ID"]', NULL, 'stateless', 'global', 1, ?, ?)`,
+          ts,
+          ts,
+        );
+        store.run(
+          `INSERT INTO asset_sync_settings (target_cli, auto_sync_skills, auto_sync_mcp, auto_sync_memory, updated_at)
+           VALUES ('codex', 1, 1, 0, ?)`,
+          ts,
+        );
+        store.run(
+          `INSERT INTO asset_sync_ledger (id, asset_kind, asset_id, target_cli, target_path, sync_mode, status, last_synced_sha256, last_synced_at)
+           VALUES ('asl_hist', 'mcp_server', 'mcp_hist', 'codex', '/home/user/.codex/config.toml', 'auto_copy', 'synced', 'abc123def456', ?)`,
+          ts,
+        );
+        store.run(
+          `INSERT INTO workspaces (id, name, kind, created_at, updated_at)
+           VALUES ('ws_hist', 'Historical WS', 'virtual', ?, ?)`,
+          ts,
+          ts,
+        );
+        store.run(
+          `INSERT INTO process_runs (id, backend, status, command_json, cwd, log_path, stderr_path, started_at, context_receipt_json)
+           VALUES ('pr_hist', 'process_group', 'completed', '["node"]', '/tmp', '/tmp/h.log', '/tmp/h.err', ?, ?)`,
+          ts,
+          '{"reserved":true}',
+        );
+      };
+
+      const assertArchivedAssetsIntact = (store: SqliteStore): void => {
+        assert.deepEqual(store.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(store.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+
+        // Rebuildable session cache & retired source tables are dropped after verified archival
+        for (const dropped of [
+          'native_sessions_fts',
+          'native_sessions_index',
+          'assets_memory_blocks',
+          'assets_mcp_servers',
+          'asset_sync_settings',
+          'asset_sync_ledger',
+        ]) {
+          assert.equal(
+            store.queryOne('SELECT name FROM sqlite_master WHERE name = ?', dropped),
+            null,
+            `Expected "${dropped}" to be dropped after archival`,
+          );
+        }
+
+        const archiveRows = store.queryAll<{
+          source_table: string;
+          row_key: string;
+          payload_json: string;
+          archived_at: string;
+        }>(
+          `SELECT source_table, row_key, payload_json, archived_at
+           FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}
+           ORDER BY source_table ASC, row_key ASC`,
+        );
+        assert.equal(archiveRows.length, 4);
+
+        const byKey = new Map(
+          archiveRows.map((row) => [
+            `${row.source_table}:${row.row_key}`,
+            JSON.parse(row.payload_json) as Record<string, unknown>,
+          ]),
+        );
+
+        const memoryBlock = byKey.get('assets_memory_blocks:mb_hist');
+        assert.ok(memoryBlock);
+        assert.equal(
+          memoryBlock['content_md'],
+          '# Never drop user memory\\n- Keep tests deterministic',
+        );
+        assert.equal(memoryBlock['title'], 'Coding Rules');
+        assert.equal(memoryBlock['target_id'], 'ws_hist');
+
+        const mcpServer = byKey.get('assets_mcp_servers:mcp_hist');
+        assert.ok(mcpServer);
+        assert.equal(mcpServer['command'], 'npx');
+        assert.equal(mcpServer['args_json'], '["-y","@modelcontextprotocol/server-github"]');
+        assert.equal(mcpServer['env_keys_json'], '["GITHUB_TOKEN","ORG_ID"]');
+        assert.equal(mcpServer['transport'], 'stdio');
+
+        const syncSettings = byKey.get('asset_sync_settings:codex');
+        assert.ok(syncSettings);
+        assert.equal(syncSettings['auto_sync_mcp'], 1);
+        assert.equal(syncSettings['auto_sync_skills'], 1);
+        assert.equal(syncSettings['auto_sync_memory'], 0);
+
+        const syncLedger = byKey.get('asset_sync_ledger:asl_hist');
+        assert.ok(syncLedger);
+        assert.equal(syncLedger['target_path'], '/home/user/.codex/config.toml');
+        assert.equal(syncLedger['last_synced_sha256'], 'abc123def456');
+
+        // Business tables and context_receipt_json remain intact
+        assert.equal(store.repos.workspaces.findById('ws_hist')?.name, 'Historical WS');
+        const receiptRow = store.queryOne<{ context_receipt_json: string | null }>(
+          "SELECT context_receipt_json FROM process_runs WHERE id = 'pr_hist'",
+        );
+        assert.equal(receiptRow?.context_receipt_json, '{"reserved":true}');
+      };
+
+      // Case A: Continuous multi-version upgrade v5 -> v14 with populated historical assets
+      const v5Path = path.join(tmp, 'v5-to-v14.sqlite');
+      const v1ToV5 = DEFAULT_MIGRATIONS.filter((m) => m.version <= 5);
+      const v5Store = new SqliteStore({ dbPath: v5Path, migrations: v1ToV5 });
+      try {
+        assert.equal(v5Store.listAppliedMigrations().length, 5);
+        seedHistoricalAssets(v5Store);
+      } finally {
+        v5Store.close();
+      }
+      const v5Upgraded = new SqliteStore({ dbPath: v5Path });
+      try {
+        assert.equal(v5Upgraded.listAppliedMigrations().length, DEFAULT_MIGRATIONS.length);
+        assertArchivedAssetsIntact(v5Upgraded);
+        // Repeated migration / direct apply must be idempotent and keep archived rows intact
+        assert.deepEqual(v5Upgraded.runMigrations(DEFAULT_MIGRATIONS), []);
+        V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION.apply?.(v5Upgraded);
+        assertArchivedAssetsIntact(v5Upgraded);
+      } finally {
+        v5Upgraded.close();
+      }
+
+      // Case B: v13 -> v14 upgrade with archive failure rollback, then recovery retry
+      const v13FailPath = path.join(tmp, 'v13-archive-failure.sqlite');
+      const v1ToV13 = DEFAULT_MIGRATIONS.filter((m) => m.version <= 13);
+      const v13Store = new SqliteStore({ dbPath: v13FailPath, migrations: v1ToV13 });
+      try {
+        seedHistoricalAssets(v13Store);
+        // Pre-create archive table with a trigger that aborts archival to simulate storage/archive failure
+        v13Store.exec(`
+          CREATE TABLE ${RETIRED_ASSET_HUB_ARCHIVE_TABLE} (
+            source_table TEXT NOT NULL,
+            row_key TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            archived_at TEXT NOT NULL,
+            PRIMARY KEY (source_table, row_key)
+          );
+          CREATE TRIGGER fail_v14_archive BEFORE INSERT ON ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}
+          BEGIN
+            SELECT RAISE(ABORT, 'simulated archive failure');
+          END;
+        `);
+      } finally {
+        v13Store.close();
+      }
+
+      assert.throws(() => {
+        new SqliteStore({ dbPath: v13FailPath });
+      }, /simulated archive failure/);
+
+      // Inspect DB after failed migration: v14 NOT applied, original asset rows NOT dropped
+      const inspectAfterFail = new SqliteStore({ dbPath: v13FailPath, autoMigrate: false });
+      try {
+        assert.equal(inspectAfterFail.listAppliedMigrations().length, 13);
+        const memRow = inspectAfterFail.queryOne<{ content_md: string }>(
+          "SELECT content_md FROM assets_memory_blocks WHERE id = 'mb_hist'",
+        );
+        assert.equal(
+          memRow?.content_md,
+          '# Never drop user memory\\n- Keep tests deterministic',
+        );
+        const mcpRow = inspectAfterFail.queryOne<{ command: string; args_json: string }>(
+          "SELECT command, args_json FROM assets_mcp_servers WHERE id = 'mcp_hist'",
+        );
+        assert.equal(mcpRow?.command, 'npx');
+        assert.equal(mcpRow?.args_json, '["-y","@modelcontextprotocol/server-github"]');
+        // Remove simulated fault so retry can proceed cleanly
+        inspectAfterFail.exec(`
+          DROP TRIGGER fail_v14_archive;
+          DROP TABLE ${RETIRED_ASSET_HUB_ARCHIVE_TABLE};
+        `);
+      } finally {
+        inspectAfterFail.close();
+      }
+
+      const recovered = new SqliteStore({ dbPath: v13FailPath });
+      try {
+        assert.equal(recovered.listAppliedMigrations().length, DEFAULT_MIGRATIONS.length);
+        assertArchivedAssetsIntact(recovered);
+      } finally {
+        recovered.close();
       }
     } finally {
       removeTempDirSync(tmp);

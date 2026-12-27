@@ -1,7 +1,10 @@
+import type { SqliteStoreLike } from './row-normalizer.js';
+
 export interface SqliteMigration {
   readonly version: number;
   readonly name: string;
   readonly sql: string;
+  readonly apply?: (store: SqliteStoreLike) => void;
   readonly disableForeignKeys?: boolean;
 }
 

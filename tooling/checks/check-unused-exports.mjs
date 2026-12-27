@@ -80,9 +80,12 @@ function collectSourceFiles(repoRoot) {
           if (EXCLUDED_DIRS.has(ent.name)) continue;
           walk(full);
         } else if (ent.isFile()) {
-          if (ent.name.endsWith('.d.ts')) continue;
+          if (/\.d\.[cm]?ts$/i.test(ent.name)) continue;
           const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
-          if (/\.(?:ts|tsx|mts|mjs)$/.test(ent.name) || /^packages\/[^/]+\/bin\/.+\.js$/.test(rel)) {
+          if (
+            /\.(?:ts|tsx|mts|cts|mjs|cjs|jsx)$/.test(ent.name) ||
+            /^packages\/[^/]+\/bin\/.+\.(?:js|cjs|mjs)$/.test(rel)
+          ) {
             results.push(rel);
           }
         }
@@ -123,18 +126,25 @@ function resolveImportTarget(fromRelPath, specifier, fileSet, pkgEntryMap) {
 
   const fromDir = path.posix.dirname(fromRelPath);
   const rawBase = path.posix.normalize(path.posix.join(fromDir, specifier));
-  const stripped = rawBase.replace(/\.(?:[cm]?js|jsx|ts|tsx)$/i, '');
+  const stripped = rawBase.replace(/\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/i, '');
 
   const candidates = [
     rawBase,
     `${stripped}.ts`,
     `${stripped}.tsx`,
     `${stripped}.mts`,
+    `${stripped}.cts`,
     `${stripped}.mjs`,
+    `${stripped}.cjs`,
+    `${stripped}.jsx`,
     `${rawBase}/index.ts`,
     `${rawBase}/index.tsx`,
+    `${rawBase}/index.mts`,
+    `${rawBase}/index.cts`,
     `${stripped}/index.ts`,
     `${stripped}/index.tsx`,
+    `${stripped}/index.mts`,
+    `${stripped}/index.cts`,
   ];
   for (const cand of candidates) {
     if (fileSet.has(cand)) return cand;
@@ -162,6 +172,179 @@ function hasExportModifier(node) {
 function hasDefaultModifier(node) {
   const mods = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
   return Boolean(mods?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword));
+}
+
+function unwrapParens(expr) {
+  let cur = expr;
+  while (cur && ts.isParenthesizedExpression(cur)) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
+function isNodeModuleSpecifier(spec) {
+  return spec === 'node:module' || spec === 'module';
+}
+
+function lookupScopeBinding(scopes, name) {
+  for (let i = scopes.length - 1; i >= 0; i -= 1) {
+    if (scopes[i].has(name)) {
+      return scopes[i].get(name);
+    }
+  }
+  return null;
+}
+
+function isUnshadowedOrAliasRequireIdent(expr, scopes) {
+  if (!expr || !ts.isIdentifier(expr)) return false;
+  const binding = lookupScopeBinding(scopes, expr.text);
+  if (binding === 'requireAlias') return true;
+  return expr.text === 'require' && binding === null;
+}
+
+function isDirectRequireNodeModuleCall(expr, scopes) {
+  const unwrapped = unwrapParens(expr);
+  if (!unwrapped || !ts.isCallExpression(unwrapped) || unwrapped.arguments.length < 1) {
+    return false;
+  }
+  if (!ts.isStringLiteralLike(unwrapped.arguments[0])) return false;
+  if (!isNodeModuleSpecifier(unwrapped.arguments[0].text)) return false;
+  return isUnshadowedOrAliasRequireIdent(unwrapParens(unwrapped.expression), scopes);
+}
+
+function isCreateRequireCall(expr, scopes) {
+  const unwrapped = unwrapParens(expr);
+  if (!unwrapped || !ts.isCallExpression(unwrapped)) return false;
+  const callee = unwrapParens(unwrapped.expression);
+  if (ts.isIdentifier(callee)) {
+    return lookupScopeBinding(scopes, callee.text) === 'createRequire';
+  }
+  if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'createRequire') {
+    const target = unwrapParens(callee.expression);
+    if (ts.isIdentifier(target) && lookupScopeBinding(scopes, target.text) === 'moduleNs') {
+      return true;
+    }
+    if (isDirectRequireNodeModuleCall(target, scopes)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function bindVariableDeclaration(decl, targetScope, scopes) {
+  const init = decl.initializer ? unwrapParens(decl.initializer) : null;
+  if (ts.isIdentifier(decl.name)) {
+    if (init && isCreateRequireCall(init, scopes)) {
+      targetScope.set(decl.name.text, 'requireAlias');
+      return;
+    }
+    if (init && isDirectRequireNodeModuleCall(init, scopes)) {
+      targetScope.set(decl.name.text, 'moduleNs');
+      return;
+    }
+    targetScope.set(decl.name.text, 'other');
+    return;
+  }
+  if (ts.isObjectBindingPattern(decl.name) && init && isDirectRequireNodeModuleCall(init, scopes)) {
+    for (const el of decl.name.elements) {
+      if (!ts.isBindingElement(el)) continue;
+      const propName = el.propertyName
+        ? ts.isIdentifier(el.propertyName) || ts.isStringLiteralLike(el.propertyName)
+          ? el.propertyName.text
+          : null
+        : ts.isIdentifier(el.name)
+          ? el.name.text
+          : null;
+      if (propName === 'createRequire' && ts.isIdentifier(el.name)) {
+        targetScope.set(el.name.text, 'createRequire');
+      } else {
+        const names = [];
+        extractBindingNames(el.name, names);
+        for (const n of names) targetScope.set(n, 'other');
+      }
+    }
+    return;
+  }
+  const names = [];
+  extractBindingNames(decl.name, names);
+  for (const n of names) targetScope.set(n, 'other');
+}
+
+function isFunctionLikeScopeNode(node) {
+  return (
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isConstructorDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node)
+  );
+}
+
+function registerHoistedVarDeclarations(rootNode, targetScope, scopes) {
+  function walk(node) {
+    if (node !== rootNode && isFunctionLikeScopeNode(node)) {
+      return;
+    }
+    if (
+      ts.isVariableDeclarationList(node) &&
+      (node.flags & ts.NodeFlags.BlockScoped) === 0
+    ) {
+      for (const decl of node.declarations) {
+        bindVariableDeclaration(decl, targetScope, scopes);
+      }
+    }
+    ts.forEachChild(node, walk);
+  }
+  ts.forEachChild(rootNode, walk);
+}
+
+function registerDirectStatementBindings(statements, targetScope, scopes) {
+  // First hoist function/class declarations and module imports
+  for (const stmt of statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      const isNodeMod = isNodeModuleSpecifier(stmt.moduleSpecifier.text);
+      const clause = stmt.importClause;
+      if (!clause) continue;
+      if (clause.name) {
+        targetScope.set(clause.name.text, isNodeMod ? 'moduleNs' : 'other');
+      }
+      if (clause.namedBindings) {
+        if (ts.isNamespaceImport(clause.namedBindings)) {
+          targetScope.set(clause.namedBindings.name.text, isNodeMod ? 'moduleNs' : 'other');
+        } else if (ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            const imported = (el.propertyName ?? el.name).text;
+            targetScope.set(
+              el.name.text,
+              isNodeMod && imported === 'createRequire' ? 'createRequire' : 'other',
+            );
+          }
+        }
+      }
+    } else if (
+      ts.isImportEqualsDeclaration(stmt) &&
+      ts.isExternalModuleReference(stmt.moduleReference) &&
+      ts.isStringLiteralLike(stmt.moduleReference.expression)
+    ) {
+      const isNodeMod = isNodeModuleSpecifier(stmt.moduleReference.expression.text);
+      targetScope.set(stmt.name.text, isNodeMod ? 'moduleNs' : 'other');
+    } else if (
+      (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) &&
+      stmt.name
+    ) {
+      targetScope.set(stmt.name.text, 'other');
+    }
+  }
+  // Then register variable declarations in source order so `const { createRequire } = require('node:module'); const req = createRequire(...)` resolves cleanly
+  for (const stmt of statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        bindVariableDeclaration(decl, targetScope, scopes);
+      }
+    }
+  }
 }
 
 function parseModuleGraph(repoRoot, files, pkgEntryMap) {
@@ -199,9 +382,11 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     const content = fs.readFileSync(abs, 'utf8');
     const scriptKind = relPath.endsWith('.tsx')
       ? ts.ScriptKind.TSX
-      : /\.(?:mjs|js)$/.test(relPath)
-        ? ts.ScriptKind.JS
-        : ts.ScriptKind.TS;
+      : relPath.endsWith('.jsx')
+        ? ts.ScriptKind.JSX
+        : /\.(?:mjs|cjs|js)$/.test(relPath)
+          ? ts.ScriptKind.JS
+          : ts.ScriptKind.TS;
     const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, false, scriptKind);
     const prodPkgDir = getProdPackageDir(relPath);
 
@@ -303,7 +488,13 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
       }
     }
 
-    // Walk dynamic import('...'), require('...'), require.resolve('...'), import.meta.resolve('...'), and import('...').Type references
+    // Walk dynamic import('...'), unshadowed/createRequire-aliased require(...) / require.resolve(...),
+    // import.meta.resolve('...'), and import('...').Type references with lexical scope tracking.
+    const rootScope = new Map();
+    const scopes = [rootScope];
+    registerDirectStatementBindings(sf.statements, rootScope, scopes);
+    registerHoistedVarDeclarations(sf, rootScope, scopes);
+
     function visitDynamic(node) {
       if (
         ts.isCallExpression(node) &&
@@ -311,19 +502,23 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         ts.isStringLiteralLike(node.arguments[0])
       ) {
         const spec = node.arguments[0].text;
-        if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const callee = unwrapParens(node.expression);
+        if (callee.kind === ts.SyntaxKind.ImportKeyword) {
           markProdPackageUsed(prodPkgDir, spec);
           const target = resolveImportTarget(relPath, spec, fileSet, pkgEntryMap);
           markConsumed(target, '*');
-        } else if (ts.isIdentifier(node.expression) && node.expression.text === 'require') {
+        } else if (
+          isUnshadowedOrAliasRequireIdent(callee, scopes) ||
+          isCreateRequireCall(callee, scopes)
+        ) {
           markProdPackageUsed(prodPkgDir, spec);
         } else if (
-          ts.isPropertyAccessExpression(node.expression) &&
-          node.expression.name.text === 'resolve' &&
-          ((ts.isIdentifier(node.expression.expression) &&
-            node.expression.expression.text === 'require') ||
-            (ts.isMetaProperty(node.expression.expression) &&
-              node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword))
+          ts.isPropertyAccessExpression(callee) &&
+          callee.name.text === 'resolve' &&
+          (isUnshadowedOrAliasRequireIdent(unwrapParens(callee.expression), scopes) ||
+            isCreateRequireCall(unwrapParens(callee.expression), scopes) ||
+            (ts.isMetaProperty(unwrapParens(callee.expression)) &&
+              unwrapParens(callee.expression).keywordToken === ts.SyntaxKind.ImportKeyword))
         ) {
           markProdPackageUsed(prodPkgDir, spec);
         }
@@ -341,6 +536,67 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         );
         markConsumed(target, '*');
       }
+
+      if (isFunctionLikeScopeNode(node)) {
+        const fnScope = new Map();
+        if (ts.isFunctionExpression(node) && node.name) {
+          fnScope.set(node.name.text, 'other');
+        }
+        for (const param of node.parameters) {
+          const names = [];
+          extractBindingNames(param.name, names);
+          for (const n of names) fnScope.set(n, 'other');
+        }
+        scopes.push(fnScope);
+        registerHoistedVarDeclarations(node, fnScope, scopes);
+        ts.forEachChild(node, visitDynamic);
+        scopes.pop();
+        return;
+      }
+
+      if (ts.isBlock(node) || ts.isModuleBlock(node)) {
+        const blockScope = new Map();
+        scopes.push(blockScope);
+        registerDirectStatementBindings(node.statements, blockScope, scopes);
+        ts.forEachChild(node, visitDynamic);
+        scopes.pop();
+        return;
+      }
+
+      if (ts.isCatchClause(node)) {
+        const catchScope = new Map();
+        if (node.variableDeclaration) {
+          const names = [];
+          extractBindingNames(node.variableDeclaration.name, names);
+          for (const n of names) catchScope.set(n, 'other');
+        }
+        scopes.push(catchScope);
+        ts.forEachChild(node, visitDynamic);
+        scopes.pop();
+        return;
+      }
+
+      if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+        const forScope = new Map();
+        scopes.push(forScope);
+        if (node.initializer && ts.isVariableDeclarationList(node.initializer)) {
+          for (const decl of node.initializer.declarations) {
+            bindVariableDeclaration(decl, forScope, scopes);
+          }
+        }
+        ts.forEachChild(node, visitDynamic);
+        scopes.pop();
+        return;
+      }
+
+      if (ts.isClassExpression(node) && node.name) {
+        const clsScope = new Map([[node.name.text, 'other']]);
+        scopes.push(clsScope);
+        ts.forEachChild(node, visitDynamic);
+        scopes.pop();
+        return;
+      }
+
       ts.forEachChild(node, visitDynamic);
     }
     ts.forEachChild(sf, visitDynamic);
@@ -394,19 +650,25 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
   return { declaredExports, consumed, usedProdPackagesByPkgDir };
 }
 
+function normalizePathKey(p) {
+  return process.platform === 'win32' ? p.toLowerCase() : p;
+}
+
 function getAutomaticJsxRuntimePackages(repoRoot, pkgDir, files) {
   const runtimes = new Set();
-  const hasProdTsx = files.some(
-    (relPath) => getProdPackageDir(relPath) === pkgDir && relPath.endsWith('.tsx'),
+  const prodJsxFileKeys = new Set(
+    files
+      .filter((relPath) => getProdPackageDir(relPath) === pkgDir && /\.(?:tsx|jsx)$/i.test(relPath))
+      .map(normalizePathKey),
   );
-  if (!hasProdTsx) return runtimes;
+  if (prodJsxFileKeys.size === 0) return runtimes;
   const absPkgDir = path.join(repoRoot, 'packages', pkgDir);
   if (!fs.existsSync(absPkgDir)) return runtimes;
   for (const ent of fs.readdirSync(absPkgDir, { withFileTypes: true })) {
     if (
       !ent.isFile() ||
       !/^tsconfig.*\.json$/i.test(ent.name) ||
-      /^tsconfig\.(?:.*\.)?(?:test|spec|e2e)(?:\..*)?\.json$/i.test(ent.name)
+      /^tsconfig\.(?:.*\.)?(?:tests?|specs?|e2e)(?:\..*)?\.json$/i.test(ent.name)
     ) {
       continue;
     }
@@ -423,6 +685,11 @@ function getAutomaticJsxRuntimePackages(repoRoot, pkgDir, files) {
     );
     const jsx = resolved.options?.jsx;
     if (jsx === ts.JsxEmit.ReactJSX || jsx === ts.JsxEmit.ReactJSXDev) {
+      const coversProdJsx = (resolved.fileNames ?? []).some((absFileName) => {
+        const rel = path.relative(repoRoot, path.resolve(absFileName)).replace(/\\/g, '/');
+        return prodJsxFileKeys.has(normalizePathKey(rel));
+      });
+      if (!coversProdJsx) continue;
       const importSource =
         typeof resolved.options.jsxImportSource === 'string' &&
         resolved.options.jsxImportSource.trim()

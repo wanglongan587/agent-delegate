@@ -107,7 +107,7 @@ _Avoid_: 伪造Git提交, 隐藏仓库
 _Avoid_: 硬编码场景, 杂项预设
 
 **上下文回执（ContextDeliveryReceipt）**:
-持久化于 `process_runs.context_receipt_json` 中的轻量送达观测凭证，用于记录系统提示词实测注入字节预算统计，防止无边界拼接引发上下文腐烂。
+预留于 `process_runs.context_receipt_json` 中的可空轻量观测列（当前新建运行记录写入 `NULL`），预留供后续记录系统提示词注入字节预算与上下文治理凭证。
 _Avoid_: 估算回执, 虚假Token统计
 
 **委派任务包（DelegationPacket）**:

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchChromium } from '../harness/browser.mjs';
+import { waitForCreatedChannelReady } from '../harness/channel-sync.mjs';
 import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 const OUT_DIR = path.join(os.tmpdir(), 'ad-executor-recovery-e2e');
@@ -48,78 +49,9 @@ async function newChannel(page) {
     const status = document.querySelector('button.v6-engine-pill')?.textContent ?? '';
     return status.length > 0 && !status.includes('加载');
   });
-  const loadedChannelIds = new Set();
-  const loadedMessageChannelIds = new Set();
-  const onResponse = (res) => {
-    if (res.request().method() !== 'GET' || res.status() !== 200) return;
-    try {
-      const pathname = new URL(res.url()).pathname;
-      const detailMatch = /^\/api\/channels\/([^/]+)$/.exec(pathname);
-      if (detailMatch) loadedChannelIds.add(decodeURIComponent(detailMatch[1]));
-      const msgMatch = /^\/api\/channels\/([^/]+)\/messages$/.exec(pathname);
-      if (msgMatch) loadedMessageChannelIds.add(decodeURIComponent(msgMatch[1]));
-    } catch {
-      // Ignore non-URL responses.
-    }
-  };
-  page.on('response', onResponse);
-  let createdId = '';
-  try {
-    const [createRes] = await Promise.all([
-      page.waitForResponse(
-        (res) =>
-          res.request().method() === 'POST' &&
-          /\/api\/workspaces\/[^/]+\/channels$/.test(new URL(res.url()).pathname),
-        { timeout: 15_000 },
-      ),
-      page.keyboard.press('Control+n'),
-    ]);
-    assert.equal(createRes.status(), 201, `Expected 201 creating channel, got ${createRes.status()}`);
-    const created = await createRes.json();
-    createdId = created?.channel?.id ?? '';
-    assert.ok(typeof createdId === 'string' && createdId.length > 0, 'Expected created channel id');
-    const encodedId = encodeURIComponent(createdId);
-    const pendingWaits = [];
-    if (!loadedChannelIds.has(createdId)) {
-      pendingWaits.push(
-        page.waitForResponse(
-          (res) =>
-            res.request().method() === 'GET' &&
-            res.status() === 200 &&
-            new URL(res.url()).pathname === `/api/channels/${encodedId}`,
-          { timeout: 15_000 },
-        ),
-      );
-    }
-    if (!loadedMessageChannelIds.has(createdId)) {
-      pendingWaits.push(
-        page.waitForResponse(
-          (res) =>
-            res.request().method() === 'GET' &&
-            res.status() === 200 &&
-            new URL(res.url()).pathname === `/api/channels/${encodedId}/messages`,
-          { timeout: 15_000 },
-        ),
-      );
-    }
-    if (pendingWaits.length > 0) {
-      await Promise.all(pendingWaits);
-    }
-  } finally {
-    page.off('response', onResponse);
-  }
-  await page.waitForFunction(
-    (targetChannelId) => {
-      const activeMoreBtn = document.querySelector(
-        `#left-sidebar .thread-row.is-active [data-row-more-for="${targetChannelId}"]`,
-      );
-      return activeMoreBtn !== null && document.querySelectorAll('#center-stream .turn-entry').length === 0;
-    },
-    createdId,
-    { timeout: 15_000 },
-  );
-  await page.locator('#composer-input').waitFor({ state: 'visible' });
-  await page.locator('#composer-mount button.capsule-btn').first().waitFor({ state: 'visible' });
+  return waitForCreatedChannelReady(page, () => page.keyboard.press('Control+n'), {
+    timeoutMs: 15_000,
+  });
 }
 
 async function sendHello(page) {
