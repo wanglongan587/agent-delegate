@@ -1,4 +1,5 @@
 import type {
+  AdapterId,
   Channel,
   ReasoningEffort,
   TrustMode,
@@ -16,6 +17,8 @@ import {
 interface ComposerPickerModelListProps {
   readonly showListSection: boolean;
   readonly showModelSearch: boolean;
+  readonly isAutoRoutingActive?: boolean;
+  readonly activeAdapterId?: AdapterId | null;
   readonly modelQuery: string;
   readonly trimmedQuery: string;
   readonly modelListRef: RefObject<HTMLDivElement | null>;
@@ -48,6 +51,8 @@ interface ComposerPickerModelListProps {
 export function ComposerPickerModelList({
   showListSection,
   showModelSearch,
+  isAutoRoutingActive = false,
+  activeAdapterId = null,
   modelQuery,
   trimmedQuery,
   modelListRef,
@@ -155,7 +160,14 @@ export function ComposerPickerModelList({
                   className={`pop-item composer-model-item${selected ? ' is-selected' : ''}`}
                   onClick={() => {
                     void onUpdateConfiguration(
-                      { sessionModelOverride: modelId },
+                      {
+                        ...(isAutoRoutingActive &&
+                        activeAdapterId !== null &&
+                        channel.sessionAdapterOverride === null
+                          ? { sessionAdapterOverride: activeAdapterId }
+                          : {}),
+                        sessionModelOverride: modelId,
+                      },
                       { closeAfter: true },
                     );
                   }}
@@ -183,7 +195,14 @@ export function ComposerPickerModelList({
                 className="pop-item composer-model-item composer-model-item--custom"
                 onClick={() => {
                   void onUpdateConfiguration(
-                    { sessionModelOverride: trimmedQuery },
+                    {
+                      ...(isAutoRoutingActive &&
+                      activeAdapterId !== null &&
+                      channel.sessionAdapterOverride === null
+                        ? { sessionAdapterOverride: activeAdapterId }
+                        : {}),
+                      sessionModelOverride: trimmedQuery,
+                    },
                     { closeAfter: true },
                   );
                 }}

@@ -14,7 +14,7 @@ import type { SettingsSection } from '../../shared/state/types.js';
 import { Button } from '../../shared/ui/index.js';
 import type { PostStopFeedback } from './composer-stop-and-images.js';
 
-interface ComposerBannerStackProps {
+interface ComposerBannerVisibilityArgs {
   readonly composerError: string | null;
   readonly imageErrors: readonly string[];
   readonly steerGuidanceError: string | null;
@@ -23,6 +23,29 @@ interface ComposerBannerStackProps {
   readonly engineUnavailable: boolean;
   readonly activeEngineProbe: ModelProbeEngineEntry | undefined;
   readonly allEnginesUnavailable: boolean;
+}
+
+export function hasComposerBannerContent({
+  composerError,
+  imageErrors,
+  steerGuidanceError,
+  composerNotice,
+  postStopFeedback,
+  engineUnavailable,
+  activeEngineProbe,
+  allEnginesUnavailable,
+}: ComposerBannerVisibilityArgs): boolean {
+  return (
+    composerError !== null ||
+    imageErrors.length > 0 ||
+    steerGuidanceError !== null ||
+    composerNotice !== null ||
+    postStopFeedback !== null ||
+    (engineUnavailable && (activeEngineProbe !== undefined || allEnginesUnavailable))
+  );
+}
+
+interface ComposerBannerStackProps extends ComposerBannerVisibilityArgs {
   readonly recoveryEngine: ModelProbeEngineEntry | null;
   readonly configurationSaving: boolean;
   readonly onDismissPostStopFeedback: () => void;
@@ -48,15 +71,18 @@ export function ComposerBannerStack({
   onUpdateConfiguration,
   onOpenSettings,
 }: ComposerBannerStackProps): ReactElement | null {
-  const hasAnyBanner =
-    composerError !== null ||
-    imageErrors.length > 0 ||
-    steerGuidanceError !== null ||
-    composerNotice !== null ||
-    postStopFeedback !== null ||
-    (engineUnavailable && (activeEngineProbe !== undefined || allEnginesUnavailable));
-
-  if (!hasAnyBanner) {
+  if (
+    !hasComposerBannerContent({
+      composerError,
+      imageErrors,
+      steerGuidanceError,
+      composerNotice,
+      postStopFeedback,
+      engineUnavailable,
+      activeEngineProbe,
+      allEnginesUnavailable,
+    })
+  ) {
     return null;
   }
 

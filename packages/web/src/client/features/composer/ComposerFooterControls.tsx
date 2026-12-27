@@ -129,8 +129,16 @@ export function buildComposerFooterAndOverflowActions({
       activeRole !== undefined &&
       activeAdapterId !== null &&
       activeAdapterId !== activeRole.adapterId;
-    const overrideEngineLabel =
-      isAdapterOverridden && activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : null;
+    const hasAutoRoutingManualOverride =
+      isAutoRoutingActive &&
+      (channel.sessionAdapterOverride !== null ||
+        channel.sessionModelOverride !== null ||
+        channel.sessionEffortOverride !== null);
+    const overrideEngineLabel = hasAutoRoutingManualOverride
+      ? `手选 ${summaryEngineLabel}${shortModel ? ` · ${shortModel}` : ''}`
+      : isAdapterOverridden && activeAdapterId !== null
+        ? adapterDisplayName(activeAdapterId)
+        : null;
     leftContextTrigger = (
       <button
         ref={roleTriggerRef}

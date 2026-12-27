@@ -144,6 +144,11 @@ export function ComposerAgentModelPopover({
     activeRole !== undefined &&
     activeAdapterId !== null &&
     activeAdapterId !== activeRole.adapterId;
+  const hasAutoRoutingManualOverride =
+    isAutoRoutingActive &&
+    (channel.sessionAdapterOverride !== null ||
+      channel.sessionModelOverride !== null ||
+      channel.sessionEffortOverride !== null);
 
   const activeRoleEngine =
     activeRole !== undefined
@@ -274,14 +279,28 @@ export function ComposerAgentModelPopover({
         event.preventDefault();
         event.stopPropagation();
         void onUpdateConfiguration(
-          { sessionModelOverride: filteredModels[0] },
+          {
+            ...(isAutoRoutingActive &&
+            activeAdapterId !== null &&
+            channel.sessionAdapterOverride === null
+              ? { sessionAdapterOverride: activeAdapterId }
+              : {}),
+            sessionModelOverride: filteredModels[0],
+          },
           { closeAfter: true },
         );
       } else if (filteredModels.length === 0 && canApplyCustomModel) {
         event.preventDefault();
         event.stopPropagation();
         void onUpdateConfiguration(
-          { sessionModelOverride: trimmedQuery },
+          {
+            ...(isAutoRoutingActive &&
+            activeAdapterId !== null &&
+            channel.sessionAdapterOverride === null
+              ? { sessionAdapterOverride: activeAdapterId }
+              : {}),
+            sessionModelOverride: trimmedQuery,
+          },
           { closeAfter: true },
         );
       }
@@ -408,13 +427,17 @@ export function ComposerAgentModelPopover({
             </div>
           ) : null}
 
-          {isAdapterOverridden && activeRole !== undefined ? (
+          {(hasAutoRoutingManualOverride || (isAdapterOverridden && activeRole !== undefined)) ? (
             <div className="composer-picker-override-bar">
               <span
                 className="composer-picker-override-text"
-                title={`当前临时覆盖了原默认引擎 ${adapterDisplayName(activeRole.adapterId)}`}
+                title={
+                  hasAutoRoutingManualOverride
+                    ? '本轮发送将优先按你手选的引擎/模型执行，并在回执与委派拓扑中标明'
+                    : `当前临时覆盖了原默认引擎 ${adapterDisplayName(activeRole!.adapterId)}`
+                }
               >
-                临时覆盖
+                {hasAutoRoutingManualOverride ? '本轮手选模型' : '临时覆盖'}
               </span>
               <button
                 type="button"
@@ -433,7 +456,7 @@ export function ComposerAgentModelPopover({
                   );
                 }}
               >
-                恢复默认
+                {hasAutoRoutingManualOverride ? '恢复自动' : '恢复默认'}
               </button>
             </div>
           ) : null}
@@ -441,6 +464,8 @@ export function ComposerAgentModelPopover({
           <ComposerPickerModelList
             showListSection={activeAdapterId !== null || activeRole !== undefined}
             showModelSearch={showModelSearch}
+            isAutoRoutingActive={isAutoRoutingActive}
+            activeAdapterId={activeAdapterId}
             modelQuery={modelQuery}
             trimmedQuery={trimmedQuery}
             modelListRef={modelListRef}

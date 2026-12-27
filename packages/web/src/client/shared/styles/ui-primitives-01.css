@@ -282,6 +282,10 @@
     font-size: var(--fs-code);
   }
 
+  .ui-composer-shell__banner:empty {
+    display: none;
+  }
+
   .ui-composer-shell__autocomplete {
     position: absolute;
     left: 0;

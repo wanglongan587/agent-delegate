@@ -113,6 +113,57 @@ export function pruneResolvedPermissionFromModel(
   };
 }
 
+export function pruneFinishedRunFromModel(model: InboxModel, runId: string): InboxModel {
+  const stalledCardId = `stalled:${runId}`;
+  const hasRunning = model.running.some((row) => row.runId === runId);
+  const hasStalled = model.cards.some((card) => card.id === stalledCardId);
+  if (!hasRunning && !hasStalled) {
+    return model;
+  }
+  const running = hasRunning ? model.running.filter((row) => row.runId !== runId) : model.running;
+  const cards = hasStalled ? model.cards.filter((c) => c.id !== stalledCardId) : model.cards;
+  const blocking = hasStalled
+    ? model.blocking.filter((c) => c.id !== stalledCardId)
+    : model.blocking;
+  const later = hasStalled ? model.later.filter((c) => c.id !== stalledCardId) : model.later;
+  const presenceByChannelId: Record<string, 'attend' | 'run' | 'done'> = {};
+  for (const row of running) {
+    if (row.channelId !== null) presenceByChannelId[row.channelId] = 'run';
+  }
+  for (const card of blocking) {
+    if (card.channelId !== null) presenceByChannelId[card.channelId] = 'attend';
+  }
+  return {
+    ...model,
+    running,
+    cards,
+    blocking,
+    later,
+    attentionCount: blocking.length,
+    presenceByChannelId,
+  };
+}
+
+export function extractTerminalRunIdFromEvent(event: {
+  readonly event_type: string;
+  readonly run_id: string | null;
+  readonly payload?: unknown;
+}): string | null {
+  if (
+    event.event_type !== 'run.completed' &&
+    event.event_type !== 'run.failed' &&
+    event.event_type !== 'run.aborted' &&
+    event.event_type !== 'run.timed_out'
+  ) {
+    return null;
+  }
+  const payload = event.payload as Record<string, unknown> | null | undefined;
+  if (typeof payload?.['runId'] === 'string' && payload['runId'].length > 0) {
+    return payload['runId'];
+  }
+  return typeof event.run_id === 'string' && event.run_id.length > 0 ? event.run_id : null;
+}
+
 export function reconcileSnoozedAndDismissed(args: {
   readonly raw: RawInputs;
   readonly dismissed: readonly string[];

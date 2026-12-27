@@ -333,4 +333,13 @@ describe('engine recovery presentation', () => {
     } as never);
     assert.equal(model, 'magpie/auto/deepseek-v4.1-flash-1017');
   });
+
+  it('keeps native Codex defaultModel instead of jumping to an auto/* gateway alias rejected by ChatGPT OAuth', () => {
+    const model = defaultModelForEngine({
+      adapterId: 'codex',
+      models: ['gpt-6.3-astra', 'auto/qwen4-max', 'group/dynamic'],
+      defaultModel: 'gpt-6.3-astra',
+    } as never);
+    assert.equal(model, 'gpt-6.3-astra');
+  });
 });
