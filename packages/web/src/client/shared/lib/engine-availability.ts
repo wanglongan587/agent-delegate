@@ -79,6 +79,17 @@ export function defaultModelForEngine(
   if (engine === undefined) {
     return null;
   }
+  // Native Codex configurations (e.g. ChatGPT OAuth with `model = "gpt-6.3-astra"`) must keep
+  // their configured native model rather than jumping to a gateway `auto/...` alias that ChatGPT
+  // Codex accounts reject.
+  if (
+    engine.adapterId === 'codex' &&
+    typeof engine.defaultModel === 'string' &&
+    engine.defaultModel.length > 0 &&
+    !engine.defaultModel.includes('/')
+  ) {
+    return engine.defaultModel;
+  }
   // Prefer an explicitly configured auto-routing model. These gateway models are designed to
   // fail over across healthy providers; a CLI-level "default" can still be a model the current
   // account cannot call (for example a provider returning 403 Consumer is forbidden).
@@ -90,6 +101,7 @@ type ExecutionFailureCategory =
   | 'auth'
   | 'quota'
   | 'model_access'
+  | 'workspace_guard'
   | 'permission'
   | 'timeout'
   | 'network'
@@ -121,6 +133,8 @@ export interface ExecutionFailurePresentation {
   readonly icon: ExecutionFailureIcon;
 }
 
+const FAILURE_WORKSPACE_GUARD_RE =
+  /out[-_ ]of[-_ ]scope|git_metadata_protected|read_only_violation|allow_paths verification failed|protected git metadata|git refs changed|symlink_escape|workspace mode changed|工作区保护|越界修改/i;
 const FAILURE_PERMISSION_RE =
   /permission[ _-]?denied|permission_denied|policy denial|not allowed to (?:write|edit|run|execute)|outside allow[ _-]?paths|\b(?:EACCES|EPERM)\b|access denied|权限被拒(?:绝)?|权限不足|未获授权|审批被拒/i;
 const FAILURE_MODEL_ACCESS_RE =
@@ -145,6 +159,9 @@ function classifyExecutionFailure(
   }
   if (FAILURE_QUOTA_RE.test(content)) {
     return 'quota';
+  }
+  if (FAILURE_WORKSPACE_GUARD_RE.test(content)) {
+    return 'workspace_guard';
   }
   if (FAILURE_PERMISSION_RE.test(content)) {
     return 'permission';
@@ -232,6 +249,16 @@ export function presentExecutionFailure(
         category,
         action: 'switch_model',
         icon: 'lock',
+      };
+    case 'workspace_guard':
+      return {
+        title: `${engineName} 触发工作区保护拦截`,
+        guidance:
+          '引擎执行已结束，但检测到超出允许范围的文件或只读/Git 保护路径变动。切换其他引擎通常无法解决此问题，请展开原始错误核对被拦截路径。',
+        isQuotaFailure: false,
+        category,
+        action: 'check_permission',
+        icon: 'shield',
       };
     case 'permission':
       return {

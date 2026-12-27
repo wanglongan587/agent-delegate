@@ -235,10 +235,12 @@ export function applyCatalogAndWorkspaceEvent(
       if (
         isObjectRecord(payload) &&
         isObjectRecord(payload['message']) &&
-        payload['message']['senderType'] === 'agent' &&
         typeof payload['message']['channelId'] === 'string'
       ) {
-        get().clearChannelRoutingReceipt(payload['message']['channelId']);
+        const senderType = payload['message']['senderType'];
+        if (senderType === 'agent' || senderType === 'system') {
+          get().clearChannelRoutingReceipt(payload['message']['channelId']);
+        }
       }
       break;
     }
@@ -256,6 +258,17 @@ export function applyCatalogAndWorkspaceEvent(
             [channelId]: receipt,
           },
         }));
+      }
+      break;
+    }
+    case 'run.aborted':
+    case 'run.timed_out': {
+      const chId =
+        isObjectRecord(payload) && typeof payload['channelId'] === 'string'
+          ? payload['channelId']
+          : event.channel_id;
+      if (typeof chId === 'string' && chId.length > 0) {
+        get().clearChannelRoutingReceipt(chId);
       }
       break;
     }

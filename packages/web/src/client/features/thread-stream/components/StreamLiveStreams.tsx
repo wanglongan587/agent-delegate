@@ -96,8 +96,47 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
     handleSendRegular,
   } = props;
 
+  const liveChannelReceipt = !isGroupChannel
+    ? latestRoutingReceiptByChannelId[activeChannel.id]
+    : undefined;
+  const showPendingDispatchCard =
+    !isGroupChannel &&
+    channelLiveStreams.length === 0 &&
+    liveChannelReceipt !== undefined;
+  const pendingRoleName =
+    liveChannelReceipt?.selectedRoleName ?? activeRole?.displayName ?? '智能体';
+  const pendingRoleMono = (
+    liveChannelReceipt?.selectedRoleMonogram ??
+    activeRole?.monogram ??
+    pendingRoleName.slice(0, 2)
+  ).toUpperCase();
+
   return (
     <Fragment>
+            {showPendingDispatchCard && liveChannelReceipt !== undefined ? (
+              <article
+                className="turn-entry"
+                data-stream-phase="running"
+                data-testid="live-dispatch-pending-card"
+                aria-label="正在启动委派引擎"
+              >
+                <div className="v6-agent-turn-head">
+                  <TaskRoutingReceiptBar receipt={liveChannelReceipt} />
+                  <div className="v6-agent-byline">
+                    <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
+                      {pendingRoleMono}
+                    </span>
+                    <strong className="v6-byline-name">{pendingRoleName}</strong>
+                    <span className="status-dot status-dot--run status-dot--pulse" aria-hidden="true" />
+                    <span className="muted">正在启动引擎并准备上下文…</span>
+                  </div>
+                </div>
+                <div className="skeleton-block" aria-label="智能体正在准备执行">
+                  <div className="skeleton-line" style={{ width: '84%' }} />
+                  <div className="skeleton-line" style={{ width: '62%' }} />
+                </div>
+              </article>
+            ) : null}
             {channelLiveStreams.map((stream) => {
               const isStreamStopped =
                 stream.status === 'failed' &&
@@ -156,9 +195,12 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
               }
 
               // P1：实时回合与已落定回合共用同一条 byline，身份不随落定跳变。
-              const liveBylineName = activeRole?.displayName ?? '智能体';
+              const liveBylineName =
+                liveChannelReceipt?.selectedRoleName ?? activeRole?.displayName ?? '智能体';
               const liveBylineMono = (
-                activeRole?.monogram ?? liveBylineName.slice(0, 2)
+                liveChannelReceipt?.selectedRoleMonogram ??
+                activeRole?.monogram ??
+                liveBylineName.slice(0, 2)
               ).toUpperCase();
 
               const turnState = isGroupChannel
@@ -176,7 +218,9 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                 ? (liveGroupSpeaker.monogram ?? liveGroupSpeaker.displayName.slice(0, 2)).toUpperCase()
                 : '??';
               const streamRecoveryEngine =
-                isStreamFailure && driversModels !== null
+                isStreamFailure &&
+                streamFailurePresentation?.category !== 'workspace_guard' &&
+                driversModels !== null
                   ? selectAlternativeEngine(driversModels.engines, toKnownAdapterId(stream.adapterId))
                   : null;
 
@@ -236,10 +280,8 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                                 </>
                               ) : (
                                 <div className="v6-agent-turn-head">
-                                  {latestRoutingReceiptByChannelId[activeChannel.id] !== undefined ? (
-                                    <TaskRoutingReceiptBar
-                                      receipt={latestRoutingReceiptByChannelId[activeChannel.id]!}
-                                    />
+                                  {liveChannelReceipt !== undefined ? (
+                                    <TaskRoutingReceiptBar receipt={liveChannelReceipt} />
                                   ) : null}
                                   <div className="v6-agent-byline">
                                     <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">

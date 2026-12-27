@@ -54,9 +54,11 @@ import {
   computeRestoreSnoozedState,
   deriveFromRaw,
   EMPTY_MODEL,
+  extractTerminalRunIdFromEvent,
   filterResolvedPermissions,
   LAST_ACTIVE_KEY,
   NON_REFRESH_EVENT_TYPES,
+  pruneFinishedRunFromModel,
   pruneResolvedPermissionFromModel,
   readDismissed,
   readSnoozed,
@@ -729,9 +731,12 @@ function scheduleRefresh(): void {
 }
 
 registerDomainEventListener((event) => {
-  if (!NON_REFRESH_EVENT_TYPES.has(event.event_type)) {
-    scheduleRefresh();
+  const finishedRunId = extractTerminalRunIdFromEvent(event);
+  if (finishedRunId !== null) {
+    if (rawInputs !== null) rawInputs = { ...rawInputs, activeRuns: rawInputs.activeRuns.filter((r) => r.runId !== finishedRunId) };
+    useInboxStore.setState((s) => { const m = pruneFinishedRunFromModel(s.model, finishedRunId); return m === s.model ? {} : { model: m }; });
   }
+  if (!NON_REFRESH_EVENT_TYPES.has(event.event_type)) scheduleRefresh();
 });
 
 registerInboxBridgeHandlers({

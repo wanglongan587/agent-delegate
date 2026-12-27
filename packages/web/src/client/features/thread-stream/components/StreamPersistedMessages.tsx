@@ -186,9 +186,12 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
                     msg.metadata.failureReason,
                   )
                 : null;
-              const recoveryEngine = isFailureCard && driversModels !== null
-                ? selectAlternativeEngine(driversModels.engines, msg.metadata.adapterId ?? null)
-                : null;
+              const recoveryEngine =
+                isFailureCard &&
+                failurePresentation?.category !== 'workspace_guard' &&
+                driversModels !== null
+                  ? selectAlternativeEngine(driversModels.engines, msg.metadata.adapterId ?? null)
+                  : null;
               if (isFailureCard || isStoppedMessage) {
                 for (let idx = msgIndex - 1; idx >= 0; idx -= 1) {
                   const candidate = messages[idx];
@@ -237,19 +240,24 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
               const turnContent = (
                 <>
                   {msg.senderType === 'system' ? (
-                    <div className="turn-header">
-                      <span className="turn-author">
-                        <ShieldAlert size={14} strokeWidth={1.5} />
-                        <span>系统通知</span>
-                      </span>
-                      <time
-                        className="muted mono text-xs"
-                        dateTime={msg.createdAt}
-                        title={formatFullTimestamp(msg.createdAt)}
-                      >
-                        {formatRelativeTime(msg.createdAt)}
-                      </time>
-                    </div>
+                    <>
+                      {!isGroupChannel && msg.metadata.routingReceipt !== undefined ? (
+                        <TaskRoutingReceiptBar receipt={msg.metadata.routingReceipt} />
+                      ) : null}
+                      <div className="turn-header">
+                        <span className="turn-author">
+                          <ShieldAlert size={14} strokeWidth={1.5} />
+                          <span>系统通知</span>
+                        </span>
+                        <time
+                          className="muted mono text-xs"
+                          dateTime={msg.createdAt}
+                          title={formatFullTimestamp(msg.createdAt)}
+                        >
+                          {formatRelativeTime(msg.createdAt)}
+                        </time>
+                      </div>
+                    </>
                   ) : isGroupChannel ? (
                     <div className="turn-header turn-header--group">
                       <span className="turn-author">
