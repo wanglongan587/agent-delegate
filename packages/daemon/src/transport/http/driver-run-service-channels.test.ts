@@ -39,7 +39,10 @@ type MockMode =
   | 'empty-commit'
   | 'deny-permission';
 
-function makeMockDriver(getMode: () => MockMode): AgentDriver {
+function makeMockDriver(
+  getMode: () => MockMode,
+  onStartTurn?: (req: DriverTurnRequest) => void,
+): AgentDriver {
   return {
     adapterId: 'claude-code',
     capabilities: CAPS,
@@ -55,6 +58,7 @@ function makeMockDriver(getMode: () => MockMode): AgentDriver {
       };
     },
     startTurn(req: DriverTurnRequest): DriverTurnHandle {
+      onStartTurn?.(req);
       const mode = getMode();
       if (mode === 'sync-throw') {
         throw new Error('sync startTurn boom');
@@ -511,6 +515,133 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
       assert.equal(permCompletion.status, 'failed');
       assert.equal(permCompletion.policyFailureKind, 'permission_denied');
       assert.match(permCompletion.error ?? '', /Permission denied/i);
+    } finally {
+      await service.disposeAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('locks readonly_review RosterAgent to readOnly: true even when callers pass readOnly: false or omit readOnly', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-readonly-role-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const capturedTrustReadOnly: Array<boolean | undefined> = [];
+    const origRegisterSession = mcpServer.registerSession.bind(mcpServer);
+    mcpServer.registerSession = (config) => {
+      capturedTrustReadOnly.push(config.trustContext?.readOnly);
+      origRegisterSession(config);
+    };
+    const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const registry = new DriverRegistry();
+    const capturedRequests: DriverTurnRequest[] = [];
+    let mode: MockMode = 'edit-readme';
+    registry.register(
+      makeMockDriver(
+        () => mode,
+        (req) => {
+          capturedRequests.push(req);
+        },
+      ),
+    );
+
+    const service = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45128',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: {},
+    });
+
+    try {
+      const repoDir = createTempGitRepo(tmp, 'ro-role-repo');
+      const ws = store.repos.workspaces.create({
+        id: 'ws_ro_role',
+        name: 'RO Role Repo',
+        repoPath: repoDir,
+        defaultBranch: 'main',
+      });
+      const reviewer = store.repos.rosterAgents.create({
+        id: 'ag_ro_reviewer',
+        displayName: 'Reviewer',
+        adapterId: 'codex',
+        permissionMode: 'readonly_review',
+      });
+
+      // 1. Explicit readOnly: false + allowWholeWorkspace: true + allowPaths + cross-adapter override
+      mode = 'edit-readme';
+      const explicitRun = await service.create(
+        {
+          workspaceId: ws.id,
+          rosterAgentId: reviewer.id,
+          adapterId: 'claude-code',
+          prompt: 'attempt write with explicit readOnly false',
+          cwd: repoDir,
+          workspaceBound: true,
+          readOnly: false,
+          allowPaths: ['README.md'],
+        },
+        { allowWholeWorkspace: true },
+      );
+      const explicitDone = await service.waitForRun(explicitRun.runId);
+      assert.equal(capturedRequests[0]?.readOnly, true);
+      assert.equal(capturedRequests[0]?.allowWholeWorkspace, false);
+      assert.equal(capturedTrustReadOnly[0], true);
+      assert.equal(explicitDone.status, 'failed');
+      assert.equal(explicitDone.policyFailureKind, 'allow_paths_violation');
+
+      execFileSync('git', ['-C', repoDir, 'checkout', '--', 'README.md'], { stdio: 'ignore' });
+
+      // 2. Omitted readOnly + allowWholeWorkspace: true
+      mode = 'edit-readme';
+      const omittedRun = await service.create(
+        {
+          workspaceId: ws.id,
+          rosterAgentId: reviewer.id,
+          adapterId: 'claude-code',
+          prompt: 'attempt write with omitted readOnly',
+          cwd: repoDir,
+          workspaceBound: true,
+          allowPaths: ['README.md'],
+        },
+        { allowWholeWorkspace: true },
+      );
+      const omittedDone = await service.waitForRun(omittedRun.runId);
+      assert.equal(capturedRequests[1]?.readOnly, true);
+      assert.equal(capturedRequests[1]?.allowWholeWorkspace, false);
+      assert.equal(capturedTrustReadOnly[1], true);
+      assert.equal(omittedDone.status, 'failed');
+      assert.equal(omittedDone.policyFailureKind, 'allow_paths_violation');
+
+      execFileSync('git', ['-C', repoDir, 'checkout', '--', 'README.md'], { stdio: 'ignore' });
+
+      // 3. Clean read-only inspection turn succeeds
+      mode = 'completed';
+      const cleanRun = await service.create({
+        workspaceId: ws.id,
+        rosterAgentId: reviewer.id,
+        adapterId: 'claude-code',
+        prompt: 'read-only review',
+        cwd: repoDir,
+        workspaceBound: true,
+        readOnly: false,
+      });
+      const cleanDone = await service.waitForRun(cleanRun.runId);
+      assert.equal(cleanDone.status, 'completed');
+      assert.equal(capturedRequests[2]?.readOnly, true);
+      assert.equal(capturedTrustReadOnly[2], true);
     } finally {
       await service.disposeAll();
       mcpServer.close();

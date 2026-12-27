@@ -108,6 +108,10 @@ describe('domain/room/room-turn-prompt', () => {
     assert.equal(gitInstructions.some((l) => l.includes('Output ONLY your own single turn as "Architect"')), true);
     assert.equal(gitInstructions.some((l) => l.includes('NEVER use @everyone')), true);
     assert.equal(gitInstructions.some((l) => l.includes('Shared workspace directory: /repo')), true);
+    assert.equal(gitInstructions.some((l) => l.includes('Read-only triage/review mode')), true);
+    assert.equal(gitInstructions.some((l) => l.includes('must not modify files')), true);
+    assert.equal(gitInstructions.some((l) => l.includes('RequirementCard') && l.includes('PlannerChannel')), true);
+    assert.equal(gitInstructions.some((l) => l.includes('normal read/write')), false);
     assert.equal(gitInstructions.some((l) => l.includes('Room mode: debate')), true);
     assert.equal(gitInstructions.some((l) => l.includes('stance: pro')), true);
 
@@ -121,6 +125,8 @@ describe('domain/room/room-turn-prompt', () => {
     assert.equal(virtualInstructions.length, 5);
     assert.equal(virtualInstructions.some((l) => l.includes('Group members:')), false);
     assert.equal(virtualInstructions.some((l) => l.includes('virtual repo-less group chat')), true);
+    assert.equal(virtualInstructions.some((l) => l.includes('toolless read-only mode')), true);
+    assert.equal(virtualInstructions.some((l) => l.includes('RequirementCard') && l.includes('PlannerChannel')), true);
     assert.equal(virtualInstructions.some((l) => l.includes('stance: con')), true);
     assert.equal(virtualInstructions.some((l) => l.includes('assigned role')), false);
 

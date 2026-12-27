@@ -145,7 +145,7 @@ function makeProgrammableDriver(
   return { driver, turns };
 }
 
-describe('M3 OpenMaus Group Chat Routing, Lead Fallback, 3-Hop Relay & Project R/W Execution', { timeout: 60_000 }, () => {
+describe('M3 OpenMaus Group Chat Routing, Lead Fallback, 3-Hop Relay & Project Read-Only Execution', { timeout: 60_000 }, () => {
   it('enforces @mention direct bypass, @所有人/@everyone broadcast, defaultResponderMode member & auto (single/everyone/Lead fallback), 3-hop relay cap, and ignores @所有人 in agent replies', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m3-openmaus-'));
     const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
@@ -409,7 +409,7 @@ describe('M3 OpenMaus Group Chat Routing, Lead Fallback, 3-Hop Relay & Project R
     }
   });
 
-  it('gives project-bound group chat members cwd = workspace.repoPath and readOnly: false to edit repo files', async () => {
+  it('keeps project-bound group chat members readOnly: true with cwd = workspace.repoPath, allowWholeWorkspace: false, and blocks repo edits', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m3-group-rw-'));
     const repoDir = path.join(tmp, 'repo');
     fs.mkdirSync(repoDir, { recursive: true });
@@ -428,10 +428,13 @@ describe('M3 OpenMaus Group Chat Routing, Lead Fallback, 3-Hop Relay & Project R
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
 
+    let shouldMutate = false;
     const { driver, turns } = makeProgrammableDriver((req) => {
       assert.ok(req.cwd !== undefined);
-      fs.writeFileSync(path.join(req.cwd, 'group-output.txt'), 'written by group member\n', 'utf8');
-      return 'Updated group-output.txt';
+      if (shouldMutate) {
+        fs.writeFileSync(path.join(req.cwd, 'group-output.txt'), 'written by group member\n', 'utf8');
+      }
+      return shouldMutate ? 'Attempted group-output.txt write' : 'Inspected README.md in read-only mode';
     });
     const registry = new DriverRegistry();
     registry.register(driver);
@@ -502,15 +505,32 @@ describe('M3 OpenMaus Group Chat Routing, Lead Fallback, 3-Hop Relay & Project R
         members: [{ rosterAgentId: dev.id }],
       }) as GroupRoom;
 
-      await groupService.postMessage(room.id, { content: '@Dev create group-output.txt' });
+      await groupService.postMessage(room.id, { content: '@Dev inspect README.md' });
       await groupService.whenIdle();
 
       assert.equal(turns.length, 1);
       assert.equal(turns[0]!.cwd, repoDir);
-      assert.equal(turns[0]!.readOnly, false);
+      assert.equal(turns[0]!.readOnly, true);
       assert.equal(turns[0]!.workspaceBound, true);
       assert.equal(turns[0]!.disableAllTools, false);
-      assert.equal(fs.readFileSync(path.join(repoDir, 'group-output.txt'), 'utf8'), 'written by group member\n');
+      assert.equal(turns[0]!.allowWholeWorkspace, false);
+      assert.equal(
+        groupService.listMessages(room.id).filter((m) => m.senderType === 'agent').length,
+        1,
+      );
+
+      shouldMutate = true;
+      await groupService.postMessage(room.id, { content: '@Dev create group-output.txt' });
+      await groupService.whenIdle();
+
+      assert.equal(turns.length, 2);
+      assert.equal(turns[1]!.readOnly, true);
+      assert.equal(turns[1]!.allowWholeWorkspace, false);
+      assert.equal(
+        groupService.listMessages(room.id).filter((m) => m.senderType === 'agent').length,
+        1,
+        'Mutating repo files in a GroupRoom turn must fail post-turn read-only verification and not post a completed reply',
+      );
     } finally {
       groupService.abortAll();
       await driverRunService.disposeAll();

@@ -412,7 +412,7 @@ describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns',
           members: [{ rosterAgentId: agent.id }],
         });
         await groupService.postMessage(groupCh.id, {
-          content: '@Explorer [scenario:worktree-edit] [edit:src/group-25k.ts] Edit from group',
+          content: '@Explorer [scenario:happy-chat] Read-only scan from group',
         });
         await waitUntil(() =>
           store.repos.messages
@@ -420,7 +420,7 @@ describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns',
             .some((m) => m.senderType === 'agent' && m.senderAgentId === agent.id),
         );
         await groupService.whenIdle();
-        assert.equal(fs.existsSync(path.join(repoDir, 'src', 'group-25k.ts')), true);
+        assert.equal(fs.existsSync(path.join(repoDir, 'src', 'group-25k.ts')), false);
       } finally {
         groupService.abortAll();
         orchestrator.abortAll();

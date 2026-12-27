@@ -197,7 +197,7 @@ export class DeltaEnvelopeRunner {
             ? { skillIds: input.transientSkillIds }
             : {}),
           ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
-          readOnly: !isRepoBound,
+          readOnly: true,
           workspaceBound: isRepoBound,
           disableAllTools: !isRepoBound,
           ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
@@ -206,7 +206,7 @@ export class DeltaEnvelopeRunner {
           mcpSessionRole: 'group_member',
           allowDisabledRosterAgent: false,
           extraInstructions,
-          allowWholeWorkspace: isRepoBound,
+          allowWholeWorkspace: false,
           isolationMode: input.room.isolationMode,
           roleCode: input.agent.monogram ?? null,
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),

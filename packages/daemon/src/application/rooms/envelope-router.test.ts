@@ -541,7 +541,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       assert.equal(startedIds.length, 1);
       assert.deepEqual(resA1.inspectedFiles, ['README.md']);
       assert.equal(resA1.message?.metadata.model, 'claude-sonnet-4-5');
-      assert.equal(capturedTurns[0]?.readOnly, false);
+      assert.equal(capturedTurns[0]?.readOnly, true);
       assert.equal(capturedTurns[0]?.role, 'group_member');
 
       const m3 = store.repos.messages.create({
@@ -1263,7 +1263,8 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       const savedAfterTurn1 = store.repos.roomAgentSessions.find(room.id, agent.id);
       assert.equal(savedAfterTurn1?.cliSessionId, 'nat_ro_1');
 
-      // Turn 2 modifies README.md in writable Git-bound OpenMaus room -> succeeds cleanly!
+      // Turn 2 modifies README.md in read-only Git-bound GroupRoom -> fails with allow_paths_violation
+      // and MUST NOT trigger stale-session retry or wipe cliSessionId.
       runsCount = 0;
       turnMode = 'tamper-readme';
       store.repos.messages.create({
@@ -1279,11 +1280,14 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
         participants: [{ agent, roleInRoom: null }],
         agentNamesById: new Map([[agent.id, agent.displayName]]),
       });
-      assert.equal(runsCount, 1);
-      assert.equal(turn2.status, 'completed');
+      assert.equal(runsCount, 1, 'allow_paths_violation must NOT trigger stale-session retry');
+      assert.equal(turn2.status, 'failed');
+      assert.equal(turn2.recoveredFromStaleSession, false);
+      assert.equal(turn2.completion?.policyFailureKind, 'allow_paths_violation');
       assert.equal(
         store.repos.roomAgentSessions.find(room.id, agent.id)?.cliSessionId,
         'nat_ro_1',
+        'cliSessionId must NOT be wiped on allow_paths_violation',
       );
 
       // Reset README.md, then verify Turn 3 permission denial does NOT retry or wipe cliSessionId
