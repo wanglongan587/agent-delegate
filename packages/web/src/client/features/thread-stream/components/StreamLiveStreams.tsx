@@ -99,6 +99,10 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
   const liveChannelReceipt = !isGroupChannel
     ? latestRoutingReceiptByChannelId[activeChannel.id]
     : undefined;
+  const channelIsolation: 'local' | 'worktree' =
+    activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
+      ? 'worktree'
+      : 'local';
   const showPendingDispatchCard =
     !isGroupChannel &&
     channelLiveStreams.length === 0 &&
@@ -121,7 +125,12 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                 aria-label="正在启动委派引擎"
               >
                 <div className="v6-agent-turn-head">
-                  <TaskRoutingReceiptBar receipt={liveChannelReceipt} />
+                  <TaskRoutingReceiptBar
+                    receipt={liveChannelReceipt}
+                    turnStatus="running"
+                    isolationMode={channelIsolation}
+                    channelId={activeChannel.id}
+                  />
                   <div className="v6-agent-byline">
                     <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
                       {pendingRoleMono}
@@ -281,7 +290,13 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                               ) : (
                                 <div className="v6-agent-turn-head">
                                   {liveChannelReceipt !== undefined ? (
-                                    <TaskRoutingReceiptBar receipt={liveChannelReceipt} />
+                                    <TaskRoutingReceiptBar
+                                      receipt={liveChannelReceipt}
+                                      turnStatus={isStreamFailure ? 'failed' : 'running'}
+                                      isolationMode={channelIsolation}
+                                      startedAt={stream.startedAt}
+                                      channelId={activeChannel.id}
+                                    />
                                   ) : null}
                                   <div className="v6-agent-byline">
                                     <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">

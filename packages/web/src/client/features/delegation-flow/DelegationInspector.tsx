@@ -22,7 +22,7 @@ interface DelegationInspectorProps {
   readonly onClose: () => void;
 }
 
-function StepStatusIcon({ status }: { readonly status: DelegationStepItem['status'] }): ReactElement {
+export function StepStatusIcon({ status }: { readonly status: DelegationStepItem['status'] }): ReactElement {
   switch (status) {
     case 'done':
       return <CheckCircle2 size={14} strokeWidth={1.7} className="df-step-icon is-done" aria-hidden="true" />;
