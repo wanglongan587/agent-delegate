@@ -41,13 +41,75 @@ describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
     assert.equal(allowPathsOverlap('/abs/path', '/abs/path'), false);
   });
 
-  it('空 allowPaths（= 拒绝一切）不产生重叠', () => {
+  it('空 allowPaths（可写全集）并行冲突：两个都为空 → 报整个工作区重叠', () => {
+    const overlaps = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: [] },
+      { id: 'st_b', allowPaths: [] },
+    ]);
+    assert.deepEqual(overlaps, [
+      { subtaskIds: ['st_a', 'st_b'], paths: [['.', '.']] },
+    ]);
+    assert.equal(formatAllowPathOverlap(overlaps[0]!), 'st_a 与 st_b 都会碰 整个工作区');
+  });
+
+  it('空 allowPaths（可写全集）与限定路径并行冲突（对称）', () => {
+    const left = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: [] },
+      { id: 'st_b', allowPaths: ['src/b.ts', 'src/a.ts'] },
+    ]);
+    assert.deepEqual(left, [
+      {
+        subtaskIds: ['st_a', 'st_b'],
+        paths: [
+          ['.', 'src/a.ts'],
+          ['.', 'src/b.ts'],
+        ],
+      },
+    ]);
+    assert.equal(
+      formatAllowPathOverlap(left[0]!),
+      'st_a 与 st_b 都会碰 整个工作区（含 src/a.ts）、整个工作区（含 src/b.ts）',
+    );
+
+    const right = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/b.ts', 'src/a.ts'] },
+      { id: 'st_b', allowPaths: [] },
+    ]);
+    assert.deepEqual(right, left);
+  });
+
+  it('空 allowPaths 串行（dependsOn）不算重叠', () => {
     assert.deepEqual(
       findAllowPathOverlaps([
-        { id: 'st_a', allowPaths: [] },
-        { id: 'st_b', allowPaths: [] },
+        { id: 'st_a', allowPaths: [], dependsOn: [] },
+        { id: 'st_b', allowPaths: [], dependsOn: ['st_a'] },
       ]),
       [],
+    );
+  });
+
+  it('只读子任务（readOnly: true）即使 allowPaths 为空也不与可写子任务重叠', () => {
+    assert.deepEqual(
+      findAllowPathOverlaps([
+        { id: 'st_ro', allowPaths: [], readOnly: true },
+        { id: 'st_rw_all', allowPaths: [] },
+        { id: 'st_rw_scoped', allowPaths: ['src/a.ts'], dependsOn: ['st_rw_all'] },
+      ]),
+      [],
+    );
+    assert.deepEqual(
+      findAllowPathOverlaps([
+        { id: 'st_ro', allowPaths: [], readOnly: true },
+        { id: 'st_rw', allowPaths: ['src/a.ts'] },
+      ]),
+      [],
+    );
+  });
+
+  it('防御性格式化：第二个元素为 "." 时同样输出「整个工作区（含 X）」', () => {
+    assert.equal(
+      formatAllowPathOverlap({ subtaskIds: ['st_a', 'st_b'], paths: [['-root.ts', '.']] }),
+      'st_a 与 st_b 都会碰 整个工作区（含 -root.ts）',
     );
   });
 

@@ -602,6 +602,75 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       );
       assert.match(dom.container.textContent ?? '', /本圆桌真实需求卡/);
       assert.equal((dom.container.textContent ?? '').includes('泄露的跨频道需求卡'), false);
+      assert.match(dom.container.textContent ?? '', /已敲定决策：本轮未能从对话中确定/);
+      assert.match(dom.container.textContent ?? '', /排除范围：本轮未能从对话中确定/);
+
+      // Structured agreedDecisions & excludedScope render in both room and planner modes,
+      // and planner mode prefers the card matching plan.requirementCardId over the last card.
+      const boundCard: RequirementCard = {
+        ...foreignCard,
+        id: 'card_b5_plan',
+        sourceGroupRoomId: 'ch_room_b5',
+        targetPlannerChannelId: 'ch_plan_b5',
+        title: '计划绑定的需求卡',
+        backgroundGoal: 'Keep parser deterministic',
+        agreedDecisions: ['统一在 parser 入口归一化'],
+        excludedScope: ['不修改 CLI 输出协议'],
+      };
+      const newerUnboundCard: RequirementCard = {
+        ...boundCard,
+        id: 'card_b5_newer',
+        title: '同频道较新的需求卡',
+        agreedDecisions: ['较新卡片决策'],
+        excludedScope: ['较新卡片排除项'],
+      };
+
+      await dom.render(
+        createElement(EvidenceArtifactsTab, {
+          isRoom: true,
+          workspaceId: 'ws_b5',
+          channelId: 'ch_room_b5',
+          cards: [boundCard],
+          plan: null,
+          detail: undefined,
+        }),
+      );
+      assert.match(dom.container.textContent ?? '', /已敲定决策：统一在 parser 入口归一化/);
+      assert.match(dom.container.textContent ?? '', /排除范围：不修改 CLI 输出协议/);
+
+      await dom.render(
+        createElement(EvidenceArtifactsTab, {
+          isRoom: false,
+          workspaceId: 'ws_b5',
+          channelId: 'ch_plan_b5',
+          cards: [boundCard, newerUnboundCard],
+          plan: planB5,
+          detail: undefined,
+        }),
+      );
+      assert.match(dom.container.textContent ?? '', /计划绑定的需求卡/);
+      assert.equal((dom.container.textContent ?? '').includes('同频道较新的需求卡'), false);
+      assert.match(dom.container.textContent ?? '', /已敲定决策：统一在 parser 入口归一化/);
+      assert.match(dom.container.textContent ?? '', /排除范围：不修改 CLI 输出协议/);
+
+      // Empty fields stay honest in planner mode too
+      const emptyPlannerCard: RequirementCard = {
+        ...boundCard,
+        agreedDecisions: [],
+        excludedScope: [],
+      };
+      await dom.render(
+        createElement(EvidenceArtifactsTab, {
+          isRoom: false,
+          workspaceId: 'ws_b5',
+          channelId: 'ch_plan_b5',
+          cards: [emptyPlannerCard],
+          plan: planB5,
+          detail: undefined,
+        }),
+      );
+      assert.match(dom.container.textContent ?? '', /已敲定决策：本轮未能从对话中确定/);
+      assert.match(dom.container.textContent ?? '', /排除范围：本轮未能从对话中确定/);
     } finally {
       await dom.cleanup();
     }

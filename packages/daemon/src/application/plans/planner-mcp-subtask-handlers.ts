@@ -19,6 +19,7 @@ import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
 import {
   isNonBlockingDeliveredPrPlan,
+  isSubtaskAssigneeReadOnly,
   type PlannerMcpRuntimeContext,
   resolveActivePlanForSession,
   validateAssigneeSpec,
@@ -689,6 +690,7 @@ export async function handleDelegateSubtask(
       const runningScopedNodes: Array<{
         readonly id: string;
         readonly allowPaths: readonly string[];
+        readonly readOnly: boolean;
       }> = [];
       for (const tier1Plan of activeTier1Plans) {
         const subs = deps.subtasksRepo.listByPlan(tier1Plan.id);
@@ -711,14 +713,22 @@ export async function handleDelegateSubtask(
           continue;
         }
         for (const s of activeSubs) {
-          runningScopedNodes.push({ id: s.id, allowPaths: s.allowPaths });
+          runningScopedNodes.push({
+            id: s.id,
+            allowPaths: s.allowPaths,
+            readOnly: isSubtaskAssigneeReadOnly(deps.rosterAgentsRepo, s.assigneeRosterId),
+          });
         }
       }
 
       if (runningScopedNodes.length > 0) {
         const overlaps = findAllowPathOverlaps([
           ...runningScopedNodes,
-          { id: 'incoming_delegate_subtask', allowPaths: parsed.allowPaths },
+          {
+            id: 'incoming_delegate_subtask',
+            allowPaths: parsed.allowPaths,
+            readOnly: isSubtaskAssigneeReadOnly(deps.rosterAgentsRepo, parsed.assigneeRosterId),
+          },
         ]);
         if (overlaps.length > 0) {
           throw new Error(

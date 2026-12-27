@@ -555,6 +555,27 @@ export function EvidenceTerminalTab({
   );
 }
 
+function RequirementCardArtifactDetails({ card }: { readonly card: RequirementCard }): ReactElement {
+  return (
+    <>
+      <div className="v6-artifact-title">需求卡：{card.title}</div>
+      <div className="v6-artifact-desc">{card.backgroundGoal}</div>
+      <div className="v6-artifact-desc">
+        已敲定决策：{card.agreedDecisions.length > 0 ? card.agreedDecisions.join('；') : '本轮未能从对话中确定'}
+      </div>
+      <div className="v6-artifact-desc">
+        排除范围：{card.excludedScope.length > 0 ? card.excludedScope.join('；') : '本轮未能从对话中确定'}
+      </div>
+      {card.relatedCodePaths.length > 0 ? (
+        <div className="v6-artifact-desc mono">相关路径：{card.relatedCodePaths.join(' · ')}</div>
+      ) : null}
+      {card.unresolved.length > 0 ? (
+        <div className="v6-artifact-desc">未决：{card.unresolved.join('；')}</div>
+      ) : null}
+    </>
+  );
+}
+
 interface EvidenceArtifactsTabProps {
   readonly isRoom: boolean;
   readonly workspaceId: string | null;
@@ -604,7 +625,12 @@ export function EvidenceArtifactsTab({
         c.id === plan.requirementCardId)
     );
   });
-  const latestCard = scopedCards.length > 0 ? scopedCards[scopedCards.length - 1]! : null;
+  const boundCard =
+    !isRoom && plan?.requirementCardId !== null && plan?.requirementCardId !== undefined
+      ? (scopedCards.find((c) => c.id === plan.requirementCardId) ?? null)
+      : null;
+  const latestCard =
+    boundCard ?? (scopedCards.length > 0 ? scopedCards[scopedCards.length - 1]! : null);
 
   if (isRoom) {
     return (
@@ -633,18 +659,7 @@ export function EvidenceArtifactsTab({
           </div>
         ) : latestCard !== null ? (
           <div className="v6-artifact">
-            <div className="v6-artifact-title">需求卡：{latestCard.title}</div>
-            <div className="v6-artifact-desc">{latestCard.backgroundGoal}</div>
-            {latestCard.relatedCodePaths.length > 0 ? (
-              <div className="v6-artifact-desc mono">
-                相关路径：{latestCard.relatedCodePaths.join(' · ')}
-              </div>
-            ) : null}
-            {latestCard.unresolved.length > 0 ? (
-              <div className="v6-artifact-desc">
-                未决：{latestCard.unresolved.join('；')}
-              </div>
-            ) : null}
+            <RequirementCardArtifactDetails card={latestCard} />
             {latestCard.status === 'handed_off' ? (
               <div className="v6-artifact-desc muted">已转交至规划频道执行。</div>
             ) : null}
@@ -718,18 +733,7 @@ export function EvidenceArtifactsTab({
         </div>
       ) : latestCard !== null ? (
         <div className="v6-artifact">
-          <div className="v6-artifact-title">需求卡：{latestCard.title}</div>
-          <div className="v6-artifact-desc">{latestCard.backgroundGoal}</div>
-          {latestCard.relatedCodePaths.length > 0 ? (
-            <div className="v6-artifact-desc mono">
-              相关路径：{latestCard.relatedCodePaths.join(' · ')}
-            </div>
-          ) : null}
-          {latestCard.unresolved.length > 0 ? (
-            <div className="v6-artifact-desc">
-              未决：{latestCard.unresolved.join('；')}
-            </div>
-          ) : null}
+          <RequirementCardArtifactDetails card={latestCard} />
         </div>
       ) : (
         <div className="v6-artifact">
