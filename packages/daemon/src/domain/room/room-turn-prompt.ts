@@ -232,11 +232,11 @@ export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsIn
 
   if (workspace.repoPath !== null) {
     instructions.push(
-      `Shared workspace directory: ${workspace.repoPath}. You have normal read/write and tool execution access within this workspace; out-of-bounds operations require user permission approval.`,
+      `Shared workspace directory: ${workspace.repoPath}. Read-only triage/review mode: you may inspect and search repository files for discussion and RFC review, but you must not modify files or run mutating commands. Hand off any code changes or write operations by distilling a RequirementCard for a PlannerChannel.`,
     );
   } else {
     instructions.push(
-      'Workspace boundary: this is a virtual repo-less group chat in toolless mode (no filesystem or shell tools available).',
+      'Workspace boundary: this is a virtual repo-less group chat in toolless read-only mode (no filesystem or shell tools available). Hand off any code changes or write operations by distilling a RequirementCard for a PlannerChannel.',
     );
   }
 

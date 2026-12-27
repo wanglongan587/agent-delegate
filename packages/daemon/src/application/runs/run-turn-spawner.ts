@@ -84,10 +84,10 @@ export function validateAndPrepareRunSetup(params: {
       details: parsed.error.issues,
     });
   }
-  const req: CreateDriverRunRequest = parsed.data;
+  const parsedReq: CreateDriverRunRequest = parsed.data;
   const internalOpts = params.internalOpts;
 
-  const workspaceId = req.workspaceId ?? null;
+  const workspaceId = parsedReq.workspaceId ?? null;
   const workspaceIdValidEntity =
     workspaceId !== null && EntityIdSchema.safeParse(workspaceId).success;
   let workspace: Workspace | null = null;
@@ -96,18 +96,18 @@ export function validateAndPrepareRunSetup(params: {
   }
 
   let agent: RosterAgent | null = null;
-  if (req.rosterAgentId !== undefined) {
+  if (parsedReq.rosterAgentId !== undefined) {
     if (params.rosterAgentsRepo === undefined) {
       throw new DriverRunServiceError(
         'ROSTER_AGENT_NOT_FOUND',
-        `RosterAgent "${req.rosterAgentId}" not found (rosterAgentsRepo is not configured).`,
+        `RosterAgent "${parsedReq.rosterAgentId}" not found (rosterAgentsRepo is not configured).`,
       );
     }
-    agent = params.rosterAgentsRepo.findById(req.rosterAgentId);
+    agent = params.rosterAgentsRepo.findById(parsedReq.rosterAgentId);
     if (agent === null) {
       throw new DriverRunServiceError(
         'ROSTER_AGENT_NOT_FOUND',
-        `RosterAgent "${req.rosterAgentId}" not found.`,
+        `RosterAgent "${parsedReq.rosterAgentId}" not found.`,
       );
     }
     if (!agent.enabled && !internalOpts?.allowDisabledRosterAgent) {
@@ -117,6 +117,12 @@ export function validateAndPrepareRunSetup(params: {
       );
     }
   }
+
+  // Hard invariant: readonly_review agents can never be elevated to writable by any caller.
+  const req: CreateDriverRunRequest =
+    agent?.permissionMode === 'readonly_review' && parsedReq.readOnly !== true
+      ? { ...parsedReq, readOnly: true }
+      : parsedReq;
 
   const adapterId = req.adapterId ?? agent?.adapterId;
   if (adapterId === undefined) {
@@ -543,7 +549,7 @@ export function invokeDriverStartTurn(params: {
     ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
     ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
     ...(internalOpts?.allowWholeWorkspace !== undefined
-      ? { allowWholeWorkspace: internalOpts.allowWholeWorkspace }
+      ? { allowWholeWorkspace: req.readOnly === true ? false : internalOpts.allowWholeWorkspace }
       : {}),
     skipNestedGitScan: mounted.skipNestedGitScan,
     ...(mounted.baselineRef.current !== null
