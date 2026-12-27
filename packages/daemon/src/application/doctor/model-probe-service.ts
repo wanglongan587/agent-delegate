@@ -69,6 +69,10 @@ export class ModelProbeService {
   private latestCacheKey: string | null = null;
   private readonly inflight = new Map<string, Promise<DriversModelsResponse>>();
   private readonly inflightRefresh = new Map<string, Promise<DriversModelsResponse>>();
+  private readonly scheduledBackgroundRefreshes = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
   private probeSeq = 0;
   private disposed = false;
   private readonly disposalController = new AbortController();
@@ -142,7 +146,15 @@ export class ModelProbeService {
     return null;
   }
 
+  private cancelScheduledBackgroundRefreshes(): void {
+    for (const timer of this.scheduledBackgroundRefreshes.values()) {
+      clearTimeout(timer);
+    }
+    this.scheduledBackgroundRefreshes.clear();
+  }
+
   clearCache(): void {
+    this.cancelScheduledBackgroundRefreshes();
     this.cacheByKey.clear();
     this.latestCacheKey = null;
   }
@@ -150,6 +162,7 @@ export class ModelProbeService {
   dispose(): Promise<void> {
     this.disposed = true;
     this.disposalController.abort();
+    this.cancelScheduledBackgroundRefreshes();
     if (this.disposePromise !== null) {
       return this.disposePromise;
     }
@@ -189,12 +202,27 @@ export class ModelProbeService {
         if (
           needsRefresh &&
           !this.inflight.has(cacheKey) &&
-          !this.inflightRefresh.has(cacheKey)
+          !this.inflightRefresh.has(cacheKey) &&
+          !this.scheduledBackgroundRefreshes.has(cacheKey)
         ) {
-          void this.getModels({
-            workspacePath,
-            refresh: cachedExact !== undefined && nowMs >= cachedExact.expiresAtMs,
-          }).catch(() => {});
+          const timer = setTimeout(() => {
+            this.scheduledBackgroundRefreshes.delete(cacheKey);
+            if (this.disposed) {
+              return;
+            }
+            const latestExact = this.cacheByKey.get(cacheKey);
+            const isFreshNow = latestExact !== undefined && Date.now() < latestExact.expiresAtMs;
+            if (isFreshNow || this.inflight.has(cacheKey) || this.inflightRefresh.has(cacheKey)) {
+              return;
+            }
+            const forceRefresh = latestExact !== undefined && Date.now() >= latestExact.expiresAtMs;
+            void this.getModels({
+              workspacePath,
+              refresh: forceRefresh,
+            }).catch(() => {});
+          }, 0);
+          timer.unref?.();
+          this.scheduledBackgroundRefreshes.set(cacheKey, timer);
         }
         return DriversModelsResponseSchema.parse({
           ...fallbackEntry.value,

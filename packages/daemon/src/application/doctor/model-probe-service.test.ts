@@ -364,6 +364,9 @@ describe('M2 ModelProbeService', () => {
 
   it('single-flight coalescing, TTL caching, refresh bypass, win32 APPDATA pathing, and ECONNREFUSED resilience', async () => {
     const tmp = makeTempDir('ad-m2-probe-cache-');
+    let service: ModelProbeService | undefined;
+    let shortTtlService: ModelProbeService | undefined;
+    let releaseRevalidate: (() => void) | undefined;
     try {
       const homeDir = path.join(tmp, 'home');
       const appDataDir = path.join(tmp, 'custom-appdata');
@@ -378,6 +381,20 @@ describe('M2 ModelProbeService', () => {
         pi: 0,
         antigravity: 0,
       };
+      let probeGate: Promise<void> | null = null;
+      const waitUntil = async (
+        cond: () => boolean,
+        timeoutMs = 2_000,
+        label = 'condition',
+      ): Promise<void> => {
+        const deadline = Date.now() + timeoutMs;
+        while (!cond()) {
+          if (Date.now() >= deadline) {
+            throw new Error(`Timed out waiting for ${label}`);
+          }
+          await new Promise((r) => setTimeout(r, 5));
+        }
+      };
       const registry = new DriverRegistry();
       for (const adapterId of ['claude-code', 'codex', 'opencode', 'pi', 'antigravity'] as const) {
         registry.register({
@@ -390,7 +407,11 @@ describe('M2 ModelProbeService', () => {
           },
           async probe() {
             probeCalls[adapterId] += 1;
-            await new Promise((r) => setTimeout(r, 25));
+            if (probeGate !== null) {
+              await probeGate;
+            } else {
+              await new Promise((r) => setTimeout(r, 25));
+            }
             return {
               adapterId,
               installed: false,
@@ -430,7 +451,7 @@ describe('M2 ModelProbeService', () => {
         AGENT_DELEGATE_AGY_BIN: path.join(tmp, 'missing-agy'),
       };
 
-      const service = new ModelProbeService({
+      service = new ModelProbeService({
         registry,
         env,
         userHomeDir: homeDir,
@@ -475,8 +496,18 @@ describe('M2 ModelProbeService', () => {
       const rWsPrefer = await service.getModels({ workspacePath: wsPathA, preferCached: true });
       assert.equal(rWsPrefer.cached, true, 'preferCached should immediately return warm default cache without blocking');
 
-      // Wait briefly for background workspace refresh, then verify both keys stay cached with zero thrashing.
-      await new Promise((r) => setTimeout(r, 80));
+      // Wait for background workspace refresh to launch, then coalesce/confirm both keys stay cached with zero thrashing.
+      await waitUntil(
+        () => Object.values(probeCalls).every((c) => c >= 3),
+        2_000,
+        'background workspace probe trigger from preferCached',
+      );
+      await service.getModels({ workspacePath: wsPathA });
+      assert.deepEqual(
+        probeCalls,
+        { 'claude-code': 3, codex: 3, opencode: 3, pi: 3, antigravity: 3 },
+        'Background workspace refresh must single-flight coalesce with direct caller',
+      );
       const callsAfterBg = { ...probeCalls };
       const rDefaultAgain = await service.getModels();
       const rWsAgain = await service.getModels({ workspacePath: wsPathA });
@@ -484,8 +515,9 @@ describe('M2 ModelProbeService', () => {
       assert.equal(rWsAgain.cached, true);
       assert.deepEqual(probeCalls, callsAfterBg, 'Alternating default and workspace keys must not thrash cache');
 
-      // Stale-while-revalidate: preferCached returns immediately even after cache TTL expires!
-      const shortTtlService = new ModelProbeService({
+      // Stale-while-revalidate: preferCached must return stale entry even while background revalidation is blocked on a locked gate.
+      let tick = 0;
+      shortTtlService = new ModelProbeService({
         registry,
         env,
         userHomeDir: homeDir,
@@ -493,19 +525,53 @@ describe('M2 ModelProbeService', () => {
         localProbeTimeoutMs: 200,
         cacheTtlMs: 30,
         platform: 'win32',
+        now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, ++tick)).toISOString(),
       });
-      await shortTtlService.getModels({ workspacePath: wsPathA });
+      const warm = await shortTtlService.getModels({ workspacePath: wsPathA });
+      assert.equal(warm.probedAt, '2026-01-01T00:00:01.000Z');
+      const callsAfterWarm = probeCalls.codex;
       await new Promise((r) => setTimeout(r, 50));
-      const t0 = Date.now();
+
+      let revalidateReleased = false;
+      probeGate = new Promise<void>((resolve) => {
+        releaseRevalidate = () => {
+          revalidateReleased = true;
+          resolve();
+        };
+      });
       const staleFast = await shortTtlService.getModels({
         workspacePath: wsPathA,
         preferCached: true,
       });
       assert.equal(staleFast.cached, true);
-      assert.ok(Date.now() - t0 < 20, 'preferCached must return stale entry immediately without blocking');
-      await new Promise((r) => setTimeout(r, 60));
-      await shortTtlService.dispose();
+      assert.equal(staleFast.probedAt, '2026-01-01T00:00:01.000Z');
+      assert.equal(
+        revalidateReleased,
+        false,
+        'preferCached must return stale entry immediately without waiting for background revalidation',
+      );
+      await waitUntil(
+        () => probeCalls.codex === callsAfterWarm + 1,
+        2_000,
+        'stale-while-revalidate background trigger',
+      );
+      releaseRevalidate!();
+      releaseRevalidate = undefined;
+      probeGate = null;
+      await waitUntil(
+        () => shortTtlService!.getCachedModels(wsPathA)?.probedAt === '2026-01-01T00:00:02.000Z',
+        2_000,
+        'stale-while-revalidate cache update',
+      );
+      assert.equal(
+        probeCalls.codex,
+        callsAfterWarm + 1,
+        'Stale-while-revalidate must trigger exactly one background refresh',
+      );
     } finally {
+      releaseRevalidate?.();
+      await shortTtlService?.dispose();
+      await service?.dispose();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
