@@ -374,8 +374,9 @@ export async function mountAndBuildRunRecord(params: {
     req.allowPaths.length === 0 ||
     internalOpts?.allowWholeWorkspace === true;
 
+  const deferBeforeWritableTurn = setup.driver.supportsSessionSlotAcquired === true;
   const baseline =
-    workspaceBound && effectiveCwd !== undefined
+    !deferBeforeWritableTurn && workspaceBound && effectiveCwd !== undefined
       ? await params.mounter.captureWorkspaceBaseline(effectiveCwd, { skipNestedGitScan })
       : null;
   const baselineRef: { current: unknown } = { current: baseline };
@@ -410,7 +411,6 @@ export async function mountAndBuildRunRecord(params: {
         }
       : null;
 
-  const deferBeforeWritableTurn = setup.driver.supportsSessionSlotAcquired === true;
   if (
     !deferBeforeWritableTurn &&
     writableTurnContext !== null &&
@@ -546,6 +546,10 @@ export function invokeDriverStartTurn(params: {
       ? { allowWholeWorkspace: internalOpts.allowWholeWorkspace }
       : {}),
     skipNestedGitScan: mounted.skipNestedGitScan,
+    ...(mounted.baselineRef.current !== null
+      ? { precomputedBaseline: mounted.baselineRef.current }
+      : {}),
+    getPrecomputedBaseline: () => mounted.baselineRef.current,
     ...(mounted.effectiveAllowedMcpTools !== undefined
       ? { allowedMcpTools: mounted.effectiveAllowedMcpTools }
       : {}),

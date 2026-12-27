@@ -462,14 +462,17 @@ export class CodexDriver implements AgentDriver {
       if (rt.abortRequested) {
         return finishCodexAborted(rt, null);
       }
+      const suppliedBaseline = rt.req.getPrecomputedBaseline?.() ?? rt.req.precomputedBaseline;
       const baseline =
         rt.req.workspaceBound !== false && rt.req.cwd
-          ? await this.mounter.captureWorkspaceBaseline(rt.req.cwd, {
-              requireGitRepo: false,
-              ...(rt.req.skipNestedGitScan !== undefined
-                ? { skipNestedGitScan: rt.req.skipNestedGitScan }
-                : {}),
-            })
+          ? suppliedBaseline != null
+            ? (suppliedBaseline as Awaited<ReturnType<SessionOverlay['captureWorkspaceBaseline']>>)
+            : await this.mounter.captureWorkspaceBaseline(rt.req.cwd, {
+                requireGitRepo: false,
+                ...(rt.req.skipNestedGitScan !== undefined
+                  ? { skipNestedGitScan: rt.req.skipNestedGitScan }
+                  : {}),
+              })
           : null;
       if (rt.timedOut && !rt.userAborted) {
         return finishCodexTimedOut(rt);

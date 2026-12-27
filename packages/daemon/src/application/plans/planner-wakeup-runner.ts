@@ -1,4 +1,5 @@
 import {
+  type AdapterId,
   type ExecutionPlan,
   type IsolationMode,
   type MessageChangedFileRef,
@@ -180,6 +181,7 @@ export async function executePlannerWakeupImpl(
     readonly skillIds: readonly string[];
     readonly hintedPlanId: string | null;
     readonly plannerAgentIdOverride?: string | null;
+    readonly adapterOverride?: AdapterId | null | undefined;
     readonly modelOverride?: string | null | undefined;
     readonly effortOverride?: ReasoningEffort | null | undefined;
     readonly orchestratorReadOnly?: boolean;
@@ -230,7 +232,8 @@ export async function executePlannerWakeupImpl(
     input.routingReceipt === undefined ||
     input.routingReceipt === null ||
     rawChannel.defaultRoleId !== null;
-  const adapterOverride = applyPlannerChannelOverrides ? rawChannel.sessionAdapterOverride : null;
+  const adapterOverride =
+    input.adapterOverride ?? (applyPlannerChannelOverrides ? rawChannel.sessionAdapterOverride : null);
   const plannerAgent: RosterAgent =
     adapterOverride == null || adapterOverride === basePlannerAgent.adapterId
       ? basePlannerAgent
@@ -296,6 +299,9 @@ export async function executePlannerWakeupImpl(
       ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
       ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
       ...(currentPlanId !== null ? { planId: currentPlanId } : {}),
+      ...(input.routingReceipt !== undefined && input.routingReceipt !== null
+        ? { routingReceipt: input.routingReceipt }
+        : {}),
     };
     const sysMessage = ctx.messagesRepo.create({
       channelId: rawChannel.id,

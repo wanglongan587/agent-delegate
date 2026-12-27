@@ -271,12 +271,16 @@ export function startClaudeTurnImpl(
 
     try {
       if (ctx.mounter !== undefined && req.workspaceBound !== false) {
-        baseline = await ctx.mounter.captureWorkspaceBaseline(plan.cwd, {
-          requireGitRepo: false,
-          ...(req.skipNestedGitScan !== undefined
-            ? { skipNestedGitScan: req.skipNestedGitScan }
-            : {}),
-        });
+        const suppliedBaseline = req.getPrecomputedBaseline?.() ?? req.precomputedBaseline;
+        baseline =
+          suppliedBaseline != null
+            ? (suppliedBaseline as WorkspaceBaseline)
+            : await ctx.mounter.captureWorkspaceBaseline(plan.cwd, {
+                requireGitRepo: false,
+                ...(req.skipNestedGitScan !== undefined
+                  ? { skipNestedGitScan: req.skipNestedGitScan }
+                  : {}),
+              });
       }
     } catch (err) {
       publishSpawnOutcome(null);

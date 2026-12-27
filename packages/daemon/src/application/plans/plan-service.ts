@@ -1,4 +1,5 @@
 import {
+  type AdapterId,
   type ApprovePlanResponse,
   type CancelPlanResponse,
   type Channel,
@@ -236,6 +237,7 @@ export class PlanService {
     readonly triggerTurnLoop: boolean;
     readonly roleId?: string | null;
     readonly mentionedAgentIds?: readonly string[];
+    readonly adapterOverride?: AdapterId | null;
     readonly modelOverride?: string | null;
     readonly effortOverride?: ReasoningEffort | null;
     readonly immediate?: boolean;

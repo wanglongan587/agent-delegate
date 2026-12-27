@@ -340,6 +340,7 @@ async function probeCodexEngine(
   let topLevelModel: string | null = null;
   let parsedEffort: ReasoningEffort | null = null;
   let catalogPathFromToml: string | null = null;
+  let hasCustomProvider = false;
   const codexSupportedEfforts: ReasoningEffort[] = [...CODEX_SUPPORTED_EFFORTS];
 
   for (const filePath of tomlFiles) {
@@ -352,6 +353,9 @@ async function probeCodexEngine(
           topLevelModel = parsed.model;
         }
         pushUnique(models, parsed.model);
+      }
+      if (parsed.modelProvider !== null || parsed.openaiBaseUrl !== null) {
+        hasCustomProvider = true;
       }
       if (parsed.modelCatalogJson !== null && catalogPathFromToml === null) {
         catalogPathFromToml = path.isAbsolute(parsed.modelCatalogJson)
@@ -369,8 +373,10 @@ async function probeCodexEngine(
     }
   }
 
-  const candidateCatalogPath = catalogPathFromToml ?? path.join(codexHome, 'magpie-models.json');
-  if (isExistingFile(candidateCatalogPath)) {
+  const candidateCatalogPath =
+    catalogPathFromToml ??
+    (hasCustomProvider ? path.join(codexHome, 'magpie-models.json') : null);
+  if (candidateCatalogPath !== null && isExistingFile(candidateCatalogPath)) {
     pushUnique(configSources, candidateCatalogPath);
     const catalogJson = readJsonFileSafe(candidateCatalogPath);
     const catalogModels = Array.isArray(catalogJson)
@@ -572,7 +578,8 @@ async function probeOpenCodeEngine(
           binary: opencodeBinary,
           args: ['models'],
           env: paths.env,
-          cwd: workspacePath ?? os.tmpdir(),
+          // Always probe in tmpdir so `opencode models` never writes `.git/opencode` into user repos.
+          cwd: os.tmpdir(),
           timeoutMs: deps.probeTimeoutMs,
           signal,
         })

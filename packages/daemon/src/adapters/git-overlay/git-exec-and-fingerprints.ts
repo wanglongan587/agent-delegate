@@ -6,9 +6,11 @@ import { promisify } from 'node:util';
 import { getErrnoCode } from '../../config/index.js';
 import { isGitMetadataSegmentFast } from '../../domain/allow-paths/path-policy.js';
 import {
+  BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD,
   DEFAULT_MAX_SNAPSHOT_DEPTH,
   DEFAULT_MAX_SNAPSHOT_FILES,
   detectBlockingSpecialEntry,
+  DIRECTORY_SNAPSHOT_IGNORED_DIRS,
   FILE_HASH_CHUNK_BYTES,
   GIT_ENV_VARS_TO_UNSET,
   GIT_EXEC_TIMEOUT_MS,
@@ -441,24 +443,37 @@ export function captureDirectorySnapshot(
   const tolerateLimit = opts?.tolerateLimitExceeded === true;
   let fileCount = 0;
 
-  const walk = (dir: string, relPrefix: string, depth: number): void => {
-    if (depth > maxDepth) {
+  const queue: Array<{ readonly dir: string; readonly relPrefix: string; readonly depth: number }> = [
+    { dir: realCwd, relPrefix: '', depth: 0 },
+  ];
+
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = queue[head]!;
+    if (current.depth > maxDepth) {
       if (tolerateLimit) {
-        return;
+        continue;
       }
       throw new SandboxError(
         'SNAPSHOT_LIMIT_EXCEEDED',
         `Directory snapshot exceeded maximum depth (${maxDepth}) in ${realCwd}.`,
-        { targetPath: dir },
+        { targetPath: current.dir },
       );
     }
 
-    const dirents = fs.readdirSync(dir, { withFileTypes: true });
+    const dirents = fs.readdirSync(current.dir, { withFileTypes: true });
     for (const dirent of dirents) {
+      if (
+        !dirent.isSymbolicLink() &&
+        dirent.isDirectory() &&
+        DIRECTORY_SNAPSHOT_IGNORED_DIRS.has(dirent.name)
+      ) {
+        continue;
+      }
+
       fileCount += 1;
       if (fileCount > maxFiles) {
         if (tolerateLimit) {
-          return;
+          return entries;
         }
         throw new SandboxError(
           'SNAPSHOT_LIMIT_EXCEEDED',
@@ -466,8 +481,9 @@ export function captureDirectorySnapshot(
           { targetPath: realCwd },
         );
       }
-      const abs = path.join(dir, dirent.name);
-      const rel = relPrefix.length === 0 ? dirent.name : `${relPrefix}/${dirent.name}`;
+
+      const abs = path.join(current.dir, dirent.name);
+      const rel = current.relPrefix.length === 0 ? dirent.name : `${current.relPrefix}/${dirent.name}`;
 
       if (dirent.isSymbolicLink()) {
         entries.set(rel, { kind: 'symlink', target: fs.readlinkSync(abs) });
@@ -476,17 +492,25 @@ export function captureDirectorySnapshot(
 
       if (dirent.isDirectory()) {
         if (isGitMetadataSegmentFast(dirent.name)) {
-          entries.set(rel, { kind: 'dir' });
+          // Record `.git` directory presence + HEAD hash without recursing into objects/worktrees/FETCH_HEAD.
+          const headHash = hashRegularFileNoFollow(path.join(abs, 'HEAD'));
+          entries.set(rel, { kind: 'dir', nestedGitHead: headHash ? headHash.sha256 : null });
+          continue;
         }
-        walk(abs, rel, depth + 1);
+        queue.push({ dir: abs, relPrefix: rel, depth: current.depth + 1 });
         continue;
       }
 
-      entries.set(rel, fingerprintWorktreePath(abs));
+      entries.set(
+        rel,
+        fingerprintWorktreePath(
+          abs,
+          fileCount > BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD ? { statOnly: true } : undefined,
+        ),
+      );
     }
-  };
+  }
 
-  walk(realCwd, '', 0);
   return entries;
 }
 

@@ -411,6 +411,7 @@ export function anchorSuppliedRootRaw(cwd: string): string | null {
 export const NON_REGULAR_HEAD_SENTINEL = '__NON_REGULAR_HEAD__';
 export const ROOT_DOT_GIT_META_KEY = '__ROOT_DOT_GIT__';
 export const REFS_HEADS_PREFIX = 'refs/heads/';
+export const REFS_REMOTES_PREFIX = 'refs/remotes/';
 export const REFS_DELEGATE_PREFIX = 'refs/heads/delegate/';
 
 export const WORKSPACE_GIT_CONTROL_FILES: ReadonlySet<string> = new Set<string>([
@@ -431,6 +432,17 @@ export const WORKSPACE_DEFERRED_BULKY_DIRS: ReadonlySet<string> = new Set<string
   '.pnpm-store',
   '.gradle',
   '__pycache__',
+]);
+
+export const DIRECTORY_SNAPSHOT_IGNORED_DIRS: ReadonlySet<string> = new Set<string>([
+  ...WORKSPACE_DEFERRED_BULKY_DIRS,
+  'dist',
+  'build',
+  'out',
+  'coverage',
+  '.vite',
+  '.parcel-cache',
+  '.svelte-kit',
 ]);
 
 const GIT_SCAN_LIMIT_OR_IO_KINDS: ReadonlySet<string> = new Set<string>([
@@ -454,6 +466,14 @@ export const FAST_GIT_META_KEY_REGEX =
 export const MUTATING_PSEUDOREFS = [
   'ORIG_HEAD',
   'FETCH_HEAD',
+  'MERGE_HEAD',
+  'CHERRY_PICK_HEAD',
+  'REVERT_HEAD',
+  'BISECT_HEAD',
+] as const;
+
+export const SCOPED_MUTATING_PSEUDOREFS = [
+  'ORIG_HEAD',
   'MERGE_HEAD',
   'CHERRY_PICK_HEAD',
   'REVERT_HEAD',

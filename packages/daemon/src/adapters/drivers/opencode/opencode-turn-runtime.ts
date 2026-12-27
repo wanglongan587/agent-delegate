@@ -165,6 +165,8 @@ export async function finishOpenCodeCompleted(
   mounter: SessionOverlay,
   baseline: WorkspaceBaseline | null,
 ): Promise<DriverTurnResult> {
+  let allowPathsVerified = false;
+  let verifiedChangedPaths: readonly string[] | undefined;
   if (rt.req.workspaceBound !== false && rt.req.cwd && baseline !== null) {
     const allowWholeWorkspace =
       rt.req.allowWholeWorkspace !== undefined
@@ -179,7 +181,7 @@ export async function finishOpenCodeCompleted(
       baseline,
       rt.req.allowPaths ?? [],
       {
-        readOnly: rt.req.readOnly,
+        readOnly: rt.req.readOnly === true || rt.req.disableAllTools === true,
         allowWholeWorkspace,
         requireGitRepo: false,
         ...(rt.req.skipNestedGitScan !== undefined
@@ -196,6 +198,8 @@ export async function finishOpenCodeCompleted(
         verification.outOfScopePaths,
       );
     }
+    allowPathsVerified = true;
+    verifiedChangedPaths = verification.changedPaths;
   }
   rt.queue.push(
     createCanonicalEvent({
@@ -222,6 +226,7 @@ export async function finishOpenCodeCompleted(
     durationMs: Date.now() - rt.startedAt,
     exitCode: rt.exitCode,
     ...(rt.usage !== undefined ? { usage: rt.usage } : {}),
+    ...(allowPathsVerified ? { allowPathsVerified: true, verifiedChangedPaths } : {}),
   };
   rt.queue.complete();
   return result;

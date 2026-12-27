@@ -159,6 +159,8 @@ export async function finishCodexCompleted(
   mounter: SessionOverlay,
   baseline: WorkspaceBaseline | null,
 ): Promise<DriverTurnResult> {
+  let allowPathsVerified = false;
+  let verifiedChangedPaths: readonly string[] | undefined;
   if (rt.req.workspaceBound !== false && rt.req.cwd && baseline !== null) {
     const allowWholeWorkspace =
       rt.req.allowWholeWorkspace !== undefined
@@ -173,7 +175,7 @@ export async function finishCodexCompleted(
       baseline,
       rt.req.allowPaths ?? [],
       {
-        readOnly: rt.req.readOnly,
+        readOnly: rt.req.readOnly === true || rt.req.disableAllTools === true,
         allowWholeWorkspace,
         requireGitRepo: false,
         ...(rt.req.skipNestedGitScan !== undefined
@@ -190,6 +192,8 @@ export async function finishCodexCompleted(
         verification.outOfScopePaths,
       );
     }
+    allowPathsVerified = true;
+    verifiedChangedPaths = verification.changedPaths;
   }
   rt.stopReason = 'completed';
   rt.queue.push(
@@ -217,6 +221,7 @@ export async function finishCodexCompleted(
     durationMs: Date.now() - rt.startedAt,
     exitCode: rt.exitCode,
     ...(rt.usage !== undefined ? { usage: rt.usage } : {}),
+    ...(allowPathsVerified ? { allowPathsVerified: true, verifiedChangedPaths } : {}),
   };
   rt.queue.complete();
   return result;

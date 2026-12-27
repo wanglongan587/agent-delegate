@@ -1,4 +1,5 @@
 import {
+  type AdapterId,
   clampEffortToSupported,
   type DoctorReport,
   type DriversModelsResponse,
@@ -41,6 +42,9 @@ export interface TaskTriageInput {
   readonly mentionedAgentIds?: readonly string[];
   readonly explicitRoleId?: string | null;
   readonly hasImage?: boolean;
+  readonly adapterOverride?: AdapterId | null;
+  readonly modelOverride?: string | null;
+  readonly effortOverride?: ReasoningEffort | null;
   readonly candidatePaths?: readonly string[];
   readonly isSubtaskOrigin?: boolean;
   readonly routingGroup: TaskRoutingGroup;
@@ -297,27 +301,43 @@ export class TaskTriageRouter {
       readonly applyChannelOverrides?: boolean;
     }): TaskTriageDecision => {
       const useChannelOverrides = params.applyChannelOverrides === true;
-      const effectiveAdapter = useChannelOverrides
-        ? (input.channel?.sessionAdapterOverride ?? params.agent.adapterId)
-        : params.agent.adapterId;
-      const effectiveModel = useChannelOverrides
-        ? (input.channel?.sessionModelOverride ?? params.agent.model ?? null)
-        : (params.agent.model ?? null);
+      const hasTurnOverride =
+        input.adapterOverride != null ||
+        input.modelOverride != null ||
+        input.effortOverride != null;
+      const effectiveAdapter =
+        input.adapterOverride ??
+        (useChannelOverrides ? input.channel?.sessionAdapterOverride : null) ??
+        params.agent.adapterId;
+      const adapterChanged = effectiveAdapter !== params.agent.adapterId;
+      const effectiveModel =
+        input.modelOverride ??
+        (useChannelOverrides ? input.channel?.sessionModelOverride : null) ??
+        (adapterChanged ? null : (params.agent.model ?? null));
       const rawDesiredEffort =
+        input.effortOverride ??
         (useChannelOverrides ? input.channel?.sessionEffortOverride : null) ??
         params.effortOverride ??
-        params.agent.reasoningEffort ??
-        null;
+        (adapterChanged ? null : (params.agent.reasoningEffort ?? null));
       const supportedEfforts = resolveSupportedEffortsForAgent(
         { ...params.agent, adapterId: effectiveAdapter },
         input.driversModels,
       );
       const effectiveEffort = clampEffortToSupported(rawDesiredEffort, supportedEfforts);
+      const effectiveExecutionMode: 'direct_specialist' | 'planner_dag' =
+        params.executionMode === 'planner_dag' &&
+        input.adapterOverride != null &&
+        !supportsPlannerMcp(effectiveAdapter, input.doctorReport)
+          ? 'direct_specialist'
+          : params.executionMode;
       const readOnly =
-        params.executionMode === 'planner_dag' ||
+        effectiveExecutionMode === 'planner_dag' ||
         (params.agent.permissionMode ?? 'workspace_write') === 'readonly_review';
-      const allowPostVerify = !(params.executionMode === 'direct_specialist' && readOnly);
+      const allowPostVerify = !(effectiveExecutionMode === 'direct_specialist' && readOnly);
       const latencyMs = Math.max(0, Date.now() - startMs);
+      const effectiveReason = hasTurnOverride
+        ? `${params.reason} · 本轮按手选引擎/模型执行`
+        : params.reason;
 
       const receipt = TaskRoutingReceiptSchema.parse({
         routingGroupId: group.id,
@@ -325,13 +345,14 @@ export class TaskTriageRouter {
         matchedRuleId: params.matchedRuleId,
         matchedRuleIndex: params.matchedRuleIndex,
         matchedRuleName: params.matchedRuleName,
-        executionMode: params.executionMode,
+        executionMode: effectiveExecutionMode,
         selectedRoleId: params.agent.id,
         selectedRoleName: params.agent.displayName,
         selectedRoleMonogram: params.agent.monogram ?? null,
         selectedAdapterId: effectiveAdapter,
         selectedModel: effectiveModel,
         selectedEffort: effectiveEffort,
+        ...(hasTurnOverride ? { manualOverride: true } : {}),
         readOnly,
         usedFallbackFromRoleId: params.usedFallbackFromRoleId,
         usedFallbackReason: params.usedFallbackReason,
@@ -341,14 +362,14 @@ export class TaskTriageRouter {
         difficulty: params.classification?.difficulty ?? null,
         category: params.classification?.category ?? null,
         isCrossDomainMultiStep: params.classification?.isCrossDomainMultiStep ?? false,
-        reason: params.reason,
+        reason: effectiveReason,
         latencyMs,
       });
 
       return {
         receipt,
         targetAgent: params.agent,
-        executionMode: params.executionMode,
+        executionMode: effectiveExecutionMode,
         effectiveEffort,
         readOnly,
         verifyReviewerAgent: allowPostVerify ? params.verifyReviewer : null,

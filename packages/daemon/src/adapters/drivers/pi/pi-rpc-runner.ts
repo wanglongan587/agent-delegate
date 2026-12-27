@@ -312,6 +312,8 @@ async function finishPiRpcOutcome(
     await runtime.waitForTurnTasks();
   }
 
+  let allowPathsVerified = false;
+  let verifiedChangedPaths: readonly string[] | undefined;
   if (c.mounter !== undefined && c.baseline !== null && req.workspaceBound !== false) {
     let outOfScope: readonly string[] = [];
     try {
@@ -320,7 +322,7 @@ async function finishPiRpcOutcome(
         c.baseline,
         req.allowPaths ?? [],
         {
-          readOnly: req.readOnly,
+          readOnly: req.readOnly === true || req.disableAllTools === true,
           allowWholeWorkspace:
             req.allowWholeWorkspace === true &&
             req.readOnly !== true &&
@@ -336,6 +338,10 @@ async function finishPiRpcOutcome(
           plan.agentDir,
           verification.outOfScopePaths,
         );
+      }
+      if (outOfScope.length === 0) {
+        allowPathsVerified = true;
+        verifiedChangedPaths = verification.changedPaths;
       }
     } catch (err) {
       if (usePool) {
@@ -412,6 +418,7 @@ async function finishPiRpcOutcome(
       durationMs,
       exitCode,
       ...(completedUsage !== undefined ? { usage: completedUsage } : {}),
+      ...(allowPathsVerified ? { allowPathsVerified: true, verifiedChangedPaths } : {}),
     },
     createCanonicalEvent({
       type: 'turn_completed',

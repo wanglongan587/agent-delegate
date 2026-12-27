@@ -178,6 +178,8 @@ export async function resolveClaudeTurnOutcome(input: {
     ...usage,
   });
 
+  let allowPathsVerified = false;
+  let verifiedChangedPaths: readonly string[] | undefined;
   if (mounter !== undefined && baseline !== null && req.workspaceBound !== false) {
     let outOfScope: readonly string[] = [];
     let verifyError: unknown = null;
@@ -187,7 +189,7 @@ export async function resolveClaudeTurnOutcome(input: {
         baseline,
         req.allowPaths ?? [],
         {
-          readOnly: req.readOnly,
+          readOnly: req.readOnly === true || req.disableAllTools === true,
           allowWholeWorkspace:
             req.allowWholeWorkspace === true &&
             req.readOnly !== true &&
@@ -199,6 +201,9 @@ export async function resolveClaudeTurnOutcome(input: {
       );
       if (!verification.ok) {
         outOfScope = verification.outOfScopePaths;
+      } else {
+        allowPathsVerified = true;
+        verifiedChangedPaths = verification.changedPaths;
       }
     } catch (err) {
       verifyError = err;
@@ -239,6 +244,7 @@ export async function resolveClaudeTurnOutcome(input: {
       durationMs,
       exitCode: exit.exitCode,
       usage,
+      ...(allowPathsVerified ? { allowPathsVerified: true, verifiedChangedPaths } : {}),
     },
     terminal: createCanonicalEvent({
       type: 'turn_completed',

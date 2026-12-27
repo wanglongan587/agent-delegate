@@ -113,11 +113,22 @@ export async function executeDirectSpecialistTurnImpl(
     input.req.isVerificationTurn !== true &&
     (input.req.routingReceipt === undefined ||
       (rawChannel.defaultRoleId !== null && rawChannel.defaultRoleId === rosterAgent.id));
-  const adapterOverride = applyChannelOverrides ? rawChannel.sessionAdapterOverride : null;
+  const adapterOverride =
+    input.req.isVerificationTurn !== true
+      ? (input.req.adapterOverride ??
+          (applyChannelOverrides ? rawChannel.sessionAdapterOverride : null))
+      : null;
   const agent: RosterAgent =
     adapterOverride == null || adapterOverride === rosterAgent.adapterId
       ? rosterAgent
-      : { ...rosterAgent, adapterId: adapterOverride, model: null, reasoningEffort: null };
+      : {
+          ...rosterAgent,
+          adapterId: adapterOverride,
+          model: null,
+          reasoningEffort: null,
+          executionTarget:
+            adapterOverride === 'antigravity' ? rosterAgent.executionTarget : 'headless_cli',
+        };
 
   const effectiveModel =
     input.req.modelOverride ??
@@ -130,6 +141,15 @@ export async function executeDirectSpecialistTurnImpl(
     agent.reasoningEffort ??
     undefined;
 
+  const directReadOnly =
+    input.req.readOnlyOverride === true ||
+    input.req.isVerificationTurn === true ||
+    (agent.permissionMode ?? 'workspace_write') === 'readonly_review';
+  let effectiveReceipt: TaskRoutingReceipt | undefined =
+    input.req.routingReceipt !== undefined
+      ? { ...input.req.routingReceipt, readOnly: directReadOnly }
+      : undefined;
+
   const publishSpecialistFailure = (detail: string, runId: string | null): void => {
     if (isCancelled() || !ctx.isStoreOpen()) {
       return;
@@ -141,6 +161,7 @@ export async function executeDirectSpecialistTurnImpl(
       ...(runId !== null ? { runId } : {}),
       ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
       ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+      ...(effectiveReceipt !== undefined ? { routingReceipt: effectiveReceipt } : {}),
     };
     const sysMessage = ctx.messagesRepo.create({
       channelId: rawChannel.id,
@@ -211,15 +232,6 @@ export async function executeDirectSpecialistTurnImpl(
       return;
     }
   }
-
-  const directReadOnly =
-    input.req.readOnlyOverride === true ||
-    input.req.isVerificationTurn === true ||
-    (agent.permissionMode ?? 'workspace_write') === 'readonly_review';
-  let effectiveReceipt: TaskRoutingReceipt | undefined =
-    input.req.routingReceipt !== undefined
-      ? { ...input.req.routingReceipt, readOnly: directReadOnly }
-      : undefined;
 
   if (
     agent.executionTarget === 'antigravity_ide' &&

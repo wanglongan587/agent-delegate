@@ -281,7 +281,9 @@ export async function awaitAndVerifyTurnResult(params: {
       return;
     }
 
-    if (
+    if (result.allowPathsVerified === true) {
+      verifiedChangedPaths = result.verifiedChangedPaths ?? [];
+    } else if (
       baseline !== null &&
       effectiveCwd !== undefined &&
       result.status === 'completed' &&

@@ -89,7 +89,8 @@ export function extractThinkingText(events: readonly CanonicalAgentEvent[]): str
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-const NON_RETRYABLE_POLICY_ERROR_RE = /out-of-scope edits|allow_paths verification failed|permission denied/i;
+const NON_RETRYABLE_POLICY_ERROR_RE =
+  /out-of-scope\s+(?:edits|paths)|allow[_-]paths verification failed|git_metadata_protected|read_only_violation|permission denied/i;
 
 export function isPolicyFailureCompletion(completion: {
   readonly policyFailureKind?: string | null;

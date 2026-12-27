@@ -148,8 +148,12 @@ describe('M2 ModelProbeService', () => {
         JSON.stringify({ model: 'claude-sonnet-4-5-custom' }),
       );
 
-      // Codex config.toml + *.config.toml + auth.json
+      // Codex config.toml + *.config.toml + auth.json + unreferenced stale magpie-models.json
       fs.writeFileSync(path.join(codexHomeDir, 'auth.json'), '{"token":"fake"}');
+      fs.writeFileSync(
+        path.join(codexHomeDir, 'magpie-models.json'),
+        JSON.stringify({ models: [{ slug: 'auto/qwen4-max' }, { slug: 'group/dynamic' }] }),
+      );
       fs.writeFileSync(
         path.join(codexHomeDir, 'config.toml'),
         [
@@ -303,6 +307,11 @@ describe('M2 ModelProbeService', () => {
       assert.equal(codex.defaultModel, 'gpt-5.3-codex');
       assert.ok(codex.models.includes('o4-mini'));
       assert.ok(codex.models.includes('gpt-5-pro-team'));
+      assert.equal(
+        codex.models.includes('auto/qwen4-max'),
+        false,
+        'Native Codex config without model_catalog_json/custom provider must not load stale magpie-models.json',
+      );
       assert.ok(codex.quota !== null && codex.quota.adapterId === 'codex');
 
       // OpenCode
@@ -459,6 +468,43 @@ describe('M2 ModelProbeService', () => {
       const r4 = await service.getModels({ refresh: true });
       assert.equal(r4.cached, false);
       assert.deepEqual(probeCalls, { 'claude-code': 2, codex: 2, opencode: 2, pi: 2, antigravity: 2 });
+
+      // Multi-key cache: querying with a workspacePath must NOT evict the default ('') key!
+      const wsPathA = path.join(tmp, 'ws-a');
+      fs.mkdirSync(wsPathA, { recursive: true });
+      const rWsPrefer = await service.getModels({ workspacePath: wsPathA, preferCached: true });
+      assert.equal(rWsPrefer.cached, true, 'preferCached should immediately return warm default cache without blocking');
+
+      // Wait briefly for background workspace refresh, then verify both keys stay cached with zero thrashing.
+      await new Promise((r) => setTimeout(r, 80));
+      const callsAfterBg = { ...probeCalls };
+      const rDefaultAgain = await service.getModels();
+      const rWsAgain = await service.getModels({ workspacePath: wsPathA });
+      assert.equal(rDefaultAgain.cached, true);
+      assert.equal(rWsAgain.cached, true);
+      assert.deepEqual(probeCalls, callsAfterBg, 'Alternating default and workspace keys must not thrash cache');
+
+      // Stale-while-revalidate: preferCached returns immediately even after cache TTL expires!
+      const shortTtlService = new ModelProbeService({
+        registry,
+        env,
+        userHomeDir: homeDir,
+        fetchImpl: failingFetch,
+        localProbeTimeoutMs: 200,
+        cacheTtlMs: 30,
+        platform: 'win32',
+      });
+      await shortTtlService.getModels({ workspacePath: wsPathA });
+      await new Promise((r) => setTimeout(r, 50));
+      const t0 = Date.now();
+      const staleFast = await shortTtlService.getModels({
+        workspacePath: wsPathA,
+        preferCached: true,
+      });
+      assert.equal(staleFast.cached, true);
+      assert.ok(Date.now() - t0 < 20, 'preferCached must return stale entry immediately without blocking');
+      await new Promise((r) => setTimeout(r, 60));
+      await shortTtlService.dispose();
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

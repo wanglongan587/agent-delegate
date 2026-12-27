@@ -140,6 +140,7 @@ export interface ChannelTurnQueuePayloadPort {
     mentionedAgentIds?: string[];
     mentionedSkillIds?: string[];
     attachmentIds?: string[];
+    adapterOverride?: AdapterId | null;
     modelOverride?: string | null;
     effortOverride?: ReasoningEffort | null;
     afterMessageId?: number | null;
@@ -157,6 +158,7 @@ export interface ChannelTurnQueueRowPort {
     readonly mentionedAgentIds?: readonly string[];
     readonly mentionedSkillIds?: readonly string[];
     readonly attachmentIds?: readonly string[];
+    readonly adapterOverride?: AdapterId | null;
     readonly modelOverride?: string | null;
     readonly effortOverride?: ReasoningEffort | null;
     readonly afterMessageId?: number | null;
@@ -173,6 +175,7 @@ export interface EnqueueChannelQueueRowInputPort {
     readonly mentionedAgentIds?: readonly string[];
     readonly mentionedSkillIds?: readonly string[];
     readonly attachmentIds?: readonly string[];
+    readonly adapterOverride?: AdapterId | null;
     readonly modelOverride?: string | null;
     readonly effortOverride?: ReasoningEffort | null;
     readonly createdAt?: string;

@@ -9,12 +9,15 @@ import {
   readSmallRegularFileTrimmed,
   REFS_DELEGATE_PREFIX,
   REFS_HEADS_PREFIX,
+  REFS_REMOTES_PREFIX,
+  SCOPED_MUTATING_PSEUDOREFS,
 } from './git-fs-primitives.js';
 
 function collectSupplementalRefEntries(
   dir: string,
   prefix: string,
   extraRefs: string[],
+  excludeRemotes = false,
 ): void {
   const refsAbs = path.join(dir, 'refs');
   let refsStat: fs.Stats;
@@ -46,6 +49,9 @@ function collectSupplementalRefEntries(
       const abs = path.join(currentDir, entry.name);
       const rel = `${relBase}/${entry.name}`;
       if (isDaemonManagedDelegateRef(rel)) {
+        continue;
+      }
+      if (excludeRemotes && (rel === 'refs/remotes' || rel.startsWith(REFS_REMOTES_PREFIX))) {
         continue;
       }
       if (entry.isDirectory() && !entry.isSymbolicLink()) {
@@ -106,11 +112,11 @@ export function buildGitRefsDigest(
  */
 function collectRefsDigestExtraEntries(gitDir: string, gitCommonDir: string): string[] {
   const extraRefs: string[] = [];
-  collectSupplementalRefEntries(gitDir, '', extraRefs);
+  collectSupplementalRefEntries(gitDir, '', extraRefs, true);
   if (gitCommonDir !== gitDir) {
-    collectSupplementalRefEntries(gitCommonDir, 'common/', extraRefs);
+    collectSupplementalRefEntries(gitCommonDir, 'common/', extraRefs, true);
   }
-  for (const pseudo of MUTATING_PSEUDOREFS) {
+  for (const pseudo of SCOPED_MUTATING_PSEUDOREFS) {
     const read = readSmallRegularFileTrimmed(path.join(gitDir, pseudo), 4096);
     if (read.kind === 'file') {
       extraRefs.push(`pseudo:${pseudo}\0${read.content}`);
@@ -381,7 +387,7 @@ export function buildGitRefsDigestExcludingSiblingWorktrees(
   const heads = new Map<string, string>();
   const nonHeads = new Map<string, string>();
   for (const [name, value] of refEntries) {
-    if (isDaemonManagedDelegateRef(name)) {
+    if (isDaemonManagedDelegateRef(name) || name.startsWith(REFS_REMOTES_PREFIX)) {
       continue;
     }
     if (name.startsWith(REFS_HEADS_PREFIX)) {

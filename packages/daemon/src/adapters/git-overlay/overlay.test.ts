@@ -509,4 +509,96 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
   });
+
+  it('directory_snapshot skips node_modules/dist/.git internals while still catching nested src/.git tampering, and readOnly git verify tolerates git fetch', async () => {
+    const tmpBase = makeTempDir('ad-v4-snapshot-and-fetch-');
+    try {
+      const { paths, daemonToken } = initializeStateRoot(path.join(tmpBase, 'state'));
+      const overlay = new SessionOverlay({ statePaths: paths, daemonToken });
+
+      // 1. Non-git (or bare-corrupted) directory falls back to directory_snapshot:
+      // ignores node_modules & dist, tolerates .git/FETCH_HEAD & .git/worktrees/* churn,
+      // and still detects normal source edits + nested src/.git tampering.
+      const nonGitDir = path.join(tmpBase, 'non-git-workspace');
+      fs.mkdirSync(path.join(nonGitDir, 'src'), { recursive: true });
+      fs.mkdirSync(path.join(nonGitDir, 'node_modules', 'pkg'), { recursive: true });
+      fs.mkdirSync(path.join(nonGitDir, 'dist'), { recursive: true });
+      fs.mkdirSync(path.join(nonGitDir, '.git', 'worktrees', '_readonly-main'), { recursive: true });
+      fs.writeFileSync(path.join(nonGitDir, 'src', 'app.ts'), 'export const a = 1;\n', 'utf8');
+      fs.writeFileSync(path.join(nonGitDir, 'node_modules', 'pkg', 'index.js'), 'module.exports = 1;\n', 'utf8');
+      fs.writeFileSync(path.join(nonGitDir, 'dist', 'bundle.js'), 'console.log(1);\n', 'utf8');
+      fs.writeFileSync(path.join(nonGitDir, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
+      fs.writeFileSync(path.join(nonGitDir, '.git', 'config'), '[core]\n\tbare = true\n', 'utf8');
+
+      const snapBase = await overlay.captureWorkspaceBaseline(nonGitDir);
+      assert.equal(snapBase.mode, 'directory_snapshot');
+      assert.ok(snapBase.directoryEntries.has('src/app.ts'));
+      assert.equal(snapBase.directoryEntries.has('node_modules/pkg/index.js'), false);
+      assert.equal(snapBase.directoryEntries.has('dist/bundle.js'), false);
+
+      // Mutate .git/FETCH_HEAD, .git/worktrees/_readonly-main/HEAD, and dist/ -> must NOT trigger false positive
+      fs.writeFileSync(path.join(nonGitDir, '.git', 'FETCH_HEAD'), 'deadbeef\tbranch main\n', 'utf8');
+      fs.writeFileSync(path.join(nonGitDir, '.git', 'worktrees', '_readonly-main', 'HEAD'), 'deadbeef\n', 'utf8');
+      fs.writeFileSync(path.join(nonGitDir, 'dist', 'bundle.js'), 'console.log(2);\n', 'utf8');
+      const snapAfterFetch = await verifyAllowPaths(nonGitDir, snapBase, [], {
+        readOnly: true,
+      });
+      assert.equal(
+        snapAfterFetch.ok,
+        true,
+        `Expected .git/FETCH_HEAD & dist churn to be tolerated, got: ${JSON.stringify(snapAfterFetch.violations)}`,
+      );
+
+      // Creating nested src/.git MUST still be rejected as git_metadata_protected
+      fs.mkdirSync(path.join(nonGitDir, 'src', '.git'), { recursive: true });
+      fs.writeFileSync(path.join(nonGitDir, 'src', '.git', 'HEAD'), 'ref: refs/heads/evil\n', 'utf8');
+      const snapNestedGit = await verifyAllowPaths(nonGitDir, snapBase, [], {
+        allowWholeWorkspace: true,
+      });
+      assert.equal(snapNestedGit.ok, false);
+      assert.ok(snapNestedGit.violations.some((v) => v.reason === 'git_metadata_protected'));
+
+      // 2. Normal Git repo in readOnly mode: `git fetch` updates FETCH_HEAD & refs/remotes/*
+      // without failing, whereas mutating local refs/heads/* or tags STILL fails!
+      const remoteRepo = path.join(tmpBase, 'remote-repo');
+      initGitRepo(remoteRepo);
+      const localRepo = path.join(tmpBase, 'local-repo');
+      execFileSync('git', ['clone', remoteRepo, localRepo], { stdio: 'ignore' });
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: localRepo });
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: localRepo });
+
+      // Advance remote by 1 commit after cloning
+      fs.writeFileSync(path.join(remoteRepo, 'src', 'remote-only.ts'), 'export const r = 1;\n', 'utf8');
+      execFileSync('git', ['add', '-A'], { cwd: remoteRepo });
+      execFileSync('git', ['commit', '-m', 'remote advance'], { cwd: remoteRepo });
+
+      const gitRoBase = await overlay.captureWorkspaceBaseline(localRepo);
+      assert.equal(gitRoBase.mode, 'git');
+
+      // Perform `git fetch origin` during readOnly turn -> MUST pass
+      execFileSync('git', ['fetch', 'origin'], { cwd: localRepo, stdio: 'ignore' });
+      const gitAfterFetch = await verifyAllowPaths(localRepo, gitRoBase, [], {
+        readOnly: true,
+      });
+      assert.equal(
+        gitAfterFetch.ok,
+        true,
+        `Expected readOnly git verify to tolerate git fetch, got: ${JSON.stringify(gitAfterFetch.violations)}`,
+      );
+
+      // Creating a local tag during readOnly turn -> MUST still fail!
+      execFileSync('git', ['tag', 'rogue-tag'], { cwd: localRepo, stdio: 'ignore' });
+      const gitAfterTag = await verifyAllowPaths(localRepo, gitRoBase, [], {
+        readOnly: true,
+      });
+      assert.equal(gitAfterTag.ok, false);
+      assert.ok(
+        gitAfterTag.violations.some(
+          (v) => v.reason === 'read_only_violation' || v.reason === 'git_metadata_protected',
+        ),
+      );
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
 });
