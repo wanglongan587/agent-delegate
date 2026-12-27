@@ -149,6 +149,10 @@ export interface DriverTurnRequest {
   readonly allowPaths?: readonly string[];
   readonly allowWholeWorkspace?: boolean;
   readonly skipNestedGitScan?: boolean;
+  /** Optional baseline pre-captured by DriverRunService to avoid redundant workspace scans. */
+  readonly precomputedBaseline?: unknown;
+  /** Lazy getter for baselines captured inside onSessionSlotAcquired (e.g. PiDriver). */
+  readonly getPrecomputedBaseline?: () => unknown;
   readonly allowedMcpTools?: readonly string[];
   readonly model?: string;
   readonly reasoningEffort?: ReasoningEffort;
@@ -201,6 +205,9 @@ export interface DriverTurnResult {
   readonly errorMessage?: string;
   readonly usage?: DriverTurnUsage;
   readonly outOfScopePaths?: readonly string[];
+  /** True when the driver already ran post-turn verifyAllowPaths against the turn baseline. */
+  readonly allowPathsVerified?: boolean;
+  readonly verifiedChangedPaths?: readonly string[];
   readonly executionMode?: DriverExecutionMode;
   readonly executionDiagnostic?: string;
   readonly policyFailureKind?: 'permission_denied' | 'ungated_tool_execution';

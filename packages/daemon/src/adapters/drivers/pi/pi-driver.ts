@@ -509,12 +509,16 @@ export class PiDriver {
 
       try {
         if (this.mounter !== undefined && req.workspaceBound !== false) {
-          baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, {
-            requireGitRepo: false,
-            ...(req.skipNestedGitScan !== undefined
-              ? { skipNestedGitScan: req.skipNestedGitScan }
-              : {}),
-          });
+          const suppliedBaseline = req.getPrecomputedBaseline?.() ?? req.precomputedBaseline;
+          baseline =
+            suppliedBaseline != null
+              ? (suppliedBaseline as WorkspaceBaseline)
+              : await this.mounter.captureWorkspaceBaseline(plan.cwd, {
+                  requireGitRepo: false,
+                  ...(req.skipNestedGitScan !== undefined
+                    ? { skipNestedGitScan: req.skipNestedGitScan }
+                    : {}),
+                });
         }
       } catch (err) {
         publishSpawnOutcome(null);

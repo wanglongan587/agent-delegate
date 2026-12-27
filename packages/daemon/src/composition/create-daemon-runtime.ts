@@ -367,6 +367,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     modelProbe
       .getModels({
         refresh: false,
+        preferCached: true,
         ...(workspacePath != null ? { workspacePath } : {}),
       })
       .catch(() => null);
@@ -586,6 +587,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
         },
         {
           ...(item.roleId !== undefined ? { roleId: item.roleId } : {}),
+          ...(item.adapterOverride !== undefined ? { adapterOverride: item.adapterOverride } : {}),
           ...(item.modelOverride !== undefined ? { modelOverride: item.modelOverride } : {}),
           ...(item.effortOverride !== undefined ? { effortOverride: item.effortOverride } : {}),
           immediate: true,

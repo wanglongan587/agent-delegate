@@ -102,26 +102,6 @@ async function makeServiceRig(opts: {
   });
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const baseMounter = new SessionOverlay({ statePaths: paths, daemonToken });
-  const bus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
-  const mcp = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-  let service!: DriverRunService;
-  const driver = new PiDriver({
-    supervisor,
-    broker,
-    mounter: baseMounter,
-    env,
-    ...(opts.persistentSessionPool !== undefined ? { persistentSessionPool: opts.persistentSessionPool } : {}),
-    onProcessSpawned: (info) => service.handleProcessSpawned(info),
-    rpcCertifier: async () => CERT_OK,
-    rpcTimeouts: { handshakeMs: 5_000, commandMs: 5_000, abortWaitMs: 300, exitWaitMs: 300, graceMs: 500 },
-    assetDir: path.join(tmp, 'assets'),
-  });
-  const registry = new DriverRegistry();
-  registry.register(driver);
-  for (const extra of opts.extraDrivers ?? []) {
-    registry.register(extra);
-  }
-
   let mounter = baseMounter;
   if (opts.onVerifyAllowPaths !== undefined) {
     const origVerify = baseMounter.verifyAllowPaths.bind(baseMounter);
@@ -137,6 +117,25 @@ async function makeServiceRig(opts: {
         return Reflect.get(target, prop, receiver);
       },
     });
+  }
+  const bus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const mcp = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+  let service!: DriverRunService;
+  const driver = new PiDriver({
+    supervisor,
+    broker,
+    mounter,
+    env,
+    ...(opts.persistentSessionPool !== undefined ? { persistentSessionPool: opts.persistentSessionPool } : {}),
+    onProcessSpawned: (info) => service.handleProcessSpawned(info),
+    rpcCertifier: async () => CERT_OK,
+    rpcTimeouts: { handshakeMs: 5_000, commandMs: 5_000, abortWaitMs: 300, exitWaitMs: 300, graceMs: 500 },
+    assetDir: path.join(tmp, 'assets'),
+  });
+  const registry = new DriverRegistry();
+  registry.register(driver);
+  for (const extra of opts.extraDrivers ?? []) {
+    registry.register(extra);
   }
 
   service = new DriverRunService({

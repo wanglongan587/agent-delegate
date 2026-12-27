@@ -6,14 +6,17 @@ import { promisify } from 'node:util';
 import { getErrnoCode } from '../../config/index.js';
 import { isGitMetadataSegmentFast } from '../../domain/allow-paths/path-policy.js';
 import {
+  BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD,
   DEFAULT_MAX_SNAPSHOT_DEPTH,
   DEFAULT_MAX_SNAPSHOT_FILES,
   detectBlockingSpecialEntry,
+  DIRECTORY_SNAPSHOT_IGNORED_DIRS,
   FILE_HASH_CHUNK_BYTES,
   GIT_ENV_VARS_TO_UNSET,
   GIT_EXEC_TIMEOUT_MS,
   GIT_MAX_BUFFER_BYTES,
   LARGE_FILE_STAT_FINGERPRINT_BYTES,
+  safeReadlink,
   WORKSPACE_DEFERRED_BULKY_DIRS,
   WORKSPACE_GIT_CONTROL_FILES,
 } from './git-fs-primitives.js';
@@ -431,6 +434,96 @@ export async function queryGitStagedIndexFingerprints(
   return result;
 }
 
+function recordDotGitSecurityEntriesInSnapshot(
+  dotGitAbs: string,
+  dotGitRel: string,
+  entries: Map<string, WorktreeEntryFingerprint>,
+): void {
+  const recordSingle = (subRel: string): void => {
+    try {
+      const fp = fingerprintWorktreePath(path.join(dotGitAbs, subRel));
+      if (fp.kind !== 'missing') {
+        entries.set(`${dotGitRel}/${subRel}`, fp);
+      }
+    } catch {
+      // Unreadable or non-directory intermediate path.
+    }
+  };
+
+  for (const controlFile of ['config', 'config.worktree', 'commondir', 'gitdir']) {
+    recordSingle(controlFile);
+  }
+
+  const guardDirAndFiles = (subDir: string, files: readonly string[]): void => {
+    const dirAbs = path.join(dotGitAbs, subDir);
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(dirAbs);
+    } catch {
+      return;
+    }
+    if (stat.isSymbolicLink()) {
+      entries.set(`${dotGitRel}/${subDir}`, { kind: 'symlink', target: safeReadlink(dirAbs) });
+      return;
+    }
+    if (!stat.isDirectory()) {
+      recordSingle(subDir);
+      return;
+    }
+    for (const file of files) {
+      recordSingle(`${subDir}/${file}`);
+    }
+  };
+
+  guardDirAndFiles('objects/info', ['alternates']);
+  guardDirAndFiles('info', ['exclude', 'attributes', 'grafts', 'sparse-checkout']);
+
+  const hooksDir = path.join(dotGitAbs, 'hooks');
+  let hooksStat: fs.Stats;
+  try {
+    hooksStat = fs.lstatSync(hooksDir);
+  } catch {
+    return;
+  }
+  if (hooksStat.isSymbolicLink()) {
+    entries.set(`${dotGitRel}/hooks`, { kind: 'symlink', target: safeReadlink(hooksDir) });
+    return;
+  }
+  if (!hooksStat.isDirectory()) {
+    recordSingle('hooks');
+    return;
+  }
+
+  let scanned = 0;
+  const walkHooks = (currentDir: string, relBase: string, depth: number): void => {
+    if (depth > 4 || scanned >= 500) {
+      return;
+    }
+    let dirents: fs.Dirent[];
+    try {
+      dirents = fs.readdirSync(currentDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of dirents) {
+      scanned += 1;
+      if (scanned > 500) {
+        return;
+      }
+      const abs = path.join(currentDir, entry.name);
+      const rel = `${relBase}/${entry.name}`;
+      if (entry.isSymbolicLink()) {
+        entries.set(`${dotGitRel}/${rel}`, { kind: 'symlink', target: safeReadlink(abs) });
+      } else if (entry.isDirectory()) {
+        walkHooks(abs, rel, depth + 1);
+      } else {
+        recordSingle(rel);
+      }
+    }
+  };
+  walkHooks(hooksDir, 'hooks', 0);
+}
+
 export function captureDirectorySnapshot(
   realCwd: string,
   maxFiles: number,
@@ -441,24 +534,37 @@ export function captureDirectorySnapshot(
   const tolerateLimit = opts?.tolerateLimitExceeded === true;
   let fileCount = 0;
 
-  const walk = (dir: string, relPrefix: string, depth: number): void => {
-    if (depth > maxDepth) {
+  const queue: Array<{ readonly dir: string; readonly relPrefix: string; readonly depth: number }> = [
+    { dir: realCwd, relPrefix: '', depth: 0 },
+  ];
+
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = queue[head]!;
+    if (current.depth > maxDepth) {
       if (tolerateLimit) {
-        return;
+        continue;
       }
       throw new SandboxError(
         'SNAPSHOT_LIMIT_EXCEEDED',
         `Directory snapshot exceeded maximum depth (${maxDepth}) in ${realCwd}.`,
-        { targetPath: dir },
+        { targetPath: current.dir },
       );
     }
 
-    const dirents = fs.readdirSync(dir, { withFileTypes: true });
+    const dirents = fs.readdirSync(current.dir, { withFileTypes: true });
     for (const dirent of dirents) {
+      if (
+        !dirent.isSymbolicLink() &&
+        dirent.isDirectory() &&
+        DIRECTORY_SNAPSHOT_IGNORED_DIRS.has(dirent.name)
+      ) {
+        continue;
+      }
+
       fileCount += 1;
       if (fileCount > maxFiles) {
         if (tolerateLimit) {
-          return;
+          return entries;
         }
         throw new SandboxError(
           'SNAPSHOT_LIMIT_EXCEEDED',
@@ -466,8 +572,9 @@ export function captureDirectorySnapshot(
           { targetPath: realCwd },
         );
       }
-      const abs = path.join(dir, dirent.name);
-      const rel = relPrefix.length === 0 ? dirent.name : `${relPrefix}/${dirent.name}`;
+
+      const abs = path.join(current.dir, dirent.name);
+      const rel = current.relPrefix.length === 0 ? dirent.name : `${current.relPrefix}/${dirent.name}`;
 
       if (dirent.isSymbolicLink()) {
         entries.set(rel, { kind: 'symlink', target: fs.readlinkSync(abs) });
@@ -476,17 +583,27 @@ export function captureDirectorySnapshot(
 
       if (dirent.isDirectory()) {
         if (isGitMetadataSegmentFast(dirent.name)) {
-          entries.set(rel, { kind: 'dir' });
+          // Record `.git` presence, HEAD hash, and high-risk control/hook/alternates entries
+          // without recursing into objects/, worktrees/, logs/, refs/remotes/, or FETCH_HEAD.
+          const headHash = hashRegularFileNoFollow(path.join(abs, 'HEAD'));
+          entries.set(rel, { kind: 'dir', nestedGitHead: headHash ? headHash.sha256 : null });
+          recordDotGitSecurityEntriesInSnapshot(abs, rel, entries);
+          continue;
         }
-        walk(abs, rel, depth + 1);
+        queue.push({ dir: abs, relPrefix: rel, depth: current.depth + 1 });
         continue;
       }
 
-      entries.set(rel, fingerprintWorktreePath(abs));
+      entries.set(
+        rel,
+        fingerprintWorktreePath(
+          abs,
+          fileCount > BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD ? { statOnly: true } : undefined,
+        ),
+      );
     }
-  };
+  }
 
-  walk(realCwd, '', 0);
   return entries;
 }
 

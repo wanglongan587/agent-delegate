@@ -100,6 +100,7 @@ export interface EnqueueWakeupInput {
   readonly skillIds?: readonly string[];
   readonly immediate?: boolean;
   readonly plannerAgentIdOverride?: string | null;
+  readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly orchestratorReadOnly?: boolean;
@@ -113,6 +114,7 @@ export interface DirectSpecialistTurnInput {
   readonly agent: RosterAgent;
   readonly message?: Message;
   readonly skillIds?: readonly string[];
+  readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly readOnlyOverride?: boolean;
@@ -167,6 +169,7 @@ export interface WakeupChannelState {
   readonly pendingSkillIds: Set<string>;
   pendingPlanId: string | null;
   plannerAgentIdOverride: string | null;
+  adapterOverride: AdapterId | null | undefined;
   modelOverride: string | null | undefined;
   effortOverride: ReasoningEffort | null | undefined;
   orchestratorReadOnly: boolean;

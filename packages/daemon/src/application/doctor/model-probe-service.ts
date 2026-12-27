@@ -18,7 +18,8 @@ import {
 } from './model-probe-integrations.js';
 import { type ProbeResolvedPaths, resolveModelProbePaths } from './model-probe-parsers.js';
 
-export const DEFAULT_MODEL_PROBE_CACHE_TTL_MS = 30_000;
+export const DEFAULT_MODEL_PROBE_CACHE_TTL_MS = 120_000;
+const MAX_MODEL_PROBE_CACHE_ENTRIES = 16;
 export const DEFAULT_MODEL_PROBE_TIMEOUT_MS = 4_000;
 export const DEFAULT_LOCAL_PROBE_TIMEOUT_MS = 800;
 
@@ -39,6 +40,8 @@ export interface ModelProbeServiceOptions {
 export interface GetModelsOptions {
   readonly refresh?: boolean;
   readonly workspacePath?: string | null;
+  /** Prefer any fresh cached probe immediately and refresh the workspace key asynchronously. */
+  readonly preferCached?: boolean;
 }
 
 interface CacheEntry {
@@ -62,7 +65,8 @@ export class ModelProbeService {
   private readonly cacheTtlMs: number;
   private readonly platform: NodeJS.Platform;
 
-  private cache: CacheEntry | null = null;
+  private readonly cacheByKey = new Map<string, CacheEntry>();
+  private latestCacheKey: string | null = null;
   private readonly inflight = new Map<string, Promise<DriversModelsResponse>>();
   private readonly inflightRefresh = new Map<string, Promise<DriversModelsResponse>>();
   private probeSeq = 0;
@@ -117,12 +121,30 @@ export class ModelProbeService {
     this.platform = options.platform ?? process.platform;
   }
 
-  getCachedModels(): DriversModelsResponse | null {
-    return this.cache?.value ?? null;
+  getCachedModels(workspacePath?: string | null): DriversModelsResponse | null {
+    const normalizedKey =
+      typeof workspacePath === 'string' && workspacePath.trim().length > 0
+        ? path.resolve(workspacePath.trim())
+        : null;
+    if (normalizedKey !== null) {
+      const exact = this.cacheByKey.get(normalizedKey);
+      if (exact !== undefined) {
+        return exact.value;
+      }
+    }
+    const globalEntry = this.cacheByKey.get('');
+    if (globalEntry !== undefined) {
+      return globalEntry.value;
+    }
+    if (this.latestCacheKey !== null) {
+      return this.cacheByKey.get(this.latestCacheKey)?.value ?? null;
+    }
+    return null;
   }
 
   clearCache(): void {
-    this.cache = null;
+    this.cacheByKey.clear();
+    this.latestCacheKey = null;
   }
 
   dispose(): Promise<void> {
@@ -148,16 +170,37 @@ export class ModelProbeService {
     const cacheKey = workspacePath ?? '';
     const refresh = opts.refresh === true;
 
-    if (
-      !refresh &&
-      this.cache !== null &&
-      this.cache.key === cacheKey &&
-      Date.now() < this.cache.expiresAtMs
-    ) {
+    const nowMs = Date.now();
+    const cachedExact = this.cacheByKey.get(cacheKey);
+    if (!refresh && cachedExact !== undefined && nowMs < cachedExact.expiresAtMs) {
       return DriversModelsResponseSchema.parse({
-        ...this.cache.value,
+        ...cachedExact.value,
         cached: true,
       });
+    }
+
+    if (!refresh && opts.preferCached === true && !this.disposed) {
+      const fallbackEntry =
+        cachedExact ??
+        this.cacheByKey.get('') ??
+        (this.latestCacheKey !== null ? this.cacheByKey.get(this.latestCacheKey) : undefined);
+      if (fallbackEntry !== undefined) {
+        const needsRefresh = cachedExact === undefined || nowMs >= cachedExact.expiresAtMs;
+        if (
+          needsRefresh &&
+          !this.inflight.has(cacheKey) &&
+          !this.inflightRefresh.has(cacheKey)
+        ) {
+          void this.getModels({
+            workspacePath,
+            refresh: cachedExact !== undefined && nowMs >= cachedExact.expiresAtMs,
+          }).catch(() => {});
+        }
+        return DriversModelsResponseSchema.parse({
+          ...fallbackEntry.value,
+          cached: true,
+        });
+      }
     }
 
     if (this.disposed) {
@@ -186,13 +229,21 @@ export class ModelProbeService {
       this.runFullProbe(workspacePath, probeController.signal),
     )
       .then((response) => {
-        if (!probeController.signal.aborted && (this.cache === null || seq >= this.cache.seq)) {
-          this.cache = {
+        const currentEntry = this.cacheByKey.get(cacheKey);
+        if (!probeController.signal.aborted && (currentEntry === undefined || seq >= currentEntry.seq)) {
+          this.cacheByKey.delete(cacheKey);
+          this.cacheByKey.set(cacheKey, {
             key: cacheKey,
             expiresAtMs: Date.now() + this.cacheTtlMs,
             seq,
             value: response,
-          };
+          });
+          this.latestCacheKey = cacheKey;
+          while (this.cacheByKey.size > MAX_MODEL_PROBE_CACHE_ENTRIES) {
+            const oldestKey = this.cacheByKey.keys().next().value;
+            if (oldestKey === undefined) break;
+            this.cacheByKey.delete(oldestKey);
+          }
         }
         return response;
       })

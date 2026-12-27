@@ -194,6 +194,8 @@ async function resolvePiJsonOutcome(params: {
     );
   }
 
+  let allowPathsVerified = false;
+  let verifiedChangedPaths: readonly string[] | undefined;
   if (mounter !== undefined && baseline !== null && req.workspaceBound !== false) {
     let outOfScope: readonly string[] = [];
     let verifyError: unknown = null;
@@ -203,7 +205,7 @@ async function resolvePiJsonOutcome(params: {
         baseline,
         req.allowPaths ?? [],
         {
-          readOnly: req.readOnly,
+          readOnly: req.readOnly === true || req.disableAllTools === true,
           allowWholeWorkspace:
             req.allowWholeWorkspace === true &&
             req.readOnly !== true &&
@@ -219,6 +221,10 @@ async function resolvePiJsonOutcome(params: {
           plan.agentDir,
           verification.outOfScopePaths,
         );
+      }
+      if (outOfScope.length === 0) {
+        allowPathsVerified = true;
+        verifiedChangedPaths = verification.changedPaths;
       }
     } catch (err) {
       verifyError = err;
@@ -253,6 +259,7 @@ async function resolvePiJsonOutcome(params: {
       durationMs,
       exitCode: exit.exitCode,
       ...(completedUsage !== undefined ? { usage: completedUsage } : {}),
+      ...(allowPathsVerified ? { allowPathsVerified: true, verifiedChangedPaths } : {}),
     },
     terminal: createCanonicalEvent({
       type: 'turn_completed',

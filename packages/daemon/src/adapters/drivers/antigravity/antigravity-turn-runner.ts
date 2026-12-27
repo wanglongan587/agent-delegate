@@ -374,12 +374,16 @@ export async function runAntigravityTurnImpl(
 
   try {
     if (deps.mounter !== undefined && req.workspaceBound !== false && req.cwd !== undefined) {
-      baseline = await deps.mounter.captureWorkspaceBaseline(req.cwd, {
-        requireGitRepo: false,
-        ...(req.skipNestedGitScan !== undefined
-          ? { skipNestedGitScan: req.skipNestedGitScan }
-          : {}),
-      });
+      const suppliedBaseline = req.getPrecomputedBaseline?.() ?? req.precomputedBaseline;
+      baseline =
+        suppliedBaseline != null
+          ? (suppliedBaseline as WorkspaceBaseline)
+          : await deps.mounter.captureWorkspaceBaseline(req.cwd, {
+              requireGitRepo: false,
+              ...(req.skipNestedGitScan !== undefined
+                ? { skipNestedGitScan: req.skipNestedGitScan }
+                : {}),
+            });
     }
 
     if (deps.persistentSessionPool && req.persistentSession !== false) {
@@ -583,6 +587,8 @@ export async function runAntigravityTurnImpl(
       });
     }
 
+    let allowPathsVerified = false;
+    let verifiedChangedPaths: readonly string[] | undefined;
     if (baseline !== null && deps.mounter !== undefined && req.cwd !== undefined) {
       const allowWholeWorkspace =
         req.allowWholeWorkspace !== undefined
@@ -597,7 +603,7 @@ export async function runAntigravityTurnImpl(
         baseline,
         req.allowPaths ?? [],
         {
-          readOnly: req.readOnly === true,
+          readOnly: req.readOnly === true || req.disableAllTools === true,
           allowWholeWorkspace,
           requireGitRepo: false,
           ...(req.skipNestedGitScan !== undefined
@@ -625,6 +631,8 @@ export async function runAntigravityTurnImpl(
           outOfScopePaths: verification.outOfScopePaths,
         });
       }
+      allowPathsVerified = true;
+      verifiedChangedPaths = verification.changedPaths;
     }
 
     keepWarm = deps.persistentSessionPool && req.persistentSession !== false && pooled.isAlive();
@@ -639,7 +647,10 @@ export async function runAntigravityTurnImpl(
         durationMs: Math.max(0, Date.now() - startedAt),
       }),
     );
-    return makeResult('completed', { stopReason: promptRes.stopReason });
+    return makeResult('completed', {
+      stopReason: promptRes.stopReason,
+      ...(allowPathsVerified ? { allowPathsVerified: true, verifiedChangedPaths } : {}),
+    });
   } catch (err) {
     const rawMessage = err instanceof Error ? err.message : String(err);
     const stderrTail = pooled?.client.stderrTail ?? state.client?.stderrTail ?? '';

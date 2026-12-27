@@ -21,6 +21,7 @@ export async function handlePlannerMessageImpl(
     readonly triggerTurnLoop: boolean;
     readonly roleId?: string | null;
     readonly mentionedAgentIds?: readonly string[];
+    readonly adapterOverride?: AdapterId | null;
     readonly modelOverride?: string | null;
     readonly effortOverride?: ReasoningEffort | null;
     readonly immediate?: boolean;
@@ -63,6 +64,9 @@ export async function handlePlannerMessageImpl(
       mentionedAgentIds: mentionedIds,
       explicitRoleId,
       hasImage: (input.message.metadata.attachments?.length ?? 0) > 0,
+      ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
+      ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
+      ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
       routingGroup: activeRoutingGroup,
       rosterAgents,
       doctorReport: ctx.getDoctorReport?.() ?? null,
@@ -83,6 +87,10 @@ export async function handlePlannerMessageImpl(
       },
     });
 
+    const resolvedAdapterOverride =
+      input.adapterOverride !== undefined ? input.adapterOverride : undefined;
+    const resolvedModelOverride =
+      input.modelOverride !== undefined ? input.modelOverride : undefined;
     const resolvedEffort =
       input.effortOverride !== undefined ? input.effortOverride : decision.effectiveEffort;
 
@@ -95,7 +103,10 @@ export async function handlePlannerMessageImpl(
         routingReceipt: decision.receipt,
         verifyReviewerAgent: decision.verifyReviewerAgent,
         ...(skillIds !== undefined ? { skillIds } : {}),
-        ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
+        ...(resolvedAdapterOverride !== undefined
+          ? { adapterOverride: resolvedAdapterOverride }
+          : {}),
+        ...(resolvedModelOverride !== undefined ? { modelOverride: resolvedModelOverride } : {}),
         ...(resolvedEffort !== undefined && resolvedEffort !== null
           ? { effortOverride: resolvedEffort }
           : {}),
@@ -113,7 +124,10 @@ export async function handlePlannerMessageImpl(
       routingGroup: activeRoutingGroup,
       routingReceipt: decision.receipt,
       verifyReviewerAgent: decision.verifyReviewerAgent,
-      ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
+      ...(resolvedAdapterOverride !== undefined
+        ? { adapterOverride: resolvedAdapterOverride }
+        : {}),
+      ...(resolvedModelOverride !== undefined ? { modelOverride: resolvedModelOverride } : {}),
       ...(resolvedEffort !== undefined && resolvedEffort !== null
         ? { effortOverride: resolvedEffort }
         : {}),
@@ -128,7 +142,7 @@ export async function handlePlannerMessageImpl(
     (input.roleId !== undefined && input.roleId !== null ? input.roleId : null);
   const targetRoleId = explicitRoleId ?? input.channel.defaultRoleId;
   const effectiveAdapterId = (agent: { readonly adapterId: AdapterId }): AdapterId =>
-    input.channel.sessionAdapterOverride ?? agent.adapterId;
+    input.adapterOverride ?? input.channel.sessionAdapterOverride ?? agent.adapterId;
 
   if (targetRoleId !== null) {
     const targetAgent = ctx.rosterAgentsRepo.findById(targetRoleId);
@@ -148,6 +162,7 @@ export async function handlePlannerMessageImpl(
           ? { readOnlyOverride: true }
           : {}),
         ...(skillIds !== undefined ? { skillIds } : {}),
+        ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
         ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
         ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
       });
@@ -160,6 +175,7 @@ export async function handlePlannerMessageImpl(
       trigger: 'user_message',
       note: `User message #${input.message.id} posted in planner channel.`,
       plannerAgentIdOverride: targetAgent.id,
+      ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
       ...(input.immediate !== undefined ? { immediate: input.immediate } : {}),
@@ -187,6 +203,7 @@ export async function handlePlannerMessageImpl(
         ? { readOnlyOverride: true }
         : {}),
       ...(skillIds !== undefined ? { skillIds } : {}),
+      ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
     });
@@ -198,6 +215,7 @@ export async function handlePlannerMessageImpl(
     planId: input.channel.activePlanId,
     trigger: 'user_message',
     note: `User message #${input.message.id} posted in planner channel.`,
+    ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
     ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
     ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
     ...(input.immediate !== undefined ? { immediate: input.immediate } : {}),

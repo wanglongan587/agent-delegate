@@ -280,6 +280,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
 
     const releaseFirstTurnGates: Array<() => void> = [];
     let holdNextPiTurn = false;
+    let failNextCodexTurn = false;
 
     const piMock = makeScriptedDriver('pi', async (ctrl) => {
       if (holdNextPiTurn) {
@@ -314,6 +315,15 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
     });
 
     const codexMock = makeScriptedDriver('codex', (ctrl) => {
+      if (failNextCodexTurn) {
+        failNextCodexTurn = false;
+        ctrl.finish({
+          status: 'failed',
+          failureReason: 'error',
+          errorMessage: 'Allow-paths verification failed: out-of-scope paths: .git/FETCH_HEAD',
+        });
+        return;
+      }
       if (ctrl.req.sessionId.startsWith('ver_')) {
         ctrl.finish({ status: 'completed', text: '审核通过：未发现阻塞缺陷。' });
         return;
@@ -1006,6 +1016,78 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
         false,
         'Non-orchestrated user_message wakeup must reset stale lastOrchestratorReadOnly',
       );
+
+      // 12. Explicit per-message adapterOverride/modelOverride/effortOverride in auto-routing mode
+      // MUST be honored for that turn and marked with receipt.manualOverride === true.
+      const codexCountBeforeManual = codexMock.started.length;
+      await groupService.postMessage(ch.id, {
+        content: '帮我把 README 里的端口号改成 7777',
+        adapterOverride: 'codex',
+        modelOverride: 'gpt-6.3-astra',
+        effortOverride: 'xhigh',
+      });
+      await waitUntil(
+        () =>
+          codexMock.started.length === codexCountBeforeManual + 1 &&
+          !orchestrator.isChannelBusy(ch.id),
+      );
+      const manualReq = codexMock.started[codexMock.started.length - 1]!;
+      assert.equal(manualReq.model, 'gpt-6.3-astra');
+      assert.equal(manualReq.reasoningEffort, 'xhigh');
+      const chMsgsAfterManual = store.repos.messages.listByChannel(ch.id);
+      const manualAgentMsg = [...chMsgsAfterManual]
+        .reverse()
+        .find((m) => m.senderType === 'agent');
+      assert.equal(manualAgentMsg?.metadata.routingReceipt?.manualOverride, true);
+      assert.equal(manualAgentMsg?.metadata.routingReceipt?.selectedAdapterId, 'codex');
+      assert.equal(manualAgentMsg?.metadata.routingReceipt?.selectedModel, 'gpt-6.3-astra');
+      assert.match(manualAgentMsg?.metadata.routingReceipt?.reason ?? '', /本轮按手选/);
+
+      // 13. Failed direct specialist turn MUST persist metadata.routingReceipt on the system error message
+      // so the UI keeps topology visibility on failures!
+      failNextCodexTurn = true;
+      const msgCountBeforeFail = store.repos.messages.listByChannel(ch.id).length;
+      await groupService.postMessage(ch.id, {
+        content: '帮我把 README 里的端口号改成 8888',
+        adapterOverride: 'codex',
+        modelOverride: 'gpt-6.3-astra',
+      });
+      await waitUntil(
+        () =>
+          store.repos.messages.listByChannel(ch.id).length >= msgCountBeforeFail + 2 &&
+          !orchestrator.isChannelBusy(ch.id),
+      );
+      const chMsgsAfterFail = store.repos.messages.listByChannel(ch.id);
+      const failSysMsg = [...chMsgsAfterFail]
+        .reverse()
+        .find((m) => m.senderType === 'system');
+      assert.ok(failSysMsg, 'Failed specialist turn must persist a system failure message');
+      assert.equal(failSysMsg?.metadata.routingReceipt?.selectedAdapterId, 'codex');
+      assert.equal(failSysMsg?.metadata.routingReceipt?.selectedModel, 'gpt-6.3-astra');
+      assert.equal(failSysMsg?.metadata.routingReceipt?.manualOverride, true);
+
+      // 14. Overriding an `antigravity_ide` specialist (FE) with `adapterOverride: 'codex'` MUST reset
+      // executionTarget to headless CLI and run Codex directly instead of handing off to Antigravity IDE!
+      handoffAvailable = true;
+      const handoffCountBeforeOverride = handoffCalls.length;
+      const codexCountBeforeFeOverride = codexMock.started.length;
+      await groupService.postMessage(ch.id, {
+        content: '帮我调整前端页面设置面板的样式与按钮排版',
+        adapterOverride: 'codex',
+        modelOverride: 'gpt-6.3-astra',
+      });
+      await waitUntil(
+        () =>
+          codexMock.started.length === codexCountBeforeFeOverride + 1 &&
+          !orchestrator.isChannelBusy(ch.id),
+      );
+      assert.equal(
+        handoffCalls.length,
+        handoffCountBeforeOverride,
+        'Manual adapterOverride away from antigravity MUST NOT trigger Antigravity IDE companion handoff',
+      );
+      const feOverrideReq = codexMock.started[codexMock.started.length - 1]!;
+      assert.equal(feOverrideReq.model, 'gpt-6.3-astra');
     } finally {
       unsubscribe();
       triageRouter.dispose();

@@ -35,6 +35,7 @@ export class WakeupChannelCoordinator {
         pendingSkillIds: new Set<string>(),
         pendingPlanId: null,
         plannerAgentIdOverride: null,
+        adapterOverride: undefined,
         modelOverride: undefined,
         effortOverride: undefined,
         orchestratorReadOnly: false,
@@ -158,6 +159,9 @@ export class WakeupChannelCoordinator {
     if (input.plannerAgentIdOverride !== undefined) {
       state.plannerAgentIdOverride = input.plannerAgentIdOverride;
     }
+    if (input.adapterOverride !== undefined) {
+      state.adapterOverride = input.adapterOverride;
+    }
     if (input.modelOverride !== undefined) {
       state.modelOverride = input.modelOverride;
     }
@@ -245,6 +249,7 @@ export class WakeupChannelCoordinator {
     const skillIds = [...state.pendingSkillIds];
     const hintedPlanId = state.pendingPlanId;
     const plannerAgentIdOverride = state.plannerAgentIdOverride;
+    const adapterOverride = state.adapterOverride;
     const modelOverride = state.modelOverride;
     const effortOverride = state.effortOverride;
     const orchestratorReadOnly = state.orchestratorReadOnly || state.lastOrchestratorReadOnly;
@@ -257,6 +262,7 @@ export class WakeupChannelCoordinator {
     state.pendingSkillIds.clear();
     state.pendingPlanId = null;
     state.plannerAgentIdOverride = null;
+    state.adapterOverride = undefined;
     state.modelOverride = undefined;
     state.effortOverride = undefined;
     state.orchestratorReadOnly = false;
@@ -275,6 +281,7 @@ export class WakeupChannelCoordinator {
       skillIds,
       hintedPlanId,
       plannerAgentIdOverride,
+      adapterOverride,
       modelOverride,
       effortOverride,
       orchestratorReadOnly,

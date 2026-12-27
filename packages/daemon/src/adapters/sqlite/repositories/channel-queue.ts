@@ -1,4 +1,6 @@
 import {
+  type AdapterId,
+  AdapterIdSchema,
   EntityIdSchema,
   IsoDateTimeSchema,
   NonEmptyStringSchema,
@@ -24,6 +26,7 @@ export const ChannelTurnQueuePayloadSchema = z.object({
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
   mentionedSkillIds: z.array(EntityIdSchema).optional(),
   attachmentIds: z.array(EntityIdSchema).optional(),
+  adapterOverride: AdapterIdSchema.nullable().optional(),
   modelOverride: NonEmptyStringSchema.nullable().optional(),
   effortOverride: ReasoningEffortSchema.nullable().optional(),
   afterMessageId: NonNegativeSafeIntSchema.nullable().optional(),
@@ -43,6 +46,7 @@ export interface ChannelTurnQueueRow {
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
   readonly attachmentIds?: readonly string[];
+  readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly afterMessageId?: number | null;
@@ -60,6 +64,7 @@ export interface EnqueueChannelQueueRowInput {
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
   readonly attachmentIds?: readonly string[];
+  readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly createdAt?: string;
@@ -100,6 +105,7 @@ function mapChannelQueueRow(row: Record<string, unknown>): ChannelTurnQueueRow {
     ...(payload.attachmentIds !== undefined
       ? { attachmentIds: payload.attachmentIds }
       : {}),
+    ...(payload.adapterOverride !== undefined ? { adapterOverride: payload.adapterOverride } : {}),
     ...(payload.modelOverride !== undefined ? { modelOverride: payload.modelOverride } : {}),
     ...(payload.effortOverride !== undefined ? { effortOverride: payload.effortOverride } : {}),
     ...(payload.afterMessageId !== undefined ? { afterMessageId: payload.afterMessageId } : {}),
@@ -126,6 +132,7 @@ function toPayloadObject(row: ChannelTurnQueueRow): ChannelTurnQueuePayload {
     ...(row.attachmentIds !== undefined
       ? { attachmentIds: [...row.attachmentIds] }
       : {}),
+    ...(row.adapterOverride !== undefined ? { adapterOverride: row.adapterOverride } : {}),
     ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
     ...(row.effortOverride !== undefined ? { effortOverride: row.effortOverride } : {}),
     ...(row.afterMessageId !== undefined ? { afterMessageId: row.afterMessageId } : {}),
@@ -156,6 +163,7 @@ export class ChannelQueueRepository {
       ...(input.attachmentIds !== undefined
         ? { attachmentIds: [...input.attachmentIds] }
         : {}),
+      ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
     });

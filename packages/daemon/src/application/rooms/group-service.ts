@@ -95,6 +95,7 @@ export interface GroupServiceOptions {
     readonly triggerTurnLoop: boolean;
     readonly roleId?: string | null;
     readonly mentionedAgentIds?: readonly string[];
+    readonly adapterOverride?: AdapterId | null;
     readonly modelOverride?: string | null;
     readonly effortOverride?: ReasoningEffort | null;
     readonly immediate?: boolean;
@@ -111,6 +112,7 @@ export interface GroupServiceOptions {
 
 export interface PostChannelMessageInternalOptions {
   readonly roleId?: string | null;
+  readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly immediate?: boolean;
@@ -409,6 +411,18 @@ export class GroupService {
         (this.ctx.channelsRepo.findById(channel.id) as PlannerChannel | null) ?? channel;
       const forwardedRoleId =
         mentionedTargetId ?? (internalOpts?.roleId !== undefined ? internalOpts.roleId : undefined);
+      const forwardedAdapterOverride =
+        internalOpts?.adapterOverride !== undefined
+          ? internalOpts.adapterOverride
+          : input.adapterOverride;
+      const forwardedModelOverride =
+        internalOpts?.modelOverride !== undefined
+          ? internalOpts.modelOverride
+          : input.modelOverride;
+      const forwardedEffortOverride =
+        internalOpts?.effortOverride !== undefined
+          ? internalOpts.effortOverride
+          : input.effortOverride;
       const triggeredTurnLoop =
         triggerTurnLoop && this.onPlannerMessage !== undefined
           ? Boolean(
@@ -418,11 +432,14 @@ export class GroupService {
                 triggerTurnLoop,
                 ...(forwardedRoleId !== undefined ? { roleId: forwardedRoleId } : {}),
                 ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
-                ...(internalOpts?.modelOverride !== undefined
-                  ? { modelOverride: internalOpts.modelOverride }
+                ...(forwardedAdapterOverride !== undefined
+                  ? { adapterOverride: forwardedAdapterOverride }
                   : {}),
-                ...(internalOpts?.effortOverride !== undefined
-                  ? { effortOverride: internalOpts.effortOverride }
+                ...(forwardedModelOverride !== undefined
+                  ? { modelOverride: forwardedModelOverride }
+                  : {}),
+                ...(forwardedEffortOverride !== undefined
+                  ? { effortOverride: forwardedEffortOverride }
                   : {}),
                 ...(internalOpts?.immediate !== undefined
                   ? { immediate: internalOpts.immediate }

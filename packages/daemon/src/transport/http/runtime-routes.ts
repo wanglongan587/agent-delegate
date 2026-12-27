@@ -508,6 +508,7 @@ export function createV4RuntimeRoutes(
           ...(body.attachmentIds !== undefined
             ? { attachmentIds: body.attachmentIds }
             : {}),
+          ...(body.adapterOverride !== undefined ? { adapterOverride: body.adapterOverride } : {}),
           ...(body.modelOverride !== undefined ? { modelOverride: body.modelOverride } : {}),
           ...(body.effortOverride !== undefined ? { effortOverride: body.effortOverride } : {}),
         });

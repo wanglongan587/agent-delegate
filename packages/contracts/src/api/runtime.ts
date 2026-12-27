@@ -34,6 +34,7 @@ export const QueueChannelMessageRequestSchema = z
     mentionedSkillIds: z.array(EntityIdSchema).optional(),
     attachmentIds: z.array(EntityIdSchema).max(MAX_MESSAGE_ATTACHMENTS).optional(),
     roleId: EntityIdSchema.nullable().optional(),
+    adapterOverride: AdapterIdSchema.nullable().optional(),
     modelOverride: NonEmptyStringSchema.nullable().optional(),
     effortOverride: ReasoningEffortSchema.nullable().optional(),
   })

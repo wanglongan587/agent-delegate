@@ -103,6 +103,7 @@ export const TaskRoutingReceiptSchema = z.object({
   selectedAdapterId: AdapterIdSchema,
   selectedModel: NonEmptyStringSchema.nullable().default(null),
   selectedEffort: ReasoningEffortSchema.nullable().default(null),
+  manualOverride: z.boolean().optional(),
   readOnly: z.boolean().default(false),
   usedFallbackFromRoleId: EntityIdSchema.nullable().default(null),
   usedFallbackReason: z.string().nullable().default(null),

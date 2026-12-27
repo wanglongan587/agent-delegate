@@ -228,6 +228,9 @@ export const PostChannelMessageRequestSchema = z
     mentionedAgentIds: z.array(EntityIdSchema).optional(),
     mentionedSkillIds: z.array(EntityIdSchema).optional(),
     attachmentIds: z.array(EntityIdSchema).max(MAX_MESSAGE_ATTACHMENTS).optional(),
+    adapterOverride: AdapterIdSchema.nullable().optional(),
+    modelOverride: NonEmptyStringSchema.nullable().optional(),
+    effortOverride: ReasoningEffortSchema.nullable().optional(),
     triggerTurnLoop: z.boolean().optional(),
   })
   .superRefine((val, ctx) => {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  type AdapterId,
   EntityIdSchema,
   type Message,
   type ReasoningEffort,
@@ -18,6 +19,7 @@ export interface QueuedChannelTurn {
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
   readonly attachmentIds?: readonly string[];
+  readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly createdAt: string;
@@ -31,6 +33,7 @@ export interface EnqueueChannelTurnInput {
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
   readonly attachmentIds?: readonly string[];
+  readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
 }
@@ -92,6 +95,7 @@ function toQueuedChannelTurn(row: ChannelTurnQueueRow): QueuedChannelTurn {
     ...(row.attachmentIds !== undefined
       ? { attachmentIds: [...row.attachmentIds] }
       : {}),
+    ...(row.adapterOverride !== undefined ? { adapterOverride: row.adapterOverride } : {}),
     ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
     ...(row.effortOverride !== undefined ? { effortOverride: row.effortOverride } : {}),
     createdAt: row.createdAt,
@@ -400,6 +404,7 @@ export class ChannelQueueService {
       ...(input.attachmentIds !== undefined
         ? { attachmentIds: [...input.attachmentIds] }
         : {}),
+      ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
       createdAt: this.now(),
