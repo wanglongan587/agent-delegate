@@ -1,5 +1,9 @@
 import type { StdoutLineFrame } from '../../../ports/process-supervisor.js';
-import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
+import type {
+  ManagedExitResult,
+  ManagedProcessHandle,
+  ProcessSupervisorPort as ProcessSupervisor,
+} from '../../../ports/process-supervisor.js';
 import {
   JsonRpcLineClient,
   JsonRpcRequestError,
@@ -242,7 +246,10 @@ export class AntigravityAcpClient {
     return this.initInfo;
   }
 
-  rotateLogs(nextRunId: string): { readonly logPath: string | null; readonly stderrPath: string | null } {
+  rotateLogs(nextRunId: string): {
+    readonly logPath: string | null;
+    readonly stderrPath: string | null;
+  } {
     if (this.handle?.rotateLogs !== undefined) {
       return this.handle.rotateLogs(nextRunId);
     }
@@ -310,7 +317,10 @@ export class AntigravityAcpClient {
     );
 
     if (!isRecord(result)) {
-      throw new JsonRpcRequestError('INVALID_RESPONSE', 'ACP initialize returned a non-object result.');
+      throw new JsonRpcRequestError(
+        'INVALID_RESPONSE',
+        'ACP initialize returned a non-object result.',
+      );
     }
 
     const caps = isRecord(result['agentCapabilities']) ? result['agentCapabilities'] : {};
@@ -321,8 +331,10 @@ export class AntigravityAcpClient {
     const agentInfo = isRecord(result['agentInfo']) ? result['agentInfo'] : {};
 
     const parsed: AcpInitializeResult = {
-      protocolVersion: typeof result['protocolVersion'] === 'number' ? result['protocolVersion'] : 1,
-      agentName: typeof agentInfo['name'] === 'string' ? agentInfo['name'] : 'Antigravity ACP Server',
+      protocolVersion:
+        typeof result['protocolVersion'] === 'number' ? result['protocolVersion'] : 1,
+      agentName:
+        typeof agentInfo['name'] === 'string' ? agentInfo['name'] : 'Antigravity ACP Server',
       agentVersion: typeof agentInfo['version'] === 'string' ? agentInfo['version'] : '',
       supportsLoadSession: caps['loadSession'] === true || caps['load_session'] === true,
       supportsResumeSession: isRecord(sessionCaps['resume']),
@@ -368,7 +380,11 @@ export class AntigravityAcpClient {
           err.rpcCode === -32602 &&
           /systemPrompt|_meta/i.test(err.message)
         ) {
-          const fallbackRes = await this.client.request(this.write.bind(this), 'session/new', baseParams);
+          const fallbackRes = await this.client.request(
+            this.write.bind(this),
+            'session/new',
+            baseParams,
+          );
           return parseSessionInfo('', fallbackRes, false);
         }
         throw err;
@@ -409,7 +425,9 @@ export class AntigravityAcpClient {
         : {}),
     };
 
-    const tryMethod = async (method: 'session/resume' | 'session/load'): Promise<AcpSessionInfo> => {
+    const tryMethod = async (
+      method: 'session/resume' | 'session/load',
+    ): Promise<AcpSessionInfo> => {
       try {
         const res = await this.client.request(this.write.bind(this), method, baseParams);
         return parseSessionInfo(params.sessionId, res, wantsSysPrompt);
@@ -497,7 +515,9 @@ export class AntigravityAcpClient {
     if (!this.isAlive) {
       return;
     }
-    await this.client.notify(this.write.bind(this), 'session/cancel', { sessionId }).catch(() => {});
+    await this.client
+      .notify(this.write.bind(this), 'session/cancel', { sessionId })
+      .catch(() => {});
   }
 
   async closeSession(sessionId: string): Promise<void> {
@@ -511,7 +531,9 @@ export class AntigravityAcpClient {
 
   async respondPermission(
     requestId: string | number,
-    outcome: { readonly outcome: 'cancelled' } | { readonly outcome: 'selected'; readonly optionId: string },
+    outcome:
+      | { readonly outcome: 'cancelled' }
+      | { readonly outcome: 'selected'; readonly optionId: string },
   ): Promise<void> {
     await this.client.respond(this.write.bind(this), requestId, { outcome });
   }

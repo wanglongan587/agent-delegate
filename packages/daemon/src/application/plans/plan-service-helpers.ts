@@ -17,7 +17,11 @@ import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 import type { PlanHunkDecisionsRepositoryPort as PlanHunkDecisionsRepository } from '../../ports/repositories.js';
-import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtaskRunsRepositoryPort as SubtaskRunsRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type {
+  ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  SubtaskRunsRepositoryPort as SubtaskRunsRepository,
+  SubtasksRepositoryPort as SubtasksRepository,
+} from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';

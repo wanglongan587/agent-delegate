@@ -16,8 +16,7 @@ export function EngineBrandIcon({
   size = 18,
   className,
 }: EngineBrandIconProps): ReactElement {
-  const classes =
-    className === undefined ? 'engine-brand-icon' : `engine-brand-icon ${className}`;
+  const classes = className === undefined ? 'engine-brand-icon' : `engine-brand-icon ${className}`;
   const iconKey = adapterId ?? 'none';
 
   switch (adapterId) {
@@ -160,7 +159,14 @@ export function EngineBrandIcon({
             stroke="var(--border-subtle-emphasis)"
             strokeWidth="1"
           />
-          <circle cx="10" cy="10" r="2.6" fill="none" stroke="var(--text-muted)" strokeWidth="1.5" />
+          <circle
+            cx="10"
+            cy="10"
+            r="2.6"
+            fill="none"
+            stroke="var(--text-muted)"
+            strokeWidth="1.5"
+          />
         </svg>
       );
   }

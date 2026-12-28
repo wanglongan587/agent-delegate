@@ -120,10 +120,7 @@ export function createChannelsAndRoomsApi(transport: DaemonHttpTransport) {
         body,
       );
     },
-    removeChannelMember(
-      channelId: string,
-      agentId: string,
-    ): Promise<RemoveChannelMemberResponse> {
+    removeChannelMember(channelId: string, agentId: string): Promise<RemoveChannelMemberResponse> {
       return transport.request<RemoveChannelMemberResponse>(
         'DELETE',
         `/api/channels/${encodeURIComponent(channelId)}/members/${encodeURIComponent(agentId)}`,

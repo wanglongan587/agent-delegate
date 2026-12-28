@@ -2,7 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { EntityIdSchema, normalizeAllowPath, type TurnFsSnapshot } from '@agent-delegate/contracts';
-import { assertPathContained, resolveFolderSnapshotDir, type StatePaths } from '../../config/index.js';
+import {
+  assertPathContained,
+  resolveFolderSnapshotDir,
+  type StatePaths,
+} from '../../config/index.js';
 import type { TurnFsSnapshotsRepositoryPort as TurnFsSnapshotsRepository } from '../../ports/repositories.js';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
 import {

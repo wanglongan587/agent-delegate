@@ -23,7 +23,11 @@ import { FileWorkbenchViewer } from './index.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from '../../shared/api/auth.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  getSharedWsClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from '../thread-stream/model.js';
 import { usePlanStore } from '../plan-dag/model.js';
 
@@ -137,7 +141,8 @@ async function createDomTestContext(options?: {
     KeyboardEvent: win.KeyboardEvent,
     MouseEvent: win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (time: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (time: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -504,13 +509,15 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
         if (url.includes('/api/workspaces/ws_1/diff')) {
           diffCalls.push(url);
           const parsed = new URL(url);
-          const scope = (parsed.searchParams.get('scope') ?? 'last_turn') as ScopedDiffResponse['scope'];
+          const scope = (parsed.searchParams.get('scope') ??
+            'last_turn') as ScopedDiffResponse['scope'];
           return makeJsonResponse(200, makeScopedDiff('ws_1', 'git', scope));
         }
         if (url.includes('/api/workspaces/ws_office/diff')) {
           diffCalls.push(url);
           const parsed = new URL(url);
-          const scope = (parsed.searchParams.get('scope') ?? 'last_turn') as ScopedDiffResponse['scope'];
+          const scope = (parsed.searchParams.get('scope') ??
+            'last_turn') as ScopedDiffResponse['scope'];
           return makeJsonResponse(200, makeScopedDiff('ws_office', 'folder', scope));
         }
         if (url.endsWith('/api/subtasks/st_1/pause')) {
@@ -622,8 +629,8 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       );
       assert.ok(openBtn);
       await dom.click(openBtn);
-      const cursorBtn = Array.from(globalThis.document.querySelectorAll('[role="menuitem"]')).find((b) =>
-        b.textContent?.includes('Cursor IDE'),
+      const cursorBtn = Array.from(globalThis.document.querySelectorAll('[role="menuitem"]')).find(
+        (b) => b.textContent?.includes('Cursor IDE'),
       );
       assert.ok(cursorBtn);
       await dom.click(cursorBtn);
@@ -665,7 +672,9 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       assert.equal(appliedCount, 0, 'Cancel must fire 0 API calls');
 
       await dom.click(applyBtn);
-      const confirmWorktreeBtn = dom.container.querySelector('#btn-worktree-confirm') as HTMLButtonElement | null;
+      const confirmWorktreeBtn = dom.container.querySelector(
+        '#btn-worktree-confirm',
+      ) as HTMLButtonElement | null;
       assert.ok(confirmWorktreeBtn, 'Confirmation button must render');
       await dom.click(confirmWorktreeBtn);
       await flushMicrotasks(4);
@@ -692,7 +701,13 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
     const doctorReport: DoctorReport = {
       ok: true,
       scannedAt: '2026-11-30T00:00:00.000Z',
-      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+      host: {
+        platform: 'win32',
+        arch: 'x64',
+        release: '10.0',
+        nodeVersion: 'v22.22.0',
+        isWsl: false,
+      },
       supervisorBackend: 'process_group',
       sqliteWal: true,
       stateDir: 'C:/state',
@@ -869,7 +884,9 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       assert.ok(dom.container.querySelector('.token-gate'));
       assert.equal(dom.container.querySelector('.left-sidebar'), null);
 
-      const tokenInput = dom.container.querySelector('#daemon-token-input') as HTMLInputElement | null;
+      const tokenInput = dom.container.querySelector(
+        '#daemon-token-input',
+      ) as HTMLInputElement | null;
       const form = dom.container.querySelector('form') as HTMLFormElement | null;
       assert.ok(tokenInput && form);
       await dom.setInputValue(tokenInput, 'tok_workbench_123');
@@ -878,7 +895,10 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
         await flushMicrotasks(12);
       });
 
-      assert.equal(dom.window.sessionStorage.getItem(SESSION_STORAGE_TOKEN_KEY), 'tok_workbench_123');
+      assert.equal(
+        dom.window.sessionStorage.getItem(SESSION_STORAGE_TOKEN_KEY),
+        'tok_workbench_123',
+      );
       assert.equal(useAppStore.getState().authStatus, 'authenticated');
       assert.ok(dom.container.querySelector('#left-sidebar'));
       assert.ok(dom.container.querySelector('#center-pane'));
@@ -886,8 +906,8 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       assert.match(dom.container.textContent ?? '', /Main Planner/);
 
       // Select Main Planner -> diff pane remains collapsed by default until user expands via Ctrl+\
-      const mainPlannerBtn = Array.from(dom.container.querySelectorAll('button.thread-item')).find((b) =>
-        b.textContent?.includes('Main Planner'),
+      const mainPlannerBtn = Array.from(dom.container.querySelectorAll('button.thread-item')).find(
+        (b) => b.textContent?.includes('Main Planner'),
       );
       assert.ok(mainPlannerBtn);
       await dom.click(mainPlannerBtn);
@@ -917,7 +937,9 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
         useAppStore.getState().pushNotification('info', 'Top-Right Toast', 'Studio toast');
         await flushMicrotasks();
       });
-      const toastAside = dom.container.querySelector('aside[aria-label="通知"]') as HTMLElement | null;
+      const toastAside = dom.container.querySelector(
+        'aside[aria-label="通知"]',
+      ) as HTMLElement | null;
       assert.ok(toastAside);
       assert.equal(toastAside.classList.contains('toast-stack'), true);
     } finally {
@@ -973,7 +995,13 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
           return makeJsonResponse(200, {
             ok: true,
             scannedAt: '2026-11-30T00:00:00.000Z',
-            host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+            host: {
+              platform: 'win32',
+              arch: 'x64',
+              release: '10.0',
+              nodeVersion: 'v22.22.0',
+              isWsl: false,
+            },
             supervisorBackend: 'process_group',
             sqliteWal: true,
             stateDir: 'C:/state',
@@ -1111,9 +1139,9 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       );
 
       // Select Main Planner channel (conditional diff switcher only shows for active channel with changes)
-      const mainPlannerBtn = Array.from(domNarrow.container.querySelectorAll('button.thread-item')).find((b) =>
-        b.textContent?.includes('Main Planner'),
-      );
+      const mainPlannerBtn = Array.from(
+        domNarrow.container.querySelectorAll('button.thread-item'),
+      ).find((b) => b.textContent?.includes('Main Planner'));
       assert.ok(mainPlannerBtn);
       await domNarrow.click(mainPlannerBtn);
 
@@ -1136,7 +1164,9 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       assert.ok(domNarrow.container.querySelector('#left-sidebar.is-drawer-open'));
 
       await act(async () => {
-        domNarrow.window.dispatchEvent(new domNarrow.window.KeyboardEvent('keydown', { key: 'Escape' }));
+        domNarrow.window.dispatchEvent(
+          new domNarrow.window.KeyboardEvent('keydown', { key: 'Escape' }),
+        );
         await flushMicrotasks();
       });
       assert.equal(useAppStore.getState().mobileDrawerOpen, false);
@@ -1282,7 +1312,8 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
         }
         if (url.includes('/api/workspaces/ws_1/diff')) {
           const parsed = new URL(url);
-          const scope = (parsed.searchParams.get('scope') ?? 'working_tree') as ScopedDiffResponse['scope'];
+          const scope = (parsed.searchParams.get('scope') ??
+            'working_tree') as ScopedDiffResponse['scope'];
           return makeJsonResponse(200, {
             workspaceId: 'ws_1',
             workspaceKind: 'git',
@@ -1359,14 +1390,24 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       const pane = dom.container.querySelector('#diff-pane')!;
       // D2-A / M11-008：紧凑侧栏不挂载合入页脚；进入全宽审阅后承载计划审阅与合入 gate（执行中禁用 #btn-review-merge），
       // 即使切换到 working_tree 作用域也绝不暴露裸工作树「合入主分支」，防止绕过计划合入 gate。
-      assert.ok(pane.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'), 'plan channel renders all_plan diff view');
-      assert.equal(pane.querySelector('#btn-review-merge'), null, 'compact sidebar omits merge footer per D2-A');
+      assert.ok(
+        pane.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'),
+        'plan channel renders all_plan diff view',
+      );
+      assert.equal(
+        pane.querySelector('#btn-review-merge'),
+        null,
+        'compact sidebar omits merge footer per D2-A',
+      );
       const maxBtn = pane.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
       assert.ok(maxBtn, 'compact sidebar exposes maximize button to enter full-width review');
       await dom.click(maxBtn);
       await flushMicrotasks(8);
       const planMergeBtn = pane.querySelector('#btn-review-merge') as HTMLButtonElement | null;
-      assert.ok(planMergeBtn && planMergeBtn.disabled, 'plan merge button stays disabled while plan is running');
+      assert.ok(
+        planMergeBtn && planMergeBtn.disabled,
+        'plan merge button stays disabled while plan is running',
+      );
       const exitMaxBtn = pane.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
       if (exitMaxBtn !== null) {
         await dom.click(exitMaxBtn);
@@ -1377,10 +1418,16 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       assert.equal(scopeSel.value, 'all_plan');
       await dom.setSelectValue(scopeSel, 'working_tree');
       await flushMicrotasks(8);
-      const mergeBtn = Array.from(pane.querySelectorAll('button')).find((b) =>
-        (b.textContent ?? '').includes('合入主分支') || (b.textContent ?? '').includes('合入 main'),
+      const mergeBtn = Array.from(pane.querySelectorAll('button')).find(
+        (b) =>
+          (b.textContent ?? '').includes('合入主分支') ||
+          (b.textContent ?? '').includes('合入 main'),
       );
-      assert.equal(mergeBtn, undefined, 'no merge button in plan-channel sidebar even after switching to working_tree');
+      assert.equal(
+        mergeBtn,
+        undefined,
+        'no merge button in plan-channel sidebar even after switching to working_tree',
+      );
     } finally {
       await dom.cleanup();
     }

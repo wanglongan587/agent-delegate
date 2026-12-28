@@ -123,10 +123,19 @@ export function computeQuotaAdmission(options: QuotaAdmissionOptions): QuotaAdmi
   const maxParallelCap = options.maxParallelCap ?? 4;
   const nowMs = options.nowMs ?? Date.now();
 
-  if (typeof blockPercent !== 'number' || !Number.isFinite(blockPercent) || blockPercent <= 0 || blockPercent > 100) {
+  if (
+    typeof blockPercent !== 'number' ||
+    !Number.isFinite(blockPercent) ||
+    blockPercent <= 0 ||
+    blockPercent > 100
+  ) {
     throw new RangeError('blockPercent must be in (0, 100].');
   }
-  if (typeof maxParallelCap !== 'number' || !Number.isSafeInteger(maxParallelCap) || maxParallelCap < 1) {
+  if (
+    typeof maxParallelCap !== 'number' ||
+    !Number.isSafeInteger(maxParallelCap) ||
+    maxParallelCap < 1
+  ) {
     throw new RangeError('maxParallelCap must be a positive safe integer.');
   }
   if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) {

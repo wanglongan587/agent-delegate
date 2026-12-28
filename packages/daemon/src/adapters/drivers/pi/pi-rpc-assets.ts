@@ -4,8 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** SHA-256 of the exact bytes of `approval-hook.mjs` / `selftest-extension.mjs` (LF endings). */
-export const PI_APPROVAL_HOOK_SHA256 = '77b084bc8534cb9bcebd7dd75a4e5f0725fc3dd50626eb620f21987a335d1752';
-export const PI_SELFTEST_EXTENSION_SHA256 = 'cb0c54c705b66654082a8d6eab44ebfe8045165029a5b37d286af201e6a6f504';
+export const PI_APPROVAL_HOOK_SHA256 =
+  '77b084bc8534cb9bcebd7dd75a4e5f0725fc3dd50626eb620f21987a335d1752';
+export const PI_SELFTEST_EXTENSION_SHA256 =
+  'cb0c54c705b66654082a8d6eab44ebfe8045165029a5b37d286af201e6a6f504';
 
 type PiAssetName = 'approval-hook.mjs' | 'selftest-extension.mjs';
 
@@ -46,10 +48,14 @@ export function materializeVerifiedAsset(opts: {
   try {
     bytes = fs.readFileSync(source);
   } catch (err) {
-    throw new PiAssetIntegrityError(`Pi asset ${opts.name} is unreadable: ${err instanceof Error ? err.message : String(err)}`);
+    throw new PiAssetIntegrityError(
+      `Pi asset ${opts.name} is unreadable: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
   if (sha256Hex(bytes) !== expected) {
-    throw new PiAssetIntegrityError(`Pi asset ${opts.name} failed SHA-256 verification (source tampered or stale).`);
+    throw new PiAssetIntegrityError(
+      `Pi asset ${opts.name} failed SHA-256 verification (source tampered or stale).`,
+    );
   }
   fs.mkdirSync(opts.privateDir, { recursive: true, mode: 0o700 });
   try {
@@ -62,7 +68,9 @@ export function materializeVerifiedAsset(opts: {
   fs.writeFileSync(tmpPath, bytes, { flag: 'wx', mode: 0o600 });
   fs.renameSync(tmpPath, finalPath);
   if (sha256Hex(fs.readFileSync(finalPath)) !== expected) {
-    throw new PiAssetIntegrityError(`Pi asset copy ${finalPath} failed post-write SHA-256 verification.`);
+    throw new PiAssetIntegrityError(
+      `Pi asset copy ${finalPath} failed post-write SHA-256 verification.`,
+    );
   }
   return finalPath;
 }

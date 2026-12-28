@@ -50,14 +50,19 @@
 
   @media (max-width: 1319px) {
     .left-sidebar .sidebar-top--row:has(#btn-sidebar-attend:focus-visible) .sidebar-action-btn .kbd,
-    .left-sidebar .sidebar-top--row:has(#btn-sidebar-activity:focus-visible) .sidebar-action-btn .kbd {
+    .left-sidebar
+      .sidebar-top--row:has(#btn-sidebar-activity:focus-visible)
+      .sidebar-action-btn
+      .kbd {
       display: none;
     }
   }
 
   /* M05-003: Exact 3-button action clearance (~80px) on hover / keyboard focus / open menu,
      zero dead space at rest, and clean touch-mode clearance for .thread-more-btn */
-  .left-sidebar .thread-row:not(:hover):not(:has(:focus-visible)):not(.is-actions-open) .thread-row-actions {
+  .left-sidebar
+    .thread-row:not(:hover):not(:has(:focus-visible)):not(.is-actions-open)
+    .thread-row-actions {
     opacity: 0;
     pointer-events: none;
   }
@@ -66,7 +71,9 @@
     padding-right: 78px;
   }
 
-  .left-sidebar .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
+  .left-sidebar
+    .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open)
+    .thread-item-left {
     padding-right: 32px;
   }
 
@@ -133,7 +140,9 @@
   .ws-retry-btn {
     color: var(--text-secondary);
     border-radius: var(--r-xs);
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .ws-retry-btn:hover {

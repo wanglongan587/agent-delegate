@@ -46,9 +46,7 @@ describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
       { id: 'st_a', allowPaths: [] },
       { id: 'st_b', allowPaths: [] },
     ]);
-    assert.deepEqual(overlaps, [
-      { subtaskIds: ['st_a', 'st_b'], paths: [['.', '.']] },
-    ]);
+    assert.deepEqual(overlaps, [{ subtaskIds: ['st_a', 'st_b'], paths: [['.', '.']] }]);
     assert.equal(formatAllowPathOverlap(overlaps[0]!), 'st_a 与 st_b 都会碰 整个工作区');
   });
 
@@ -222,10 +220,7 @@ describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
       { id: 'st_b', allowPaths: ['src/engine/parser.ts'] },
     ]);
     assert.ok(pair !== undefined);
-    assert.equal(
-      formatAllowPathOverlap(pair),
-      'st_a 与 st_b 都会碰 src/engine/parser.ts',
-    );
+    assert.equal(formatAllowPathOverlap(pair), 'st_a 与 st_b 都会碰 src/engine/parser.ts');
   });
 
   it('文案：多条冲突路径用顿号连接，目录与文件分别写明', () => {

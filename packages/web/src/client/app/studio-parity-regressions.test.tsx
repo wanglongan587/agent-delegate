@@ -31,7 +31,12 @@ import { ApiClient } from '../shared/api/api-client.js';
 import { buildPaletteItems } from '../shared/lib/palette-model.js';
 import { getScrollBehavior } from '../shared/lib/motion.js';
 import { getVocab } from '../shared/lib/vocab.js';
-import { createAppStore, getSharedApiClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
+import {
+  createAppStore,
+  getSharedApiClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
@@ -162,7 +167,11 @@ async function createDomCtx(): Promise<DomCtx> {
     async key(target, key) {
       await act(async () => {
         target.dispatchEvent(
-          new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }) as unknown as Event,
+          new win.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }) as unknown as Event,
         );
         await flush();
       });
@@ -251,7 +260,11 @@ function makeAgent(id = 'ag_1', name = '规划师'): RosterAgent {
   };
 }
 
-function makePermissionCard(id: string, command: string, createdAt = '2026-01-01T00:00:00.000Z'): PermissionInboxCard {
+function makePermissionCard(
+  id: string,
+  command: string,
+  createdAt = '2026-01-01T00:00:00.000Z',
+): PermissionInboxCard {
   return {
     id: `permission:${id}`,
     kind: 'permission',
@@ -405,7 +418,6 @@ function resetStores(): void {
 }
 
 describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
-
   it('Item 2: InboxEmptyState & InboxView show initial loading instead of fake empty state', async () => {
     resetStores();
     const dom = await createDomCtx();
@@ -419,14 +431,30 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
           onNewThread: () => {},
         }),
       );
-      assert.equal(dom.container.querySelector('[data-empty-state]')?.getAttribute('data-empty-state'), 'loading');
+      assert.equal(
+        dom.container.querySelector('[data-empty-state]')?.getAttribute('data-empty-state'),
+        'loading',
+      );
       assert.match(dom.container.textContent ?? '', /正在扫描待处理事项/);
       assert.equal((dom.container.textContent ?? '').includes('需要你的事都处理完了'), false);
 
-      useInboxStore.setState({ loading: true, lastRefreshedAt: null, error: null, activeRunsCoverage: null });
+      useInboxStore.setState({
+        loading: true,
+        lastRefreshedAt: null,
+        error: null,
+        activeRunsCoverage: null,
+      });
       await dom.render(createElement(InboxView));
-      assert.equal(dom.container.querySelector('[data-empty-state]')?.getAttribute('data-empty-state'), 'loading');
-      assert.equal(dom.container.querySelector('[data-desk-group="now"] .desk-group-count')?.textContent?.trim(), '…');
+      assert.equal(
+        dom.container.querySelector('[data-empty-state]')?.getAttribute('data-empty-state'),
+        'loading',
+      );
+      assert.equal(
+        dom.container
+          .querySelector('[data-desk-group="now"] .desk-group-count')
+          ?.textContent?.trim(),
+        '…',
+      );
       assert.equal((dom.container.textContent ?? '').includes('需要你的事都处理完了'), false);
     } finally {
       await dom.cleanup();
@@ -449,7 +477,9 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(TodoDrawer));
-      const trigger = dom.container.querySelector<HTMLButtonElement>('[data-act="perm-allow-session"]')!;
+      const trigger = dom.container.querySelector<HTMLButtonElement>(
+        '[data-act="perm-allow-session"]',
+      )!;
       assert.match(trigger.textContent ?? '', /本会话允许…/);
       trigger.focus();
       await dom.click(trigger);
@@ -458,7 +488,9 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       const dialog = dom.container.querySelector('dialog.desk-confirm-dialog');
       assert.ok(dialog && dialog.hasAttribute('open'), '应复用 InboxConfirmDialog');
 
-      const cancelBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === '取消')!;
+      const cancelBtn = [...dialog.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === '取消',
+      )!;
       await dom.click(cancelBtn);
       assert.equal(resolved.length, 0, '取消确认不得有任何副作用');
       assert.equal(
@@ -468,7 +500,9 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       );
 
       await dom.click(trigger);
-      const acceptBtn = dom.container.querySelector<HTMLButtonElement>('[data-act="desk-confirm-accept"]')!;
+      const acceptBtn = dom.container.querySelector<HTMLButtonElement>(
+        '[data-act="desk-confirm-accept"]',
+      )!;
       await dom.click(acceptBtn);
       assert.deepEqual(resolved, ['allow_session']);
     } finally {
@@ -500,7 +534,15 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
                 baseRef: 'HEAD',
                 headRef: 'ad/int-fix',
                 dirtySnapshotCommit: null,
-                files: [{ path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, previousPath: null }],
+                files: [
+                  {
+                    path: 'src/a.ts',
+                    status: 'modified',
+                    additions: 1,
+                    deletions: 1,
+                    previousPath: null,
+                  },
+                ],
                 unifiedDiff: [
                   'diff --git a/src/a.ts b/src/a.ts',
                   '--- a/src/a.ts',
@@ -568,7 +610,10 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
         await flush(20);
       });
       assert.equal(dom.container.querySelector('#drop-delivery-dialog'), null);
-      assert.match(dom.container.querySelector('[data-testid="delivery-review-error"]')?.textContent ?? '', /503/);
+      assert.match(
+        dom.container.querySelector('[data-testid="delivery-review-error"]')?.textContent ?? '',
+        /503/,
+      );
       // Simulate prior readiness snapshot while review load remains in error state
       await act(async () => {
         useReviewStore.setState({ readiness: conflictReadiness });
@@ -587,7 +632,14 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
     useAppStore.setState({ activeView: 'settings', settingsSection: 'roster' });
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(SettingsView), createElement(UnsavedChangesDialog)));
+      await dom.render(
+        createElement(
+          'div',
+          null,
+          createElement(SettingsView),
+          createElement(UnsavedChangesDialog),
+        ),
+      );
       const nameInput = dom.container.querySelector<HTMLInputElement>('#roster-name-input')!;
       await dom.setInput(nameInput, 'Dirty Agent Name');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'roster');
@@ -644,7 +696,9 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       await dom.render(createElement(WorkspaceImportDialog));
       const pathInput = dom.container.querySelector<HTMLInputElement>('#input-import-path')!;
       await dom.setInput(pathInput, 'D:\\new-repo');
-      const submitBtn = dom.container.querySelector<HTMLButtonElement>('[data-act="workspace-import-submit"]')!;
+      const submitBtn = dom.container.querySelector<HTMLButtonElement>(
+        '[data-act="workspace-import-submit"]',
+      )!;
       await dom.click(submitBtn);
       await act(async () => {
         await flush(20);
@@ -653,10 +707,13 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       assert.equal(createCalls, 1);
       assert.equal(channelLoadCalls, 1);
       assert.match(
-        dom.container.querySelector('[data-testid="workspace-import-partial-error"]')?.textContent ?? '',
+        dom.container.querySelector('[data-testid="workspace-import-partial-error"]')
+          ?.textContent ?? '',
         /已创建，内容加载失败/,
       );
-      const retryBtn = dom.container.querySelector<HTMLButtonElement>('[data-act="workspace-import-retry-load"]')!;
+      const retryBtn = dom.container.querySelector<HTMLButtonElement>(
+        '[data-act="workspace-import-retry-load"]',
+      )!;
       assert.match(retryBtn.textContent ?? '', /重试加载/);
       await dom.click(retryBtn);
       await act(async () => {
@@ -740,7 +797,8 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       const details = dom.container.querySelector<HTMLDetailsElement>('.subtask-tech-details')!;
       assert.equal(details.open, true);
       assert.equal(
-        (dom.win.document.activeElement as unknown) === dom.container.querySelector('[data-testid="subtask-verify-output"]'),
+        (dom.win.document.activeElement as unknown) ===
+          dom.container.querySelector('[data-testid="subtask-verify-output"]'),
         true,
         `expected focus on subtask-verify-output, got ${dom.win.document.activeElement?.getAttribute('data-testid') ?? dom.win.document.activeElement?.tagName}`,
       );
@@ -754,15 +812,23 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
     useAppStore.setState({ activeView: 'settings', settingsSection: 'roster' });
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(RosterView), createElement(UnsavedChangesDialog)));
+      await dom.render(
+        createElement('div', null, createElement(RosterView), createElement(UnsavedChangesDialog)),
+      );
       await dom.click(dom.container.querySelector('#btn-roster-create')!);
       const nameInput = dom.container.querySelector<HTMLInputElement>('#roster-name-input')!;
       await dom.setInput(nameInput, 'Draft Agent');
       await dom.click(dom.container.querySelector('#btn-roster-cancel-create')!);
 
-      assert.ok(dom.container.querySelector('#unsaved-changes-dialog'), '非空新建草稿点击取消必须弹出未保存保护');
+      assert.ok(
+        dom.container.querySelector('#unsaved-changes-dialog'),
+        '非空新建草稿点击取消必须弹出未保存保护',
+      );
       await dom.click(dom.container.querySelector('#btn-unsaved-stay')!);
-      assert.equal(dom.container.querySelector<HTMLInputElement>('#roster-name-input')?.value, 'Draft Agent');
+      assert.equal(
+        dom.container.querySelector<HTMLInputElement>('#roster-name-input')?.value,
+        'Draft Agent',
+      );
 
       await dom.click(dom.container.querySelector('#btn-roster-cancel-create')!);
       await dom.click(dom.container.querySelector('#btn-unsaved-discard')!);
@@ -900,7 +966,17 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       getApiClient: () =>
         ({
           getDoctor: async () => ({ adapters: [], readyAdapterCount: 0, totalAdapterCount: 0 }),
-          getHealth: async () => ({ status: 'ok', version: '0.1.0', uptimeSec: 1, latestSeqId: 10, pid: 1, host: '127.0.0.1', port: 1234, startedAt: '2026-01-01T00:00:00.000Z', restartToken: 'rt1' }),
+          getHealth: async () => ({
+            status: 'ok',
+            version: '0.1.0',
+            uptimeSec: 1,
+            latestSeqId: 10,
+            pid: 1,
+            host: '127.0.0.1',
+            port: 1234,
+            startedAt: '2026-01-01T00:00:00.000Z',
+            restartToken: 'rt1',
+          }),
           getRuntimeStatus: async () => ({ activeRuns: 0, pendingPermissions: 0, latestSeqId: 10 }),
           listWorkspaces: async () => ({ workspaces: [ws] }),
           listRosterAgents: async () => ({ agents: [makeAgent('ag_1')] }),
@@ -928,7 +1004,9 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       baseRef: 'HEAD',
       headRef: 'ad/int-fix',
       dirtySnapshotCommit: null,
-      files: [{ path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, previousPath: null }],
+      files: [
+        { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, previousPath: null },
+      ],
       unifiedDiff: [
         'diff --git a/src/a.ts b/src/a.ts',
         '--- a/src/a.ts',
@@ -939,7 +1017,11 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       ].join('\n'),
       truncated: false,
     });
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: ws.id, diffPaneCollapsed: false });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: ws.id,
+      diffPaneCollapsed: false,
+    });
     useReviewStore.setState({
       planId: 'plan_fix',
       workspaceId: 'ws_fix',
@@ -997,7 +1079,11 @@ describe('v6 Parity Fixes (11 defects + focus blindspots)', () => {
       );
       const acceptAllBtn = dom.container.querySelector<HTMLButtonElement>('#btn-review-accept-all');
       assert.ok(acceptAllBtn, '#btn-review-accept-all should render in full-width review');
-      assert.equal(acceptAllBtn.disabled, true, '#btn-review-accept-all must stay disabled while reviewDataReady is false');
+      assert.equal(
+        acceptAllBtn.disabled,
+        true,
+        '#btn-review-accept-all must stay disabled while reviewDataReady is false',
+      );
       assert.match(acceptAllBtn.getAttribute('title') ?? '', /加载中/);
     } finally {
       await dom.cleanup();

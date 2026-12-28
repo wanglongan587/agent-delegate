@@ -7,10 +7,7 @@ import type {
   Workspace,
 } from '@agent-delegate/contracts';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
-import {
-  getScopeLabel,
-  selectLatestEffectiveTurnSnapshot,
-} from './diff-patch-helpers.js';
+import { getScopeLabel, selectLatestEffectiveTurnSnapshot } from './diff-patch-helpers.js';
 import type { DiffComputationContext, DiffRevertDeps } from './diff-revert-types.js';
 import {
   gitTreeOidExists,
@@ -21,10 +18,7 @@ import {
   resolveGitHeadOrEmptyTree,
   resolveGitTreeOidFromRef,
 } from './diff-scope-helpers.js';
-import {
-  parseTurnChangedFilesJson,
-  parseTurnSnapshotMeta,
-} from './snapshot-diff-helpers.js';
+import { parseTurnChangedFilesJson, parseTurnSnapshotMeta } from './snapshot-diff-helpers.js';
 
 export async function resolveDiffContext(
   deps: DiffRevertDeps,
@@ -210,8 +204,7 @@ export async function resolveDiffContext(
       };
     }
     const meta = parseTurnSnapshotMeta(latestGit);
-    const liveTargetDir =
-      meta !== null && fs.existsSync(meta.targetDir) ? meta.targetDir : null;
+    const liveTargetDir = meta !== null && fs.existsSync(meta.targetDir) ? meta.targetDir : null;
     const repoDir = liveTargetDir ?? workspace.repoPath;
     const beforeOid = meta?.beforeTreeOid ?? latestGit.treeOid!;
     if (meta?.phase === 'after' && meta.afterTreeOid) {
@@ -231,8 +224,7 @@ export async function resolveDiffContext(
       }
       const recordedPaths = parseTurnChangedFilesJson(latestGit);
       const isIsolated = isWorktreeIsolatedGitSnapshot(deps, workspace, latestGit, meta);
-      const allowedPaths =
-        isIsolated && recordedPaths.length === 0 ? null : recordedPaths;
+      const allowedPaths = isIsolated && recordedPaths.length === 0 ? null : recordedPaths;
       return {
         kind: 'git_ref_pair',
         targetPath: liveTargetDir,

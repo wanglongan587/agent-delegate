@@ -34,14 +34,38 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
   it('maintains 100% exact payload-only byteOffset/byteLength across 1, 2, 3, 5, 7, and 64KiB chunk splits of multi-byte UTF-8, CRLF, empty lines, invalid UTF-8, and EOF', () => {
     const tmp = makeTempDir('ad-f7-framer-');
     try {
-      const linesSpec: Array<{ raw: Buffer; expectedTerminator: 'lf' | 'crlf' | 'eof'; termBytes: Buffer }> = [
-        { raw: Buffer.from('{"type":"text","msg":"hello ascii"}', 'utf8'), expectedTerminator: 'lf', termBytes: Buffer.from('\n') },
-        { raw: Buffer.from('{"emoji":"🚀🔥👨‍👩‍👧‍👦","cjk":"中文测试🎉","latin":"café"}', 'utf8'), expectedTerminator: 'crlf', termBytes: Buffer.from('\r\n') },
+      const linesSpec: Array<{
+        raw: Buffer;
+        expectedTerminator: 'lf' | 'crlf' | 'eof';
+        termBytes: Buffer;
+      }> = [
+        {
+          raw: Buffer.from('{"type":"text","msg":"hello ascii"}', 'utf8'),
+          expectedTerminator: 'lf',
+          termBytes: Buffer.from('\n'),
+        },
+        {
+          raw: Buffer.from('{"emoji":"🚀🔥👨‍👩‍👧‍👦","cjk":"中文测试🎉","latin":"café"}', 'utf8'),
+          expectedTerminator: 'crlf',
+          termBytes: Buffer.from('\r\n'),
+        },
         { raw: Buffer.alloc(0), expectedTerminator: 'lf', termBytes: Buffer.from('\n') },
         { raw: Buffer.alloc(0), expectedTerminator: 'crlf', termBytes: Buffer.from('\r\n') },
-        { raw: Buffer.from('mid\rcarriage\r', 'utf8'), expectedTerminator: 'crlf', termBytes: Buffer.from('\r\n') }, // \r\r\n strips AT MOST one \r
-        { raw: Buffer.from([0x61, 0xff, 0xfe, 0x62]), expectedTerminator: 'lf', termBytes: Buffer.from('\n') }, // invalid UTF-8 bytes
-        { raw: Buffer.from('final-eof-with-trailing-cr\r', 'utf8'), expectedTerminator: 'eof', termBytes: Buffer.alloc(0) },
+        {
+          raw: Buffer.from('mid\rcarriage\r', 'utf8'),
+          expectedTerminator: 'crlf',
+          termBytes: Buffer.from('\r\n'),
+        }, // \r\r\n strips AT MOST one \r
+        {
+          raw: Buffer.from([0x61, 0xff, 0xfe, 0x62]),
+          expectedTerminator: 'lf',
+          termBytes: Buffer.from('\n'),
+        }, // invalid UTF-8 bytes
+        {
+          raw: Buffer.from('final-eof-with-trailing-cr\r', 'utf8'),
+          expectedTerminator: 'eof',
+          termBytes: Buffer.alloc(0),
+        },
       ];
 
       const fullPayload = Buffer.concat(linesSpec.flatMap((s) => [s.raw, s.termBytes]));
@@ -94,7 +118,11 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
         for (let i = 0; i < linesSpec.length; i += 1) {
           const spec = linesSpec[i]!;
           const frame = frames[i]!;
-          assert.equal(frame.byteOffset, expectedOffset, `line ${i} offset (chunkSize=${chunkSize})`);
+          assert.equal(
+            frame.byteOffset,
+            expectedOffset,
+            `line ${i} offset (chunkSize=${chunkSize})`,
+          );
           assert.equal(
             frame.byteLength,
             spec.raw.byteLength,
@@ -415,14 +443,16 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
         fs.symlinkSync(realLog, symLog);
         assert.throws(
           () => readRawLogPointer({ filePath: symLog, byteOffset: 0, byteLength: 4 }),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
 
         const danglingSym = path.join(tmp, 'dangling.jsonl');
         fs.symlinkSync(path.join(tmp, 'nonexistent.jsonl'), danglingSym);
         assert.throws(
           () => readRawLogPointer({ filePath: danglingSym, byteOffset: 0, byteLength: 0 }),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
       }
 
@@ -619,7 +649,10 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
           execFileSync('mkfifo', ['-m', '0000', target]);
 
           assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
-          assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
+          assertNotRegularFileFast(
+            () => prepareRunLogFiles(paths.logsDir, runId),
+            `prepare:${runId}`,
+          );
           await assertNotRegularFileFastAsync(
             () =>
               supervisor.spawnManaged({
@@ -643,12 +676,18 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
           fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
           const target = path.join(runDir, fileName);
           execFileSync('mkfifo', ['-m', '0600', target]);
-          const readerFd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+          const readerFd = fs.openSync(
+            target,
+            fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0),
+          );
           openFds.push(readerFd);
           fs.chmodSync(target, 0o000);
 
           assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
-          assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
+          assertNotRegularFileFast(
+            () => prepareRunLogFiles(paths.logsDir, runId),
+            `prepare:${runId}`,
+          );
           await assertNotRegularFileFastAsync(
             () =>
               supervisor.spawnManaged({
@@ -681,7 +720,10 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
           fs.chmodSync(target, 0o000);
 
           assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
-          assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
+          assertNotRegularFileFast(
+            () => prepareRunLogFiles(paths.logsDir, runId),
+            `prepare:${runId}`,
+          );
           await assertNotRegularFileFastAsync(
             () =>
               supervisor.spawnManaged({
@@ -709,7 +751,10 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
         chmodRestorePaths.push({ target, mode: 0o700 });
 
         assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
-        assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
+        assertNotRegularFileFast(
+          () => prepareRunLogFiles(paths.logsDir, runId),
+          `prepare:${runId}`,
+        );
         await assertNotRegularFileFastAsync(
           () =>
             supervisor.spawnManaged({
@@ -793,7 +838,9 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
       assert.ok(typeof line1Pointer.fileIno === 'string' && line1Pointer.fileIno.length > 0);
       assert.equal(line1Pointer.fileSize, line1.byteLength);
       assert.equal(line1Pointer.headerByteLength, line1.byteLength);
-      assert.ok(typeof line1Pointer.headerSha256 === 'string' && line1Pointer.headerSha256.length === 64);
+      assert.ok(
+        typeof line1Pointer.headerSha256 === 'string' && line1Pointer.headerSha256.length === 64,
+      );
 
       // 1. Append-only growth succeeds cleanly
       const line2 = Buffer.from('第二行中文\n', 'utf8');
@@ -839,7 +886,10 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
       assert.equal(readRawLogPointerUtf8(capturedBeforeRotate), '甲🪴第一行');
 
       fs.renameSync(logPath, rotatedBackupPath);
-      const equalSizeReplacement = Buffer.alloc(line1.byteLength + line2.byteLength + line3.byteLength, 0x41); // 'A'
+      const equalSizeReplacement = Buffer.alloc(
+        line1.byteLength + line2.byteLength + line3.byteLength,
+        0x41,
+      ); // 'A'
       fs.writeFileSync(logPath, equalSizeReplacement);
       assert.throws(
         () => readRawLogPointer(capturedBeforeRotate),

@@ -120,7 +120,8 @@ export function InboxEmptyState({
       {group === 'now' && !isInitialLoading && !isFailed && !isIncomplete ? (
         <>
           <p className="muted">
-            只在 {blockingCount} 类需要你裁决时打断你；另有 {laterCount} 类非阻塞提醒会归入「稍后查看」（共 {INBOX_PROMISES.length} 类）：
+            只在 {blockingCount} 类需要你裁决时打断你；另有 {laterCount}{' '}
+            类非阻塞提醒会归入「稍后查看」（共 {INBOX_PROMISES.length} 类）：
           </p>
           <ul className="desk-clear-promises">
             {INBOX_PROMISES.map((p) => (

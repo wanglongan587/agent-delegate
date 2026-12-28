@@ -58,9 +58,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function SystemLogDock({ channelId }: SystemLogDockProps): ReactElement {
-  const textEntries = useSystemLogStore(
-    (s) => s.entriesByChannel[channelId] ?? EMPTY_LOG_ENTRIES,
-  );
+  const textEntries = useSystemLogStore((s) => s.entriesByChannel[channelId] ?? EMPTY_LOG_ENTRIES);
   const domainEntries = useSystemLogStore(
     (s) => s.domainEntriesByChannel[channelId] ?? EMPTY_LOG_ENTRIES,
   );
@@ -241,7 +239,9 @@ export function SystemLogDock({ channelId }: SystemLogDockProps): ReactElement {
           </span>
         ) : null}
         <span id="system-log-count" className="muted text-xs shrink-0">
-          {isFiltered ? `显示 ${filtered.length} / 共 ${entries.length} 条` : `共 ${entries.length} 条`}
+          {isFiltered
+            ? `显示 ${filtered.length} / 共 ${entries.length} 条`
+            : `共 ${entries.length} 条`}
         </span>
         <button
           type="button"
@@ -271,7 +271,8 @@ export function SystemLogDock({ channelId }: SystemLogDockProps): ReactElement {
               {isFiltered ? '没有匹配的内部事件' : '这个线程还没有内部事件'}
             </p>
             <p className="muted">
-              这里会出现守护进程内部事件：唤醒、工具回执、计划回执、路由标记与原始 JSON。它们不会进入对话流。
+              这里会出现守护进程内部事件：唤醒、工具回执、计划回执、路由标记与原始
+              JSON。它们不会进入对话流。
             </p>
             {isFiltered ? (
               <button

@@ -2,12 +2,7 @@ import type { AdapterAuthStatus, AdapterId } from '../domain/enums.js';
 import type { QuotaSnapshot } from './quota.js';
 
 export type EngineAvailabilityReason =
-  | 'ready'
-  | 'not_installed'
-  | 'unauthenticated'
-  | 'auth_unknown'
-  | 'quota_blocked'
-  | 'probe_error';
+  'ready' | 'not_installed' | 'unauthenticated' | 'auth_unknown' | 'quota_blocked' | 'probe_error';
 
 export interface EngineAvailabilityInput {
   readonly adapterId: AdapterId;
@@ -55,9 +50,10 @@ export function selectAvailableEngine<T extends EngineAvailabilityInput>(
   engines: readonly T[],
   currentAdapterId?: AdapterId | null,
 ): T | null {
-  const current = currentAdapterId == null
-    ? undefined
-    : engines.find((engine) => engine.adapterId === currentAdapterId);
+  const current =
+    currentAdapterId == null
+      ? undefined
+      : engines.find((engine) => engine.adapterId === currentAdapterId);
   if (current !== undefined && isEngineUsable(current)) {
     return current;
   }
@@ -69,7 +65,7 @@ export function selectAlternativeEngine<T extends EngineAvailabilityInput>(
   engines: readonly T[],
   failedAdapterId?: AdapterId | null,
 ): T | null {
-  return engines.find(
-    (engine) => engine.adapterId !== failedAdapterId && isEngineUsable(engine),
-  ) ?? null;
+  return (
+    engines.find((engine) => engine.adapterId !== failedAdapterId && isEngineUsable(engine)) ?? null
+  );
 }

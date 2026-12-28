@@ -6,12 +6,13 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import {
-  type RawLogPointer,
-} from '@agent-delegate/contracts';
+import { type RawLogPointer } from '@agent-delegate/contracts';
 import { toRawLogPointer } from '../../adapters/drivers/_shared/driver-utils.js';
 import { ClaudeStreamParser } from '../../adapters/drivers/claude-code/claude-stream-parser.js';
-import { createCodexExecState, parseCodexExecLine } from '../../adapters/drivers/codex/codex-exec-parser.js';
+import {
+  createCodexExecState,
+  parseCodexExecLine,
+} from '../../adapters/drivers/codex/codex-exec-parser.js';
 import { mapAppServerNotification } from '../../adapters/drivers/codex/codex-notification-mapper.js';
 import { DriverFrameLog } from '../../adapters/drivers/opencode/driver-frame-log.js';
 import { PiStreamParser } from '../../adapters/drivers/pi/pi-stream-parser.js';
@@ -25,7 +26,10 @@ import {
   readRawLogPointer,
   type StdoutLineFrame,
 } from '../../adapters/supervisor/byte-offset-streamer.js';
-import { startDaemonRuntime, type RunningDaemonHandle } from '../../composition/daemon-serve-runtime.js';
+import {
+  startDaemonRuntime,
+  type RunningDaemonHandle,
+} from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
@@ -58,8 +62,13 @@ afterEach(async () => {
 describe('M3 Challenger Regressions (AD-01 MCP Hub, AD-25, AD-26, AD-27)', () => {
   it('AD-01: suppresses MCP Hub onToolInvoked on isError in eager & on_demand modes', async () => {
     const fakePool = {
-      listServerTools: async () => [{ name: 'fail_tool', description: 'fails', inputSchema: { type: 'object' } }],
-      callServerTool: async () => ({ content: [{ type: 'text', text: 'upstream failure' }], isError: true }),
+      listServerTools: async () => [
+        { name: 'fail_tool', description: 'fails', inputSchema: { type: 'object' } },
+      ],
+      callServerTool: async () => ({
+        content: [{ type: 'text', text: 'upstream failure' }],
+        isError: true,
+      }),
       reapSession: async () => {},
       reapWorktree: async () => {},
     } as unknown as McpPool;
@@ -90,7 +99,13 @@ describe('M3 Challenger Regressions (AD-01 MCP Hub, AD-25, AD-26, AD-27)', () =>
 
       for (const [token, callParams] of [
         [eagerToken, { name: 'hubsrv__fail_tool', arguments: {} }],
-        [onDemandToken, { name: 'invoke_mcp_tool', arguments: { serverName: 'hubsrv', toolName: 'fail_tool', arguments: {} } }],
+        [
+          onDemandToken,
+          {
+            name: 'invoke_mcp_tool',
+            arguments: { serverName: 'hubsrv', toolName: 'fail_tool', arguments: {} },
+          },
+        ],
       ] as const) {
         const client = new Client({ name: 'probe', version: '1.0.0' }, { capabilities: {} });
         const transport = new StreamableHTTPClientTransport(hubUrl, {
@@ -131,7 +146,9 @@ describe('M3 Challenger Regressions (AD-01 MCP Hub, AD-25, AD-26, AD-27)', () =>
           })()
         : (() => {
             const p = path.join(iso.tmp, 'hung-pi');
-            fs.writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${childJs}" "$@"\n`, { mode: 0o755 });
+            fs.writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" "${childJs}" "$@"\n`, {
+              mode: 0o755,
+            });
             fs.chmodSync(p, 0o755);
             return p;
           })();
@@ -182,7 +199,11 @@ describe('M3 Challenger Regressions (AD-01 MCP Hub, AD-25, AD-26, AD-27)', () =>
       }
     }
     await cleanupDir(iso.tmp);
-    assert.equal(anyAlive, false, `Grandchild probe PID(s) ${JSON.stringify(pids)} survived daemon shutdown`);
+    assert.equal(
+      anyAlive,
+      false,
+      `Grandchild probe PID(s) ${JSON.stringify(pids)} survived daemon shutdown`,
+    );
   });
 
   it('AD-26: preserves fileIno/fileSize/headerSha256 across driver RawLogPointers and DriverFrameLog so log rotation is detected on real driver events', () => {
@@ -193,7 +214,9 @@ describe('M3 Challenger Regressions (AD-01 MCP Hub, AD-25, AD-26, AD-27)', () =>
     const claudeLine = Buffer.from(
       JSON.stringify({
         type: 'assistant',
-        message: { content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: '/x' } }] },
+        message: {
+          content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: '/x' } }],
+        },
       }) + '\n',
       'utf8',
     );
@@ -328,7 +351,11 @@ describe('M3 Challenger Regressions (AD-01 MCP Hub, AD-25, AD-26, AD-27)', () =>
         rUnc = await fetch(`${baseUrl}/api/workspaces`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ name: 'bad-unc', kind: 'git', path: '\\\\secret-nas\\share\\leaf' }),
+          body: JSON.stringify({
+            name: 'bad-unc',
+            kind: 'git',
+            path: '\\\\secret-nas\\share\\leaf',
+          }),
         });
       } finally {
         process.stderr.write = origWrite;

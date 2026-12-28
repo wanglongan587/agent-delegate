@@ -14,7 +14,10 @@ import {
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import { assertPathContained, type StatePaths } from '../../config/index.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
-import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type {
+  ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  SubtasksRepositoryPort as SubtasksRepository,
+} from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { WorktreeSnapshotsRepositoryPort as WorktreeSnapshotsRepository } from '../../ports/repositories.js';
@@ -76,8 +79,7 @@ export class WorktreeSnapshotService {
   private readonly eventBus: Pick<EventBus, 'publish'> | undefined;
   private readonly isRunActiveForChannel: ((channelId: string) => boolean) | undefined;
   private onBeforeArchiveWorktree:
-    | ((snapshot: WorktreeSnapshot) => Promise<void> | void)
-    | undefined;
+    ((snapshot: WorktreeSnapshot) => Promise<void> | void) | undefined;
   private readonly isStoreOpen: () => boolean;
   private readonly now: () => string;
   private readonly idGenerator: () => string;
@@ -183,10 +185,14 @@ export class WorktreeSnapshotService {
       });
       if (updated !== null) {
         if (existing.state !== nextState && nextState === 'active') {
-          this.safePublishSnapshotUpdated(validWsId, this.worktreeSnapshotsRepo.countActive(validWsId), {
-            snapshotId: updated.id,
-            state: updated.state,
-          });
+          this.safePublishSnapshotUpdated(
+            validWsId,
+            this.worktreeSnapshotsRepo.countActive(validWsId),
+            {
+              snapshotId: updated.id,
+              state: updated.state,
+            },
+          );
         }
         return updated;
       }
@@ -231,10 +237,14 @@ export class WorktreeSnapshotService {
       lastUsedAt: this.now(),
     });
     if (updated !== null) {
-      this.safePublishSnapshotUpdated(validWsId, this.worktreeSnapshotsRepo.countActive(validWsId), {
-        snapshotId: updated.id,
-        state: updated.state,
-      });
+      this.safePublishSnapshotUpdated(
+        validWsId,
+        this.worktreeSnapshotsRepo.countActive(validWsId),
+        {
+          snapshotId: updated.id,
+          state: updated.state,
+        },
+      );
     }
     return updated;
   }
@@ -258,10 +268,14 @@ export class WorktreeSnapshotService {
       }
     }
     if (count > 0) {
-      this.safePublishSnapshotUpdated(validWsId, this.worktreeSnapshotsRepo.countActive(validWsId), {
-        ...(lastUpdatedId !== undefined ? { snapshotId: lastUpdatedId } : {}),
-        state,
-      });
+      this.safePublishSnapshotUpdated(
+        validWsId,
+        this.worktreeSnapshotsRepo.countActive(validWsId),
+        {
+          ...(lastUpdatedId !== undefined ? { snapshotId: lastUpdatedId } : {}),
+          state,
+        },
+      );
     }
     return count;
   }
@@ -462,7 +476,11 @@ export class WorktreeSnapshotService {
   async listWorkspaceWorktrees(workspaceId: string): Promise<WorkspaceWorktreesResponse> {
     const validWsId = EntityIdSchema.safeParse(workspaceId);
     if (!validWsId.success) {
-      throw new DaemonServiceError(400, 'INVALID_ID', `Invalid workspace id "${String(workspaceId)}".`);
+      throw new DaemonServiceError(
+        400,
+        'INVALID_ID',
+        `Invalid workspace id "${String(workspaceId)}".`,
+      );
     }
     const workspace = this.workspacesRepo?.findById(validWsId.data) ?? null;
     if (this.workspacesRepo !== undefined && workspace === null) {
@@ -508,11 +526,19 @@ export class WorktreeSnapshotService {
   ): Promise<RestoreWorktreeSnapshotResponse> {
     const validWsId = EntityIdSchema.safeParse(workspaceId);
     if (!validWsId.success) {
-      throw new DaemonServiceError(400, 'INVALID_ID', `Invalid workspace id "${String(workspaceId)}".`);
+      throw new DaemonServiceError(
+        400,
+        'INVALID_ID',
+        `Invalid workspace id "${String(workspaceId)}".`,
+      );
     }
     const validSnapId = EntityIdSchema.safeParse(snapshotId);
     if (!validSnapId.success) {
-      throw new DaemonServiceError(400, 'INVALID_ID', `Invalid snapshot id "${String(snapshotId)}".`);
+      throw new DaemonServiceError(
+        400,
+        'INVALID_ID',
+        `Invalid snapshot id "${String(snapshotId)}".`,
+      );
     }
 
     const workspace = this.workspacesRepo?.findById(validWsId.data) ?? null;
@@ -549,7 +575,12 @@ export class WorktreeSnapshotService {
       );
     }
 
-    const restoredDir = path.join(this.statePaths.worktreesDir, 'restored', validWsId.data, validSnapId.data);
+    const restoredDir = path.join(
+      this.statePaths.worktreesDir,
+      'restored',
+      validWsId.data,
+      validSnapId.data,
+    );
     assertPathContained(this.statePaths.worktreesDir, restoredDir);
 
     const restored = await this.worktreeManager.restoreWorktreeFromSnapshotRef({

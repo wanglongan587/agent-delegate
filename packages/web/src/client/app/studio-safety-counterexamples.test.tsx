@@ -384,9 +384,12 @@ function makePlan(
 }
 
 function makeThreeFileBenchDiff(planId: string): PlanDiffResponse {
-  const longA = 'export function parseLines(input: string): string[] { return input.replace(/\\r\\n/g, "\\n").split("\\n"); } // long_120_col_marker_A_END';
-  const longB = 'assert.deepEqual(parseLines("a\\r\\nb\\r\\n"), ["a", "b", ""]); // verified_crlf_normalization_long_120_col_marker_B_END';
-  const longC = 'The parser normalizes line endings before tokenization so downstream stages observe uniform LF boundaries across platforms. // DOC_END';
+  const longA =
+    'export function parseLines(input: string): string[] { return input.replace(/\\r\\n/g, "\\n").split("\\n"); } // long_120_col_marker_A_END';
+  const longB =
+    'assert.deepEqual(parseLines("a\\r\\nb\\r\\n"), ["a", "b", ""]); // verified_crlf_normalization_long_120_col_marker_B_END';
+  const longC =
+    'The parser normalizes line endings before tokenization so downstream stages observe uniform LF boundaries across platforms. // DOC_END';
   const files = [
     {
       path: 'src/engine/parser.ts',
@@ -531,7 +534,8 @@ function makeCommonFetch(
   extra?: (url: string, init?: RequestInit) => Promise<Response | null> | Response | null,
 ): typeof fetch {
   return async (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (extra) {
       const custom = await extra(url, init);
       if (custom !== null) return custom;
@@ -548,7 +552,8 @@ function makeCommonFetch(
       });
     }
     if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces });
-    if (url.endsWith('/api/roster') || url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
+    if (url.endsWith('/api/roster') || url.endsWith('/api/roster-agents'))
+      return makeJsonResponse(200, { agents: [mpAgent] });
     if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
     if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
     if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
@@ -573,7 +578,12 @@ function makeCommonFetch(
     }
     if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
     if (url.endsWith('/api/inbox/summary')) {
-      return makeJsonResponse(200, { pendingPermissions: 0, awaitingApprovalPlans: 0, readyToMergePlans: 0, total: 0 });
+      return makeJsonResponse(200, {
+        pendingPermissions: 0,
+        awaitingApprovalPlans: 0,
+        readyToMergePlans: 0,
+        total: 0,
+      });
     }
     if (url.endsWith('/api/inbox/brief')) return makeJsonResponse(200, { brief: null });
     if (url.includes('/channels')) {
@@ -657,7 +667,6 @@ afterEach(() => {
 });
 
 describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () => {
-
   it('A2 (M13-003): plan-less thread, {} diff payload, reviewChannelId === null, and non-ready_to_merge never leak foreign diff or enter write mode', async () => {
     resetAllStores();
     const ws = makeWs('ws_a2');
@@ -676,7 +685,15 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       baseRef: 'HEAD',
       headRef: 'integration/plan_foreign',
       dirtySnapshotCommit: null,
-      files: [{ path: 'src/foreign-secret.ts', status: 'modified', additions: 1, deletions: 0, previousPath: null }],
+      files: [
+        {
+          path: 'src/foreign-secret.ts',
+          status: 'modified',
+          additions: 1,
+          deletions: 0,
+          previousPath: null,
+        },
+      ],
       unifiedDiff: [
         'diff --git a/src/foreign-secret.ts b/src/foreign-secret.ts',
         '--- a/src/foreign-secret.ts',
@@ -696,9 +713,27 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
         { ws_a2: [chForeign, chEmpty, chBad, chAwaiting] },
         { ws_a2: [foreignPlan, badPlan, awaitingPlan] },
         {
-          plan_foreign: { plan: foreignPlan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
-          plan_bad: { plan: badPlan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
-          plan_awaiting: { plan: awaitingPlan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
+          plan_foreign: {
+            plan: foreignPlan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+          plan_bad: {
+            plan: badPlan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+          plan_awaiting: {
+            plan: awaitingPlan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
         },
         {
           plan_foreign: foreignDiff,
@@ -777,7 +812,11 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
         await flushMicrotasks(12);
       });
       const hunkWriteBtns = dom.container.querySelectorAll('.review-hunk-actions button');
-      assert.equal(hunkWriteBtns.length, 0, 'awaiting_approval plan must be read-only (no hunk decision buttons)');
+      assert.equal(
+        hunkWriteBtns.length,
+        0,
+        'awaiting_approval plan must be read-only (no hunk decision buttons)',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -798,7 +837,15 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
         [wsA, wsB],
         { ws_a: [chA], ws_b: [chB] },
         { ws_a: [], ws_b: [planB] },
-        { plan_b: { plan: planB, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] } },
+        {
+          plan_b: {
+            plan: planB,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+        },
         { plan_b: makeThreeFileBenchDiff('plan_b') },
       ),
     });
@@ -820,8 +867,16 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       });
 
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_b');
-      assert.equal(useWorkbenchStore.getState().workbenchMaximized, true, 'Cross-workspace openReview must stay maximized');
-      assert.equal(useReviewStore.getState().open, true, 'Cross-workspace openReview must remain open');
+      assert.equal(
+        useWorkbenchStore.getState().workbenchMaximized,
+        true,
+        'Cross-workspace openReview must stay maximized',
+      );
+      assert.equal(
+        useReviewStore.getState().open,
+        true,
+        'Cross-workspace openReview must remain open',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -840,7 +895,15 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
         [ws],
         { ws_focus: [ch] },
         { ws_focus: [plan] },
-        { plan_focus: { plan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] } },
+        {
+          plan_focus: {
+            plan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+        },
         { plan_focus: makeThreeFileBenchDiff('plan_focus') },
       ),
     });
@@ -851,7 +914,9 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       await dom.render(createElement(App));
       await act(async () => {
         await flushMicrotasks(16);
-        await useReviewStore.getState().openReview('plan_focus', 'ws_focus', 'ch_focus', { maximize: true });
+        await useReviewStore
+          .getState()
+          .openReview('plan_focus', 'ws_focus', 'ch_focus', { maximize: true });
         await flushMicrotasks(12);
       });
 
@@ -859,7 +924,11 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       assert.ok(centerPane, '#center-pane should exist in DOM to preserve draft/scroll');
       const isolated =
         centerPane.hasAttribute('inert') || centerPane.getAttribute('aria-hidden') === 'true';
-      assert.equal(isolated, true, '#center-pane must be inert or aria-hidden during full-width review');
+      assert.equal(
+        isolated,
+        true,
+        '#center-pane must be inert or aria-hidden during full-width review',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -892,8 +961,15 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       fetchImpl: makeCommonFetch([ws], { ws_room: [chRoom] }, { ws_room: [] }, {}, {}),
     });
     setSharedApiClient(api);
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_room', diffPaneCollapsed: false });
-    useChatStore.setState({ channelsByWorkspace: { ws_room: [chRoom] }, selectedChannelId: 'ch_room' });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_room',
+      diffPaneCollapsed: false,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_room: [chRoom] },
+      selectedChannelId: 'ch_room',
+    });
     useRoomCardsStore.setState({ cardsByChannelId: { ch_room: [card] } });
 
     const dom = await createDomCtx();
@@ -905,7 +981,11 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       assert.deepEqual(tabLabels, ['计划', '变更', '文件', '终端', '产物']);
       // Must NOT render redundant duplicate card panels in artifacts tab
       const cardTitles = dom.container.querySelectorAll('.v6-artifact-title, .room-card__title');
-      assert.equal(cardTitles.length, 1, 'Room artifacts tab must render a single card source without duplication');
+      assert.equal(
+        cardTitles.length,
+        1,
+        'Room artifacts tab must render a single card source without duplication',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -924,7 +1004,15 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
         [ws],
         { ws_compact: [ch] },
         { ws_compact: [plan] },
-        { plan_compact: { plan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] } },
+        {
+          plan_compact: {
+            plan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+        },
         { plan_compact: makeThreeFileBenchDiff('plan_compact') },
       ),
     });
@@ -950,10 +1038,26 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     try {
       await dom.render(createElement(RightWorkbench));
       await flushMicrotasks(12);
-      assert.equal(dom.container.querySelectorAll('.review-hunk-actions').length, 0, 'Compact sidebar must not mount hunk decision buttons in DOM');
-      assert.equal(dom.container.querySelector('#btn-review-accept-all'), null, 'Compact sidebar must not mount bulk accept button in DOM');
-      assert.equal(dom.container.querySelectorAll('.review-comment-input').length, 0, 'Compact sidebar must not mount comment inputs in DOM');
-      assert.equal(dom.container.querySelectorAll('.wb-plan-review-foot').length, 0, 'Compact sidebar must not mount merge/drop footer in DOM');
+      assert.equal(
+        dom.container.querySelectorAll('.review-hunk-actions').length,
+        0,
+        'Compact sidebar must not mount hunk decision buttons in DOM',
+      );
+      assert.equal(
+        dom.container.querySelector('#btn-review-accept-all'),
+        null,
+        'Compact sidebar must not mount bulk accept button in DOM',
+      );
+      assert.equal(
+        dom.container.querySelectorAll('.review-comment-input').length,
+        0,
+        'Compact sidebar must not mount comment inputs in DOM',
+      );
+      assert.equal(
+        dom.container.querySelectorAll('.wb-plan-review-foot').length,
+        0,
+        'Compact sidebar must not mount merge/drop footer in DOM',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -978,7 +1082,15 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
         [ws],
         { ws_wide: [ch] },
         { ws_wide: [plan] },
-        { plan_wide: { plan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] } },
+        {
+          plan_wide: {
+            plan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+        },
         { plan_wide: makeThreeFileBenchDiff('plan_wide') },
         async (url) => {
           if (url.endsWith('/api/workspaces/ws_wide/plans')) {
@@ -1019,7 +1131,12 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     const diffA = makeThreeFileBenchDiff('plan_a');
     const diffB = makeThreeFileBenchDiff('plan_b');
     // Force shared hunkKey by making unifiedDiff identical
-    const sharedDiffB: PlanDiffResponse = { ...diffB, planId: 'plan_b', unifiedDiff: diffA.unifiedDiff, files: diffA.files };
+    const sharedDiffB: PlanDiffResponse = {
+      ...diffB,
+      planId: 'plan_b',
+      unifiedDiff: diffA.unifiedDiff,
+      files: diffA.files,
+    };
 
     let resolveReq1!: () => void;
     let resolveReq2!: () => void;
@@ -1036,11 +1153,28 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       getToken: () => 'tok_a4',
       fetchImpl: makeCommonFetch(
         [makeWs('ws_r')],
-        { ws_r: [makePlannerChannel('ch_a', 'ws_r', 'plan_a'), makePlannerChannel('ch_b', 'ws_r', 'plan_b')] },
+        {
+          ws_r: [
+            makePlannerChannel('ch_a', 'ws_r', 'plan_a'),
+            makePlannerChannel('ch_b', 'ws_r', 'plan_b'),
+          ],
+        },
         { ws_r: [planA, planB] },
         {
-          plan_a: { plan: planA, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
-          plan_b: { plan: planB, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
+          plan_a: {
+            plan: planA,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+          plan_b: {
+            plan: planB,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
         },
         { plan_a: diffA, plan_b: sharedDiffB },
         async (url, init) => {
@@ -1053,7 +1187,9 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
             if (postIdx === 1) await req1Gate;
             else if (postIdx === 2) await req2Gate;
             return makeJsonResponse(200, {
-              decisions: [{ hunkKey: hk, decision: 'accepted', updatedAt: '2026-12-19T00:00:00.000Z' }],
+              decisions: [
+                { hunkKey: hk, decision: 'accepted', updatedAt: '2026-12-19T00:00:00.000Z' },
+              ],
             });
           }
           return null;
@@ -1095,11 +1231,28 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       getToken: () => 'tok_a4b',
       fetchImpl: makeCommonFetch(
         [makeWs('ws_r')],
-        { ws_r: [makePlannerChannel('ch_a', 'ws_r', 'plan_a'), makePlannerChannel('ch_b', 'ws_r', 'plan_b')] },
+        {
+          ws_r: [
+            makePlannerChannel('ch_a', 'ws_r', 'plan_a'),
+            makePlannerChannel('ch_b', 'ws_r', 'plan_b'),
+          ],
+        },
         { ws_r: [planA, planB] },
         {
-          plan_a: { plan: planA, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
-          plan_b: { plan: planB, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
+          plan_a: {
+            plan: planA,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+          plan_b: {
+            plan: planB,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
         },
         { plan_a: diffA, plan_b: sharedDiffB },
         async (url, init) => {
@@ -1127,12 +1280,21 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       0,
       'Switching to plan_b mid-acceptAllPending must not write remaining hunks to plan_b',
     );
-    assert.equal(decisionPosts.length, 1, 'Mid-loop plan switch must abort remaining bulk iterations');
+    assert.equal(
+      decisionPosts.length,
+      1,
+      'Mid-loop plan switch must abort remaining bulk iterations',
+    );
   });
 
   it('A5 (M12-001, M12-002): verifySummaryLabel/countVerifyFailures, MergeReceiptDialog conflictBad disable, and in-flight confirmMerge block', async () => {
     // M12-001: verifyCommand mixed cases
-    const mkSub = (id: string, verifyCommand: string | null, optional = false, status: Subtask['status'] = 'failed') => ({
+    const mkSub = (
+      id: string,
+      verifyCommand: string | null,
+      optional = false,
+      status: Subtask['status'] = 'failed',
+    ) => ({
       id,
       status,
       verifyCommand,
@@ -1162,12 +1324,18 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     );
     // Optional failure must count!
     assert.equal(
-      countVerifyFailures([mkSub('s_opt', 'pnpm test', true, 'failed')], [mkRun('s_opt', 1, 1, 'failed')]),
+      countVerifyFailures(
+        [mkSub('s_opt', 'pnpm test', true, 'failed')],
+        [mkRun('s_opt', 1, 1, 'failed')],
+      ),
       1,
     );
     // Execution failure (status='failed' with verifyExitCode=null) must count!
     assert.equal(
-      countVerifyFailures([mkSub('s_exec', 'pnpm test', false, 'failed')], [mkRun('s_exec', 1, null, 'failed')]),
+      countVerifyFailures(
+        [mkSub('s_exec', 'pnpm test', false, 'failed')],
+        [mkRun('s_exec', 1, null, 'failed')],
+      ),
       1,
     );
     // attemptNumber ASC ordering when startedAt ties
@@ -1205,7 +1373,11 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       );
       const confirmBtn = dom.container.querySelector('#btn-merge-confirm') as HTMLButtonElement;
       assert.ok(confirmBtn);
-      assert.equal(confirmBtn.disabled, true, '#btn-merge-confirm must be disabled when conflictFiles is non-empty');
+      assert.equal(
+        confirmBtn.disabled,
+        true,
+        '#btn-merge-confirm must be disabled when conflictFiles is non-empty',
+      );
 
       await dom.render(
         createElement(MergeReceiptDialog, {
@@ -1243,7 +1415,11 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       fetchImpl: makeCommonFetch([], {}, {}, {}, {}, async (url, init) => {
         if (url.includes('/merge') && init?.method === 'POST') {
           mergePosts += 1;
-          return makeJsonResponse(200, { mergedCommit: 'abc1234', skippedHunkCount: 0, retainedIntegrationWorktreePath: null });
+          return makeJsonResponse(200, {
+            mergedCommit: 'abc1234',
+            skippedHunkCount: 0,
+            retainedIntegrationWorktreePath: null,
+          });
         }
         return null;
       }),
@@ -1257,7 +1433,11 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       pendingHunkKeys: { hk_1: true },
     });
     await assert.rejects(() => useReviewStore.getState().confirmMerge());
-    assert.equal(mergePosts, 0, 'confirmMerge must fire 0 merge requests when hunk writes are in flight');
+    assert.equal(
+      mergePosts,
+      0,
+      'confirmMerge must fire 0 merge requests when hunk writes are in flight',
+    );
   });
 
   it('A6 (M09-002): markPlanWorktreeCleaned preserves PlanDeliveryCard snapshot facts; pre-approval cancel is honest', async () => {
@@ -1275,13 +1455,29 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     usePlanStore.setState({
       plansByWorkspace: { ws_a6: [planMerged, planCancelledBeforeApproval] },
       planDetailsById: {
-        plan_m: { plan: planMerged, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
-        plan_c: { plan: planCancelledBeforeApproval, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
+        plan_m: {
+          plan: planMerged,
+          subtasks: [],
+          runs: [],
+          integrationWorktree: null,
+          subtaskWorktrees: [],
+        },
+        plan_c: {
+          plan: planCancelledBeforeApproval,
+          subtasks: [],
+          runs: [],
+          integrationWorktree: null,
+          subtaskWorktrees: [],
+        },
       },
     });
     useReviewStore.setState({
       planId: 'plan_m',
-      lastMergeResult: { skippedHunkCount: 0, mergedCommit: 'deadbeef1234', retainedIntegrationWorktreePath: null },
+      lastMergeResult: {
+        skippedHunkCount: 0,
+        mergedCommit: 'deadbeef1234',
+        retainedIntegrationWorktreePath: null,
+      },
     });
 
     // Simulate WS worktree.cleaned event
@@ -1359,21 +1555,32 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_a7',
-      fetchImpl: makeCommonFetch([ws], { ws_wt: [ch] }, { ws_wt: [] }, {}, {}, async (url, init) => {
-        if (url.includes('/api/workspaces/ws_wt/diff')) return makeJsonResponse(200, wtDiff);
-        if (url.endsWith('/api/workspaces/ws_wt/apply') && init?.method === 'POST') {
-          applyCount += 1;
-          return makeJsonResponse(200, { mergedCommit: 'abc1234', targetBranch: 'main' });
-        }
-        if (url.includes('/discard') && init?.method === 'POST') {
-          discardCount += 1;
-          return makeJsonResponse(200, {});
-        }
-        return null;
-      }),
+      fetchImpl: makeCommonFetch(
+        [ws],
+        { ws_wt: [ch] },
+        { ws_wt: [] },
+        {},
+        {},
+        async (url, init) => {
+          if (url.includes('/api/workspaces/ws_wt/diff')) return makeJsonResponse(200, wtDiff);
+          if (url.endsWith('/api/workspaces/ws_wt/apply') && init?.method === 'POST') {
+            applyCount += 1;
+            return makeJsonResponse(200, { mergedCommit: 'abc1234', targetBranch: 'main' });
+          }
+          if (url.includes('/discard') && init?.method === 'POST') {
+            discardCount += 1;
+            return makeJsonResponse(200, {});
+          }
+          return null;
+        },
+      ),
     });
     setSharedApiClient(api);
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_wt', diffPaneCollapsed: false });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_wt',
+      diffPaneCollapsed: false,
+    });
     useChatStore.setState({ channelsByWorkspace: { ws_wt: [ch] }, selectedChannelId: 'ch_wt' });
     useWorkbenchStore.getState().openAllChangesTab('ch_wt');
     useWorkbenchStore.getState().setWorkbenchMaximized(true);
@@ -1387,15 +1594,26 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       );
       assert.ok(mergeBtn);
       await dom.click(mergeBtn);
-      assert.equal(applyCount, 0, 'First click on standalone worktree 合入主分支 must open confirmation dialog (0 API calls)');
-      assert.ok(dom.container.querySelector('[role="dialog"]'), 'Confirmation dialog must appear before merge');
+      assert.equal(
+        applyCount,
+        0,
+        'First click on standalone worktree 合入主分支 must open confirmation dialog (0 API calls)',
+      );
+      assert.ok(
+        dom.container.querySelector('[role="dialog"]'),
+        'Confirmation dialog must appear before merge',
+      );
 
       const discardBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('丢弃变更'),
       );
       assert.ok(discardBtn);
       await dom.click(discardBtn);
-      assert.equal(discardCount, 0, 'First click on standalone worktree 丢弃变更 must open confirmation dialog (0 API calls)');
+      assert.equal(
+        discardCount,
+        0,
+        'First click on standalone worktree 丢弃变更 must open confirmation dialog (0 API calls)',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -1445,16 +1663,24 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       const imgFile = new dom.window.File(['pngdata'], 'shot.png', { type: 'image/png' });
       Object.defineProperty(fileInput, 'files', { value: [imgFile], configurable: true });
       await act(async () => {
-        fileInput.dispatchEvent(new dom.window.Event('change', { bubbles: true }) as unknown as Event);
+        fileInput.dispatchEvent(
+          new dom.window.Event('change', { bubbles: true }) as unknown as Event,
+        );
         await flushMicrotasks(6);
       });
-      assert.ok(dom.container.querySelector('.composer-attachment-item'), 'Pending image preview must render');
+      assert.ok(
+        dom.container.querySelector('.composer-attachment-item'),
+        'Pending image preview must render',
+      );
 
       const textarea = dom.container.querySelector('textarea') as HTMLTextAreaElement;
       await dom.key(textarea, 'Enter', { ctrlKey: true });
 
       assert.equal(steerCalls, 0, 'Mod+Enter with pendingImages must NOT call plain-text onSteer');
-      assert.ok(dom.container.querySelector('.composer-attachment-item'), 'Blocked steer must preserve image preview');
+      assert.ok(
+        dom.container.querySelector('.composer-attachment-item'),
+        'Blocked steer must preserve image preview',
+      );
       assert.equal(draft, '请看这张截图', 'Blocked steer must preserve draft');
       assert.equal(queueCalls, 0);
     } finally {
@@ -1511,8 +1737,18 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
       createdAt: '2026-12-19T00:00:00.000Z',
       resolvedAt: null,
     };
-    const perm2: PermissionRequestRecord = { ...perm1, requestId: 'perm_ch_2', channelId: 'ch_p2', description: '其他会话权限' };
-    const permCross: PermissionRequestRecord = { ...perm1, requestId: 'perm_cross_ws', workspaceId: 'ws_p2', channelId: 'ch_x' };
+    const perm2: PermissionRequestRecord = {
+      ...perm1,
+      requestId: 'perm_ch_2',
+      channelId: 'ch_p2',
+      description: '其他会话权限',
+    };
+    const permCross: PermissionRequestRecord = {
+      ...perm1,
+      requestId: 'perm_cross_ws',
+      workspaceId: 'ws_p2',
+      channelId: 'ch_x',
+    };
 
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
@@ -1576,22 +1812,19 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_a12',
-      fetchImpl: makeCommonFetch(
-        [ws],
-        { ws_handoff: [chRoom] },
-        {},
-        {},
-        {},
-        async (url, init) => {
-          if (url.endsWith('/api/requirement-cards/card_h1/handoff') && init?.method === 'POST') {
-            return makeJsonResponse(200, { card: handedCard, channel: newPlanner });
-          }
-          return null;
-        },
-      ),
+      fetchImpl: makeCommonFetch([ws], { ws_handoff: [chRoom] }, {}, {}, {}, async (url, init) => {
+        if (url.endsWith('/api/requirement-cards/card_h1/handoff') && init?.method === 'POST') {
+          return makeJsonResponse(200, { card: handedCard, channel: newPlanner });
+        }
+        return null;
+      }),
     });
     setSharedApiClient(api);
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_handoff', rosterAgents: [mpAgent] });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_handoff',
+      rosterAgents: [mpAgent],
+    });
     useChatStore.setState({
       channelsByWorkspace: { ws_handoff: [chRoom] },
       selectedChannelId: 'ch_room_h',
@@ -1639,15 +1872,33 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
         [ws],
         { ws_sys: [ch] },
         { ws_sys: [plan] },
-        { plan_sys: { plan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] } },
+        {
+          plan_sys: {
+            plan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+        },
         { plan_sys: makeThreeFileBenchDiff('plan_sys') },
       ),
     });
     setSharedApiClient(api);
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_sys', activeView: 'workspaces', diffPaneCollapsed: false });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_sys',
+      activeView: 'workspaces',
+      diffPaneCollapsed: false,
+    });
     useChatStore.setState({ channelsByWorkspace: { ws_sys: [ch] }, selectedChannelId: 'ch_sys' });
     usePlanStore.setState({ plansByWorkspace: { ws_sys: [plan] }, selectedPlanId: 'plan_sys' });
-    useReviewStore.setState({ open: true, planId: 'plan_sys', workspaceId: 'ws_sys', channelId: 'ch_sys' });
+    useReviewStore.setState({
+      open: true,
+      planId: 'plan_sys',
+      workspaceId: 'ws_sys',
+      channelId: 'ch_sys',
+    });
     useWorkbenchStore.getState().openAllChangesTab('ch_sys');
     useWorkbenchStore.getState().setWorkbenchMaximized(true);
     usePaletteStore.getState().openPalette();
@@ -1655,27 +1906,39 @@ describe('Wave A0 — Baseline P0 Counterexamples & Deterministic Fixtures', () 
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(WorkspaceCommandPalette));
-      const syslogItem = Array.from(dom.container.querySelectorAll('[role="option"], button')).find((el) =>
-        el.textContent?.includes('系统日志'),
+      const syslogItem = Array.from(dom.container.querySelectorAll('[role="option"], button')).find(
+        (el) => el.textContent?.includes('系统日志'),
       );
       assert.ok(syslogItem, 'Palette should contain 系统日志 action');
       await dom.click(syslogItem);
 
-      assert.equal(useWorkbenchStore.getState().workbenchMaximized, false, 'toggle-syslog must exit full-width review');
+      assert.equal(
+        useWorkbenchStore.getState().workbenchMaximized,
+        false,
+        'toggle-syslog must exit full-width review',
+      );
       assert.equal(useReviewStore.getState().open, false, 'toggle-syslog must close review state');
-      assert.equal(useSystemLogStore.getState().dockOpen, true, 'toggle-syslog must open SystemLogDock');
+      assert.equal(
+        useSystemLogStore.getState().dockOpen,
+        true,
+        'toggle-syslog must open SystemLogDock',
+      );
 
       // Repeating toggle-syslog via palette must keep dockOpen === true (not toggle off)
       await act(async () => {
         usePaletteStore.getState().openPalette();
         await flushMicrotasks(4);
       });
-      const syslogItem2 = Array.from(dom.container.querySelectorAll('[role="option"], button')).find((el) =>
-        el.textContent?.includes('系统日志'),
-      );
+      const syslogItem2 = Array.from(
+        dom.container.querySelectorAll('[role="option"], button'),
+      ).find((el) => el.textContent?.includes('系统日志'));
       assert.ok(syslogItem2);
       await dom.click(syslogItem2);
-      assert.equal(useSystemLogStore.getState().dockOpen, true, 'Repeating palette 系统日志 must keep dockOpen=true');
+      assert.equal(
+        useSystemLogStore.getState().dockOpen,
+        true,
+        'Repeating palette 系统日志 must keep dockOpen=true',
+      );
     } finally {
       await dom.cleanup();
     }

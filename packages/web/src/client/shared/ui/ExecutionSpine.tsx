@@ -61,7 +61,8 @@ export function ExecutionSpine({
 
   const resolvedHeadline = headline.trim().length > 0 ? headline : STATUS_LABELS[status];
 
-  const metrics: Array<{ readonly key: string; readonly text: string; readonly failed?: boolean }> = [];
+  const metrics: Array<{ readonly key: string; readonly text: string; readonly failed?: boolean }> =
+    [];
   if (elapsedSeconds !== undefined && Number.isFinite(elapsedSeconds) && elapsedSeconds >= 0) {
     metrics.push({ key: 'elapsed', text: formatSpineDuration(elapsedSeconds) });
   }
@@ -86,11 +87,7 @@ export function ExecutionSpine({
         : 0;
       const base = `子任务 ${safeCompleted}/${safeTotal}`;
       const suffix =
-        safeFailed > 0
-          ? ` (${safeFailed} 失败)`
-          : safeRunning > 0
-            ? ` (${safeRunning} 运行)`
-            : '';
+        safeFailed > 0 ? ` (${safeFailed} 失败)` : safeRunning > 0 ? ` (${safeRunning} 运行)` : '';
       metrics.push({
         key: 'subtasks',
         text: `${base}${suffix}`,
@@ -155,10 +152,7 @@ export function ExecutionSpine({
   }
 
   return (
-    <div
-      className={classes.join(' ')}
-      data-spine-status={status}
-    >
+    <div className={classes.join(' ')} data-spine-status={status}>
       {inner}
     </div>
   );

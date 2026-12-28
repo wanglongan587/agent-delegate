@@ -182,13 +182,17 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
             readOnly: true,
             prompt: `[scenario:happy-tools] concurrent review by ${a.adapterId}`,
             cwd: repo.repoDir,
-          })
-        )
+          }),
+        ),
       );
 
       const completedRunIds = new Set(results.map((r) => r.runId));
       for (const r of results) {
-        assert.equal(r.detail.status, 'completed', `${r.detail.adapterId} failed: ${r.detail.error}`);
+        assert.equal(
+          r.detail.status,
+          'completed',
+          `${r.detail.adapterId} failed: ${r.detail.error}`,
+        );
         assertMode(path.join(daemon.stateDir, 'sessions', r.sessionId), 0o700);
       }
 
@@ -218,11 +222,17 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
           } catch {}
           return seenCompleted.size === completedRunIds.size;
         },
-        { timeoutMs: 8_000, intervalMs: 25, message: 'Did not receive all 4 turn_completed WS frames' }
+        {
+          timeoutMs: 8_000,
+          intervalMs: 25,
+          message: 'Did not receive all 4 turn_completed WS frames',
+        },
       );
 
       assertMonotonicEnvelopes(liveEnvelopes, { expectedFirstSeq: seqBefore + 1 });
-      const dbEnvs = withOpenDb(daemon, (db) => queryEventsLog(db, { afterSeq: seqBefore, limit: 2000 }));
+      const dbEnvs = withOpenDb(daemon, (db) =>
+        queryEventsLog(db, { afterSeq: seqBefore, limit: 2000 }),
+      );
       assert.ok(dbEnvs.length >= liveEnvelopes.length);
       for (const r of results) {
         const runEvs = liveEnvelopes.map(extractCanonicalEvent).filter((e) => e?.runId === r.runId);
@@ -316,9 +326,14 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       assert.equal(extractCanonicalEvent(resolvedFrame2.json.event).event.decision, 'deny');
       await waitForRunTerminal(daemon, denyRun.runId);
 
-      const deniedList = await daemon.http.listPermissions({ status: 'denied', runId: denyRun.runId });
+      const deniedList = await daemon.http.listPermissions({
+        status: 'denied',
+        runId: denyRun.runId,
+      });
       assert.equal(deniedList.status, 200);
-      assert.ok(deniedList.json.requests.some((r) => r.requestId === reqId2 && r.status === 'denied'));
+      assert.ok(
+        deniedList.json.requests.some((r) => r.requestId === reqId2 && r.status === 'denied'),
+      );
     } finally {
       await ws.close(1000, 'done');
     }
@@ -415,20 +430,26 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       }
 
       assert.equal(
-        (await daemon.http.mcpRequest('POST', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { omitAuth: true })).status,
-        401
+        (
+          await daemon.http.mcpRequest(
+            'POST',
+            { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+            { omitAuth: true },
+          )
+        ).status,
+        401,
       );
       const withMaster = await daemon.http.mcpRequest(
         'POST',
         { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-        { sessionToken: masterToken }
+        { sessionToken: masterToken },
       );
       assert.equal([401, 403].includes(withMaster.status), true);
 
       const spoofHost = await daemon.http.mcpRequest(
         'POST',
         { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-        { sessionToken: mcpCfg.sessionMcpToken, hostHeader: 'evil.example.com' }
+        { sessionToken: mcpCfg.sessionMcpToken, hostHeader: 'evil.example.com' },
       );
       assert.equal(spoofHost.status, 403);
 
@@ -494,9 +515,12 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         assertMode(codexSrc, 0o600);
         assertMode(piAuthSrc, 0o600);
         assertMode(piModelsSrc, 0o600);
-        assert.deepEqual([sha256File(codexSrc), sha256File(piAuthSrc), sha256File(piModelsSrc)], hashesBefore);
+        assert.deepEqual(
+          [sha256File(codexSrc), sha256File(piAuthSrc), sha256File(piModelsSrc)],
+          hashesBefore,
+        );
         repo.assertZeroGitPollution('T3-05 read-only auth symlink check');
-      }
+      },
     );
   });
 
@@ -512,7 +536,10 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       async (daemon, world) => {
         const doc = await daemon.http.getDoctor();
         assert.equal(doc.status, 200);
-        assert.equal(doc.json.adapters.find((a) => a.adapterId === 'pi')?.capabilities?.interactiveApproval, false);
+        assert.equal(
+          doc.json.adapters.find((a) => a.adapterId === 'pi')?.capabilities?.interactiveApproval,
+          false,
+        );
 
         const repo1 = world.createGitRepo({ label: 't3-06-ro' });
         const roRun = await startAndWaitForDriverRun(daemon, {
@@ -529,7 +556,13 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         assert.ok(toolsIdx >= 0);
         const toolsVal = roArgv[toolsIdx + 1] || '';
         assert.doesNotMatch(toolsVal, /\b(edit|write|bash)\b/);
-        assert.deepEqual(toolsVal.split(',').map((s) => s.trim()).sort(), ['find', 'grep', 'ls', 'read']);
+        assert.deepEqual(
+          toolsVal
+            .split(',')
+            .map((s) => s.trim())
+            .sort(),
+          ['find', 'grep', 'ls', 'read'],
+        );
 
         const repo2 = world.createGitRepo({ label: 't3-06-ok' });
         const okRun = await startAndWaitForDriverRun(daemon, {
@@ -549,10 +582,12 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
           allowPaths: ['allowed'],
         });
         assert.equal(failRun.detail.status, 'failed');
-        const failEv = getCanonicalEventsFromDetail(failRun.detail).find((e) => e.type === 'turn_failed');
+        const failEv = getCanonicalEventsFromDetail(failRun.detail).find(
+          (e) => e.type === 'turn_failed',
+        );
         assert.ok(failEv && failEv.reason === 'error');
         assert.match(failEv.message, /allow_paths|other\//i);
-      }
+      },
     );
   });
 
@@ -631,7 +666,9 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       const permItem = permAfter.json.requests.find((r) => r.requestId === request.requestId);
       assert.ok(permItem && ['expired', 'denied'].includes(permItem.status));
 
-      const lateResolve = await daemon.http.resolvePermission(request.requestId, { decision: 'allow_once' });
+      const lateResolve = await daemon.http.resolvePermission(request.requestId, {
+        decision: 'allow_once',
+      });
       assert.equal(lateResolve.status, 409);
 
       const failFrame = await ws.waitForFrame((f) => {
@@ -686,22 +723,32 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         ]);
 
         for (const failed of [claudeRes, codexRes, piRes]) {
-          assert.equal(failed.detail.status, 'failed', `${failed.detail.adapterId} must fail on exit0-error`);
+          assert.equal(
+            failed.detail.status,
+            'failed',
+            `${failed.detail.adapterId} must fail on exit0-error`,
+          );
           assert.ok(
             getCanonicalEventsFromDetail(failed.detail).some(
-              (e) => e.type === 'turn_failed' && e.reason === 'error'
-            )
+              (e) => e.type === 'turn_failed' && e.reason === 'error',
+            ),
           );
           const pr = withOpenDb(daemon, (db) => getProcessRun(db, failed.detail.processRunId));
           assert.ok(pr, `${failed.detail.adapterId} must have a process_runs row`);
           if (failed.detail.adapterId === 'pi' || pr.exit_code !== null) {
-            assert.equal(pr.exit_code, 0, `${failed.detail.adapterId} process_runs.exit_code must be 0`);
+            assert.equal(
+              pr.exit_code,
+              0,
+              `${failed.detail.adapterId} process_runs.exit_code must be 0`,
+            );
           }
         }
 
         assert.equal(ocRes.detail.status, 'completed');
-        assert.ok(getCanonicalEventsFromDetail(ocRes.detail).some((e) => e.type === 'turn_completed'));
-      }
+        assert.ok(
+          getCanonicalEventsFromDetail(ocRes.detail).some((e) => e.type === 'turn_completed'),
+        );
+      },
     );
   });
 
@@ -720,7 +767,10 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       const res = await daemon.http.startDriverRun(body);
       assert.equal(res.status, 400);
     }
-    assert.equal(withOpenDb(daemon, (db) => queryProcessRuns(db).length), runsBefore);
+    assert.equal(
+      withOpenDb(daemon, (db) => queryProcessRuns(db).length),
+      runsBefore,
+    );
 
     const cliBad = await daemon.runCli([
       'run',
@@ -749,10 +799,10 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         assert.equal(
           detail.nativeSessionId === null || !detail.nativeSessionId.startsWith('-'),
           true,
-          `Must never expose -prefixed nativeSessionId: ${detail.nativeSessionId}`
+          `Must never expose -prefixed nativeSessionId: ${detail.nativeSessionId}`,
         );
         assert.equal(detail.status, 'failed');
-      }
+      },
     );
   });
 
@@ -791,7 +841,10 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId: codexStart.runId });
-      assert.equal((await daemon.http.resolvePermission(request.requestId, { decision: 'allow_once' })).status, 200);
+      assert.equal(
+        (await daemon.http.resolvePermission(request.requestId, { decision: 'allow_once' })).status,
+        200,
+      );
       const codexDetail = await waitForRunTerminal(daemon, codexStart.runId);
       assert.equal(codexDetail.status, 'completed');
 
@@ -806,18 +859,54 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       const pairs = [
         { label: 'HealthResponse', schemaNames: ['HealthResponse'], value: health.json },
         { label: 'DoctorReport', schemaNames: ['DoctorReport'], value: doctor.json },
-        { label: 'DriverRunDetail(claude)', schemaNames: ['DriverRunDetailResponse'], value: claudeRun.detail },
-        { label: 'DriverRunDetail(pi)', schemaNames: ['DriverRunDetailResponse'], value: piRun.detail },
-        { label: 'DriverRunDetail(opencode)', schemaNames: ['DriverRunDetailResponse'], value: ocRun.detail },
-        { label: 'DriverRunDetail(codex)', schemaNames: ['DriverRunDetailResponse'], value: codexDetail },
-        { label: 'ListPermissionsResponse', schemaNames: ['ListPermissionsResponse'], value: perms.json },
-        { label: 'EventsPageResponse', schemaNames: ['EventsPageResponse'], value: eventsPage.json },
-        { label: 'WsServerFrame(authenticated)', schemaNames: ['WsServerFrame'], value: replay.authenticatedFrame },
-        { label: 'WsServerFrame(replay_complete)', schemaNames: ['WsServerFrame'], value: replay.replayCompleteFrame },
+        {
+          label: 'DriverRunDetail(claude)',
+          schemaNames: ['DriverRunDetailResponse'],
+          value: claudeRun.detail,
+        },
+        {
+          label: 'DriverRunDetail(pi)',
+          schemaNames: ['DriverRunDetailResponse'],
+          value: piRun.detail,
+        },
+        {
+          label: 'DriverRunDetail(opencode)',
+          schemaNames: ['DriverRunDetailResponse'],
+          value: ocRun.detail,
+        },
+        {
+          label: 'DriverRunDetail(codex)',
+          schemaNames: ['DriverRunDetailResponse'],
+          value: codexDetail,
+        },
+        {
+          label: 'ListPermissionsResponse',
+          schemaNames: ['ListPermissionsResponse'],
+          value: perms.json,
+        },
+        {
+          label: 'EventsPageResponse',
+          schemaNames: ['EventsPageResponse'],
+          value: eventsPage.json,
+        },
+        {
+          label: 'WsServerFrame(authenticated)',
+          schemaNames: ['WsServerFrame'],
+          value: replay.authenticatedFrame,
+        },
+        {
+          label: 'WsServerFrame(replay_complete)',
+          schemaNames: ['WsServerFrame'],
+          value: replay.replayCompleteFrame,
+        },
         { label: 'WsServerFrame(pong)', schemaNames: ['WsServerFrame'], value: pongFrame.json },
       ];
       for (const ev of claudeRun.detail.events.slice(0, 6)) {
-        pairs.push({ label: `Canonical(${ev.type})`, schemaNames: ['CanonicalAgentEvent'], value: ev });
+        pairs.push({
+          label: `Canonical(${ev.type})`,
+          schemaNames: ['CanonicalAgentEvent'],
+          value: ev,
+        });
       }
       const checked = validatePayloadsWithShared(pairs);
       assert.equal(checked.length, pairs.length);
@@ -857,12 +946,12 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
             readOnly: true,
             prompt: `[scenario:happy-tools] stress ${s.sessionId}`,
             cwd: repo.repoDir,
-          })
-        )
+          }),
+        ),
       );
 
       const pollPromise = Promise.all(
-        Array.from({ length: 20 }, () => daemon.http.getEvents({ afterSeq: seqBefore, limit: 10 }))
+        Array.from({ length: 20 }, () => daemon.http.getEvents({ afterSeq: seqBefore, limit: 10 })),
       );
 
       const [runResults, pollResults] = await Promise.all([runsPromise, pollPromise]);
@@ -876,7 +965,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         const walked = walkSandboxEntries(daemon.stateDir, r.sessionId);
         assert.ok(
           walked.symlinks.some((s) => s.exists && s.realPath && s.realPath.startsWith(realSkill)),
-          `Missing SKILL.md symlink in ${r.sessionId}`
+          `Missing SKILL.md symlink in ${r.sessionId}`,
         );
         for (const ev of getCanonicalEventsFromDetail(r.detail)) {
           if (ev.type === 'tool_call_started' || ev.type === 'tool_call_finished') {
@@ -901,7 +990,11 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
             } catch {}
             return envs.length > 0 && envs[envs.length - 1].seq_id >= targetLatest;
           },
-          { timeoutMs: 8000, intervalMs: 20, message: `Subscriber did not drain up to seq ${targetLatest}` }
+          {
+            timeoutMs: 8000,
+            intervalMs: 20,
+            message: `Subscriber did not drain up to seq ${targetLatest}`,
+          },
         );
         return envs.filter((e) => e.seq_id <= targetLatest);
       };
@@ -912,11 +1005,21 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         drainSubscriber(wsC),
       ]);
       assertMonotonicEnvelopes(envsA, { expectedFirstSeq: seqBefore + 1 });
-      assert.deepEqual(envsA.map((e) => e.seq_id), envsB.map((e) => e.seq_id));
-      assert.deepEqual(envsA.map((e) => e.seq_id), envsC.map((e) => e.seq_id));
+      assert.deepEqual(
+        envsA.map((e) => e.seq_id),
+        envsB.map((e) => e.seq_id),
+      );
+      assert.deepEqual(
+        envsA.map((e) => e.seq_id),
+        envsC.map((e) => e.seq_id),
+      );
       repo.assertZeroGitPollution('T3-12 6-run concurrent WAL stress');
     } finally {
-      await Promise.all([wsA.close(1000, 'done'), wsB.close(1000, 'done'), wsC.close(1000, 'done')]);
+      await Promise.all([
+        wsA.close(1000, 'done'),
+        wsB.close(1000, 'done'),
+        wsC.close(1000, 'done'),
+      ]);
     }
   });
 });

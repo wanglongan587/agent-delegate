@@ -164,11 +164,7 @@ export function resolveTruthfulPlanStats(
             ? { rawAdd: receipt.rawTotals.add, rawDel: receipt.rawTotals.del }
             : {}),
           label:
-            receipt.kind === 'merged'
-              ? '已合入'
-              : receipt.kind === 'dropped'
-                ? '已放弃'
-                : '已取消',
+            receipt.kind === 'merged' ? '已合入' : receipt.kind === 'dropped' ? '已放弃' : '已取消',
         };
       }
     }
@@ -203,12 +199,10 @@ function formatDiffStatsSuffix(stats: SystemLogDiffStats | null): string {
   return `（${main}）`;
 }
 
-function buildDomainLogEntry(
-  event: EventEnvelope,
-  channelId: string,
-): SystemLogEntry | null {
+function buildDomainLogEntry(event: EventEnvelope, channelId: string): SystemLogEntry | null {
   const payload = isObjectRecord(event.payload) ? event.payload : null;
-  const seqSuffix = typeof event.seq_id === 'number' && event.seq_id > 0 ? `#${event.seq_id}` : `${Date.now()}`;
+  const seqSuffix =
+    typeof event.seq_id === 'number' && event.seq_id > 0 ? `#${event.seq_id}` : `${Date.now()}`;
   const id = `domain:${event.event_type}:${seqSuffix}`;
 
   switch (event.event_type) {
@@ -243,7 +237,8 @@ function buildDomainLogEntry(
     case 'plan.created': {
       const plan = payload !== null && isObjectRecord(payload['plan']) ? payload['plan'] : null;
       const title = payloadString(plan, 'title') ?? '执行计划';
-      const subtasks = payload !== null && Array.isArray(payload['subtasks']) ? payload['subtasks'] : [];
+      const subtasks =
+        payload !== null && Array.isArray(payload['subtasks']) ? payload['subtasks'] : [];
       return {
         id,
         channelId,
@@ -280,7 +275,8 @@ function buildDomainLogEntry(
       const planId = payloadString(plan, 'id');
       const targetBranch = payloadString(payload, 'targetBranch') ?? 'main';
       const commit = payloadString(payload, 'mergedCommit');
-      const statsSuffix = planId !== null ? formatDiffStatsSuffix(resolveTruthfulPlanStats(planId)) : '';
+      const statsSuffix =
+        planId !== null ? formatDiffStatsSuffix(resolveTruthfulPlanStats(planId)) : '';
       return {
         id,
         channelId,
@@ -294,7 +290,8 @@ function buildDomainLogEntry(
     }
     case 'subtask.status_changed': {
       const planId = payloadString(payload, 'planId');
-      const subtask = payload !== null && isObjectRecord(payload['subtask']) ? payload['subtask'] : null;
+      const subtask =
+        payload !== null && isObjectRecord(payload['subtask']) ? payload['subtask'] : null;
       const subtaskId = payloadString(subtask, 'id');
       const title = payloadString(subtask, 'title') ?? subtaskId ?? '子任务';
       const prev = payloadString(payload, 'previousStatus') ?? '';
@@ -316,7 +313,8 @@ function buildDomainLogEntry(
     }
     case 'subtask.review_recorded': {
       const planId = payloadString(payload, 'planId');
-      const subtask = payload !== null && isObjectRecord(payload['subtask']) ? payload['subtask'] : null;
+      const subtask =
+        payload !== null && isObjectRecord(payload['subtask']) ? payload['subtask'] : null;
       const subtaskId = payloadString(subtask, 'id');
       const title = payloadString(subtask, 'title') ?? subtaskId ?? '子任务';
       const verdict = payloadString(payload, 'verdict') ?? '';
@@ -404,7 +402,8 @@ function buildDomainLogEntry(
     }
     case 'group.routing_decision': {
       const tier = payloadString(payload, 'tier') ?? 'L0';
-      const dec = payload !== null && isObjectRecord(payload['decision']) ? payload['decision'] : null;
+      const dec =
+        payload !== null && isObjectRecord(payload['decision']) ? payload['decision'] : null;
       const speakers =
         dec !== null && Array.isArray(dec['nextSpeakerIds'])
           ? dec['nextSpeakerIds'].filter((s): s is string => typeof s === 'string')
@@ -543,7 +542,8 @@ export const useSystemLogStore = create<SystemLogStore>()((set, get) => ({
     }));
   },
   ingestDomainEvent(event) {
-    const hasValidSeq = typeof event.seq_id === 'number' && Number.isFinite(event.seq_id) && event.seq_id > 0;
+    const hasValidSeq =
+      typeof event.seq_id === 'number' && Number.isFinite(event.seq_id) && event.seq_id > 0;
     if (hasValidSeq && get().seenSeqIds[event.seq_id] === true) {
       return false;
     }
@@ -561,18 +561,14 @@ export const useSystemLogStore = create<SystemLogStore>()((set, get) => ({
       }
       const existing = s.domainEntriesByChannel[channelId] ?? [];
       if (existing.some((e) => e.id === entry.id)) {
-        return hasValidSeq
-          ? { seenSeqIds: { ...s.seenSeqIds, [event.seq_id]: true } }
-          : s;
+        return hasValidSeq ? { seenSeqIds: { ...s.seenSeqIds, [event.seq_id]: true } } : s;
       }
       return {
         domainEntriesByChannel: {
           ...s.domainEntriesByChannel,
           [channelId]: [...existing, entry],
         },
-        ...(hasValidSeq
-          ? { seenSeqIds: { ...s.seenSeqIds, [event.seq_id]: true } }
-          : {}),
+        ...(hasValidSeq ? { seenSeqIds: { ...s.seenSeqIds, [event.seq_id]: true } } : {}),
       };
     });
     return true;

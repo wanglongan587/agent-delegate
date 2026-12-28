@@ -72,10 +72,7 @@ export function RoomMembersModal({
     () => rosterAgents.filter((a) => a.enabled && !memberIds.has(a.id)),
     [rosterAgents, memberIds],
   );
-  const hasEnabledRosterAgents = useMemo(
-    () => rosterAgents.some((a) => a.enabled),
-    [rosterAgents],
-  );
+  const hasEnabledRosterAgents = useMemo(() => rosterAgents.some((a) => a.enabled), [rosterAgents]);
 
   const [roleDrafts, setRoleDrafts] = useState<Readonly<Record<string, string>>>({});
   const [newRoleDrafts, setNewRoleDrafts] = useState<Readonly<Record<string, string>>>({});

@@ -1,10 +1,14 @@
-import type {
-  Channel,
-  Message,
-  Subtask,
-  TaskRoutingReceipt,
-} from '@agent-delegate/contracts';
-import { ArrowDown, GitBranch, Inbox, Maximize2, RotateCcw, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
+import type { Channel, Message, Subtask, TaskRoutingReceipt } from '@agent-delegate/contracts';
+import {
+  ArrowDown,
+  GitBranch,
+  Inbox,
+  Maximize2,
+  RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { type ReactElement, useMemo, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
@@ -12,11 +16,8 @@ import type { RunStreamBuffer } from '../../shared/state/types.js';
 import { Badge, Button, EngineBrandIcon } from '../../shared/ui/index.js';
 import { DelegationFlowModal } from './DelegationFlowModal.js';
 import { StepStatusIcon } from './DelegationInspector.js';
-import {
-  buildDelegationTraceFrameFromReceipt,
-  describeTopologyPattern,
-  type TurnTraceStatus,
-} from './trace-model.js';
+import { buildDelegationTraceFrameFromReceipt } from './trace-model.js';
+import { describeTopologyPattern, type TurnTraceStatus } from './trace-types.js';
 
 interface DelegationLiveSidebarProps {
   readonly activeChannel: Channel | null;
@@ -58,7 +59,11 @@ export function DelegationLiveSidebar({
 
   const resolvedGroup = useMemo(() => {
     const wsKey = activeChannel?.workspaceId ?? selectedWorkspaceId ?? '__global__';
-    return activeRoutingGroupByScope[wsKey]?.group ?? activeRoutingGroupByScope['__global__']?.group ?? null;
+    return (
+      activeRoutingGroupByScope[wsKey]?.group ??
+      activeRoutingGroupByScope['__global__']?.group ??
+      null
+    );
   }, [activeChannel?.workspaceId, selectedWorkspaceId, activeRoutingGroupByScope]);
 
   const channelIsolation: 'local' | 'worktree' =
@@ -71,8 +76,7 @@ export function DelegationLiveSidebar({
     const liveReceipt = latestRoutingReceiptByChannelId[activeChannel.id];
     if (liveReceipt !== undefined) {
       const activeStream = channelLiveStreams[channelLiveStreams.length - 1];
-      const liveStatus: TurnTraceStatus =
-        activeStream?.status === 'failed' ? 'failed' : 'running';
+      const liveStatus: TurnTraceStatus = activeStream?.status === 'failed' ? 'failed' : 'running';
       return {
         receipt: liveReceipt,
         status: liveStatus,
@@ -96,7 +100,13 @@ export function DelegationLiveSidebar({
       }
     }
     return null;
-  }, [activeChannel, latestRoutingReceiptByChannelId, channelLiveStreams, channelIsolation, messages]);
+  }, [
+    activeChannel,
+    latestRoutingReceiptByChannelId,
+    channelLiveStreams,
+    channelIsolation,
+    messages,
+  ]);
 
   const target = useMemo<ResolvedTopologyTarget | null>(() => {
     if (activeChannel === null) return null;
@@ -110,9 +120,7 @@ export function DelegationLiveSidebar({
         return latestTarget;
       }
       const isHistorical =
-        latestTarget !== null &&
-        pinnedMsgId !== null &&
-        pinnedMsgId !== latestTarget.messageId;
+        latestTarget !== null && pinnedMsgId !== null && pinnedMsgId !== latestTarget.messageId;
       return {
         receipt: pinnedTopologySelection.receipt,
         status: pinnedTopologySelection.turnStatus,
@@ -232,9 +240,7 @@ export function DelegationLiveSidebar({
             <section className="df-live-sidebar__card" aria-label="当前委派拓扑图">
               <div className="df-live-sidebar__pattern-row">
                 <span className="df-live-sidebar__pattern-label">{pattern.label}</span>
-                {target.receipt.manualOverride ? (
-                  <Badge variant="info">本轮手选</Badge>
-                ) : null}
+                {target.receipt.manualOverride ? <Badge variant="info">本轮手选</Badge> : null}
               </div>
               <p className="df-live-sidebar__pattern-desc">{pattern.description}</p>
               <div className="df-mini-topo" data-testid="df-sidebar-mini-topo">
@@ -243,7 +249,8 @@ export function DelegationLiveSidebar({
                   <div className="df-mini-node__text">
                     <span className="df-mini-node__title">任务分诊路由</span>
                     <span className="df-mini-node__sub">
-                      {target.receipt.matchedRuleIndex !== null && target.receipt.matchedRuleName !== null
+                      {target.receipt.matchedRuleIndex !== null &&
+                      target.receipt.matchedRuleName !== null
                         ? `#${target.receipt.matchedRuleIndex} ${target.receipt.matchedRuleName}`
                         : target.receipt.tier === 'L0'
                           ? 'L0 直达快轨'
@@ -257,7 +264,10 @@ export function DelegationLiveSidebar({
                 </div>
                 <div className={`df-mini-node is-${execNodeTone}`}>
                   <span className="df-monogram">
-                    {(target.receipt.selectedRoleMonogram || target.receipt.selectedRoleName.slice(0, 2)).toUpperCase()}
+                    {(
+                      target.receipt.selectedRoleMonogram ||
+                      target.receipt.selectedRoleName.slice(0, 2)
+                    ).toUpperCase()}
                   </span>
                   <div className="df-mini-node__text">
                     <span className="df-mini-node__title">
@@ -311,23 +321,36 @@ export function DelegationLiveSidebar({
                       <Inbox size={12} strokeWidth={1.8} aria-hidden="true" />
                     </span>
                     <div className="df-mini-node__text">
-                      <span className="df-mini-node__title">需要你审批 ({pendingPermissionCount})</span>
-                      <span className="df-mini-node__sub">越界权限已挂起，请前往收件箱放行或拒绝</span>
+                      <span className="df-mini-node__title">
+                        需要你审批 ({pendingPermissionCount})
+                      </span>
+                      <span className="df-mini-node__sub">
+                        越界权限已挂起，请前往收件箱放行或拒绝
+                      </span>
                     </div>
                   </div>
                 ) : null}
 
                 <div className="df-mini-arrow" aria-hidden="true">
                   <ArrowDown size={12} strokeWidth={1.8} />
-                  <span>{target.isolationMode === 'worktree' || target.receipt.executionMode === 'planner_dag' ? 'Worktree 汇流' : '回写产出'}</span>
+                  <span>
+                    {target.isolationMode === 'worktree' ||
+                    target.receipt.executionMode === 'planner_dag'
+                      ? 'Worktree 汇流'
+                      : '回写产出'}
+                  </span>
                 </div>
                 <div className={`df-mini-node is-${deliveryNodeTone}`}>
                   <span className="df-monogram">
-                    {target.isolationMode === 'worktree' || target.receipt.executionMode === 'planner_dag' ? 'WT' : 'DF'}
+                    {target.isolationMode === 'worktree' ||
+                    target.receipt.executionMode === 'planner_dag'
+                      ? 'WT'
+                      : 'DF'}
                   </span>
                   <div className="df-mini-node__text">
                     <span className="df-mini-node__title">
-                      {target.isolationMode === 'worktree' || target.receipt.executionMode === 'planner_dag'
+                      {target.isolationMode === 'worktree' ||
+                      target.receipt.executionMode === 'planner_dag'
                         ? 'Worktree 隔离汇流与审阅'
                         : '对话产出与变更追踪'}
                     </span>
@@ -342,7 +365,9 @@ export function DelegationLiveSidebar({
                 </div>
 
                 {target.receipt.verifyReviewerRoleName ? (
-                  <div className={`df-mini-node is-${target.status === 'failed' ? 'blocked' : 'review'}`}>
+                  <div
+                    className={`df-mini-node is-${target.status === 'failed' ? 'blocked' : 'review'}`}
+                  >
                     <span className="df-monogram">
                       <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" />
                     </span>

@@ -6,10 +6,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { Plus, Trash2 } from 'lucide-react';
 import type { ReactElement } from 'react';
-import {
-  adapterDisplayName,
-  getAgentAvailability,
-} from '../../shared/lib/engine-availability.js';
+import { adapterDisplayName, getAgentAvailability } from '../../shared/lib/engine-availability.js';
 import { Badge, Button } from '../../shared/ui/index.js';
 
 interface RoomStrategySectionProps {
@@ -158,7 +155,8 @@ export function RoomCurrentMembersSection({
         </div>
       ) : members.length === 0 ? (
         <div className="form-hint">
-          这里会出现这个圆桌的成员与分工。现在还没有成员：从下方「可用角色」里添加至少 2 个，圆桌才能开场。
+          这里会出现这个圆桌的成员与分工。现在还没有成员：从下方「可用角色」里添加至少 2
+          个，圆桌才能开场。
         </div>
       ) : (
         <div className="stack-sm">
@@ -168,7 +166,8 @@ export function RoomCurrentMembersSection({
             const isBusy = busyAgentId === member.rosterAgentId;
             const isDirty = draftRole.trim() !== (member.roleInRoom ?? '').trim();
             const isLead = index === 0;
-            const availability = agent !== undefined ? getAgentAvailability(agent, driversModels) : null;
+            const availability =
+              agent !== undefined ? getAgentAvailability(agent, driversModels) : null;
             const unavailable = availability !== null && !availability.available;
 
             return (

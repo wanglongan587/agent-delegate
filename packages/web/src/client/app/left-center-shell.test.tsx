@@ -405,7 +405,9 @@ describe('UI primitives and XSS-safe MarkdownView', () => {
       'Identifiers: snake_case, foo_bar_baz, foo__bar__baz, a_b_c.',
       'Valid: _italic_, _hello_world_, __bold__, __hello_world__, **bold snake_case**, `code_var`.',
     ].join('\n');
-    const boundaryHtml = renderToStaticMarkup(createElement(MarkdownView, { content: boundarySample }));
+    const boundaryHtml = renderToStaticMarkup(
+      createElement(MarkdownView, { content: boundarySample }),
+    );
     assert.match(boundaryHtml, /snake_case/);
     assert.match(boundaryHtml, /foo_bar_baz/);
     assert.match(boundaryHtml, /foo__bar__baz/);
@@ -429,12 +431,24 @@ describe('UI primitives and XSS-safe MarkdownView', () => {
           null,
           createElement(
             Modal,
-            { open: true, onClose: () => { modalClosed += 1; }, title: 'Test Modal' },
+            {
+              open: true,
+              onClose: () => {
+                modalClosed += 1;
+              },
+              title: 'Test Modal',
+            },
             createElement('span', null, 'Modal Content'),
           ),
           createElement(
             Drawer,
-            { open: true, onClose: () => { drawerClosed += 1; }, title: 'Test Drawer' },
+            {
+              open: true,
+              onClose: () => {
+                drawerClosed += 1;
+              },
+              title: 'Test Drawer',
+            },
             createElement('span', null, 'Drawer Content'),
           ),
         ),
@@ -486,7 +500,13 @@ describe('TokenGate authentication gate', () => {
     const dom = await createDomTestContext();
     try {
       let authedCallbacks = 0;
-      await dom.render(createElement(TokenGate, { onAuthenticated: () => { authedCallbacks += 1; } }));
+      await dom.render(
+        createElement(TokenGate, {
+          onAuthenticated: () => {
+            authedCallbacks += 1;
+          },
+        }),
+      );
 
       const text = dom.container.textContent ?? '';
       assert.match(text, /#token=/);
@@ -646,7 +666,13 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       doctorReport: {
         ok: true,
         scannedAt: '2026-11-30T00:00:00.000Z',
-        host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+        host: {
+          platform: 'win32',
+          arch: 'x64',
+          release: '10.0',
+          nodeVersion: 'v22.22.0',
+          isWsl: false,
+        },
         supervisorBackend: 'process_group',
         sqliteWal: true,
         stateDir: 'C:/state',
@@ -692,7 +718,10 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       await dom.click(pinBtn);
       assert.ok(
         requestedUrls.some(
-          (r) => r.method === 'PATCH' && r.url.endsWith('/api/channels/ch_group_1') && (r.body as { pinned?: boolean })?.pinned === true,
+          (r) =>
+            r.method === 'PATCH' &&
+            r.url.endsWith('/api/channels/ch_group_1') &&
+            (r.body as { pinned?: boolean })?.pinned === true,
         ),
       );
       // Sync updated channel into chatStore as App wires onChannelUpdated
@@ -719,7 +748,8 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.ok(saveBtn);
       await dom.click(saveBtn);
       assert.equal(
-        useChatStore.getState().channelsByWorkspace['ws_1']?.find((c) => c.id === 'ch_plan_1')?.title,
+        useChatStore.getState().channelsByWorkspace['ws_1']?.find((c) => c.id === 'ch_plan_1')
+          ?.title,
         'Main Planner v4',
       );
 
@@ -727,13 +757,20 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       const delBtn = dom.container.querySelector('button[aria-label="删除对话 Main Planner v4"]');
       assert.ok(delBtn);
       await dom.click(delBtn);
-      assert.equal(requestedUrls.some((r) => r.method === 'DELETE'), false);
+      assert.equal(
+        requestedUrls.some((r) => r.method === 'DELETE'),
+        false,
+      );
       const confirmDelBtn = dom.container.querySelector(
         'button[aria-label="确认删除对话 Main Planner v4"]',
       );
       assert.ok(confirmDelBtn);
       await dom.click(confirmDelBtn);
-      assert.ok(requestedUrls.some((r) => r.method === 'DELETE' && r.url.endsWith('/api/channels/ch_plan_1')));
+      assert.ok(
+        requestedUrls.some(
+          (r) => r.method === 'DELETE' && r.url.endsWith('/api/channels/ch_plan_1'),
+        ),
+      );
 
       // Switch to Folder workspace -> Topbar shows unified envMeta '本地目录'
       const officeBtn = Array.from(dom.container.querySelectorAll('button.ws-header')).find((b) =>
@@ -742,7 +779,10 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.ok(officeBtn);
       await dom.click(officeBtn);
       assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_office');
-      assert.match(dom.container.querySelector('#topbar-breadcrumb')?.textContent ?? '', /本地目录/);
+      assert.match(
+        dom.container.querySelector('#topbar-breadcrumb')?.textContent ?? '',
+        /本地目录/,
+      );
 
       // Click ⚙ 设置 -> opens SettingsView with top-row category bar (no duplicate left settings sidebar); click 返回工作区 -> returns
       assert.equal(dom.container.querySelector('button.sidebar-assets-trigger'), null);
@@ -784,7 +824,8 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_plus',
       fetchImpl: async (url, init) => {
-        const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        const body =
+          typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
         if (init?.method === 'POST' && url.includes('/channels')) {
           postCalls.push({ url, body });
           if (body['type'] === 'group') {
@@ -890,8 +931,18 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
               updatedAt: '2026-12-07T00:00:00.000Z',
             },
             members: [
-              { channelId: 'ch_plus_grp', rosterAgentId: 'ag_planner', roleInRoom: null, addedAt: '2026-12-07T00:00:00.000Z' },
-              { channelId: 'ch_plus_grp', rosterAgentId: 'ag_reviewer', roleInRoom: null, addedAt: '2026-12-07T00:00:01.000Z' },
+              {
+                channelId: 'ch_plus_grp',
+                rosterAgentId: 'ag_planner',
+                roleInRoom: null,
+                addedAt: '2026-12-07T00:00:00.000Z',
+              },
+              {
+                channelId: 'ch_plus_grp',
+                rosterAgentId: 'ag_reviewer',
+                roleInRoom: null,
+                addedAt: '2026-12-07T00:00:01.000Z',
+              },
             ],
             sessions: [],
           });
@@ -962,12 +1013,17 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.equal(postCalls[0]?.body['type'], 'planner');
       assert.equal(postCalls[0]?.body['isolationMode'], 'local');
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_plus_local');
-      assert.equal(dom.container.querySelector('#center-header')?.textContent?.includes('Worktree'), false);
+      assert.equal(
+        dom.container.querySelector('#center-header')?.textContent?.includes('Worktree'),
+        false,
+      );
 
       // 2b. Click 新建工作树 -> zero modal, creates worktree channel, shows branch icon + Worktree header badge
       await dom.click(dom.container.querySelector('button[aria-label="新建 Core Repo 协作"]')!);
       const wtMenuItem = Array.from(
-        dom.container.querySelectorAll('[role="menu"][aria-label="Core Repo 新建菜单"] [role="menuitem"]'),
+        dom.container.querySelectorAll(
+          '[role="menu"][aria-label="Core Repo 新建菜单"] [role="menuitem"]',
+        ),
       ).find((el) => el.textContent?.includes('新建工作树'));
       assert.ok(wtMenuItem);
       await dom.click(wtMenuItem);
@@ -982,7 +1038,9 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       // 2c. Click 新建群聊 -> opens member checklist modal, <2 disabled, >=2 creates group with defaultResponderMode: 'auto'
       await dom.click(dom.container.querySelector('button[aria-label="新建 Core Repo 协作"]')!);
       const grpMenuItem = Array.from(
-        dom.container.querySelectorAll('[role="menu"][aria-label="Core Repo 新建菜单"] [role="menuitem"]'),
+        dom.container.querySelectorAll(
+          '[role="menu"][aria-label="Core Repo 新建菜单"] [role="menuitem"]',
+        ),
       ).find((el) => el.textContent?.includes('新建群聊'));
       assert.ok(grpMenuItem);
       await dom.click(grpMenuItem);
@@ -994,7 +1052,9 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.ok(confirmBtn);
       assert.equal(confirmBtn.disabled, true);
 
-      const checkboxes = Array.from(modal.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
+      const checkboxes = Array.from(
+        modal.querySelectorAll('input[type="checkbox"]'),
+      ) as HTMLInputElement[];
       assert.ok(checkboxes.length >= 2);
       await dom.click(checkboxes[0]!);
       assert.equal(confirmBtn.disabled, true, 'Confirm must remain disabled with only 1 member');
@@ -1096,8 +1156,7 @@ describe('CenterStream message stream, approval cards & composer', () => {
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_1',
       fetchImpl: async (url, init) => {
-        const parsedBody =
-          typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+        const parsedBody = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
         apiCalls.push({ method: init?.method ?? 'GET', url, body: parsedBody });
         if (url.endsWith('/api/permissions/perm_99/resolve')) {
           return makeJsonResponse(200, {
@@ -1214,10 +1273,14 @@ describe('CenterStream message stream, approval cards & composer', () => {
       });
 
       // @ mention autocomplete includes @所有人 and members
-      const textarea = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement | null;
+      const textarea = dom.container.querySelector(
+        'textarea[aria-label="消息输入框"]',
+      ) as HTMLTextAreaElement | null;
       assert.ok(textarea);
       await dom.setInputValue(textarea, '@');
-      const allOptions = Array.from(dom.container.querySelectorAll('.mention-popover [role="option"]'));
+      const allOptions = Array.from(
+        dom.container.querySelectorAll('.mention-popover [role="option"]'),
+      );
       assert.ok(allOptions.some((o) => o.textContent?.includes('@所有人')));
       assert.ok(allOptions.some((o) => o.textContent?.includes('Red Reviewer')));
 
@@ -1258,7 +1321,9 @@ describe('CenterStream message stream, approval cards & composer', () => {
 
       await dom.setInputValue(textarea, 'hello');
       await dom.click(sendBtn);
-      const msgCallsAfterClear = apiCalls.filter((c) => c.url.endsWith('/api/channels/ch_g1/messages'));
+      const msgCallsAfterClear = apiCalls.filter((c) =>
+        c.url.endsWith('/api/channels/ch_g1/messages'),
+      );
       assert.equal(msgCallsAfterClear.length, 2);
       assert.equal(
         (msgCallsAfterClear[1]?.body as { mentionedAgentIds?: string[] }).mentionedAgentIds,
@@ -1532,7 +1597,12 @@ describe('CenterStream message stream, approval cards & composer', () => {
     });
 
     const dom = await createDomTestContext();
-    const scrollCalls: Array<{ tag: string; role: string | null; className: string; arg: unknown }> = [];
+    const scrollCalls: Array<{
+      tag: string;
+      role: string | null;
+      className: string;
+      arg: unknown;
+    }> = [];
     const origScrollIntoView = dom.window.Element.prototype.scrollIntoView;
     dom.window.Element.prototype.scrollIntoView = function (
       this: Element,
@@ -1550,7 +1620,9 @@ describe('CenterStream message stream, approval cards & composer', () => {
       await dom.render(createElement(CenterStream));
 
       const beforeTypingCount = scrollCalls.length;
-      const textarea = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement | null;
+      const textarea = dom.container.querySelector(
+        'textarea[aria-label="消息输入框"]',
+      ) as HTMLTextAreaElement | null;
       assert.ok(textarea);
       await dom.setInputValue(textarea, 'Drafting notes...');
       assert.equal(scrollCalls.length, beforeTypingCount);
@@ -1560,7 +1632,9 @@ describe('CenterStream message stream, approval cards & composer', () => {
         await flushMicrotasks();
       });
       assert.ok(
-        scrollCalls.some((c) => c.role === 'alert' && (c.arg as ScrollIntoViewOptions)?.block === 'nearest'),
+        scrollCalls.some(
+          (c) => c.role === 'alert' && (c.arg as ScrollIntoViewOptions)?.block === 'nearest',
+        ),
       );
 
       const beforePermCount = scrollCalls.length;
@@ -1631,7 +1705,11 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
             },
           });
         }
-        if (url.includes('/channels') || url.includes('/plans') || url.includes('/requirement-cards')) {
+        if (
+          url.includes('/channels') ||
+          url.includes('/plans') ||
+          url.includes('/requirement-cards')
+        ) {
           return makeJsonResponse(200, { channels: [], plans: [], cards: [] });
         }
         return makeJsonResponse(200, {});
@@ -1653,7 +1731,9 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
       assert.ok(pickBtn);
       await dom.click(pickBtn);
 
-      const pathInput = dom.container.querySelector('#input-import-path') as HTMLInputElement | null;
+      const pathInput = dom.container.querySelector(
+        '#input-import-path',
+      ) as HTMLInputElement | null;
       assert.equal(pathInput?.value, '/docs/q4-prd');
 
       const form = dom.container.querySelector('#workspace-import-form') as HTMLFormElement | null;
@@ -1672,7 +1752,9 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
       assert.ok(virtualToggle);
       await dom.click(virtualToggle);
 
-      const virtualInput = dom.container.querySelector('#input-virtual-name') as HTMLInputElement | null;
+      const virtualInput = dom.container.querySelector(
+        '#input-virtual-name',
+      ) as HTMLInputElement | null;
       assert.ok(virtualInput);
       await dom.setInputValue(virtualInput, 'Free Discussion');
       const form2 = dom.container.querySelector('#workspace-import-form') as HTMLFormElement | null;

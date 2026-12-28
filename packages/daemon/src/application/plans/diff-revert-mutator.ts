@@ -12,10 +12,7 @@ import {
   normalizeAllowPath,
 } from '@agent-delegate/contracts';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
-import {
-  computeRawScopedDiff,
-  resolveDiffContext,
-} from './diff-context-resolver.js';
+import { computeRawScopedDiff, resolveDiffContext } from './diff-context-resolver.js';
 import { requireDiffWorkspace } from './diff-scope-helpers.js';
 import {
   applyHunkPatchLines,

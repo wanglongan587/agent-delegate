@@ -531,7 +531,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 hasExistingDraft={activeChannelDraft.trim().length > 0}
                 onOpenWorkspaceImport={() => setWorkspaceImportOpen(true)}
                 onOpenEnginesSettings={() => openSettings('engines')}
-                onQuickCreateChannel={(type, iso) => void actions.handleQuickCreateChannel(type, iso)}
+                onQuickCreateChannel={(type, iso) =>
+                  void actions.handleQuickCreateChannel(type, iso)
+                }
                 onSelectStarterPrompt={handleSelectStarterPrompt}
               />
             ) : null}

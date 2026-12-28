@@ -107,11 +107,17 @@
     line-height: 1.6;
   }
 
-  .diff-line { position: relative; }
+  .diff-line {
+    position: relative;
+  }
 
-  .diff-line--add { background: var(--diff-add-bg); }
+  .diff-line--add {
+    background: var(--diff-add-bg);
+  }
 
-  .diff-line--del { background: var(--diff-del-bg); }
+  .diff-line--del {
+    background: var(--diff-del-bg);
+  }
 
   .diff-ln {
     width: 34px;
@@ -131,9 +137,13 @@
     vertical-align: top;
   }
 
-  .diff-line--add .diff-sign { color: var(--diff-add-fg); }
+  .diff-line--add .diff-sign {
+    color: var(--diff-add-fg);
+  }
 
-  .diff-line--del .diff-sign { color: var(--diff-del-fg); }
+  .diff-line--del .diff-sign {
+    color: var(--diff-del-fg);
+  }
 
   .diff-code {
     padding: 0 8px 0 2px;
@@ -269,7 +279,9 @@
     transition: background-color 130ms var(--ease-studio);
   }
 
-  .session-row:hover { background: var(--bg-intent-hover); }
+  .session-row:hover {
+    background: var(--bg-intent-hover);
+  }
 
   .session-row.is-active {
     background: var(--bg-canvas);
@@ -334,7 +346,9 @@
     vertical-align: middle;
   }
 
-  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:last-child td {
+    border-bottom: none;
+  }
 
   .code-block {
     margin: 0;
@@ -390,7 +404,9 @@
     gap: 5px;
   }
 
-  .runtime-secondary-item:last-child { border-bottom: none; }
+  .runtime-secondary-item:last-child {
+    border-bottom: none;
+  }
 
   .form-grid {
     display: grid;

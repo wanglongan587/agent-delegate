@@ -10,7 +10,9 @@ import { createCanonicalEvent } from '../core/event-stream.js';
  */
 
 /** Tolerant JSON-line parse (kept adapter-local; never throws). */
-export function parseOpenCodeJsonLine(line: string): { readonly ok: true; readonly value: unknown } | { readonly ok: false } {
+export function parseOpenCodeJsonLine(
+  line: string,
+): { readonly ok: true; readonly value: unknown } | { readonly ok: false } {
   const trimmed = line.trim();
   if (trimmed.length === 0) {
     return { ok: false };
@@ -60,7 +62,11 @@ export function createOpenCodeRunState(): OpenCodeRunState {
 }
 
 type OpenCodeRunParsed =
-  | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[]; readonly state: OpenCodeRunState }
+  | {
+      readonly kind: 'events';
+      readonly events: readonly CanonicalAgentEvent[];
+      readonly state: OpenCodeRunState;
+    }
   | { readonly kind: 'ignored'; readonly state: OpenCodeRunState };
 
 interface OpenCodeRunParserContext {
@@ -209,7 +215,11 @@ export function parseOpenCodeRunLine(
           }),
         );
       }
-      next = { ...next, stopReason: reason.length > 0 ? reason : next.stopReason, terminal: 'completed' };
+      next = {
+        ...next,
+        stopReason: reason.length > 0 ? reason : next.stopReason,
+        terminal: 'completed',
+      };
       break;
     }
 
@@ -231,5 +241,7 @@ export function parseOpenCodeRunLine(
       break;
   }
 
-  return events.length > 0 ? { kind: 'events', events, state: next } : { kind: 'ignored', state: next };
+  return events.length > 0
+    ? { kind: 'events', events, state: next }
+    : { kind: 'ignored', state: next };
 }

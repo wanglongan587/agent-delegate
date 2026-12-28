@@ -1,10 +1,5 @@
 import type { ExecutionPlan, PlanDetailResponse, RosterAgent } from '@agent-delegate/contracts';
-import {
-  Check,
-  ChevronDown,
-  ListChecks,
-  X,
-} from 'lucide-react';
+import { Check, ChevronDown, ListChecks, X } from 'lucide-react';
 import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 'react';
 import { countVerifyFailures, getLatestSubtaskRun } from '../../../shared/lib/merge-gate.js';
 import { planStatusWord } from '../../../shared/lib/status-dict.js';
@@ -83,7 +78,8 @@ export function PlanDock({
         return;
       }
       const offset = delivery.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-      const back = offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
+      const back =
+        offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
       setJumpedToDelivery((prev) => (prev === back ? prev : back));
     };
     syncJump();
@@ -100,10 +96,7 @@ export function PlanDock({
   const subtasks = detail?.subtasks ?? [];
   const runs = detail?.runs ?? [];
   const doneCount = subtasks.filter((s) => s.status === 'merged').length;
-  const verifyFailedCount = useMemo(
-    () => countVerifyFailures(subtasks, runs),
-    [subtasks, runs],
-  );
+  const verifyFailedCount = useMemo(() => countVerifyFailures(subtasks, runs), [subtasks, runs]);
   const hasDeliverySection =
     plan.status === 'ready_to_merge' ||
     plan.status === 'merged' ||
@@ -197,16 +190,22 @@ export function PlanDock({
             {stepsMounted ? (
               <div className="v6-plan-dock-steps" role="list">
                 {subtasks.map((st) => {
-                  const agent = st.assigneeRosterId ? rosterMap.get(st.assigneeRosterId) : undefined;
+                  const agent = st.assigneeRosterId
+                    ? rosterMap.get(st.assigneeRosterId)
+                    : undefined;
                   const latestRun = getLatestSubtaskRun(runs, st.id);
                   const runDurationMs =
                     latestRun?.finishedAt && latestRun.startedAt
-                      ? Math.max(0, Date.parse(latestRun.finishedAt) - Date.parse(latestRun.startedAt))
+                      ? Math.max(
+                          0,
+                          Date.parse(latestRun.finishedAt) - Date.parse(latestRun.startedAt),
+                        )
                       : null;
                   const isFailed = st.status === 'failed' || st.status === 'merge_conflict';
                   const isRunning = st.status === 'running';
                   const isDone = st.status === 'merged';
-                  const allowText = st.allowPaths.length > 0 ? st.allowPaths.join(' · ') : '未限定路径';
+                  const allowText =
+                    st.allowPaths.length > 0 ? st.allowPaths.join(' · ') : '未限定路径';
                   const metaText =
                     runDurationMs !== null && Number.isFinite(runDurationMs)
                       ? `${allowText} · ${formatThinkingDuration(runDurationMs, false)}`
@@ -218,7 +217,9 @@ export function PlanDock({
                       role="listitem"
                       tabIndex={expanded ? 0 : -1}
                       className="v6-plan-dock-step"
-                      data-state={isDone ? 'done' : isFailed ? 'failed' : isRunning ? 'running' : 'pending'}
+                      data-state={
+                        isDone ? 'done' : isFailed ? 'failed' : isRunning ? 'running' : 'pending'
+                      }
                       onClick={() => onOpenSubtask(st.id)}
                     >
                       <span className="v6-plan-dock-tick" aria-hidden="true">
@@ -234,9 +235,7 @@ export function PlanDock({
                         {monogramOf(agent, st.ephemeralSpec?.displayName ?? st.id)}
                       </span>
                       <span className="v6-plan-dock-step-title truncate">{st.title}</span>
-                      <span className="v6-plan-dock-step-meta mono muted truncate">
-                        {metaText}
-                      </span>
+                      <span className="v6-plan-dock-step-meta mono muted truncate">{metaText}</span>
                     </button>
                   );
                 })}

@@ -452,7 +452,17 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
     assert.equal(SafeSkillNameSchema.parse('grilling'), 'grilling');
     assert.equal(SafeSkillNameSchema.parse('a'.repeat(128)), 'a'.repeat(128));
 
-    for (const badName of ['', '   ', '.leading', '-leading', 'a..b', '..', 'a/b', 'a\\b', 'a'.repeat(129)]) {
+    for (const badName of [
+      '',
+      '   ',
+      '.leading',
+      '-leading',
+      'a..b',
+      '..',
+      'a/b',
+      'a\\b',
+      'a'.repeat(129),
+    ]) {
       assert.equal(
         SafeSkillNameSchema.safeParse(badName).success,
         false,
@@ -540,7 +550,10 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
       updatedAt: NOW,
     };
     assert.equal(WorkspaceResponseSchema.parse({ workspace }).workspace.id, 'ws_1');
-    assert.equal(ListWorkspacesResponseSchema.parse({ workspaces: [workspace] }).workspaces.length, 1);
+    assert.equal(
+      ListWorkspacesResponseSchema.parse({ workspaces: [workspace] }).workspaces.length,
+      1,
+    );
     assert.equal(DeleteWorkspaceResponseSchema.parse({ id: 'ws_1', deleted: true }).deleted, true);
 
     const memory = {
@@ -597,7 +610,10 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
     assert.equal(UpdateRosterAgentRequestSchema.safeParse({}).success, false);
     assert.equal(UpdateRosterAgentRequestSchema.parse({ enabled: false }).enabled, false);
 
-    assert.equal(ListRosterAgentsQuerySchema.parse({ enabledOnly: 'true', adapterId: 'pi' }).enabledOnly, true);
+    assert.equal(
+      ListRosterAgentsQuerySchema.parse({ enabledOnly: 'true', adapterId: 'pi' }).enabledOnly,
+      true,
+    );
     assert.equal(ListRosterAgentsQuerySchema.parse({ enabledOnly: '0' }).enabledOnly, false);
     assert.equal(ListRosterAgentsQuerySchema.safeParse({ enabledOnly: 'yes' }).success, false);
 
@@ -620,7 +636,10 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
     };
     assert.equal(RosterAgentResponseSchema.parse({ agent }).agent.id, 'agent_1');
     assert.equal(ListRosterAgentsResponseSchema.parse({ agents: [agent] }).agents.length, 1);
-    assert.equal(DeleteRosterAgentResponseSchema.parse({ id: 'agent_1', deleted: true }).deleted, true);
+    assert.equal(
+      DeleteRosterAgentResponseSchema.parse({ id: 'agent_1', deleted: true }).deleted,
+      true,
+    );
 
     const memo = {
       rosterAgentId: 'agent_1',
@@ -659,11 +678,15 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
       contentMarkdown: '# TDD',
       templateFiles: ['templates/checklist.md'],
     });
-    assert.equal(SkillDetailResponseSchema.parse({ skill: skillDetail }).skill.contentMarkdown, '# TDD');
+    assert.equal(
+      SkillDetailResponseSchema.parse({ skill: skillDetail }).skill.contentMarkdown,
+      '# TDD',
+    );
     assert.equal(SkillResponseSchema.parse({ skill }).skill.name, 'tdd');
     assert.equal(ListSkillsResponseSchema.parse({ skills: [skill] }).skills.length, 1);
     assert.equal(
-      CreateSkillRequestSchema.parse({ name: 'my-skill', contentMarkdown: '# My Skill' }).description,
+      CreateSkillRequestSchema.parse({ name: 'my-skill', contentMarkdown: '# My Skill' })
+        .description,
       '',
     );
     assert.equal(
@@ -706,10 +729,7 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
     });
     assert.equal(importItem.overwrite, false);
     assert.equal(ImportLocalSkillsRequestSchema.safeParse({ items: [] }).success, false);
-    assert.equal(
-      ImportLocalSkillsRequestSchema.parse({ items: [importItem] }).items.length,
-      1,
-    );
+    assert.equal(ImportLocalSkillsRequestSchema.parse({ items: [importItem] }).items.length, 1);
     assert.equal(ImportLocalSkillsResponseSchema.parse({ imported: [skill] }).imported.length, 1);
 
     assert.equal(InitPresetsRequestSchema.parse(undefined), undefined);
@@ -758,7 +778,10 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
     assert.equal(both.rosterAgentId, 'preset_backend');
 
     // Rejects when neither adapterId nor rosterAgentId is provided
-    assert.equal(CreateDriverRunRequestSchema.safeParse({ prompt: 'Missing agent/adapter' }).success, false);
+    assert.equal(
+      CreateDriverRunRequestSchema.safeParse({ prompt: 'Missing agent/adapter' }).success,
+      false,
+    );
     // Rejects invalid rosterAgentId / skillIds
     assert.equal(
       CreateDriverRunRequestSchema.safeParse({ rosterAgentId: '../bad', prompt: 'ok' }).success,
@@ -783,10 +806,14 @@ describe('W2-M4 Channels, GroupRoom & Messages DTOs', () => {
     });
     assert.equal(memberInput.roleInRoom, 'Reviewer');
     assert.equal(
-      CreateChannelMemberInputSchema.parse({ rosterAgentId: 'agent_2', roleInRoom: null }).roleInRoom,
+      CreateChannelMemberInputSchema.parse({ rosterAgentId: 'agent_2', roleInRoom: null })
+        .roleInRoom,
       null,
     );
-    assert.equal(CreateChannelMemberInputSchema.safeParse({ rosterAgentId: '../bad' }).success, false);
+    assert.equal(
+      CreateChannelMemberInputSchema.safeParse({ rosterAgentId: '../bad' }).success,
+      false,
+    );
 
     // GroupRoom creation with default type='group' and explicit type='group'
     const defaultGroup = CreateGroupRoomRequestSchema.parse({ title: 'Architecture Review' });
@@ -887,14 +914,19 @@ describe('W2-M4 Channels, GroupRoom & Messages DTOs', () => {
     assert.equal(ListChannelsQuerySchema.parse({ type: 'group' }).type, 'group');
     assert.equal(ListChannelsQuerySchema.safeParse({ type: 'other' }).success, false);
     assert.equal(
-      ListChannelsResponseSchema.parse({ channels: [groupChannel, plannerChannel] }).channels.length,
+      ListChannelsResponseSchema.parse({ channels: [groupChannel, plannerChannel] }).channels
+        .length,
       2,
     );
-    assert.equal(DeleteChannelResponseSchema.parse({ id: 'ch_group_1', deleted: true }).deleted, true);
+    assert.equal(
+      DeleteChannelResponseSchema.parse({ id: 'ch_group_1', deleted: true }).deleted,
+      true,
+    );
 
     // ChannelMember DTOs
     assert.equal(
-      AddChannelMemberRequestSchema.parse({ rosterAgentId: 'agent_1', roleInRoom: null }).roleInRoom,
+      AddChannelMemberRequestSchema.parse({ rosterAgentId: 'agent_1', roleInRoom: null })
+        .roleInRoom,
       null,
     );
     assert.equal(
@@ -967,8 +999,8 @@ describe('W2-M4 Channels, GroupRoom & Messages DTOs', () => {
     };
 
     assert.equal(
-      ListChannelMessagesResponseSchema.parse({ messages: [userMessage, legacyDirectorMessage] }).messages
-        .length,
+      ListChannelMessagesResponseSchema.parse({ messages: [userMessage, legacyDirectorMessage] })
+        .messages.length,
       2,
     );
 
@@ -983,15 +1015,9 @@ describe('W2-M4 Channels, GroupRoom & Messages DTOs', () => {
     });
     assert.equal(postDirector.senderType, 'director');
     // 向后兼容：旧请求体不带 senderType 仍默认 user。
-    assert.equal(
-      PostChannelMessageRequestSchema.parse({ content: 'legacy' }).senderType,
-      'user',
-    );
+    assert.equal(PostChannelMessageRequestSchema.parse({ content: 'legacy' }).senderType, 'user');
 
-    assert.equal(
-      PostChannelMessageRequestSchema.safeParse({ content: '   ' }).success,
-      false,
-    );
+    assert.equal(PostChannelMessageRequestSchema.safeParse({ content: '   ' }).success, false);
     assert.equal(
       PostChannelMessageRequestSchema.safeParse({ content: 'ok', senderType: 'agent' }).success,
       false,
@@ -1139,7 +1165,11 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
 
     assert.deepEqual(ListPlansQuerySchema.parse({}), {});
     assert.deepEqual(
-      ListPlansQuerySchema.parse({ workspaceId: 'ws_1', plannerChannelId: 'ch_1', status: 'running' }),
+      ListPlansQuerySchema.parse({
+        workspaceId: 'ws_1',
+        plannerChannelId: 'ch_1',
+        status: 'running',
+      }),
       { workspaceId: 'ws_1', plannerChannelId: 'ch_1', status: 'running' },
     );
     assert.equal(ListPlansQuerySchema.safeParse({ status: 'bogus' }).success, false);
@@ -1168,7 +1198,10 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
     // ApprovePlanRequestSchema MUST NOT default baselineMode to 'clean_head'
     const approveOmitted = ApprovePlanRequestSchema.parse({});
     assert.equal(approveOmitted.baselineMode, undefined);
-    assert.equal('baselineMode' in approveOmitted && approveOmitted.baselineMode !== undefined, false);
+    assert.equal(
+      'baselineMode' in approveOmitted && approveOmitted.baselineMode !== undefined,
+      false,
+    );
     const approveDirty = ApprovePlanRequestSchema.parse({
       baselineMode: 'dirty_snapshot',
       targetBranch: 'main',
@@ -1193,7 +1226,8 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
     );
     assert.deepEqual(ResumePlanRequestSchema.parse({ note: 'Resume DAG' }), { note: 'Resume DAG' });
     assert.equal(
-      PlanStateMutationResponseSchema.parse({ plan: runningPlan, subtasks: [subtask] }).subtasks.length,
+      PlanStateMutationResponseSchema.parse({ plan: runningPlan, subtasks: [subtask] }).subtasks
+        .length,
       1,
     );
 
@@ -1209,7 +1243,14 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
   });
 
   it('validates Diff, Merge, PR, Subtask Steering & Logs DTOs', () => {
-    assert.deepEqual(DIFF_FILE_STATUSES, ['added', 'modified', 'deleted', 'renamed', 'copied', 'unknown']);
+    assert.deepEqual(DIFF_FILE_STATUSES, [
+      'added',
+      'modified',
+      'deleted',
+      'renamed',
+      'copied',
+      'unknown',
+    ]);
     assert.equal(DiffFileStatusSchema.parse('renamed'), 'renamed');
     assert.deepEqual(GetPlanDiffQuerySchema.parse({}), { statOnly: false });
     assert.deepEqual(GetPlanDiffQuerySchema.parse({ subtaskId: 'st_1', statOnly: 'true' }), {
@@ -1309,7 +1350,10 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
     );
 
     assert.equal(PauseSubtaskRequestSchema.parse({ reason: 'Paused' }).reason, 'Paused');
-    assert.equal(ContinueSubtaskRequestSchema.parse({ feedback: 'Fix edge case' }).feedback, 'Fix edge case');
+    assert.equal(
+      ContinueSubtaskRequestSchema.parse({ feedback: 'Fix edge case' }).feedback,
+      'Fix edge case',
+    );
 
     const reassignRoster = ReassignSubtaskRequestSchema.parse({ assigneeRosterId: 'agent_2' });
     assert.equal(reassignRoster.keepChanges, false);
@@ -1333,7 +1377,8 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
       false,
     );
     assert.equal(
-      ReassignSubtaskRequestSchema.safeParse({ assigneeRosterId: 'agent_2', feedback: '   ' }).success,
+      ReassignSubtaskRequestSchema.safeParse({ assigneeRosterId: 'agent_2', feedback: '   ' })
+        .success,
       false,
     );
 
@@ -2069,7 +2114,10 @@ describe('Codex Chat UI Redesign Stage A Shared Contracts', () => {
       toolCallId: 'tc_1',
       toolName: 'Write',
       category: 'edit',
-      input: { file_path: 'src/a.ts', content: { __truncated: true, originalBytes: 100000, head: 'x' } },
+      input: {
+        file_path: 'src/a.ts',
+        content: { __truncated: true, originalBytes: 100000, head: 'x' },
+      },
       inputTruncated: true,
       rawPointer: { filePath: '/state/logs/agent.jsonl', byteOffset: 0, byteLength: 64 },
     });

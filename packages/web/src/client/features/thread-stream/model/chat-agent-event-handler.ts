@@ -89,8 +89,7 @@ export function handleAgentStreamEvent(
         break;
       }
       case 'agent.tool_call_started': {
-        const toolCallId =
-          typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
+        const toolCallId = typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
         const toolName = typeof payload['toolName'] === 'string' ? payload['toolName'] : 'tool';
         const category = (
           typeof payload['category'] === 'string' ? payload['category'] : 'other'
@@ -130,8 +129,7 @@ export function handleAgentStreamEvent(
         break;
       }
       case 'agent.tool_call_updated': {
-        const toolCallId =
-          typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
+        const toolCallId = typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
         const delta = typeof payload['outputDelta'] === 'string' ? payload['outputDelta'] : '';
         const hasInput = 'input' in payload && payload['input'] !== undefined;
         const hasInputTruncated = payload['inputTruncated'] === true;
@@ -207,8 +205,7 @@ export function handleAgentStreamEvent(
         break;
       }
       case 'agent.tool_call_finished': {
-        const toolCallId =
-          typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
+        const toolCallId = typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
         const isError = payload['isError'] === true;
         const existing = prev.toolCalls.find((tc) => tc.toolCallId === toolCallId);
         if (existing !== undefined) {
@@ -265,8 +262,7 @@ export function handleAgentStreamEvent(
         break;
       }
       case 'agent.usage_updated': {
-        const inputTokens =
-          typeof payload['inputTokens'] === 'number' ? payload['inputTokens'] : 0;
+        const inputTokens = typeof payload['inputTokens'] === 'number' ? payload['inputTokens'] : 0;
         const outputTokens =
           typeof payload['outputTokens'] === 'number' ? payload['outputTokens'] : 0;
         next = {
@@ -365,7 +361,9 @@ export function handleAgentStreamEvent(
 
     return {
       liveStreamsByRunId: nextLiveStreams,
-      ...(nextActiveRunsUpdate !== undefined ? { activeRunIdsByChannel: nextActiveRunsUpdate } : {}),
+      ...(nextActiveRunsUpdate !== undefined
+        ? { activeRunIdsByChannel: nextActiveRunsUpdate }
+        : {}),
     };
   });
 

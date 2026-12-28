@@ -42,12 +42,7 @@ function isEditableElement(target: EventTarget | null): boolean {
   }
   const el = target as HTMLElement;
   const tag = el.tagName?.toUpperCase();
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    el.isContentEditable === true
-  );
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
 }
 
 function captureActiveElement(): HTMLElement | null {

@@ -64,9 +64,7 @@ export function readSmallRegularFileTrimmed(
   }
 
   const flags =
-    fs.constants.O_RDONLY |
-    (fs.constants.O_NOFOLLOW ?? 0) |
-    (fs.constants.O_NONBLOCK ?? 0);
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
 
   let fd: number;
   try {
@@ -172,13 +170,28 @@ export function classifyDirentKind(dirent: fs.Dirent, absPath: string): Classifi
     return { blockingKind: 'fifo', isNonSymlinkDir: false, isSymlink: false, isRegularFile: false };
   }
   if (dirent.isSocket()) {
-    return { blockingKind: 'socket', isNonSymlinkDir: false, isSymlink: false, isRegularFile: false };
+    return {
+      blockingKind: 'socket',
+      isNonSymlinkDir: false,
+      isSymlink: false,
+      isRegularFile: false,
+    };
   }
   if (dirent.isBlockDevice()) {
-    return { blockingKind: 'block_device', isNonSymlinkDir: false, isSymlink: false, isRegularFile: false };
+    return {
+      blockingKind: 'block_device',
+      isNonSymlinkDir: false,
+      isSymlink: false,
+      isRegularFile: false,
+    };
   }
   if (dirent.isCharacterDevice()) {
-    return { blockingKind: 'char_device', isNonSymlinkDir: false, isSymlink: false, isRegularFile: false };
+    return {
+      blockingKind: 'char_device',
+      isNonSymlinkDir: false,
+      isSymlink: false,
+      isRegularFile: false,
+    };
   }
   if (dirent.isFile()) {
     return { blockingKind: null, isNonSymlinkDir: false, isSymlink: false, isRegularFile: true };
@@ -199,7 +212,12 @@ export function classifyDirentKind(dirent: fs.Dirent, absPath: string): Classifi
     const lst = fs.lstatSync(absPath);
     const direct = classifyBlockingSpecialStat(lst);
     if (direct !== null) {
-      return { blockingKind: direct, isNonSymlinkDir: false, isSymlink: false, isRegularFile: false };
+      return {
+        blockingKind: direct,
+        isNonSymlinkDir: false,
+        isSymlink: false,
+        isRegularFile: false,
+      };
     }
     if (lst.isSymbolicLink()) {
       return {
@@ -394,7 +412,9 @@ export function anchorSuppliedRootRaw(cwd: string): string | null {
     return cwd;
   }
   const base = process.cwd();
-  return base.endsWith(path.sep) || base.endsWith('/') ? `${base}${cwd}` : `${base}${path.sep}${cwd}`;
+  return base.endsWith(path.sep) || base.endsWith('/')
+    ? `${base}${cwd}`
+    : `${base}${path.sep}${cwd}`;
 }
 
 export const NON_REGULAR_HEAD_SENTINEL = '__NON_REGULAR_HEAD__';
@@ -442,7 +462,11 @@ const GIT_SCAN_LIMIT_OR_IO_KINDS: ReadonlySet<string> = new Set<string>([
   'ancestor_scan_depth_exceeded',
 ]);
 
-export function formatGitBlockingHitMessage(subject: string, entryPath: string, kind: string): string {
+export function formatGitBlockingHitMessage(
+  subject: string,
+  entryPath: string,
+  kind: string,
+): string {
   if (GIT_SCAN_LIMIT_OR_IO_KINDS.has(kind)) {
     return `${subject} "${entryPath}" failed Git safety scan (${kind}).`;
   }

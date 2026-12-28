@@ -17,7 +17,10 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import { evaluatePermissionPolicy, getStartupToolPolicy } from '../../adapters/drivers/core/permission-policy.js';
+import {
+  evaluatePermissionPolicy,
+  getStartupToolPolicy,
+} from '../../adapters/drivers/core/permission-policy.js';
 import type {
   AgentDriver,
   DriverTurnHandle,
@@ -119,7 +122,10 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 120_00
     const repoDir = createTempGitRepo(tmp, 'repo');
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -249,7 +255,10 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 120_00
     const repoDir = createTempGitRepo(tmp, 'repo');
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });

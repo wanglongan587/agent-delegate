@@ -316,7 +316,12 @@ function makeDiffEntries(opts?: {
           header: '@@ -40,3 +40,3 @@',
           decision: opts?.hunkDecision ?? null,
           lines: [
-            { kind: 'context', oldLineNo: 40, newLineNo: 40, content: 'export function verify() {' },
+            {
+              kind: 'context',
+              oldLineNo: 40,
+              newLineNo: 40,
+              content: 'export function verify() {',
+            },
             { kind: 'remove', oldLineNo: 41, newLineNo: null, content: '  return false;' },
             { kind: 'add', oldLineNo: null, newLineNo: 41, content: '  return checkToken();' },
           ],
@@ -437,7 +442,12 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         if (url.endsWith('/api/channels/ch_m3/worktree/discard') && method === 'POST') {
           return makeJsonResponse(200, {
             discarded: true,
-            diff: { ...buildScopedDiff('working_tree'), files: [], totalAdditions: 0, totalDeletions: 0 },
+            diff: {
+              ...buildScopedDiff('working_tree'),
+              files: [],
+              totalAdditions: 0,
+              totalDeletions: 0,
+            },
           });
         }
         if (url.endsWith('/api/workspaces/ws_git/apply')) {
@@ -508,7 +518,9 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       )!;
       assert.ok(revertBtn);
       await dom.click(revertBtn);
-      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      const confirmRevertBtn = globalThis.document.querySelector(
+        'button[data-act="confirm-revert"]',
+      )!;
       await dom.click(confirmRevertBtn);
       assert.ok(authBlock.classList.contains('is-reverted'));
       assert.match(authBlock.textContent ?? '', /已还原/);
@@ -537,7 +549,9 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         false,
         'First click on 合入主分支 must open confirmation dialog without firing apply',
       );
-      const confirmBtn = dom.container.querySelector('#btn-worktree-confirm') as HTMLButtonElement | null;
+      const confirmBtn = dom.container.querySelector(
+        '#btn-worktree-confirm',
+      ) as HTMLButtonElement | null;
       assert.ok(confirmBtn, 'Worktree confirmation button must appear');
       await dom.click(confirmBtn);
       await flushMicrotasks(4);
@@ -664,13 +678,17 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
           makeScopedDiffKey('ws_folder', 'working_tree', 'ch_live_cf')
         ],
       );
-      assert.equal(useAppStore.getState().diffPaneCollapsed, true, 'Diff pane stays collapsed by default');
+      assert.equal(
+        useAppStore.getState().diffPaneCollapsed,
+        true,
+        'Diff pane stays collapsed by default',
+      );
       const toggleBtn = dom.container.querySelector('#btn-toggle-diff');
       assert.ok(toggleBtn, '查看变更 button becomes visible when files changed');
       assert.match(toggleBtn.textContent ?? '', /查看变更/);
 
-      const docRow = Array.from(dom.container.querySelectorAll('button.changed-file-row')).find((b) =>
-        b.textContent?.includes('pricing.md'),
+      const docRow = Array.from(dom.container.querySelectorAll('button.changed-file-row')).find(
+        (b) => b.textContent?.includes('pricing.md'),
       );
       if (docRow) {
         await dom.click(docRow);
@@ -682,7 +700,9 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       }
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
       assert.ok(
-        dom.container.querySelector('#diff-pane .diff-file-block[data-diff-path="docs/pricing.md"]'),
+        dom.container.querySelector(
+          '#diff-pane .diff-file-block[data-diff-path="docs/pricing.md"]',
+        ),
       );
 
       // Unified code vocabulary (no office dual vocab) & zero "沙箱" wording
@@ -852,30 +872,63 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
     try {
       await dom.render(createElement(RightWorkbench));
       const localText = dom.container.textContent ?? '';
-      assert.equal(localText.includes('合入主分支'), false, 'Local channel must not inherit plan_1 合入主分支');
-      assert.equal(localText.includes('丢弃变更'), false, 'Local channel must not inherit plan_1 丢弃变更');
+      assert.equal(
+        localText.includes('合入主分支'),
+        false,
+        'Local channel must not inherit plan_1 合入主分支',
+      );
+      assert.equal(
+        localText.includes('丢弃变更'),
+        false,
+        'Local channel must not inherit plan_1 丢弃变更',
+      );
 
       await act(async () => {
         useChatStore.setState({ selectedChannelId: 'ch_grp' });
         await flushMicrotasks();
       });
       const grpText = dom.container.textContent ?? '';
-      assert.equal(grpText.includes('合入主分支'), false, 'Group channel must not inherit plan_1 合入主分支');
-      assert.equal(grpText.includes('丢弃变更'), false, 'Group channel must not inherit plan_1 丢弃变更');
+      assert.equal(
+        grpText.includes('合入主分支'),
+        false,
+        'Group channel must not inherit plan_1 合入主分支',
+      );
+      assert.equal(
+        grpText.includes('丢弃变更'),
+        false,
+        'Group channel must not inherit plan_1 丢弃变更',
+      );
 
       await act(async () => {
         useChatStore.setState({ selectedChannelId: 'ch_wt_plan' });
         await flushMicrotasks();
       });
       // D2-A / M11-008：拥有计划的通道紧凑侧栏不挂载合入页脚，合入 gate 位于全宽审阅页脚，绝不渲染裸工作树「合入主分支 / 丢弃变更」。
-      assert.ok(dom.container.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'), 'Owning plan channel renders all_plan diff view');
-      assert.equal(dom.container.querySelector('#btn-review-merge'), null, 'Compact sidebar omits merge footer per D2-A');
+      assert.ok(
+        dom.container.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'),
+        'Owning plan channel renders all_plan diff view',
+      );
+      assert.equal(
+        dom.container.querySelector('#btn-review-merge'),
+        null,
+        'Compact sidebar omits merge footer per D2-A',
+      );
       const maxBtn = dom.container.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
-      assert.ok(maxBtn, 'Plan channel compact sidebar exposes maximize button to enter full-width review');
+      assert.ok(
+        maxBtn,
+        'Plan channel compact sidebar exposes maximize button to enter full-width review',
+      );
       await dom.click(maxBtn);
       await flushMicrotasks();
-      assert.ok(dom.container.querySelector('#btn-review-merge'), 'Plan channel exposes plan merge gate button in full-width review');
-      assert.equal((dom.container.textContent ?? '').includes('合入主分支'), false, 'Plan channel must not render raw worktree 合入主分支');
+      assert.ok(
+        dom.container.querySelector('#btn-review-merge'),
+        'Plan channel exposes plan merge gate button in full-width review',
+      );
+      assert.equal(
+        (dom.container.textContent ?? '').includes('合入主分支'),
+        false,
+        'Plan channel must not render raw worktree 合入主分支',
+      );
     } finally {
       await dom.cleanup();
     }

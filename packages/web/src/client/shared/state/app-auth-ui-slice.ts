@@ -1,12 +1,5 @@
-import {
-  bootstrapTokenFromLocation,
-  clearStoredToken,
-  setStoredToken,
-} from '../api/auth.js';
-import {
-  getTauriDaemonConnection,
-  listenDaemonReconnected,
-} from '../api/desktop-bridge.js';
+import { bootstrapTokenFromLocation, clearStoredToken, setStoredToken } from '../api/auth.js';
+import { getTauriDaemonConnection, listenDaemonReconnected } from '../api/desktop-bridge.js';
 import { clearInFlightDiffRequests } from '../lib/diff-adapter.js';
 import {
   type AppStoreActions,
@@ -314,9 +307,7 @@ export function buildAppAuthUiSlice(
     exitSettings() {
       set((state) => ({
         activeView:
-          state.returnViewFromSettings === 'settings'
-            ? 'workspaces'
-            : state.returnViewFromSettings,
+          state.returnViewFromSettings === 'settings' ? 'workspaces' : state.returnViewFromSettings,
         pendingRosterAgentId: null,
         pendingEngineAdapterId: null,
         unsavedDraftSource: state.unsavedDraftSource === 'roster' ? null : state.unsavedDraftSource,
@@ -359,7 +350,9 @@ export function buildAppAuthUiSlice(
         topologySidebarOpen: true,
         diffPaneCollapsed: true,
         rightPanelOpen: false,
-        ...(selection !== undefined ? { pinnedTopologySelection: selection } : { pinnedTopologySelection: state.pinnedTopologySelection }),
+        ...(selection !== undefined
+          ? { pinnedTopologySelection: selection }
+          : { pinnedTopologySelection: state.pinnedTopologySelection }),
       }));
     },
 

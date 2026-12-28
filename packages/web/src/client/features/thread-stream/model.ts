@@ -1,7 +1,4 @@
-export {
-  createChatStore,
-  useChatStore,
-} from './model/chat-store.js';
+export { createChatStore, useChatStore } from './model/chat-store.js';
 export {
   resolveChannelQueueKnowledge,
   type ChannelQueueKnowledge,

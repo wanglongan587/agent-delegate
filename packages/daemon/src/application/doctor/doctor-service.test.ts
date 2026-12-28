@@ -31,7 +31,10 @@ interface StubDriverScript {
   readonly probeDelayMs?: number;
 }
 
-function makeStubDriver(adapterId: AdapterId, script: StubDriverScript): AgentDriver & {
+function makeStubDriver(
+  adapterId: AdapterId,
+  script: StubDriverScript,
+): AgentDriver & {
   readonly probeCalls: DriverProbeOptions[];
 } {
   const probeCalls: DriverProbeOptions[] = [];
@@ -126,8 +129,14 @@ describe('F20 DoctorService', () => {
         report.adapters.map((a) => a.adapterId),
         ['claude-code', 'codex', 'opencode', 'pi', 'antigravity'],
       );
-      assert.equal(report.adapters.every((a) => a.installed && !a.error), true);
-      assert.equal(report.adapters.every((a) => a.authStatus === 'authenticated'), true);
+      assert.equal(
+        report.adapters.every((a) => a.installed && !a.error),
+        true,
+      );
+      assert.equal(
+        report.adapters.every((a) => a.authStatus === 'authenticated'),
+        true,
+      );
       assert.equal(report.readyAdapterCount, 5);
 
       // Probe options (env, cwd, userHomeDir, timeoutMs) reach every driver.
@@ -214,7 +223,10 @@ describe('F20 DoctorService', () => {
       assert.equal(noGitReport.ok, false);
       assert.equal(noGitReport.git.installed, false);
       assert.equal(typeof noGitReport.git.error, 'string');
-      assert.equal(noGitReport.adapters.every((a) => a.installed), true);
+      assert.equal(
+        noGitReport.adapters.every((a) => a.installed),
+        true,
+      );
 
       // Fewer than 4 adapters registered → ok=false (pure function check).
       assert.equal(
@@ -314,9 +326,15 @@ describe('F20 DoctorService', () => {
       assert.equal(codex?.quota?.secondary?.windowDurationMins, 10080);
       assert.equal(codex?.quota?.blocked, false);
       assert.equal(codex?.quota?.recommendedMaxParallel, 4);
-      assert.match(codex?.quota?.primary?.resetsAt ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      assert.match(
+        codex?.quota?.primary?.resetsAt ?? '',
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+      );
       assert.equal(Date.parse(codex?.quota?.primary?.resetsAt ?? '') > Date.now(), true);
-      assert.equal(others.every((a) => a.quota === undefined), true);
+      assert.equal(
+        others.every((a) => a.quota === undefined),
+        true,
+      );
       assert.equal(report.ok, true);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -413,8 +431,15 @@ describe('F20 DoctorService', () => {
       assert.equal(reportA, reportB, 'concurrent quota callers must share one quota-bearing scan');
       const codex = reportA.adapters.find((a) => a.adapterId === 'codex');
       assert.equal(codex?.quota?.primary?.usedPercent, 24);
-      assert.equal(reportA.adapters.filter((a) => a.adapterId !== 'codex').every((a) => a.quota === undefined), true);
-      assert.equal(probeRounds, 1, 'quota scan must reuse the in-flight base probe round, never duplicate it');
+      assert.equal(
+        reportA.adapters.filter((a) => a.adapterId !== 'codex').every((a) => a.quota === undefined),
+        true,
+      );
+      assert.equal(
+        probeRounds,
+        1,
+        'quota scan must reuse the in-flight base probe round, never duplicate it',
+      );
       assert.equal(service.getCachedReport(), reportA, 'quota-enriched report becomes the cache');
 
       // getOrScan({includeQuota:true}) hits the quota-bearing cache without a new probe round.
@@ -425,10 +450,16 @@ describe('F20 DoctorService', () => {
       // A later quota-less scan overwrites the cache; a quota request must NOT be answered from it.
       await service.scan();
       assert.equal(probeRounds, 2);
-      assert.equal(service.getCachedReport()?.adapters.find((a) => a.adapterId === 'codex')?.quota, undefined);
+      assert.equal(
+        service.getCachedReport()?.adapters.find((a) => a.adapterId === 'codex')?.quota,
+        undefined,
+      );
       const refreshed = await service.getOrScan({ includeQuota: true });
       assert.equal(probeRounds, 3, 'quota-less cache must trigger a fresh quota-bearing scan');
-      assert.equal(refreshed.adapters.find((a) => a.adapterId === 'codex')?.quota?.primary?.usedPercent, 24);
+      assert.equal(
+        refreshed.adapters.find((a) => a.adapterId === 'codex')?.quota?.primary?.usedPercent,
+        24,
+      );
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -529,7 +560,11 @@ describe('F20 DoctorService', () => {
 
       await service.dispose();
       await scanPromise;
-      assert.equal(isAlive(pids[0]!), false, `DoctorService.dispose() must reap probe child ${pids[0]}`);
+      assert.equal(
+        isAlive(pids[0]!),
+        false,
+        `DoctorService.dispose() must reap probe child ${pids[0]}`,
+      );
     } finally {
       for (const pid of readPids()) {
         if (isAlive(pid)) {

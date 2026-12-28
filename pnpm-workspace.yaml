@@ -1,17 +1,17 @@
 packages:
-  - "packages/*"
+  - 'packages/*'
 
 onlyBuiltDependencies: []
 allowBuilds:
   simple-git-hooks: false
 dangerouslyAllowAllBuilds: false
 publicHoistPattern:
-  - "highlight.js"
+  - 'highlight.js'
 ignoredOptionalDependencies:
   - bufferutil
   - utf-8-validate
 
 overrides:
-  "@types/node": "^22.20.7"
+  '@types/node': '^22.20.7'
 minimumReleaseAgeExclude:
-  - "@types/node@22.20.7"
+  - '@types/node@22.20.7'

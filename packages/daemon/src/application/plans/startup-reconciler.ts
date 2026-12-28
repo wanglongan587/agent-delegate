@@ -9,7 +9,11 @@ import {
   type TurnFailureReason,
 } from '@agent-delegate/contracts';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
-import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtaskRunsRepositoryPort as SubtaskRunsRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type {
+  ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  SubtaskRunsRepositoryPort as SubtaskRunsRepository,
+  SubtasksRepositoryPort as SubtasksRepository,
+} from '../../ports/repositories.js';
 import type { PermissionRequestsRepositoryPort as PermissionRequestsRepository } from '../../ports/repositories.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
 import type { SqliteTransactionStorePort as SqliteStoreLike } from '../../ports/repositories.js';
@@ -350,7 +354,11 @@ export function reconcilePendingPermissionsOnStartup(
       perm.processRunId !== null && options.processRunsRepo !== undefined
         ? options.processRunsRepo.findById(perm.processRunId)
         : null;
-    if (options.expireAll !== true && linkedProcess !== null && isProcessRunNonTerminal(linkedProcess.status)) {
+    if (
+      options.expireAll !== true &&
+      linkedProcess !== null &&
+      isProcessRunNonTerminal(linkedProcess.status)
+    ) {
       continue;
     }
     const outcome = options.permissionRequestsRepo.expire(perm.id, {

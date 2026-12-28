@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent, MessageMetadata } from '@agent-delegate/contracts';
-import { projectToolInputForEvent, MAX_TOOL_INPUT_EVENT_BYTES } from '../../domain/tools/tool-input-projector.js';
-import { normalizeToolOutputForPreview, truncateToolOutputForPreview } from './tool-output-normalizer.js';
+import {
+  projectToolInputForEvent,
+  MAX_TOOL_INPUT_EVENT_BYTES,
+} from '../../domain/tools/tool-input-projector.js';
+import {
+  normalizeToolOutputForPreview,
+  truncateToolOutputForPreview,
+} from './tool-output-normalizer.js';
 import {
   extractFallbackChangedFilesFromEvents,
   extractTurnTimeline,
@@ -71,12 +77,14 @@ describe('tool-output-normalizer', () => {
       normalizeToolOutputForPreview({ exitCode: 1, aggregatedOutput: 'command failed\nline2' }),
       'command failed\nline2\n[exit 1]',
     );
+    assert.equal(normalizeToolOutputForPreview({ exitCode: 0, aggregatedOutput: '' }), '[exit 0]');
     assert.equal(
-      normalizeToolOutputForPreview({ exitCode: 0, aggregatedOutput: '' }),
-      '[exit 0]',
-    );
-    assert.equal(
-      normalizeToolOutputForPreview({ content: [{ type: 'text', text: 'hello' }, { type: 'text', text: 'world' }] }),
+      normalizeToolOutputForPreview({
+        content: [
+          { type: 'text', text: 'hello' },
+          { type: 'text', text: 'world' },
+        ],
+      }),
       'hello\nworld',
     );
   });
@@ -272,7 +280,16 @@ describe('turn-timeline extractTurnTimeline & helpers', () => {
       toolOnlyTurn: true,
     };
     const badPatch = {
-      timeline: [{ kind: 'tool_call', toolCallId: '', toolName: 'Bash', category: 'bash', summary: '', isError: false }],
+      timeline: [
+        {
+          kind: 'tool_call',
+          toolCallId: '',
+          toolName: 'Bash',
+          category: 'bash',
+          summary: '',
+          isError: false,
+        },
+      ],
       durationMs: -5,
     } as unknown as Partial<MessageMetadata>;
 

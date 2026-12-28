@@ -54,14 +54,22 @@ export function resolveMcpServerFromConfigs(mcpConfigArgs, preferredServerKey = 
     try {
       const parsed = JSON.parse(text);
       const serversObj =
-        parsed && typeof parsed === 'object' && parsed.mcpServers && typeof parsed.mcpServers === 'object'
+        parsed &&
+        typeof parsed === 'object' &&
+        parsed.mcpServers &&
+        typeof parsed.mcpServers === 'object'
           ? parsed.mcpServers
           : parsed && typeof parsed === 'object' && parsed.mcp && typeof parsed.mcp === 'object'
             ? parsed.mcp
             : null;
       if (serversObj) {
         for (const [name, cfg] of Object.entries(serversObj)) {
-          if (cfg && typeof cfg === 'object' && typeof cfg.url === 'string' && cfg.url.trim().length > 0) {
+          if (
+            cfg &&
+            typeof cfg === 'object' &&
+            typeof cfg.url === 'string' &&
+            cfg.url.trim().length > 0
+          ) {
             allServers.set(name, {
               name,
               url: cfg.url.trim(),
@@ -238,7 +246,9 @@ export function resolveMcpServerFromEnv(
     }
   }
   if (typeof env?.OPENCODE_CONFIG_DIR === 'string' && env.OPENCODE_CONFIG_DIR.trim().length > 0) {
-    candidateJsonPaths.push(path.join(path.resolve(env.OPENCODE_CONFIG_DIR.trim()), 'opencode.json'));
+    candidateJsonPaths.push(
+      path.join(path.resolve(env.OPENCODE_CONFIG_DIR.trim()), 'opencode.json'),
+    );
   }
 
   if (candidateJsonPaths.length > 0) {
@@ -295,14 +305,7 @@ function parseSseFrames(text, targetId) {
   return lastParsed;
 }
 
-function postJsonRpc({
-  url,
-  headers,
-  body,
-  expectId,
-  signal,
-  timeoutMs,
-}) {
+function postJsonRpc({ url, headers, body, expectId, signal, timeoutMs }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Error('MCP HTTP request aborted'));
@@ -586,7 +589,9 @@ export async function callMcpApproveTool({
 
     let output = result.structuredContent;
     if (!output && Array.isArray(result.content)) {
-      const textBlock = result.content.find((c) => c && c.type === 'text' && typeof c.text === 'string');
+      const textBlock = result.content.find(
+        (c) => c && c.type === 'text' && typeof c.text === 'string',
+      );
       if (textBlock) {
         try {
           output = JSON.parse(textBlock.text);
@@ -621,9 +626,10 @@ export async function callMcpApproveTool({
       ok: true,
       behavior: 'deny',
       decision: 'deny',
-      message: typeof output.message === 'string' && output.message.length > 0
-        ? output.message
-        : 'Permission denied',
+      message:
+        typeof output.message === 'string' && output.message.length > 0
+          ? output.message
+          : 'Permission denied',
     };
   } finally {
     if (initRes.mcpSessionId) {

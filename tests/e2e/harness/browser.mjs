@@ -13,8 +13,12 @@ function findSystemPlaywrightEntry() {
       try {
         for (const ent of fs.readdirSync(npxCacheDir, { withFileTypes: true })) {
           if (!ent.isDirectory()) continue;
-          candidates.push(path.join(npxCacheDir, ent.name, 'node_modules', 'playwright', 'index.mjs'));
-          candidates.push(path.join(npxCacheDir, ent.name, 'node_modules', 'playwright-core', 'index.mjs'));
+          candidates.push(
+            path.join(npxCacheDir, ent.name, 'node_modules', 'playwright', 'index.mjs'),
+          );
+          candidates.push(
+            path.join(npxCacheDir, ent.name, 'node_modules', 'playwright-core', 'index.mjs'),
+          );
         }
       } catch {
         // Ignore unreadable npx cache.

@@ -35,11 +35,7 @@ import {
   handoffToAntigravityCompanion,
 } from './antigravity-companion.js';
 import { RoutingGroupService } from './routing-group-service.js';
-import {
-  evaluateRoutingRules,
-  matchPathGlob,
-  resolveTargetRoleFromChain,
-} from './rule-engine.js';
+import { evaluateRoutingRules, matchPathGlob, resolveTargetRoleFromChain } from './rule-engine.js';
 
 function makeTempDir(prefix: string): string {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -459,8 +455,16 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       assert.equal(compileRes.status, 200);
       const preview = RoutingCompilationPreviewSchema.parse(compileRes.body);
       assert.equal(preview.proposedRolesToCreate.length, 3);
-      assert.ok(preview.proposedRolesToCreate.some((d) => d.permissionMode === 'readonly_review' && d.adapterId === 'codex'));
-      assert.ok(preview.proposedRolesToCreate.some((d) => /antigravity/i.test(d.model ?? '') || d.executionTarget === 'antigravity_ide'));
+      assert.ok(
+        preview.proposedRolesToCreate.some(
+          (d) => d.permissionMode === 'readonly_review' && d.adapterId === 'codex',
+        ),
+      );
+      assert.ok(
+        preview.proposedRolesToCreate.some(
+          (d) => /antigravity/i.test(d.model ?? '') || d.executionTarget === 'antigravity_ide',
+        ),
+      );
       assert.ok(preview.proposedRolesToCreate.some((d) => d.adapterId === 'pi'));
       assert.equal(preview.proposedRules.length, 4);
 
@@ -507,7 +511,10 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       );
       assert.match(dryFrontend.receipt.selectedModel ?? '', /antigravity/i);
       assert.equal(dryFrontend.receipt.executionMode, 'direct_specialist');
-      assert.ok(dryFrontend.receipt.verifyReviewerRoleId !== null, 'frontend write rule should attach GPT code reviewer');
+      assert.ok(
+        dryFrontend.receipt.verifyReviewerRoleId !== null,
+        'frontend write rule should attach GPT code reviewer',
+      );
 
       const dryReview = DryRunRoutingResponseSchema.parse(
         (
@@ -567,8 +574,12 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       const rec = ApplyRecommendedTeamResponseSchema.parse(recRes.body);
       assert.equal(rec.roles.length, 6);
       assert.equal(rec.group.rules.length, 4);
-      assert.ok(rec.roles.some((r) => r.monogram === 'CR' && r.permissionMode === 'readonly_review'));
-      assert.ok(rec.roles.some((r) => r.monogram === 'QK' && r.adapterId === 'pi' && !r.canDelegate));
+      assert.ok(
+        rec.roles.some((r) => r.monogram === 'CR' && r.permissionMode === 'readonly_review'),
+      );
+      assert.ok(
+        rec.roles.some((r) => r.monogram === 'QK' && r.adapterId === 'pi' && !r.canDelegate),
+      );
 
       // 7. Incremental disable-verify compilation preserves existing rules and clears verifyReviewerRoleId
       const disablePreview = await compileNaturalLanguageRouting({
@@ -632,7 +643,11 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       assert.equal(handedOff.method, 'agentapi');
       assert.equal(launched.length, 1);
       assert.equal(launched[0]?.args[0], 'new-conversation');
-      assert.equal(launched[0]?.args.includes('--prompt'), false, 'agentapi new-conversation takes positional <prompt>, never --prompt');
+      assert.equal(
+        launched[0]?.args.includes('--prompt'),
+        false,
+        'agentapi new-conversation takes positional <prompt>, never --prompt',
+      );
       assert.match(launched[0]?.args[1] ?? '', /^--title=/);
       assert.equal(/[&|<>^%!()]/.test(launched[0]?.args[1] ?? ''), false);
       assert.equal(/[&|<>^%!()]/.test(launched[0]?.args[2] ?? ''), false);
@@ -728,7 +743,11 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
 
     // 1. Hallucinated unknown matchedRuleId must NOT break intent-chip matching; missing primary/reviewer degrades gracefully
     const hallucinatingRouter = new TaskTriageRouter({
-      l2Config: { endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions', model: 'flash', timeoutMs: 200 },
+      l2Config: {
+        endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions',
+        model: 'flash',
+        timeoutMs: 200,
+      },
       fetchImpl: async () =>
         new Response(
           JSON.stringify({
@@ -765,7 +784,11 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
 
     // 2. Malformed JSON falls back cleanly to L1 heuristic
     const malformedRouter = new TaskTriageRouter({
-      l2Config: { endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions', model: 'flash', timeoutMs: 200 },
+      l2Config: {
+        endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions',
+        model: 'flash',
+        timeoutMs: 200,
+      },
       fetchImpl: async () =>
         new Response(
           JSON.stringify({ choices: [{ message: { content: 'not valid json {{{' } }] }),
@@ -779,14 +802,22 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       rosterAgents: agents,
       doctorReport: null,
     });
-    assert.equal(d2.targetAgent.id, 'role_mp_backup', 'must fall back from deleted mainPlannerRoleId to fallbackPlannerRoleIds');
+    assert.equal(
+      d2.targetAgent.id,
+      'role_mp_backup',
+      'must fall back from deleted mainPlannerRoleId to fallbackPlannerRoleIds',
+    );
     assert.equal(d2.executionMode, 'planner_dag');
     assert.equal(d2.readOnly, true);
     malformedRouter.dispose();
 
     // 3. Timeout aborts cleanly and falls back to L1
     const slowRouter = new TaskTriageRouter({
-      l2Config: { endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions', model: 'flash', timeoutMs: 30 },
+      l2Config: {
+        endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions',
+        model: 'flash',
+        timeoutMs: 30,
+      },
       fetchImpl: (_url, init) =>
         new Promise((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
@@ -1354,7 +1385,11 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
     wsRouter.dispose();
 
     // 11. Real local loopback HTTP server (real Node fetch) verifies /v1/chat/completions + Bearer magpie end-to-end
-    const liveRequests: Array<{ method: string | undefined; url: string | undefined; auth: string | undefined }> = [];
+    const liveRequests: Array<{
+      method: string | undefined;
+      url: string | undefined;
+      auth: string | undefined;
+    }> = [];
     const liveServer = http.createServer((req, res) => {
       liveRequests.push({
         method: req.method,
@@ -1364,7 +1399,10 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       const chunks: Buffer[] = [];
       req.on('data', (c: Buffer) => chunks.push(c));
       req.on('end', () => {
-        if (req.url !== '/v1/chat/completions' || req.headers['authorization'] !== 'Bearer magpie') {
+        if (
+          req.url !== '/v1/chat/completions' ||
+          req.headers['authorization'] !== 'Bearer magpie'
+        ) {
           res.writeHead(req.url !== '/v1/chat/completions' ? 404 : 401, {
             'Content-Type': 'application/json',
           });

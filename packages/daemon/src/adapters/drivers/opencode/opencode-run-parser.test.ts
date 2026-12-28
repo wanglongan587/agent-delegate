@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RawLogPointer } from '@agent-delegate/contracts';
-import { createOpenCodeRunState, parseOpenCodeRunLine, parseOpenCodeJsonLine } from './opencode-run-parser.js';
+import {
+  createOpenCodeRunState,
+  parseOpenCodeRunLine,
+  parseOpenCodeJsonLine,
+} from './opencode-run-parser.js';
 import { buildOpenCodeRunLines } from '@agent-delegate/test-kit';
 
 const CTX = { runId: 'run_oc_run', sessionId: 'sess_oc_run' };
-const F: RawLogPointer = { filePath: '/logs/run_oc_run/agent.jsonl', byteOffset: 5, byteLength: 20 };
+const F: RawLogPointer = {
+  filePath: '/logs/run_oc_run/agent.jsonl',
+  byteOffset: 5,
+  byteLength: 20,
+};
 
 describe('opencode-run-parser (pure)', () => {
   it('parses happy-chat (step_start -> text -> step_finish) with session id, usage and stopReason', () => {
@@ -20,17 +28,31 @@ describe('opencode-run-parser (pure)', () => {
     }
     assert.equal(state.nativeSessionId, 'ses_run1');
     assert.equal(state.text, 'Hello from fake-opencode! Echo: hi');
-    assert.deepEqual(state.usage, { inputTokens: 95, outputTokens: 34, cachedInputTokens: 10, reasoningTokens: 8, costUsd: 0.0015 });
+    assert.deepEqual(state.usage, {
+      inputTokens: 95,
+      outputTokens: 34,
+      cachedInputTokens: 10,
+      reasoningTokens: 8,
+      costUsd: 0.0015,
+    });
     assert.equal(state.stopReason, 'stop');
     assert.equal(state.terminal, 'completed');
-    assert.deepEqual(events.map((e) => e.type), ['text_delta', 'usage_updated']);
+    assert.deepEqual(
+      events.map((e) => e.type),
+      ['text_delta', 'usage_updated'],
+    );
   });
 
   it('tool_use emits tool_call_started + tool_call_finished with the same frame pointer', () => {
     let state = createOpenCodeRunState();
     const events = [];
     for (const l of buildOpenCodeRunLines('happy-tools')) {
-      const parsed = parseOpenCodeRunLine(l, state, { ...F, byteOffset: 100, byteLength: 200 }, CTX);
+      const parsed = parseOpenCodeRunLine(
+        l,
+        state,
+        { ...F, byteOffset: 100, byteLength: 200 },
+        CTX,
+      );
       state = parsed.state;
       if (parsed.kind === 'events') {
         events.push(...parsed.events);
@@ -38,8 +60,17 @@ describe('opencode-run-parser (pure)', () => {
     }
     const started = events.find((e) => e.type === 'tool_call_started');
     const finished = events.find((e) => e.type === 'tool_call_finished');
-    assert.ok(started && started.type === 'tool_call_started' && started.toolName === 'read' && started.category === 'read');
-    assert.deepEqual(started.rawPointer, { filePath: F.filePath, byteOffset: 100, byteLength: 200 });
+    assert.ok(
+      started &&
+        started.type === 'tool_call_started' &&
+        started.toolName === 'read' &&
+        started.category === 'read',
+    );
+    assert.deepEqual(started.rawPointer, {
+      filePath: F.filePath,
+      byteOffset: 100,
+      byteLength: 200,
+    });
     assert.ok(finished && finished.type === 'tool_call_finished' && finished.isError === false);
     assert.equal(finished.output, '# README\nSimulated read output.');
   });
@@ -91,7 +122,12 @@ describe('opencode-run-parser (pure)', () => {
     assert.deepEqual(parseOpenCodeJsonLine('42'), { ok: true, value: 42 });
     let state = createOpenCodeRunState();
     assert.equal(parseOpenCodeRunLine('42', state, F, CTX).kind, 'ignored');
-    state = parseOpenCodeRunLine(JSON.stringify({ type: 'mystery', part: {} }), state, F, CTX).state;
+    state = parseOpenCodeRunLine(
+      JSON.stringify({ type: 'mystery', part: {} }),
+      state,
+      F,
+      CTX,
+    ).state;
     assert.equal(state.terminal, null);
   });
 
@@ -132,7 +168,8 @@ describe('opencode-run-parser (pure)', () => {
             status: 'error',
             input: { filePath: 'ordinary-QA.txt', content: 'hi' },
             output: '',
-            error: 'PermissionRejectedError: The user rejected permission to use this specific tool call.',
+            error:
+              'PermissionRejectedError: The user rejected permission to use this specific tool call.',
           },
         },
       }),

@@ -46,10 +46,7 @@ const MOCK_CAPS = {
   persistentProcess: true,
 } as const;
 
-function makeInstantDriver(
-  adapterId: AdapterId,
-  replyText: () => string,
-): AgentDriver {
+function makeInstantDriver(adapterId: AdapterId, replyText: () => string): AgentDriver {
   return {
     adapterId,
     capabilities: MOCK_CAPS,
@@ -150,7 +147,10 @@ function setupHarness(replyText: () => string = () => 'ok') {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m3-room-'));
   const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
   const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
@@ -314,7 +314,10 @@ describe('M3 C2-A · 路由理由与发言者契约（daemon）', { timeout: 60_
 
       const decisions = routingDecisions(harness.store);
       assert.equal(decisions.length, 1);
-      assert.equal((decisions[0]!['decision'] as Record<string, unknown>)['reasonCode'], 'everyone_mention');
+      assert.equal(
+        (decisions[0]!['decision'] as Record<string, unknown>)['reasonCode'],
+        'everyone_mention',
+      );
       assert.equal(turnStates(harness.store, 'started').length, 2);
     } finally {
       await harness.cleanup();
@@ -332,7 +335,10 @@ describe('M3 C2-A · 路由理由与发言者契约（daemon）', { timeout: 60_
       await harness.groupService.postMessage(room.id, { content: '没有点名' });
       await harness.groupService.whenIdle();
       const first = routingDecisions(harness.store);
-      assert.equal((first[0]!['decision'] as Record<string, unknown>)['reasonCode'], 'default_responder');
+      assert.equal(
+        (first[0]!['decision'] as Record<string, unknown>)['reasonCode'],
+        'default_responder',
+      );
       assert.equal(turnStates(harness.store, 'started')[0]!['speakerId'], bob.id);
 
       // 指定成员被停用 → 回退 Lead，理由如实标注
@@ -398,7 +404,12 @@ describe('M3 C4-A · 需求卡服务（daemon）', { timeout: 60_000 }, () => {
         senderType: 'agent',
         senderAgentId: bob.id,
         content: '我看一下 parser',
-        metadata: { inspectedFiles: ['src/engine/parser.ts'], changedFiles: [{ path: 'src/engine/render.ts', status: 'modified', added: 1, removed: 0 }] },
+        metadata: {
+          inspectedFiles: ['src/engine/parser.ts'],
+          changedFiles: [
+            { path: 'src/engine/render.ts', status: 'modified', added: 1, removed: 0 },
+          ],
+        },
         createdAt: new Date().toISOString(),
       });
 
@@ -423,7 +434,10 @@ describe('M3 C4-A · 需求卡服务（daemon）', { timeout: 60_000 }, () => {
       // 未决 = 被点名且此后未发言：只有 Alice（Bob 被点名后已发言）
       assert.equal(card.unresolved.length, 1);
       assert.match(card.unresolved[0]!, /Alice/);
-      assert.ok(!card.unresolved.some((entry) => entry.includes('Bob')), card.unresolved.join(' | '));
+      assert.ok(
+        !card.unresolved.some((entry) => entry.includes('Bob')),
+        card.unresolved.join(' | '),
+      );
       assert.ok(alice.id.length > 0);
     } finally {
       await harness.cleanup();
@@ -523,11 +537,7 @@ describe('M3 C4-A · 需求卡路由（createM4Routes）', { timeout: 60_000 }, 
     return { ctx, sent };
   }
 
-  function findRoute(
-    routes: ReturnType<typeof createM4Routes>,
-    method: string,
-    routePath: string,
-  ) {
+  function findRoute(routes: ReturnType<typeof createM4Routes>, method: string, routePath: string) {
     const route = routes.find((r) => r.path === routePath && r.method === method);
     assert.ok(route !== undefined, `route ${method} ${routePath} not registered`);
     return route;
@@ -540,7 +550,10 @@ describe('M3 C4-A · 需求卡路由（createM4Routes）', { timeout: 60_000 }, 
       await harness.groupService.postMessage(room.id, { content: '@Alice 你怎么看' });
       await harness.groupService.whenIdle();
 
-      const routes = createM4Routes({ groups: harness.groupService, requirementCards: harness.requirementCards });
+      const routes = createM4Routes({
+        groups: harness.groupService,
+        requirementCards: harness.requirementCards,
+      });
 
       const create = makeCtx({
         method: 'POST',
@@ -572,7 +585,9 @@ describe('M3 C4-A · 需求卡路由（createM4Routes）', { timeout: 60_000 }, 
       });
       await assert.rejects(
         async () => {
-          await findRoute(routes, 'GET', '/api/channels/:id/requirement-cards').handler(badRole.ctx);
+          await findRoute(routes, 'GET', '/api/channels/:id/requirement-cards').handler(
+            badRole.ctx,
+          );
         },
         { code: 'INVALID_QUERY' },
       );

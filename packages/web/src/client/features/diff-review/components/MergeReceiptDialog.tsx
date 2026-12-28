@@ -122,7 +122,7 @@ export function MergeReceiptDialog({
       : `${totals.accepted} 个 hunk 合入 · +${totals.add} −${totals.del}`;
 
   const confirmDisabled = applying || conflictBad || !gate.canMerge;
-  const disabledReason = conflictBad ? conflictText : gate.reason ?? undefined;
+  const disabledReason = conflictBad ? conflictText : (gate.reason ?? undefined);
 
   return (
     <div
@@ -156,7 +156,9 @@ export function MergeReceiptDialog({
           <li className="receipt-row" data-row="target">
             <span>目标</span>
             <b className="mono">
-              {isFolderTarget ? '本地目录（工作区就地交付）' : `${branchLabel} ← ${integrationBranch}`}
+              {isFolderTarget
+                ? '本地目录（工作区就地交付）'
+                : `${branchLabel} ← ${integrationBranch}`}
             </b>
           </li>
           <li className="receipt-row" data-row="method">
@@ -167,12 +169,23 @@ export function MergeReceiptDialog({
                 : `1 个 merge commit（保留 ${subtaskCount} 个子任务记录）`}
             </b>
           </li>
-          <li className="receipt-row" data-row="content"><span>内容</span><b>{contentText}</b></li>
+          <li className="receipt-row" data-row="content">
+            <span>内容</span>
+            <b>{contentText}</b>
+          </li>
           {!isFolderTarget ? (
-            <li className="receipt-row" data-row="conflict"><span>冲突</span><b className={conflictBad ? 'text-del' : ''}>{conflictText}</b></li>
+            <li className="receipt-row" data-row="conflict">
+              <span>冲突</span>
+              <b className={conflictBad ? 'text-del' : ''}>{conflictText}</b>
+            </li>
           ) : null}
           {verifyFailedCount > 0 ? (
-            <li className="receipt-row" data-row="verify"><span>验证</span><b className="text-del">{verifyFailedCount} 个子任务验证失败{forceMerge ? '（你已勾选继续）' : '（未处理）'}</b></li>
+            <li className="receipt-row" data-row="verify">
+              <span>验证</span>
+              <b className="text-del">
+                {verifyFailedCount} 个子任务验证失败{forceMerge ? '（你已勾选继续）' : '（未处理）'}
+              </b>
+            </li>
           ) : null}
           {bulkAccepted ? (
             <li className="receipt-row" data-row="bulk">
@@ -185,17 +198,25 @@ export function MergeReceiptDialog({
           <li className="receipt-row" data-row="undo">
             <span>撤销</span>
             <b>
-              {isFolderTarget
-                ? '本地目录无 Git 分支回滚，需手动还原或让 agent 重做'
-                : <>只能整批 <span className="mono">git revert -m 1</span>；不能单独撤掉某个子任务</>}
+              {isFolderTarget ? (
+                '本地目录无 Git 分支回滚，需手动还原或让 agent 重做'
+              ) : (
+                <>
+                  只能整批 <span className="mono">git revert -m 1</span>；不能单独撤掉某个子任务
+                </>
+              )}
             </b>
           </li>
         </ul>
         {totals.rejected > 0 ? (
-          <p className="receipt-note muted">被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。</p>
+          <p className="receipt-note muted">
+            被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。
+          </p>
         ) : null}
         {!gate.canMerge && gate.reason !== null && error === null ? (
-          <p className="gate-why" role="status">当前不可合入：{gate.reason}</p>
+          <p className="gate-why" role="status">
+            当前不可合入：{gate.reason}
+          </p>
         ) : null}
         {error !== null ? (
           <div className="form-error" role="alert">
@@ -203,7 +224,9 @@ export function MergeReceiptDialog({
           </div>
         ) : null}
         <div className="receipt-actions">
-          <button type="button" className="btn" onClick={onClose} disabled={applying}>再看一遍</button>
+          <button type="button" className="btn" onClick={onClose} disabled={applying}>
+            再看一遍
+          </button>
           <button
             type="button"
             id="btn-merge-confirm"

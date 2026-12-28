@@ -15,7 +15,7 @@ import {
   describeTopologyPattern,
   type FlowCanvasMode,
   type TurnTraceStatus,
-} from './trace-model.js';
+} from './trace-types.js';
 
 interface DelegationFlowModalProps {
   readonly open: boolean;
@@ -85,7 +85,10 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
 
   const wsId = props.workspaceId !== undefined ? props.workspaceId : storeWsId;
   const resolvedGroup =
-    props.group ?? activeByScope[wsId ?? '__global__']?.group ?? activeByScope['__global__']?.group ?? null;
+    props.group ??
+    activeByScope[wsId ?? '__global__']?.group ??
+    activeByScope['__global__']?.group ??
+    null;
 
   const handleDryRun = async (prompt: string) => {
     if (props.onDryRun) {
@@ -102,7 +105,8 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
     }
   };
 
-  const activeReceipt = mode === 'conversation' ? initialReceipt : (props.dryRunReceipt ?? localReceipt);
+  const activeReceipt =
+    mode === 'conversation' ? initialReceipt : (props.dryRunReceipt ?? localReceipt);
   const pattern = activeReceipt ? describeTopologyPattern(activeReceipt) : null;
 
   const modalTitle =

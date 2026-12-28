@@ -10,7 +10,10 @@ const BLOCK_SCALAR_HEADER_REGEX = /^([|>])(?:([+-])|([0-9]+[+-]?|[+-][0-9]+))?(?
 const MARKDOWN_HR_REGEX = /^[-*_]{3,}$/;
 
 function normalizeLineEndings(markdown: string): string {
-  return markdown.replace(/^\ufeff/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return markdown
+    .replace(/^\ufeff/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
 }
 
 function stripOptionalInlineComment(raw: string): string {
@@ -259,7 +262,9 @@ export function parseSkillFrontmatter(
   const { frontmatterBody, markdownBody } = splitFrontmatter(normalized);
 
   const parsedFields =
-    frontmatterBody !== null ? parseFrontmatterFields(frontmatterBody) : { name: null, description: null };
+    frontmatterBody !== null
+      ? parseFrontmatterFields(frontmatterBody)
+      : { name: null, description: null };
 
   const cleanFallbackName =
     fallbackName !== undefined && fallbackName.trim().length > 0 ? fallbackName.trim() : null;
@@ -287,7 +292,9 @@ export function formatSkillMarkdown(
     }
   }
 
-  const body = split.hasFrontmatter ? split.markdownBody.replace(/^\n+/, '') : normalized.replace(/^\n+/, '');
+  const body = split.hasFrontmatter
+    ? split.markdownBody.replace(/^\n+/, '')
+    : normalized.replace(/^\n+/, '');
   const header = `---\nname: ${formatYamlScalar(name)}\ndescription: ${formatYamlScalar(description)}\n---\n`;
   return body.length > 0 ? `${header}${body}` : header;
 }

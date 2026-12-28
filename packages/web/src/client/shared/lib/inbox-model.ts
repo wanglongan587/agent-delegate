@@ -1,9 +1,4 @@
-import type {
-  Channel,
-  ExecutionPlan,
-  RosterAgent,
-  Subtask,
-} from '@agent-delegate/contracts';
+import type { Channel, ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/contracts';
 import { adapterDisplayName } from './engine-availability.js';
 import { INBOX_KIND_SPECS, type PresenceState } from './inbox-kinds.js';
 import {
@@ -80,7 +75,10 @@ export {
 };
 
 function idleMinutesOf(lastOutputAt: string, now: string): number {
-  return Math.max(0, Math.floor((inboxIsoToEpoch(now) - inboxIsoToEpoch(lastOutputAt)) / INBOX_MINUTE_MS));
+  return Math.max(
+    0,
+    Math.floor((inboxIsoToEpoch(now) - inboxIsoToEpoch(lastOutputAt)) / INBOX_MINUTE_MS),
+  );
 }
 
 function toolCategoryVerb(category: string | null): string | null {
@@ -199,7 +197,9 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
     const targetPaths = perm.targetPaths ?? [];
     const workspaceIdForPath = perm.workspaceId ?? plan?.workspaceId ?? null;
     const repoPath =
-      workspaceIdForPath !== null ? (input.repoPathByWorkspaceId?.[workspaceIdForPath] ?? null) : null;
+      workspaceIdForPath !== null
+        ? (input.repoPathByWorkspaceId?.[workspaceIdForPath] ?? null)
+        : null;
     const blockedReason = deriveBlockedReason(targetPaths, allowPaths, repoPath);
     const impact = derivePermissionImpact({
       targetPaths,
@@ -207,7 +207,9 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       repoPath,
     });
     const linkedAgent =
-      perm.agentId !== null && perm.agentId !== undefined ? rosterById.get(perm.agentId) : undefined;
+      perm.agentId !== null && perm.agentId !== undefined
+        ? rosterById.get(perm.agentId)
+        : undefined;
     cards.push({
       id: `permission:${perm.requestId}`,
       kind: 'permission',
@@ -345,7 +347,8 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       '未指派智能体';
     const threadTitle = channel?.title ?? '未知线程';
     const stalled = isStalled(fact, input.now);
-    const idleMinutes = fact.lastOutputAt !== null ? idleMinutesOf(fact.lastOutputAt, input.now) : 0;
+    const idleMinutes =
+      fact.lastOutputAt !== null ? idleMinutesOf(fact.lastOutputAt, input.now) : 0;
     const verbPrefix = toolCategoryVerb(fact.lastToolCategory);
     const awaitingPermission =
       pendingPermissions.find((p) => p.runId === fact.runId) ??

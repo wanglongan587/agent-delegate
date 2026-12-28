@@ -6,11 +6,7 @@ import {
   type TurnFsSnapshot,
   TurnFsSnapshotSchema,
 } from '@agent-delegate/contracts';
-import {
-  expectNullableString,
-  expectString,
-  type SqliteStoreLike,
-} from '../row-normalizer.js';
+import { expectNullableString, expectString, type SqliteStoreLike } from '../row-normalizer.js';
 
 export type TurnFsSnapshotKind = 'git_tree' | 'folder_snapshot';
 
@@ -76,10 +72,7 @@ export class TurnFsSnapshotsRepository {
         input.baselineManifestJson ?? '[]',
         'baselineManifestJson',
       ),
-      changedFilesJson: assertJsonArrayString(
-        input.changedFilesJson ?? '[]',
-        'changedFilesJson',
-      ),
+      changedFilesJson: assertJsonArrayString(input.changedFilesJson ?? '[]', 'changedFilesJson'),
       rolledBackAt: input.rolledBackAt ?? null,
       createdAt: input.createdAt ?? new Date().toISOString(),
     });

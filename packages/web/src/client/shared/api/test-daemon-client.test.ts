@@ -39,10 +39,7 @@ describe('createTestDaemonClient contract test harness', () => {
 
   it('rejects unregistered operations, unknown handler names, and unknown property lookups loudly', async () => {
     const client = createTestDaemonClient({});
-    await assert.rejects(
-      () => client.listWorkspaces(),
-      /Unhandled operation "listWorkspaces"/,
-    );
+    await assert.rejects(() => client.listWorkspaces(), /Unhandled operation "listWorkspaces"/);
 
     assert.throws(
       () =>

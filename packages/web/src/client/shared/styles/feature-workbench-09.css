@@ -42,7 +42,9 @@
     border-radius: var(--r-xs);
     font-size: var(--fs-code);
     color: var(--text-secondary);
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .md-code-card-copy:hover {
@@ -117,7 +119,9 @@
     font-size: var(--fs-code);
     line-height: 1.45;
     vertical-align: baseline;
-    transition: background-color 110ms var(--ease-studio), color 110ms var(--ease-studio);
+    transition:
+      background-color 110ms var(--ease-studio),
+      color 110ms var(--ease-studio);
   }
 
   .md-file-chip:hover {
@@ -411,7 +415,9 @@
     font-size: var(--fs-code);
     color: var(--text-secondary);
     text-align: left;
-    transition: background-color 100ms var(--ease-studio), color 100ms var(--ease-studio);
+    transition:
+      background-color 100ms var(--ease-studio),
+      color 100ms var(--ease-studio);
   }
 
   .fe-row:hover {

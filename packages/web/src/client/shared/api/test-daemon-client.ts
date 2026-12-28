@@ -165,9 +165,7 @@ export function createTestDaemonClient(
   return new Proxy(target, {
     get(obj, prop, receiver) {
       if (typeof prop === 'string' && !(prop in obj) && prop !== 'then') {
-        throw new Error(
-          `[TestDaemonClient] Accessed unknown ApiClient property "${prop}".`,
-        );
+        throw new Error(`[TestDaemonClient] Accessed unknown ApiClient property "${prop}".`);
       }
       return Reflect.get(obj, prop, receiver);
     },

@@ -16,7 +16,10 @@ import {
   withFreshDaemon,
 } from '../harness/index.mjs';
 
-async function launchDriverRun(daemon, { adapterId = 'claude-code', prompt, cwd, trustMode = 'full_trust' }) {
+async function launchDriverRun(
+  daemon,
+  { adapterId = 'claude-code', prompt, cwd, trustMode = 'full_trust' },
+) {
   const body = { adapterId, prompt, cwd, trustMode };
   let res = await daemon.http.startDriverRun(body);
   if (res.status === 400 && /adapter\b/i.test(res.text) && !/adapterId/i.test(res.text)) {
@@ -51,12 +54,20 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
 
       for (const c of cases) {
         const res = await daemon.http.getHealth(c.opts);
-        assert.equal(res.status, 401, `Expected 401 for ${c.label}, got ${res.status}: ${res.text}`);
-        assert.equal(res.text.includes(realToken), false, `Secret leaked in 401 body for ${c.label}`);
+        assert.equal(
+          res.status,
+          401,
+          `Expected 401 for ${c.label}, got ${res.status}: ${res.text}`,
+        );
+        assert.equal(
+          res.text.includes(realToken),
+          false,
+          `Secret leaked in 401 body for ${c.label}`,
+        );
         assert.equal(
           JSON.stringify(res.headers).includes(realToken),
           false,
-          `Secret leaked in 401 headers for ${c.label}`
+          `Secret leaked in 401 headers for ${c.label}`,
         );
       }
     });
@@ -67,19 +78,14 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
       const lastChar = realToken[63].toLowerCase();
       const flippedToken = realToken.slice(0, 63) + (lastChar === '0' ? '1' : '0');
 
-      const badTokens = [
-        'x',
-        realToken.slice(0, 63),
-        'a'.repeat(8192),
-        flippedToken,
-      ];
+      const badTokens = ['x', realToken.slice(0, 63), 'a'.repeat(8192), flippedToken];
 
       for (const tok of badTokens) {
         const res = await daemon.http.getHealth({ token: tok });
         assert.equal(
           res.status,
           401,
-          `Expected 401 for token len=${tok.length}, got ${res.status} (must check byteLength before timingSafeEqual!)`
+          `Expected 401 for token len=${tok.length}, got ${res.status} (must check byteLength before timingSafeEqual!)`,
         );
       }
     });
@@ -101,7 +107,7 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
         assert.equal(
           res.status,
           403,
-          `Expected 403 Forbidden for spoofed Host "${evilHost}" (even with valid Bearer), got ${res.status}`
+          `Expected 403 Forbidden for spoofed Host "${evilHost}" (even with valid Bearer), got ${res.status}`,
         );
       }
     });
@@ -126,7 +132,11 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
           originHeader: evilOrigin,
           token: daemon.readToken(),
         });
-        assert.equal(postRes.status, 403, `Expected 403 POST /api/doctor/scan for Origin "${evilOrigin}"`);
+        assert.equal(
+          postRes.status,
+          403,
+          `Expected 403 POST /api/doctor/scan for Origin "${evilOrigin}"`,
+        );
       }
     });
 
@@ -137,13 +147,21 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
         originHeader: 'null',
         token: daemon.readToken(),
       });
-      assert.equal(resHealth.status, 403, 'Origin: null must be rejected with 403 on GET /api/health');
+      assert.equal(
+        resHealth.status,
+        403,
+        'Origin: null must be rejected with 403 on GET /api/health',
+      );
 
       const resRun = await daemon.http.startDriverRun(
         { adapterId: 'pi', prompt: 'csrf attempt', cwd: '/tmp' },
-        { originHeader: 'null', token: daemon.readToken() }
+        { originHeader: 'null', token: daemon.readToken() },
       );
-      assert.equal(resRun.status, 403, 'Origin: null must be rejected with 403 on POST /api/driver-runs');
+      assert.equal(
+        resRun.status,
+        403,
+        'Origin: null must be rejected with 403 on POST /api/driver-runs',
+      );
     });
 
     it('[T2][F9] F9-T2-06: rejects master daemon_token and unauthenticated requests on session-scoped /mcp endpoint (401/403)', async () => {
@@ -156,7 +174,7 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
       assert.equal(
         [401, 403].includes(withMasterToken.status),
         true,
-        `Master daemon_token must NOT be accepted on session-scoped /mcp (got ${withMasterToken.status})`
+        `Master daemon_token must NOT be accepted on session-scoped /mcp (got ${withMasterToken.status})`,
       );
 
       const withoutAuth = await daemon.http.mcpRequest('POST', rpcPayload, {
@@ -165,7 +183,7 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
       assert.equal(
         [401, 403].includes(withoutAuth.status),
         true,
-        `Unauthenticated /mcp request must return 401 or 403 (got ${withoutAuth.status})`
+        `Unauthenticated /mcp request must return 401 or 403 (got ${withoutAuth.status})`,
       );
     });
   });
@@ -220,7 +238,11 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
         assert.equal(ws.upgraded, true);
         ws.sendJson({ type: 'auth', token: badTok });
         const closed = await ws.waitForClose(4000);
-        assert.equal(closed.code, 1008, `Expected WS close 1008 for bad token len=${badTok.length}, got ${closed.code}`);
+        assert.equal(
+          closed.code,
+          1008,
+          `Expected WS close 1008 for bad token len=${badTok.length}, got ${closed.code}`,
+        );
         const gotAuthenticated = ws.frames.some((f) => f.json?.type === 'authenticated');
         assert.equal(gotAuthenticated, false, 'Must NEVER emit authenticated on invalid token');
       }
@@ -237,7 +259,7 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
         assert.equal(
           closed.code,
           1008,
-          `Expected WS close 1008 on non-auth first frame ${JSON.stringify(firstFrame)}, got ${closed.code}`
+          `Expected WS close 1008 on non-auth first frame ${JSON.stringify(firstFrame)}, got ${closed.code}`,
         );
         const leakedEvents = ws.frames.filter((f) => f.json?.type === 'event');
         assert.equal(leakedEvents.length, 0);
@@ -269,10 +291,14 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
       assert.equal(wsIdle.upgraded, true);
 
       const closeInfo = await wsIdle.waitForClose(7500);
-      assert.equal(closeInfo.code, 1008, `Expected WS close code 1008 on auth timeout, got ${closeInfo.code}`);
+      assert.equal(
+        closeInfo.code,
+        1008,
+        `Expected WS close code 1008 on auth timeout, got ${closeInfo.code}`,
+      );
       assert.ok(
         closeInfo.elapsedMs >= 4400 && closeInfo.elapsedMs <= 6800,
-        `Expected ~5000ms auth timeout window, got ${closeInfo.elapsedMs}ms`
+        `Expected ~5000ms auth timeout window, got ${closeInfo.elapsedMs}ms`,
       );
     });
   });
@@ -296,7 +322,10 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
           const ws = await daemon2.connectWs({ path: '/ws?after_seq=4' });
           try {
             const replay = await ws.collectUntilReplayComplete(5000);
-            assert.ok(replay.truncatedFrame, 'Expected replay_truncated frame when after_seq=4 < earliest=11');
+            assert.ok(
+              replay.truncatedFrame,
+              'Expected replay_truncated frame when after_seq=4 < earliest=11',
+            );
             assert.equal(replay.truncatedFrame.requested_after_seq, 4);
             assert.equal(replay.truncatedFrame.earliest_seq_id, 11);
             assert.equal(replay.truncatedFrame.latest_seq_id, 20);
@@ -344,7 +373,7 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
             assert.equal(
               liveEvt.json.event.seq_id,
               6,
-              'Future after_seq must clamp cursor to latestSeqId so new live events are not dropped'
+              'Future after_seq must clamp cursor to latestSeqId so new live events are not dropped',
             );
             await eventually(async () => {
               const r = await daemon2.http.getDriverRun(run.runId);
@@ -372,7 +401,11 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
         'limit=abc',
       ]) {
         const res = await daemon.http.getEvents({ rawQuery: badQuery });
-        assert.equal(res.status, 400, `Expected 400 on GET /api/events?${badQuery}, got ${res.status}`);
+        assert.equal(
+          res.status,
+          400,
+          `Expected 400 on GET /api/events?${badQuery}, got ${res.status}`,
+        );
       }
 
       for (const badSub of [
@@ -386,10 +419,12 @@ describe('[T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Nega
         ws.sendJson(badSub);
         // Must either receive an error frame and/or close with 1008
         const pClose = ws.waitForClose(3000).then((c) => ({ kind: 'close', code: c.code }));
-        const pErr = ws.waitForFrame((m) => m?.type === 'error', 3000).then(
-          (f) => ({ kind: 'error', frame: f.json }),
-          (err) => (err?.closeCode !== undefined ? pClose : Promise.reject(err))
-        );
+        const pErr = ws
+          .waitForFrame((m) => m?.type === 'error', 3000)
+          .then(
+            (f) => ({ kind: 'error', frame: f.json }),
+            (err) => (err?.closeCode !== undefined ? pClose : Promise.reject(err)),
+          );
         pClose.catch(() => {});
         pErr.catch(() => {});
         const outcome = await Promise.race([pClose, pErr]);
@@ -434,7 +469,7 @@ const writeAll = async () => {
   });
 };
 writeAll();
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: heavyBurstStub } });
@@ -457,13 +492,20 @@ writeAll();
               cwd: repo.repoDir,
             });
 
-            await eventually(async () => {
-              const r = await d2.http.getDriverRun(runId);
-              return r.json?.status === 'completed';
-            }, { timeoutMs: 15_000 });
+            await eventually(
+              async () => {
+                const r = await d2.http.getDriverRun(runId);
+                return r.json?.status === 'completed';
+              },
+              { timeoutMs: 15_000 },
+            );
 
             const health = await d2.http.getHealth();
-            assert.equal(health.status, 200, 'GET /api/health must stay responsive under slow WS consumer');
+            assert.equal(
+              health.status,
+              200,
+              'GET /api/health must stay responsive under slow WS consumer',
+            );
             const finalSeq = health.json.latestSeqId;
             assert.ok(finalSeq >= startSeq + 600);
 
@@ -500,7 +542,7 @@ writeAll();
         });
         try {
           const clients = await Promise.all(
-            Array.from({ length: 10 }, () => daemon2.connectWs({ path: '/ws?after_seq=0' }))
+            Array.from({ length: 10 }, () => daemon2.connectWs({ path: '/ws?after_seq=0' })),
           );
           for (const c of clients) {
             c.destroy();
@@ -541,14 +583,14 @@ writeAll();
           assert.equal(
             res.status === 200 || res.status === 400,
             true,
-            `Expected 200 (clamped) or 400 (out-of-range), got ${res.status}`
+            `Expected 200 (clamped) or 400 (out-of-range), got ${res.status}`,
           );
           if (res.status === 200) {
             assert.ok(
               Array.isArray(res.json?.events) &&
                 res.json.events.length > 0 &&
                 res.json.events.length <= 5000,
-              `Expected clamped page size in 1..5000 (MAX_EVENTS_PAGE_LIMIT), got ${res.json?.events?.length}`
+              `Expected clamped page size in 1..5000 (MAX_EVENTS_PAGE_LIMIT), got ${res.json?.events?.length}`,
             );
           }
         } finally {
@@ -564,7 +606,7 @@ writeAll();
       try {
         const first = await runCli(
           ['daemon', 'start', '--port', '0', '--state-dir', world.stateDir, '--json'],
-          { omitStateDirFlag: true, env: { HOME: world.fakeHome }, tracker: world.tracker }
+          { omitStateDirFlag: true, env: { HOME: world.fakeHome }, tracker: world.tracker },
         );
         assertCleanCliResult(first, { expectedExit: 0 });
         const pid1 = Number(first.json.pid);
@@ -573,11 +615,19 @@ writeAll();
 
         const second = await runCli(
           ['daemon', 'start', '--port', '0', '--state-dir', world.stateDir, '--json'],
-          { omitStateDirFlag: true, env: { HOME: world.fakeHome }, tracker: world.tracker }
+          { omitStateDirFlag: true, env: { HOME: world.fakeHome }, tracker: world.tracker },
         );
         assertCleanCliResult(second, { expectedExit: 0 });
-        assert.equal(Number(second.json.pid), pid1, 'Second daemon start must reuse existing healthy daemon PID');
-        assert.equal(Number(second.json.port), port1, 'Second daemon start must reuse existing healthy daemon port');
+        assert.equal(
+          Number(second.json.pid),
+          pid1,
+          'Second daemon start must reuse existing healthy daemon PID',
+        );
+        assert.equal(
+          Number(second.json.port),
+          port1,
+          'Second daemon start must reuse existing healthy daemon port',
+        );
 
         await runCli(['daemon', 'stop', '--state-dir', world.stateDir, '--json'], {
           omitStateDirFlag: true,
@@ -592,11 +642,9 @@ writeAll();
     it('[T2][F12] F12-T2-02: detects stale daemon.json (dead PID) in health/status and recovers cleanly on daemon start', async () => {
       const world = createTestWorld({ label: 'f12-stale-json', preCreateStateDir: true });
       try {
-        fs.writeFileSync(
-          path.join(world.stateDir, 'daemon_token'),
-          `${'a'.repeat(64)}\n`,
-          { mode: 0o600 }
-        );
+        fs.writeFileSync(path.join(world.stateDir, 'daemon_token'), `${'a'.repeat(64)}\n`, {
+          mode: 0o600,
+        });
         fs.writeFileSync(
           path.join(world.stateDir, 'daemon.json'),
           JSON.stringify({
@@ -606,7 +654,7 @@ writeAll();
             startedAt: '2026-11-26T00:00:00.000Z',
             version: '0.1.0',
           }),
-          { mode: 0o600 }
+          { mode: 0o600 },
         );
 
         const healthStale = await runCli(['health', '--state-dir', world.stateDir, '--json'], {
@@ -614,14 +662,21 @@ writeAll();
           env: { HOME: world.fakeHome },
           tracker: world.tracker,
         });
-        assert.notEqual(healthStale.exitCode, 0, 'health against stale dead daemon.json must exit non-zero');
+        assert.notEqual(
+          healthStale.exitCode,
+          0,
+          'health against stale dead daemon.json must exit non-zero',
+        );
         assert.equal(healthStale.stderr.includes('ExperimentalWarning'), false);
 
-        const statusStale = await runCli(['daemon', 'status', '--state-dir', world.stateDir, '--json'], {
-          omitStateDirFlag: true,
-          env: { HOME: world.fakeHome },
-          tracker: world.tracker,
-        });
+        const statusStale = await runCli(
+          ['daemon', 'status', '--state-dir', world.stateDir, '--json'],
+          {
+            omitStateDirFlag: true,
+            env: { HOME: world.fakeHome },
+            tracker: world.tracker,
+          },
+        );
         assert.equal(statusStale.stderr.includes('ExperimentalWarning'), false);
         if (statusStale.json) {
           assert.equal(statusStale.json.running, false);
@@ -631,7 +686,7 @@ writeAll();
 
         const recovered = await runCli(
           ['daemon', 'start', '--port', '0', '--state-dir', world.stateDir, '--json'],
-          { omitStateDirFlag: true, env: { HOME: world.fakeHome }, tracker: world.tracker }
+          { omitStateDirFlag: true, env: { HOME: world.fakeHome }, tracker: world.tracker },
         );
         assertCleanCliResult(recovered, { expectedExit: 0 });
         const newPid = Number(recovered.json.pid);
@@ -658,7 +713,9 @@ writeAll();
         assert.notEqual(badHealth.exitCode, 0);
         assert.equal(badHealth.stderr.includes('ExperimentalWarning'), false);
 
-        const badWatch = await daemon.runCli(['events', 'watch', '--replay-only'], { timeoutMs: 6000 });
+        const badWatch = await daemon.runCli(['events', 'watch', '--replay-only'], {
+          timeoutMs: 6000,
+        });
         assert.equal(badWatch.timedOut, false);
         assert.notEqual(badWatch.exitCode, 0);
         assert.equal(badWatch.stderr.includes('ExperimentalWarning'), false);
@@ -687,7 +744,7 @@ writeAll();
 
         const res = await daemon.runCli(
           ['events', 'watch', '--after-seq', '0', '--replay-only', '--json'],
-          { timeoutMs: 5000 }
+          { timeoutMs: 5000 },
         );
         assert.equal(res.timedOut, false, 'events watch --replay-only on empty DB must not hang');
         assertCleanCliResult(res, { expectedExit: 0 });
@@ -706,15 +763,19 @@ writeAll();
       for (const args of invalidInvocations) {
         const res = await suiteCtl.daemon.runCli(args, { timeoutMs: 5000 });
         assert.equal(res.timedOut, false, `CLI hung on invalid args: ${args.join(' ')}`);
-        assert.notEqual(res.exitCode, 0, `Expected non-zero exit for invalid args: ${args.join(' ')}`);
+        assert.notEqual(
+          res.exitCode,
+          0,
+          `Expected non-zero exit for invalid args: ${args.join(' ')}`,
+        );
         assert.equal(
           res.stderr.includes('ExperimentalWarning'),
           false,
-          `ExperimentalWarning leaked on invalid CLI args ${args.join(' ')}: ${res.stderr}`
+          `ExperimentalWarning leaked on invalid CLI args ${args.join(' ')}: ${res.stderr}`,
         );
         assert.ok(
           res.stderr.trim().length > 0 || res.stdout.trim().length > 0,
-          `Expected concise error/usage message for ${args.join(' ')}`
+          `Expected concise error/usage message for ${args.join(' ')}`,
         );
       }
     });

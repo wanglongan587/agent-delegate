@@ -205,13 +205,13 @@ export default tseslint.config(
         'error',
         {
           selector:
-            "CallExpression[callee.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|ts|rs)$/]",
+            'CallExpression[callee.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|ts|rs)$/]',
           message:
             'Do not read .css/.tsx/.ts/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
         },
         {
           selector:
-            "CallExpression[callee.object.name=/^(?:fs|fsPromises|promises)$/][callee.property.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|ts|rs)$/]",
+            'CallExpression[callee.object.name=/^(?:fs|fsPromises|promises)$/][callee.property.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|ts|rs)$/]',
           message:
             'Do not read .css/.tsx/.ts/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
         },
@@ -229,7 +229,7 @@ export default tseslint.config(
     languageOptions: {
       globals: {
         Buffer: 'readonly',
-         NodeJS: 'readonly',
+        NodeJS: 'readonly',
         URL: 'readonly',
         URLSearchParams: 'readonly',
         AbortController: 'readonly',

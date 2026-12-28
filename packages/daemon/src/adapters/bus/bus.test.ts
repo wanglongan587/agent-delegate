@@ -94,7 +94,10 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
     assert.deepEqual(cleanedNullProto, { x: 42 });
 
     // Own __proto__ key preserved safely without polluting Object.prototype.
-    const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"safe":1}') as Record<string, unknown>;
+    const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"safe":1}') as Record<
+      string,
+      unknown
+    >;
     const cleanedProto = sanitizeEventPayload(protoPayload) as Record<string, unknown>;
     assert.equal(({} as Record<string, unknown>)['polluted'], undefined);
     assert.equal(Object.getPrototypeOf(cleanedProto), Object.prototype);
@@ -200,17 +203,102 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
       const ts = new Date().toISOString();
       const rawPointer = { filePath: '/tmp/agent.jsonl', byteOffset: 0, byteLength: 42 };
       const canonicalEvents: CanonicalAgentEvent[] = [
-        { type: 'turn_started', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, adapterId: 'claude-code', nativeSessionId: undefined },
+        {
+          type: 'turn_started',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          adapterId: 'claude-code',
+          nativeSessionId: undefined,
+        },
         { type: 'text_delta', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, delta: 'hello' },
-        { type: 'thinking_delta', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, delta: 'hmm' },
-        { type: 'tool_call_started', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, toolCallId: 'tc_1', toolName: 'bash', category: 'bash', input: { cmd: 'ls', opt: undefined }, rawPointer },
-        { type: 'tool_call_updated', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, toolCallId: 'tc_1', category: 'bash', outputDelta: 'file.ts', toolName: undefined },
-        { type: 'tool_call_finished', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, toolCallId: 'tc_1', toolName: 'bash', category: 'bash', output: { ok: true, extra: undefined }, isError: false, rawPointer },
-        { type: 'permission_requested', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, requestId: 'perm_1', toolName: 'bash', category: 'bash', description: 'Run ls', command: undefined },
-        { type: 'permission_resolved', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, requestId: 'perm_1', decision: 'allow_once', reason: undefined },
-        { type: 'usage_updated', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, inputTokens: 10, outputTokens: 20, costUsd: undefined },
-        { type: 'turn_completed', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, nativeSessionId: 'ns_1', stopReason: undefined },
-        { type: 'turn_failed', runId: 'run_1', sessionId: 'sess_1', timestamp: ts, reason: 'error', message: 'boom', exitCode: 1, nativeSessionId: undefined },
+        {
+          type: 'thinking_delta',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          delta: 'hmm',
+        },
+        {
+          type: 'tool_call_started',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          toolCallId: 'tc_1',
+          toolName: 'bash',
+          category: 'bash',
+          input: { cmd: 'ls', opt: undefined },
+          rawPointer,
+        },
+        {
+          type: 'tool_call_updated',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          toolCallId: 'tc_1',
+          category: 'bash',
+          outputDelta: 'file.ts',
+          toolName: undefined,
+        },
+        {
+          type: 'tool_call_finished',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          toolCallId: 'tc_1',
+          toolName: 'bash',
+          category: 'bash',
+          output: { ok: true, extra: undefined },
+          isError: false,
+          rawPointer,
+        },
+        {
+          type: 'permission_requested',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          requestId: 'perm_1',
+          toolName: 'bash',
+          category: 'bash',
+          description: 'Run ls',
+          command: undefined,
+        },
+        {
+          type: 'permission_resolved',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          requestId: 'perm_1',
+          decision: 'allow_once',
+          reason: undefined,
+        },
+        {
+          type: 'usage_updated',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          inputTokens: 10,
+          outputTokens: 20,
+          costUsd: undefined,
+        },
+        {
+          type: 'turn_completed',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          nativeSessionId: 'ns_1',
+          stopReason: undefined,
+        },
+        {
+          type: 'turn_failed',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          timestamp: ts,
+          reason: 'error',
+          message: 'boom',
+          exitCode: 1,
+          nativeSessionId: undefined,
+        },
       ];
 
       let expectedSeq = 1;
@@ -258,7 +346,10 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
       // listEventsAfter enforces MAX_EVENTS_PAGE_LIMIT.
       assert.throws(() => bus.listEventsAfter(0, { limit: MAX_EVENTS_PAGE_LIMIT + 1 }), RangeError);
       const page = bus.listEventsAfter(5, { limit: 4 });
-      assert.deepEqual(page.events.map((e) => e.seq_id), [6, 7, 8, 9]);
+      assert.deepEqual(
+        page.events.map((e) => e.seq_id),
+        [6, 7, 8, 9],
+      );
       assert.equal(page.latestSeqId, 12);
 
       // Deleting tail does NOT regress getLatestSeqId().
@@ -275,7 +366,10 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
   it('handles connection modes: live-only (no afterSeq), empty log afterSeq=0, and future/MAX_SAFE_INTEGER afterSeq', async () => {
     const { tmpDir, store } = createTempStore();
     try {
-      const bus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+      const bus = new EventBus({
+        eventsLog: store.repos.eventsLog,
+        isStoreOpen: () => store.isOpen,
+      });
 
       // 1. Empty log with afterSeq=0 -> authenticated(0), replay_complete(0), NO replay_truncated.
       const emptyTransport = new MockTransport();
@@ -324,7 +418,11 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
       assert.equal(futureTransport.frames.at(-1)?.type, 'event');
       assert.equal(maxTransport.frames.at(-1)?.type, 'event');
       if (futureTransport.frames.at(-1)?.type === 'event') {
-        assert.equal((futureTransport.frames.at(-1) as { type: 'event'; event: { seq_id: number } }).event.seq_id, 6);
+        assert.equal(
+          (futureTransport.frames.at(-1) as { type: 'event'; event: { seq_id: number } }).event
+            .seq_id,
+          6,
+        );
       }
 
       // Live-only subscriber later sends `{ type: 'subscribe', after_seq: 3 }` -> replays 4..6 + replay_complete(6).
@@ -415,7 +513,10 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
   it('satisfies the complete replay_truncated truth table including single-row and full-table prune', async () => {
     const { tmpDir, store } = createTempStore();
     try {
-      const bus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+      const bus = new EventBus({
+        eventsLog: store.repos.eventsLog,
+        isStoreOpen: () => store.isOpen,
+      });
       for (let i = 1; i <= 25; i += 1) {
         bus.publish({ event_type: 'item', payload: { i } });
       }
@@ -452,7 +553,10 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
       // after_seq = 9 -> wants >= 10 -> ZERO gap -> NO replay_truncated!
       const t9 = new MockTransport();
       await bus.attachSubscriber(t9, { afterSeq: 9 }).whenReplayIdle();
-      assert.equal(t9.frames.some((f) => f.type === 'replay_truncated'), false);
+      assert.equal(
+        t9.frames.some((f) => f.type === 'replay_truncated'),
+        false,
+      );
       assert.deepEqual(
         t9.frames.filter((f) => f.type === 'event').map((f) => f.event.seq_id),
         Array.from({ length: 16 }, (_, idx) => 10 + idx),
@@ -461,7 +565,10 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
       // after_seq = 10 -> NO replay_truncated, replays 11..25.
       const t10 = new MockTransport();
       await bus.attachSubscriber(t10, { afterSeq: 10 }).whenReplayIdle();
-      assert.equal(t10.frames.some((f) => f.type === 'replay_truncated'), false);
+      assert.equal(
+        t10.frames.some((f) => f.type === 'replay_truncated'),
+        false,
+      );
       assert.deepEqual(
         t10.frames.filter((f) => f.type === 'event').map((f) => f.event.seq_id),
         Array.from({ length: 15 }, (_, idx) => 11 + idx),
@@ -499,7 +606,10 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
       // Full-table prune with after_seq = 25 -> NO truncation, live event 26 delivered.
       const tCaughtUp = new MockTransport();
       await bus.attachSubscriber(tCaughtUp, { afterSeq: 25 }).whenReplayIdle();
-      assert.equal(tCaughtUp.frames.some((f) => f.type === 'replay_truncated'), false);
+      assert.equal(
+        tCaughtUp.frames.some((f) => f.type === 'replay_truncated'),
+        false,
+      );
       assert.deepEqual(tCaughtUp.frames[1], { type: 'replay_complete', through_seq_id: 25 });
       bus.publish({ event_type: 'after.prune', payload: { seq: 26 } });
       assert.equal(tCaughtUp.frames.at(-1)?.type, 'event');
@@ -866,7 +976,11 @@ describe('F11 EventBus, Payload Sanitizer & Replay State Machine Suite', () => {
       const seqs = transport.frames
         .filter((f): f is Extract<WsServerFrame, { type: 'event' }> => f.type === 'event')
         .map((f) => f.event.seq_id);
-      assert.deepEqual(seqs, [1, 2, 3, 4], 'Zero gaps or duplicates across replay_complete re-entrancy');
+      assert.deepEqual(
+        seqs,
+        [1, 2, 3, 4],
+        'Zero gaps or duplicates across replay_complete re-entrancy',
+      );
       assert.equal(session.lastDeliveredSeqId, 4);
 
       // 2. Defect 6b: synchronous re-entrant publish(ev_6) inside LIVE transport.send(ev_5)

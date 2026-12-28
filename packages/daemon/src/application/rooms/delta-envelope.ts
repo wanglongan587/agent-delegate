@@ -18,7 +18,10 @@ import {
   safeUnlinkPiSessionFile,
 } from '../runs/index.js';
 import { resolveSessionOverlayDir, type StatePaths } from '../../config/index.js';
-import type { MessagesRepositoryPort as MessagesRepository, RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository } from '../../ports/repositories.js';
+import type {
+  MessagesRepositoryPort as MessagesRepository,
+  RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository,
+} from '../../ports/repositories.js';
 import {
   buildDeltaTranscript,
   buildGroupSessionId,
@@ -163,7 +166,10 @@ export class DeltaEnvelopeRunner {
     return all;
   }
 
-  private buildPrompt(unseenMessages: readonly Message[], agentNamesById: ReadonlyMap<string, string>): string {
+  private buildPrompt(
+    unseenMessages: readonly Message[],
+    agentNamesById: ReadonlyMap<string, string>,
+  ): string {
     const transcript = buildDeltaTranscript(unseenMessages, agentNamesById).trim();
     return transcript.length > 0 ? transcript : EMPTY_DELTA_CONTINUATION_PROMPT;
   }
@@ -178,7 +184,11 @@ export class DeltaEnvelopeRunner {
     effectiveModel: string | undefined,
     effectiveEffort: ReasoningEffort | undefined,
     images?: readonly DriverImageAttachment[],
-  ): Promise<{ completion: DriverRunCompletion | null; runId: string | null; startError: string | null }> {
+  ): Promise<{
+    completion: DriverRunCompletion | null;
+    runId: string | null;
+    startError: string | null;
+  }> {
     const isRepoBound = input.workspace.repoPath !== null;
     let createdRunId: string;
     try {
@@ -190,7 +200,9 @@ export class DeltaEnvelopeRunner {
           adapterId: effectiveAdapterId,
           sessionId,
           prompt,
-          ...(isRepoBound && input.workspace.repoPath !== null ? { cwd: input.workspace.repoPath } : {}),
+          ...(isRepoBound && input.workspace.repoPath !== null
+            ? { cwd: input.workspace.repoPath }
+            : {}),
           ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
           ...(input.transientSkillIds !== undefined && input.transientSkillIds.length > 0
@@ -300,16 +312,16 @@ export class DeltaEnvelopeRunner {
     const effectiveResumeCliSessionId =
       effectiveAdapterId === 'pi' ? undefined : (existingSession?.cliSessionId ?? undefined);
     const hadPriorSession =
-      effectiveAdapterId === 'pi'
-        ? hadPiSessionFile
-        : Boolean(effectiveResumeCliSessionId);
+      effectiveAdapterId === 'pi' ? hadPiSessionFile : Boolean(effectiveResumeCliSessionId);
 
     const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
     const unseenMessages = this.loadMessagesAfter(input.room.id, lastSeenMsgId);
     let maxInputMsgId =
       unseenMessages.length > 0 ? unseenMessages[unseenMessages.length - 1]!.id : lastSeenMsgId;
     const promptMessages = hadPriorSession
-      ? unseenMessages.filter((m) => !(m.senderType === 'agent' && m.senderAgentId === input.agent.id))
+      ? unseenMessages.filter(
+          (m) => !(m.senderType === 'agent' && m.senderAgentId === input.agent.id),
+        )
       : unseenMessages;
     const prompt = this.buildPrompt(promptMessages, input.agentNamesById);
     const turnImages = this.resolveTurnImages(input.room.id, promptMessages);
@@ -376,8 +388,7 @@ export class DeltaEnvelopeRunner {
       if (!input.abortSignal?.aborted && this.isStoreOpen()) {
         recoveredFromStaleSession = true;
         const fullMessages = this.loadMessagesAfter(input.room.id, 0);
-        maxInputMsgId =
-          fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
+        maxInputMsgId = fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
         const fullPrompt = this.buildPrompt(fullMessages, input.agentNamesById);
         const fullImages = this.resolveTurnImages(input.room.id, fullMessages);
         attempt = await this.executeRun(

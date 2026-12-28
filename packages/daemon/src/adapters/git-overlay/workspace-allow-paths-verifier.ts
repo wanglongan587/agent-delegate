@@ -337,7 +337,11 @@ export async function verifyAllowPaths(
         if (prev.origPath !== undefined) {
           changedSet.add(prev.origPath);
         }
-      } else if (prev !== undefined && next !== undefined && !gitEntryFingerprintsEqual(prev, next)) {
+      } else if (
+        prev !== undefined &&
+        next !== undefined &&
+        !gitEntryFingerprintsEqual(prev, next)
+      ) {
         changedSet.add(next.path);
         if (next.origPath !== undefined) {
           changedSet.add(next.origPath);
@@ -363,10 +367,7 @@ export async function verifyAllowPaths(
           reason: 'git_metadata_protected',
           message: `Protected Git metadata "${displayPath}" was modified during the turn.`,
         });
-      } else if (
-        nextHash !== undefined &&
-        CORE_NON_REGULAR_META_KEY_REGEX.test(metaKey)
-      ) {
+      } else if (nextHash !== undefined && CORE_NON_REGULAR_META_KEY_REGEX.test(metaKey)) {
         addViolation({
           path: displayPath,
           reason: 'git_metadata_protected',
@@ -650,7 +651,6 @@ export async function verifyAllowPaths(
       }
     }
   }
-
 
   if (baseline.mode === 'git' && !skipNestedGitScan) {
     verifyNestedGitLayersPostTurn({

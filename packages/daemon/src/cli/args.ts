@@ -65,7 +65,8 @@ export const GLOBAL_OPTION_SPECS: readonly CliOptionSpec[] = [
   {
     name: 'state-dir',
     type: 'string',
-    description: 'Override state root directory (default: AGENT_DELEGATE_STATE_DIR or ~/.local/state/agent-delegate-v2)',
+    description:
+      'Override state root directory (default: AGENT_DELEGATE_STATE_DIR or ~/.local/state/agent-delegate-v2)',
   },
   {
     name: 'json',
@@ -132,7 +133,10 @@ function assertValidStateDirValue(raw: string): string {
   return raw;
 }
 
-function parseStrictIntegerOption(raw: string, spec: Extract<CliOptionSpec, { type: 'integer' }>): number {
+function parseStrictIntegerOption(
+  raw: string,
+  spec: Extract<CliOptionSpec, { type: 'integer' }>,
+): number {
   if (!SIGNED_INTEGER_REGEX.test(raw)) {
     throw new CliUsageError(`Invalid integer value for --${spec.name}: ${JSON.stringify(raw)}.`);
   }
@@ -143,14 +147,10 @@ function parseStrictIntegerOption(raw: string, spec: Extract<CliOptionSpec, { ty
     );
   }
   if (spec.min !== undefined && value < spec.min) {
-    throw new CliUsageError(
-      `Invalid value for --${spec.name}: ${value} must be >= ${spec.min}.`,
-    );
+    throw new CliUsageError(`Invalid value for --${spec.name}: ${value} must be >= ${spec.min}.`);
   }
   if (spec.max !== undefined && value > spec.max) {
-    throw new CliUsageError(
-      `Invalid value for --${spec.name}: ${value} must be <= ${spec.max}.`,
-    );
+    throw new CliUsageError(`Invalid value for --${spec.name}: ${value} must be <= ${spec.max}.`);
   }
   return value;
 }

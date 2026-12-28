@@ -129,10 +129,7 @@ export function applyCatalogAndWorkspaceEvent(
       break;
     }
     case 'presets.initialized': {
-      void Promise.all([
-        deps.getApiClient().listRosterAgents(),
-        deps.getApiClient().listSkills(),
-      ])
+      void Promise.all([deps.getApiClient().listRosterAgents(), deps.getApiClient().listSkills()])
         .then(([rosterRes, skillsRes]) => {
           set({ rosterAgents: rosterRes.agents, skills: skillsRes.skills });
         })
@@ -179,8 +176,7 @@ export function applyCatalogAndWorkspaceEvent(
           category: (typeof p['category'] === 'string'
             ? p['category']
             : 'other') as PermissionRequestRecord['category'],
-          description:
-            typeof p['description'] === 'string' ? p['description'] : '请求执行权限',
+          description: typeof p['description'] === 'string' ? p['description'] : '请求执行权限',
           targetPaths: Array.isArray(p['targetPaths'])
             ? p['targetPaths'].filter((v): v is string => typeof v === 'string')
             : undefined,
@@ -191,12 +187,12 @@ export function applyCatalogAndWorkspaceEvent(
           resolvedAt: null,
         };
         set((state) => {
-          const exists = state.pendingPermissions.some(
-            (r) => r.requestId === optimistic.requestId,
-          );
+          const exists = state.pendingPermissions.some((r) => r.requestId === optimistic.requestId);
           return exists ? state : { pendingPermissions: [...state.pendingPermissions, optimistic] };
         });
-        void get().refreshPendingPermissions().catch(() => {});
+        void get()
+          .refreshPendingPermissions()
+          .catch(() => {});
       }
       break;
     }

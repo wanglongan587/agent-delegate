@@ -36,7 +36,10 @@ describe('domain/routing/magpie-endpoint', () => {
   it('normalizes valid and non-URL Magpie base paths into /v1 base URLs', () => {
     assert.equal(normalizeMagpieOpenAiBaseUrl('   '), '');
     assert.equal(normalizeMagpieOpenAiBaseUrl('http://127.0.0.1:8787/'), 'http://127.0.0.1:8787');
-    assert.equal(normalizeMagpieOpenAiBaseUrl('http://127.0.0.1:8787/v1///'), 'http://127.0.0.1:8787/v1');
+    assert.equal(
+      normalizeMagpieOpenAiBaseUrl('http://127.0.0.1:8787/v1///'),
+      'http://127.0.0.1:8787/v1',
+    );
     assert.equal(
       normalizeMagpieOpenAiBaseUrl('http://127.0.0.1:8787/backend-api/codex'),
       'http://127.0.0.1:8787/v1',
@@ -72,7 +75,11 @@ describe('domain/routing/magpie-endpoint', () => {
   it('selects preferred Magpie OpenAI base URL across pi, opencode, and codex priority tiers', () => {
     assert.equal(selectPreferredMagpieOpenAiBaseUrl({}), null);
     assert.equal(
-      selectPreferredMagpieOpenAiBaseUrl({ piBaseUrl: '  ', opencodeBaseUrl: null, codexBaseUrl: '' }),
+      selectPreferredMagpieOpenAiBaseUrl({
+        piBaseUrl: '  ',
+        opencodeBaseUrl: null,
+        codexBaseUrl: '',
+      }),
       null,
     );
     assert.equal(
@@ -120,7 +127,9 @@ describe('domain/routing/magpie-endpoint', () => {
       'http://127.0.0.1:8787/v1/responses/extra',
     );
     assert.equal(
-      resolveOpenAiChatCompletionsUrl('http://127.0.0.1:8787/custom/chat/completions///', { treatAsBaseUrl: true }),
+      resolveOpenAiChatCompletionsUrl('http://127.0.0.1:8787/custom/chat/completions///', {
+        treatAsBaseUrl: true,
+      }),
       'http://127.0.0.1:8787/custom/chat/completions',
     );
     assert.equal(
@@ -143,17 +152,41 @@ describe('domain/routing/magpie-endpoint', () => {
       resolveOpenAiChatCompletionsUrl('http://127.0.0.1:8787/gateway', { treatAsBaseUrl: true }),
       'http://127.0.0.1:8787/gateway/chat/completions',
     );
-    assert.equal(resolveOpenAiChatCompletionsUrl('http://127.0.0.1:8787/route'), 'http://127.0.0.1:8787/route');
-    assert.equal(resolveOpenAiChatCompletionsUrl('http://127.0.0.1:8787/'), 'http://127.0.0.1:8787/');
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('http://127.0.0.1:8787/route'),
+      'http://127.0.0.1:8787/route',
+    );
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('http://127.0.0.1:8787/'),
+      'http://127.0.0.1:8787/',
+    );
 
-    assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/backend-api/codex///'), '/proxy/v1/chat/completions');
-    assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/v1/responses///'), '/proxy/v1/chat/completions');
-    assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/v1/responses/extra'), '/proxy/v1/responses/extra');
-    assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/chat/completions///', { treatAsBaseUrl: true }), '/proxy/chat/completions');
-    assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/chat/completions/extra'), '/proxy/chat/completions/extra');
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('/proxy/backend-api/codex///'),
+      '/proxy/v1/chat/completions',
+    );
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('/proxy/v1/responses///'),
+      '/proxy/v1/chat/completions',
+    );
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('/proxy/v1/responses/extra'),
+      '/proxy/v1/responses/extra',
+    );
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('/proxy/chat/completions///', { treatAsBaseUrl: true }),
+      '/proxy/chat/completions',
+    );
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('/proxy/chat/completions/extra'),
+      '/proxy/chat/completions/extra',
+    );
     assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/v1///'), '/proxy/v1/chat/completions');
     assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/v1/models'), '/proxy/v1/models');
-    assert.equal(resolveOpenAiChatCompletionsUrl('/proxy', { treatAsBaseUrl: true }), '/proxy/chat/completions');
+    assert.equal(
+      resolveOpenAiChatCompletionsUrl('/proxy', { treatAsBaseUrl: true }),
+      '/proxy/chat/completions',
+    );
     assert.equal(resolveOpenAiChatCompletionsUrl('/proxy/route'), '/proxy/route');
   });
 

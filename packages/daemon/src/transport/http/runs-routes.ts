@@ -250,7 +250,9 @@ function buildListPermissionsHandler(deps: RunsRouteDeps): DaemonRouteHandler {
         details: parsed.error.issues,
       });
     }
-    const requests = deps.runs.listPermissions(parsed.data).map((r) => PermissionRequestRecordSchema.parse(r));
+    const requests = deps.runs
+      .listPermissions(parsed.data)
+      .map((r) => PermissionRequestRecordSchema.parse(r));
     ctx.sendJson(200, ListPermissionsResponseSchema.parse({ requests }));
   };
 }
@@ -272,10 +274,18 @@ function buildResolvePermissionHandler(deps: RunsRouteDeps): DaemonRouteHandler 
     }
     const result = deps.runs.resolvePermission(requestId, parsed.data.decision, parsed.data.reason);
     if (result.status === 'not_found') {
-      throw new HttpRequestError(404, 'PERMISSION_NOT_FOUND', `Unknown permission request "${requestId}".`);
+      throw new HttpRequestError(
+        404,
+        'PERMISSION_NOT_FOUND',
+        `Unknown permission request "${requestId}".`,
+      );
     }
     if (result.status === 'already_resolved') {
-      throw new HttpRequestError(409, 'ALREADY_RESOLVED', `Permission request "${requestId}" is already resolved.`);
+      throw new HttpRequestError(
+        409,
+        'ALREADY_RESOLVED',
+        `Permission request "${requestId}" is already resolved.`,
+      );
     }
     const record = result.request;
     ctx.sendJson(
@@ -296,8 +306,18 @@ function buildMcpHandler(deps: RunsRouteDeps): DaemonRouteHandler {
 export function createRunsRoutes(deps: RunsRouteDeps): DaemonRouteDefinition[] {
   return [
     ...createDoctorRoutes(deps),
-    { method: 'POST', path: '/api/driver-runs', auth: 'daemon_bearer', handler: buildCreateDriverRunHandler(deps) },
-    { method: 'GET', path: '/api/driver-runs/:runId', auth: 'daemon_bearer', handler: buildGetDriverRunHandler(deps) },
+    {
+      method: 'POST',
+      path: '/api/driver-runs',
+      auth: 'daemon_bearer',
+      handler: buildCreateDriverRunHandler(deps),
+    },
+    {
+      method: 'GET',
+      path: '/api/driver-runs/:runId',
+      auth: 'daemon_bearer',
+      handler: buildGetDriverRunHandler(deps),
+    },
     {
       method: 'GET',
       path: '/api/driver-runs/:runId/tool-calls/:toolCallId/output',
@@ -310,13 +330,23 @@ export function createRunsRoutes(deps: RunsRouteDeps): DaemonRouteDefinition[] {
       auth: 'daemon_bearer',
       handler: buildAbortDriverRunHandler(deps),
     },
-    { method: 'GET', path: '/api/permissions', auth: 'daemon_bearer', handler: buildListPermissionsHandler(deps) },
+    {
+      method: 'GET',
+      path: '/api/permissions',
+      auth: 'daemon_bearer',
+      handler: buildListPermissionsHandler(deps),
+    },
     {
       method: 'POST',
       path: '/api/permissions/:requestId/resolve',
       auth: 'daemon_bearer',
       handler: buildResolvePermissionHandler(deps),
     },
-    { method: ['POST', 'GET', 'DELETE'], path: '/mcp', auth: 'custom', handler: buildMcpHandler(deps) },
+    {
+      method: ['POST', 'GET', 'DELETE'],
+      path: '/mcp',
+      auth: 'custom',
+      handler: buildMcpHandler(deps),
+    },
   ];
 }

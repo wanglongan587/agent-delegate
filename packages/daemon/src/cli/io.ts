@@ -55,10 +55,7 @@ export function writeStreamSafe(
 /**
  * Installs a removable `EPIPE` error suppressor on a writable output stream (useful for piped NDJSON).
  */
-export function attachEpipeGuard(
-  stream: Writable,
-  onBrokenPipe?: () => void,
-): () => void {
+export function attachEpipeGuard(stream: Writable, onBrokenPipe?: () => void): () => void {
   const onError = (err: NodeJS.ErrnoException) => {
     if (err?.code === 'EPIPE') {
       onBrokenPipe?.();
@@ -80,11 +77,7 @@ export function writeJsonLine(
   return writeStreamSafe(stdout, `${JSON.stringify(value)}\n`, onComplete);
 }
 
-export function writeErrorLine(
-  stderr: Writable,
-  message: string,
-  secret?: string | null,
-): void {
+export function writeErrorLine(stderr: Writable, message: string, secret?: string | null): void {
   const safe = sanitizeSecretText(message, secret);
   writeStreamSafe(stderr, `Error: ${safe}\n`);
 }

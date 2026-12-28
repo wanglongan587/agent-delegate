@@ -8,7 +8,10 @@ import type {
   Workspace,
 } from '@agent-delegate/contracts';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { defaultModelForEngine, selectAvailableEngine } from '../../../shared/lib/engine-availability.js';
+import {
+  defaultModelForEngine,
+  selectAvailableEngine,
+} from '../../../shared/lib/engine-availability.js';
 import { pickDefaultRoomMembers } from '../../../shared/lib/room-model.js';
 import { useAppStore } from '../../../shared/state/app-store.js';
 import {
@@ -34,9 +37,13 @@ export function useCenterStreamActions(params: {
   readonly isNearBottomRef: MutableRefObject<boolean>;
   readonly inFlightPermIdsRef: MutableRefObject<Set<string>>;
   readonly inFlightPlanActionRef: MutableRefObject<Set<string>>;
-  readonly permStateById: Readonly<Record<string, { readonly message: string; readonly expired: boolean }>>;
+  readonly permStateById: Readonly<
+    Record<string, { readonly message: string; readonly expired: boolean }>
+  >;
   readonly setPermStateById: Dispatch<
-    SetStateAction<Readonly<Record<string, { readonly message: string; readonly expired: boolean }>>>
+    SetStateAction<
+      Readonly<Record<string, { readonly message: string; readonly expired: boolean }>>
+    >
   >;
   readonly setResolvingPermIds: Dispatch<SetStateAction<ReadonlySet<string>>>;
 }) {
@@ -82,7 +89,9 @@ export function useCenterStreamActions(params: {
   const openFileTab = useWorkbenchStore((s) => s.openFileTab);
   const openAllChangesTab = useWorkbenchStore((s) => s.openAllChangesTab);
 
-  async function ensureExecutionDefaults(targetChannel: Channel | null = activeChannel): Promise<void> {
+  async function ensureExecutionDefaults(
+    targetChannel: Channel | null = activeChannel,
+  ): Promise<void> {
     if (
       targetChannel === null ||
       targetChannel.type !== 'planner' ||
@@ -350,7 +359,9 @@ export function useCenterStreamActions(params: {
     } catch (err) {
       finishChannelAbort(
         targetChannelId,
-        err instanceof Error ? `${err.message}（状态已保留，可重试停止）` : '停止运行失败，请重试。',
+        err instanceof Error
+          ? `${err.message}（状态已保留，可重试停止）`
+          : '停止运行失败，请重试。',
       );
       return false;
     }
@@ -422,8 +433,8 @@ export function useCenterStreamActions(params: {
           ? selectAvailableEngine(driversModels.engines, defaultAgent.adapterId)
           : null;
       const hasActiveRoutingGroup =
-        (activeRoutingGroupByScope[channelWorkspace.id] ??
-          activeRoutingGroupByScope['__global__'])?.persisted === true;
+        (activeRoutingGroupByScope[channelWorkspace.id] ?? activeRoutingGroupByScope['__global__'])
+          ?.persisted === true;
       const defaultAdapterOverride =
         !hasActiveRoutingGroup &&
         recoveryEngine !== null &&

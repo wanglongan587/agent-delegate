@@ -78,14 +78,12 @@ describe('resolveConfiguredAgentAvailability conservative boundaries', () => {
       { adapterId: 'claude-code', installed: true, authStatus: 'authenticated' },
       { adapterId: 'opencode', installed: true, authStatus: 'unknown' },
     ]);
-    assert.deepEqual(
-      resolveConfiguredAgentAvailability(report, { adapterId: 'opencode' }),
-      { available: true },
-    );
-    assert.deepEqual(
-      resolveConfiguredAgentAvailability(report, { adapterId: 'pi' }),
-      { available: true },
-    );
+    assert.deepEqual(resolveConfiguredAgentAvailability(report, { adapterId: 'opencode' }), {
+      available: true,
+    });
+    assert.deepEqual(resolveConfiguredAgentAvailability(report, { adapterId: 'pi' }), {
+      available: true,
+    });
   });
 
   it('derives global usability from adapter rows even when readyAdapterCount is stale zero', () => {
@@ -94,10 +92,10 @@ describe('resolveConfiguredAgentAvailability conservative boundaries', () => {
       { adapterId: 'codex', installed: true, authStatus: 'authenticated', quotaBlocked: true },
     ]);
     const stale = { ...report, readyAdapterCount: 0 };
-    assert.deepEqual(
-      resolveConfiguredAgentAvailability(stale, { adapterId: 'codex' }),
-      { available: false, reason: 'quota_blocked' },
-    );
+    assert.deepEqual(resolveConfiguredAgentAvailability(stale, { adapterId: 'codex' }), {
+      available: false,
+      reason: 'quota_blocked',
+    });
   });
 
   it('marks unauthenticated, quota-blocked, not-installed and probe-error adapters unavailable when another engine is ready', () => {
@@ -107,18 +105,18 @@ describe('resolveConfiguredAgentAvailability conservative boundaries', () => {
       { adapterId: 'opencode', installed: true, authStatus: 'authenticated', quotaBlocked: true },
       { adapterId: 'pi', installed: false, authStatus: 'unknown' },
     ]);
-    assert.deepEqual(
-      resolveConfiguredAgentAvailability(report, { adapterId: 'codex' }),
-      { available: false, reason: 'unauthenticated' },
-    );
-    assert.deepEqual(
-      resolveConfiguredAgentAvailability(report, { adapterId: 'opencode' }),
-      { available: false, reason: 'quota_blocked' },
-    );
-    assert.deepEqual(
-      resolveConfiguredAgentAvailability(report, { adapterId: 'pi' }),
-      { available: false, reason: 'not_installed' },
-    );
+    assert.deepEqual(resolveConfiguredAgentAvailability(report, { adapterId: 'codex' }), {
+      available: false,
+      reason: 'unauthenticated',
+    });
+    assert.deepEqual(resolveConfiguredAgentAvailability(report, { adapterId: 'opencode' }), {
+      available: false,
+      reason: 'quota_blocked',
+    });
+    assert.deepEqual(resolveConfiguredAgentAvailability(report, { adapterId: 'pi' }), {
+      available: false,
+      reason: 'not_installed',
+    });
 
     const probeErrorReport = makeReport([
       { adapterId: 'claude-code', installed: true, authStatus: 'authenticated' },
@@ -129,9 +127,9 @@ describe('resolveConfiguredAgentAvailability conservative boundaries', () => {
         error: 'probe crashed',
       },
     ]);
-    assert.deepEqual(
-      resolveConfiguredAgentAvailability(probeErrorReport, { adapterId: 'codex' }),
-      { available: false, reason: 'probe_error' },
-    );
+    assert.deepEqual(resolveConfiguredAgentAvailability(probeErrorReport, { adapterId: 'codex' }), {
+      available: false,
+      reason: 'probe_error',
+    });
   });
 });

@@ -211,7 +211,8 @@ export function EnginesView(): ReactElement {
           </div>
         </div>
         <div className="view-subtitle">
-          用你已经装好并登录的 CLI。只有“可接受新任务”的引擎会被派活。四个 CLI 的权限模型不同，边界能力也不同。
+          用你已经装好并登录的 CLI。只有“可接受新任务”的引擎会被派活。四个 CLI
+          的权限模型不同，边界能力也不同。
         </div>
       </div>
 
@@ -393,7 +394,8 @@ export function EnginesView(): ReactElement {
                               : null}
                             {quotaResolution.stale && effectiveQuota?.primary ? (
                               <div className="muted text-xs" data-quota-stale="true">
-                                最近一次刷新失败，当前显示 {formatRelativeTime(effectiveQuota.fetchedAt)} 的有效读数
+                                最近一次刷新失败，当前显示{' '}
+                                {formatRelativeTime(effectiveQuota.fetchedAt)} 的有效读数
                               </div>
                             ) : null}
                           </div>

@@ -27,7 +27,13 @@ export class PlanHunkDecisionsRepository {
     return rows.map(mapRow);
   }
 
-  upsert(planId: string, hunkKey: string, decision: HunkDecision, updatedAt: string, viaBulk = false): HunkDecisionEntry {
+  upsert(
+    planId: string,
+    hunkKey: string,
+    decision: HunkDecision,
+    updatedAt: string,
+    viaBulk = false,
+  ): HunkDecisionEntry {
     this.store.run(
       `INSERT INTO plan_hunk_decisions (plan_id, hunk_key, decision, updated_at, via_bulk)
        VALUES (?, ?, ?, ?, ?)

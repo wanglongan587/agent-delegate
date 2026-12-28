@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  type CanonicalAgentEvent,
-  CanonicalAgentEventSchema,
-} from '@agent-delegate/contracts';
+import { type CanonicalAgentEvent, CanonicalAgentEventSchema } from '@agent-delegate/contracts';
 import {
   buildAntigravityAcpUpdates,
   buildClaudeStreamJsonLines,
@@ -22,17 +19,14 @@ import {
   ClaudeStreamParser,
   usageFromClaudeResult,
 } from './claude-code/claude-stream-parser.js';
-import {
-  createCodexExecState,
-  parseCodexExecLine,
-} from './codex/codex-exec-parser.js';
-import {
-  createOpenCodeRunState,
-  parseOpenCodeRunLine,
-} from './opencode/opencode-run-parser.js';
+import { createCodexExecState, parseCodexExecLine } from './codex/codex-exec-parser.js';
+import { createOpenCodeRunState, parseOpenCodeRunLine } from './opencode/opencode-run-parser.js';
 import { PiStreamParser } from './pi/pi-stream-parser.js';
 
-function toStdoutFrames(lines: readonly string[], logFile = '/tmp/transcript.jsonl'): StdoutLineFrame[] {
+function toStdoutFrames(
+  lines: readonly string[],
+  logFile = '/tmp/transcript.jsonl',
+): StdoutLineFrame[] {
   let offset = 0;
   return lines.map((line) => {
     const byteLength = Buffer.byteLength(line, 'utf8');
@@ -123,12 +117,18 @@ describe('5 CLI Drivers — Sanitized Transcript Replay Black-Box Contracts', ()
     assertAllCanonical(events);
     assert.equal(state.nativeSessionId, 'codex_thr_exec1');
     assert.equal(state.terminal, 'completed');
-    assert.equal(events.some((e) => e.type === 'thinking_delta'), true);
+    assert.equal(
+      events.some((e) => e.type === 'thinking_delta'),
+      true,
+    );
     assert.equal(
       events.some((e) => e.type === 'tool_call_started' && e.category === 'bash'),
       true,
     );
-    assert.equal(events.some((e) => e.type === 'tool_call_finished'), true);
+    assert.equal(
+      events.some((e) => e.type === 'tool_call_finished'),
+      true,
+    );
     assert.deepEqual(state.usage, {
       inputTokens: 110,
       outputTokens: 42,
@@ -176,8 +176,14 @@ describe('5 CLI Drivers — Sanitized Transcript Replay Black-Box Contracts', ()
       events.some((e) => e.type === 'tool_call_started' && e.category === 'read'),
       true,
     );
-    assert.equal(events.some((e) => e.type === 'tool_call_finished'), true);
-    assert.equal(events.some((e) => e.type === 'text_delta'), true);
+    assert.equal(
+      events.some((e) => e.type === 'tool_call_finished'),
+      true,
+    );
+    assert.equal(
+      events.some((e) => e.type === 'text_delta'),
+      true,
+    );
     assert.equal(state.usage?.inputTokens, 95);
     assert.equal(state.usage?.outputTokens, 34);
 
@@ -217,12 +223,18 @@ describe('5 CLI Drivers — Sanitized Transcript Replay Black-Box Contracts', ()
     assert.equal(snap.sawAgentEnd, true);
     assert.equal(snap.agentEndStopReason, 'stop');
     assert.equal(snap.text, 'Verified package.json.');
-    assert.equal(events.some((e) => e.type === 'thinking_delta'), true);
+    assert.equal(
+      events.some((e) => e.type === 'thinking_delta'),
+      true,
+    );
     assert.equal(
       events.some((e) => e.type === 'tool_call_started' && e.category === 'read'),
       true,
     );
-    assert.equal(events.some((e) => e.type === 'tool_call_finished'), true);
+    assert.equal(
+      events.some((e) => e.type === 'tool_call_finished'),
+      true,
+    );
     assert.deepEqual(snap.turnEnd?.usage, {
       inputTokens: 120,
       outputTokens: 28,
@@ -262,7 +274,10 @@ describe('5 CLI Drivers — Sanitized Transcript Replay Black-Box Contracts', ()
     }
     assertAllCanonical(events);
 
-    assert.equal(events.some((e) => e.type === 'thinking_delta'), true);
+    assert.equal(
+      events.some((e) => e.type === 'thinking_delta'),
+      true,
+    );
     const mcpToolStart = events.find(
       (e): e is Extract<CanonicalAgentEvent, { type: 'tool_call_started' }> =>
         e.type === 'tool_call_started',
@@ -270,7 +285,10 @@ describe('5 CLI Drivers — Sanitized Transcript Replay Black-Box Contracts', ()
     assert.ok(mcpToolStart !== undefined);
     assert.equal(mcpToolStart.toolName, 'mcp__agent_delegate__list_roster_agents');
     assert.equal(mcpToolStart.category, 'mcp');
-    assert.equal(events.some((e) => e.type === 'tool_call_finished'), true);
+    assert.equal(
+      events.some((e) => e.type === 'tool_call_finished'),
+      true,
+    );
     assert.equal(state.accumulatedText, 'Roster inspected and ready to delegate.');
 
     // Diff content block + usage accumulation

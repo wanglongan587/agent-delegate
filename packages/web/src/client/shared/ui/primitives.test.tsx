@@ -3,10 +3,7 @@ import { describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement, memo, useCallback, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  ComposerShell,
-  type ComposerOverflowReport,
-} from './ComposerShell.js';
+import { ComposerShell, type ComposerOverflowReport } from './ComposerShell.js';
 import {
   Badge,
   Button,
@@ -104,7 +101,10 @@ async function createDomCtx(url = 'http://127.0.0.1:4123/?ui-preview=1'): Promis
 
   const origConsoleWarn = console.warn;
   console.warn = (...args: unknown[]) => {
-    if (typeof args[0] === 'string' && args[0].startsWith('[ComposerShell] Persistent action budget')) {
+    if (
+      typeof args[0] === 'string' &&
+      args[0].startsWith('[ComposerShell] Persistent action budget')
+    ) {
       return;
     }
     origConsoleWarn(...args);
@@ -167,7 +167,10 @@ describe('Step 1 Token Constitution & Zero-Store Primitive Purity', () => {
 describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
   it('Surface, PresenceMark, Badge, Button, EllipsisText, DiffStatBadge, and MarkdownView renderImage cover boundary & purified states', () => {
     // Dual-state PresenceMark: attend & run render, done & idle return empty null
-    assert.match(renderToStaticMarkup(createElement(PresenceMark, { state: 'attend' })), /mark--attend/);
+    assert.match(
+      renderToStaticMarkup(createElement(PresenceMark, { state: 'attend' })),
+      /mark--attend/,
+    );
     assert.match(renderToStaticMarkup(createElement(PresenceMark, { state: 'run' })), /mark--run/);
     assert.equal(renderToStaticMarkup(createElement(PresenceMark, { state: 'done' })), '');
     assert.equal(renderToStaticMarkup(createElement(PresenceMark, { state: 'idle' })), '');
@@ -280,13 +283,39 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
         <ComposerShell
           streaming
           primaryAnchorsLeft={[
-            <button key="a1" type="button">A1</button>,
-            <button key="a2" type="button">A2</button>,
-            <button key="a3" type="button" onClick={() => { a3Calls += 1; }}>A3</button>,
-            <button key="a4" type="button" onClick={() => { a4Calls += 1; }}>A4</button>,
+            <button key="a1" type="button">
+              A1
+            </button>,
+            <button key="a2" type="button">
+              A2
+            </button>,
+            <button
+              key="a3"
+              type="button"
+              onClick={() => {
+                a3Calls += 1;
+              }}
+            >
+              A3
+            </button>,
+            <button
+              key="a4"
+              type="button"
+              onClick={() => {
+                a4Calls += 1;
+              }}
+            >
+              A4
+            </button>,
           ]}
           primaryAnchorsRight={
-            <button key="cta" type="button" onClick={() => { stopCalls += 1; }}>
+            <button
+              key="cta"
+              type="button"
+              onClick={() => {
+                stopCalls += 1;
+              }}
+            >
               停止
             </button>
           }
@@ -303,10 +332,19 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       const footerButtons = Array.from(
         shell.querySelectorAll<HTMLButtonElement>('.ui-composer-shell__footer button'),
       );
-      assert.equal(footerButtons.length, 4, 'Footer must keep <= 4 visible persistent buttons (A1, A2, 更多, 停止)');
-      assert.ok(footerButtons.some((b) => b.textContent?.trim() === '停止'), 'Stop CTA must stay visible');
+      assert.equal(
+        footerButtons.length,
+        4,
+        'Footer must keep <= 4 visible persistent buttons (A1, A2, 更多, 停止)',
+      );
+      assert.ok(
+        footerButtons.some((b) => b.textContent?.trim() === '停止'),
+        'Stop CTA must stay visible',
+      );
 
-      const moreBtn = shell.querySelector<HTMLButtonElement>('[data-composer-overflow-trigger="true"]');
+      const moreBtn = shell.querySelector<HTMLButtonElement>(
+        '[data-composer-overflow-trigger="true"]',
+      );
       assert.ok(moreBtn, 'Overflow trigger button (更多) must exist when actions exceed 4');
 
       // Mouse open -> trigger A4 once
@@ -362,7 +400,11 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
         globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'),
         null,
       );
-      assert.equal(globalThis.document.activeElement, moreBtn, 'Escape must return focus to overflow trigger');
+      assert.equal(
+        globalThis.document.activeElement,
+        moreBtn,
+        'Escape must return focus to overflow trigger',
+      );
 
       // Stop button remains clickable throughout
       const stopBtn = footerButtons.find((b) => b.textContent?.trim() === '停止')!;
@@ -393,25 +435,33 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
                 id: 'a1',
                 label: 'A1 · 低优先级长名称操作示例',
                 priority: 'low',
-                onSelect: () => { calls.a1 += 1; },
+                onSelect: () => {
+                  calls.a1 += 1;
+                },
               },
               {
                 id: 'a2',
                 label: 'A2 · 高优先级首选',
                 priority: 'high',
-                onSelect: () => { calls.a2 += 1; },
+                onSelect: () => {
+                  calls.a2 += 1;
+                },
               },
               {
                 id: 'a3',
                 label: 'A3 · 普通优先级',
                 priority: 'normal',
-                onSelect: () => { calls.a3 += 1; },
+                onSelect: () => {
+                  calls.a3 += 1;
+                },
               },
               {
                 id: 'a4',
                 label: 'A4 · 高优先级次选',
                 priority: 'high',
-                onSelect: () => { calls.a4 += 1; },
+                onSelect: () => {
+                  calls.a4 += 1;
+                },
               },
             ]}
             primaryAction={
@@ -439,7 +489,10 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       assert.equal(shell.getAttribute('data-total-action-count'), '5');
       assert.equal(shell.getAttribute('data-overflow-count'), '2');
       assert.equal(shell.getAttribute('data-budget-exceeded'), 'true');
-      assert.ok(shell.querySelector('[data-testid="ro-branch"]'), 'Readonly branch must stay visible');
+      assert.ok(
+        shell.querySelector('[data-testid="ro-branch"]'),
+        'Readonly branch must stay visible',
+      );
 
       // Priority 'high' items (a2, a4) stay inline; 'low'/'normal' (a1, a3) overflow
       assert.ok(shell.querySelector('[data-composer-action-id="a2"]'));
@@ -452,10 +505,15 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       assert.equal(reports[0]?.mode, 'actions');
 
       // IME composition guard on More trigger must not open menu
-      const moreBtn = shell.querySelector<HTMLButtonElement>('[data-composer-overflow-trigger="true"]')!;
+      const moreBtn = shell.querySelector<HTMLButtonElement>(
+        '[data-composer-overflow-trigger="true"]',
+      )!;
       moreBtn.focus();
       await dom.key(moreBtn, 'Enter', { isComposing: true });
-      assert.equal(globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'), null);
+      assert.equal(
+        globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'),
+        null,
+      );
 
       // Mouse open -> click a1 -> called once
       await dom.click(moreBtn);
@@ -480,26 +538,49 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       assert.equal(ctaBtn.textContent?.trim(), '发送');
       await dom.click(ctaBtn);
       await renderPriorityCase();
-      assert.equal(dom.container.querySelector('.ui-composer-shell__cta')?.textContent?.trim(), '停止');
-      assert.equal(dom.container.querySelector('.ui-composer-shell')?.getAttribute('data-anchor-count'), '4');
+      assert.equal(
+        dom.container.querySelector('.ui-composer-shell__cta')?.textContent?.trim(),
+        '停止',
+      );
+      assert.equal(
+        dom.container.querySelector('.ui-composer-shell')?.getAttribute('data-anchor-count'),
+        '4',
+      );
 
       // Disabled guard closes/blocks overflow trigger
       await renderPriorityCase(true);
-      const disabledMore = dom.container.querySelector<HTMLButtonElement>('[data-composer-overflow-trigger="true"]')!;
+      const disabledMore = dom.container.querySelector<HTMLButtonElement>(
+        '[data-composer-overflow-trigger="true"]',
+      )!;
       assert.equal(disabledMore.disabled, true);
       await dom.click(disabledMore);
-      assert.equal(globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'), null);
+      assert.equal(
+        globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'),
+        null,
+      );
 
       // 2. Normal 4 actions + readonly branch (structured AND legacy) -> zero overflow
       await dom.render(
         <ComposerShell
           primaryAnchorsLeft={[
-            <button key="n1" type="button">N1</button>,
-            <button key="n2" type="button">N2</button>,
-            <button key="n3" type="button">N3</button>,
-            <span key="br" className="ks-branch-tag"><span>worktree/normal</span></span>,
+            <button key="n1" type="button">
+              N1
+            </button>,
+            <button key="n2" type="button">
+              N2
+            </button>,
+            <button key="n3" type="button">
+              N3
+            </button>,
+            <span key="br" className="ks-branch-tag">
+              <span>worktree/normal</span>
+            </span>,
           ]}
-          primaryAnchorsRight={<button key="send" type="button">发送</button>}
+          primaryAnchorsRight={
+            <button key="send" type="button">
+              发送
+            </button>
+          }
         >
           <textarea readOnly value="normal" />
         </ComposerShell>,
@@ -523,7 +604,13 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
           ]}
           overflowActions={[
             { id: 'e3', label: 'E3' },
-            { id: 'e4', label: 'E4', onSelect: () => { expA4 += 1; } },
+            {
+              id: 'e4',
+              label: 'E4',
+              onSelect: () => {
+                expA4 += 1;
+              },
+            },
           ]}
           primaryAction={<button type="button">停止</button>}
         >
@@ -537,7 +624,9 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       assert.equal(explicitReports.length, 0);
       await dom.click(explicitShell.querySelector('[data-composer-overflow-trigger="true"]')!);
       await dom.click(
-        globalThis.document.body.querySelector('[data-composer-overflow-menu="true"] [data-composer-action-id="e4"]')!,
+        globalThis.document.body.querySelector(
+          '[data-composer-overflow-menu="true"] [data-composer-action-id="e4"]',
+        )!,
       );
       assert.equal(expA4, 1);
 
@@ -546,14 +635,29 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       await dom.render(
         <ComposerShell
           primaryAnchorsLeft={[
-            <button key="w1" type="button">W1</button>,
-            <button key="w2" type="button">W2</button>,
+            <button key="w1" type="button">
+              W1
+            </button>,
+            <button key="w2" type="button">
+              W2
+            </button>,
             <div key="cheat">
               <button type="button">W3</button>
-              <button type="button" onClick={() => { wrappedA4 += 1; }}>W4</button>
+              <button
+                type="button"
+                onClick={() => {
+                  wrappedA4 += 1;
+                }}
+              >
+                W4
+              </button>
             </div>,
           ]}
-          primaryAnchorsRight={<button key="stop" type="button">停止</button>}
+          primaryAnchorsRight={
+            <button key="stop" type="button">
+              停止
+            </button>
+          }
         >
           <textarea readOnly value="anti-cheat" />
         </ComposerShell>,
@@ -569,7 +673,9 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       );
       await dom.click(cheatShell.querySelector('[data-composer-overflow-trigger="true"]')!);
       const w4Btn = Array.from(
-        globalThis.document.body.querySelectorAll<HTMLButtonElement>('[data-composer-overflow-menu="true"] button'),
+        globalThis.document.body.querySelectorAll<HTMLButtonElement>(
+          '[data-composer-overflow-menu="true"] button',
+        ),
       ).find((b) => b.textContent?.trim() === 'W4')!;
       assert.ok(w4Btn);
       await dom.click(w4Btn);
@@ -716,7 +822,9 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
           <textarea readOnly value="demoted" />
         </ComposerShell>,
       );
-      const moreBtn2 = dom.container.querySelector<HTMLButtonElement>('[data-composer-overflow-trigger="true"]')!;
+      const moreBtn2 = dom.container.querySelector<HTMLButtonElement>(
+        '[data-composer-overflow-trigger="true"]',
+      )!;
       await dom.click(moreBtn2);
       const nestedCombo = globalThis.document.body.querySelector<HTMLButtonElement>(
         '[data-composer-overflow-menu="true"] [role="combobox"]',
@@ -760,7 +868,10 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
 
       // Second Escape closes outer overflow menu and returns focus to trigger
       await dom.key(globalThis.document, 'Escape');
-      assert.equal(globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'), null);
+      assert.equal(
+        globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'),
+        null,
+      );
       assert.equal(globalThis.document.activeElement, moreBtn2);
       assert.equal(a4Count, 0);
 
@@ -853,8 +964,12 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
         <ComposerShell
           key="legacy-nested-and-key"
           primaryAnchorsLeft={[
-            <button key="k1" type="button">K1</button>,
-            <button key="k2" type="button">K2</button>,
+            <button key="k1" type="button">
+              K1
+            </button>,
+            <button key="k2" type="button">
+              K2
+            </button>,
             <span key="wrap-pop" onClick={() => {}}>
               <NestedPopoverItem />
             </span>,
@@ -881,7 +996,9 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       );
       await dom.click(dom.container.querySelector('[data-composer-overflow-trigger="true"]')!);
       const snapBtn = Array.from(
-        globalThis.document.body.querySelectorAll<HTMLButtonElement>('[data-composer-overflow-menu="true"] button'),
+        globalThis.document.body.querySelectorAll<HTMLButtonElement>(
+          '[data-composer-overflow-menu="true"] button',
+        ),
       ).find((b) => b.textContent?.trim() === '快照')!;
       assert.ok(snapBtn);
       await dom.click(snapBtn);
@@ -900,11 +1017,17 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
 
       // Own onKeyDown calling preventDefault() must NOT be double-invoked by ComposerShell
       const k4Btn = Array.from(
-        globalThis.document.body.querySelectorAll<HTMLButtonElement>('[data-composer-overflow-menu="true"] button'),
+        globalThis.document.body.querySelectorAll<HTMLButtonElement>(
+          '[data-composer-overflow-menu="true"] button',
+        ),
       ).find((b) => b.textContent?.trim() === 'K4')!;
       k4Btn.focus();
       await dom.key(k4Btn, 'Enter');
-      assert.equal(ownKeyCalls, 1, 'Legacy overflow button with own Enter preventDefault must invoke once');
+      assert.equal(
+        ownKeyCalls,
+        1,
+        'Legacy overflow button with own Enter preventDefault must invoke once',
+      );
 
       // 6. Legacy role="menuitem" / role="menuitemcheckbox" activates via keyboard Enter/Space AND closes on mouse click
       let menuItemCalls = 0;
@@ -913,8 +1036,12 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
         <ComposerShell
           key="legacy-menuitem-roles"
           primaryAnchorsLeft={[
-            <button key="r1" type="button">R1</button>,
-            <button key="r2" type="button">R2</button>,
+            <button key="r1" type="button">
+              R1
+            </button>,
+            <button key="r2" type="button">
+              R2
+            </button>,
             <div
               key="r3"
               role="menuitem"
@@ -951,7 +1078,10 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       assert.equal(r3El?.textContent?.trim(), 'R3-MenuItem');
       await dom.key(r3El!, 'Enter');
       assert.equal(menuItemCalls, 1, 'Keyboard Enter on legacy role="menuitem" must activate once');
-      assert.equal(globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'), null);
+      assert.equal(
+        globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'),
+        null,
+      );
       assert.equal(globalThis.document.activeElement, roleMoreBtn);
 
       // ArrowUp focuses role="menuitemcheckbox" -> Space activates once & closes
@@ -959,8 +1089,15 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       const r4El = globalThis.document.activeElement as HTMLElement | null;
       assert.equal(r4El?.textContent?.trim(), 'R4-MenuCheckbox');
       await dom.key(r4El!, ' ');
-      assert.equal(menuCheckboxCalls, 1, 'Keyboard Space on legacy role="menuitemcheckbox" must activate once');
-      assert.equal(globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'), null);
+      assert.equal(
+        menuCheckboxCalls,
+        1,
+        'Keyboard Space on legacy role="menuitemcheckbox" must activate once',
+      );
+      assert.equal(
+        globalThis.document.body.querySelector('[data-composer-overflow-menu="true"]'),
+        null,
+      );
 
       // Mouse click on legacy role="menuitem" activates once AND closes menu
       await dom.click(roleMoreBtn);
@@ -993,7 +1130,9 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
               renderOverflow: ({ close }) => (
                 <div>
                   <input id="custom-overflow-input" type="text" defaultValue="abc" />
-                  <button type="button" onClick={close}>关闭</button>
+                  <button type="button" onClick={close}>
+                    关闭
+                  </button>
                 </div>
               ),
             },
@@ -1022,7 +1161,8 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
           '[data-composer-overflow-menu="true"] [data-composer-action-id="o1"]',
         ),
       );
-      const customInput = globalThis.document.body.querySelector<HTMLInputElement>('#custom-overflow-input')!;
+      const customInput =
+        globalThis.document.body.querySelector<HTMLInputElement>('#custom-overflow-input')!;
       customInput.focus();
       await dom.key(customInput, 'Home');
       assert.equal(
@@ -1038,12 +1178,24 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
         <ComposerShell
           key="memo-button-count"
           primaryAnchorsLeft={[
-            <MemoBtn key="mb1" size="sm">MB1</MemoBtn>,
-            <MemoBtn key="mb2" size="sm">MB2</MemoBtn>,
-            <MemoBtn key="mb3" size="sm">MB3</MemoBtn>,
-            <MemoBtn key="mb4" size="sm">MB4</MemoBtn>,
+            <MemoBtn key="mb1" size="sm">
+              MB1
+            </MemoBtn>,
+            <MemoBtn key="mb2" size="sm">
+              MB2
+            </MemoBtn>,
+            <MemoBtn key="mb3" size="sm">
+              MB3
+            </MemoBtn>,
+            <MemoBtn key="mb4" size="sm">
+              MB4
+            </MemoBtn>,
           ]}
-          primaryAnchorsRight={<MemoBtn key="mb-stop" size="sm">停止</MemoBtn>}
+          primaryAnchorsRight={
+            <MemoBtn key="mb-stop" size="sm">
+              停止
+            </MemoBtn>
+          }
         >
           <textarea readOnly value="memo-btn" />
         </ComposerShell>,
@@ -1218,7 +1370,9 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
       assert.equal(ksNormal?.getAttribute('data-overflow-count'), '0');
       assert.equal(ksOverflow?.getAttribute('data-anchor-count'), '4');
       assert.equal(ksOverflow?.getAttribute('data-overflow-count'), '2');
-      const ksMore = ksOverflow?.querySelector<HTMLButtonElement>('[data-composer-overflow-trigger="true"]');
+      const ksMore = ksOverflow?.querySelector<HTMLButtonElement>(
+        '[data-composer-overflow-trigger="true"]',
+      );
       assert.ok(ksMore);
       await dom.click(ksMore);
       const ksA4 = globalThis.document.body.querySelector<HTMLButtonElement>(
@@ -1375,7 +1529,8 @@ describe('Step 1 Ten Atomic Primitives & Purified Primitives Behavior', () => {
 
       // Portaled Popover Tab bridging: Trigger -> Tab -> First -> Shift+Tab -> Trigger -> Tab -> First; Last -> Tab closes
       const popTrigger = dom.container.querySelector<HTMLButtonElement>('#edge-pop-trigger')!;
-      const popFirst = globalThis.document.body.querySelector<HTMLButtonElement>('#edge-pop-first')!;
+      const popFirst =
+        globalThis.document.body.querySelector<HTMLButtonElement>('#edge-pop-first')!;
       const popLast = globalThis.document.body.querySelector<HTMLButtonElement>('#edge-pop-last')!;
       popTrigger.focus();
       await dom.key(popTrigger, 'Tab');
@@ -1398,7 +1553,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
       return 'null';
     }
     const id = el.id ? `#${el.id}` : '';
-    const aria = el.getAttribute('aria-label') ? `[aria-label="${el.getAttribute('aria-label')}"]` : '';
+    const aria = el.getAttribute('aria-label')
+      ? `[aria-label="${el.getAttribute('aria-label')}"]`
+      : '';
     return `${el.tagName}${id}${aria}`;
   };
 
@@ -1422,7 +1579,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
       await dom.key(globalThis.document.activeElement ?? globalThis.document.body, 'k', {
         ctrlKey: true,
       });
-      const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
+      const cmdInput = globalThis.document.getElementById(
+        'cmd-palette-input',
+      ) as HTMLInputElement | null;
       assert.ok(cmdInput !== null, 'Ctrl+K must open CommandDialog');
       assert.equal(
         describeEl(globalThis.document.activeElement),
@@ -1499,8 +1658,13 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
       await dom.key(globalThis.document.activeElement ?? globalThis.document.body, 'k', {
         ctrlKey: true,
       });
-      const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
-      assert.ok(cmdInput !== null, 'Ctrl+K must open CommandDialog over ComposerShell overflow menu');
+      const cmdInput = globalThis.document.getElementById(
+        'cmd-palette-input',
+      ) as HTMLInputElement | null;
+      assert.ok(
+        cmdInput !== null,
+        'Ctrl+K must open CommandDialog over ComposerShell overflow menu',
+      );
       assert.equal(describeEl(globalThis.document.activeElement), describeEl(cmdInput));
 
       // First Escape must close CommandDialog first, keeping ComposerShell internal overflow menu open
@@ -1563,11 +1727,7 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
               open={popOpen}
               onOpenChange={setPopOpen}
               trigger={
-                <button
-                  id="shared-pop-trigger"
-                  type="button"
-                  onClick={() => setPopOpen((v) => !v)}
-                >
+                <button id="shared-pop-trigger" type="button" onClick={() => setPopOpen((v) => !v)}>
                   打开 Popover
                 </button>
               }
@@ -1602,7 +1762,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
 
       await dom.render(createElement(SharedPopoverA01Harness));
 
-      const popTrigger = globalThis.document.getElementById('shared-pop-trigger') as HTMLButtonElement;
+      const popTrigger = globalThis.document.getElementById(
+        'shared-pop-trigger',
+      ) as HTMLButtonElement;
       popTrigger.focus();
       await dom.click(popTrigger);
       assert.equal(globalThis.document.getElementById('shared-pop-inner') !== null, true);
@@ -1612,7 +1774,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
         openCmdProgrammatic?.();
         await flushMicrotasks();
       });
-      const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
+      const cmdInput = globalThis.document.getElementById(
+        'cmd-palette-input',
+      ) as HTMLInputElement | null;
       assert.ok(cmdInput !== null);
       assert.equal(describeEl(globalThis.document.activeElement), describeEl(cmdInput));
 
@@ -1689,7 +1853,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
 
       await dom.render(createElement(SharedPillA01Harness));
 
-      const pillTrigger = dom.container.querySelector<HTMLButtonElement>('.ui-pill-select__trigger')!;
+      const pillTrigger = dom.container.querySelector<HTMLButtonElement>(
+        '.ui-pill-select__trigger',
+      )!;
       pillTrigger.focus();
       await dom.key(pillTrigger, 'ArrowDown');
       assert.equal(globalThis.document.body.querySelector('.ui-pill-select__menu') !== null, true);
@@ -1698,7 +1864,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
         openCmdProgrammatic?.();
         await flushMicrotasks();
       });
-      const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
+      const cmdInput = globalThis.document.getElementById(
+        'cmd-palette-input',
+      ) as HTMLInputElement | null;
       assert.ok(cmdInput !== null);
       assert.equal(describeEl(globalThis.document.activeElement), describeEl(cmdInput));
 
@@ -1775,12 +1943,16 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
         openCmdProgrammatic?.();
         await flushMicrotasks();
       });
-      const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
+      const cmdInput = globalThis.document.getElementById(
+        'cmd-palette-input',
+      ) as HTMLInputElement | null;
       assert.ok(cmdInput !== null);
 
       // Mousedown inside the topmost CommandDialog must NOT dismiss the older Popover underneath
       await act(async () => {
-        cmdInput.dispatchEvent(new globalThis.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        cmdInput.dispatchEvent(
+          new globalThis.MouseEvent('mousedown', { bubbles: true, cancelable: true }),
+        );
         await flushMicrotasks();
       });
       assert.equal(
@@ -1816,7 +1988,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
         const dialogEl = globalThis.document.querySelector<HTMLElement>(dialogSelector);
         assert.ok(dialogEl !== null, `${kind} must mount`);
 
-        const innerButtons = Array.from(dialogEl.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+        const innerButtons = Array.from(
+          dialogEl.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
+        );
         assert.ok(
           innerButtons.length > 1,
           `${kind} in KitchenSinkPreview must have > 1 focusable button to test non-first control focus`,
@@ -1827,7 +2001,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
 
         // Open CommandDialog via Ctrl+K from inside Drawer/Modal
         await dom.key(nonFirstControl, 'k', { ctrlKey: true });
-        const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
+        const cmdInput = globalThis.document.getElementById(
+          'cmd-palette-input',
+        ) as HTMLInputElement | null;
         assert.ok(cmdInput !== null, `Ctrl+K inside ${kind} must open CommandDialog`);
         assert.equal(
           describeEl(globalThis.document.activeElement),
@@ -1860,7 +2036,11 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
         // First Escape closes CommandDialog and returns focus to original inner control
         await dom.key(cmdInput, 'Escape');
         assert.equal(globalThis.document.getElementById('cmd-palette-input') === null, true);
-        assert.equal(globalThis.document.querySelector(dialogSelector) !== null, true, `${kind} must remain open after Esc #1`);
+        assert.equal(
+          globalThis.document.querySelector(dialogSelector) !== null,
+          true,
+          `${kind} must remain open after Esc #1`,
+        );
         assert.equal(
           describeEl(globalThis.document.activeElement),
           describeEl(nonFirstControl),
@@ -1918,11 +2098,7 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
               />
 
               {kind === 'drawer' ? (
-                <Drawer
-                  open={dialogOpen}
-                  onClose={() => setDialogOpen(false)}
-                  title="共享抽屉"
-                >
+                <Drawer open={dialogOpen} onClose={() => setDialogOpen(false)} title="共享抽屉">
                   <button id="shared-inner-first" type="button">
                     抽屉按钮一
                   </button>
@@ -1931,11 +2107,7 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
                   </button>
                 </Drawer>
               ) : (
-                <Modal
-                  open={dialogOpen}
-                  onClose={() => setDialogOpen(false)}
-                  title="共享弹窗"
-                >
+                <Modal open={dialogOpen} onClose={() => setDialogOpen(false)} title="共享弹窗">
                   <button id="shared-inner-first" type="button">
                     弹窗按钮一
                   </button>
@@ -1949,11 +2121,15 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
         }
 
         await dom.render(createElement(SharedA02Harness));
-        const trigger = globalThis.document.getElementById(`shared-trigger-${kind}`) as HTMLButtonElement;
+        const trigger = globalThis.document.getElementById(
+          `shared-trigger-${kind}`,
+        ) as HTMLButtonElement;
         trigger.focus();
         await dom.click(trigger);
 
-        const secondInner = globalThis.document.getElementById('shared-inner-second') as HTMLButtonElement;
+        const secondInner = globalThis.document.getElementById(
+          'shared-inner-second',
+        ) as HTMLButtonElement;
         assert.ok(secondInner !== null);
         secondInner.focus();
         assert.equal(describeEl(globalThis.document.activeElement), describeEl(secondInner));
@@ -1974,7 +2150,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
           openCmdExternal?.();
           await flushMicrotasks();
         });
-        const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
+        const cmdInput = globalThis.document.getElementById(
+          'cmd-palette-input',
+        ) as HTMLInputElement | null;
         assert.ok(cmdInput !== null);
         assert.equal(
           describeEl(globalThis.document.activeElement),
@@ -2067,16 +2245,22 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
 
       await dom.render(createElement(StableCallbackHarness));
 
-      const openDrawer = globalThis.document.getElementById('stable-open-drawer') as HTMLButtonElement;
+      const openDrawer = globalThis.document.getElementById(
+        'stable-open-drawer',
+      ) as HTMLButtonElement;
       const openCmd = globalThis.document.getElementById('stable-open-cmd') as HTMLButtonElement;
 
       openDrawer.focus();
       await dom.click(openDrawer);
-      const drawerInner = globalThis.document.getElementById('stable-drawer-inner') as HTMLButtonElement;
+      const drawerInner = globalThis.document.getElementById(
+        'stable-drawer-inner',
+      ) as HTMLButtonElement;
       drawerInner.focus();
 
       await dom.click(openCmd);
-      const cmdInput = globalThis.document.getElementById('cmd-palette-input') as HTMLInputElement | null;
+      const cmdInput = globalThis.document.getElementById(
+        'cmd-palette-input',
+      ) as HTMLInputElement | null;
       assert.ok(cmdInput !== null);
       assert.equal(describeEl(globalThis.document.activeElement), describeEl(cmdInput));
 
@@ -2129,7 +2313,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
         </div>,
       );
 
-      const outsideBtn = globalThis.document.getElementById('outside-action-btn') as HTMLButtonElement;
+      const outsideBtn = globalThis.document.getElementById(
+        'outside-action-btn',
+      ) as HTMLButtonElement;
       outsideBtn.focus();
       assert.equal(describeEl(globalThis.document.activeElement), describeEl(outsideBtn));
 
@@ -2186,7 +2372,9 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
       outerBtn.focus();
       await dom.click(outerBtn);
 
-      const innerPopTrigger = globalThis.document.getElementById('drawer-inner-pop-trigger') as HTMLButtonElement;
+      const innerPopTrigger = globalThis.document.getElementById(
+        'drawer-inner-pop-trigger',
+      ) as HTMLButtonElement;
       assert.ok(innerPopTrigger !== null);
       innerPopTrigger.focus();
       await dom.click(innerPopTrigger);
@@ -2195,7 +2383,10 @@ describe('REVIEW A-01 / A-02 Overlay Focus & Layering Regressions (Host vs Share
       // Esc #1 closes ONLY the newer inner Popover, keeping Drawer open
       await dom.key(innerPopTrigger, 'Escape');
       assert.equal(globalThis.document.getElementById('drawer-inner-pop-action') === null, true);
-      assert.ok(globalThis.document.querySelector('.drawer-slide') !== null, 'Drawer must stay open after inner Popover closes');
+      assert.ok(
+        globalThis.document.querySelector('.drawer-slide') !== null,
+        'Drawer must stay open after inner Popover closes',
+      );
       assert.equal(describeEl(globalThis.document.activeElement), describeEl(innerPopTrigger));
 
       // Esc #2 closes Drawer and restores focus to outerBtn

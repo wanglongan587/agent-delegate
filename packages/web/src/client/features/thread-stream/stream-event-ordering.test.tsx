@@ -3,7 +3,12 @@ import { afterEach, describe, it } from 'node:test';
 import type { EventEnvelope, Message, Workspace } from '@agent-delegate/contracts';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { DaemonWsClient, type WebSocketLike } from '../../shared/api/ws-client.js';
-import { createAppStore, getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  createAppStore,
+  getSharedWsClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { createChatStore, useChatStore } from './model.js';
 import { usePlanStore } from '../plan-dag/model.js';
 

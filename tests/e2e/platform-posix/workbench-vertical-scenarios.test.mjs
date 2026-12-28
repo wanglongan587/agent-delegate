@@ -151,12 +151,24 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
   it('[T4][F1][F2][F3][F4][F9][F12][F20] T4-01: first-run onboarding journey (monorepo guardrail -> daemon start -> 0700/0600 init -> Doctor + auth -> daemon stop)', async () => {
     // 1. Pure-Node 3-package workspace & zero legacy/native checks
     for (const pkg of ['packages/contracts', 'packages/daemon', 'packages/web']) {
-      assert.equal(fs.existsSync(path.join(REPO_ROOT, pkg, 'package.json')), true, `Missing ${pkg}/package.json`);
+      assert.equal(
+        fs.existsSync(path.join(REPO_ROOT, pkg, 'package.json')),
+        true,
+        `Missing ${pkg}/package.json`,
+      );
     }
     for (const legacy of REMOVED_LEGACY_FILES) {
-      assert.equal(fs.existsSync(path.join(REPO_ROOT, legacy)), false, `Legacy v1 file must not exist: ${legacy}`);
+      assert.equal(
+        fs.existsSync(path.join(REPO_ROOT, legacy)),
+        false,
+        `Legacy v1 file must not exist: ${legacy}`,
+      );
     }
-    assert.equal(hasNativeArtifacts(path.join(REPO_ROOT, 'node_modules')), false, 'Zero .node/binding.gyp native artifacts allowed');
+    assert.equal(
+      hasNativeArtifacts(path.join(REPO_ROOT, 'node_modules')),
+      false,
+      'Zero .node/binding.gyp native artifacts allowed',
+    );
 
     const world = createTestWorld({ label: 't4-01-onboard' });
     const cliEnv = fakeCliEnv(world.fakeHome);
@@ -188,7 +200,10 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
       assertCleanCliResult(docInitial, { expectedExit: 0 });
       assert.equal(docInitial.json?.git?.installed, true);
       assert.equal(docInitial.json?.adapters?.length, 5);
-      assert.equal(docInitial.json.adapters.every((a) => a.installed === true), true);
+      assert.equal(
+        docInitial.json.adapters.every((a) => a.installed === true),
+        true,
+      );
 
       // 5. Seed 0600 host credentials & refresh Doctor
       world.seedCliAuth({
@@ -236,9 +251,17 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
 
     try {
       const roster = [
-        { adapterId: 'claude-code', sessionId: 'room-claude-02', systemPrompt: 'Systems Architect' },
+        {
+          adapterId: 'claude-code',
+          sessionId: 'room-claude-02',
+          systemPrompt: 'Systems Architect',
+        },
         { adapterId: 'codex', sessionId: 'room-codex-02', systemPrompt: 'Security Auditor' },
-        { adapterId: 'opencode', sessionId: 'room-opencode-02', systemPrompt: 'Performance Engineer' },
+        {
+          adapterId: 'opencode',
+          sessionId: 'room-opencode-02',
+          systemPrompt: 'Performance Engineer',
+        },
         { adapterId: 'pi', sessionId: 'room-pi-02', systemPrompt: 'QA Specialist' },
       ];
 
@@ -252,8 +275,8 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
             readOnly: true,
             prompt: `[scenario:happy-tools] architecture review (${agent.adapterId})`,
             cwd: repo.repoDir,
-          })
-        )
+          }),
+        ),
       );
 
       const targetIds = new Set(results.map((r) => r.runId));
@@ -284,7 +307,11 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
           } catch {}
           return completedSeen.size === targetIds.size;
         },
-        { timeoutMs: 8000, intervalMs: 25, message: 'All 4 group room turns must stream turn_completed' }
+        {
+          timeoutMs: 8000,
+          intervalMs: 25,
+          message: 'All 4 group room turns must stream turn_completed',
+        },
       );
 
       assertMonotonicEnvelopes(wsEnvs, { expectedFirstSeq: seqBefore + 1 });
@@ -294,9 +321,12 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
         assertMode(path.join(daemon.stateDir, 'sessions', r.sessionId), 0o700);
         assertMode(r.detail.logPath, 0o600);
         const toolEvents = getCanonicalEventsFromDetail(r.detail).filter(
-          (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished'
+          (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished',
         );
-        assert.ok(toolEvents.length >= 2, `Expected >= 2 trajectory tool events for ${r.detail.adapterId}`);
+        assert.ok(
+          toolEvents.length >= 2,
+          `Expected >= 2 trajectory tool events for ${r.detail.adapterId}`,
+        );
         for (const ev of toolEvents) {
           assertRawLogPointerSlice(ev.rawPointer, `T4-02 ${r.detail.adapterId} ${ev.type}`);
         }
@@ -398,7 +428,7 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
         assert.equal(
           fs.existsSync(path.join(repo.repoDir, forbidden)),
           false,
-          `T4-03 Turn 2 leaked agent-delegate config/sandbox artifact "${forbidden}" into business repo`
+          `T4-03 Turn 2 leaked agent-delegate config/sandbox artifact "${forbidden}" into business repo`,
         );
       }
     } finally {
@@ -466,16 +496,22 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
             const f = tab2.frames.shift();
             if (f?.json?.type === 'event' && f.json.event) tab2Events.push(f.json.event);
           }
-          const curLast = tab2Events.length > 0 ? tab2Events[tab2Events.length - 1].seq_id : lastSeenSeq;
+          const curLast =
+            tab2Events.length > 0 ? tab2Events[tab2Events.length - 1].seq_id : lastSeenSeq;
           if (curLast >= headSeq) return true;
           try {
             const next = await tab2.nextFrame(250);
             if (next?.json?.type === 'event' && next.json.event) tab2Events.push(next.json.event);
           } catch {}
-          const updated = tab2Events.length > 0 ? tab2Events[tab2Events.length - 1].seq_id : lastSeenSeq;
+          const updated =
+            tab2Events.length > 0 ? tab2Events[tab2Events.length - 1].seq_id : lastSeenSeq;
           return updated >= headSeq;
         },
-        { timeoutMs: 8000, intervalMs: 20, message: `Tab 2 did not catch up to headSeq=${headSeq}` }
+        {
+          timeoutMs: 8000,
+          intervalMs: 20,
+          message: `Tab 2 did not catch up to headSeq=${headSeq}`,
+        },
       );
 
       const combined = [...tab1Events, ...tab2Events].filter((e) => e.seq_id <= headSeq);
@@ -486,7 +522,10 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
       const expectedSeqs = httpAll.json.events
         .filter((e) => e.seq_id <= headSeq)
         .map((e) => e.seq_id);
-      assert.deepEqual(combined.map((e) => e.seq_id), expectedSeqs);
+      assert.deepEqual(
+        combined.map((e) => e.seq_id),
+        expectedSeqs,
+      );
 
       for (const detail of [cDetail, xDetail1, xDetail2]) {
         for (const ev of getCanonicalEventsFromDetail(detail)) {
@@ -505,7 +544,13 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
     const repo = world.createGitRepo({ label: 't4-05-cli-cockpit' });
     const seqBefore = await daemon.latestSeqId();
 
-    const watcher = daemon.spawnCli(['events', 'watch', '--after-seq', String(seqBefore), '--json']);
+    const watcher = daemon.spawnCli([
+      'events',
+      'watch',
+      '--after-seq',
+      String(seqBefore),
+      '--json',
+    ]);
     try {
       const healthCli = await daemon.runCli(['health', '--json']);
       assertCleanCliResult(healthCli, { expectedExit: 0 });
@@ -596,7 +641,11 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
       await watcher.waitForLine((line) => {
         try {
           const ex = extractCanonicalEvent(JSON.parse(line));
-          return ex?.runId === hangRunId && ex?.canonicalType === 'turn_failed' && ex?.event?.reason === 'aborted';
+          return (
+            ex?.runId === hangRunId &&
+            ex?.canonicalType === 'turn_failed' &&
+            ex?.event?.reason === 'aborted'
+          );
         } catch {
           return false;
         }
@@ -636,12 +685,20 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
         });
         assert.equal(addValid.status, 0, `git worktree add wt-valid failed: ${addValid.stderr}`);
 
-        const addInvalid = spawnSync('git', ['worktree', 'add', '-b', 'subtask/invalid', wtInvalid], {
-          cwd: mainRepo.repoDir,
-          env: gitEnv,
-          encoding: 'utf8',
-        });
-        assert.equal(addInvalid.status, 0, `git worktree add wt-invalid failed: ${addInvalid.stderr}`);
+        const addInvalid = spawnSync(
+          'git',
+          ['worktree', 'add', '-b', 'subtask/invalid', wtInvalid],
+          {
+            cwd: mainRepo.repoDir,
+            env: gitEnv,
+            encoding: 'utf8',
+          },
+        );
+        assert.equal(
+          addInvalid.status,
+          0,
+          `git worktree add wt-invalid failed: ${addInvalid.stderr}`,
+        );
 
         const [claudeRev, ocRev, piValid, piInvalid] = await Promise.all([
           startAndWaitForDriverRun(daemon, {
@@ -678,11 +735,13 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
         assert.equal(piInvalid.detail.status, 'failed');
         assert.ok(
           getCanonicalEventsFromDetail(piInvalid.detail).some(
-            (e) => e.type === 'turn_failed' && e.reason === 'error'
-          )
+            (e) => e.type === 'turn_failed' && e.reason === 'error',
+          ),
         );
-        mainRepo.assertZeroGitPollution('T4-06 mainRepo must remain spotless across subtask worktrees');
-      }
+        mainRepo.assertZeroGitPollution(
+          'T4-06 mainRepo must remain spotless across subtask worktrees',
+        );
+      },
     );
   });
 });

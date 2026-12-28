@@ -16,8 +16,12 @@ function findSystemPlaywrightEntry() {
       try {
         for (const ent of fs.readdirSync(npxCacheDir, { withFileTypes: true })) {
           if (!ent.isDirectory()) continue;
-          candidates.push(path.join(npxCacheDir, ent.name, 'node_modules', 'playwright', 'index.mjs'));
-          candidates.push(path.join(npxCacheDir, ent.name, 'node_modules', 'playwright-core', 'index.mjs'));
+          candidates.push(
+            path.join(npxCacheDir, ent.name, 'node_modules', 'playwright', 'index.mjs'),
+          );
+          candidates.push(
+            path.join(npxCacheDir, ent.name, 'node_modules', 'playwright-core', 'index.mjs'),
+          );
         }
       } catch {
         // Ignore unreadable npx cache.
@@ -175,7 +179,11 @@ async function runBrowserSmoke() {
       search: window.location.search,
       storedToken: window.sessionStorage.getItem('agent_delegate_daemon_token'),
     }));
-    assert.equal(locationCheck.hash, '', `Expected #token= scrubbed from URL hash, got ${locationCheck.hash}`);
+    assert.equal(
+      locationCheck.hash,
+      '',
+      `Expected #token= scrubbed from URL hash, got ${locationCheck.hash}`,
+    );
     assert.equal(locationCheck.search, '', `Expected empty URL query, got ${locationCheck.search}`);
     assert.equal(locationCheck.storedToken, d.token);
 
@@ -184,7 +192,10 @@ async function runBrowserSmoke() {
     await settingsNav.waitFor({ state: 'visible', timeout: 10_000 });
     const navItems = await settingsNav.locator('.settings-category-tab').allTextContents();
     // Presence v6：设置页 3 项分类 tab（引擎 / 角色工坊 / 通用；记忆与规则独立为左侧第四主表面）
-    assert.deepEqual(navItems.map((s) => s.trim()), ['引擎', '角色工坊', '通用']);
+    assert.deepEqual(
+      navItems.map((s) => s.trim()),
+      ['引擎', '角色工坊', '通用'],
+    );
 
     // 07 §8.2 #17 / A12：设置页「运行态总览」裸指标行（WebSocket/并发/轮次/Token）已移除；
     // 引擎卡保留额度与并发，这里改为断言引擎卡本身的内容。
@@ -214,7 +225,10 @@ async function runBrowserSmoke() {
 
     // Switch to 角色工坊 (2nd Settings tab) -> RosterView & zero "沙箱"
     await settingsNav.locator('button', { hasText: '角色工坊' }).click();
-    await page.locator('#view-settings').getByRole('heading', { name: 'Main Planner' }).waitFor({ state: 'visible', timeout: 10_000 });
+    await page
+      .locator('#view-settings')
+      .getByRole('heading', { name: 'Main Planner' })
+      .waitFor({ state: 'visible', timeout: 10_000 });
     await page.locator('#roster-name-input').waitFor({ state: 'visible', timeout: 10_000 });
     assert.equal(
       ((await page.locator('#view-settings').textContent()) ?? '').includes('沙箱'),
@@ -223,7 +237,9 @@ async function runBrowserSmoke() {
     );
 
     await page.keyboard.press('Escape');
-    await page.locator('aside[aria-label="主导航与工作空间列表"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await page
+      .locator('aside[aria-label="主导航与工作空间列表"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // 2. Real empty state -> Zero-config Git repo import & Non-Git local folder import
     const emptyGuide = page.locator('section[aria-label="导入工作目录引导"]');
@@ -241,9 +257,20 @@ async function runBrowserSmoke() {
     await importDialog.locator('#input-import-path').fill(gitRepo.repoDir);
     await importDialog.getByRole('button', { name: '自动探测并导入' }).click();
     await importDialog.waitFor({ state: 'hidden', timeout: 10_000 });
-    await page.locator('#topbar-breadcrumb').getByText('main').waitFor({ state: 'visible', timeout: 10_000 });
-    assert.equal(await page.locator('#btn-cmd-palette').count(), 0, '#btn-cmd-palette must be removed');
-    assert.equal(await page.locator('#btn-worktree-gc').count(), 0, '#btn-worktree-gc must be removed');
+    await page
+      .locator('#topbar-breadcrumb')
+      .getByText('main')
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    assert.equal(
+      await page.locator('#btn-cmd-palette').count(),
+      0,
+      '#btn-cmd-palette must be removed',
+    );
+    assert.equal(
+      await page.locator('#btn-worktree-gc').count(),
+      0,
+      '#btn-worktree-gc must be removed',
+    );
 
     // Import Non-Git local folder -> unified vocab "本地目录"
     await page.locator('#left-sidebar').getByRole('button', { name: '导入' }).click();
@@ -251,23 +278,37 @@ async function runBrowserSmoke() {
     await importDialog.locator('#input-import-path').fill(folderDir);
     await importDialog.getByRole('button', { name: '自动探测并导入' }).click();
     await importDialog.waitFor({ state: 'hidden', timeout: 10_000 });
-    await page.locator('#topbar-breadcrumb').getByText('本地目录').waitFor({ state: 'visible', timeout: 10_000 });
+    await page
+      .locator('#topbar-breadcrumb')
+      .getByText('本地目录')
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // Folder + menu hides 新建工作树; click 新建对话 -> zero modal local thread
-    const folderWsRow = page.locator('#left-sidebar .ws-header-row', { hasText: 'Q4-PRD-Folder' }).first();
+    const folderWsRow = page
+      .locator('#left-sidebar .ws-header-row', { hasText: 'Q4-PRD-Folder' })
+      .first();
     await folderWsRow.hover();
     await folderWsRow.locator('button[aria-label="新建 Q4-PRD-Folder 协作"]').click();
-    const folderMenu = page.locator('#left-sidebar [role="menu"][aria-label="Q4-PRD-Folder 新建菜单"]');
+    const folderMenu = page.locator(
+      '#left-sidebar [role="menu"][aria-label="Q4-PRD-Folder 新建菜单"]',
+    );
     await folderMenu.waitFor({ state: 'visible', timeout: 10_000 });
     assert.deepEqual(
       (await folderMenu.locator('[role="menuitem"]').allTextContents()).map((s) => s.trim()),
       ['新建对话', '新建群聊'],
     );
     await folderMenu.locator('[role="menuitem"]', { hasText: '新建对话' }).click();
-    await page.locator('#center-header h1').getByText(/新对话/).waitFor({ state: 'visible', timeout: 10_000 });
+    await page
+      .locator('#center-header h1')
+      .getByText(/新对话/)
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // Clean thread hides #btn-toggle-diff
-    assert.equal(await page.locator('#btn-toggle-diff').count(), 0, 'Clean thread must hide 查看变更 button');
+    assert.equal(
+      await page.locator('#btn-toggle-diff').count(),
+      0,
+      'Clean thread must hide 查看变更 button',
+    );
 
     // 3. Git workspace -> + 3-in-1 menu -> 新建工作树 (Worktree header badge) + UnifiedComposer
     const gitWsRow = page.locator('#left-sidebar .ws-header-row', { hasText: 'repo' }).first();
@@ -283,7 +324,9 @@ async function runBrowserSmoke() {
     );
     await gitMenu.locator('[role="menuitem"]', { hasText: '新建工作树' }).click();
     // Presence v6：页头面包屑显示 repo，工作树隔离态在 .center-header-repo 的 title 属性中体现
-    await page.locator('#topbar-breadcrumb .center-header-repo[title*="工作树"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await page
+      .locator('#topbar-breadcrumb .center-header-repo[title*="工作树"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // UnifiedComposer selector hides xhigh on claude-code and shows xhigh on codex
     const roleCapsuleBtn = page.locator('#composer-mount button.capsule-btn').first();
@@ -293,21 +336,33 @@ async function runBrowserSmoke() {
     await roleMenu.waitFor({ state: 'visible', timeout: 10_000 });
     const claudeChoice = roleMenu.locator('button.engine-choice[data-adapter-id="claude-code"]');
     await claudeChoice.click();
-    await roleMenu.locator('button.engine-choice[data-adapter-id="claude-code"][aria-checked="true"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await roleMenu
+      .locator('button.engine-choice[data-adapter-id="claude-code"][aria-checked="true"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
     const effortGroup = roleMenu.locator('[role="group"][aria-label="本会话推理强度覆盖"]');
-    await effortGroup.getByRole('button', { name: '高', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
-    await effortGroup.getByRole('button', { name: '极高', exact: true }).waitFor({ state: 'hidden', timeout: 10_000 });
+    await effortGroup
+      .getByRole('button', { name: '高', exact: true })
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await effortGroup
+      .getByRole('button', { name: '极高', exact: true })
+      .waitFor({ state: 'hidden', timeout: 10_000 });
 
     // Select Codex engine explicitly — popover stays open and immediately updates efforts
     await roleMenu.locator('button.engine-choice[data-adapter-id="codex"]').click();
-    await roleMenu.locator('button.engine-choice[data-adapter-id="codex"][aria-checked="true"]').waitFor({ state: 'visible', timeout: 10_000 });
-    await effortGroup.getByRole('button', { name: '极高', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    await roleMenu
+      .locator('button.engine-choice[data-adapter-id="codex"][aria-checked="true"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await effortGroup
+      .getByRole('button', { name: '极高', exact: true })
+      .waitFor({ state: 'visible', timeout: 10_000 });
     await roleCapsuleBtn.click();
     await roleMenu.waitFor({ state: 'hidden', timeout: 10_000 });
 
     // 4. Edit file in worktree -> conditional 查看变更 -> collapsed-by-default 侧栏 diff 面板（RightWorkbench）-> expand -> Unified/Split -> 还原/撤销 -> 丢弃变更 & 合入主分支
     const composer = page.locator('#composer-input');
-    await composer.fill('[scenario:worktree-edit] [edit:src/smoke-m3.ts] Create M3 smoke diff file');
+    await composer.fill(
+      '[scenario:worktree-edit] [edit:src/smoke-m3.ts] Create M3 smoke diff file',
+    );
     const smokeSendButton = page.locator('#composer-mount button', { hasText: '发送' });
     if (await smokeSendButton.isDisabled()) {
       const diagnostics = {
@@ -327,12 +382,17 @@ async function runBrowserSmoke() {
       });
     }
     await smokeSendButton.click();
-    await page.locator('#center-stream .turn-body').getByText('Wrote src/smoke-m3.ts').waitFor({ state: 'visible', timeout: 25_000 });
+    await page
+      .locator('#center-stream .turn-body')
+      .getByText('Wrote src/smoke-m3.ts')
+      .waitFor({ state: 'visible', timeout: 25_000 });
     // Wait for turn completion & diff badge so the persisted message is stable before expanding the tool group
     const toggleDiffBtn = page.locator('#btn-toggle-diff');
     await toggleDiffBtn.waitFor({ state: 'visible', timeout: 15_000 });
     const shellGroupToggle = page
-      .locator('#center-stream .turn-tool-group-toggle[aria-expanded="false"]', { hasText: /1 条命令|运行了命令/ })
+      .locator('#center-stream .turn-tool-group-toggle[aria-expanded="false"]', {
+        hasText: /1 条命令|运行了命令/,
+      })
       .first();
     await shellGroupToggle.waitFor({ state: 'visible', timeout: 15_000 });
     await shellGroupToggle.click();
@@ -343,18 +403,30 @@ async function runBrowserSmoke() {
     }
     const shellCard = page.locator('#center-stream .codex-shell-card').first();
     await shellCard.waitFor({ state: 'visible', timeout: 10_000 });
-    await shellCard.locator('.codex-shell-card-cmd').getByText('$ write src/smoke-m3.ts').waitFor({ state: 'visible', timeout: 10_000 });
-    await shellCard.locator('.codex-shell-card-foot').getByText(/完成|exit 0|成功/).waitFor({ state: 'visible', timeout: 10_000 });
+    await shellCard
+      .locator('.codex-shell-card-cmd')
+      .getByText('$ write src/smoke-m3.ts')
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await shellCard
+      .locator('.codex-shell-card-foot')
+      .getByText(/完成|exit 0|成功/)
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // Diff pane stays collapsed by default, conditional 查看变更 appears in topbar
     const diffPane = page.locator('#diff-pane');
-    assert.equal(await diffPane.isVisible(), false, '侧栏 diff 面板 must stay collapsed by default');
+    assert.equal(
+      await diffPane.isVisible(),
+      false,
+      '侧栏 diff 面板 must stay collapsed by default',
+    );
     assert.match((await toggleDiffBtn.textContent()) ?? '', /查看变更/);
     await toggleDiffBtn.click();
 
     await diffPane.waitFor({ state: 'visible', timeout: 10_000 });
     assert.match((await diffPane.locator('.v6-ev-head').textContent()) ?? '', /变更/);
-    await diffPane.locator('[data-ev-tab="changes"][aria-selected="true"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await diffPane
+      .locator('[data-ev-tab="changes"][aria-selected="true"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
     const smokeFileBlock = diffPane.locator('[data-diff-path="src/smoke-m3.ts"]');
     await smokeFileBlock.waitFor({ state: 'visible', timeout: 15_000 });
 
@@ -365,13 +437,23 @@ async function runBrowserSmoke() {
     // Unified / 双栏对比 toggle
     const viewGroup = diffPane.locator('[role="group"][aria-label="对比视图模式"]');
     await viewGroup.getByRole('button', { name: '双栏对比' }).click();
-    await smokeFileBlock.locator('.diff-split-grid').first().waitFor({ state: 'visible', timeout: 10_000 });
+    await smokeFileBlock
+      .locator('.diff-split-grid')
+      .first()
+      .waitFor({ state: 'visible', timeout: 10_000 });
     await viewGroup.getByRole('button', { name: '统一视图' }).click();
-    await smokeFileBlock.locator('.diff-code-table').first().waitFor({ state: 'visible', timeout: 10_000 });
+    await smokeFileBlock
+      .locator('.diff-code-table')
+      .first()
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // Verify worktree action buttons 合入主分支 and 丢弃变更
-    await diffPane.getByRole('button', { name: '合入主分支' }).waitFor({ state: 'visible', timeout: 10_000 });
-    await diffPane.getByRole('button', { name: '丢弃变更' }).waitFor({ state: 'visible', timeout: 10_000 });
+    await diffPane
+      .getByRole('button', { name: '合入主分支' })
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await diffPane
+      .getByRole('button', { name: '丢弃变更' })
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // File-level 还原 (with disk-write confirmation dialog) + 撤销还原
     await smokeFileBlock.locator('.diff-file-head').getByRole('button', { name: '还原' }).click();
@@ -381,7 +463,10 @@ async function runBrowserSmoke() {
     const undoRevertToastBtn = diffPane.locator('[data-act="toast-undo-revert"]');
     await undoRevertToastBtn.waitFor({ state: 'visible', timeout: 10_000 });
     await undoRevertToastBtn.click();
-    await smokeFileBlock.locator('.diff-file-head').getByRole('button', { name: '还原' }).waitFor({ state: 'visible', timeout: 10_000 });
+    await smokeFileBlock
+      .locator('.diff-file-head')
+      .getByRole('button', { name: '还原' })
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // Return from Full-Width Review and collapse before responsive 900x800 check
     await assertNoHorizontalOverflow(page, 'worktree-diff 1440x900');
@@ -397,10 +482,15 @@ async function runBrowserSmoke() {
     await splitSwitch.getByRole('button', { name: '变更' }).click();
     await diffPane.waitFor({ state: 'visible', timeout: 10_000 });
     await assertNoHorizontalOverflow(page, '900x800 (diff)');
-    await page.locator('#stage-header #split-pane-switch').getByRole('button', { name: '对话' }).click();
+    await page
+      .locator('#stage-header #split-pane-switch')
+      .getByRole('button', { name: '对话' })
+      .click();
     await page.locator('#center-pane').waitFor({ state: 'visible', timeout: 10_000 });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForFunction(() => !window.matchMedia('(max-width: 1023px)').matches, null, { timeout: 10_000 });
+    await page.waitForFunction(() => !window.matchMedia('(max-width: 1023px)').matches, null, {
+      timeout: 10_000,
+    });
 
     // Merge worktree changes via 合入主分支 (Full-Width Review)
     // Returning to desktop after opening narrow diff restores per-channel open state
@@ -415,13 +505,20 @@ async function runBrowserSmoke() {
     await maximizeBtn.click();
 
     // Also verify 丢弃变更 on another worktree edit
-    await composer.fill('[scenario:worktree-edit] [edit:src/smoke-discard.ts] Create file to discard');
+    await composer.fill(
+      '[scenario:worktree-edit] [edit:src/smoke-discard.ts] Create file to discard',
+    );
     await page.locator('#composer-mount button', { hasText: '发送' }).click();
-    await page.locator('#center-stream .turn-body').getByText('Wrote src/smoke-discard.ts').waitFor({ state: 'visible', timeout: 25_000 });
+    await page
+      .locator('#center-stream .turn-body')
+      .getByText('Wrote src/smoke-discard.ts')
+      .waitFor({ state: 'visible', timeout: 25_000 });
     if (!(await diffPane.isVisible())) {
       await toggleDiffBtn.click();
     }
-    await diffPane.locator('[data-diff-path="src/smoke-discard.ts"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await diffPane
+      .locator('[data-diff-path="src/smoke-discard.ts"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
     await maximizeBtn.click();
     await diffPane.getByRole('button', { name: '丢弃变更' }).click();
     const confirmDiscardBtn = page.locator('#worktree-action-dialog #btn-worktree-confirm');
@@ -442,7 +539,11 @@ async function runBrowserSmoke() {
     const groupModal = page.locator('[role="dialog"][aria-modal="true"]', { hasText: '新建群聊' });
     await groupModal.waitFor({ state: 'visible', timeout: 10_000 });
     const createGroupSubmit = groupModal.getByRole('button', { name: /创建群聊/ });
-    assert.equal(await createGroupSubmit.isDisabled(), true, '<2 members must disable group create button');
+    assert.equal(
+      await createGroupSubmit.isDisabled(),
+      true,
+      '<2 members must disable group create button',
+    );
 
     const checkboxes = groupModal.locator('label.check-row input[type="checkbox"]');
     await checkboxes.nth(0).check();
@@ -463,11 +564,15 @@ async function runBrowserSmoke() {
     // Open RoomMembersModal via Presence v6 group menu -> verify Auto/member & Lead badge
     await groupMenuBtn.click();
     await page.locator('#menu-item-group-members').click();
-    const membersModal = page.locator('[role="dialog"][aria-modal="true"]', { hasText: '群成员与默认回复' });
+    const membersModal = page.locator('[role="dialog"][aria-modal="true"]', {
+      hasText: '群成员与默认回复',
+    });
     await membersModal.waitFor({ state: 'visible', timeout: 10_000 });
     await membersModal.getByText('Auto 智能路由').waitFor({ state: 'visible', timeout: 10_000 });
     await membersModal.getByText('指定成员回复').waitFor({ state: 'visible', timeout: 10_000 });
-    await membersModal.getByText('主责 Lead', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    await membersModal
+      .getByText('主责 Lead', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10_000 });
     await membersModal.getByRole('button', { name: '完成' }).click();
     await membersModal.waitFor({ state: 'hidden', timeout: 10_000 });
 
@@ -494,7 +599,9 @@ async function runBrowserSmoke() {
     await page.locator('button.sidebar-settings-trigger').click();
     await settingsNav.waitFor({ state: 'visible', timeout: 10_000 });
     await page.keyboard.press('Escape');
-    await page.locator('aside[aria-label="主导航与工作空间列表"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await page
+      .locator('aside[aria-label="主导航与工作空间列表"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
     assert.equal(await composer.inputValue(), draftText);
 
     // 07 §8.2 #10：主题开关已从顶栏移到 设置·通用；顶栏不再有该按钮。
@@ -504,11 +611,19 @@ async function runBrowserSmoke() {
     await settingsNav.locator('[data-settings-section="general"]').click();
     await page.locator('#settings-general').waitFor({ state: 'visible', timeout: 10_000 });
     await page.locator('[data-theme-option="light"]').click();
-    assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'light');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.getAttribute('data-theme')),
+      'light',
+    );
     await page.locator('[data-theme-option="dark"]').click();
-    assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.getAttribute('data-theme')),
+      'dark',
+    );
     await page.keyboard.press('Escape');
-    await page.locator('aside[aria-label="主导航与工作空间列表"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await page
+      .locator('aside[aria-label="主导航与工作空间列表"]')
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     assert.equal(
       (await page.evaluate(() => document.body.innerText)).includes('沙箱'),
@@ -520,9 +635,21 @@ async function runBrowserSmoke() {
     await assertNoHorizontalOverflow(page, 'final 900x800');
 
     assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join(' | ')}`);
-    assert.deepEqual(consoleErrors, [], `Unexpected console error(s): ${consoleErrors.join(' | ')}`);
-    assert.deepEqual(failedRequests, [], `Unexpected failed request(s): ${failedRequests.join(' | ')}`);
-    assert.deepEqual(badResponses, [], `Unexpected >=400 HTTP response(s): ${badResponses.join(' | ')}`);
+    assert.deepEqual(
+      consoleErrors,
+      [],
+      `Unexpected console error(s): ${consoleErrors.join(' | ')}`,
+    );
+    assert.deepEqual(
+      failedRequests,
+      [],
+      `Unexpected failed request(s): ${failedRequests.join(' | ')}`,
+    );
+    assert.deepEqual(
+      badResponses,
+      [],
+      `Unexpected >=400 HTTP response(s): ${badResponses.join(' | ')}`,
+    );
 
     await context.close();
     process.stdout.write(

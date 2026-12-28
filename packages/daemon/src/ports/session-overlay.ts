@@ -152,10 +152,7 @@ export interface WorkspaceBaselinePort {
 }
 
 export type AllowPathViolationReasonPort =
-  | 'outside_allow_paths'
-  | 'read_only_violation'
-  | 'git_metadata_protected'
-  | 'symlink_escape';
+  'outside_allow_paths' | 'read_only_violation' | 'git_metadata_protected' | 'symlink_escape';
 
 export interface AllowPathViolationPort {
   readonly path: string;

@@ -123,7 +123,9 @@ export type McpPoolKillFn = (pid: number, signal: NodeJS.Signals) => void;
 export interface McpPoolOptions {
   readonly serversRepo?: AssetsMcpServersRepoLike;
   readonly servers?: readonly McpAssetServer[];
-  readonly resolveServer?: (serverId: string) => McpAssetServer | null | Promise<McpAssetServer | null>;
+  readonly resolveServer?: (
+    serverId: string,
+  ) => McpAssetServer | null | Promise<McpAssetServer | null>;
   readonly listServers?: () => readonly McpAssetServer[];
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly daemonToken?: string;

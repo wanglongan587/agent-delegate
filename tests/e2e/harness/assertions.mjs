@@ -9,7 +9,7 @@ export function assertMode(targetPath, expectedOctal, context = '') {
   assert.equal(
     fs.existsSync(targetPath),
     true,
-    `${context ? `${context}: ` : ''}Expected path to exist: ${targetPath}`
+    `${context ? `${context}: ` : ''}Expected path to exist: ${targetPath}`,
   );
   const stat = fs.statSync(targetPath);
   if (process.platform !== 'win32') {
@@ -17,7 +17,7 @@ export function assertMode(targetPath, expectedOctal, context = '') {
     assert.equal(
       actual,
       expectedOctal,
-      `${context ? `${context}: ` : ''}Expected mode 0o${expectedOctal.toString(8)} on ${targetPath}, got 0o${actual.toString(8)}`
+      `${context ? `${context}: ` : ''}Expected mode 0o${expectedOctal.toString(8)} on ${targetPath}, got 0o${actual.toString(8)}`,
     );
   }
   return stat;
@@ -30,7 +30,7 @@ export function assertNoGroupOrWorldBits(targetPath, context = '') {
     assert.equal(
       leaked,
       0,
-      `${context ? `${context}: ` : ''}Expected zero group/world permission bits on ${targetPath}, got mode 0o${(stat.mode & 0o777).toString(8)}`
+      `${context ? `${context}: ` : ''}Expected zero group/world permission bits on ${targetPath}, got mode 0o${(stat.mode & 0o777).toString(8)}`,
     );
   }
   return stat;
@@ -48,14 +48,22 @@ export function assertRawLogPointerSlice(pointer, context = '') {
   assert.ok(pointer && typeof pointer === 'object', `${context}: RawLogPointer must be an object`);
   assert.equal(typeof pointer.filePath, 'string', `${context}: filePath must be string`);
   assert.ok(pointer.filePath.length > 0, `${context}: filePath must be non-empty`);
-  assert.equal(Number.isInteger(pointer.byteOffset), true, `${context}: byteOffset must be integer`);
+  assert.equal(
+    Number.isInteger(pointer.byteOffset),
+    true,
+    `${context}: byteOffset must be integer`,
+  );
   assert.ok(pointer.byteOffset >= 0, `${context}: byteOffset must be >= 0`);
-  assert.equal(Number.isInteger(pointer.byteLength), true, `${context}: byteLength must be integer`);
+  assert.equal(
+    Number.isInteger(pointer.byteLength),
+    true,
+    `${context}: byteLength must be integer`,
+  );
   assert.ok(pointer.byteLength > 0, `${context}: byteLength must be > 0`);
   assert.equal(
     fs.existsSync(pointer.filePath),
     true,
-    `${context}: RawLogPointer file does not exist: ${pointer.filePath}`
+    `${context}: RawLogPointer file does not exist: ${pointer.filePath}`,
   );
 
   const fd = fs.openSync(pointer.filePath, 'r');
@@ -63,7 +71,7 @@ export function assertRawLogPointerSlice(pointer, context = '') {
     const fileSize = fs.fstatSync(fd).size;
     assert.ok(
       pointer.byteOffset + pointer.byteLength <= fileSize,
-      `${context}: slice [${pointer.byteOffset}, +${pointer.byteLength}] exceeds file size ${fileSize}`
+      `${context}: slice [${pointer.byteOffset}, +${pointer.byteLength}] exceeds file size ${fileSize}`,
     );
 
     if (pointer.byteOffset > 0) {
@@ -73,7 +81,7 @@ export function assertRawLogPointerSlice(pointer, context = '') {
       assert.equal(
         prevByte[0],
         0x0a,
-        `${context}: byte preceding byteOffset (${pointer.byteOffset - 1}) must be 0x0a ('\\n'), got 0x${prevByte[0].toString(16)}`
+        `${context}: byte preceding byteOffset (${pointer.byteOffset - 1}) must be 0x0a ('\\n'), got 0x${prevByte[0].toString(16)}`,
       );
     }
 
@@ -90,7 +98,7 @@ export function assertRawLogPointerSlice(pointer, context = '') {
       assert.equal(
         isLf || isCrlf,
         true,
-        `${context}: expected 0x0a or 0x0d0a immediately after RawLogPointer slice at offset ${endOffset}, got 0x${nextBytes.toString('hex')}`
+        `${context}: expected 0x0a or 0x0d0a immediately after RawLogPointer slice at offset ${endOffset}, got 0x${nextBytes.toString('hex')}`,
       );
     }
 
@@ -106,25 +114,25 @@ export function assertRawLogPointerSlice(pointer, context = '') {
 
     assert.ok(
       bodyBuf.length > 0,
-      `${context}: RawLogPointer slice body must be non-empty after stripping trailing newline`
+      `${context}: RawLogPointer slice body must be non-empty after stripping trailing newline`,
     );
     assert.equal(
       bodyBuf.includes(0x0a),
       false,
-      `${context}: RawLogPointer slice must cover a single line (found embedded 0x0a newline)`
+      `${context}: RawLogPointer slice must cover a single line (found embedded 0x0a newline)`,
     );
 
     const text = rawBuffer.toString('utf8');
     assert.equal(
       text.includes('\ufffd'),
       false,
-      `${context}: RawLogPointer slice contains corrupted UTF-8 replacement char U+FFFD`
+      `${context}: RawLogPointer slice contains corrupted UTF-8 replacement char U+FFFD`,
     );
 
     const parsed = JSON.parse(bodyBuf.toString('utf8').trim());
     assert.ok(
       parsed && typeof parsed === 'object' && !Array.isArray(parsed),
-      `${context}: parsed slice must be a plain JSON object`
+      `${context}: parsed slice must be a plain JSON object`,
     );
 
     return { rawBuffer, text, json: parsed };
@@ -137,7 +145,10 @@ export function extractCanonicalEvent(envelope) {
   if (!envelope || typeof envelope !== 'object') return null;
   const rawPayload = envelope.payload;
   const candidate =
-    rawPayload && typeof rawPayload === 'object' && rawPayload.event && typeof rawPayload.event === 'object'
+    rawPayload &&
+    typeof rawPayload === 'object' &&
+    rawPayload.event &&
+    typeof rawPayload.event === 'object'
       ? rawPayload.event
       : rawPayload;
 
@@ -166,19 +177,19 @@ export function assertMonotonicEnvelopes(envelopes, { expectedFirstSeq } = {}) {
     assert.equal(
       Number.isInteger(env.seq_id) && env.seq_id >= 1,
       true,
-      `Envelope at index ${i} has invalid seq_id: ${JSON.stringify(env)}`
+      `Envelope at index ${i} has invalid seq_id: ${JSON.stringify(env)}`,
     );
     if (i === 0 && expectedFirstSeq !== undefined) {
       assert.equal(
         env.seq_id,
         expectedFirstSeq,
-        `Expected first envelope seq_id=${expectedFirstSeq}, got ${env.seq_id}`
+        `Expected first envelope seq_id=${expectedFirstSeq}, got ${env.seq_id}`,
       );
     }
     assert.equal(seen.has(env.seq_id), false, `Duplicate seq_id ${env.seq_id} detected`);
     assert.ok(
       env.seq_id > prev,
-      `Non-monotonic seq_id order at index ${i}: ${env.seq_id} <= ${prev}`
+      `Non-monotonic seq_id order at index ${i}: ${env.seq_id} <= ${prev}`,
     );
     seen.add(env.seq_id);
     prev = env.seq_id;
@@ -250,7 +261,7 @@ function resolveZodSchema(mod, names) {
 export function runSharedContractProbe(
   inlineModuleSource,
   inputJson = {},
-  { extraNodeArgs = [], envOverrides = {}, timeoutMs = 15_000 } = {}
+  { extraNodeArgs = [], envOverrides = {}, timeoutMs = 15_000 } = {},
 ) {
   const sharedEntryUrl = pathToFileURL(SHARED_DIST_INDEX).href;
   const fullSource = `${SHARED_PROBE_PREAMBLE}\n${inlineModuleSource}`;
@@ -267,7 +278,7 @@ export function runSharedContractProbe(
       },
       encoding: 'utf8',
       timeout: timeoutMs,
-    }
+    },
   );
 
   let parsed = null;
@@ -327,7 +338,7 @@ function extractAuthTokenFromJson(obj) {
 export function findSandboxMcpConfig(
   stateDir,
   sessionId,
-  { verifyMode = true, allowMissing = false } = {}
+  { verifyMode = true, allowMissing = false } = {},
 ) {
   const sandboxDir = path.join(stateDir, 'sessions', sessionId);
   if (!fs.existsSync(sandboxDir)) {
@@ -391,7 +402,7 @@ export function findSandboxMcpConfig(
         sessionMcpToken = extractAuthTokenFromJson(parsed);
       } catch {
         const authKvMatch = /authorization["']?\s*[:=]\s*["'](?:Bearer\s+)?([^"'\s]+)["']/i.exec(
-          rawText
+          rawText,
         );
         if (authKvMatch) {
           sessionMcpToken = authKvMatch[1];
@@ -415,6 +426,6 @@ export function findSandboxMcpConfig(
 
   if (allowMissing) return null;
   throw new Error(
-    `No MCP config containing /mcp and Bearer/Authorization token found under ${sandboxDir} (scanned ${candidateFiles.length} file(s))`
+    `No MCP config containing /mcp and Bearer/Authorization token found under ${sandboxDir} (scanned ${candidateFiles.length} file(s))`,
   );
 }

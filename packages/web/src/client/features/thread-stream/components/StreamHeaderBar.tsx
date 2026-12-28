@@ -1,4 +1,9 @@
-import type { Channel, ExecutionPlan, GroupRoutingReasonCode, Workspace } from '@agent-delegate/contracts';
+import type {
+  Channel,
+  ExecutionPlan,
+  GroupRoutingReasonCode,
+  Workspace,
+} from '@agent-delegate/contracts';
 import {
   ArrowRight,
   CheckCircle2,
@@ -322,7 +327,10 @@ export function StreamHeaderBar(props: StreamHeaderBarProps): ReactElement {
                 <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
                 <span>拓扑</span>
                 {hasLiveTopologyReceipt && channelPresence === 'run' ? (
-                  <span className="status-dot status-dot--run status-dot--pulse" aria-hidden="true" />
+                  <span
+                    className="status-dot status-dot--run status-dot--pulse"
+                    aria-hidden="true"
+                  />
                 ) : null}
               </button>
               <button

@@ -289,7 +289,10 @@ export function RosterEditorForm({
           {TRUST_MODES.map((mode) => {
             const spec = TRUST_MODE_SPECS[mode];
             return (
-              <label key={mode} className={`trust-radio${rosterTrustMode === mode ? ' is-on' : ''}`}>
+              <label
+                key={mode}
+                className={`trust-radio${rosterTrustMode === mode ? ' is-on' : ''}`}
+              >
                 <input
                   type="radio"
                   name="roster-trust"
@@ -304,9 +307,7 @@ export function RosterEditorForm({
             );
           })}
         </div>
-        <div className="field-hint">
-          只读由权限模式或子任务决定；越界统一在回合结束后校验。
-        </div>
+        <div className="field-hint">只读由权限模式或子任务决定；越界统一在回合结束后校验。</div>
       </div>
 
       <div className="field">
@@ -331,9 +332,7 @@ export function RosterEditorForm({
             ) : memoExternalNotice !== null ? (
               <span className="text-secondary">{memoExternalNotice}</span>
             ) : memoUpdatedAt !== null ? (
-              <span
-                title={`最后修改：${formatFullTimestamp(memoUpdatedAt)} · 保存后下一轮起生效`}
-              >
+              <span title={`最后修改：${formatFullTimestamp(memoUpdatedAt)} · 保存后下一轮起生效`}>
                 更新于 {formatRelativeTime(memoUpdatedAt)}
               </span>
             ) : (

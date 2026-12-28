@@ -19,7 +19,17 @@ import { createPlansRunsAndDiffApi } from './plans-runs-diff-api.js';
 import { createRosterAndAssetsApi } from './roster-assets-api.js';
 import { createWorkspacesAndRuntimeApi } from './workspaces-api.js';
 
-export {ApiClientError, clearBlobObjectUrlCache, type CreateRosterAgentInput, type CreateSkillInput, type CreateWorkspaceInput, getCachedBlobObjectUrl, type ImportLocalSkillsInput, type InitPresetsInput, putCachedBlobObjectUrl, type SyncWorkspaceMemoryInput
+export {
+  ApiClientError,
+  clearBlobObjectUrlCache,
+  type CreateRosterAgentInput,
+  type CreateSkillInput,
+  type CreateWorkspaceInput,
+  getCachedBlobObjectUrl,
+  type ImportLocalSkillsInput,
+  type InitPresetsInput,
+  putCachedBlobObjectUrl,
+  type SyncWorkspaceMemoryInput,
 };
 
 type WorkspacesApi = ReturnType<typeof createWorkspacesAndRuntimeApi>;
@@ -27,10 +37,7 @@ type ChannelsApi = ReturnType<typeof createChannelsAndRoomsApi>;
 type PlansRunsDiffApi = ReturnType<typeof createPlansRunsAndDiffApi>;
 type RosterAssetsApi = ReturnType<typeof createRosterAndAssetsApi>;
 
-export type DaemonApiOperations = WorkspacesApi &
-  ChannelsApi &
-  PlansRunsDiffApi &
-  RosterAssetsApi;
+export type DaemonApiOperations = WorkspacesApi & ChannelsApi & PlansRunsDiffApi & RosterAssetsApi;
 
 export type ApiClient = DaemonApiOperations & {
   getBaseUrl(): string;

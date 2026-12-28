@@ -12,11 +12,7 @@ import type { z } from 'zod/v4';
 import type { RoutingGroupService } from '../../application/routing/routing-group-service.js';
 import { DaemonServiceError } from '../../application/workspaces/service-errors.js';
 import { HttpRequestError } from './http-utils.js';
-import type {
-  DaemonRequestContext,
-  DaemonRouteDefinition,
-  DaemonRouteHandler,
-} from './types.js';
+import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 export interface V4RoutingRouteDeps {
   readonly routingGroups: RoutingGroupService;
@@ -63,9 +59,7 @@ function parseWithSchema<T>(
   return parsed.data;
 }
 
-export function createV4RoutingRoutes(
-  deps: V4RoutingRouteDeps,
-): readonly DaemonRouteDefinition[] {
+export function createV4RoutingRoutes(deps: V4RoutingRouteDeps): readonly DaemonRouteDefinition[] {
   const maxBytes = deps.defaultBodyMaxBytes ?? DEFAULT_ROUTING_BODY_MAX_BYTES;
 
   return [

@@ -62,10 +62,7 @@ export function CommandDialog({
   const layerRef = useRef<OverlayLayerHandle | null>(null);
   const pressedOnBackdropRef = useRef<boolean | null>(null);
   const lastNavKeyboardRef = useRef(false);
-  const flatItems = useMemo(
-    () => groups.flatMap((g) => g.items),
-    [groups],
-  );
+  const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
   const flatItemsRef = useRef(flatItems);
   flatItemsRef.current = flatItems;
@@ -258,9 +255,7 @@ export function CommandDialog({
           aria-expanded="true"
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={
-            activeIndex >= 0 ? `${dialogId}-item-${activeIndex}` : undefined
-          }
+          aria-activedescendant={activeIndex >= 0 ? `${dialogId}-item-${activeIndex}` : undefined}
           placeholder={placeholder}
           autoComplete="off"
           value={query}
@@ -278,10 +273,7 @@ export function CommandDialog({
             groups.map((group) =>
               group.items.length === 0 ? null : (
                 <div key={group.id ?? group.heading} className="palette-group-wrap">
-                  <div
-                    className="ui-command-group-heading palette-group"
-                    role="presentation"
-                  >
+                  <div className="ui-command-group-heading palette-group" role="presentation">
                     {group.heading}
                   </div>
                   {group.items.map((item) => {

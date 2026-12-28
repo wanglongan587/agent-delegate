@@ -333,7 +333,9 @@
     white-space: nowrap;
     padding: 0 10px;
     border-radius: var(--r-sm);
-    transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      color 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .v6-plan-dock-jump-chev {
@@ -379,7 +381,9 @@
     max-height: 21dvh;
     overflow-y: auto;
     padding: 10px 0;
-    transition: opacity 150ms var(--ease-studio), transform 150ms var(--ease-studio);
+    transition:
+      opacity 150ms var(--ease-studio),
+      transform 150ms var(--ease-studio);
   }
 
   @starting-style {

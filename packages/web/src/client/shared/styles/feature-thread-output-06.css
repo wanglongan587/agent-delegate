@@ -34,7 +34,11 @@
       column-gap: 6px;
       margin-bottom: 14px;
     }
-    .v6-agent-turn-head > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap) > .v6-fold > .v6-fold-inner > * {
+    .v6-agent-turn-head
+      > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap)
+      > .v6-fold
+      > .v6-fold-inner
+      > * {
       margin-top: 14px;
     }
     .v6-agent-turn-head > .turn-tool-group > .turn-tool-group-toggle,
@@ -84,7 +88,9 @@
       padding: 10px 9px 10px 0;
       vertical-align: top;
     }
-    .center-stream .md-table:has(> thead > tr > th:nth-child(3):last-child) :is(th, td):first-child {
+    .center-stream
+      .md-table:has(> thead > tr > th:nth-child(3):last-child)
+      :is(th, td):first-child {
       width: 27%;
     }
     .center-stream .markdown-view .md-table td:first-child code {

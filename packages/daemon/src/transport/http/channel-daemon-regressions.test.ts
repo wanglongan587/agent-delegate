@@ -49,7 +49,11 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
       const sdCorrupt = path.join(tmpRoot, 'corrupt');
       initializeStateRoot(sdCorrupt);
       fs.writeFileSync(path.join(sdCorrupt, 'daemon.json'), '{corrupt-json');
-      const hCorrupt = await startDaemonRuntime({ stateDir: sdCorrupt, host: '127.0.0.1', port: 0 });
+      const hCorrupt = await startDaemonRuntime({
+        stateDir: sdCorrupt,
+        host: '127.0.0.1',
+        port: 0,
+      });
       await hCorrupt.shutdown();
 
       const sdReused = path.join(tmpRoot, 'reused');
@@ -83,7 +87,10 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
 
       const paths = resolveStatePaths(tmpRoot);
       const store = new SqliteStore({ dbPath: paths.dbPath });
-      const bus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+      const bus = new EventBus({
+        eventsLog: store.repos.eventsLog,
+        isStoreOpen: () => store.isOpen,
+      });
       const now = '2026-12-06T12:00:00.000Z';
       try {
         const ws = store.repos.workspaces.create({
@@ -120,10 +127,21 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
           workspace_id: ws.id,
           channel_id: ch.id,
           created_at: now,
-          payload: { runId: 'run_ad04_chal', sessionId: 'sess_ad04_chal', adapterId: 'codex', status: 'running' },
+          payload: {
+            runId: 'run_ad04_chal',
+            sessionId: 'sess_ad04_chal',
+            adapterId: 'codex',
+            status: 'running',
+          },
         });
         bus.publishCanonicalAgentEvent(
-          { type: 'turn_started', runId: 'run_ad04_chal', sessionId: 'sess_ad04_chal', timestamp: now, adapterId: 'codex' },
+          {
+            type: 'turn_started',
+            runId: 'run_ad04_chal',
+            sessionId: 'sess_ad04_chal',
+            timestamp: now,
+            adapterId: 'codex',
+          },
           { workspace_id: ws.id, channel_id: ch.id },
         );
         bus.publish({
@@ -132,7 +150,13 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
           workspace_id: ws.id,
           channel_id: ch.id,
           created_at: now,
-          payload: { channelId: ch.id, state: 'started', runId: 'run_ad04_chal', sessionId: 'sess_ad04_chal', adapterId: 'codex' },
+          payload: {
+            channelId: ch.id,
+            state: 'started',
+            runId: 'run_ad04_chal',
+            sessionId: 'sess_ad04_chal',
+            adapterId: 'codex',
+          },
         });
       } finally {
         await bus.close();
@@ -163,10 +187,16 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
         const eventsRes = await fetch(`${h2.address.baseUrl}/api/events?after_seq=0&limit=100`, {
           headers: { Authorization: `Bearer ${h2.daemonToken}` },
         });
-        const eventsBody = (await eventsRes.json()) as { events: Array<{ event_type: string; payload: Record<string, unknown> }> };
+        const eventsBody = (await eventsRes.json()) as {
+          events: Array<{ event_type: string; payload: Record<string, unknown> }>;
+        };
         assert.ok(eventsBody.events.some((e) => e.event_type === 'run.failed'));
         assert.ok(eventsBody.events.some((e) => e.event_type === 'agent.turn_failed'));
-        assert.ok(eventsBody.events.some((e) => e.event_type === 'group.turn_state' && e.payload?.['state'] === 'idle'));
+        assert.ok(
+          eventsBody.events.some(
+            (e) => e.event_type === 'group.turn_state' && e.payload?.['state'] === 'idle',
+          ),
+        );
       } finally {
         await h2.shutdown();
       }
@@ -227,8 +257,16 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
         withTransaction: store.withTransaction.bind(store),
         eventBus: bus,
       });
-      const skOn = skillSvc.createSkill({ name: 'sk-on', description: 'On', contentMarkdown: '# On' });
-      const skOff = skillSvc.createSkill({ name: 'sk-off', description: 'Off', contentMarkdown: '# Off' });
+      const skOn = skillSvc.createSkill({
+        name: 'sk-on',
+        description: 'On',
+        contentMarkdown: '# On',
+      });
+      const skOff = skillSvc.createSkill({
+        name: 'sk-off',
+        description: 'Off',
+        contentMarkdown: '# Off',
+      });
       skillSvc.updateSkill(skOff.id, { enabled: false });
 
       const groupSvc = new GroupService({

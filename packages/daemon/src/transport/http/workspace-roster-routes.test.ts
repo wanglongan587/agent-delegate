@@ -24,7 +24,18 @@ import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
 import { createM3Routes, type M3RouteDeps } from './index.js';
-import { cleanupDir, collectWsFrames, createTempGitRepo, isTerminal, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
+import {
+  cleanupDir,
+  collectWsFrames,
+  createTempGitRepo,
+  isTerminal,
+  listEvents,
+  m3Api,
+  makeIsolatedEnv,
+  rawM3HttpRequest,
+  type IsolatedEnv,
+  waitForRunStatus,
+} from '@agent-delegate/test-kit';
 import type { RunningDaemonHandle } from '../../composition/daemon-serve-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
@@ -84,7 +95,11 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
 
       for (const [method, p] of endpoints) {
         const res = await rawM3HttpRequest(handle, { method, path: p });
-        assert.equal(res.status, 401, `${method} ${p} must reject unauthenticated requests with 401`);
+        assert.equal(
+          res.status,
+          401,
+          `${method} ${p} must reject unauthenticated requests with 401`,
+        );
       }
 
       const badHost = await rawM3HttpRequest(handle, {
@@ -97,7 +112,10 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       const badOrigin = await rawM3HttpRequest(handle, {
         method: 'GET',
         path: '/api/room-templates',
-        headers: { Authorization: `Bearer ${handle.daemonToken}`, Origin: 'https://evil.example.com' },
+        headers: {
+          Authorization: `Bearer ${handle.daemonToken}`,
+          Origin: 'https://evil.example.com',
+        },
       });
       assert.equal(badOrigin.status, 403);
     } finally {
@@ -211,7 +229,10 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
         defaultTrustMode: 'strict',
       });
       assert.equal(patched.status, 200);
-      assert.equal(WorkspaceResponseSchema.parse(patched.body).workspace.name, 'Git Workspace Renamed');
+      assert.equal(
+        WorkspaceResponseSchema.parse(patched.body).workspace.name,
+        'Git Workspace Renamed',
+      );
 
       // Memory GET/PUT + 1 MiB cap
       const memInit = await m3Api<unknown>(handle, 'GET', `/api/workspaces/${gitWs.id}/memory`);
@@ -223,11 +244,19 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
         contentMarkdown: exact1MiB,
       });
       assert.equal(put1MiB.status, 200);
-      assert.equal(WorkspaceMemoryResponseSchema.parse(put1MiB.body).memory.contentMarkdown.length, MAX_MEMORY_MARKDOWN_BYTES);
+      assert.equal(
+        WorkspaceMemoryResponseSchema.parse(put1MiB.body).memory.contentMarkdown.length,
+        MAX_MEMORY_MARKDOWN_BYTES,
+      );
 
-      const over1MiB = await m3Api<ApiErrorBody>(handle, 'PUT', `/api/workspaces/${gitWs.id}/memory`, {
-        contentMarkdown: 'a'.repeat(MAX_MEMORY_MARKDOWN_BYTES + 1),
-      });
+      const over1MiB = await m3Api<ApiErrorBody>(
+        handle,
+        'PUT',
+        `/api/workspaces/${gitWs.id}/memory`,
+        {
+          contentMarkdown: 'a'.repeat(MAX_MEMORY_MARKDOWN_BYTES + 1),
+        },
+      );
       assert.equal(over1MiB.status, 400);
       assert.equal(over1MiB.body.code, 'MEMORY_TOO_LARGE');
 
@@ -237,21 +266,34 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       });
       assert.equal(putMem.status, 200);
 
-      const syncTo = await m3Api<unknown>(handle, 'POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
-        direction: 'to_repo',
-        repoDocPath: 'AGENTS.md',
-        linkPath: true,
-      });
+      const syncTo = await m3Api<unknown>(
+        handle,
+        'POST',
+        `/api/workspaces/${gitWs.id}/memory/sync`,
+        {
+          direction: 'to_repo',
+          repoDocPath: 'AGENTS.md',
+          linkPath: true,
+        },
+      );
       assert.equal(syncTo.status, 200);
       const syncToParsed = SyncWorkspaceMemoryResponseSchema.parse(syncTo.body);
       assert.equal(syncToParsed.direction, 'to_repo');
       assert.ok(syncToParsed.workspace.linkedRepoDocPaths.includes('AGENTS.md'));
-      assert.equal(fs.readFileSync(path.join(repoDir, 'AGENTS.md'), 'utf8'), '# Repo Guidelines\nAlways test.\n');
+      assert.equal(
+        fs.readFileSync(path.join(repoDir, 'AGENTS.md'), 'utf8'),
+        '# Repo Guidelines\nAlways test.\n',
+      );
 
       fs.writeFileSync(path.join(repoDir, 'AGENTS.md'), '# Updated From Repo\nRule 2.\n', 'utf8');
-      const syncFrom = await m3Api<unknown>(handle, 'POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
-        direction: 'from_repo',
-      });
+      const syncFrom = await m3Api<unknown>(
+        handle,
+        'POST',
+        `/api/workspaces/${gitWs.id}/memory/sync`,
+        {
+          direction: 'from_repo',
+        },
+      );
       assert.equal(syncFrom.status, 200);
       assert.equal(
         SyncWorkspaceMemoryResponseSchema.parse(syncFrom.body).memory.contentMarkdown,
@@ -259,9 +301,14 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       );
 
       // Repo-less sync -> 400 NOT_GIT_BOUND
-      const syncRepoLess = await m3Api<ApiErrorBody>(handle, 'POST', `/api/workspaces/${repoLessWs.id}/memory/sync`, {
-        direction: 'from_repo',
-      });
+      const syncRepoLess = await m3Api<ApiErrorBody>(
+        handle,
+        'POST',
+        `/api/workspaces/${repoLessWs.id}/memory/sync`,
+        {
+          direction: 'from_repo',
+        },
+      );
       assert.equal(syncRepoLess.status, 400);
       assert.equal(syncRepoLess.body.code, 'NOT_GIT_BOUND');
 
@@ -271,20 +318,30 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
         fs.mkdirSync(outsideDir, { recursive: true });
         fs.writeFileSync(path.join(outsideDir, 'ESCAPE.md'), 'secret', 'utf8');
         fs.symlinkSync(outsideDir, path.join(repoDir, 'escape-dir'), 'junction');
-        const syncEscape = await m3Api<ApiErrorBody>(handle, 'POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
-          direction: 'from_repo',
-          repoDocPath: 'escape-dir/ESCAPE.md',
-        });
+        const syncEscape = await m3Api<ApiErrorBody>(
+          handle,
+          'POST',
+          `/api/workspaces/${gitWs.id}/memory/sync`,
+          {
+            direction: 'from_repo',
+            repoDocPath: 'escape-dir/ESCAPE.md',
+          },
+        );
         assert.equal(syncEscape.status, 400);
         assert.equal(syncEscape.body.code, 'SYMLINK_REJECTED');
       } else {
         const outsideDoc = path.join(iso.tmp, 'outside.md');
         fs.writeFileSync(outsideDoc, 'secret', 'utf8');
         fs.symlinkSync(outsideDoc, path.join(repoDir, 'ESCAPE.md'));
-        const syncEscape = await m3Api<ApiErrorBody>(handle, 'POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
-          direction: 'from_repo',
-          repoDocPath: 'ESCAPE.md',
-        });
+        const syncEscape = await m3Api<ApiErrorBody>(
+          handle,
+          'POST',
+          `/api/workspaces/${gitWs.id}/memory/sync`,
+          {
+            direction: 'from_repo',
+            repoDocPath: 'ESCAPE.md',
+          },
+        );
         assert.equal(syncEscape.status, 400);
         assert.equal(syncEscape.body.code, 'SYMLINK_REJECTED');
       }
@@ -292,14 +349,25 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       // Delete workspace -> removes memory file
       const deleted = await m3Api<unknown>(handle, 'DELETE', `/api/workspaces/${gitWs.id}`);
       assert.equal(deleted.status, 200);
-      assert.deepEqual(DeleteWorkspaceResponseSchema.parse(deleted.body), { id: gitWs.id, deleted: true });
+      assert.deepEqual(DeleteWorkspaceResponseSchema.parse(deleted.body), {
+        id: gitWs.id,
+        deleted: true,
+      });
       assert.equal(fs.existsSync(gitWs.memoryPath!), false);
 
       stopWs();
       const frames = await framesPromise;
       const types = frames.map((f) => f.event_type);
-      for (const expected of ['workspace.created', 'workspace.updated', 'workspace.memory_updated', 'workspace.deleted']) {
-        assert.ok(types.includes(expected), `Expected WS frame ${expected}, got ${types.join(', ')}`);
+      for (const expected of [
+        'workspace.created',
+        'workspace.updated',
+        'workspace.memory_updated',
+        'workspace.deleted',
+      ]) {
+        assert.ok(
+          types.includes(expected),
+          `Expected WS frame ${expected}, got ${types.join(', ')}`,
+        );
       }
     } finally {
       await handle.shutdown();
@@ -347,14 +415,22 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
 
       // Modify a preset agent, then re-run POST /api/presets/init -> must NOT overwrite user edit
       const plannerPreset = init1Parsed.agents.find((a) => a.id === 'preset_main_planner')!;
-      const patchPreset = await m3Api<unknown>(handle, 'PATCH', `/api/roster-agents/${plannerPreset.id}`, {
-        displayName: 'Custom Main Planner',
-      });
+      const patchPreset = await m3Api<unknown>(
+        handle,
+        'PATCH',
+        `/api/roster-agents/${plannerPreset.id}`,
+        {
+          displayName: 'Custom Main Planner',
+        },
+      );
       assert.equal(patchPreset.status, 200);
       const init2 = await m3Api<unknown>(handle, 'POST', '/api/presets/init');
       assert.equal(init2.status, 200);
       const init2Parsed = InitPresetsResponseSchema.parse(init2.body);
-      assert.equal(init2Parsed.agents.find((a) => a.id === plannerPreset.id)?.displayName, 'Custom Main Planner');
+      assert.equal(
+        init2Parsed.agents.find((a) => a.id === plannerPreset.id)?.displayName,
+        'Custom Main Planner',
+      );
 
       // Skills CRUD: create -> 409 duplicate -> get detail -> patch -> scan -> import -> delete (prunes agent.skillIds)
       const createSkill = await m3Api<unknown>(handle, 'POST', '/api/skills', {
@@ -380,13 +456,20 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
 
       const listSkills = await m3Api<unknown>(handle, 'GET', '/api/skills');
       assert.equal(listSkills.status, 200);
-      assert.ok(ListSkillsResponseSchema.parse(listSkills.body).skills.some((s) => s.id === createdSkill.id));
+      assert.ok(
+        ListSkillsResponseSchema.parse(listSkills.body).skills.some(
+          (s) => s.id === createdSkill.id,
+        ),
+      );
 
       const patchSkill = await m3Api<unknown>(handle, 'PATCH', `/api/skills/${createdSkill.id}`, {
         description: 'Updated lint rule',
       });
       assert.equal(patchSkill.status, 200);
-      assert.equal(SkillDetailResponseSchema.parse(patchSkill.body).skill.description, 'Updated lint rule');
+      assert.equal(
+        SkillDetailResponseSchema.parse(patchSkill.body).skill.description,
+        'Updated lint rule',
+      );
 
       // Local skill scan + import from isolated home
       const localSkillDir = path.join(iso.home, '.claude', 'skills', 'local-scanned');
@@ -429,9 +512,15 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       assert.equal(createAgent.status, 201);
       const agent = RosterAgentResponseSchema.parse(createAgent.body).agent;
 
-      const filtered = await m3Api<unknown>(handle, 'GET', '/api/roster-agents?enabledOnly=true&adapterId=claude-code');
+      const filtered = await m3Api<unknown>(
+        handle,
+        'GET',
+        '/api/roster-agents?enabledOnly=true&adapterId=claude-code',
+      );
       assert.equal(filtered.status, 200);
-      assert.ok(ListRosterAgentsResponseSchema.parse(filtered.body).agents.some((a) => a.id === agent.id));
+      assert.ok(
+        ListRosterAgentsResponseSchema.parse(filtered.body).agents.some((a) => a.id === agent.id),
+      );
 
       const dupQuery = await m3Api<ApiErrorBody>(
         handle,
@@ -444,9 +533,16 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       // Delete skill -> prunes agent.skillIds cleanly
       const delSkill = await m3Api<unknown>(handle, 'DELETE', `/api/skills/${createdSkill.id}`);
       assert.equal(delSkill.status, 200);
-      assert.deepEqual(DeleteSkillResponseSchema.parse(delSkill.body), { id: createdSkill.id, deleted: true });
+      assert.deepEqual(DeleteSkillResponseSchema.parse(delSkill.body), {
+        id: createdSkill.id,
+        deleted: true,
+      });
 
-      const agentAfterSkillDel = await m3Api<unknown>(handle, 'GET', `/api/roster-agents/${agent.id}`);
+      const agentAfterSkillDel = await m3Api<unknown>(
+        handle,
+        'GET',
+        `/api/roster-agents/${agent.id}`,
+      );
       assert.deepEqual(RosterAgentResponseSchema.parse(agentAfterSkillDel.body).agent.skillIds, []);
 
       // Agent Memo GET/PUT + 1 MiB check
@@ -484,11 +580,20 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       );
       assert.equal(runCreated.status, 202);
       assert.equal(runCreated.body.adapterId, 'claude-code');
-      const runDetail = await waitForRunStatus(handle, runCreated.body.runId, (s) => isTerminal(s), 60_000);
+      const runDetail = await waitForRunStatus(
+        handle,
+        runCreated.body.runId,
+        (s) => isTerminal(s),
+        60_000,
+      );
       assert.equal(runDetail.status, 'completed', runDetail.error ?? '');
 
       // Verify sandbox system-prompt.md received persona + agent memo + mounted skill
-      const sysPromptPath = path.join(handle.paths.sessionsDir, runCreated.body.sessionId, 'system-prompt.md');
+      const sysPromptPath = path.join(
+        handle.paths.sessionsDir,
+        runCreated.body.sessionId,
+        'system-prompt.md',
+      );
       const sysPromptText = fs.readFileSync(sysPromptPath, 'utf8');
       assert.match(sysPromptText, /Always respond concisely\./);
       assert.match(sysPromptText, /Remember test hygiene\./);
@@ -535,7 +640,11 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
         agent.id,
         now,
       );
-      const conflictDel = await m3Api<ApiErrorBody>(handle, 'DELETE', `/api/roster-agents/${agent.id}`);
+      const conflictDel = await m3Api<ApiErrorBody>(
+        handle,
+        'DELETE',
+        `/api/roster-agents/${agent.id}`,
+      );
       assert.equal(conflictDel.status, 409);
       assert.equal(conflictDel.body.code, 'ROSTER_AGENT_IN_USE');
 
@@ -543,7 +652,10 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       handle.store.run('DELETE FROM channels WHERE id = ?', 'ch_fk_test');
       const delAgent = await m3Api<unknown>(handle, 'DELETE', `/api/roster-agents/${agent.id}`);
       assert.equal(delAgent.status, 200);
-      assert.deepEqual(DeleteRosterAgentResponseSchema.parse(delAgent.body), { id: agent.id, deleted: true });
+      assert.deepEqual(DeleteRosterAgentResponseSchema.parse(delAgent.body), {
+        id: agent.id,
+        deleted: true,
+      });
 
       stopWs();
       const frames = await framesPromise;
@@ -559,7 +671,10 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
         'roster_agent.memo_updated',
         'roster_agent.deleted',
       ]) {
-        assert.ok(types.includes(expected), `Expected WS frame ${expected}, got ${types.join(', ')}`);
+        assert.ok(
+          types.includes(expected),
+          `Expected WS frame ${expected}, got ${types.join(', ')}`,
+        );
       }
     } finally {
       await handle.shutdown();

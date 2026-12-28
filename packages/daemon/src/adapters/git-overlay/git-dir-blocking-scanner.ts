@@ -95,8 +95,7 @@ export function scanGitDirForBlockingEntries(
     return primaryConfigHit;
   }
   const hasDistinctCommon =
-    gitCommonDir !== null &&
-    safeRealpathOrSelf(gitCommonDir) !== safeRealpathOrSelf(gitDir);
+    gitCommonDir !== null && safeRealpathOrSelf(gitCommonDir) !== safeRealpathOrSelf(gitDir);
   if (hasDistinctCommon) {
     const commonConfigHit = scanConfigAndAlternates(gitCommonDir, 'common/');
     if (commonConfigHit !== null) {

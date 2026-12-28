@@ -131,22 +131,12 @@ export function renderFileTypeIcon(filePath: string): ReactElement {
   }
   if (isImageFilePath(filePath)) {
     return (
-      <ImageIcon
-        size={13}
-        strokeWidth={1.6}
-        className="fe-file-icon shrink-0"
-        aria-hidden="true"
-      />
+      <ImageIcon size={13} strokeWidth={1.6} className="fe-file-icon shrink-0" aria-hidden="true" />
     );
   }
   if (/\.(txt|log|csv|env|lock)$/i.test(filePath)) {
     return (
-      <FileText
-        size={13}
-        strokeWidth={1.6}
-        className="fe-file-icon shrink-0"
-        aria-hidden="true"
-      />
+      <FileText size={13} strokeWidth={1.6} className="fe-file-icon shrink-0" aria-hidden="true" />
     );
   }
   return (

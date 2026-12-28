@@ -15,12 +15,14 @@ import {
   buildDelegationTraceFrameFromReceipt,
   buildDelegationTraceFrameFromRule,
   buildIdleGroupOverviewFrame,
+} from './trace-model.js';
+import {
   type DelegationTraceFrame,
   FLOW_DRY_RUN_SAMPLES,
   type FlowCanvasMode,
   hydrateFlowNodes,
   type TurnTraceStatus,
-} from './trace-model.js';
+} from './trace-types.js';
 
 interface DelegationFlowPanelProps {
   readonly mode?: 'studio' | 'conversation';
@@ -188,9 +190,7 @@ export function DelegationFlowPanel(props: DelegationFlowPanelProps): ReactEleme
         <div className="df-toolbar">
           <div className="df-toolbar__left">
             <strong className="df-toolbar__title">委派路由拓扑预览</strong>
-            <span className="df-toolbar__sub">
-              输入任务试算派工，或点击下方规则行查看实际走向
-            </span>
+            <span className="df-toolbar__sub">输入任务试算派工，或点击下方规则行查看实际走向</span>
           </div>
           <div className="df-toolbar__right">
             <SegmentedTabs<FlowCanvasMode>
@@ -284,7 +284,9 @@ export function DelegationFlowPanel(props: DelegationFlowPanelProps): ReactEleme
         inspectorOpen={inspectorOpen}
         selectedTarget={selectedTarget}
         hideCanvasModeToggle={hideCanvasModeToggle}
-        onToggleCanvasMode={() => setCanvasMode(canvasMode === 'focus' ? 'overview' : 'focus', true)}
+        onToggleCanvasMode={() =>
+          setCanvasMode(canvasMode === 'focus' ? 'overview' : 'focus', true)
+        }
         onSelectTarget={handleSelectTarget}
         onCloseInspector={handleCloseInspector}
       />

@@ -173,4 +173,3 @@ describe('@agent-delegate/web shared contract consumption', () => {
     );
   });
 });
-

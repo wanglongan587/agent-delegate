@@ -194,8 +194,7 @@ export async function awaitAndVerifyTurnResult(params: {
   readonly skipNestedGitScan: boolean;
   readonly mounter: SessionOverlayPort;
   readonly onAfterWritableTurn:
-    | ((context: AfterWritableTurnContext) => Promise<void> | void)
-    | undefined;
+    ((context: AfterWritableTurnContext) => Promise<void> | void) | undefined;
   readonly finalizeWithCleanup: (
     record: RunRecord,
     status: DriverRunStatus,

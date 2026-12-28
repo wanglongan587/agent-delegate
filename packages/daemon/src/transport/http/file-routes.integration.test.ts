@@ -15,7 +15,13 @@ import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
 import { DaemonServiceError } from '../../application/workspaces/service-errors.js';
 import { stripWindowsVerbatimPrefix } from '../../application/workspaces/workspace-file-security.js';
 import { WorkspaceFileService } from '../../application/workspaces/workspace-file-service.js';
-import { cleanupDir, createTempGitRepo, m3Api, makeIsolatedEnv, rawM3HttpRequest } from '@agent-delegate/test-kit';
+import {
+  cleanupDir,
+  createTempGitRepo,
+  m3Api,
+  makeIsolatedEnv,
+  rawM3HttpRequest,
+} from '@agent-delegate/test-kit';
 
 function gitSync(cwd: string, args: readonly string[]): string {
   return execFileSync('git', [...args], {
@@ -46,7 +52,11 @@ describe('V4 File Workbench routes & WorkspaceFileService security', () => {
         'hex',
       );
       fs.writeFileSync(path.join(repoDir, 'docs', 'logo.png'), pngBytes);
-      fs.writeFileSync(path.join(repoDir, 'node_modules', 'pkg', 'index.js'), 'export {};\n', 'utf8');
+      fs.writeFileSync(
+        path.join(repoDir, 'node_modules', 'pkg', 'index.js'),
+        'export {};\n',
+        'utf8',
+      );
       gitSync(repoDir, ['add', '.']);
       gitSync(repoDir, ['commit', '-m', 'seed files']);
 
@@ -88,7 +98,10 @@ describe('V4 File Workbench routes & WorkspaceFileService security', () => {
       assert.equal(treeRes.status, 200);
       const tree = FileTreeResponseSchema.parse(treeRes.body);
       assert.equal(tree.workspaceKind, 'git');
-      assert.equal(tree.entries.some((e) => e.name === '.git'), false);
+      assert.equal(
+        tree.entries.some((e) => e.name === '.git'),
+        false,
+      );
       const docsEntry = tree.entries.find((e) => e.name === 'docs');
       assert.ok(docsEntry);
       assert.equal(docsEntry.kind, 'directory');
@@ -445,7 +458,8 @@ describe('V4 File Workbench routes & WorkspaceFileService security', () => {
 
       // Test live active referencedPaths via WorkspaceFileService directly
       assert.ok(bundle);
-      const { WorkspaceFileService } = await import('../../application/workspaces/workspace-file-service.js');
+      const { WorkspaceFileService } =
+        await import('../../application/workspaces/workspace-file-service.js');
       const liveSet = new Set<string>([extFile]);
       const svc = new WorkspaceFileService({
         statePaths: runtime.paths,
@@ -929,7 +943,11 @@ describe('V4 File Workbench routes & WorkspaceFileService security', () => {
           'GET',
           `/api/workspaces/${ws.id}/files/content?path=${encodeURIComponent(badPath)}`,
         );
-        assert.equal(badRes.status, 400, `Expected 400 for invalid path ${JSON.stringify(badPath)}`);
+        assert.equal(
+          badRes.status,
+          400,
+          `Expected 400 for invalid path ${JSON.stringify(badPath)}`,
+        );
         assert.equal(badRes.body.code, 'INVALID_PATH');
       }
 
@@ -975,22 +993,18 @@ describe('V4 File Workbench routes & WorkspaceFileService security', () => {
         const fakeTextNorm = fs.realpathSync.native(fakeTextPath).toLowerCase();
         const fakeImgNorm = fs.realpathSync.native(fakeImgPath).toLowerCase();
         const openSpy = t.mock.method(fs, 'openSync');
-        t.mock.method(
-          fs,
-          'statSync',
-          ((p: fs.PathLike, opts?: fs.StatSyncOptions) => {
-            const s = path.resolve(String(p)).toLowerCase();
-            if (s === fakeTextNorm || s === fakeImgNorm) {
-              return {
-                isDirectory: () => false,
-                isFile: () => false,
-                isFIFO: () => true,
-                size: 0,
-              } as unknown as fs.Stats;
-            }
-            return realStatSync(p, opts as never);
-          }) as unknown as typeof fs.statSync,
-        );
+        t.mock.method(fs, 'statSync', ((p: fs.PathLike, opts?: fs.StatSyncOptions) => {
+          const s = path.resolve(String(p)).toLowerCase();
+          if (s === fakeTextNorm || s === fakeImgNorm) {
+            return {
+              isDirectory: () => false,
+              isFile: () => false,
+              isFIFO: () => true,
+              size: 0,
+            } as unknown as fs.Stats;
+          }
+          return realStatSync(p, opts as never);
+        }) as unknown as typeof fs.statSync);
         await assert.rejects(
           () => svc.getFileContent(ws.id, { path: 'real_dir/inside.txt' }),
           (err: unknown) =>

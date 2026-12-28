@@ -164,7 +164,11 @@ describe('M5 ⑦ 配对码与 token 的纯逻辑', () => {
       assert.deepEqual(brute.consume('WRONG123'), { ok: false, reason: 'invalid' });
     }
     assert.deepEqual(brute.consume('WRONG123'), { ok: false, reason: 'exhausted' });
-    assert.deepEqual(brute.consume(target), { ok: false, reason: 'invalid' }, '作废后即使码正确也不接受');
+    assert.deepEqual(
+      brute.consume(target),
+      { ok: false, reason: 'invalid' },
+      '作废后即使码正确也不接受',
+    );
   });
 
   it('token：过期 / 轮换吊销旧 token / 显式吊销 / 全量吊销', () => {

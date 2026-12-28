@@ -189,8 +189,7 @@ export function useRosterEditorController() {
   }, [driversModels]);
 
   const engineProbe = engineProbeByAdapter.get(rosterAdapter);
-  const engineAvailability =
-    engineProbe !== undefined ? getEngineAvailability(engineProbe) : null;
+  const engineAvailability = engineProbe !== undefined ? getEngineAvailability(engineProbe) : null;
   const boundEngineUnavailable = engineAvailability !== null && !engineAvailability.usable;
   const plannerMcpSupported = supportsPlannerMcp(rosterAdapter, doctorReport);
   const plannerCapabilityChecking =
@@ -214,7 +213,10 @@ export function useRosterEditorController() {
   }, [boundEngineUnavailable, driversModels, doctorReport, rosterAdapter, rosterCanDelegate]);
 
   const supportedEfforts: readonly ReasoningEffort[] = useMemo(
-    () => (engineProbe !== undefined ? engineProbe.supportedEfforts : defaultSupportedEfforts(rosterAdapter)),
+    () =>
+      engineProbe !== undefined
+        ? engineProbe.supportedEfforts
+        : defaultSupportedEfforts(rosterAdapter),
     [engineProbe, rosterAdapter],
   );
 
@@ -316,7 +318,11 @@ export function useRosterEditorController() {
           setMemoUpdatedAt(res.memo.updatedAt);
         }
       } catch (err) {
-        if (!cancelled && reqSeq === memoReqSeqRef.current && memoTargetAgentIdRef.current === selectedAgentId) {
+        if (
+          !cancelled &&
+          reqSeq === memoReqSeqRef.current &&
+          memoTargetAgentIdRef.current === selectedAgentId
+        ) {
           setMemoError(err instanceof Error ? err.message : '读取角色备忘失败。');
         }
       } finally {
@@ -455,11 +461,16 @@ export function useRosterEditorController() {
         const scrollToDetailIfAbove = (): void => {
           const detailEl = detailScrollerRef.current;
           const shellEl = detailEl?.closest('.settings-shell');
-          if (detailEl && shellEl && detailEl.getBoundingClientRect().top < shellEl.getBoundingClientRect().top) {
+          if (
+            detailEl &&
+            shellEl &&
+            detailEl.getBoundingClientRect().top < shellEl.getBoundingClientRect().top
+          ) {
             detailEl.scrollIntoView?.({ block: 'nearest' });
           }
         };
-        if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(scrollToDetailIfAbove);
+        if (typeof globalThis.requestAnimationFrame === 'function')
+          globalThis.requestAnimationFrame(scrollToDetailIfAbove);
         else setTimeout(scrollToDetailIfAbove, 0);
       }
     });
@@ -472,12 +483,16 @@ export function useRosterEditorController() {
       setCreatingRoster(false);
       setNarrowView('list');
       const restore = (): void => {
-        if (listScrollerRef.current !== null) listScrollerRef.current.scrollTop = savedListScrollTopRef.current;
+        if (listScrollerRef.current !== null)
+          listScrollerRef.current.scrollTop = savedListScrollTopRef.current;
         if (targetId !== null) {
-          listScrollerRef.current?.querySelector<HTMLElement>(`button[data-agent-id="${targetId}"]`)?.focus();
+          listScrollerRef.current
+            ?.querySelector<HTMLElement>(`button[data-agent-id="${targetId}"]`)
+            ?.focus();
         }
       };
-      if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(restore);
+      if (typeof globalThis.requestAnimationFrame === 'function')
+        globalThis.requestAnimationFrame(restore);
       else setTimeout(restore, 0);
     });
   }
@@ -495,10 +510,16 @@ export function useRosterEditorController() {
 
   function handleToggleSkill(skillId: string): void {
     if (skillId.length === 0) return;
-    setRosterSkillIds((prev) => (prev.includes(skillId) ? prev.filter((id) => id !== skillId) : [...prev, skillId]));
+    setRosterSkillIds((prev) =>
+      prev.includes(skillId) ? prev.filter((id) => id !== skillId) : [...prev, skillId],
+    );
   }
 
-  async function saveMemoBestEffort(agentId: string, content: string, force: boolean): Promise<string | null> {
+  async function saveMemoBestEffort(
+    agentId: string,
+    content: string,
+    force: boolean,
+  ): Promise<string | null> {
     if (!force && content === memoOriginal) return null;
     const reqSeq = ++memoReqSeqRef.current;
     memoTargetAgentIdRef.current = agentId;
@@ -515,7 +536,8 @@ export function useRosterEditorController() {
       return null;
     } catch (err) {
       const message = err instanceof Error ? err.message : '保存角色备忘失败。';
-      if (reqSeq === memoReqSeqRef.current && memoTargetAgentIdRef.current === agentId) setMemoError(message);
+      if (reqSeq === memoReqSeqRef.current && memoTargetAgentIdRef.current === agentId)
+        setMemoError(message);
       return message;
     }
   }
@@ -543,7 +565,10 @@ export function useRosterEditorController() {
       return;
     }
     if (plannerCapabilityChecking) {
-      setRosterError({ message: '正在检测本地引擎的 Planner MCP 能力，请稍候。', retryable: false });
+      setRosterError({
+        message: '正在检测本地引擎的 Planner MCP 能力，请稍候。',
+        retryable: false,
+      });
       return;
     }
     if (plannerIncompatible) {
@@ -587,10 +612,14 @@ export function useRosterEditorController() {
         setRosterSkillIds([...created.skillIds]);
         const trustLabel = TRUST_MODE_SPECS[created.defaultTrustMode].label;
         if (createdMemoError !== null) {
-          setPartialMemoWarning(`已创建「${created.displayName}」（${trustLabel} · 已绑定 ${created.skillIds.length} 项技能），但备忘保存失败：${createdMemoError}`);
+          setPartialMemoWarning(
+            `已创建「${created.displayName}」（${trustLabel} · 已绑定 ${created.skillIds.length} 项技能），但备忘保存失败：${createdMemoError}`,
+          );
           pushNotification('warning', '备忘未保存', createdMemoError);
         } else {
-          setSavedFeedback(`已创建「${created.displayName}」（${trustLabel} · 已绑定 ${created.skillIds.length} 项技能）`);
+          setSavedFeedback(
+            `已创建「${created.displayName}」（${trustLabel} · 已绑定 ${created.skillIds.length} 项技能）`,
+          );
           pushNotification('success', '已创建角色', `已添加智能体角色「${created.displayName}」。`);
         }
       } else if (targetAgentId !== null && selectedAgent !== null) {
@@ -616,16 +645,23 @@ export function useRosterEditorController() {
         const memoSaveError = await saveMemoBestEffort(targetAgentId, rosterMemo, false);
         if (saveSeq !== saveReqSeqRef.current) return;
         if (memoSaveError !== null) {
-          setPartialMemoWarning(`已保存「${updated.displayName}」角色配置（${trustLabel} · 已绑定 ${updated.skillIds.length} 项技能），但备忘保存失败：${memoSaveError}`);
+          setPartialMemoWarning(
+            `已保存「${updated.displayName}」角色配置（${trustLabel} · 已绑定 ${updated.skillIds.length} 项技能），但备忘保存失败：${memoSaveError}`,
+          );
           pushNotification('warning', '备忘未保存', memoSaveError);
         } else {
-          setSavedFeedback(`已保存「${updated.displayName}」配置（${trustLabel} · 已绑定 ${updated.skillIds.length} 项技能）`);
+          setSavedFeedback(
+            `已保存「${updated.displayName}」配置（${trustLabel} · 已绑定 ${updated.skillIds.length} 项技能）`,
+          );
           pushNotification('success', '角色已更新', `已保存「${updated.displayName}」的配置。`);
         }
       }
     } catch (err) {
       if (saveSeq === saveReqSeqRef.current) {
-        setRosterError({ message: err instanceof Error ? err.message : '保存角色失败。', retryable: true });
+        setRosterError({
+          message: err instanceof Error ? err.message : '保存角色失败。',
+          retryable: true,
+        });
       }
     } finally {
       if (saveSeq === saveReqSeqRef.current) setRosterBusy(false);
@@ -644,7 +680,10 @@ export function useRosterEditorController() {
       const updated = await updateRosterAgent(agent.id, { enabled: !agent.enabled });
       setRosterEnabled(updated.enabled);
     } catch (err) {
-      setRosterError({ message: err instanceof Error ? err.message : '切换启用状态失败。', retryable: false });
+      setRosterError({
+        message: err instanceof Error ? err.message : '切换启用状态失败。',
+        retryable: false,
+      });
     } finally {
       setRosterBusy(false);
     }
@@ -660,13 +699,20 @@ export function useRosterEditorController() {
       setNarrowView('list');
       pushNotification('info', '角色已删除', `已移除角色「${agent.displayName}」。`);
     } catch (err) {
-      setRosterError({ message: err instanceof Error ? err.message : '删除角色失败。', retryable: false });
+      setRosterError({
+        message: err instanceof Error ? err.message : '删除角色失败。',
+        retryable: false,
+      });
     } finally {
       setRosterBusy(false);
     }
   }
 
-  const selectValue = useCustomModelInput ? CUSTOM_MODEL_OPTION : probedModels.includes(rosterModel) ? rosterModel : '';
+  const selectValue = useCustomModelInput
+    ? CUSTOM_MODEL_OPTION
+    : probedModels.includes(rosterModel)
+      ? rosterModel
+      : '';
 
   return {
     rosterAgents,

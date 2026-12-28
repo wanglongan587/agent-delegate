@@ -7,9 +7,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": []
   },
-  "references": [
-    { "path": "../contracts/tsconfig.build.json" }
-  ],
+  "references": [{ "path": "../contracts/tsconfig.build.json" }],
   "include": ["src/**/*.ts"],
   "exclude": ["src/client/**", "src/**/*.test.ts", "src/**/*.test.tsx", "dist", "dist-test"]
 }

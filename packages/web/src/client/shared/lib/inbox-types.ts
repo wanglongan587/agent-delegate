@@ -38,7 +38,11 @@ export interface ActiveRunFact {
 
 export interface InboxModelInput {
   readonly now: string;
-  readonly workspaces: readonly { readonly id: string; readonly name: string; readonly kind: string }[];
+  readonly workspaces: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly kind: string;
+  }[];
   readonly repoPathByWorkspaceId?: Readonly<Record<string, string | null>>;
   readonly channels: readonly Channel[];
   readonly plans: readonly ExecutionPlan[];

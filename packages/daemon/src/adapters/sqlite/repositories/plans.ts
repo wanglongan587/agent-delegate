@@ -678,9 +678,7 @@ export class SubtaskRunsRepository {
     if (processRunIds.length === 0) {
       return [];
     }
-    const validIds = Array.from(
-      new Set(processRunIds.map((id) => NonEmptyStringSchema.parse(id))),
-    );
+    const validIds = Array.from(new Set(processRunIds.map((id) => NonEmptyStringSchema.parse(id))));
     const placeholders = validIds.map(() => '?').join(', ');
     const rows = this.store.queryAll<Record<string, unknown>>(
       `SELECT ${SELECT_SUBTASK_RUN_COLUMNS}

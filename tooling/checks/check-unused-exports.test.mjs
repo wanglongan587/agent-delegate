@@ -91,8 +91,14 @@ describe('tooling/checks/check-unused-exports', () => {
     try {
       // Dead export* barrel imported only by a test
       fs.mkdirSync(path.join(root, 'packages/daemon/src/sub'), { recursive: true });
-      fs.writeFileSync(path.join(root, 'packages/daemon/src/sub/real.ts'), 'export const realFn = () => 1;\n');
-      fs.writeFileSync(path.join(root, 'packages/daemon/src/sub/index.ts'), "export * from './real.js';\n");
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/sub/real.ts'),
+        'export const realFn = () => 1;\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/sub/index.ts'),
+        "export * from './real.js';\n",
+      );
       fs.writeFileSync(
         path.join(root, 'packages/daemon/src/sub/real.test.ts'),
         "import { realFn } from './index.js';\nconsole.log(realFn);\n",
@@ -101,7 +107,10 @@ describe('tooling/checks/check-unused-exports', () => {
       // Web feature barrel & dead TSX component
       const featDir = path.join(root, 'packages/web/src/client/features/demo');
       fs.mkdirSync(featDir, { recursive: true });
-      fs.writeFileSync(path.join(root, 'packages/web/package.json'), JSON.stringify({ name: '@agent-delegate/web' }));
+      fs.writeFileSync(
+        path.join(root, 'packages/web/package.json'),
+        JSON.stringify({ name: '@agent-delegate/web' }),
+      );
       fs.writeFileSync(
         path.join(featDir, 'DeadPanel.tsx'),
         'export function DeadPanel() { return null; }\n',

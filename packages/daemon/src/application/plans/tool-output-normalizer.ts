@@ -90,7 +90,10 @@ function findUtf8TailBoundary(buf: Buffer, startOffset: number): number {
 
 export function sliceUtf8HeadFromBuffer(buf: Buffer, maxBytes: number): string {
   const end = findUtf8HeadBoundary(buf, maxBytes);
-  return buf.subarray(0, end).toString('utf8').replace(/\uFFFD+$/, '');
+  return buf
+    .subarray(0, end)
+    .toString('utf8')
+    .replace(/\uFFFD+$/, '');
 }
 
 export function sliceUtf8TailFromBuffer(buf: Buffer, maxBytes: number): string {
@@ -99,7 +102,10 @@ export function sliceUtf8TailFromBuffer(buf: Buffer, maxBytes: number): string {
   }
   const startOffset = Math.max(0, buf.length - maxBytes);
   const start = findUtf8TailBoundary(buf, startOffset);
-  return buf.subarray(start).toString('utf8').replace(/^\uFFFD+/, '');
+  return buf
+    .subarray(start)
+    .toString('utf8')
+    .replace(/^\uFFFD+/, '');
 }
 
 export function sliceUtf8HeadSafe(input: string, maxBytes: number): string {
@@ -171,11 +177,9 @@ export function truncateToolOutputForPreview(
 
   const available = Math.max(0, opts.maxBytes - markerBytes);
   const headTarget =
-    opts.headBudgetBytes ??
-    (opts.maxBytes >= 8192 ? 5120 : Math.floor((available * 2) / 3));
+    opts.headBudgetBytes ?? (opts.maxBytes >= 8192 ? 5120 : Math.floor((available * 2) / 3));
   const tailTarget =
-    opts.tailBudgetBytes ??
-    (opts.maxBytes >= 8192 ? 2560 : Math.max(0, available - headTarget));
+    opts.tailBudgetBytes ?? (opts.maxBytes >= 8192 ? 2560 : Math.max(0, available - headTarget));
 
   const buf = Buffer.from(redacted, 'utf8');
   let headEnd = findUtf8HeadBoundary(buf, Math.min(headTarget, available));
@@ -198,8 +202,14 @@ export function truncateToolOutputForPreview(
     tailStart = headEnd;
   }
 
-  const headStr = buf.subarray(0, headEnd).toString('utf8').replace(/\uFFFD+$/, '');
-  const tailStr = buf.subarray(tailStart).toString('utf8').replace(/^\uFFFD+/, '');
+  const headStr = buf
+    .subarray(0, headEnd)
+    .toString('utf8')
+    .replace(/\uFFFD+$/, '');
+  const tailStr = buf
+    .subarray(tailStart)
+    .toString('utf8')
+    .replace(/^\uFFFD+/, '');
   let joined = `${headStr}${TRUNCATED_OUTPUT_MARKER}${tailStr}`;
   if (Buffer.byteLength(joined, 'utf8') > opts.maxBytes) {
     joined = sliceUtf8HeadSafe(joined, opts.maxBytes);

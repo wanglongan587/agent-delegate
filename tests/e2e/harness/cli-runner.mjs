@@ -46,7 +46,7 @@ export function runCli(
     input,
     preserveNodeOptions = false,
     tracker,
-  } = {}
+  } = {},
 ) {
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
@@ -186,7 +186,7 @@ export function spawnCli(
     cwd = REPO_ROOT,
     preserveNodeOptions = false,
     tracker,
-  } = {}
+  } = {},
 ) {
   const finalArgs = [...args];
   if (stateDir && !omitStateDirFlag && !finalArgs.includes('--state-dir')) {
@@ -259,8 +259,8 @@ export function spawnCli(
       const w = lineWaiters.shift();
       w.reject(
         new Error(
-          `CLI process exited (code=${code}, sig=${signal}) before matching line; stderr=${stderr}`
-        )
+          `CLI process exited (code=${code}, sig=${signal}) before matching line; stderr=${stderr}`,
+        ),
       );
     }
     resolveExit(exitResult);
@@ -280,7 +280,7 @@ export function spawnCli(
       }
       if (exitResult) {
         return Promise.reject(
-          new Error(`CLI already exited (code=${exitResult.exitCode}); stderr=${stderr}`)
+          new Error(`CLI already exited (code=${exitResult.exitCode}); stderr=${stderr}`),
         );
       }
       return new Promise((resLine, rejLine) => {
@@ -298,7 +298,11 @@ export function spawnCli(
         const timer = setTimeout(() => {
           const idx = lineWaiters.indexOf(waiter);
           if (idx >= 0) lineWaiters.splice(idx, 1);
-          rejLine(new Error(`Timed out after ${timeoutMs}ms waiting for CLI line; stdout=${stdout}; stderr=${stderr}`));
+          rejLine(
+            new Error(
+              `Timed out after ${timeoutMs}ms waiting for CLI line; stdout=${stdout}; stderr=${stderr}`,
+            ),
+          );
         }, timeoutMs);
         lineWaiters.push(waiter);
       });
@@ -307,7 +311,11 @@ export function spawnCli(
       if (exitResult) return Promise.resolve(exitResult);
       return new Promise((resExit, rejExit) => {
         const timer = setTimeout(() => {
-          rejExit(new Error(`CLI waitForExit timed out after ${timeoutMs}ms; stdout=${stdout}; stderr=${stderr}`));
+          rejExit(
+            new Error(
+              `CLI waitForExit timed out after ${timeoutMs}ms; stdout=${stdout}; stderr=${stderr}`,
+            ),
+          );
         }, timeoutMs);
         exitPromise.then((r) => {
           clearTimeout(timer);
@@ -327,12 +335,12 @@ export function assertCleanCliResult(res, { expectedExit = 0, allowStderrOnError
   assert.equal(
     res.stderr.includes('ExperimentalWarning'),
     false,
-    `CLI leaked ExperimentalWarning onto stderr:\n${res.stderr}`
+    `CLI leaked ExperimentalWarning onto stderr:\n${res.stderr}`,
   );
   assert.equal(
     res.exitCode,
     expectedExit,
-    `Expected CLI exit code ${expectedExit}, got ${res.exitCode}.\nstdout: ${res.stdout}\nstderr: ${res.stderr}`
+    `Expected CLI exit code ${expectedExit}, got ${res.exitCode}.\nstdout: ${res.stdout}\nstderr: ${res.stderr}`,
   );
   if (expectedExit === 0 || !allowStderrOnError) {
     assert.equal(res.stderr, '', `Expected strictly empty CLI stderr, got:\n${res.stderr}`);

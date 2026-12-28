@@ -87,11 +87,9 @@ async function handleEventsWatchCommand(ctx: CliExecutionContext): Promise<numbe
       return 1;
     }
 
-    const effectiveAfterSeq =
-      afterSeqOpt !== undefined ? afterSeqOpt : replayOnly ? 0 : undefined;
+    const effectiveAfterSeq = afterSeqOpt !== undefined ? afterSeqOpt : replayOnly ? 0 : undefined;
 
-    const querySuffix =
-      effectiveAfterSeq !== undefined ? `?after_seq=${effectiveAfterSeq}` : '';
+    const querySuffix = effectiveAfterSeq !== undefined ? `?after_seq=${effectiveAfterSeq}` : '';
     const wsUrl = `ws://${formatHostForUrl(info.host)}:${info.port}/ws${querySuffix}`;
 
     // Lazily load pure-JS `ws` only when running `events watch`.

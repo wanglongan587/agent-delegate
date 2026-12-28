@@ -87,7 +87,11 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     onProcessSpawned: (info) => runService?.handleProcessSpawned(info),
   });
 
-  const quotaClient = new CodexQuotaClient({ env: driverEnv, supervisor: ctx.supervisor, ...homeOpt });
+  const quotaClient = new CodexQuotaClient({
+    env: driverEnv,
+    supervisor: ctx.supervisor,
+    ...homeOpt,
+  });
   const doctor = new DoctorService({
     registry,
     quotaClient,

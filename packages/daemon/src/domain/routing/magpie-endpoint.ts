@@ -99,7 +99,8 @@ export function selectPreferredMagpieOpenAiBaseUrl(candidates: {
   const openaiSources = [candidates.piBaseUrl, candidates.opencodeBaseUrl]
     .map((u) => (typeof u === 'string' ? u.trim() : ''))
     .filter((u) => u.length > 0);
-  const codexRaw = typeof candidates.codexBaseUrl === 'string' ? candidates.codexBaseUrl.trim() : '';
+  const codexRaw =
+    typeof candidates.codexBaseUrl === 'string' ? candidates.codexBaseUrl.trim() : '';
 
   for (const raw of openaiSources) {
     if (isOpenAiV1BaseUrl(raw)) {
@@ -142,7 +143,8 @@ export function resolveOpenAiChatCompletionsUrl(
     } else if (/\/v1$/i.test(cleanPath)) {
       parsed.pathname = `${cleanPath}/chat/completions`;
     } else if (treatAsBase) {
-      parsed.pathname = cleanPath.length === 0 ? '/v1/chat/completions' : `${cleanPath}/chat/completions`;
+      parsed.pathname =
+        cleanPath.length === 0 ? '/v1/chat/completions' : `${cleanPath}/chat/completions`;
     } else {
       parsed.pathname = cleanPath || '/';
     }
@@ -190,7 +192,10 @@ export function resolveOpenAiEndpointApiKey(params: {
     if (!isLoopbackEndpointUrl(magpie.toString())) {
       return null;
     }
-    if (target.protocol === magpie.protocol && effectiveUrlPort(target) === effectiveUrlPort(magpie)) {
+    if (
+      target.protocol === magpie.protocol &&
+      effectiveUrlPort(target) === effectiveUrlPort(magpie)
+    ) {
       return DEFAULT_LOCAL_MAGPIE_API_KEY;
     }
     return null;

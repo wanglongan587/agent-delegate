@@ -111,8 +111,7 @@ function countInteractiveNodes(node: ReactNode): number {
       INTERACTIVE_HTML_TAGS.has(tag) ||
       (tag === 'input' && props.type !== 'hidden') ||
       (tag === 'a' && typeof props.href === 'string' && props.href.length > 0);
-    const hasInteractiveRole =
-      typeof props.role === 'string' && INTERACTIVE_ROLES.has(props.role);
+    const hasInteractiveRole = typeof props.role === 'string' && INTERACTIVE_ROLES.has(props.role);
     const hasInteractiveProps =
       typeof props.onClick === 'function' ||
       (typeof props.tabIndex === 'number' && props.tabIndex >= 0);
@@ -221,22 +220,21 @@ export function computeComposerShellLayout(
         })
     : [];
   const explicitOverflowEntries: StructuredOverflowEntry[] = structuredMode
-    ? [
-        ...allActions.filter((a) => a.priority === 'overflow'),
-        ...(overflowActions ?? []),
-      ].map((item) => {
-        const fallbackInlineNode =
-          item.renderOverflow === undefined &&
-          item.onSelect === undefined &&
-          item.renderInline !== undefined
-            ? item.renderInline()
-            : undefined;
-        const cost =
-          fallbackInlineNode !== undefined
-            ? Math.max(1, countInteractiveNodes(fallbackInlineNode))
-            : 1;
-        return { item, fallbackInlineNode, cost };
-      })
+    ? [...allActions.filter((a) => a.priority === 'overflow'), ...(overflowActions ?? [])].map(
+        (item) => {
+          const fallbackInlineNode =
+            item.renderOverflow === undefined &&
+            item.onSelect === undefined &&
+            item.renderInline !== undefined
+              ? item.renderInline()
+              : undefined;
+          const cost =
+            fallbackInlineNode !== undefined
+              ? Math.max(1, countInteractiveNodes(fallbackInlineNode))
+              : 1;
+          return { item, fallbackInlineNode, cost };
+        },
+      )
     : [];
 
   const legacyLeftReadonly = legacyLeftEntries.filter((e) => e.cost === 0);
@@ -296,10 +294,9 @@ export function computeComposerShellLayout(
       .map((entry, idx) => ({
         ...entry,
         idx,
-        rank:
-          PRIORITY_RANK[
-            entry.item.priority === 'overflow' ? 'low' : (entry.item.priority ?? 'normal')
-          ],
+        rank: PRIORITY_RANK[
+          entry.item.priority === 'overflow' ? 'low' : (entry.item.priority ?? 'normal')
+        ],
       }))
       .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.idx - b.idx));
 

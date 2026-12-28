@@ -10,9 +10,7 @@ import { resolveSubreaperWrapperPath } from './subreaper.js';
 export const ENV_SUPERVISOR_BACKEND = 'AGENT_DELEGATE_SUPERVISOR_BACKEND';
 
 export type SupervisorConfigErrorCode =
-  | 'INVALID_SUPERVISOR_BACKEND'
-  | 'SUPERVISOR_BACKEND_UNAVAILABLE'
-  | 'UNSUPPORTED_PLATFORM';
+  'INVALID_SUPERVISOR_BACKEND' | 'SUPERVISOR_BACKEND_UNAVAILABLE' | 'UNSUPPORTED_PLATFORM';
 
 export class SupervisorConfigError extends Error {
   readonly code: SupervisorConfigErrorCode;

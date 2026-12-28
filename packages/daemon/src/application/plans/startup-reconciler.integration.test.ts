@@ -652,7 +652,10 @@ describe('P1-3: Application-level DAG / Subtask Startup Crash Reconciliation', (
 
         // 3. Verify on-disk worktree and pre-crash file were NOT destroyed
         assert.equal(fs.existsSync(partialWorkPath), true);
-        assert.equal(fs.readFileSync(partialWorkPath, 'utf8'), 'export const beforeCrash = true;\n');
+        assert.equal(
+          fs.readFileSync(partialWorkPath, 'utf8'),
+          'export const beforeCrash = true;\n',
+        );
 
         // 4. Verify ordered reconciliation events in events_log
         const events = restarted.store.repos.eventsLog.listAfterSeq(0, { limit: 100 });
@@ -695,8 +698,14 @@ describe('P1-3: Application-level DAG / Subtask Startup Crash Reconciliation', (
       // then verify restart transitions plan -> paused, and resume wakes the Planner.
       const preSecondCrashStore = new SqliteStore({ dbPath: paths.dbPath });
       try {
-        assert.equal(preSecondCrashStore.repos.executionPlans.findById('plan_crash_1')?.status, 'running');
-        assert.equal(preSecondCrashStore.repos.subtasks.findById('st_crash_1')?.status, 'awaiting_review');
+        assert.equal(
+          preSecondCrashStore.repos.executionPlans.findById('plan_crash_1')?.status,
+          'running',
+        );
+        assert.equal(
+          preSecondCrashStore.repos.subtasks.findById('st_crash_1')?.status,
+          'awaiting_review',
+        );
       } finally {
         preSecondCrashStore.close();
       }
@@ -722,8 +731,14 @@ describe('P1-3: Application-level DAG / Subtask Startup Crash Reconciliation', (
       try {
         assert.equal(thirdStart.planReconciliation.reconciledPlans.length, 1);
         assert.equal(thirdStart.planReconciliation.reconciledSubtasks.length, 0);
-        assert.equal(thirdStart.store.repos.executionPlans.findById('plan_crash_1')?.status, 'paused');
-        assert.equal(thirdStart.store.repos.subtasks.findById('st_crash_1')?.status, 'awaiting_review');
+        assert.equal(
+          thirdStart.store.repos.executionPlans.findById('plan_crash_1')?.status,
+          'paused',
+        );
+        assert.equal(
+          thirdStart.store.repos.subtasks.findById('st_crash_1')?.status,
+          'awaiting_review',
+        );
 
         const seqBeforeResume = thirdStart.eventBus.getLatestSeqId();
         const thirdBundle = thirdBundleRef.current;

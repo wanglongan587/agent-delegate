@@ -546,9 +546,9 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
     );
 
     // Idempotent second resync + concurrent WS message.created must not duplicate existing messages
-    useChatStore.getState().handleDomainEvent(
-      makeEnvelope(88, 'message.created', { message: ackLostMsg }),
-    );
+    useChatStore
+      .getState()
+      .handleDomainEvent(makeEnvelope(88, 'message.created', { message: ackLostMsg }));
     await useAppStore.getState().handleReplayTruncated();
     const msgsAfterSecond = useChatStore.getState().messagesByChannel['ch_m2_remed'] ?? [];
     assert.deepEqual(
@@ -678,7 +678,8 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
           if (conflictOnRevert) {
             return makeJsonResponse(409, {
               code: 'REVERT_CONFLICT',
-              message: 'Target file "a.txt" changed on disk (expected sha1_initial_baseline, actual sha2_external_disk).',
+              message:
+                'Target file "a.txt" changed on disk (expected sha1_initial_baseline, actual sha2_external_disk).',
             });
           }
           const revertedDiff: ScopedDiffResponse = {
@@ -740,7 +741,9 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       )!;
       assert.ok(wholeFileRevertBtn);
       await dom.click(wholeFileRevertBtn);
-      const confirmRevert1 = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      const confirmRevert1 = globalThis.document.querySelector(
+        'button[data-act="confirm-revert"]',
+      )!;
       await dom.click(confirmRevert1);
 
       // 1) Request carried expectedSha
@@ -773,7 +776,9 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       ).find((b) => b.textContent?.trim() === '还原')!;
       assert.ok(refreshedRevertBtn);
       await dom.click(refreshedRevertBtn);
-      const confirmRevert2 = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      const confirmRevert2 = globalThis.document.querySelector(
+        'button[data-act="confirm-revert"]',
+      )!;
       await dom.click(confirmRevert2);
 
       assert.equal(revertRequests.length, 2);
@@ -871,8 +876,8 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       // Must surface explicit role="alert" error banner and Retry button
       const alert = dom.container.querySelector('[role="alert"]');
       assert.ok(alert);
-      const retryBtn = Array.from(alert.querySelectorAll('button')).find(
-        (b) => b.textContent?.includes('重试'),
+      const retryBtn = Array.from(alert.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('重试'),
       );
       assert.ok(retryBtn);
 

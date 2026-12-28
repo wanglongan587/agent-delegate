@@ -223,7 +223,10 @@ export function createReviewMergeDropActions(
         );
 
         void requestInboxRefresh().catch(() => {});
-        void usePlanStore.getState().loadWorkspacePlans(res.plan.workspaceId).catch(() => {});
+        void usePlanStore
+          .getState()
+          .loadWorkspacePlans(res.plan.workspaceId)
+          .catch(() => {});
 
         if (matchesContext(gen, planId, workspaceId, channelId)) {
           set({
@@ -367,7 +370,10 @@ export function createReviewMergeDropActions(
           },
         );
         void requestInboxRefresh().catch(() => {});
-        void usePlanStore.getState().loadWorkspacePlans(res.plan.workspaceId).catch(() => {});
+        void usePlanStore
+          .getState()
+          .loadWorkspacePlans(res.plan.workspaceId)
+          .catch(() => {});
         if (!isStillActiveContext()) {
           return;
         }

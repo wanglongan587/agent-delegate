@@ -6,7 +6,10 @@ import {
   type ReasoningEffort,
 } from '@agent-delegate/contracts';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
-import type { ChannelQueueRepositoryPort as ChannelQueueRepository, ChannelTurnQueueRowPort as ChannelTurnQueueRow } from '../../ports/repositories.js';
+import type {
+  ChannelQueueRepositoryPort as ChannelQueueRepository,
+  ChannelTurnQueueRowPort as ChannelTurnQueueRow,
+} from '../../ports/repositories.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 
@@ -92,9 +95,7 @@ function toQueuedChannelTurn(row: ChannelTurnQueueRow): QueuedChannelTurn {
     ...(row.mentionedSkillIds !== undefined
       ? { mentionedSkillIds: [...row.mentionedSkillIds] }
       : {}),
-    ...(row.attachmentIds !== undefined
-      ? { attachmentIds: [...row.attachmentIds] }
-      : {}),
+    ...(row.attachmentIds !== undefined ? { attachmentIds: [...row.attachmentIds] } : {}),
     ...(row.adapterOverride !== undefined ? { adapterOverride: row.adapterOverride } : {}),
     ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
     ...(row.effortOverride !== undefined ? { effortOverride: row.effortOverride } : {}),
@@ -183,9 +184,7 @@ export class ChannelQueueService {
     }
     try {
       const reason =
-        error instanceof Error && error.message.trim().length > 0
-          ? error.message
-          : String(error);
+        error instanceof Error && error.message.trim().length > 0 ? error.message : String(error);
       this.eventBus.publish({
         event_type: 'channel.queue_item_failed',
         workspace_id: item.workspaceId,
@@ -286,8 +285,7 @@ export class ChannelQueueService {
               m.id > persistedMsg.id && (m.senderType === 'agent' || m.senderType === 'system'),
           );
         if (!hasFollowUp && opts?.messagesRepo !== undefined) {
-          const preview =
-            row.content.length > 80 ? `${row.content.slice(0, 77)}...` : row.content;
+          const preview = row.content.length > 80 ? `${row.content.slice(0, 77)}...` : row.content;
           const notice = opts.messagesRepo.create({
             channelId: row.channelId,
             senderType: 'system',
@@ -401,9 +399,7 @@ export class ChannelQueueService {
       ...(input.mentionedSkillIds !== undefined
         ? { mentionedSkillIds: [...input.mentionedSkillIds] }
         : {}),
-      ...(input.attachmentIds !== undefined
-        ? { attachmentIds: [...input.attachmentIds] }
-        : {}),
+      ...(input.attachmentIds !== undefined ? { attachmentIds: [...input.attachmentIds] } : {}),
       ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
@@ -480,10 +476,7 @@ export class ChannelQueueService {
     this.steeringCounts.set(channelId, prev + 1);
   }
 
-  async endSteer(
-    channelId: string,
-    opts?: { readonly drainIfIdle?: boolean },
-  ): Promise<boolean> {
+  async endSteer(channelId: string, opts?: { readonly drainIfIdle?: boolean }): Promise<boolean> {
     const prev = this.steeringCounts.get(channelId) ?? 0;
     if (prev <= 1) {
       this.steeringCounts.delete(channelId);

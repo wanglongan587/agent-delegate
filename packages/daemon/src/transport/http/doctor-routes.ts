@@ -43,7 +43,8 @@ function invalidBody(message: string, details?: unknown): HttpRequestError {
 function buildDoctorGetHandler(deps: DoctorRouteDeps): DaemonRouteHandler {
   return async (ctx) => {
     const cached = deps.doctor.getCachedReport();
-    const report = cached ?? (await deps.doctor.getOrScan({ timeoutMs: deps.defaultScanTimeoutMs }));
+    const report =
+      cached ?? (await deps.doctor.getOrScan({ timeoutMs: deps.defaultScanTimeoutMs }));
     await deps.onDoctorReportReady?.(report);
     ctx.sendJson(200, DoctorReportSchema.parse(report));
   };
@@ -162,8 +163,23 @@ function buildRuntimeStatusHandler(deps: DoctorRouteDeps): DaemonRouteHandler {
 
 export function createDoctorRoutes(deps: DoctorRouteDeps): DaemonRouteDefinition[] {
   return [
-    { method: 'GET', path: '/api/doctor', auth: 'daemon_bearer', handler: buildDoctorGetHandler(deps) },
-    { method: 'POST', path: '/api/doctor/scan', auth: 'daemon_bearer', handler: buildDoctorScanHandler(deps) },
-    { method: 'GET', path: '/api/runtime/status', auth: 'daemon_bearer', handler: buildRuntimeStatusHandler(deps) },
+    {
+      method: 'GET',
+      path: '/api/doctor',
+      auth: 'daemon_bearer',
+      handler: buildDoctorGetHandler(deps),
+    },
+    {
+      method: 'POST',
+      path: '/api/doctor/scan',
+      auth: 'daemon_bearer',
+      handler: buildDoctorScanHandler(deps),
+    },
+    {
+      method: 'GET',
+      path: '/api/runtime/status',
+      auth: 'daemon_bearer',
+      handler: buildRuntimeStatusHandler(deps),
+    },
   ];
 }
