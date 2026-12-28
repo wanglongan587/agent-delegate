@@ -105,10 +105,7 @@ function apply512KiBOverlapRedaction(
       candidateHead = redactedHeadBase.slice(0, lcp);
     }
   }
-  if (
-    headCutTagStart !== null &&
-    Buffer.byteLength(candidateHead!, 'utf8') > headFinalMax
-  ) {
+  if (headCutTagStart !== null && Buffer.byteLength(candidateHead!, 'utf8') > headFinalMax) {
     candidateHead = candidateHead!.slice(0, headCutTagStart);
   }
   const finalHead = sliceUtf8HeadSafe(candidateHead!, headFinalMax);

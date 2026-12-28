@@ -10,7 +10,11 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import type { AgentDriver, DriverTurnHandle, DriverTurnResult } from '../../adapters/drivers/core/types.js';
+import type {
+  AgentDriver,
+  DriverTurnHandle,
+  DriverTurnResult,
+} from '../../adapters/drivers/core/types.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService, mergeOperatorBinaryOverrides } from '../../application/runs/index.js';
@@ -108,7 +112,15 @@ function makeDenyStub(broker: PermissionBroker, emitResolvedEvent: boolean): Stu
       });
       const { runId, sessionId } = req;
       queueMicrotask(() => {
-        push(createCanonicalEvent({ type: 'turn_started', runId, sessionId, timestamp: ts(), adapterId: 'claude-code' }));
+        push(
+          createCanonicalEvent({
+            type: 'turn_started',
+            runId,
+            sessionId,
+            timestamp: ts(),
+            adapterId: 'claude-code',
+          }),
+        );
         void (async () => {
           const outcomePromise = broker.requestApproval({
             runId,
@@ -191,11 +203,16 @@ interface Fixture {
   dispose(): Promise<void>;
 }
 
-async function makeFixture(makeDriver: (broker: PermissionBroker) => StubDriver): Promise<Fixture & { readonly driver: StubDriver }> {
+async function makeFixture(
+  makeDriver: (broker: PermissionBroker) => StubDriver,
+): Promise<Fixture & { readonly driver: StubDriver }> {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-f20reg-'));
   const { paths, daemonToken } = initializeStateRoot(tmp);
   const store = new SqliteStore({ dbPath: ':memory:' });
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
   const registry = new DriverRegistry();
@@ -243,145 +260,206 @@ async function waitFor<T>(probe: () => T | null, timeoutMs = 5000): Promise<T> {
   throw new Error('condition not met within timeout');
 }
 
-describe('F20 regressions: operator BIN env passthrough (no secrets) + run-level deny semantics', { timeout: 60_000 }, () => {
-  it('mergeOperatorBinaryOverrides: sandbox env wins, only the 4 BIN keys pass, token-bearing values are dropped', () => {
-    const sandbox: NodeJS.ProcessEnv = {
-      PATH: '/usr/bin',
-      AGENT_DELEGATE_CLAUDE_BIN: '/sandbox/claude',
-      CODEX_HOME: '/sandbox/codex-home',
-    };
-    const proc: NodeJS.ProcessEnv = {
-      AGENT_DELEGATE_CLAUDE_BIN: '/operator/claude',
-      AGENT_DELEGATE_CODEX_BIN: '/operator/codex',
-      AGENT_DELEGATE_OPENCODE_BIN: 'prefix-secret-suffix',
-      AGENT_DELEGATE_PI_BIN: '/operator/pi',
-      DAEMON_TOKEN: 'secret',
-      HOME: '/operator/home',
-    };
-    const merged = mergeOperatorBinaryOverrides(sandbox, proc, ['secret', 'sess-token']);
-    assert.equal(merged['AGENT_DELEGATE_CLAUDE_BIN'], '/sandbox/claude', 'sandbox env must win');
-    assert.equal(merged['AGENT_DELEGATE_CODEX_BIN'], '/operator/codex');
-    assert.equal(merged['AGENT_DELEGATE_PI_BIN'], '/operator/pi');
-    assert.equal(merged['AGENT_DELEGATE_OPENCODE_BIN'], undefined, 'secret-bearing override must be dropped');
-    assert.equal(merged['DAEMON_TOKEN'], undefined, 'non-BIN keys never pass');
-    assert.equal(merged['HOME'], undefined, 'non-BIN keys never pass');
-    assert.equal(merged['CODEX_HOME'], '/sandbox/codex-home', 'isolation keys untouched');
-    assert.equal(sandbox['AGENT_DELEGATE_CODEX_BIN'], undefined, 'input env never mutated');
-  });
+describe(
+  'F20 regressions: operator BIN env passthrough (no secrets) + run-level deny semantics',
+  { timeout: 60_000 },
+  () => {
+    it('mergeOperatorBinaryOverrides: sandbox env wins, only the 4 BIN keys pass, token-bearing values are dropped', () => {
+      const sandbox: NodeJS.ProcessEnv = {
+        PATH: '/usr/bin',
+        AGENT_DELEGATE_CLAUDE_BIN: '/sandbox/claude',
+        CODEX_HOME: '/sandbox/codex-home',
+      };
+      const proc: NodeJS.ProcessEnv = {
+        AGENT_DELEGATE_CLAUDE_BIN: '/operator/claude',
+        AGENT_DELEGATE_CODEX_BIN: '/operator/codex',
+        AGENT_DELEGATE_OPENCODE_BIN: 'prefix-secret-suffix',
+        AGENT_DELEGATE_PI_BIN: '/operator/pi',
+        DAEMON_TOKEN: 'secret',
+        HOME: '/operator/home',
+      };
+      const merged = mergeOperatorBinaryOverrides(sandbox, proc, ['secret', 'sess-token']);
+      assert.equal(merged['AGENT_DELEGATE_CLAUDE_BIN'], '/sandbox/claude', 'sandbox env must win');
+      assert.equal(merged['AGENT_DELEGATE_CODEX_BIN'], '/operator/codex');
+      assert.equal(merged['AGENT_DELEGATE_PI_BIN'], '/operator/pi');
+      assert.equal(
+        merged['AGENT_DELEGATE_OPENCODE_BIN'],
+        undefined,
+        'secret-bearing override must be dropped',
+      );
+      assert.equal(merged['DAEMON_TOKEN'], undefined, 'non-BIN keys never pass');
+      assert.equal(merged['HOME'], undefined, 'non-BIN keys never pass');
+      assert.equal(merged['CODEX_HOME'], '/sandbox/codex-home', 'isolation keys untouched');
+      assert.equal(sandbox['AGENT_DELEGATE_CODEX_BIN'], undefined, 'input env never mutated');
+    });
 
-  it('driver receives operator AGENT_DELEGATE_*_BIN overrides absent from the service env; no daemon/session token leaks into the child env', async () => {
-    // Simulate the measurement environment: the daemon process carries the four overrides.
-    const saved = new Map<string, string | undefined>();
-    for (const key of BIN_KEYS) {
-      saved.set(key, process.env[key]);
-      process.env[key] = `/operator/bin/${key}`;
-    }
-    const savedDaemonTokenEnv = process.env['DAEMON_TOKEN'];
-    const operatorDaemonTokenValue = 'operator-env-token-value-9f3c';
-    process.env['DAEMON_TOKEN'] = operatorDaemonTokenValue;
-    const fx = await makeFixture((broker) => makeDenyStub(broker, true));
-    try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: '[scenario:permission-hang] x' });
-      await waitFor(() => (fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null));
-      const pending = fx.service.listPermissions({ status: 'pending' });
-      assert.equal(pending.length, 1);
-      fx.service.resolvePermission(pending[0]!.requestId, 'allow_once');
-      await waitFor(() => {
-        const d = fx.service.get(created.runId);
-        return d !== null && (d.status === 'completed' || d.status === 'failed') ? d : null;
-      });
-
-      assert.equal(fx.driver.startEnvs.length, 1);
-      const env = fx.driver.startEnvs[0]!;
+    it('driver receives operator AGENT_DELEGATE_*_BIN overrides absent from the service env; no daemon/session token leaks into the child env', async () => {
+      // Simulate the measurement environment: the daemon process carries the four overrides.
+      const saved = new Map<string, string | undefined>();
       for (const key of BIN_KEYS) {
-        assert.equal(env[key], `/operator/bin/${key}`, `${key} operator override must reach the driver`);
+        saved.set(key, process.env[key]);
+        process.env[key] = `/operator/bin/${key}`;
       }
-      // No secrets: forbidden token keys stay stripped, and no value contains the daemon token
-      // or the session MCP token.
-      assert.equal(env['DAEMON_TOKEN'], undefined);
-      assert.equal(env['AGENT_DELEGATE_DAEMON_TOKEN'], undefined);
-      const sessionToken = fx.driver.startTokens[0]!;
-      assert.equal(typeof sessionToken, 'string');
-      assert.equal(sessionToken.length, 64);
-      for (const [key, value] of Object.entries(env)) {
-        if (typeof value === 'string') {
-          assert.equal(value.includes(fx.daemonToken), false, `${key} must not contain the daemon token`);
-          assert.equal(value.includes(sessionToken), false, `${key} must not contain the session MCP token`);
-          assert.equal(value.includes(operatorDaemonTokenValue), false, `${key} must not contain the operator DAEMON_TOKEN value`);
+      const savedDaemonTokenEnv = process.env['DAEMON_TOKEN'];
+      const operatorDaemonTokenValue = 'operator-env-token-value-9f3c';
+      process.env['DAEMON_TOKEN'] = operatorDaemonTokenValue;
+      const fx = await makeFixture((broker) => makeDenyStub(broker, true));
+      try {
+        const created = await fx.service.create({
+          adapterId: 'claude-code',
+          prompt: '[scenario:permission-hang] x',
+        });
+        await waitFor(() =>
+          fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null,
+        );
+        const pending = fx.service.listPermissions({ status: 'pending' });
+        assert.equal(pending.length, 1);
+        fx.service.resolvePermission(pending[0]!.requestId, 'allow_once');
+        await waitFor(() => {
+          const d = fx.service.get(created.runId);
+          return d !== null && (d.status === 'completed' || d.status === 'failed') ? d : null;
+        });
+
+        assert.equal(fx.driver.startEnvs.length, 1);
+        const env = fx.driver.startEnvs[0]!;
+        for (const key of BIN_KEYS) {
+          assert.equal(
+            env[key],
+            `/operator/bin/${key}`,
+            `${key} operator override must reach the driver`,
+          );
         }
-      }
-    } finally {
-      await fx.dispose();
-      for (const key of BIN_KEYS) {
-        const prev = saved.get(key);
-        if (prev === undefined) {
-          delete process.env[key];
+        // No secrets: forbidden token keys stay stripped, and no value contains the daemon token
+        // or the session MCP token.
+        assert.equal(env['DAEMON_TOKEN'], undefined);
+        assert.equal(env['AGENT_DELEGATE_DAEMON_TOKEN'], undefined);
+        const sessionToken = fx.driver.startTokens[0]!;
+        assert.equal(typeof sessionToken, 'string');
+        assert.equal(sessionToken.length, 64);
+        for (const [key, value] of Object.entries(env)) {
+          if (typeof value === 'string') {
+            assert.equal(
+              value.includes(fx.daemonToken),
+              false,
+              `${key} must not contain the daemon token`,
+            );
+            assert.equal(
+              value.includes(sessionToken),
+              false,
+              `${key} must not contain the session MCP token`,
+            );
+            assert.equal(
+              value.includes(operatorDaemonTokenValue),
+              false,
+              `${key} must not contain the operator DAEMON_TOKEN value`,
+            );
+          }
+        }
+      } finally {
+        await fx.dispose();
+        for (const key of BIN_KEYS) {
+          const prev = saved.get(key);
+          if (prev === undefined) {
+            delete process.env[key];
+          } else {
+            process.env[key] = prev;
+          }
+        }
+        if (savedDaemonTokenEnv === undefined) {
+          delete process.env['DAEMON_TOKEN'];
         } else {
-          process.env[key] = prev;
+          process.env['DAEMON_TOKEN'] = savedDaemonTokenEnv;
         }
       }
-      if (savedDaemonTokenEnv === undefined) {
-        delete process.env['DAEMON_TOKEN'];
-      } else {
-        process.env['DAEMON_TOKEN'] = savedDaemonTokenEnv;
+    });
+
+    it('deny via permission_resolved event: driver reports completed but the RUN finalizes failed and the session is revoked', async () => {
+      const fx = await makeFixture((broker) => makeDenyStub(broker, true));
+      try {
+        const created = await fx.service.create({
+          adapterId: 'claude-code',
+          prompt: '[scenario:permission-hang] x',
+        });
+        await waitFor(() =>
+          fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null,
+        );
+        const pending = fx.service.listPermissions({ status: 'pending' });
+        assert.equal(pending.length, 1);
+        const resolved = fx.service.resolvePermission(pending[0]!.requestId, 'deny', 'not allowed');
+        assert.equal(resolved.status, 'resolved');
+        const detail = await waitFor(() => {
+          const d = fx.service.get(created.runId);
+          return d !== null &&
+            (d.status === 'completed' || d.status === 'failed' || d.status === 'aborted')
+            ? d
+            : null;
+        });
+        assert.equal(
+          detail.status,
+          'failed',
+          'denied permission must fail the run even when the driver turn completes',
+        );
+        assert.match(detail.error ?? '', /denied/i);
+        assert.equal(
+          fx.mcpServer.hasSession(created.sessionId),
+          false,
+          'failed run revokes the MCP session',
+        );
+      } finally {
+        await fx.dispose();
       }
-    }
-  });
+    });
 
-  it('deny via permission_resolved event: driver reports completed but the RUN finalizes failed and the session is revoked', async () => {
-    const fx = await makeFixture((broker) => makeDenyStub(broker, true));
-    try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: '[scenario:permission-hang] x' });
-      await waitFor(() => (fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null));
-      const pending = fx.service.listPermissions({ status: 'pending' });
-      assert.equal(pending.length, 1);
-      const resolved = fx.service.resolvePermission(pending[0]!.requestId, 'deny', 'not allowed');
-      assert.equal(resolved.status, 'resolved');
-      const detail = await waitFor(() => {
-        const d = fx.service.get(created.runId);
-        return d !== null && (d.status === 'completed' || d.status === 'failed' || d.status === 'aborted') ? d : null;
-      });
-      assert.equal(detail.status, 'failed', 'denied permission must fail the run even when the driver turn completes');
-      assert.match(detail.error ?? '', /denied/i);
-      assert.equal(fx.mcpServer.hasSession(created.sessionId), false, 'failed run revokes the MCP session');
-    } finally {
-      await fx.dispose();
-    }
-  });
+    it('deny without a permission_resolved event: resolvePermission() alone still fails the run', async () => {
+      const fx = await makeFixture((broker) => makeDenyStub(broker, false));
+      try {
+        const created = await fx.service.create({
+          adapterId: 'claude-code',
+          prompt: '[scenario:permission-hang] x',
+        });
+        await waitFor(() =>
+          fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null,
+        );
+        const pending = fx.service.listPermissions({ status: 'pending' });
+        assert.equal(pending.length, 1);
+        fx.service.resolvePermission(pending[0]!.requestId, 'deny');
+        const detail = await waitFor(() => {
+          const d = fx.service.get(created.runId);
+          return d !== null &&
+            (d.status === 'completed' || d.status === 'failed' || d.status === 'aborted')
+            ? d
+            : null;
+        });
+        assert.equal(detail.status, 'failed');
+      } finally {
+        await fx.dispose();
+      }
+    });
 
-  it('deny without a permission_resolved event: resolvePermission() alone still fails the run', async () => {
-    const fx = await makeFixture((broker) => makeDenyStub(broker, false));
-    try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: '[scenario:permission-hang] x' });
-      await waitFor(() => (fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null));
-      const pending = fx.service.listPermissions({ status: 'pending' });
-      assert.equal(pending.length, 1);
-      fx.service.resolvePermission(pending[0]!.requestId, 'deny');
-      const detail = await waitFor(() => {
-        const d = fx.service.get(created.runId);
-        return d !== null && (d.status === 'completed' || d.status === 'failed' || d.status === 'aborted') ? d : null;
-      });
-      assert.equal(detail.status, 'failed');
-    } finally {
-      await fx.dispose();
-    }
-  });
-
-  it('allow_once keeps the completed status (deny tracking must not affect approved runs)', async () => {
-    const fx = await makeFixture((broker) => makeDenyStub(broker, true));
-    try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: '[scenario:permission-hang] x' });
-      await waitFor(() => (fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null));
-      const pending = fx.service.listPermissions({ status: 'pending' });
-      fx.service.resolvePermission(pending[0]!.requestId, 'allow_once');
-      const detail = await waitFor(() => {
-        const d = fx.service.get(created.runId);
-        return d !== null && (d.status === 'completed' || d.status === 'failed' || d.status === 'aborted') ? d : null;
-      });
-      assert.equal(detail.status, 'completed');
-      assert.equal(detail.error, null);
-    } finally {
-      await fx.dispose();
-    }
-  });
-});
+    it('allow_once keeps the completed status (deny tracking must not affect approved runs)', async () => {
+      const fx = await makeFixture((broker) => makeDenyStub(broker, true));
+      try {
+        const created = await fx.service.create({
+          adapterId: 'claude-code',
+          prompt: '[scenario:permission-hang] x',
+        });
+        await waitFor(() =>
+          fx.service.get(created.runId)?.status === 'awaiting_permission' ? true : null,
+        );
+        const pending = fx.service.listPermissions({ status: 'pending' });
+        fx.service.resolvePermission(pending[0]!.requestId, 'allow_once');
+        const detail = await waitFor(() => {
+          const d = fx.service.get(created.runId);
+          return d !== null &&
+            (d.status === 'completed' || d.status === 'failed' || d.status === 'aborted')
+            ? d
+            : null;
+        });
+        assert.equal(detail.status, 'completed');
+        assert.equal(detail.error, null);
+      } finally {
+        await fx.dispose();
+      }
+    });
+  },
+);

@@ -113,7 +113,12 @@ function parseArgs(argv) {
       continue;
     }
 
-    if (opts.subcommand === 'exec' && !opts.execResume && opts.positional.length === 0 && arg === 'resume') {
+    if (
+      opts.subcommand === 'exec' &&
+      !opts.execResume &&
+      opts.positional.length === 0 &&
+      arg === 'resume'
+    ) {
       opts.execResume = true;
       continue;
     }
@@ -283,7 +288,9 @@ async function runAppServer(opts) {
         return;
       }
 
-      const parsedCmd = String(command || '').split(/\s+/).filter(Boolean);
+      const parsedCmd = String(command || '')
+        .split(/\s+/)
+        .filter(Boolean);
       void sendRpc({
         id: reqId,
         method: 'item/commandExecution/requestApproval',
@@ -422,7 +429,12 @@ async function runAppServer(opts) {
           params: {
             threadId,
             turnId,
-            item: { id: 'cmd_orphan', type: 'commandExecution', command: 'spawn-detached', status: 'inProgress' },
+            item: {
+              id: 'cmd_orphan',
+              type: 'commandExecution',
+              command: 'spawn-detached',
+              status: 'inProgress',
+            },
           },
         });
         await sendRpc({
@@ -503,14 +515,20 @@ async function runAppServer(opts) {
               : typeof permInput.path === 'string'
                 ? permInput.path
                 : 'src/app.ts';
-          const reason = readNonEmptyString(permInput.reason) || `Approve fileChange under "${grantRoot}"`;
+          const reason =
+            readNonEmptyString(permInput.reason) || `Approve fileChange under "${grantRoot}"`;
           const itemId = 'fc_perm_1';
           await sendRpc({
             method: 'item/started',
             params: {
               threadId,
               turnId,
-              item: { id: itemId, type: 'fileChange', changes: [{ path: grantRoot }], status: 'inProgress' },
+              item: {
+                id: itemId,
+                type: 'fileChange',
+                changes: [{ path: grantRoot }],
+                status: 'inProgress',
+              },
             },
           });
           const approval = await requestClientApproval({
@@ -745,7 +763,12 @@ async function runAppServer(opts) {
           params: {
             threadId,
             turnId,
-            item: { id: 'cmd_1', type: 'commandExecution', command: 'ls -la', status: 'inProgress' },
+            item: {
+              id: 'cmd_1',
+              type: 'commandExecution',
+              command: 'ls -la',
+              status: 'inProgress',
+            },
           },
         });
         await sendRpc({
@@ -800,10 +823,7 @@ async function runAppServer(opts) {
       }
 
       if (scenario === 'resume-memory') {
-        const sessionFile = path.join(
-          sessionsDir,
-          `${sanitizeSessionStorageKey(threadId)}.json`,
-        );
+        const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
         const priorState = readJsonFileSafe(sessionFile);
         const { replyText, nextState } = processResumeMemoryTurn(threadId, promptText, priorState);
         writeJsonFileAtomicPrivate(sessionFile, nextState);
@@ -842,7 +862,9 @@ async function runAppServer(opts) {
         const cleaned = stripScenarioMarkers(promptText);
         const reply =
           scenarioCfg.replyText ||
-          (cleaned.length > 0 ? `Fresh thread ${threadId}: ${cleaned}` : `Fresh thread ${threadId}`);
+          (cleaned.length > 0
+            ? `Fresh thread ${threadId}: ${cleaned}`
+            : `Fresh thread ${threadId}`);
         await sendRpc({
           method: 'item/agentMessage/delta',
           params: { threadId, turnId, itemId: 'msg_fresh', delta: reply },
@@ -891,7 +913,12 @@ async function runAppServer(opts) {
       if (scenario === 'midflight-steer') {
         await sendRpc({
           method: 'item/agentMessage/delta',
-          params: { threadId, turnId, itemId: 'msg_steer_init', delta: 'Initial codex progress before steer. ' },
+          params: {
+            threadId,
+            turnId,
+            itemId: 'msg_steer_init',
+            delta: 'Initial codex progress before steer. ',
+          },
         });
         let steerPrompt = null;
         if (!stdinClosed && !abortController.signal.aborted) {
@@ -1095,7 +1122,9 @@ async function runAppServer(opts) {
         let decision = 'decline';
         if (resultObj && Object.prototype.hasOwnProperty.call(resultObj, 'permissions')) {
           const perms =
-            resultObj.permissions && typeof resultObj.permissions === 'object' && !Array.isArray(resultObj.permissions)
+            resultObj.permissions &&
+            typeof resultObj.permissions === 'object' &&
+            !Array.isArray(resultObj.permissions)
               ? resultObj.permissions
               : {};
           const granted = Object.keys(perms).length > 0;
@@ -1147,7 +1176,8 @@ async function runAppServer(opts) {
 
     if (method === 'thread/start') {
       const threadId = generateSafeSessionId('codex_thr');
-      const approvalPolicy = readNonEmptyString(params.approvalPolicy) || opts.approvalPolicy || null;
+      const approvalPolicy =
+        readNonEmptyString(params.approvalPolicy) || opts.approvalPolicy || null;
       const sandbox = readNonEmptyString(params.sandbox) || opts.sandbox || null;
       const threadState = {
         threadId,
@@ -1195,7 +1225,8 @@ async function runAppServer(opts) {
         });
         return;
       }
-      const approvalPolicy = readNonEmptyString(params.approvalPolicy) || opts.approvalPolicy || null;
+      const approvalPolicy =
+        readNonEmptyString(params.approvalPolicy) || opts.approvalPolicy || null;
       const sandbox = readNonEmptyString(params.sandbox) || opts.sandbox || null;
       const existingThread = threads.get(threadId);
       const threadState = existingThread
@@ -1349,7 +1380,11 @@ async function runAppServer(opts) {
       }
       pendingApprovals.clear();
       for (const turn of activeTurns.values()) {
-        if (turn.scenario === 'hang' || turn.scenario === 'permission-hang' || turn.scenario === 'midflight-steer') {
+        if (
+          turn.scenario === 'hang' ||
+          turn.scenario === 'permission-hang' ||
+          turn.scenario === 'midflight-steer'
+        ) {
           turn.abortController.abort(new Error('Client stdin closed'));
         }
       }
@@ -1370,15 +1405,18 @@ async function runExec(opts) {
     );
     process.exit(2);
   }
-  let promptText = opts.positional.filter((p) => p !== '-').join(' ').trim();
+  let promptText = opts.positional
+    .filter((p) => p !== '-')
+    .join(' ')
+    .trim();
   if (promptText.length === 0 && (opts.positional.includes('-') || !process.stdin.isTTY)) {
     promptText = (await readAllStdinUtf8()).trim();
   }
 
-  const hasResumeArg = Boolean(opts.execResume && opts.resumeThreadId && opts.resumeThreadId.trim().length > 0);
-  const threadId = hasResumeArg
-    ? opts.resumeThreadId.trim()
-    : generateSafeSessionId('codex_thr');
+  const hasResumeArg = Boolean(
+    opts.execResume && opts.resumeThreadId && opts.resumeThreadId.trim().length > 0,
+  );
+  const threadId = hasResumeArg ? opts.resumeThreadId.trim() : generateSafeSessionId('codex_thr');
   const sessionsDir = resolveSessionsDir();
   const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
 
@@ -1583,7 +1621,11 @@ async function runExec(opts) {
   if (scenario === 'group-route') {
     await writeJsonLine({
       type: 'item.completed',
-      item: { id: 'item_route', type: 'agent_message', text: buildGroupRouteReply(promptText, scenarioCfg) },
+      item: {
+        id: 'item_route',
+        type: 'agent_message',
+        text: buildGroupRouteReply(promptText, scenarioCfg),
+      },
     });
     await writeJsonLine({
       type: 'turn.completed',

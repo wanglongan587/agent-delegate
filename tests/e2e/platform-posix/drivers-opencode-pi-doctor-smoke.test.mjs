@@ -171,17 +171,24 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             });
 
             assert.equal(detail.status, 'completed');
-            assert.ok(typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0);
+            assert.ok(
+              typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0,
+            );
 
             const spawns = readTraceRecords(tracePath).filter((r) => r.kind === 'spawn');
             const serveSpawn = spawns.find((r) => r.argv.includes('serve'));
-            assert.ok(serveSpawn, `Expected opencode serve invocation: ${JSON.stringify(spawns.map((s) => s.argv))}`);
-            assert.ok(serveSpawn.argv.includes('--hostname') && serveSpawn.argv.includes('127.0.0.1'));
+            assert.ok(
+              serveSpawn,
+              `Expected opencode serve invocation: ${JSON.stringify(spawns.map((s) => s.argv))}`,
+            );
+            assert.ok(
+              serveSpawn.argv.includes('--hostname') && serveSpawn.argv.includes('127.0.0.1'),
+            );
             assert.ok(serveSpawn.argv.includes('--port'));
             assert.ok(
               typeof serveSpawn.env.OPENCODE_SERVER_PASSWORD === 'string' &&
                 serveSpawn.env.OPENCODE_SERVER_PASSWORD.length >= 16,
-              'Expected generated OPENCODE_SERVER_PASSWORD on opencode serve'
+              'Expected generated OPENCODE_SERVER_PASSWORD on opencode serve',
             );
 
             const events = getCanonicalEventsFromDetail(detail);
@@ -201,7 +208,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           } finally {
             await ws.close(1000, 'done');
           }
-        }
+        },
       );
     });
 
@@ -224,7 +231,10 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
       const finished = events.filter((e) => e.type === 'tool_call_finished');
       assert.ok(started.length >= 1, 'Expected >= 1 tool_call_started');
       assert.ok(finished.length >= 1, 'Expected >= 1 tool_call_finished');
-      assert.equal(finished.every((e) => e.isError === false), true);
+      assert.equal(
+        finished.every((e) => e.isError === false),
+        true,
+      );
       for (const ev of [...started, ...finished]) {
         assertRawLogPointerSlice(ev.rawPointer, `F18-T1-02 ${ev.type}`);
       }
@@ -268,34 +278,38 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           assertMode(sandboxDir, 0o700, 'opencode session sandbox');
 
           const spawns = readTraceRecords(tracePath).filter(
-            (r) => r.kind === 'spawn' && !r.argv.includes('--version')
+            (r) => r.kind === 'spawn' && !r.argv.includes('--version'),
           );
           assert.ok(spawns.length >= 1);
           const childEnv = spawns[spawns.length - 1].env;
           assert.ok(
             Boolean(childEnv.OPENCODE_CONFIG || childEnv.OPENCODE_CONFIG_DIR),
-            `Expected OPENCODE_CONFIG or OPENCODE_CONFIG_DIR inside ${sandboxDir}, got ${JSON.stringify({
-              OPENCODE_CONFIG: childEnv.OPENCODE_CONFIG,
-              OPENCODE_CONFIG_DIR: childEnv.OPENCODE_CONFIG_DIR,
-            })}`
+            `Expected OPENCODE_CONFIG or OPENCODE_CONFIG_DIR inside ${sandboxDir}, got ${JSON.stringify(
+              {
+                OPENCODE_CONFIG: childEnv.OPENCODE_CONFIG,
+                OPENCODE_CONFIG_DIR: childEnv.OPENCODE_CONFIG_DIR,
+              },
+            )}`,
           );
           if (childEnv.OPENCODE_CONFIG) {
             assert.ok(
               childEnv.OPENCODE_CONFIG.startsWith(`${sandboxDir}${path.sep}`),
-              `Expected OPENCODE_CONFIG inside ${sandboxDir}, got ${childEnv.OPENCODE_CONFIG}`
+              `Expected OPENCODE_CONFIG inside ${sandboxDir}, got ${childEnv.OPENCODE_CONFIG}`,
             );
           }
           if (childEnv.OPENCODE_CONFIG_DIR) {
             assert.ok(
               childEnv.OPENCODE_CONFIG_DIR === sandboxDir ||
                 childEnv.OPENCODE_CONFIG_DIR.startsWith(`${sandboxDir}${path.sep}`),
-              `Expected OPENCODE_CONFIG_DIR inside ${sandboxDir}, got ${childEnv.OPENCODE_CONFIG_DIR}`
+              `Expected OPENCODE_CONFIG_DIR inside ${sandboxDir}, got ${childEnv.OPENCODE_CONFIG_DIR}`,
             );
           }
-          assert.ok(childEnv.OPENCODE_SERVER_PASSWORD && childEnv.OPENCODE_SERVER_PASSWORD !== masterToken);
+          assert.ok(
+            childEnv.OPENCODE_SERVER_PASSWORD && childEnv.OPENCODE_SERVER_PASSWORD !== masterToken,
+          );
           assert.equal(childEnv.DAEMON_TOKEN, undefined);
           repo.assertZeroGitPollution('F18-T1-03 opencode sandbox');
-        }
+        },
       );
     });
 
@@ -323,7 +337,9 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           });
 
           assert.equal(detail.status, 'completed');
-          assert.ok(typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0);
+          assert.ok(
+            typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0,
+          );
           const types = getCanonicalEventsFromDetail(detail).map((e) => e.type);
           assert.ok(types.includes('turn_started'));
           assert.ok(types.includes('text_delta'));
@@ -331,10 +347,13 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
 
           const spawns = readTraceRecords(tracePath).filter((r) => r.kind === 'spawn');
           assert.ok(
-            spawns.some((s) => s.argv.includes('run') && s.argv.includes('--format') && s.argv.includes('json')),
-            `Expected opencode run --format json fallback spawn: ${JSON.stringify(spawns.map((s) => s.argv))}`
+            spawns.some(
+              (s) =>
+                s.argv.includes('run') && s.argv.includes('--format') && s.argv.includes('json'),
+            ),
+            `Expected opencode run --format json fallback spawn: ${JSON.stringify(spawns.map((s) => s.argv))}`,
           );
-        }
+        },
       );
     });
 
@@ -350,7 +369,9 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
         allowPaths: ['allowed'],
       });
 
-      const awaiting = await waitForRunStatus(daemon, runId, 'awaiting_permission', { timeoutMs: 10_000 });
+      const awaiting = await waitForRunStatus(daemon, runId, 'awaiting_permission', {
+        timeoutMs: 10_000,
+      });
       assert.equal(awaiting.status, 'awaiting_permission');
 
       const { request } = await waitForPendingPermission(daemon, { runId });
@@ -366,8 +387,8 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
       assert.equal(detail.status, 'completed');
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'permission_resolved' && e.decision === 'allow_once'
-        )
+          (e) => e.type === 'permission_resolved' && e.decision === 'allow_once',
+        ),
       );
     });
 
@@ -398,7 +419,11 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
       assert.equal(turn2.detail.status, 'completed');
       assert.equal(turn2.detail.nativeSessionId, nativeId);
       const text2 = collectTextDeltas(getCanonicalEventsFromDetail(turn2.detail));
-      assert.equal(text2.includes('OMEGA-42'), true, `Expected Turn 2 opencode text to recall OMEGA-42: ${text2}`);
+      assert.equal(
+        text2.includes('OMEGA-42'),
+        true,
+        `Expected Turn 2 opencode text to recall OMEGA-42: ${text2}`,
+      );
     });
   });
 
@@ -438,10 +463,12 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             cwd: repo.repoDir,
           });
           assert.equal(detail.status, 'completed');
-          assert.ok(typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0);
+          assert.ok(
+            typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0,
+          );
 
           const spawns = readTraceRecords(tracePath).filter(
-            (r) => r.kind === 'spawn' && r.argv.includes('--mode')
+            (r) => r.kind === 'spawn' && r.argv.includes('--mode'),
           );
           assert.ok(spawns.length >= 1);
           const argv = spawns[spawns.length - 1].argv;
@@ -451,7 +478,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             sessArg &&
               sessArg.startsWith(path.join(daemon.stateDir, 'sessions', sessionId)) &&
               sessArg.endsWith('.jsonl'),
-            `Expected --session inside sandbox *.jsonl, got ${sessArg}`
+            `Expected --session inside sandbox *.jsonl, got ${sessArg}`,
           );
           assert.equal(argv[argv.indexOf('--model') + 1], 'fixture/deepseek-v3');
 
@@ -461,7 +488,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           assert.ok(types.includes('text_delta'));
           assert.ok(types.includes('usage_updated'));
           assert.ok(types.includes('turn_completed'));
-        }
+        },
       );
     });
 
@@ -483,7 +510,10 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
       const finished = events.filter((e) => e.type === 'tool_call_finished');
       assert.ok(started.length >= 1);
       assert.ok(finished.length >= 1);
-      assert.equal(finished.every((e) => e.isError === false), true);
+      assert.equal(
+        finished.every((e) => e.isError === false),
+        true,
+      );
       for (const ev of [...started, ...finished]) {
         assertRawLogPointerSlice(ev.rawPointer, `F19-T1-02 ${ev.type}`);
       }
@@ -529,7 +559,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           assertMode(sandboxDir, 0o700, 'pi session sandbox');
 
           const spawns = readTraceRecords(tracePath).filter(
-            (r) => r.kind === 'spawn' && r.argv.includes('--mode')
+            (r) => r.kind === 'spawn' && r.argv.includes('--mode'),
           );
           assert.ok(spawns.length >= 1);
           const rec = spawns[spawns.length - 1];
@@ -537,7 +567,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           assert.ok(
             piAgentDir &&
               (piAgentDir === sandboxDir || piAgentDir.startsWith(`${sandboxDir}${path.sep}`)),
-            `Expected PI_CODING_AGENT_DIR inside ${sandboxDir}, got ${piAgentDir}`
+            `Expected PI_CODING_AGENT_DIR inside ${sandboxDir}, got ${piAgentDir}`,
           );
           assert.equal(rec.env.DAEMON_TOKEN, undefined);
 
@@ -546,20 +576,20 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             walked,
             path.join(world.fakeHome, '.pi/agent/auth.json'),
             'auth.json',
-            'PI_CODING_AGENT_DIR/auth.json'
+            'PI_CODING_AGENT_DIR/auth.json',
           );
           assertSandboxAuthMounted(
             walked,
             path.join(world.fakeHome, '.pi/agent/models.json'),
             'models.json',
-            'PI_CODING_AGENT_DIR/models.json'
+            'PI_CODING_AGENT_DIR/models.json',
           );
           assert.ok(
             walked.files.some((f) => f.name.endsWith('.jsonl')),
-            `Expected session .jsonl inside ${sandboxDir}`
+            `Expected session .jsonl inside ${sandboxDir}`,
           );
           repo.assertZeroGitPollution('F19-T1-03 pi sandbox');
-        }
+        },
       );
     });
 
@@ -596,24 +626,30 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           assert.equal(noWsRun.detail.status, 'completed');
 
           const spawns = readTraceRecords(tracePath).filter(
-            (r) => r.kind === 'spawn' && r.argv.includes('--mode')
+            (r) => r.kind === 'spawn' && r.argv.includes('--mode'),
           );
           assert.equal(spawns.length, 2, `Expected 2 pi run spawns, got ${spawns.length}`);
 
           const roArgv = spawns[0].argv;
           const toolsIdx = roArgv.indexOf('--tools');
-          assert.ok(toolsIdx >= 0, `Expected --tools in readOnly pi argv: ${JSON.stringify(roArgv)}`);
-          const toolsList = (roArgv[toolsIdx + 1] || '').split(',').map((s) => s.trim()).sort();
+          assert.ok(
+            toolsIdx >= 0,
+            `Expected --tools in readOnly pi argv: ${JSON.stringify(roArgv)}`,
+          );
+          const toolsList = (roArgv[toolsIdx + 1] || '')
+            .split(',')
+            .map((s) => s.trim())
+            .sort();
           assert.deepEqual(toolsList, ['find', 'grep', 'ls', 'read']);
 
           const noWsSpawn = spawns[1];
           assert.ok(
             noWsSpawn.argv.includes('--no-tools'),
-            `Expected --no-tools for workspaceBound: false, got: ${JSON.stringify(noWsSpawn.argv)}`
+            `Expected --no-tools for workspaceBound: false, got: ${JSON.stringify(noWsSpawn.argv)}`,
           );
           assert.notEqual(noWsSpawn.cwd, repo.repoDir);
           assert.equal(noWsSpawn.cwd.startsWith(path.join(daemon.stateDir, 'sessions')), true);
-        }
+        },
       );
     });
 
@@ -655,7 +691,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           assert.equal(turn2.detail.nativeSessionId, nativeId);
 
           const spawns = readTraceRecords(tracePath).filter(
-            (r) => r.kind === 'spawn' && r.argv.includes('--session')
+            (r) => r.kind === 'spawn' && r.argv.includes('--session'),
           );
           assert.equal(spawns.length, 2);
           const sess1 = spawns[0].argv[spawns[0].argv.indexOf('--session') + 1];
@@ -664,8 +700,12 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           assert.equal(sess1.startsWith(path.join(daemon.stateDir, 'sessions', sessionId)), true);
 
           const text2 = collectTextDeltas(getCanonicalEventsFromDetail(turn2.detail));
-          assert.equal(text2.includes('SIGMA-99'), true, `Expected Turn 2 pi text to recall SIGMA-99: ${text2}`);
-        }
+          assert.equal(
+            text2.includes('SIGMA-99'),
+            true,
+            `Expected Turn 2 pi text to recall SIGMA-99: ${text2}`,
+          );
+        },
       );
     });
 
@@ -693,7 +733,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             'allowed/a.txt',
             'allowed/nested/new.ts',
           ]);
-        }
+        },
       );
     });
   });
@@ -716,11 +756,19 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
         async (daemon) => {
           const initial = await daemon.http.getDoctor();
           assert.equal(initial.status, 200);
-          assert.equal(initial.text.includes('SUPER_SECRET_KEY_VALUE_999'), false, 'Doctor leaked secret token!');
+          assert.equal(
+            initial.text.includes('SUPER_SECRET_KEY_VALUE_999'),
+            false,
+            'Doctor leaked secret token!',
+          );
 
           const scanned = await daemon.http.scanDoctor({ body: { includeQuota: false } });
           assert.equal(scanned.status, 200);
-          assert.equal(scanned.text.includes('SUPER_SECRET_KEY_VALUE_999'), false, 'Doctor scan leaked secret token!');
+          assert.equal(
+            scanned.text.includes('SUPER_SECRET_KEY_VALUE_999'),
+            false,
+            'Doctor scan leaked secret token!',
+          );
 
           for (const report of [initial.json, scanned.json]) {
             assert.equal(report.ok, true);
@@ -747,7 +795,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
             { label: 'GET /api/doctor', schemaNames: ['DoctorReport'], value: initial.json },
             { label: 'POST /api/doctor/scan', schemaNames: ['DoctorReport'], value: scanned.json },
           ]);
-        }
+        },
       );
     });
 
@@ -762,15 +810,31 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           pidLog = path.join(world.rootDir, 'quota-pids.log');
           fs.writeFileSync(
             stateFile,
-            JSON.stringify({ usedPercent: 20, resetsAtUnixSec: Math.floor((Date.now() + 4 * 3600_000) / 1000) })
+            JSON.stringify({
+              usedPercent: 20,
+              resetsAtUnixSec: Math.floor((Date.now() + 4 * 3600_000) / 1000),
+            }),
           );
-          const quotaStub = world.writeCliStub('codex-quota-stub', buildCodexQuotaStub(stateFile, pidLog));
+          const quotaStub = world.writeCliStub(
+            'codex-quota-stub',
+            buildCodexQuotaStub(stateFile, pidLog),
+          );
           return { binOverrides: { codex: quotaStub } };
         },
         async (daemon) => {
           const cases = [
-            { usedPercent: 20, offsetMs: 4 * 3600_000, expectedParallel: 4, expectedBlocked: false },
-            { usedPercent: 72, offsetMs: 4 * 3600_000, expectedParallel: 2, expectedBlocked: false },
+            {
+              usedPercent: 20,
+              offsetMs: 4 * 3600_000,
+              expectedParallel: 4,
+              expectedBlocked: false,
+            },
+            {
+              usedPercent: 72,
+              offsetMs: 4 * 3600_000,
+              expectedParallel: 2,
+              expectedBlocked: false,
+            },
             { usedPercent: 72, offsetMs: 10 * 60_000, expectedParallel: 3, expectedBlocked: false },
             { usedPercent: 97, offsetMs: 4 * 3600_000, expectedParallel: 0, expectedBlocked: true },
           ];
@@ -781,12 +845,17 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
               JSON.stringify({
                 usedPercent: tc.usedPercent,
                 resetsAtUnixSec: Math.floor((Date.now() + tc.offsetMs) / 1000),
-              })
+              }),
             );
-            const res = await daemon.http.scanDoctor({ body: { includeQuota: true, timeoutMs: 5000 } });
+            const res = await daemon.http.scanDoctor({
+              body: { includeQuota: true, timeoutMs: 5000 },
+            });
             assert.equal(res.status, 200);
             const codex = res.json.adapters.find((a) => a.adapterId === 'codex');
-            assert.ok(codex?.quota, `Expected codex.quota for ${tc.usedPercent}%: ${JSON.stringify(codex)}`);
+            assert.ok(
+              codex?.quota,
+              `Expected codex.quota for ${tc.usedPercent}%: ${JSON.stringify(codex)}`,
+            );
             assert.equal(codex.quota.primary?.usedPercent, tc.usedPercent);
             assert.equal(codex.quota.recommendedMaxParallel, tc.expectedParallel);
             assert.equal(codex.quota.blocked, tc.expectedBlocked);
@@ -794,7 +863,11 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
               assert.match(String(codex.quota.blockedReason || ''), /97%/);
             }
             validatePayloadsWithShared([
-              { label: `QuotaSnapshot ${tc.usedPercent}%`, schemaNames: ['QuotaSnapshot'], value: codex.quota },
+              {
+                label: `QuotaSnapshot ${tc.usedPercent}%`,
+                schemaNames: ['QuotaSnapshot'],
+                value: codex.quota,
+              },
             ]);
           }
 
@@ -804,7 +877,10 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
               .split('\n')
               .map((s) => Number(s.trim()))
               .filter((n) => Number.isInteger(n) && n > 1);
-            assert.ok(probePids.length >= 4, `Expected >= 4 probe invocations, got ${probePids.length}`);
+            assert.ok(
+              probePids.length >= 4,
+              `Expected >= 4 probe invocations, got ${probePids.length}`,
+            );
             for (const p of probePids) {
               await eventually(() => isProcessFullyReaped(p), {
                 timeoutMs: 3000,
@@ -812,7 +888,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
               });
             }
           }
-        }
+        },
       );
     });
 
@@ -848,14 +924,22 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
       assert.ok(envelopes.length >= 2);
       assert.ok(
         envelopes.every(
-          (e) => e.run_id === runId && e.workspace_id === 'ws-test' && e.channel_id === 'ch-test'
+          (e) => e.run_id === runId && e.workspace_id === 'ws-test' && e.channel_id === 'ch-test',
         ),
-        `Expected workspace_id/channel_id/run_id correlation on /api/events: ${JSON.stringify(envelopes[0])}`
+        `Expected workspace_id/channel_id/run_id correlation on /api/events: ${JSON.stringify(envelopes[0])}`,
       );
 
       validatePayloadsWithShared([
-        { label: 'CreateDriverRunResponse', schemaNames: ['CreateDriverRunResponse'], value: start.json },
-        { label: 'DriverRunDetailResponse', schemaNames: ['DriverRunDetailResponse'], value: detail },
+        {
+          label: 'CreateDriverRunResponse',
+          schemaNames: ['CreateDriverRunResponse'],
+          value: start.json,
+        },
+        {
+          label: 'DriverRunDetailResponse',
+          schemaNames: ['DriverRunDetailResponse'],
+          value: detail,
+        },
       ]);
     });
 
@@ -887,7 +971,9 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
         runId: permRun.runId,
       });
       assert.equal(approvedList.status, 200);
-      const approvedItem = approvedList.json.requests.find((r) => r.requestId === request.requestId);
+      const approvedItem = approvedList.json.requests.find(
+        (r) => r.requestId === request.requestId,
+      );
       assert.ok(approvedItem);
       assert.equal(approvedItem.decision, 'allow_session');
       assert.ok(approvedItem.resolvedAt);
@@ -1000,8 +1086,12 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
       try {
         await waitForRunStatus(daemon, runId, ['running', 'starting']);
         const mcpCfg = await eventually(
-          () => findSandboxMcpConfig(daemon.stateDir, sessionId, { verifyMode: true, allowMissing: true }),
-          { timeoutMs: 6000, message: 'Expected sandbox 0600 MCP config while session is active' }
+          () =>
+            findSandboxMcpConfig(daemon.stateDir, sessionId, {
+              verifyMode: true,
+              allowMissing: true,
+            }),
+          { timeoutMs: 6000, message: 'Expected sandbox 0600 MCP config while session is active' },
         );
         assertNoGroupOrWorldBits(mcpCfg.configPath, 'F20-T1-06 MCP config');
 
@@ -1010,17 +1100,21 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           params: {},
           initFirst: true,
         });
-        assert.equal(listed.res.status, 200, `POST /mcp tools/list failed: ${listed.res.status} ${listed.res.text}`);
+        assert.equal(
+          listed.res.status,
+          200,
+          `POST /mcp tools/list failed: ${listed.res.status} ${listed.res.text}`,
+        );
         const toolNames = extractMcpToolNames(listed.json);
         assert.ok(
           toolNames.includes('approve_tool'),
-          `Expected approve_tool in /mcp tools/list, got: ${JSON.stringify(toolNames)}`
+          `Expected approve_tool in /mcp tools/list, got: ${JSON.stringify(toolNames)}`,
         );
         for (const plannerTool of PLANNER_ONLY_MCP_TOOLS) {
           assert.equal(
             toolNames.includes(plannerTool),
             false,
-            `Executor session /mcp must NOT expose Planner tool ${plannerTool}`
+            `Executor session /mcp must NOT expose Planner tool ${plannerTool}`,
           );
         }
       } finally {

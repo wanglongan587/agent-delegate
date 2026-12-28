@@ -19,10 +19,7 @@ import {
   readRawLogPointerUtf8,
   type StdoutLineFrame,
 } from '../../supervisor/index.js';
-import {
-  McpPermissionServer,
-  PermissionBroker,
-} from './index.js';
+import { McpPermissionServer, PermissionBroker } from './index.js';
 
 const FAKE_CLAUDE = path.join(HARNESS_DIR, 'fake-claude');
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
@@ -40,8 +37,14 @@ function initGitRepo(repoDir: string): void {
   delete env['GIT_WORK_TREE'];
   delete env['GIT_INDEX_FILE'];
   execFileSync('git', ['-C', repoDir, 'init', '-b', 'main'], { env, stdio: 'ignore' });
-  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'M4 Harness Test'], { env, stdio: 'ignore' });
-  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'm4@example.local'], { env, stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'M4 Harness Test'], {
+    env,
+    stdio: 'ignore',
+  });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'm4@example.local'], {
+    env,
+    stdio: 'ignore',
+  });
   fs.writeFileSync(path.join(repoDir, 'README.md'), '# Clean Repo\n', 'utf8');
   execFileSync('git', ['-C', repoDir, 'add', '.'], { env, stdio: 'ignore' });
   execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env, stdio: 'ignore' });
@@ -285,7 +288,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           .map((line) => JSON.parse(line) as Record<string, unknown>);
         const userFrame = frames.find((f) => f['type'] === 'user');
         assert.ok(userFrame, 'Expected user tool_result frame');
-        const msg = userFrame['message'] as { content: Array<{ type: string; content: string; is_error: boolean }> };
+        const msg = userFrame['message'] as {
+          content: Array<{ type: string; content: string; is_error: boolean }>;
+        };
         const block = msg.content.find((b) => b.type === 'tool_result');
         assert.ok(block, 'Expected tool_result content block');
         return block;
@@ -318,7 +323,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         'allow_session',
       );
       assert.equal(allowSessionRes.code, 0);
-      const allowSessionPayload = JSON.parse(parseClaudeToolResult(allowSessionRes.stdout).content) as {
+      const allowSessionPayload = JSON.parse(
+        parseClaudeToolResult(allowSessionRes.stdout).content,
+      ) as {
         approved: boolean;
         decision: string;
         updatedInput: Record<string, unknown>;
@@ -374,7 +381,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           env: mounted.env,
           stdin: `${JSON.stringify({
             type: 'user',
-            message: { role: 'user', content: '[scenario:resume-memory] Remember codeword is ALPHA-99' },
+            message: {
+              role: 'user',
+              content: '[scenario:resume-memory] Remember codeword is ALPHA-99',
+            },
           })}\n`,
         },
       );
@@ -491,7 +501,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         child.stdin.write(`${JSON.stringify(obj)}\n`);
       };
 
-      send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'test', version: '1.0' } } });
+      send({
+        id: 1,
+        method: 'initialize',
+        params: { clientInfo: { name: 'test', version: '1.0' } },
+      });
       await waitForCondition(() => messages.some((m) => m['id'] === 1));
 
       send({ method: 'initialized', params: {} });
@@ -509,7 +523,8 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       // thread/start
       send({ id: 3, method: 'thread/start', params: { cwd: repoDir } });
       await waitForCondition(() => messages.some((m) => m['id'] === 3));
-      const threadId = (messages.find((m) => m['id'] === 3)!['result'] as { threadId: string }).threadId;
+      const threadId = (messages.find((m) => m['id'] === 3)!['result'] as { threadId: string })
+        .threadId;
       assert.ok(threadId.startsWith('codex_thr_'));
 
       // turn/start with permission-hang -> Server->Client requestApproval -> accept -> turn/completed
@@ -543,9 +558,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         params: { threadId, input: [{ type: 'text', text: '[scenario:hang] wait forever' }] },
       });
       await waitForCondition(() =>
-        messages
-          .slice(countBeforeHang)
-          .some((m) => m['method'] === 'item/agentMessage/delta'),
+        messages.slice(countBeforeHang).some((m) => m['method'] === 'item/agentMessage/delta'),
       );
       send({ id: 6, method: 'turn/interrupt', params: { threadId } });
       await waitForCondition(() =>
@@ -586,15 +599,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       assert.ok(execResume.stdout.includes('CODEX-777'));
 
       // 3. Blocked quota on FAKE_CLI_SCENARIO=rate-limit
-      const rlApp = await runDirectCli(
-        FAKE_CODEX,
-        ['app-server'],
-        {
-          cwd: repoDir,
-          env: { ...process.env, CODEX_HOME: codexHome, FAKE_CLI_SCENARIO: 'rate-limit' },
-          stdin: `${JSON.stringify({ id: 1, method: 'account/rateLimits/read', params: {} })}\n`,
-        },
-      );
+      const rlApp = await runDirectCli(FAKE_CODEX, ['app-server'], {
+        cwd: repoDir,
+        env: { ...process.env, CODEX_HOME: codexHome, FAKE_CLI_SCENARIO: 'rate-limit' },
+        stdin: `${JSON.stringify({ id: 1, method: 'account/rateLimits/read', params: {} })}\n`,
+      });
       assert.equal(rlApp.code, 0);
       const rlQuota = JSON.parse(rlApp.stdout.trim()) as {
         result: { ordinaryUsageAllowed: boolean; rateLimits: { primary: { usedPercent: number } } };
@@ -655,7 +664,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         assert.equal(
           (
             await fetch(`${baseUrl}/global/health`, {
-              headers: { Authorization: `Basic ${Buffer.from('opencode:wrong').toString('base64')}` },
+              headers: {
+                Authorization: `Basic ${Buffer.from('opencode:wrong').toString('base64')}`,
+              },
             })
           ).status,
           401,
@@ -712,7 +723,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         const permStart = await fetch(`${baseUrl}/session/${sess.id}/prompt_async`, {
           method: 'POST',
           headers: { Authorization: validAuth, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] push' }] }),
+          body: JSON.stringify({
+            parts: [{ type: 'text', text: '[scenario:permission-hang] push' }],
+          }),
         });
         assert.equal(permStart.status, 204);
 
@@ -759,7 +772,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await fetch(`${baseUrl}/session/${sess.id}/message`, {
             method: 'POST',
             headers: { Authorization: validAuth, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:resume-memory] Remember secret is OPEN-42' }] }),
+            body: JSON.stringify({
+              parts: [
+                { type: 'text', text: '[scenario:resume-memory] Remember secret is OPEN-42' },
+              ],
+            }),
           })
         ).json()) as { parts: Array<{ text?: string }> };
         assert.ok(mem1.parts.some((p) => p.text?.includes('OPEN-42')));
@@ -768,7 +785,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await fetch(`${baseUrl}/session/${sess.id}/message`, {
             method: 'POST',
             headers: { Authorization: validAuth, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:resume-memory] Recall secret' }] }),
+            body: JSON.stringify({
+              parts: [{ type: 'text', text: '[scenario:resume-memory] Recall secret' }],
+            }),
           })
         ).json()) as { parts: Array<{ text?: string }> };
         assert.ok(mem2.parts.some((p) => p.text?.includes('OPEN-42')));
@@ -793,9 +812,18 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         .trim()
         .split('\n')
         .map((l) => JSON.parse(l) as { type: string });
-      assert.equal(runLines.some((e) => e.type === 'step_start'), true);
-      assert.equal(runLines.some((e) => e.type === 'text'), true);
-      assert.equal(runLines.some((e) => e.type === 'step_finish'), false);
+      assert.equal(
+        runLines.some((e) => e.type === 'step_start'),
+        true,
+      );
+      assert.equal(
+        runLines.some((e) => e.type === 'text'),
+        true,
+      );
+      assert.equal(
+        runLines.some((e) => e.type === 'step_finish'),
+        false,
+      );
 
       assert.equal(await checkGitClean(repoDir), true);
     } finally {
@@ -821,7 +849,13 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       // 1. fake-pi resume-memory preserves session header id across Turn 1 and Turn 2
       const piT1 = await runDirectCli(
         FAKE_PI,
-        ['--mode', 'json', '--session', piSessionFile, '[scenario:resume-memory] Remember canary is PI-GOLD-8'],
+        [
+          '--mode',
+          'json',
+          '--session',
+          piSessionFile,
+          '[scenario:resume-memory] Remember canary is PI-GOLD-8',
+        ],
         { cwd: repoDir },
       );
       assert.equal(piT1.code, 0);
@@ -831,7 +865,13 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       const piT2 = await runDirectCli(
         FAKE_PI,
-        ['--mode', 'json', '--session', piSessionFile, '[scenario:resume-memory] What was my canary?'],
+        [
+          '--mode',
+          'json',
+          '--session',
+          piSessionFile,
+          '[scenario:resume-memory] What was my canary?',
+        ],
         { cwd: repoDir },
       );
       assert.equal(piT2.code, 0);
@@ -910,7 +950,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       await orphanHandle.stop(250);
       await orphanHandle.wait();
       await waitForCondition(() => !isPidAlive(orphanPid), 3000);
-      assert.equal(isPidAlive(orphanPid), false, 'ProcessSupervisor must reap orphan grandchild to ESRCH');
+      assert.equal(
+        isPidAlive(orphanPid),
+        false,
+        'ProcessSupervisor must reap orphan grandchild to ESRCH',
+      );
 
       // 5. Live malformed-jsonl (> 64 KiB UTF-8 line) streamed through M2 ProcessSupervisor + ByteOffsetLineFramer
       const frames: StdoutLineFrame[] = [];
@@ -951,7 +995,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         true,
       );
       assert.equal(
-        frames.some((f) => f.line.includes('"type":"result"') && f.line.includes('"is_error":false')),
+        frames.some(
+          (f) => f.line.includes('"type":"result"') && f.line.includes('"is_error":false'),
+        ),
         true,
       );
 
@@ -1047,11 +1093,13 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             });
             await waitForCondition(() => out.includes('\n'), 3000);
             child.kill('SIGTERM');
-            const exitResult = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
-              (resolve) => child.once('close', (code, signal) => resolve({ code, signal })),
-            );
+            const exitResult = await new Promise<{
+              code: number | null;
+              signal: NodeJS.Signals | null;
+            }>((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
             assert.ok(
-              exitResult.signal === 'SIGTERM' || (exitResult.code !== null && exitResult.code !== 0),
+              exitResult.signal === 'SIGTERM' ||
+                (exitResult.code !== null && exitResult.code !== 0),
               `${adapter.name}/${scenario} must not exit 0 on SIGTERM (got code=${exitResult.code}, signal=${exitResult.signal})`,
             );
             assert.equal(err.length, 0, `${adapter.name}/${scenario} must emit 0 stderr bytes`);
@@ -1077,7 +1125,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             assert.ok(res.stderr.length > 0, `${adapter.name}/${scenario} must write stderr`);
           } else {
             assert.equal(res.code, 0, `${adapter.name}/${scenario} must exit 0`);
-            assert.equal(res.stderr.length, 0, `${adapter.name}/${scenario} must emit 0 stderr bytes`);
+            assert.equal(
+              res.stderr.length,
+              0,
+              `${adapter.name}/${scenario} must emit 0 stderr bytes`,
+            );
             assert.ok(res.stdout.length > 0, `${adapter.name}/${scenario} must write stdout`);
           }
 
@@ -1162,7 +1214,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${srv1.baseUrl}/session/${persistedSessionId}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] test plural and v1' }] }),
+          body: JSON.stringify({
+            parts: [{ type: 'text', text: '[scenario:permission-hang] test plural and v1' }],
+          }),
         });
 
         let pendingList: Array<{ id: string; sessionID: string }> = [];
@@ -1176,7 +1230,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             await new Promise((r) => setTimeout(r, 20));
           }
         }
-        assert.ok(pendingList.length > 0, 'Expected pending permission via plural GET /permissions');
+        assert.ok(
+          pendingList.length > 0,
+          'Expected pending permission via plural GET /permissions',
+        );
         const permId = pendingList[0]!.id;
 
         // V1 wrong sessionId -> MUST return 404 and leave permission pending!
@@ -1204,7 +1261,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              parts: [{ type: 'text', text: '[scenario:resume-memory] Remember secret is OC-AUTO-77' }],
+              parts: [
+                { type: 'text', text: '[scenario:resume-memory] Remember secret is OC-AUTO-77' },
+              ],
             }),
           })
         ).json()) as { parts: Array<{ text?: string }> };
@@ -1279,7 +1338,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${orphanBaseUrl}/session/${sOrph.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:orphan-grandchild] spawn serve' }] }),
+          body: JSON.stringify({
+            parts: [{ type: 'text', text: '[scenario:orphan-grandchild] spawn serve' }],
+          }),
         });
         await waitForCondition(() => /ORPHAN_GRANDCHILD_PID=\d+/.test(sseText), 3500);
         const pid = Number(/ORPHAN_GRANDCHILD_PID=(\d+)/.exec(sseText)![1]);
@@ -1311,7 +1372,12 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       const claudeIgnoreCfg = path.join(tmpBase, 'claude-ignored-cfg');
       const claudeT1 = await runDirectCli(
         FAKE_CLAUDE,
-        ['-p', '--output-format=stream-json', '--verbose', '[scenario:resume-memory] Remember secret is CLAUDE-AUTO-1'],
+        [
+          '-p',
+          '--output-format=stream-json',
+          '--verbose',
+          '[scenario:resume-memory] Remember secret is CLAUDE-AUTO-1',
+        ],
         {
           cwd: repoDir,
           env: {
@@ -1326,11 +1392,19 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       // [R1-Adv4] FAKE_CLI_STATE_DIR took precedence over CLAUDE_CONFIG_DIR!
       assert.equal(fs.existsSync(path.join(claudeStateDir, 'fake-claude-sessions')), true);
       assert.equal(fs.existsSync(path.join(claudeIgnoreCfg, 'fake-claude-sessions')), false);
-      const claudeSessId = (JSON.parse(claudeT1.stdout.trim().split('\n')[0]!) as { session_id: string }).session_id;
+      const claudeSessId = (
+        JSON.parse(claudeT1.stdout.trim().split('\n')[0]!) as { session_id: string }
+      ).session_id;
 
       const claudeT2 = await runDirectCli(
         FAKE_CLAUDE,
-        ['-p', '--output-format=stream-json', '--verbose', `--resume=${claudeSessId}`, 'What was my secret?'],
+        [
+          '-p',
+          '--output-format=stream-json',
+          '--verbose',
+          `--resume=${claudeSessId}`,
+          'What was my secret?',
+        ],
         { cwd: repoDir, env: { ...process.env, FAKE_CLI_STATE_DIR: claudeStateDir } },
       );
       assert.equal(claudeT2.code, 0);
@@ -1344,7 +1418,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         { cwd: repoDir, env: { ...process.env, CODEX_HOME: codexHome } },
       );
       assert.equal(codexT1.code, 0);
-      const codexThrId = (JSON.parse(codexT1.stdout.trim().split('\n')[0]!) as { thread_id: string }).thread_id;
+      const codexThrId = (
+        JSON.parse(codexT1.stdout.trim().split('\n')[0]!) as { thread_id: string }
+      ).thread_id;
 
       // Interleaved --json between resume and <threadId>, WITHOUT repeating [scenario:resume-memory]!
       const codexT2 = await runDirectCli(
@@ -1353,23 +1429,26 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         { cwd: repoDir, env: { ...process.env, CODEX_HOME: codexHome } },
       );
       assert.equal(codexT2.code, 0);
-      const codexT2Header = JSON.parse(codexT2.stdout.trim().split('\n')[0]!) as { thread_id: string };
+      const codexT2Header = JSON.parse(codexT2.stdout.trim().split('\n')[0]!) as {
+        thread_id: string;
+      };
       assert.equal(codexT2Header.thread_id, codexThrId);
       assert.ok(codexT2.stdout.includes('CODEX-AUTO-2'));
 
       // app-server thread/resume recalls CODEX-AUTO-2 without repeating marker!
-      const codexAppMem = await runDirectCli(
-        FAKE_CODEX,
-        ['app-server'],
-        {
-          cwd: repoDir,
-          env: { ...process.env, CODEX_HOME: codexHome },
-          stdin: [
+      const codexAppMem = await runDirectCli(FAKE_CODEX, ['app-server'], {
+        cwd: repoDir,
+        env: { ...process.env, CODEX_HOME: codexHome },
+        stdin:
+          [
             JSON.stringify({ id: 1, method: 'thread/resume', params: { threadId: codexThrId } }),
-            JSON.stringify({ id: 2, method: 'turn/start', params: { threadId: codexThrId, input: 'What was my secret?' } }),
+            JSON.stringify({
+              id: 2,
+              method: 'turn/start',
+              params: { threadId: codexThrId, input: 'What was my secret?' },
+            }),
           ].join('\n') + '\n',
-        },
-      );
+      });
       assert.equal(codexAppMem.code, 0);
       assert.equal(codexAppMem.stderr.length, 0);
       assert.ok(codexAppMem.stdout.includes('CODEX-AUTO-2'));
@@ -1381,7 +1460,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         { cwd: repoDir, env: { ...process.env, CODEX_HOME: codexHome } },
       );
       assert.equal(codexDoubleDash.code, 0);
-      const ddHeader = JSON.parse(codexDoubleDash.stdout.trim().split('\n')[0]!) as { thread_id: string };
+      const ddHeader = JSON.parse(codexDoubleDash.stdout.trim().split('\n')[0]!) as {
+        thread_id: string;
+      };
       assert.equal(ddHeader.thread_id, 'codex_thr_explicit_9');
 
       // fake-opencode run --session auto-recall without repeating marker + --format=json
@@ -1391,7 +1472,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         { cwd: repoDir, env: { ...process.env, OPENCODE_CONFIG_DIR: opencodeCfgDir } },
       );
       assert.equal(ocRunT1.code, 0);
-      const ocRunSessId = (JSON.parse(ocRunT1.stdout.trim().split('\n')[0]!) as { sessionID: string }).sessionID;
+      const ocRunSessId = (
+        JSON.parse(ocRunT1.stdout.trim().split('\n')[0]!) as { sessionID: string }
+      ).sessionID;
       const ocRunT2 = await runDirectCli(
         FAKE_OPENCODE,
         ['run', '--format=json', `--session=${ocRunSessId}`, 'What was my secret?'],
@@ -1405,7 +1488,12 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       fs.writeFileSync(emptyPiSession, '', { mode: 0o600 });
       const piT1 = await runDirectCli(
         FAKE_PI,
-        [`--mode=json`, `--session=${emptyPiSession}`, '--tools=read,grep', '[scenario:resume-memory] Remember secret is PI-AUTO-4'],
+        [
+          `--mode=json`,
+          `--session=${emptyPiSession}`,
+          '--tools=read,grep',
+          '[scenario:resume-memory] Remember secret is PI-AUTO-4',
+        ],
         { cwd: repoDir },
       );
       assert.equal(piT1.code, 0);
@@ -1417,21 +1505,41 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       );
       assert.equal(piT2.code, 0);
       const piT2Id = (JSON.parse(piT2.stdout.trim().split('\n')[0]!) as { id: string }).id;
-      assert.equal(piT2Id, piT1Id, 'Empty pre-created session.jsonl must persist header and preserve session id');
+      assert.equal(
+        piT2Id,
+        piT1Id,
+        'Empty pre-created session.jsonl must persist header and preserve session id',
+      );
       assert.ok(piT2.stdout.includes('PI-AUTO-4'));
 
       // Verify happy-chat -> natural follow-up does NOT spuriously switch to resume-memory
       const piHappySess = path.join(tmpBase, 'happy-pi-session.jsonl');
-      const piH1 = await runDirectCli(FAKE_PI, ['--mode=json', `--session=${piHappySess}`, 'First chat'], { cwd: repoDir });
+      const piH1 = await runDirectCli(
+        FAKE_PI,
+        ['--mode=json', `--session=${piHappySess}`, 'First chat'],
+        { cwd: repoDir },
+      );
       assert.equal(piH1.code, 0);
-      const piH2 = await runDirectCli(FAKE_PI, ['--mode=json', `--session=${piHappySess}`, 'Second chat'], { cwd: repoDir });
+      const piH2 = await runDirectCli(
+        FAKE_PI,
+        ['--mode=json', `--session=${piHappySess}`, 'Second chat'],
+        { cwd: repoDir },
+      );
       assert.equal(piH2.code, 0);
       assert.ok(piH2.stdout.includes('Hello from fake-pi! Echo: Second chat'));
 
       // 3. [C2-D2] fake-opencode run & fake-pi emit ORPHAN_GRANDCHILD_PID BEFORE 15000ms delayMs!
       for (const target of [
-        { name: 'fake-opencode-run', bin: FAKE_OPENCODE, args: ['run', '--format', 'json', '[scenario:orphan-grandchild] spawn'] },
-        { name: 'fake-pi', bin: FAKE_PI, args: ['--mode', 'json', '[scenario:orphan-grandchild] spawn'] },
+        {
+          name: 'fake-opencode-run',
+          bin: FAKE_OPENCODE,
+          args: ['run', '--format', 'json', '[scenario:orphan-grandchild] spawn'],
+        },
+        {
+          name: 'fake-pi',
+          bin: FAKE_PI,
+          args: ['--mode', 'json', '[scenario:orphan-grandchild] spawn'],
+        },
       ]) {
         const proc = spawnFakeCli(target.bin, target.args, {
           cwd: repoDir,
@@ -1457,7 +1565,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await waitForCondition(() => /ORPHAN_GRANDCHILD_PID=\d+/.test(out), 3500);
           const pid = Number(/ORPHAN_GRANDCHILD_PID=(\d+)/.exec(out)![1]);
           spawnedOrphans.push(pid);
-          assert.equal(isPidAlive(pid), true, `${target.name} grandchild must be alive before delayMs`);
+          assert.equal(
+            isPidAlive(pid),
+            true,
+            `${target.name} grandchild must be alive before delayMs`,
+          );
         } finally {
           proc.kill('SIGTERM');
           await new Promise<void>((resolve) => proc.once('close', () => resolve()));
@@ -1483,7 +1595,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             const initBody = JSON.stringify({
               jsonrpc: '2.0',
               id: parsed.id,
-              result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'sse-mock', version: '1.0' } },
+              result: {
+                protocolVersion: '2025-03-26',
+                capabilities: { tools: {} },
+                serverInfo: { name: 'sse-mock', version: '1.0' },
+              },
             });
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(initBody);
@@ -1521,7 +1637,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         const sseMcpCfg = path.join(tmpBase, 'sse-mcp.json');
         fs.writeFileSync(
           sseMcpCfg,
-          JSON.stringify({ mcpServers: { 'agent-delegate': { type: 'http', url: `http://127.0.0.1:${ssePort}/mcp` } } }),
+          JSON.stringify({
+            mcpServers: {
+              'agent-delegate': { type: 'http', url: `http://127.0.0.1:${ssePort}/mcp` },
+            },
+          }),
         );
         const sseClaudeRes = await runDirectCli(
           FAKE_CLAUDE,
@@ -1597,7 +1717,8 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       });
       codexEof.stdin.write(`${JSON.stringify({ id: 1, method: 'thread/start', params: {} })}\n`);
       await waitForCondition(() => eofOut.includes('"id":1'));
-      const eofThr = (JSON.parse(eofOut.trim().split('\n')[0]!) as { result: { threadId: string } }).result.threadId;
+      const eofThr = (JSON.parse(eofOut.trim().split('\n')[0]!) as { result: { threadId: string } })
+        .result.threadId;
       codexEof.stdin.write(
         `${JSON.stringify({ id: 2, method: 'turn/start', params: { threadId: eofThr, input: '[scenario:hang] hang' } })}\n`,
       );
@@ -1633,10 +1754,20 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       sendMulti({ id: 1, method: 'thread/start', params: {} });
       sendMulti({ id: 2, method: 'thread/start', params: {} });
       await waitForCondition(() => multiMsgs.some((m) => m['id'] === 2));
-      const thrA = (multiMsgs.find((m) => m['id'] === 1)!['result'] as { threadId: string }).threadId;
-      const thrB = (multiMsgs.find((m) => m['id'] === 2)!['result'] as { threadId: string }).threadId;
-      sendMulti({ id: 3, method: 'turn/start', params: { threadId: thrA, input: '[scenario:hang] A' } });
-      sendMulti({ id: 4, method: 'turn/start', params: { threadId: thrB, input: '[scenario:hang] B' } });
+      const thrA = (multiMsgs.find((m) => m['id'] === 1)!['result'] as { threadId: string })
+        .threadId;
+      const thrB = (multiMsgs.find((m) => m['id'] === 2)!['result'] as { threadId: string })
+        .threadId;
+      sendMulti({
+        id: 3,
+        method: 'turn/start',
+        params: { threadId: thrA, input: '[scenario:hang] A' },
+      });
+      sendMulti({
+        id: 4,
+        method: 'turn/start',
+        params: { threadId: thrB, input: '[scenario:hang] B' },
+      });
       await waitForCondition(
         () => multiMsgs.filter((m) => m['method'] === 'item/agentMessage/delta').length >= 2,
       );
@@ -1662,47 +1793,35 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       // 7. [C2-Adv] scenario-controller edge formats: missing FAKE_CLI_SCENARIO_FILE falls through to FAKE_CLI_SCENARIO,
       //    top-level JSON array, string elements in turns, and JSON-quoted preset strings!
-      const fallThroughRes = await runDirectCli(
-        FAKE_PI,
-        ['--mode=json', 'test fallthrough'],
-        {
-          cwd: repoDir,
-          env: {
-            ...process.env,
-            FAKE_CLI_SCENARIO_FILE: path.join(tmpBase, 'does-not-exist.json'),
-            FAKE_CLI_SCENARIO: '"happy-tools"',
-          },
+      const fallThroughRes = await runDirectCli(FAKE_PI, ['--mode=json', 'test fallthrough'], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          FAKE_CLI_SCENARIO_FILE: path.join(tmpBase, 'does-not-exist.json'),
+          FAKE_CLI_SCENARIO: '"happy-tools"',
         },
-      );
+      });
       assert.equal(fallThroughRes.code, 0);
       assert.equal(fallThroughRes.stderr.length, 0);
       assert.ok(fallThroughRes.stdout.includes('tool_execution_start'));
 
-      const arrayScenarioRes = await runDirectCli(
-        FAKE_PI,
-        ['--mode=json', 'test array'],
-        {
-          cwd: repoDir,
-          env: {
-            ...process.env,
-            FAKE_CLI_SCENARIO: JSON.stringify([{ scenario: 'happy-tools' }]),
-          },
+      const arrayScenarioRes = await runDirectCli(FAKE_PI, ['--mode=json', 'test array'], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          FAKE_CLI_SCENARIO: JSON.stringify([{ scenario: 'happy-tools' }]),
         },
-      );
+      });
       assert.equal(arrayScenarioRes.code, 0);
       assert.ok(arrayScenarioRes.stdout.includes('tool_execution_start'));
 
-      const stringTurnsRes = await runDirectCli(
-        FAKE_PI,
-        ['--mode=json', 'test string turns'],
-        {
-          cwd: repoDir,
-          env: {
-            ...process.env,
-            FAKE_CLI_SCENARIO: JSON.stringify({ turns: ['happy-tools'] }),
-          },
+      const stringTurnsRes = await runDirectCli(FAKE_PI, ['--mode=json', 'test string turns'], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          FAKE_CLI_SCENARIO: JSON.stringify({ turns: ['happy-tools'] }),
         },
-      );
+      });
       assert.equal(stringTurnsRes.code, 0);
       assert.ok(stringTurnsRes.stdout.includes('tool_execution_start'));
 
@@ -1738,7 +1857,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       );
       assert.equal(codexEqRes.code, 0);
       assert.equal(codexEqRes.stderr.length, 0);
-      const codexEqLines = codexEqRes.stdout.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+      const codexEqLines = codexEqRes.stdout
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
       assert.equal(codexEqLines[0]?.['thread_id'], 'codex_thr_99');
       assert.ok(codexEqRes.stdout.includes('Hello from fake-codex! Echo: hello world'));
 
@@ -1749,7 +1871,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       );
       assert.equal(codexLitRes.code, 0);
       assert.equal(codexLitRes.stderr.length, 0);
-      const codexLitLines = codexLitRes.stdout.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+      const codexLitLines = codexLitRes.stdout
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
       assert.equal(codexLitLines[0]?.['thread_id'], '--model=afterdash');
       assert.ok(codexLitRes.stdout.includes('Hello from fake-codex! Echo: hi'));
 
@@ -1760,7 +1885,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       );
       assert.equal(piEqRes.code, 0);
       assert.equal(piEqRes.stderr.length, 0);
-      const piEqLines = piEqRes.stdout.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+      const piEqLines = piEqRes.stdout
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
       assert.ok(piEqLines.length >= 2, 'fake-pi must run in JSON mode with --mode=json');
       assert.ok(piEqRes.stdout.includes('Hello from fake-pi! Echo: hello pi'));
 
@@ -1776,29 +1904,35 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           '--output-format=literal',
           'hello claude',
         ],
-        { cwd: repoDir, env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'claude-r3') } },
+        {
+          cwd: repoDir,
+          env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'claude-r3') },
+        },
       );
       assert.equal(claudeEqRes.code, 0);
       assert.equal(claudeEqRes.stderr.length, 0);
-      const claudeEqLines = claudeEqRes.stdout.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+      const claudeEqLines = claudeEqRes.stdout
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
       assert.equal(claudeEqLines[0]?.['type'], 'system');
       assert.ok(claudeEqRes.stdout.includes('Hello from fake-claude! Echo: hello claude'));
 
       // Literal `--` consumed as value of `--append-system-prompt` must NOT suppress subsequent `--output-format=stream-json`
       const claudeDashLit = await runDirectCli(
         FAKE_CLAUDE,
-        [
-          '-p',
-          '--append-system-prompt',
-          '--',
-          '--output-format=stream-json',
-          'after literal dash',
-        ],
-        { cwd: repoDir, env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'claude-r3') } },
+        ['-p', '--append-system-prompt', '--', '--output-format=stream-json', 'after literal dash'],
+        {
+          cwd: repoDir,
+          env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'claude-r3') },
+        },
       );
       assert.equal(claudeDashLit.code, 0);
       assert.equal(claudeDashLit.stderr.length, 0);
-      const claudeDashLines = claudeDashLit.stdout.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+      const claudeDashLines = claudeDashLit.stdout
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
       assert.equal(claudeDashLines[0]?.['type'], 'system');
       assert.ok(claudeDashLit.stdout.includes('Hello from fake-claude! Echo: after literal dash'));
 
@@ -1811,7 +1945,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       );
       assert.equal(ocEqRes.code, 0);
       assert.equal(ocEqRes.stderr.length, 0);
-      const ocEqLines = ocEqRes.stdout.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+      const ocEqLines = ocEqRes.stdout
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
       assert.equal(ocEqLines[0]?.['sessionID'], 'ses_eq_9');
       assert.ok(ocEqRes.stdout.includes('Hello from fake-opencode! Echo: hello oc'));
 
@@ -1932,7 +2069,12 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
                 for (const line of frame.split('\n')) {
                   if (line.startsWith('data: ')) {
                     try {
-                      sseEvents.push(JSON.parse(line.slice(6)) as { type: string; properties?: Record<string, unknown> });
+                      sseEvents.push(
+                        JSON.parse(line.slice(6)) as {
+                          type: string;
+                          properties?: Record<string, unknown>;
+                        },
+                      );
                     } catch {
                       // Ignore non-JSON comments/keepalives.
                     }
@@ -1959,7 +2101,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${baseUrl}/session/${raceSess.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] double resolve race' }] }),
+          body: JSON.stringify({
+            parts: [{ type: 'text', text: '[scenario:permission-hang] double resolve race' }],
+          }),
         });
         const racePerm = await waitForPendingPerm(baseUrl, raceSess.id);
 
@@ -1975,19 +2119,29 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         });
 
         const [slowRes, fastRes] = await Promise.all([slowReqPromise, fastReqPromise]);
-        assert.deepEqual([slowRes.status, fastRes.status].sort((a, b) => a - b), [200, 409]);
+        assert.deepEqual(
+          [slowRes.status, fastRes.status].sort((a, b) => a - b),
+          [200, 409],
+        );
         assert.equal(fastRes.status, 200);
         assert.equal((JSON.parse(fastRes.body) as { reply: string }).reply, 'reject');
         assert.equal(slowRes.status, 409);
 
         await waitForCondition(
-          () => sseEvents.some((e) => e.type === 'session.idle' && e.properties?.['sessionID'] === raceSess.id),
+          () =>
+            sseEvents.some(
+              (e) => e.type === 'session.idle' && e.properties?.['sessionID'] === raceSess.id,
+            ),
           3000,
         );
         const raceRepliedEvents = sseEvents.filter(
           (e) => e.type === 'permission.replied' && e.properties?.['requestID'] === racePerm.id,
         );
-        assert.equal(raceRepliedEvents.length, 1, 'Expected exactly 1 permission.replied SSE event');
+        assert.equal(
+          raceRepliedEvents.length,
+          1,
+          'Expected exactly 1 permission.replied SSE event',
+        );
         assert.equal(raceRepliedEvents[0]?.properties?.['reply'], 'reject');
         assert.deepEqual(await (await fetch(`${baseUrl}/permissions`)).json(), []);
 
@@ -2003,7 +2157,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${baseUrl}/session/${abortSess.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] abort during reply' }] }),
+          body: JSON.stringify({
+            parts: [{ type: 'text', text: '[scenario:permission-hang] abort during reply' }],
+          }),
         });
         const abortPerm = await waitForPendingPerm(baseUrl, abortSess.id);
 
@@ -2018,10 +2174,15 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         });
 
         await new Promise((r) => setTimeout(r, 30));
-        const abortRes = await fetch(`${baseUrl}/session/${abortSess.id}/abort`, { method: 'POST' });
+        const abortRes = await fetch(`${baseUrl}/session/${abortSess.id}/abort`, {
+          method: 'POST',
+        });
         assert.equal(abortRes.status, 200);
         await waitForCondition(
-          () => sseEvents.some((e) => e.type === 'session.idle' && e.properties?.['sessionID'] === abortSess.id),
+          () =>
+            sseEvents.some(
+              (e) => e.type === 'session.idle' && e.properties?.['sessionID'] === abortSess.id,
+            ),
           3000,
         );
 
@@ -2032,7 +2193,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         const abortRepliedEvents = sseEvents.filter(
           (e) => e.type === 'permission.replied' && e.properties?.['requestID'] === abortPerm.id,
         );
-        assert.equal(abortRepliedEvents.length, 0, 'Aborted permission must emit 0 permission.replied SSE events');
+        assert.equal(
+          abortRepliedEvents.length,
+          0,
+          'Aborted permission must emit 0 permission.replied SSE events',
+        );
         assert.deepEqual(await (await fetch(`${baseUrl}/permissions`)).json(), []);
 
         // 2c. V1 cross-session isolation (404 while pending AND 404 after resolved by real session; 409 for real session)
@@ -2047,7 +2212,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${baseUrl}/session/${v1Sess.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] v1 cross session' }] }),
+          body: JSON.stringify({
+            parts: [{ type: 'text', text: '[scenario:permission-hang] v1 cross session' }],
+          }),
         });
         const v1Perm = await waitForPendingPerm(baseUrl, v1Sess.id);
 
@@ -2057,31 +2224,46 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           body: JSON.stringify({ response: 'once' }),
         });
         assert.equal(wrongPending.status, 404);
-        assert.equal(((await (await fetch(`${baseUrl}/permissions`)).json()) as unknown[]).length, 1);
+        assert.equal(
+          ((await (await fetch(`${baseUrl}/permissions`)).json()) as unknown[]).length,
+          1,
+        );
 
-        const rightResolve = await fetch(`${baseUrl}/session/${v1Sess.id}/permissions/${v1Perm.id}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ response: 'once' }),
-        });
+        const rightResolve = await fetch(
+          `${baseUrl}/session/${v1Sess.id}/permissions/${v1Perm.id}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ response: 'once' }),
+          },
+        );
         assert.equal(rightResolve.status, 200);
 
-        const wrongAfterResolve = await fetch(`${baseUrl}/session/wrong_sess/permissions/${v1Perm.id}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ response: 'once' }),
-        });
+        const wrongAfterResolve = await fetch(
+          `${baseUrl}/session/wrong_sess/permissions/${v1Perm.id}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ response: 'once' }),
+          },
+        );
         assert.equal(wrongAfterResolve.status, 404);
 
-        const rightAfterResolve = await fetch(`${baseUrl}/session/${v1Sess.id}/permissions/${v1Perm.id}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ response: 'once' }),
-        });
+        const rightAfterResolve = await fetch(
+          `${baseUrl}/session/${v1Sess.id}/permissions/${v1Perm.id}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ response: 'once' }),
+          },
+        );
         assert.equal(rightAfterResolve.status, 409);
 
         await waitForCondition(
-          () => sseEvents.some((e) => e.type === 'session.idle' && e.properties?.['sessionID'] === v1Sess.id),
+          () =>
+            sseEvents.some(
+              (e) => e.type === 'session.idle' && e.properties?.['sessionID'] === v1Sess.id,
+            ),
           3000,
         );
 
@@ -2113,7 +2295,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         });
         assert.equal(nullAsync.status, 204);
         await waitForCondition(
-          () => sseEvents.some((e) => e.type === 'session.idle' && e.properties?.['sessionID'] === normSess.id),
+          () =>
+            sseEvents.some(
+              (e) => e.type === 'session.idle' && e.properties?.['sessionID'] === normSess.id,
+            ),
           3000,
         );
 
@@ -2140,7 +2325,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await fetch(`${baseUrl}/session/${pSess.id}/prompt_async`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] hostile reply body' }] }),
+            body: JSON.stringify({
+              parts: [{ type: 'text', text: '[scenario:permission-hang] hostile reply body' }],
+            }),
           });
           const pPerm = await waitForPendingPerm(baseUrl, pSess.id);
 
@@ -2149,15 +2336,26 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             headers: { 'Content-Type': 'application/json' },
             body: hostileReplyBody,
           });
-          assert.equal(replyRes.status, 200, `Reply with ${hostileReplyBody} must fail-closed with 200 reject`);
-          const replyJson = (await replyRes.json()) as { resolved: boolean; id: string; reply: string };
+          assert.equal(
+            replyRes.status,
+            200,
+            `Reply with ${hostileReplyBody} must fail-closed with 200 reject`,
+          );
+          const replyJson = (await replyRes.json()) as {
+            resolved: boolean;
+            id: string;
+            reply: string;
+          };
           assert.equal(replyJson.resolved, true);
           assert.equal(replyJson.id, pPerm.id);
           assert.equal(replyJson.reply, 'reject');
           assert.deepEqual(await (await fetch(`${baseUrl}/permissions`)).json(), []);
 
           await waitForCondition(
-            () => sseEvents.some((e) => e.type === 'session.idle' && e.properties?.['sessionID'] === pSess.id),
+            () =>
+              sseEvents.some(
+                (e) => e.type === 'session.idle' && e.properties?.['sessionID'] === pSess.id,
+              ),
             3000,
           );
         }
@@ -2244,7 +2442,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         // Authenticated malformed protocol-relative URLs MUST return clean 400 (NOT 500)
         for (const rawPath of ['//%ZZ', '//[/session', '//bad:port/global/health']) {
           const authRes = await rawGet(port, rawPath, { Authorization: authHeader });
-          assert.equal(authRes.status, 400, `Authenticated GET ${rawPath} must return 400, got ${authRes.status}: ${authRes.body}`);
+          assert.equal(
+            authRes.status,
+            400,
+            `Authenticated GET ${rawPath} must return 400, got ${authRes.status}: ${authRes.body}`,
+          );
           const parsed = JSON.parse(authRes.body) as { error?: unknown };
           assert.equal(typeof parsed.error, 'string');
         }
@@ -2354,7 +2556,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
               'status'
             ] === 'declined',
         );
-        assert.equal(declinedItems.length, 2, 'Array decision ["accept"] must also fail closed to declined');
+        assert.equal(
+          declinedItems.length,
+          2,
+          'Array decision ["accept"] must also fail closed to declined',
+        );
 
         // R5-A2-codex-poisoned-rpc-params-and-method
         sendCodex({
@@ -2391,8 +2597,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         // R5-A2-codex-interrupt-isolation: poisoned interrupt filter must NOT abort active hang turn
         sendCodex({ jsonrpc: '2.0', id: 60, method: 'thread/start', params: {} });
         await waitForCondition(() => codexMsgs.some((m) => m['id'] === 60), 3000);
-        const hangThreadId = (codexMsgs.find((m) => m['id'] === 60)!['result'] as { threadId: string })
-          .threadId;
+        const hangThreadId = (
+          codexMsgs.find((m) => m['id'] === 60)!['result'] as { threadId: string }
+        ).threadId;
         sendCodex({
           jsonrpc: '2.0',
           id: 61,
@@ -2531,7 +2738,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             '--permission-prompt-tool=mcp__agent-delegate__approve_tool',
             '[scenario:permission-hang] poison allow',
           ],
-          { cwd: repoDir, env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'cl-r5') } },
+          {
+            cwd: repoDir,
+            env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'cl-r5') },
+          },
         );
         assert.equal(allowRes.code, 0);
         assert.equal(allowRes.stderr.length, 0);
@@ -2548,7 +2758,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             '--permission-prompt-tool=mcp__agent-delegate__approve_tool',
             '[scenario:permission-hang] poison error',
           ],
-          { cwd: repoDir, env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'cl-r5') } },
+          {
+            cwd: repoDir,
+            env: { ...process.env, FAKE_CLI_STATE_DIR: path.join(tmpBase, 'cl-r5') },
+          },
         );
         assert.equal(errRes.code, 0);
         assert.equal(errRes.stderr.length, 0);
@@ -2584,14 +2797,13 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         sanitizeSessionStorageKey: (rawId: unknown) => string;
         safeErrorMessage: (err: unknown) => string;
       };
-      assert.match(controllerMod.sanitizeSessionStorageKey({ toString: 123 }), /^hashed_[0-9a-f]{24}$/);
+      assert.match(
+        controllerMod.sanitizeSessionStorageKey({ toString: 123 }),
+        /^hashed_[0-9a-f]{24}$/,
+      );
       assert.equal(controllerMod.safeErrorMessage({ toString: 123 }), '<unprintable error>');
     } finally {
       removeDirWithRetry(tmpBase);
     }
   });
 });
-
-
-
-

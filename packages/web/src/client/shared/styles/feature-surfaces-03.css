@@ -167,7 +167,10 @@
     padding: 14px 16px;
     border-radius: var(--r-md);
     background: var(--bg-canvas);
-    transition: background-color 130ms var(--ease-studio), border-color 130ms var(--ease-studio), transform 120ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      border-color 130ms var(--ease-studio),
+      transform 120ms var(--ease-studio);
   }
 
   .app-shell--firstrun .intent:hover:not(:disabled) {
@@ -247,7 +250,10 @@
     font-weight: 400;
     color: var(--text-secondary);
     background: transparent;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio);
   }
 
   .settings-shell .settings-category-tab:hover {

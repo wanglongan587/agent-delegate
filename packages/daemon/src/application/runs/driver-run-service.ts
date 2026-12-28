@@ -94,14 +94,11 @@ export class DriverRunService {
   private readonly abortGraceMs: number;
   private readonly sessionTeardownGraceMs: number;
   private readonly onDriverProcessSpawned:
-    | ((runId: string, info: DriverProcessSpawnInfo) => void)
-    | undefined;
+    ((runId: string, info: DriverProcessSpawnInfo) => void) | undefined;
   private readonly onBeforeWritableTurn:
-    | ((context: BeforeWritableTurnContext) => Promise<void> | void)
-    | undefined;
+    ((context: BeforeWritableTurnContext) => Promise<void> | void) | undefined;
   private readonly onAfterWritableTurn:
-    | ((context: AfterWritableTurnContext) => Promise<void> | void)
-    | undefined;
+    ((context: AfterWritableTurnContext) => Promise<void> | void) | undefined;
 
   private readonly runs = new Map<string, RunRecord>();
   private readonly recoveredRunDetails = new Map<string, DriverRunDetailResponse>();
@@ -659,7 +656,9 @@ export class DriverRunService {
         if (
           row !== null &&
           driver?.isPermissionRequestLive !== undefined &&
-          !(this.permissionBroker.hasPending(requestId) && driver.isPermissionRequestLive(requestId))
+          !(
+            this.permissionBroker.hasPending(requestId) && driver.isPermissionRequestLive(requestId)
+          )
         ) {
           const expired = this.permissionBroker.expire(
             requestId,

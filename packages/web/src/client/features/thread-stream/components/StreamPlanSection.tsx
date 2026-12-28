@@ -10,11 +10,7 @@ import { useAppStore } from '../../../shared/state/app-store.js';
 import type { SubtaskDrawerFocusIntent } from '../../../shared/state/types.js';
 import { Button } from '../../../shared/ui/index.js';
 import { useReviewStore } from '../../diff-review/model.js';
-import {
-  DelegationList,
-  PlanApprovalCard,
-  PlanDeliveryCard,
-} from '../../plan-dag/index.js';
+import { DelegationList, PlanApprovalCard, PlanDeliveryCard } from '../../plan-dag/index.js';
 import type { SubtaskActionKind } from '../../plan-dag/model.js';
 
 interface StreamPlanSectionProps {
@@ -32,7 +28,9 @@ interface StreamPlanSectionProps {
   readonly setAutoApproveSaving: (saving: boolean) => void;
   readonly autoApproveErrorByChannel: Readonly<Record<string, string | null>>;
   readonly setAutoApproveErrorByChannel: (
-    updater: (prev: Readonly<Record<string, string | null>>) => Readonly<Record<string, string | null>>,
+    updater: (
+      prev: Readonly<Record<string, string | null>>,
+    ) => Readonly<Record<string, string | null>>,
   ) => void;
   readonly dirtyTreeConflictPlanId: string | null;
   readonly mutatingPlan: boolean;
@@ -57,10 +55,7 @@ interface StreamPlanSectionProps {
   readonly selectSubtask: (subtaskId: string | null) => void;
   readonly selectPlan: (planId: string) => Promise<unknown>;
   readonly handleOpenAllChanges: () => void;
-  readonly openSubtaskDrawer: (
-    subtaskId: string | null,
-    intent?: SubtaskDrawerFocusIntent,
-  ) => void;
+  readonly openSubtaskDrawer: (subtaskId: string | null, intent?: SubtaskDrawerFocusIntent) => void;
 }
 
 export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {

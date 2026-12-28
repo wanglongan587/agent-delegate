@@ -102,9 +102,7 @@ function mapChannelQueueRow(row: Record<string, unknown>): ChannelTurnQueueRow {
     ...(payload.mentionedSkillIds !== undefined
       ? { mentionedSkillIds: payload.mentionedSkillIds }
       : {}),
-    ...(payload.attachmentIds !== undefined
-      ? { attachmentIds: payload.attachmentIds }
-      : {}),
+    ...(payload.attachmentIds !== undefined ? { attachmentIds: payload.attachmentIds } : {}),
     ...(payload.adapterOverride !== undefined ? { adapterOverride: payload.adapterOverride } : {}),
     ...(payload.modelOverride !== undefined ? { modelOverride: payload.modelOverride } : {}),
     ...(payload.effortOverride !== undefined ? { effortOverride: payload.effortOverride } : {}),
@@ -129,9 +127,7 @@ function toPayloadObject(row: ChannelTurnQueueRow): ChannelTurnQueuePayload {
     ...(row.mentionedSkillIds !== undefined
       ? { mentionedSkillIds: [...row.mentionedSkillIds] }
       : {}),
-    ...(row.attachmentIds !== undefined
-      ? { attachmentIds: [...row.attachmentIds] }
-      : {}),
+    ...(row.attachmentIds !== undefined ? { attachmentIds: [...row.attachmentIds] } : {}),
     ...(row.adapterOverride !== undefined ? { adapterOverride: row.adapterOverride } : {}),
     ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
     ...(row.effortOverride !== undefined ? { effortOverride: row.effortOverride } : {}),
@@ -160,9 +156,7 @@ export class ChannelQueueRepository {
       ...(input.mentionedSkillIds !== undefined
         ? { mentionedSkillIds: [...input.mentionedSkillIds] }
         : {}),
-      ...(input.attachmentIds !== undefined
-        ? { attachmentIds: [...input.attachmentIds] }
-        : {}),
+      ...(input.attachmentIds !== undefined ? { attachmentIds: [...input.attachmentIds] } : {}),
       ...(input.adapterOverride !== undefined ? { adapterOverride: input.adapterOverride } : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),

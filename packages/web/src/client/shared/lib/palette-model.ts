@@ -73,9 +73,21 @@ export interface PaletteSource {
   readonly planFiles: readonly string[];
   /** 当前线程自身改动的文件（仅来自当前频道，绝不混入其他线程）。 */
   readonly channelFiles?: readonly string[];
-  readonly threads: readonly { readonly id: string; readonly title: string; readonly meta?: string }[];
-  readonly rooms: readonly { readonly id: string; readonly title: string; readonly meta?: string }[];
-  readonly roles: readonly { readonly id: string; readonly name: string; readonly engine: string }[];
+  readonly threads: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly meta?: string;
+  }[];
+  readonly rooms: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly meta?: string;
+  }[];
+  readonly roles: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly engine: string;
+  }[];
   readonly evidenceOpen: boolean;
   readonly canCreateThread: boolean;
   readonly isGroupChannel?: boolean;
@@ -180,7 +192,13 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
       action: 'new-thread',
       ...createDisabled,
     },
-    { id: 'action:new-room', group: '动作', label: '新圆桌', action: 'new-room', ...createDisabled },
+    {
+      id: 'action:new-room',
+      group: '动作',
+      label: '新圆桌',
+      action: 'new-room',
+      ...createDisabled,
+    },
     {
       id: 'action:evidence',
       group: '动作',
@@ -198,9 +216,7 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
         ? {}
         : {
             disabled: true,
-            disabledReason: inWorkspaceView
-              ? '这个线程还没有计划'
-              : '请先切回有计划的工作区线程',
+            disabledReason: inWorkspaceView ? '这个线程还没有计划' : '请先切回有计划的工作区线程',
           }),
     },
     { id: 'action:syslog', group: '动作', label: '系统日志', action: 'toggle-syslog' },
@@ -208,7 +224,7 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
   );
 
   if (src.includeNavigationActions === true) {
-    const attention = src.attentionCount ?? (src.blockingItems?.length ?? 0);
+    const attention = src.attentionCount ?? src.blockingItems?.length ?? 0;
     items.push(
       {
         id: 'action:open-inbox',
@@ -405,7 +421,11 @@ export function groupPaletteItems(
 }
 
 /** 键盘走位：夹紧在两端（disabled 项仍可走位，理由要能读到）。 */
-export function moveActiveIndex(items: readonly PaletteItem[], index: number, delta: number): number {
+export function moveActiveIndex(
+  items: readonly PaletteItem[],
+  index: number,
+  delta: number,
+): number {
   if (items.length === 0) return 0;
   const next = index + delta;
   if (next < 0) return 0;

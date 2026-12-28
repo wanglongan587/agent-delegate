@@ -9,11 +9,7 @@ import {
 } from '../../../index.js';
 
 export type WsConnectionStatus =
-  | 'DISCONNECTED'
-  | 'CONNECTING'
-  | 'REPLAYING'
-  | 'LIVE'
-  | 'AUTH_ERROR';
+  'DISCONNECTED' | 'CONNECTING' | 'REPLAYING' | 'LIVE' | 'AUTH_ERROR';
 
 export interface WebSocketLike {
   readonly readyState: number;
@@ -90,9 +86,7 @@ function defaultWebSocketFactory(url: string): WebSocketLike {
   native.addEventListener('open', (ev) => wrapper.onopen?.(ev));
   native.addEventListener('message', (ev) => wrapper.onmessage?.({ data: ev.data }));
   native.addEventListener('error', (ev) => wrapper.onerror?.(ev));
-  native.addEventListener('close', (ev) =>
-    wrapper.onclose?.({ code: ev.code, reason: ev.reason }),
-  );
+  native.addEventListener('close', (ev) => wrapper.onclose?.({ code: ev.code, reason: ev.reason }));
   return wrapper;
 }
 
@@ -100,7 +94,8 @@ export class DaemonWsClient {
   private wsUrl: string;
   private readonly fetchEvents: (afterSeq: number, limit: number) => Promise<EventsPageResponse>;
   private readonly onEvent: (event: EventEnvelope) => void;
-  private readonly onStatusChange: ((status: WsConnectionStatus, latestSeqId: number) => void) | undefined;
+  private readonly onStatusChange:
+    ((status: WsConnectionStatus, latestSeqId: number) => void) | undefined;
   private readonly onReplayTruncated: ((context: ReplayTruncatedContext) => void) | undefined;
   private readonly onUnauthorized: ((reason: string) => void) | undefined;
   private readonly onError: ((error: Error) => void) | undefined;
@@ -389,7 +384,11 @@ export class DaemonWsClient {
               this.streamState = {
                 ...this.streamState,
                 latestSeqId: ev.seq_id,
-                serverLatestSeqId: Math.max(this.streamState.serverLatestSeqId, ev.seq_id, page.latestSeqId),
+                serverLatestSeqId: Math.max(
+                  this.streamState.serverLatestSeqId,
+                  ev.seq_id,
+                  page.latestSeqId,
+                ),
                 receivedEvents: [...this.streamState.receivedEvents, ev],
               };
               this.onEvent(ev);

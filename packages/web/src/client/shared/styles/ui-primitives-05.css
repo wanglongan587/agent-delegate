@@ -59,15 +59,15 @@
   }
 
   @media (max-width: 600px) {
-  .ks-elevation-grid {
+    .ks-elevation-grid {
       grid-template-columns: minmax(0, 1fr);
     }
 
-  .ks-split-stage {
+    .ks-split-stage {
       flex-direction: column;
     }
 
-  .ks-split-stage > .ui-resizable-split {
+    .ks-split-stage > .ui-resizable-split {
       display: none;
     }
   }

@@ -135,7 +135,11 @@ setInterval(() => {}, 1000);
 
       assert.equal(fs.existsSync(skillFixture.skillMdPath), true, 'central SKILL.md must remain');
       assert.equal(fs.readFileSync(skillFixture.skillMdPath, 'utf8'), beforeSkillMd);
-      assert.equal(fs.existsSync(skillFixture.templatePath), true, 'central template.md must remain');
+      assert.equal(
+        fs.existsSync(skillFixture.templatePath),
+        true,
+        'central template.md must remain',
+      );
       assert.equal(fs.readFileSync(skillFixture.templatePath, 'utf8'), beforeTemplate);
     } finally {
       if (daemon) {
@@ -154,11 +158,7 @@ setInterval(() => {}, 1000);
         'src/index.ts': 'export const ok = true;\n',
       },
     });
-    fs.writeFileSync(
-      path.join(repo.repoDir, 'src/index.ts'),
-      'export const ok = false;\n',
-      'utf8',
-    );
+    fs.writeFileSync(path.join(repo.repoDir, 'src/index.ts'), 'export const ok = false;\n', 'utf8');
     let daemon = null;
     try {
       daemon = await startDaemon({

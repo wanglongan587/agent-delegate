@@ -151,7 +151,12 @@ export function killOrphans(orphans: readonly number[]): void {
   }
 }
 
-export interface MounterSeamLike<TBaseline = unknown, TVerification = unknown, TCaptureOpts = unknown, TVerifyOpts = unknown> {
+export interface MounterSeamLike<
+  TBaseline = unknown,
+  TVerification = unknown,
+  TCaptureOpts = unknown,
+  TVerifyOpts = unknown,
+> {
   captureWorkspaceBaseline(cwd: string, opts?: TCaptureOpts): Promise<TBaseline>;
   verifyAllowPaths(
     cwd: string,
@@ -254,7 +259,10 @@ export interface DriverHarness<
   TBackend,
   TBroker,
   TMounter,
-  TMcpServer extends { handleNodeRequest(req: http.IncomingMessage, res: http.ServerResponse): unknown; close(): void },
+  TMcpServer extends {
+    handleNodeRequest(req: http.IncomingMessage, res: http.ServerResponse): unknown;
+    close(): void;
+  },
 > {
   readonly tmp: string;
   readonly repoDir: string;
@@ -273,7 +281,10 @@ export interface DriverHarness<
 
 export interface DriverHarnessDeps<
   TPaths,
-  TStore extends { readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown }; close(): void },
+  TStore extends {
+    readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown };
+    close(): void;
+  },
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   TInnerSupervisor extends {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -284,11 +295,18 @@ export interface DriverHarnessDeps<
   },
   TBroker,
   TMounter,
-  TMcpServer extends { handleNodeRequest(req: http.IncomingMessage, res: http.ServerResponse): unknown; close(): void },
+  TMcpServer extends {
+    handleNodeRequest(req: http.IncomingMessage, res: http.ServerResponse): unknown;
+    close(): void;
+  },
 > {
   initializeStateRoot(stateDir: string): { paths: TPaths; daemonToken: string };
   createMemoryStore(): TStore;
-  createSupervisor(args: { statePaths: TPaths; processRunsRepo: TStore['repos']['processRuns']; env: NodeJS.ProcessEnv }): TInnerSupervisor;
+  createSupervisor(args: {
+    statePaths: TPaths;
+    processRunsRepo: TStore['repos']['processRuns'];
+    env: NodeJS.ProcessEnv;
+  }): TInnerSupervisor;
   createBroker(args: {
     repository: TStore['repos']['permissionRequests'];
     onPermissionRequested: (requestId: string) => void;
@@ -299,7 +317,10 @@ export interface DriverHarnessDeps<
 
 export async function createDriverHarnessWith<
   TPaths,
-  TStore extends { readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown }; close(): void },
+  TStore extends {
+    readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown };
+    close(): void;
+  },
   TInnerSupervisor extends {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     spawnManaged(spec: any): Promise<any>;
@@ -309,7 +330,10 @@ export async function createDriverHarnessWith<
   },
   TBroker,
   TMounter,
-  TMcpServer extends { handleNodeRequest(req: http.IncomingMessage, res: http.ServerResponse): unknown; close(): void },
+  TMcpServer extends {
+    handleNodeRequest(req: http.IncomingMessage, res: http.ServerResponse): unknown;
+    close(): void;
+  },
 >(
   deps: DriverHarnessDeps<TPaths, TStore, TInnerSupervisor, TBroker, TMounter, TMcpServer>,
   prefix: string,
@@ -420,9 +444,15 @@ export interface LiveHarness<TPaths, TStore, TSupervisor, TMounter, TMounterOpts
 
 export interface LiveHarnessDeps<
   TPaths,
-  TStore extends { readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown }; close(): void },
+  TStore extends {
+    readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown };
+    close(): void;
+  },
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  TSupervisor extends { spawnManaged(spec: any): Promise<any>; shutdownAll(graceMs?: number): Promise<void> },
+  TSupervisor extends {
+    spawnManaged(spec: any): Promise<any>;
+    shutdownAll(graceMs?: number): Promise<void>;
+  },
   TMounterOpts,
   TMounter,
   TBroker extends { disposeAll(reason: string): void },
@@ -434,19 +464,24 @@ export interface LiveHarnessDeps<
     processRunsRepo: TStore['repos']['processRuns'];
     backend?: 'auto' | 'systemd' | 'subreaper' | 'process_group';
   }): TSupervisor;
-  createMounter(args: {
-    statePaths: TPaths;
-    daemonToken: string;
-    userHomeDir: string;
-  }): { mounter: TMounter; mounterOptions: TMounterOpts };
+  createMounter(args: { statePaths: TPaths; daemonToken: string; userHomeDir: string }): {
+    mounter: TMounter;
+    mounterOptions: TMounterOpts;
+  };
   createBroker(repository: TStore['repos']['permissionRequests']): TBroker;
 }
 
 export function createLiveHarnessWith<
   TPaths,
-  TStore extends { readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown }; close(): void },
+  TStore extends {
+    readonly repos: { readonly processRuns: unknown; readonly permissionRequests: unknown };
+    close(): void;
+  },
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  TSupervisor extends { spawnManaged(spec: any): Promise<any>; shutdownAll(graceMs?: number): Promise<void> },
+  TSupervisor extends {
+    spawnManaged(spec: any): Promise<any>;
+    shutdownAll(graceMs?: number): Promise<void>;
+  },
   TMounterOpts,
   TMounter,
   TBroker extends { disposeAll(reason: string): void },

@@ -61,7 +61,8 @@ export function extractDaemonHttpRoutes(repoRoot = DEFAULT_REPO_ROOT) {
         const key = `${m} ${routePath}`;
         const handlerText = handlerNode ? handlerNode.getText(sf) : '';
         const sentinel4xxOnly =
-          handlerText.includes('FEATURE_NOT_IMPLEMENTED') && !/\bsendJson\s*\(\s*2\d\d\b/.test(handlerText);
+          handlerText.includes('FEATURE_NOT_IMPLEMENTED') &&
+          !/\bsendJson\s*\(\s*2\d\d\b/.test(handlerText);
         if (!routeMap.has(key)) {
           routeMap.set(key, { method: m, path: routePath, file: rel, sentinel4xxOnly });
         }
@@ -148,8 +149,7 @@ export async function generateOpenApiSnapshot(options = {}) {
 
   const schemaEntries = Object.entries(contractsMod)
     .filter(
-      ([, val]) =>
-        val !== null && typeof val === 'object' && typeof val.safeParse === 'function',
+      ([, val]) => val !== null && typeof val === 'object' && typeof val.safeParse === 'function',
     )
     .sort(([a], [b]) => a.localeCompare(b));
 
@@ -175,12 +175,12 @@ export async function generateOpenApiSnapshot(options = {}) {
       operationId: `${route.method} ${route.path}`,
       responses: route.sentinel4xxOnly
         ? {
-            '400': { description: '4xx client/auth rejection contract response' },
-            '404': { description: 'Intentional FEATURE_NOT_IMPLEMENTED sentinel response' },
+            400: { description: '4xx client/auth rejection contract response' },
+            404: { description: 'Intentional FEATURE_NOT_IMPLEMENTED sentinel response' },
           }
         : {
-            '200': { description: '2xx positive contract response' },
-            '400': { description: '4xx client/auth rejection contract response' },
+            200: { description: '2xx positive contract response' },
+            400: { description: '4xx client/auth rejection contract response' },
           },
     };
   }

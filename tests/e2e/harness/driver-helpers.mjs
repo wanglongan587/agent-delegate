@@ -101,7 +101,7 @@ export function trackCliStartedDaemon(world, stateDir, statusJson = null) {
   assert.equal(
     Number.isInteger(pid) && pid > 0,
     true,
-    `Expected positive daemon PID from daemon start/status or daemon.json in ${stateDir}`
+    `Expected positive daemon PID from daemon start/status or daemon.json in ${stateDir}`,
   );
   world.tracker.trackPid(pid, pid, 'cli-daemon-start');
   return pid;
@@ -110,7 +110,7 @@ export function trackCliStartedDaemon(world, stateDir, statusJson = null) {
 export function createSkillFixture(
   baseDir,
   skillName = 'tdd-guide',
-  content = '# TDD Skill\nAlways write failing test first.\n'
+  content = '# TDD Skill\nAlways write failing test first.\n',
 ) {
   const skillDir = path.join(baseDir, skillName);
   fs.mkdirSync(skillDir, { recursive: true, mode: 0o700 });
@@ -124,19 +124,27 @@ export function createSkillFixture(
 export async function startDriverRunChecked(
   daemon,
   payload,
-  { expectedStatus = 202, httpOpts = {} } = {}
+  { expectedStatus = 202, httpOpts = {} } = {},
 ) {
   const res = await daemon.http.startDriverRun(payload, httpOpts);
   assert.equal(
     res.status,
     expectedStatus,
-    `Expected HTTP ${expectedStatus} from POST /api/driver-runs, got ${res.status}: ${res.text}`
+    `Expected HTTP ${expectedStatus} from POST /api/driver-runs, got ${res.status}: ${res.text}`,
   );
   const runId = res.json?.runId;
   const sessionId = res.json?.sessionId;
-  assert.equal(typeof runId, 'string', `Missing runId in POST /api/driver-runs response: ${res.text}`);
+  assert.equal(
+    typeof runId,
+    'string',
+    `Missing runId in POST /api/driver-runs response: ${res.text}`,
+  );
   assert.ok(runId.length > 0, 'runId must be non-empty');
-  assert.equal(typeof sessionId, 'string', `Missing sessionId in POST /api/driver-runs response: ${res.text}`);
+  assert.equal(
+    typeof sessionId,
+    'string',
+    `Missing sessionId in POST /api/driver-runs response: ${res.text}`,
+  );
   return {
     res,
     runId,
@@ -151,7 +159,7 @@ export async function waitForRunStatus(
   daemon,
   runId,
   allowedStatuses,
-  { timeoutMs = 25_000, intervalMs = 35 } = {}
+  { timeoutMs = 25_000, intervalMs = 35 } = {},
 ) {
   const statusSet = new Set(Array.isArray(allowedStatuses) ? allowedStatuses : [allowedStatuses]);
   let latest = null;
@@ -167,7 +175,7 @@ export async function waitForRunStatus(
       intervalMs,
       message: () =>
         `Run ${runId} did not reach status in [${[...statusSet].join(', ')}] (last=${latest?.status})`,
-    }
+    },
   );
   return latest;
 }
@@ -175,7 +183,7 @@ export async function waitForRunStatus(
 export async function waitForRunTerminal(
   daemon,
   runId,
-  { timeoutMs = 30_000, intervalMs = 40 } = {}
+  { timeoutMs = 30_000, intervalMs = 40 } = {},
 ) {
   return waitForRunStatus(daemon, runId, TERMINAL_RUN_STATUSES, { timeoutMs, intervalMs });
 }
@@ -183,7 +191,7 @@ export async function waitForRunTerminal(
 export async function startAndWaitForDriverRun(
   daemon,
   payload,
-  { timeoutMs = 30_000, expectedStatus = 202, httpOpts = {} } = {}
+  { timeoutMs = 30_000, expectedStatus = 202, httpOpts = {} } = {},
 ) {
   const start = await startDriverRunChecked(daemon, payload, { expectedStatus, httpOpts });
   const detail = await waitForRunTerminal(daemon, start.runId, { timeoutMs });
@@ -197,7 +205,7 @@ export async function startAndWaitForDriverRun(
 
 export async function waitForPendingPermission(
   daemon,
-  { runId, sessionId, timeoutMs = 25_000, intervalMs = 40 } = {}
+  { runId, sessionId, timeoutMs = 25_000, intervalMs = 40 } = {},
 ) {
   let matched = null;
   let lastRequests = [];
@@ -215,7 +223,7 @@ export async function waitForPendingPermission(
         (r) =>
           r.status === 'pending' &&
           (runId === undefined || r.runId === runId) &&
-          (sessionId === undefined || r.sessionId === sessionId)
+          (sessionId === undefined || r.sessionId === sessionId),
       );
       if (found) {
         matched = found;
@@ -228,7 +236,7 @@ export async function waitForPendingPermission(
       intervalMs,
       message: () =>
         `Expected pending permission request (runId=${runId ?? '*'}, sessionId=${sessionId ?? '*'}), last=${JSON.stringify(lastRequests)}`,
-    }
+    },
   );
   return { request: matched, requests: lastRequests, res: lastRes };
 }
@@ -247,7 +255,11 @@ export function collectTextDeltas(events) {
 
 export async function getRunEnvelopesFromApi(daemon, { afterSeq = 0, runId, limit = 500 } = {}) {
   const res = await daemon.http.getEvents({ afterSeq, limit });
-  assert.equal(res.status, 200, `Expected 200 from GET /api/events, got ${res.status}: ${res.text}`);
+  assert.equal(
+    res.status,
+    200,
+    `Expected 200 from GET /api/events, got ${res.status}: ${res.text}`,
+  );
   const envelopes = Array.isArray(res.json?.events) ? res.json.events : [];
   const filtered = runId
     ? envelopes.filter((env) => {
@@ -348,7 +360,7 @@ export function assertSandboxPermissionHygiene(stateDir, sessionId) {
 export async function initMcpSession(
   daemon,
   sessionToken,
-  { headers = {}, hostHeader, originHeader, authorizationHeader, timeoutMs } = {}
+  { headers = {}, hostHeader, originHeader, authorizationHeader, timeoutMs } = {},
 ) {
   const extraOpts = {
     ...(authorizationHeader !== undefined ? { authorizationHeader } : {}),
@@ -366,7 +378,7 @@ export async function initMcpSession(
         clientInfo: { name: 'e2e-opaque-client', version: '0.1.0' },
       },
     },
-    { sessionToken, headers, hostHeader, originHeader, ...extraOpts }
+    { sessionToken, headers, hostHeader, originHeader, ...extraOpts },
   );
 
   const mcpSessionId =
@@ -389,7 +401,7 @@ export async function initMcpSession(
         hostHeader,
         originHeader,
         ...extraOpts,
-      }
+      },
     );
   }
 
@@ -415,7 +427,7 @@ export async function callMcpJsonRpc(
     originHeader,
     authorizationHeader,
     timeoutMs,
-  }
+  },
 ) {
   const extraOpts = {
     ...(authorizationHeader !== undefined ? { authorizationHeader } : {}),
@@ -457,14 +469,13 @@ export async function callMcpJsonRpc(
       hostHeader,
       originHeader,
       ...extraOpts,
-    }
+    },
   );
 
   return {
     res,
     json: res.mcpJson ?? res.json,
-    mcpSessionId:
-      res.headers?.['mcp-session-id'] || effectiveMcpSessionId || null,
+    mcpSessionId: res.headers?.['mcp-session-id'] || effectiveMcpSessionId || null,
   };
 }
 
@@ -534,13 +545,7 @@ export function hasMcpToolBehavior(toolResult, expectedBehavior) {
  */
 export function writeTeeWrapperStub(
   world,
-  {
-    name,
-    targetBin,
-    tracePath,
-    rejectSubcommands = [],
-    logJsonRpcMethods = false,
-  }
+  { name, targetBin, tracePath, rejectSubcommands = [], logJsonRpcMethods = false },
 ) {
   const body = `
 const fs = require('node:fs');
@@ -748,7 +753,7 @@ export function assertSandboxAuthMounted(walked, sourcePath, expectedName, label
     const link = walked.symlinks.find((s) => s.name === expectedName && s.realPath === realSrc);
     assert.ok(
       link,
-      `Expected ${label} symlink to ${sourcePath}, got: ${JSON.stringify(walked.symlinks)}`
+      `Expected ${label} symlink to ${sourcePath}, got: ${JSON.stringify(walked.symlinks)}`,
     );
     return link;
   }
@@ -756,11 +761,11 @@ export function assertSandboxAuthMounted(walked, sourcePath, expectedName, label
   if (link) return link;
   const srcHash = sha256File(sourcePath);
   const fileMatch = walked.files.find(
-    (f) => f.name === expectedName && sha256File(f.path) === srcHash
+    (f) => f.name === expectedName && sha256File(f.path) === srcHash,
   );
   assert.ok(
     fileMatch,
-    `Expected ${label} symlink or read-only isolated copy matching ${sourcePath}, got symlinks=${JSON.stringify(walked.symlinks)} files=${JSON.stringify(walked.files.map((f) => f.relPath))}`
+    `Expected ${label} symlink or read-only isolated copy matching ${sourcePath}, got symlinks=${JSON.stringify(walked.symlinks)} files=${JSON.stringify(walked.files.map((f) => f.relPath))}`,
   );
   return fileMatch;
 }
@@ -768,7 +773,7 @@ export function assertSandboxAuthMounted(walked, sourcePath, expectedName, label
 export function spawnStandaloneFakeCli(
   binPath,
   args = [],
-  { env = {}, cwd = REPO_ROOT, input = null, timeoutMs = 12_000, tracker } = {}
+  { env = {}, cwd = REPO_ROOT, input = null, timeoutMs = 12_000, tracker } = {},
 ) {
   return new Promise((resolve, reject) => {
     const cleanEnv = { ...process.env };
@@ -780,7 +785,7 @@ export function spawnStandaloneFakeCli(
 
     const callerSetFakeStateDir = Object.prototype.hasOwnProperty.call(
       env || {},
-      'FAKE_CLI_STATE_DIR'
+      'FAKE_CLI_STATE_DIR',
     );
     const hasFakeStateDir =
       typeof cleanEnv.FAKE_CLI_STATE_DIR === 'string' &&
@@ -925,7 +930,7 @@ export function spawnStandaloneFakeCli(
 
 export async function connectBrowserWs(
   daemon,
-  { afterSeq, originHeader, hostHeader, token, collectReplay = true, timeoutMs = 6_000 } = {}
+  { afterSeq, originHeader, hostHeader, token, collectReplay = true, timeoutMs = 6_000 } = {},
 ) {
   const effectiveOrigin =
     originHeader !== undefined ? originHeader : `http://127.0.0.1:${daemon.port}`;
@@ -1148,14 +1153,14 @@ export function validatePayloadsWithShared(schemaPayloadPairs) {
   assert.equal(
     res.status,
     0,
-    `Shared contract probe failed (exit=${res.status}): ${res.stderr || res.stdout}`
+    `Shared contract probe failed (exit=${res.status}): ${res.stderr || res.stdout}`,
   );
   assert.ok(res.json && Array.isArray(res.json.results), `Unexpected probe output: ${res.stdout}`);
   const failed = res.json.results.filter((r) => !r.ok);
   assert.deepEqual(
     failed,
     [],
-    `Shared schema validation failed:\n${JSON.stringify(failed, null, 2)}`
+    `Shared schema validation failed:\n${JSON.stringify(failed, null, 2)}`,
   );
   return res.json.results;
 }

@@ -56,7 +56,8 @@ function buildDaemonEnv({
     cleanBase.AGENT_DELEGATE_CODEX_BIN = binOverrides?.codex ?? FAKE_BINS.codex;
     cleanBase.AGENT_DELEGATE_OPENCODE_BIN = binOverrides?.opencode ?? FAKE_BINS.opencode;
     cleanBase.AGENT_DELEGATE_PI_BIN = binOverrides?.pi ?? FAKE_BINS.pi;
-    cleanBase.AGENT_DELEGATE_ANTIGRAVITY_BIN = binOverrides?.antigravity ?? binOverrides?.agy ?? FAKE_BINS.agy;
+    cleanBase.AGENT_DELEGATE_ANTIGRAVITY_BIN =
+      binOverrides?.antigravity ?? binOverrides?.agy ?? FAKE_BINS.agy;
     // Wave 1 fake-CLI E2E suites exercise fake-pi in non-strict JSON legacy mode unless overridden via env.
     cleanBase.AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE = '1';
     const resolvedFakeCliStateDir =
@@ -116,8 +117,7 @@ export async function startDaemon(options = {}) {
   }
 
   const effectiveStateDir =
-    stateDir ||
-    (fakeHome ? path.join(fakeHome, '.local/state/agent-delegate-v2') : null);
+    stateDir || (fakeHome ? path.join(fakeHome, '.local/state/agent-delegate-v2') : null);
 
   const daemonEnv = buildDaemonEnv({
     stateDir,
@@ -256,7 +256,7 @@ export async function startDaemon(options = {}) {
         } catch {}
       }
       const err = new Error(
-        `Daemon exited before listening (code=${info.exitCode}, signal=${info.signal}).\nstdout: ${stdout}\nstderr: ${stderr}`
+        `Daemon exited before listening (code=${info.exitCode}, signal=${info.signal}).\nstdout: ${stdout}\nstderr: ${stderr}`,
       );
       err.exitCode = info.exitCode;
       err.signal = info.signal;
@@ -319,7 +319,7 @@ export async function startDaemon(options = {}) {
       tracker.processes.delete(child.pid);
     }
     const err = new Error(
-      `Daemon did not emit listening readiness within ${startupTimeoutMs}ms.\nstdout: ${stdout}\nstderr: ${stderr}`
+      `Daemon did not emit listening readiness within ${startupTimeoutMs}ms.\nstdout: ${stdout}\nstderr: ${stderr}`,
     );
     err.timedOut = true;
     err.stdout = stdout;
@@ -364,7 +364,7 @@ export async function startDaemon(options = {}) {
     connectWs(wsOpts = {}) {
       const hasExplicitToken = wsOpts.token !== undefined;
       const hasExplicitAuthHeader = Object.entries(wsOpts.headers || {}).some(
-        ([k, v]) => k.toLowerCase() === 'authorization' && v !== undefined
+        ([k, v]) => k.toLowerCase() === 'authorization' && v !== undefined,
       );
       const shouldDefaultToken =
         !wsOpts.omitAuth &&
@@ -412,7 +412,11 @@ export async function startDaemon(options = {}) {
     },
     async latestSeqId() {
       const res = await httpClient.getHealth();
-      assert.equal(res.status, 200, `Expected 200 from /api/health, got ${res.status}: ${res.text}`);
+      assert.equal(
+        res.status,
+        200,
+        `Expected 200 from /api/health, got ${res.status}: ${res.text}`,
+      );
       return Number(res.json?.latestSeqId ?? 0);
     },
     async stop({ signal = 'SIGTERM', graceMs = 4_000 } = {}) {
@@ -436,7 +440,7 @@ export async function startDaemon(options = {}) {
       const raced = await Promise.race([
         exitPromise,
         childExitPromise.then(() =>
-          Promise.race([exitPromise, sleep(Math.min(graceMs, 250)).then(() => null)])
+          Promise.race([exitPromise, sleep(Math.min(graceMs, 250)).then(() => null)]),
         ),
         sleep(graceMs).then(() => null),
       ]);
@@ -534,16 +538,13 @@ export async function startDaemon(options = {}) {
   return handle;
 }
 
-const FATAL_LOAD_ERROR_RE =
-  /Cannot find module|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|SyntaxError/;
+const FATAL_LOAD_ERROR_RE = /Cannot find module|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|SyntaxError/;
 
 export async function expectDaemonStartupFailure(options = {}) {
   try {
     const daemon = await startDaemon({ startupTimeoutMs: 6_000, ...options });
     await daemon.stop();
-    assert.fail(
-      `Expected daemon startup to fail, but it started listening on port ${daemon.port}`
-    );
+    assert.fail(`Expected daemon startup to fail, but it started listening on port ${daemon.port}`);
   } catch (err) {
     if (err instanceof assert.AssertionError) throw err;
     if (err?.isMissingEntrypoint) {

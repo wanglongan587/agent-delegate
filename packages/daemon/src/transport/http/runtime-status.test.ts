@@ -18,13 +18,27 @@ import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../../adapters/drivers/core/types.js';
+import type {
+  AgentDriver,
+  DriverTurnHandle,
+  DriverTurnRequest,
+  DriverTurnResult,
+} from '../../adapters/drivers/core/types.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DaemonServer } from './daemon-server.js';
 import { DriverRunService } from '../../application/runs/index.js';
 import { createRunsRoutes } from './runs-routes.js';
-import { api, makeIsolatedEnv, rawHttpRequest, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
-import { startDaemonRuntime, type RunningDaemonHandle } from '../../composition/daemon-serve-runtime.js';
+import {
+  api,
+  makeIsolatedEnv,
+  rawHttpRequest,
+  type IsolatedEnv,
+  waitForRunStatus,
+} from '@agent-delegate/test-kit';
+import {
+  startDaemonRuntime,
+  type RunningDaemonHandle,
+} from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
@@ -241,7 +255,11 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
       adapterId: 'codex',
       fetchedAt: '2026-11-29T21:50:00.000Z',
       primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: '2026-11-30T02:50:00.000Z' },
-      secondary: { usedPercent: 10, windowDurationMins: 10080, resetsAt: '2026-12-06T21:50:00.000Z' },
+      secondary: {
+        usedPercent: 10,
+        windowDurationMins: 10080,
+        resetsAt: '2026-12-06T21:50:00.000Z',
+      },
       recommendedMaxParallel: 4,
       blocked: false,
       blockedReason: null,
@@ -313,7 +331,11 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
       const badQuery = await sendJsonGet(port, '/api/runtime/status?refreshQuota=invalid', auth);
       assert.equal(badQuery.status, 400);
 
-      const dupQuery = await sendJsonGet(port, '/api/runtime/status?refreshQuota=1&refreshQuota=0', auth);
+      const dupQuery = await sendJsonGet(
+        port,
+        '/api/runtime/status?refreshQuota=1&refreshQuota=0',
+        auth,
+      );
       assert.equal(dupQuery.status, 400);
 
       // 2. Initial status: zero active runs, zero quota fetch calls
@@ -330,7 +352,12 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
         antigravity: 0,
       });
       assert.equal(initial.codexQuota, null);
-      assert.deepEqual(initial.usage, { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 });
+      assert.deepEqual(initial.usage, {
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        turns: 0,
+      });
       assert.equal(initial.activePlanRuns, 2);
       assert.equal(quotaFetchCount, 0);
 
@@ -363,7 +390,12 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
       );
       assert.equal(afterRun1.activeRuns, 0);
       assert.equal(afterRun1.perAdapterActive['claude-code'], 0);
-      assert.deepEqual(afterRun1.usage, { inputTokens: 120, outputTokens: 45, totalTokens: 165, turns: 1 });
+      assert.deepEqual(afterRun1.usage, {
+        inputTokens: 120,
+        outputTokens: 45,
+        totalTokens: 165,
+        turns: 1,
+      });
 
       // 4. Second run accumulates on top of first run
       const created2 = await runs.create({
@@ -379,7 +411,12 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
         (await sendJsonGet(port, '/api/runtime/status', auth)).body,
       );
       assert.equal(afterRun2.activeRuns, 0);
-      assert.deepEqual(afterRun2.usage, { inputTokens: 240, outputTokens: 90, totalTokens: 330, turns: 2 });
+      assert.deepEqual(afterRun2.usage, {
+        inputTokens: 240,
+        outputTokens: 90,
+        totalTokens: 330,
+        turns: 2,
+      });
 
       // 5. ?refreshQuota=1 triggers quotaClient.fetchQuota() once and caches it for subsequent calls
       const refreshedRes = await sendJsonGet(port, '/api/runtime/status?refreshQuota=1', auth);

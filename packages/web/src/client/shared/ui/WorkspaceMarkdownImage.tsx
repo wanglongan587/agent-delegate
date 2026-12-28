@@ -1,8 +1,5 @@
 import { type ReactElement, useEffect, useState } from 'react';
-import {
-  getCachedBlobObjectUrl,
-  putCachedBlobObjectUrl,
-} from '../api/api-client.js';
+import { getCachedBlobObjectUrl, putCachedBlobObjectUrl } from '../api/api-client.js';
 import { getSharedApiClient } from '../state/app-store.js';
 
 interface WorkspaceMarkdownImageProps {
@@ -23,7 +20,9 @@ export function WorkspaceMarkdownImage({
   alt,
 }: WorkspaceMarkdownImageProps): ReactElement {
   const cacheKey = `${workspaceId}:${channelId ?? ''}:${subtaskId ?? ''}:${runId ?? ''}:${filePath}`;
-  const [srcUrl, setSrcUrl] = useState<string | null>(() => getCachedBlobObjectUrl(cacheKey) ?? null);
+  const [srcUrl, setSrcUrl] = useState<string | null>(
+    () => getCachedBlobObjectUrl(cacheKey) ?? null,
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {

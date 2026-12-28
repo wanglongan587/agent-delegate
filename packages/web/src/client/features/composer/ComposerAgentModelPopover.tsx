@@ -427,7 +427,7 @@ export function ComposerAgentModelPopover({
             </div>
           ) : null}
 
-          {(hasAutoRoutingManualOverride || (isAdapterOverridden && activeRole !== undefined)) ? (
+          {hasAutoRoutingManualOverride || (isAdapterOverridden && activeRole !== undefined) ? (
             <div className="composer-picker-override-bar">
               <span
                 className="composer-picker-override-text"

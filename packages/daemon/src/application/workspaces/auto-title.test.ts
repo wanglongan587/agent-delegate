@@ -14,7 +14,9 @@ describe('auto-title: deterministic 3-8 char channel titles', () => {
   it('derives a concise title from the first user prompt and strips mentions, skills, URLs and filler', () => {
     const chinese = deriveChannelTitle('请帮我检查一下登录流程为什么失败并修复');
     assert.equal(chinese, '检查一下登录流程');
-    assert.ok(chinese !== null && Array.from(chinese).length >= 3 && Array.from(chinese).length <= 8);
+    assert.ok(
+      chinese !== null && Array.from(chinese).length >= 3 && Array.from(chinese).length <= 8,
+    );
 
     const decorated = deriveChannelTitle(
       '@Architect 请评审 /code-review 这个 PR https://example.com/pull/42',

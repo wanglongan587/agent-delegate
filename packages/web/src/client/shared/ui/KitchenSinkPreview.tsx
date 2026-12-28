@@ -307,9 +307,7 @@ export function KitchenSinkPreview(): ReactElement {
     <div className="ks-page" data-testid="kitchen-sink-preview">
       <header className="ks-header">
         <div className="ks-header__title-group">
-          <h1 className="ks-header__title">
-            agent-delegate · Step 1 Atomic UI Primitives
-          </h1>
+          <h1 className="ks-header__title">agent-delegate · Step 1 Atomic UI Primitives</h1>
           <span className="ks-header__subtitle">
             depth &lt;= 2 · concentric 4/6/8/10/12px · 120-140ms · {lastAction}
           </span>
@@ -334,20 +332,10 @@ export function KitchenSinkPreview(): ReactElement {
             <Terminal size={13} strokeWidth={1.6} />
             <span>命令面板 ⌘K</span>
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            id="ks-open-drawer"
-            onClick={() => setDrawerOpen(true)}
-          >
+          <Button size="sm" variant="ghost" id="ks-open-drawer" onClick={() => setDrawerOpen(true)}>
             <span>抽屉</span>
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            id="ks-open-modal"
-            onClick={() => setModalOpen(true)}
-          >
+          <Button size="sm" variant="ghost" id="ks-open-modal" onClick={() => setModalOpen(true)}>
             <span>系统弹窗</span>
           </Button>
           <SegmentedTabs<PreviewTheme>
@@ -374,7 +362,8 @@ export function KitchenSinkPreview(): ReactElement {
               1. 四级不透明背景明度海拔与三级对比度文字 (Surface · 1px Hairline)
             </h2>
             <span className="ks-section__spec">
-              94% Primary · 72%/76% Secondary · 51%/60% Muted (AA &gt;= 4.5:1) · tabular-nums 00:04.12 -&gt; 19:58.97
+              94% Primary · 72%/76% Secondary · 51%/60% Muted (AA &gt;= 4.5:1) · tabular-nums
+              00:04.12 -&gt; 19:58.97
             </span>
           </div>
           <div className="ks-elevation-grid">
@@ -405,7 +394,8 @@ export function KitchenSinkPreview(): ReactElement {
         <section className="ks-section">
           <div className="ks-section__head">
             <h2 id="ks-sec-composer" className="ks-section__title">
-              2. 同心圆角输入指挥舱与零弹窗局部交互 (ComposerShell · PillSelect · SegmentedTabs · Popover)
+              2. 同心圆角输入指挥舱与零弹窗局部交互 (ComposerShell · PillSelect · SegmentedTabs ·
+              Popover)
             </h2>
             <span className="ks-section__spec">
               Composer 12px = 6px + 6px · Popover 10px = 4px + 6px · Segmented 8px = 2px + 6px
@@ -456,7 +446,10 @@ export function KitchenSinkPreview(): ReactElement {
                 overflowAriaLabel="更多输入区操作"
                 onBudgetOverflow={setOverflowReport}
                 readonlyMeta={
-                  <span className="ks-branch-tag" title="只读分支不计入操作预算 worktree/step1-overflow">
+                  <span
+                    className="ks-branch-tag"
+                    title="只读分支不计入操作预算 worktree/step1-overflow"
+                  >
                     <GitBranch size={13} strokeWidth={1.6} aria-hidden="true" />
                     <span>worktree/step1-overflow</span>
                   </span>
@@ -489,7 +482,8 @@ export function KitchenSinkPreview(): ReactElement {
               <div className="ks-section__spec" data-testid="ks-overflow-readout">
                 A1:{overflowCounts.a1} · A2:{overflowCounts.a2} · A3:{overflowCounts.a3} · A4:
                 {overflowCounts.a4} · 主操作:{overflowCounts.stop} · 溢出报告:
-                {overflowReport?.overflowedCount ?? 0} ({overflowReport?.overflowedIds.join(',') || 'none'})
+                {overflowReport?.overflowedCount ?? 0} (
+                {overflowReport?.overflowedIds.join(',') || 'none'})
               </div>
             </div>
 
@@ -623,7 +617,8 @@ export function KitchenSinkPreview(): ReactElement {
         <section className="ks-section">
           <div className="ks-section__head">
             <h2 id="ks-sec-split" className="ks-section__title">
-              4. 1px 光学分栏器、边界省略、触觉按钮与纯渲染 Markdown (ResizableSplit · EllipsisText · MarkdownView)
+              4. 1px 光学分栏器、边界省略、触觉按钮与纯渲染 Markdown (ResizableSplit · EllipsisText
+              · MarkdownView)
             </h2>
             <span className="ks-section__spec">
               左栏宽度: {splitWidth}px (支持拖拽 / 左右方向键微调 / 双击复位)

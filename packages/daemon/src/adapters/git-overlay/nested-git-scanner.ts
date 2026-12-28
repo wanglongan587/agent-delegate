@@ -6,7 +6,10 @@ import {
   isStrictlyInside,
   toPosixRelative,
 } from '../../domain/allow-paths/path-policy.js';
-import { inspectNestedDotGitForBlocking, scanGitDirForBlockingEntries } from './git-dir-blocking-scanner.js';
+import {
+  inspectNestedDotGitForBlocking,
+  scanGitDirForBlockingEntries,
+} from './git-dir-blocking-scanner.js';
 import { fingerprintNestedGitEntry } from './git-dir-security-fingerprints.js';
 import { execGitRawWithStdin } from './git-exec-and-fingerprints.js';
 import {
@@ -200,10 +203,7 @@ export function scanNestedGitEntries(
     const fromPrimary = primaryHead < primaryQueue.length;
     const item = fromPrimary ? primaryQueue[primaryHead++]! : deferredQueue[deferredHead++]!;
 
-    if (
-      dirsVisited >= opts.maxDirs ||
-      (!fromPrimary && deferredDirsVisited >= maxDeferredDirs)
-    ) {
+    if (dirsVisited >= opts.maxDirs || (!fromPrimary && deferredDirsVisited >= maxDeferredDirs)) {
       truncated = true;
       if (fromPrimary) {
         nonNodeModulesTruncated = true;
@@ -241,7 +241,9 @@ export function scanNestedGitEntries(
       const code = getErrnoCode(err);
       if (fromPrimary && code !== 'ENOENT' && code !== 'ENOTDIR') {
         // Permission / I/O error: the entries of this primary directory are UNEXAMINED.
-        markSafetyIncomplete(`workspace_scan_unreadable: cannot read "${item.relPrefix || '.'}" (${code ?? 'error'})`);
+        markSafetyIncomplete(
+          `workspace_scan_unreadable: cannot read "${item.relPrefix || '.'}" (${code ?? 'error'})`,
+        );
       } else if (!fromPrimary && code !== 'ENOENT' && code !== 'ENOTDIR') {
         recordDeferredTruncation(item.deferredRootRel ?? item.relPrefix, deferredHead - 1);
       }

@@ -144,8 +144,7 @@ function pointInPolygon(px, py, polygon) {
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
     const [xi, yi] = polygon[i];
     const [xj, yj] = polygon[j];
-    const intersects =
-      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+    const intersects = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
     if (intersects) inside = !inside;
   }
   return inside;
@@ -196,8 +195,7 @@ function paintOver(dst, color, coverage) {
  * bitmap, which Windows/WebView display around 16–24 logical px).
  */
 export function renderIconRgba(size, options = {}) {
-  const micro =
-    options.micro === true || (options.micro !== false && size <= MICRO_MAX_SIZE);
+  const micro = options.micro === true || (options.micro !== false && size <= MICRO_MAX_SIZE);
   const buf = Buffer.alloc(size * size * 4);
   const pxPerUnit = size / GRID;
   const rimPx = options.rimPx ?? Math.max(1, Math.round(size * 0.0078));
@@ -360,7 +358,10 @@ export function generateIcons(targetDir = ICONS_DIR) {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+) {
   const result = generateIcons();
   process.stdout.write(`Generated icons in ${result.targetDir}: ${result.files.join(', ')}\n`);
 }

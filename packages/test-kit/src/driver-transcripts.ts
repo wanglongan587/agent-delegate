@@ -170,7 +170,12 @@ export function buildCodexExecLines(
         }),
         jsonLine({
           type: 'item.started',
-          item: { id: 'item_2', type: 'command_execution', command: 'ls -la', status: 'in_progress' },
+          item: {
+            id: 'item_2',
+            type: 'command_execution',
+            command: 'ls -la',
+            status: 'in_progress',
+          },
         }),
         jsonLine({
           type: 'item.completed',

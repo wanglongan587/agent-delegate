@@ -16,12 +16,7 @@ function runtimeStatus(activeRuns: number, latestSeqId: number): RuntimeStatusRe
   };
 }
 
-function runEvent(
-  eventType: string,
-  status: string,
-  runId: string,
-  seqId: number,
-): EventEnvelope {
+function runEvent(eventType: string, status: string, runId: string, seqId: number): EventEnvelope {
   return {
     seq_id: seqId,
     event_type: eventType,

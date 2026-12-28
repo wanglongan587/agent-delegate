@@ -107,7 +107,9 @@
     border: 1px solid var(--border-hairline);
     border-radius: var(--r-xl);
     background: var(--bg-surface);
-    transition: border-color 120ms var(--ease-studio), box-shadow 120ms var(--ease-studio);
+    transition:
+      border-color 120ms var(--ease-studio),
+      box-shadow 120ms var(--ease-studio);
   }
 
   .settings-shell .roster-role-row:hover {
@@ -321,7 +323,9 @@
     font-size: var(--fs-ui);
     color: var(--text-secondary);
     cursor: pointer;
-    transition: border-color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      border-color 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .settings-shell .trust-radio:hover {
@@ -377,7 +381,10 @@
     font-size: var(--fs-code);
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .settings-shell .roster-skill-toggle:hover {

@@ -4,10 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import {
-  type CanonicalAgentEvent,
-  SteerChannelResponseSchema,
-} from '@agent-delegate/contracts';
+import { type CanonicalAgentEvent, SteerChannelResponseSchema } from '@agent-delegate/contracts';
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
@@ -160,9 +157,7 @@ function makeRaceDriver(opts?: {
             sessionId: req.sessionId,
             timestamp: ts(),
             adapterId: 'codex',
-            ...(opts?.emitNativeSessionOnTurnStart
-              ? { nativeSessionId: `thr_${req.runId}` }
-              : {}),
+            ...(opts?.emitNativeSessionOnTurnStart ? { nativeSessionId: `thr_${req.runId}` } : {}),
           }),
         );
       });
@@ -294,11 +289,17 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-16-race-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
-    const driver = makeRaceDriver({ delayAbortSettlement: true, emitNativeSessionOnTurnStart: true });
+    const driver = makeRaceDriver({
+      delayAbortSettlement: true,
+      emitNativeSessionOnTurnStart: true,
+    });
     const registry = new DriverRegistry();
     registry.register(driver);
     const mockHub = makeMockMcpHub();
@@ -372,10 +373,22 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
       await new Promise((r) => setTimeout(r, 60));
 
       // 5. Verify newRunId was NOT killed, NOT disposed, and NOT reaped!
-      assert.equal(driver.disposeSessionCalls.length, 0, 'oldRun delayed cleanup MUST NOT call driver.disposeSession');
-      assert.equal(mockHub.reapedSessions.length, 0, 'oldRun delayed cleanup MUST NOT call mcpHub.reapSession');
+      assert.equal(
+        driver.disposeSessionCalls.length,
+        0,
+        'oldRun delayed cleanup MUST NOT call driver.disposeSession',
+      );
+      assert.equal(
+        mockHub.reapedSessions.length,
+        0,
+        'oldRun delayed cleanup MUST NOT call mcpHub.reapSession',
+      );
       assert.equal(mockHub.issuedByToken.has(newHubTok), true, 'newRun hub token must stay active');
-      assert.equal(mcpServer.hasSession(sessionId), true, 'newRun MCP session must stay registered');
+      assert.equal(
+        mcpServer.hasSession(sessionId),
+        true,
+        'newRun MCP session must stay registered',
+      );
       assert.equal(mcpServer.getSession(sessionId)?.runId, newRun.runId);
       assert.equal(newTurn.aborted, false, 'newRun turn must NOT be aborted');
       assert.equal(service.get(newRun.runId)?.status, 'running');
@@ -411,11 +424,17 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-16-route-race-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
-    const driver = makeRaceDriver({ delayAbortSettlement: true, emitNativeSessionOnTurnStart: true });
+    const driver = makeRaceDriver({
+      delayAbortSettlement: true,
+      emitNativeSessionOnTurnStart: true,
+    });
     const registry = new DriverRegistry();
     registry.register(driver);
     const mockHub = makeMockMcpHub();
@@ -639,7 +658,10 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-16-async-dispose-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -710,7 +732,10 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-16-bounded-wait-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -796,7 +821,10 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-16-retained-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -870,7 +898,11 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
 
       assert.equal(driver.disposeSessionCalls.length, 0);
       assert.equal(mockHub.reapedSessions.length, reapedBeforeOldRelease);
-      assert.equal(mcpServer.hasSession(sessionId), true, 'retained completed session must remain registered');
+      assert.equal(
+        mcpServer.hasSession(sessionId),
+        true,
+        'retained completed session must remain registered',
+      );
     } finally {
       await service.disposeAll();
       mcpServer.close();

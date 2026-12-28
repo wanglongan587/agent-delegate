@@ -12,11 +12,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { CenterStream } from './CenterStream.js';
 import { ApiClient } from '../shared/api/api-client.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
@@ -91,7 +87,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>).PointerEvent ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },

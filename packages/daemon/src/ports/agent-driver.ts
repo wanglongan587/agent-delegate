@@ -31,9 +31,7 @@ export const DEFAULT_ADAPTER_BINARIES: Readonly<Record<AdapterId, string>> = {
 } as const;
 
 export type DriverRegistryErrorCode =
-  | 'DUPLICATE_DRIVER'
-  | 'DRIVER_NOT_FOUND'
-  | 'INVALID_BINARY_OVERRIDE';
+  'DUPLICATE_DRIVER' | 'DRIVER_NOT_FOUND' | 'INVALID_BINARY_OVERRIDE';
 
 export class DriverRegistryError extends Error {
   readonly code: DriverRegistryErrorCode;

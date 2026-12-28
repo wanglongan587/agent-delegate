@@ -238,8 +238,9 @@ export function extractCwdPathsFromRawInput(rawInput: unknown): string[] {
 export function extractPathsFromDiffText(text: string, out: Set<string>): void {
   const lines = text.split(/\r?\n/);
   for (const line of lines) {
-    const patchHeader =
-      /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):\s+(.+?)\s*$/.exec(line);
+    const patchHeader = /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):\s+(.+?)\s*$/.exec(
+      line,
+    );
     if (patchHeader?.[1]) {
       const p = patchHeader[1].trim();
       if (p.length > 0 && p !== '/dev/null') {

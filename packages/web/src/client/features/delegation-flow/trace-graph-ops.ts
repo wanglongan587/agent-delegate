@@ -19,8 +19,10 @@ function buildEngMap(
   }
   for (const e of rawEdges) {
     if (e.tone === 'blocked') continue;
-    if (BASE_FLOW_NODES[e.from]?.lane === 'roles' && BASE_FLOW_NODES[e.to]?.lane === 'engines') map[e.to] = e.from;
-    else if (BASE_FLOW_NODES[e.from]?.lane === 'engines' && BASE_FLOW_NODES[e.to]?.lane === 'roles') map[e.from] = e.to;
+    if (BASE_FLOW_NODES[e.from]?.lane === 'roles' && BASE_FLOW_NODES[e.to]?.lane === 'engines')
+      map[e.to] = e.from;
+    else if (BASE_FLOW_NODES[e.from]?.lane === 'engines' && BASE_FLOW_NODES[e.to]?.lane === 'roles')
+      map[e.from] = e.to;
   }
   return map;
 }
@@ -34,11 +36,17 @@ export function remapEdgesForView(
   if (view !== 'merged') return edges.filter((e) => !e.mergedOnly);
   const engMap = isBase ? ENGINE_TO_ROLE : buildEngMap(edges, rawNodes);
   const res = (id: string, e: FlowEdgeSpec, side: 'from' | 'to') =>
-    side === 'from' && e.mergedFrom ? e.mergedFrom : side === 'to' && e.mergedTo ? e.mergedTo
-      : BASE_FLOW_NODES[id]?.lane !== 'engines' ? id
-      : BASE_FLOW_NODES[e.from]?.lane === 'roles' ? e.from
-      : BASE_FLOW_NODES[e.to]?.lane === 'roles' ? e.to
-      : (engMap[id] ?? ENGINE_TO_ROLE[id] ?? 'be');
+    side === 'from' && e.mergedFrom
+      ? e.mergedFrom
+      : side === 'to' && e.mergedTo
+        ? e.mergedTo
+        : BASE_FLOW_NODES[id]?.lane !== 'engines'
+          ? id
+          : BASE_FLOW_NODES[e.from]?.lane === 'roles'
+            ? e.from
+            : BASE_FLOW_NODES[e.to]?.lane === 'roles'
+              ? e.to
+              : (engMap[id] ?? ENGINE_TO_ROLE[id] ?? 'be');
   const out: FlowEdgeSpec[] = [];
   const seen = new Set<string>();
   const selfCounts: Record<string, number> = {};
@@ -47,7 +55,13 @@ export function remapEdgesForView(
   for (const e of edges) {
     const [from, to] = [res(e.from, e, 'from'), res(e.to, e, 'to')];
     if (from === to && e.route !== 'top-self') {
-      if (!isBase && !e.trail && e.badgeKind === 'pill' && e.label && !seen.has(`${from}:s:${e.id}`)) {
+      if (
+        !isBase &&
+        !e.trail &&
+        e.badgeKind === 'pill' &&
+        e.label &&
+        !seen.has(`${from}:s:${e.id}`)
+      ) {
         seen.add(`${from}:s:${e.id}`);
         const selfIndex = selfCounts[from] ?? 0;
         selfCounts[from] = selfIndex + 1;
@@ -66,7 +80,11 @@ export function remapEdgesForView(
   }
   const removed = [...dropped].filter((n) => !kept.has(n)).sort((a, b) => a - b);
   return !isBase && removed.length > 0
-    ? out.map((e) => (e.badgeKind === 'num' && e.stepNum !== undefined ? { ...e, stepNum: e.stepNum - removed.filter((r) => r < e.stepNum!).length } : e))
+    ? out.map((e) =>
+        e.badgeKind === 'num' && e.stepNum !== undefined
+          ? { ...e, stepNum: e.stepNum - removed.filter((r) => r < e.stepNum!).length }
+          : e,
+      )
     : out;
 }
 
@@ -81,7 +99,15 @@ export function getEffectiveNodeStates(
       : { ...frame.nodes };
   if (view !== 'merged') return base;
   const engMap = buildEngMap(frame.edges, base);
-  const prio: Record<NodeVisualTone, number> = { attend: 7, del: 6, active: 5, review: 4, add: 3, pending: 2, blocked: 1 };
+  const prio: Record<NodeVisualTone, number> = {
+    attend: 7,
+    del: 6,
+    active: 5,
+    review: 4,
+    add: 3,
+    pending: 2,
+    blocked: 1,
+  };
   for (const [id, st] of Object.entries(base)) {
     const host = BASE_FLOW_NODES[id]?.lane === 'engines' ? engMap[id] : undefined;
     if (host && (!base[host] || prio[st] > prio[base[host]!])) base[host] = st;

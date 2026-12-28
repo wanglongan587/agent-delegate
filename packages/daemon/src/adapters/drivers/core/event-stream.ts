@@ -1,7 +1,4 @@
-import {
-  type CanonicalAgentEvent,
-  CanonicalAgentEventSchema,
-} from '@agent-delegate/contracts';
+import { type CanonicalAgentEvent, CanonicalAgentEventSchema } from '@agent-delegate/contracts';
 
 const MAX_JSON_SANITIZE_DEPTH = 64;
 
@@ -23,11 +20,7 @@ export function sanitizePlainJson(value: unknown): unknown {
     if (typeof node === 'bigint') {
       return node.toString();
     }
-    if (
-      node === undefined ||
-      typeof node === 'symbol' ||
-      typeof node === 'function'
-    ) {
+    if (node === undefined || typeof node === 'symbol' || typeof node === 'function') {
       return undefined;
     }
     if (depth >= MAX_JSON_SANITIZE_DEPTH) {

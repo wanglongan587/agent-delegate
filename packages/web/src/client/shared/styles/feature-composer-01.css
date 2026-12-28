@@ -163,7 +163,9 @@
     gap: 0;
     overflow: hidden;
     overscroll-behavior: contain;
-    transition: opacity var(--duration-fast) var(--ease-out-rapid), transform var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      opacity var(--duration-fast) var(--ease-out-rapid),
+      transform var(--duration-fast) var(--ease-out-rapid);
   }
 
   @starting-style {
@@ -198,7 +200,9 @@
     justify-content: space-between;
     gap: 8px;
     flex-shrink: 0;
-    transition: background-color var(--duration-fast) var(--ease-out-rapid), color var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      color var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-role-menu .pop-item.composer-picker-back-btn {
@@ -301,7 +305,11 @@
     font-size: var(--fs-code);
     line-height: 1;
     white-space: nowrap;
-    transition: background-color var(--duration-fast) var(--ease-out-rapid), border-color var(--duration-fast) var(--ease-out-rapid), color var(--duration-fast) var(--ease-out-rapid), box-shadow var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      border-color var(--duration-fast) var(--ease-out-rapid),
+      color var(--duration-fast) var(--ease-out-rapid),
+      box-shadow var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-role-menu .pop-item.engine-choice.composer-engine-tab:hover:not(:disabled) {
@@ -359,7 +367,9 @@
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-    transition: color var(--duration-fast) var(--ease-out-rapid), background-color var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      color var(--duration-fast) var(--ease-out-rapid),
+      background-color var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-picker-inline-action:hover:not(:disabled) {
@@ -393,7 +403,9 @@
     color: var(--text-primary);
     font-family: var(--font-sans);
     font-size: var(--fs-code);
-    transition: background-color var(--duration-fast) var(--ease-out-rapid), border-color var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      border-color var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-model-search::placeholder {

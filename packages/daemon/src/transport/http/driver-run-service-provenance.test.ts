@@ -10,8 +10,16 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../../adapters/drivers/core/types.js';
-import type { DriverProcessSpawnInfo, DriverProcessSpawnListener } from '../../adapters/drivers/_shared/driver-process-info.js';
+import type {
+  AgentDriver,
+  DriverTurnHandle,
+  DriverTurnRequest,
+  DriverTurnResult,
+} from '../../adapters/drivers/core/types.js';
+import type {
+  DriverProcessSpawnInfo,
+  DriverProcessSpawnListener,
+} from '../../adapters/drivers/_shared/driver-process-info.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../../application/runs/index.js';
@@ -36,8 +44,18 @@ function ts(): string {
   return new Date().toISOString();
 }
 
-function evTurnStarted(runId: string, sessionId: string, adapterId: AdapterId): CanonicalAgentEvent {
-  return createCanonicalEvent({ type: 'turn_started', runId, sessionId, timestamp: ts(), adapterId });
+function evTurnStarted(
+  runId: string,
+  sessionId: string,
+  adapterId: AdapterId,
+): CanonicalAgentEvent {
+  return createCanonicalEvent({
+    type: 'turn_started',
+    runId,
+    sessionId,
+    timestamp: ts(),
+    adapterId,
+  });
 }
 
 interface M6StubDriver extends AgentDriver {
@@ -198,7 +216,10 @@ function makeFixture(driver: AgentDriver): M6Fixture {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m6w1-drs-'));
   const { paths, daemonToken } = initializeStateRoot(tmp);
   const store = new SqliteStore({ dbPath: ':memory:' });
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
   const registry = new DriverRegistry();
@@ -248,7 +269,10 @@ async function waitForStatus(
   throw new Error(`run ${runId} did not reach status "${status}" in ${timeoutMs}ms`);
 }
 
-function terminalResult(req: { runId: string; sessionId: string; adapterId: AdapterId }, overrides: Partial<DriverTurnResult>): DriverTurnResult {
+function terminalResult(
+  req: { runId: string; sessionId: string; adapterId: AdapterId },
+  overrides: Partial<DriverTurnResult>,
+): DriverTurnResult {
   return {
     runId: req.runId,
     sessionId: req.sessionId,
@@ -298,9 +322,19 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
         },
       ]);
 
-      driver.release(created.runId, terminalResult({ runId: created.runId, sessionId: created.sessionId, adapterId: 'claude-code' }, {}));
+      driver.release(
+        created.runId,
+        terminalResult(
+          { runId: created.runId, sessionId: created.sessionId, adapterId: 'claude-code' },
+          {},
+        ),
+      );
       await waitForStatus(fx.service, created.runId, 'completed');
-      assert.equal(fx.service.liveProcessRegistrationCount(), 0, 'live-id map must be empty after a completed run');
+      assert.equal(
+        fx.service.liveProcessRegistrationCount(),
+        0,
+        'live-id map must be empty after a completed run',
+      );
     } finally {
       await fx.dispose();
     }
@@ -315,7 +349,11 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
     });
     fx = makeFixture(driver);
     try {
-      const created = await fx.service.create({ adapterId: 'codex', prompt: 'hi', sessionId: 'sess_m6_appsrv' });
+      const created = await fx.service.create({
+        adapterId: 'codex',
+        prompt: 'hi',
+        sessionId: 'sess_m6_appsrv',
+      });
       await waitForStatus(fx.service, created.runId, 'running');
 
       const live = fx.service.get(created.runId);
@@ -325,14 +363,25 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
       assert.notEqual(live.processRunId, created.runId);
       assert.equal(live.logPath, `/logs/${created.runId}_appsrv/agent.jsonl`);
       assert.equal(live.stderrPath, `/logs/${created.runId}_appsrv/stderr.log`);
-      assert.equal(fx.service.liveProcessRegistrationCount(), 2, 'codex registers runId + runId_appsrv while active');
+      assert.equal(
+        fx.service.liveProcessRegistrationCount(),
+        2,
+        'codex registers runId + runId_appsrv while active',
+      );
 
       // The MCP session of THIS run now carries the real process id for permission rows.
       // (registerSession stored the bare runId; handleProcessSpawned retargets it.)
-      driver.release(created.runId, terminalResult(
-        { runId: created.runId, sessionId: created.sessionId, adapterId: 'codex' },
-        { processRunId: `${created.runId}_appsrv`, logPath: `/logs/${created.runId}_appsrv/agent.jsonl`, stderrPath: `/logs/${created.runId}_appsrv/stderr.log` },
-      ));
+      driver.release(
+        created.runId,
+        terminalResult(
+          { runId: created.runId, sessionId: created.sessionId, adapterId: 'codex' },
+          {
+            processRunId: `${created.runId}_appsrv`,
+            logPath: `/logs/${created.runId}_appsrv/agent.jsonl`,
+            stderrPath: `/logs/${created.runId}_appsrv/stderr.log`,
+          },
+        ),
+      );
       await waitForStatus(fx.service, created.runId, 'completed');
       const final = fx.service.get(created.runId);
       assert.equal(final?.processRunId, `${created.runId}_appsrv`);
@@ -380,13 +429,24 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
       assert.equal(fx.service.get(created.runId)?.processRunId, `${created.runId}_serve`);
 
       // Simulates the serve→run fallback: the terminal result names the DURABLE exec process.
-      driver.release(created.runId, terminalResult(
-        { runId: created.runId, sessionId: created.sessionId, adapterId: 'opencode' },
-        { processRunId: created.runId, logPath: `/logs/${created.runId}/agent.jsonl`, stderrPath: `/logs/${created.runId}/stderr.log` },
-      ));
+      driver.release(
+        created.runId,
+        terminalResult(
+          { runId: created.runId, sessionId: created.sessionId, adapterId: 'opencode' },
+          {
+            processRunId: created.runId,
+            logPath: `/logs/${created.runId}/agent.jsonl`,
+            stderrPath: `/logs/${created.runId}/stderr.log`,
+          },
+        ),
+      );
       await waitForStatus(fx.service, created.runId, 'completed');
       const final = fx.service.get(created.runId);
-      assert.equal(final?.processRunId, created.runId, 'terminal result wins over the live _serve id');
+      assert.equal(
+        final?.processRunId,
+        created.runId,
+        'terminal result wins over the live _serve id',
+      );
       assert.equal(final?.logPath, `/logs/${created.runId}/agent.jsonl`);
       assert.equal(fx.service.liveProcessRegistrationCount(), 0);
     } finally {
@@ -403,8 +463,16 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
     });
     fx = makeFixture(driver);
     try {
-      const a = await fx.service.create({ adapterId: 'codex', prompt: 'A', sessionId: 'sess_m6_conc_a' });
-      const b = await fx.service.create({ adapterId: 'codex', prompt: 'B', sessionId: 'sess_m6_conc_b' });
+      const a = await fx.service.create({
+        adapterId: 'codex',
+        prompt: 'A',
+        sessionId: 'sess_m6_conc_a',
+      });
+      const b = await fx.service.create({
+        adapterId: 'codex',
+        prompt: 'B',
+        sessionId: 'sess_m6_conc_b',
+      });
       assert.notEqual(a.runId, b.runId);
       await waitForStatus(fx.service, a.runId, 'running');
       await waitForStatus(fx.service, b.runId, 'running');
@@ -413,8 +481,16 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
       const liveB = fx.service.get(b.runId);
       assert.equal(liveA?.status, 'running');
       assert.equal(liveB?.status, 'running');
-      assert.equal(liveA?.processRunId, `${a.runId}_appsrv`, 'run A must report its OWN _appsrv id');
-      assert.equal(liveB?.processRunId, `${b.runId}_appsrv`, 'run B must report its OWN _appsrv id');
+      assert.equal(
+        liveA?.processRunId,
+        `${a.runId}_appsrv`,
+        'run A must report its OWN _appsrv id',
+      );
+      assert.equal(
+        liveB?.processRunId,
+        `${b.runId}_appsrv`,
+        'run B must report its OWN _appsrv id',
+      );
       assert.equal(liveA?.logPath, `/logs/${a.runId}_appsrv/agent.jsonl`);
       assert.equal(liveB?.logPath, `/logs/${b.runId}_appsrv/agent.jsonl`);
       assert.equal(fx.service.liveProcessRegistrationCount(), 4);
@@ -444,12 +520,19 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
       });
       assert.equal(fx.service.get(a.runId)?.logPath, `/logs/${a.runId}_appsrv/agent.jsonl`);
 
-      driver.release(b.runId, terminalResult(
-        { runId: b.runId, sessionId: b.sessionId, adapterId: 'codex' },
-        { processRunId: `${b.runId}_appsrv` },
-      ));
+      driver.release(
+        b.runId,
+        terminalResult(
+          { runId: b.runId, sessionId: b.sessionId, adapterId: 'codex' },
+          { processRunId: `${b.runId}_appsrv` },
+        ),
+      );
       await waitForStatus(fx.service, b.runId, 'completed');
-      assert.equal(fx.service.liveProcessRegistrationCount(), 0, 'map empty after completed + aborted runs');
+      assert.equal(
+        fx.service.liveProcessRegistrationCount(),
+        0,
+        'map empty after completed + aborted runs',
+      );
     } finally {
       await fx.dispose();
     }
@@ -482,7 +565,11 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
         await new Promise((r) => setImmediate(r));
       }
       assert.ok(firstRunning, 'run must become running while the turn is held open');
-      assert.equal(firstRunning.processRunId, created.runId, 'running must imply a live process identity');
+      assert.equal(
+        firstRunning.processRunId,
+        created.runId,
+        'running must imply a live process identity',
+      );
       assert.equal(firstRunning.logPath, `/logs/${created.runId}/agent.jsonl`);
       assert.equal(firstRunning.stderrPath, `/logs/${created.runId}/stderr.log`);
       await fx.service.abort(created.runId);
@@ -492,7 +579,7 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
     }
   });
 
-  it('MCP retarget cannot cross-talk: approve_tool permission rows carry each run\'s OWN processRunId', async () => {
+  it("MCP retarget cannot cross-talk: approve_tool permission rows carry each run's OWN processRunId", async () => {
     let fx!: M6Fixture;
     const driver = makeM6Stub({
       adapterId: 'codex',
@@ -515,8 +602,18 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
           stderrPath: `/logs/${id}/stderr.log`,
         });
       };
-      const a = await fx.service.create({ adapterId: 'codex', prompt: 'A', sessionId: 'sess_m6_mcp_a', trustMode: 'strict' });
-      const b = await fx.service.create({ adapterId: 'codex', prompt: 'B', sessionId: 'sess_m6_mcp_b', trustMode: 'strict' });
+      const a = await fx.service.create({
+        adapterId: 'codex',
+        prompt: 'A',
+        sessionId: 'sess_m6_mcp_a',
+        trustMode: 'strict',
+      });
+      const b = await fx.service.create({
+        adapterId: 'codex',
+        prompt: 'B',
+        sessionId: 'sess_m6_mcp_b',
+        trustMode: 'strict',
+      });
       await waitForStatus(fx.service, a.runId, 'running');
       await waitForStatus(fx.service, b.runId, 'running');
       seedProcessRow(`${a.runId}_appsrv`);
@@ -574,8 +671,16 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
       const permsB = fx.store.repos.permissionRequests.list({ runId: b.runId });
       assert.equal(permsA.length, 1);
       assert.equal(permsB.length, 1);
-      assert.equal(permsA[0]?.processRunId, `${a.runId}_appsrv`, 'run A permission row must reference A\'s own process');
-      assert.equal(permsB[0]?.processRunId, `${b.runId}_appsrv`, 'run B permission row must reference B\'s own process');
+      assert.equal(
+        permsA[0]?.processRunId,
+        `${a.runId}_appsrv`,
+        "run A permission row must reference A's own process",
+      );
+      assert.equal(
+        permsB[0]?.processRunId,
+        `${b.runId}_appsrv`,
+        "run B permission row must reference B's own process",
+      );
 
       for (const perm of [...permsA, ...permsB]) {
         fx.service.resolvePermission(perm.id, 'deny', 'm6 cross-talk test cleanup');
@@ -590,92 +695,106 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
   });
 });
 
-describe('M6 DriverRunService — no phantom processRunId when the CLI never spawned (real drivers)', { timeout: 60_000 }, () => {
-  /**
-   * Tier-5 defect: claude/pi `failWithError` fabricated `processRunId = runId` on ENOENT even
-   * though no process ever existed; `finalize` then overwrote the observer's correct null with
-   * the phantom. This test drives the REAL ClaudeCodeDriver/PiDriver through the service with a
-   * nonexistent binary and asserts the SERVICE record (not just the driver result) reports all
-   * three process fields null after the run finalizes.
-   */
-  for (const adapterId of ['claude-code', 'pi'] as const) {
-    it(`${adapterId}: missing binary ⇒ failed run with processRunId/logPath/stderrPath null on service.get()`, async () => {
-      const { ClaudeCodeDriver } = await import('../../adapters/drivers/claude-code/claude-code-driver.js');
-      const { PiDriver } = await import('../../adapters/drivers/pi/pi-driver.js');
-      const { ProcessSupervisor } = await import('../../adapters/supervisor/process-supervisor.js');
-      const { FAKE_CLAUDE, FAKE_PI } = await import('@agent-delegate/test-kit');
+describe(
+  'M6 DriverRunService — no phantom processRunId when the CLI never spawned (real drivers)',
+  { timeout: 60_000 },
+  () => {
+    /**
+     * Tier-5 defect: claude/pi `failWithError` fabricated `processRunId = runId` on ENOENT even
+     * though no process ever existed; `finalize` then overwrote the observer's correct null with
+     * the phantom. This test drives the REAL ClaudeCodeDriver/PiDriver through the service with a
+     * nonexistent binary and asserts the SERVICE record (not just the driver result) reports all
+     * three process fields null after the run finalizes.
+     */
+    for (const adapterId of ['claude-code', 'pi'] as const) {
+      it(`${adapterId}: missing binary ⇒ failed run with processRunId/logPath/stderrPath null on service.get()`, async () => {
+        const { ClaudeCodeDriver } =
+          await import('../../adapters/drivers/claude-code/claude-code-driver.js');
+        const { PiDriver } = await import('../../adapters/drivers/pi/pi-driver.js');
+        const { ProcessSupervisor } =
+          await import('../../adapters/supervisor/process-supervisor.js');
+        const { FAKE_CLAUDE, FAKE_PI } = await import('@agent-delegate/test-kit');
 
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m6w1-phantom-'));
-      const { paths, daemonToken } = initializeStateRoot(tmp);
-      const store = new SqliteStore({ dbPath: ':memory:' });
-      const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
-      const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-      const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const realSupervisor = new ProcessSupervisor({
-        statePaths: paths,
-        processRunsRepo: store.repos.processRuns,
-        backend: 'process_group',
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m6w1-phantom-'));
+        const { paths, daemonToken } = initializeStateRoot(tmp);
+        const store = new SqliteStore({ dbPath: ':memory:' });
+        const eventBus = new EventBus({
+          eventsLog: store.repos.eventsLog,
+          isStoreOpen: () => store.isOpen,
+        });
+        const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+        const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+        const realSupervisor = new ProcessSupervisor({
+          statePaths: paths,
+          processRunsRepo: store.repos.processRuns,
+          backend: 'process_group',
+        });
+        // True spawn failure on every backend: spawnManaged REJECTS (ENOENT) ⇒ the driver's
+        // failWithError runs with NO handle. (A real missing-binary spawn on Linux subreaper
+        // would create a wrapper process row — a real process, not the phantom path.)
+        const supervisor = new Proxy(realSupervisor, {
+          get(target, prop, receiver): unknown {
+            if (prop === 'spawnManaged') {
+              return () => Promise.reject(new Error('spawn ENOENT (simulated missing binary)'));
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+        const registry = new DriverRegistry();
+        const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
+        const service = new DriverRunService({
+          registry,
+          mounter,
+          permissionBroker: broker,
+          mcpServer,
+          eventBus,
+          getBaseUrl: () => 'http://127.0.0.1:45678',
+          daemonToken,
+          env: { PATH: process.env['PATH'] ?? '', HOME: tmp },
+          userHomeDir: tmp,
+        });
+        const onProcessSpawned = (info: DriverProcessSpawnInfo): void =>
+          service.handleProcessSpawned(info);
+        // The missing binary is selected via the documented AGENT_DELEGATE_*_BIN override in the
+        // driver/sandbox env (the create schema has no binaryPath field). The service was
+        // constructed WITHOUT an env snapshot, so the mounter's sanitized env carries this
+        // override through to the driver untouched.
+        const missing = path.join(tmp, `definitely-missing-${adapterId}-bin`);
+        const env: NodeJS.ProcessEnv = {
+          PATH: process.env['PATH'] ?? '',
+          HOME: tmp,
+          TMPDIR: tmp,
+          AGENT_DELEGATE_CLAUDE_BIN: adapterId === 'claude-code' ? missing : FAKE_CLAUDE,
+          AGENT_DELEGATE_PI_BIN: adapterId === 'pi' ? missing : FAKE_PI,
+        };
+        if (adapterId === 'claude-code') {
+          registry.register(new ClaudeCodeDriver({ supervisor, broker, env, onProcessSpawned }));
+        } else {
+          registry.register(new PiDriver({ supervisor, broker, env, onProcessSpawned }));
+        }
+        try {
+          const created = await service.create({ adapterId, prompt: 'hi' });
+          await waitForStatus(service, created.runId, 'failed');
+          const detail = service.get(created.runId);
+          assert.ok(detail);
+          assert.equal(detail.status, 'failed');
+          assert.equal(
+            detail.processRunId,
+            null,
+            'no process was spawned ⇒ service must not report a phantom id',
+          );
+          assert.equal(detail.logPath, null);
+          assert.equal(detail.stderrPath, null);
+          assert.equal(service.liveProcessRegistrationCount(), 0);
+        } finally {
+          await service.disposeAll();
+          await supervisor.shutdownAll();
+          mcpServer.close();
+          await eventBus.close();
+          store.close();
+          fs.rmSync(tmp, { recursive: true, force: true });
+        }
       });
-      // True spawn failure on every backend: spawnManaged REJECTS (ENOENT) ⇒ the driver's
-      // failWithError runs with NO handle. (A real missing-binary spawn on Linux subreaper
-      // would create a wrapper process row — a real process, not the phantom path.)
-      const supervisor = new Proxy(realSupervisor, {
-        get(target, prop, receiver): unknown {
-          if (prop === 'spawnManaged') {
-            return () => Promise.reject(new Error('spawn ENOENT (simulated missing binary)'));
-          }
-          return Reflect.get(target, prop, receiver);
-        },
-      });
-      const registry = new DriverRegistry();
-      const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
-      const service = new DriverRunService({
-        registry,
-        mounter,
-        permissionBroker: broker,
-        mcpServer,
-        eventBus,
-        getBaseUrl: () => 'http://127.0.0.1:45678',
-        daemonToken,
-        env: { PATH: process.env['PATH'] ?? '', HOME: tmp },
-        userHomeDir: tmp,
-      });
-      const onProcessSpawned = (info: DriverProcessSpawnInfo): void => service.handleProcessSpawned(info);
-      // The missing binary is selected via the documented AGENT_DELEGATE_*_BIN override in the
-      // driver/sandbox env (the create schema has no binaryPath field). The service was
-      // constructed WITHOUT an env snapshot, so the mounter's sanitized env carries this
-      // override through to the driver untouched.
-      const missing = path.join(tmp, `definitely-missing-${adapterId}-bin`);
-      const env: NodeJS.ProcessEnv = {
-        PATH: process.env['PATH'] ?? '',
-        HOME: tmp,
-        TMPDIR: tmp,
-        AGENT_DELEGATE_CLAUDE_BIN: adapterId === 'claude-code' ? missing : FAKE_CLAUDE,
-        AGENT_DELEGATE_PI_BIN: adapterId === 'pi' ? missing : FAKE_PI,
-      };
-      if (adapterId === 'claude-code') {
-        registry.register(new ClaudeCodeDriver({ supervisor, broker, env, onProcessSpawned }));
-      } else {
-        registry.register(new PiDriver({ supervisor, broker, env, onProcessSpawned }));
-      }
-      try {
-        const created = await service.create({ adapterId, prompt: 'hi' });
-        await waitForStatus(service, created.runId, 'failed');
-        const detail = service.get(created.runId);
-        assert.ok(detail);
-        assert.equal(detail.status, 'failed');
-        assert.equal(detail.processRunId, null, 'no process was spawned ⇒ service must not report a phantom id');
-        assert.equal(detail.logPath, null);
-        assert.equal(detail.stderrPath, null);
-        assert.equal(service.liveProcessRegistrationCount(), 0);
-      } finally {
-        await service.disposeAll();
-        await supervisor.shutdownAll();
-        mcpServer.close();
-        await eventBus.close();
-        store.close();
-        fs.rmSync(tmp, { recursive: true, force: true });
-      }
-    });
-  }
-});
+    }
+  },
+);

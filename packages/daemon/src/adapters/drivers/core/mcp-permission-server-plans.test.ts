@@ -267,7 +267,10 @@ describe('W2-M5 McpPermissionServer Planner Role Isolation & 7-Tool Registration
           arguments: { includeUnavailable: true },
         });
         assert.equal(r1.isError, undefined);
-        assert.equal((r1.structuredContent as ListRosterAgentsOutput).agents[0]?.id, 'agent_backend');
+        assert.equal(
+          (r1.structuredContent as ListRosterAgentsOutput).agents[0]?.id,
+          'agent_backend',
+        );
 
         const r2 = await plannerClient.callTool({
           name: PLANNER_MCP_TOOLS.PROPOSE_PLAN,
@@ -419,7 +422,9 @@ describe('W2-M5 McpPermissionServer Planner Role Isolation & 7-Tool Registration
           );
           assert.match(
             payload.error?.message ?? '',
-            new RegExp(`Method not found: tool "${toolName}" is restricted to planner MCP sessions`),
+            new RegExp(
+              `Method not found: tool "${toolName}" is restricted to planner MCP sessions`,
+            ),
           );
         }
       }
@@ -597,10 +602,12 @@ describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape'
       return body.result;
     };
 
-    const assertClaudeOnlyText = (
-      result: Record<string, unknown>,
-    ): Record<string, unknown> => {
-      assert.equal('structuredContent' in result, false, 'claude-code result must omit structuredContent');
+    const assertClaudeOnlyText = (result: Record<string, unknown>): Record<string, unknown> => {
+      assert.equal(
+        'structuredContent' in result,
+        false,
+        'claude-code result must omit structuredContent',
+      );
       assert.equal(result['isError'], undefined);
       const content = result['content'] as Array<{ type: string; text: string }>;
       assert.equal(Array.isArray(content) && content.length === 1, true);
@@ -623,7 +630,11 @@ describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape'
         const listed = await claudeClient.listTools();
         const approveTool = listed.tools.find((t) => t.name === PERMISSION_MCP_TOOL_NAME);
         assert.ok(approveTool);
-        assert.equal(approveTool.outputSchema, undefined, 'claude-code approve_tool must omit outputSchema');
+        assert.equal(
+          approveTool.outputSchema,
+          undefined,
+          'claude-code approve_tool must omit outputSchema',
+        );
       } finally {
         await claudeClient.close();
       }
@@ -638,7 +649,11 @@ describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape'
         const listed = await codexClient.listTools();
         const approveTool = listed.tools.find((t) => t.name === PERMISSION_MCP_TOOL_NAME);
         assert.ok(approveTool);
-        assert.equal(approveTool.outputSchema?.type, 'object', 'codex approve_tool must keep outputSchema');
+        assert.equal(
+          approveTool.outputSchema?.type,
+          'object',
+          'codex approve_tool must keep outputSchema',
+        );
       } finally {
         await codexClient.close();
       }
@@ -789,7 +804,11 @@ describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape'
             serializedBytes <= 1024,
             `Expected antigravity MCP tool ${tool.name} <= 1024 bytes, got ${serializedBytes}`,
           );
-          assert.equal(tool.outputSchema, undefined, `${tool.name} must omit outputSchema for antigravity`);
+          assert.equal(
+            tool.outputSchema,
+            undefined,
+            `${tool.name} must omit outputSchema for antigravity`,
+          );
           assert.equal(tool.title, undefined, `${tool.name} must omit title for antigravity`);
         }
 
@@ -799,7 +818,9 @@ describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape'
         assert.equal(rawPropose.includes('"$schema"'), false);
         assert.equal(rawPropose.includes('"anyOf"'), false);
 
-        const updateDagTool = listed.tools.find((t) => t.name === PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG);
+        const updateDagTool = listed.tools.find(
+          (t) => t.name === PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
+        );
         assert.ok(updateDagTool);
         assert.match(updateDagTool.description ?? '', /add:/);
         assert.match(updateDagTool.description ?? '', /update:/);
@@ -857,7 +878,10 @@ describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape'
           }),
           'utf8',
         );
-        assert.ok(serializedBytes > 1024, `Expected codex full propose_plan schema > 1024 bytes, got ${serializedBytes}`);
+        assert.ok(
+          serializedBytes > 1024,
+          `Expected codex full propose_plan schema > 1024 bytes, got ${serializedBytes}`,
+        );
       } finally {
         await codexClient.close();
       }

@@ -201,10 +201,22 @@ describe('Phase 6 api-client.ts extensions', () => {
     });
     const full = await api.getToolCallFullOutput('run_1', 'tc_1', { messageId: 42 });
 
-    assert.equal(requestedUrls[0], 'http://127.0.0.1:4123/api/channels/ch_1/messages?afterId=5&limit=50&includeTimelineOutput=true');
-    assert.match(requestedUrls[1]!, /\/api\/workspaces\/ws_1\/files\/content\?channelId=ch_1&subtaskId=sub_1&runId=run_1&path=src%2Fa\.ts/);
-    assert.match(requestedUrls[2]!, /\/api\/workspaces\/ws_1\/files\/raw\?channelId=ch_1&subtaskId=sub_2&runId=run_2&path=img%2Fa\.png/);
-    assert.equal(requestedUrls[3], 'http://127.0.0.1:4123/api/driver-runs/run_1/tool-calls/tc_1/output?messageId=42');
+    assert.equal(
+      requestedUrls[0],
+      'http://127.0.0.1:4123/api/channels/ch_1/messages?afterId=5&limit=50&includeTimelineOutput=true',
+    );
+    assert.match(
+      requestedUrls[1]!,
+      /\/api\/workspaces\/ws_1\/files\/content\?channelId=ch_1&subtaskId=sub_1&runId=run_1&path=src%2Fa\.ts/,
+    );
+    assert.match(
+      requestedUrls[2]!,
+      /\/api\/workspaces\/ws_1\/files\/raw\?channelId=ch_1&subtaskId=sub_2&runId=run_2&path=img%2Fa\.png/,
+    );
+    assert.equal(
+      requestedUrls[3],
+      'http://127.0.0.1:4123/api/driver-runs/run_1/tool-calls/tc_1/output?messageId=42',
+    );
     assert.deepEqual(full, expectedOutput);
   });
 });
@@ -228,10 +240,18 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
       const store = createChatStore({ getApiClient: () => api });
 
       store.getState().handleDomainEvent(
-        makeEnvelope(1, 'agent.turn_started', { runId: 'r_settle', sessionId: 's_1', adapterId: 'codex' }),
+        makeEnvelope(1, 'agent.turn_started', {
+          runId: 'r_settle',
+          sessionId: 's_1',
+          adapterId: 'codex',
+        }),
       );
       store.getState().handleDomainEvent(
-        makeEnvelope(2, 'agent.text_delta', { runId: 'r_settle', sessionId: 's_1', delta: 'Hello ' }),
+        makeEnvelope(2, 'agent.text_delta', {
+          runId: 'r_settle',
+          sessionId: 's_1',
+          delta: 'Hello ',
+        }),
       );
       store.getState().handleDomainEvent(
         makeEnvelope(3, 'agent.tool_call_started', {
@@ -244,9 +264,11 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
           inputTruncated: true,
         }),
       );
-      store.getState().handleDomainEvent(
-        makeEnvelope(4, 'agent.turn_completed', { runId: 'r_settle', sessionId: 's_1' }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(4, 'agent.turn_completed', { runId: 'r_settle', sessionId: 's_1' }),
+        );
 
       const pending = store.getState().liveStreamsByRunId['r_settle'];
       assert.equal(pending?.status, 'completed_pending_persist');
@@ -256,12 +278,17 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
 
       // pruneTerminalStreams must NOT delete completed_pending_persist
       store.getState().pruneTerminalStreams('ch_1');
-      assert.equal(store.getState().liveStreamsByRunId['r_settle']?.status, 'completed_pending_persist');
+      assert.equal(
+        store.getState().liveStreamsByRunId['r_settle']?.status,
+        'completed_pending_persist',
+      );
 
       // message.created settles and clears timer
-      store.getState().handleDomainEvent(
-        makeEnvelope(5, 'message.created', { message: makeAgentMessage(10, 'ch_1', 'r_settle') }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(5, 'message.created', { message: makeAgentMessage(10, 'ch_1', 'r_settle') }),
+        );
       assert.equal(store.getState().liveStreamsByRunId['r_settle'], undefined);
 
       mock.timers.tick(6_000);
@@ -283,13 +310,20 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
       });
       const store = createChatStore({ getApiClient: () => api });
 
-      store.getState().handleDomainEvent(
-        makeEnvelope(1, 'agent.text_delta', { runId: 'r_resync', sessionId: 's_1', delta: 'ok' }),
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(1, 'agent.text_delta', { runId: 'r_resync', sessionId: 's_1', delta: 'ok' }),
+        );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(2, 'agent.turn_completed', { runId: 'r_resync', sessionId: 's_1' }),
+        );
+      assert.equal(
+        store.getState().liveStreamsByRunId['r_resync']?.status,
+        'completed_pending_persist',
       );
-      store.getState().handleDomainEvent(
-        makeEnvelope(2, 'agent.turn_completed', { runId: 'r_resync', sessionId: 's_1' }),
-      );
-      assert.equal(store.getState().liveStreamsByRunId['r_resync']?.status, 'completed_pending_persist');
 
       mock.timers.tick(5_000);
       await new Promise((r) => setImmediate(r));
@@ -313,7 +347,11 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
       const store = createChatStore({ getApiClient: () => api });
 
       store.getState().handleDomainEvent(
-        makeEnvelope(1, 'agent.text_delta', { runId: 'r_lost', sessionId: 's_1', delta: 'Streamed markdown' }),
+        makeEnvelope(1, 'agent.text_delta', {
+          runId: 'r_lost',
+          sessionId: 's_1',
+          delta: 'Streamed markdown',
+        }),
       );
       store.getState().handleDomainEvent(
         makeEnvelope(2, 'agent.tool_call_started', {
@@ -325,11 +363,16 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
           input: { path: 'src/index.ts' },
         }),
       );
-      store.getState().handleDomainEvent(
-        makeEnvelope(3, 'agent.turn_completed', { runId: 'r_lost', sessionId: 's_1' }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(3, 'agent.turn_completed', { runId: 'r_lost', sessionId: 's_1' }),
+        );
 
-      assert.equal(store.getState().liveStreamsByRunId['r_lost']?.status, 'completed_pending_persist');
+      assert.equal(
+        store.getState().liveStreamsByRunId['r_lost']?.status,
+        'completed_pending_persist',
+      );
 
       mock.timers.tick(5_000);
       await new Promise((r) => setImmediate(r));
@@ -363,12 +406,21 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
       const store = createChatStore({ getApiClient: () => api });
 
       store.getState().handleDomainEvent(
-        makeEnvelope(1, 'agent.text_delta', { runId: 'r_race', sessionId: 's_1', delta: 'partial' }),
+        makeEnvelope(1, 'agent.text_delta', {
+          runId: 'r_race',
+          sessionId: 's_1',
+          delta: 'partial',
+        }),
       );
-      store.getState().handleDomainEvent(
-        makeEnvelope(2, 'agent.turn_completed', { runId: 'r_race', sessionId: 's_1' }),
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(2, 'agent.turn_completed', { runId: 'r_race', sessionId: 's_1' }),
+        );
+      assert.equal(
+        store.getState().liveStreamsByRunId['r_race']?.status,
+        'completed_pending_persist',
       );
-      assert.equal(store.getState().liveStreamsByRunId['r_race']?.status, 'completed_pending_persist');
 
       // Drain-grace turn_failed arrives shortly after turn_completed
       store.getState().handleDomainEvent(
@@ -437,9 +489,11 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
           { runId: 'r_sub' },
         ),
       );
-      store.getState().handleDomainEvent(
-        makeEnvelope(3, 'agent.turn_completed', { runId: 'r_sub', sessionId: 'sub_1' }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(3, 'agent.turn_completed', { runId: 'r_sub', sessionId: 'sub_1' }),
+        );
 
       assert.equal(store.getState().liveStreamsByRunId['r_sub']?.status, 'completed');
       mock.timers.tick(6_000);
@@ -478,9 +532,11 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
       });
       const store = createChatStore({ getApiClient: () => api });
 
-      store.getState().handleDomainEvent(
-        makeEnvelope(1, 'agent.text_delta', { runId: 'r_orphan', sessionId: 's_1', delta: 'A' }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(1, 'agent.text_delta', { runId: 'r_orphan', sessionId: 's_1', delta: 'A' }),
+        );
       // Orphan updated (no prior started)
       store.getState().handleDomainEvent(
         makeEnvelope(2, 'agent.tool_call_updated', {
@@ -494,9 +550,11 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
           outputDelta: 'part1',
         }),
       );
-      store.getState().handleDomainEvent(
-        makeEnvelope(3, 'agent.text_delta', { runId: 'r_orphan', sessionId: 's_1', delta: 'BC' }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(3, 'agent.text_delta', { runId: 'r_orphan', sessionId: 's_1', delta: 'BC' }),
+        );
       // Steer message arrives mid-stream
       store.getState().handleDomainEvent(
         makeEnvelope(4, 'message.created', {
@@ -537,33 +595,46 @@ describe('Phase 6 chat-store.ts 4-state stream machine, markers, timers & prunin
       ]);
 
       // Transition to completed_pending_persist then reset() must clear timer
-      store.getState().handleDomainEvent(
-        makeEnvelope(6, 'agent.turn_completed', { runId: 'r_orphan', sessionId: 's_1' }),
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(6, 'agent.turn_completed', { runId: 'r_orphan', sessionId: 's_1' }),
+        );
+      assert.equal(
+        store.getState().liveStreamsByRunId['r_orphan']?.status,
+        'completed_pending_persist',
       );
-      assert.equal(store.getState().liveStreamsByRunId['r_orphan']?.status, 'completed_pending_persist');
       store.getState().reset();
       mock.timers.tick(6_000);
       assert.equal(loadCalls, 0);
 
       // abortChannel & reconcileAfterDaemonReconnect also handle completed_pending_persist
-      store.getState().handleDomainEvent(
-        makeEnvelope(7, 'agent.text_delta', { runId: 'r_abort', sessionId: 's_1', delta: 'x' }),
-      );
-      store.getState().handleDomainEvent(
-        makeEnvelope(8, 'agent.turn_completed', { runId: 'r_abort', sessionId: 's_1' }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(7, 'agent.text_delta', { runId: 'r_abort', sessionId: 's_1', delta: 'x' }),
+        );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(8, 'agent.turn_completed', { runId: 'r_abort', sessionId: 's_1' }),
+        );
       await store.getState().abortChannel('ch_1');
       assert.equal(store.getState().liveStreamsByRunId['r_abort']?.status, 'failed');
       assert.equal(store.getState().liveStreamsByRunId['r_abort']?.failureReason, 'aborted');
       mock.timers.tick(6_000);
       assert.equal(loadCalls, 0);
 
-      store.getState().handleDomainEvent(
-        makeEnvelope(9, 'agent.text_delta', { runId: 'r_rec', sessionId: 's_1', delta: 'y' }),
-      );
-      store.getState().handleDomainEvent(
-        makeEnvelope(10, 'agent.turn_completed', { runId: 'r_rec', sessionId: 's_1' }),
-      );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(9, 'agent.text_delta', { runId: 'r_rec', sessionId: 's_1', delta: 'y' }),
+        );
+      store
+        .getState()
+        .handleDomainEvent(
+          makeEnvelope(10, 'agent.turn_completed', { runId: 'r_rec', sessionId: 's_1' }),
+        );
       await store.getState().reconcileAfterDaemonReconnect({
         daemonRestarted: true,
         serverActiveRunCount: 0,

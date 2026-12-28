@@ -142,7 +142,8 @@ export const EventEnvelopeSchema = z.object({
   run_id: NonEmptyStringSchema.nullable(),
   created_at: IsoTimestampSchema,
   payload: z.unknown().refine(isDefinedJsonPayload, {
-    message: 'payload is required and must be a defined JSON-serializable value (use null for empty payload).',
+    message:
+      'payload is required and must be a defined JSON-serializable value (use null for empty payload).',
   }),
 });
 export type EventEnvelope = {

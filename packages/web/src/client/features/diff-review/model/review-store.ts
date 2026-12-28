@@ -23,8 +23,10 @@ const reviewCtx: ReviewRuntimeContext = {
   hunkDecisionRevision: 0,
 };
 
-export const useReviewStore: UseBoundStore<StoreApi<ReviewStore>> = create<ReviewStore>()(
-  (set, get) => {
+export const useReviewStore: UseBoundStore<StoreApi<ReviewStore>> = create<ReviewStore>()((
+  set,
+  get,
+) => {
   const matchesContext = (
     gen: number,
     planId: string | null,
@@ -103,7 +105,10 @@ export const useReviewStore: UseBoundStore<StoreApi<ReviewStore>> = create<Revie
       set({ mergeDialogOpen: true, error: null });
       if (planId !== null) {
         void get().refreshReadiness(gen);
-        void usePlanStore.getState().loadPlanDetail(planId).catch(() => {});
+        void usePlanStore
+          .getState()
+          .loadPlanDetail(planId)
+          .catch(() => {});
       }
     },
     closeMergeDialog() {

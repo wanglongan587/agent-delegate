@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  INTERNAL_KIND_LABELS,
-  classifyInternalText,
-} from './internal-text.js';
+import { INTERNAL_KIND_LABELS, classifyInternalText } from './internal-text.js';
 
 describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)', () => {
   it('routes planner wakeup prompt echoes to system log', () => {
@@ -50,8 +47,14 @@ describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)'
       ),
       'permission_receipt',
     );
-    assert.equal(classifyInternalText('Approved (allow_session) permissions'), 'permission_receipt');
-    assert.equal(classifyInternalText('Approved (allow_once) fileChange: D:\\repo'), 'permission_receipt');
+    assert.equal(
+      classifyInternalText('Approved (allow_session) permissions'),
+      'permission_receipt',
+    );
+    assert.equal(
+      classifyInternalText('Approved (allow_once) fileChange: D:\\repo'),
+      'permission_receipt',
+    );
     assert.equal(classifyInternalText('Denied (deny) and executed Bash: {}'), 'permission_receipt');
   });
 
@@ -62,7 +65,9 @@ describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)'
 
   it('routes roundtable router markers to system log (M0; M3 会做正式渲染)', () => {
     assert.equal(
-      classifyInternalText('[rebuttal:Architect][Initial architecture scope] Adversarial critique: …'),
+      classifyInternalText(
+        '[rebuttal:Architect][Initial architecture scope] Adversarial critique: …',
+      ),
       'router_marker',
     );
   });
@@ -88,7 +93,10 @@ describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)'
   it('never flags genuine user-facing prose or progress reports', () => {
     assert.equal(classifyInternalText('已经把行尾归一化收敛到 parser，改动见右侧。'), null);
     assert.equal(classifyInternalText('Wrote src/smoke-m3.ts (42 bytes).'), null);
-    assert.equal(classifyInternalText('计划「归一化重构」全部子任务已就绪，可审阅总览并合入。'), null);
+    assert.equal(
+      classifyInternalText('计划「归一化重构」全部子任务已就绪，可审阅总览并合入。'),
+      null,
+    );
     assert.equal(classifyInternalText('这里有一个 JSON 示例：{"a":1}，仅供参考。'), null);
     // 复核 N4：英文真 prose 里的普通词 Approved/Denied + 括号不得误收口
     assert.equal(
@@ -109,10 +117,7 @@ describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)'
   });
 
   it('handles ### Proposed Execution Plan, indented [rebuttal:...], fenced ```json, and false-positive prose (M08-023)', () => {
-    assert.equal(
-      classifyInternalText('### Proposed Execution Plan:\n1. task'),
-      'plan_receipt',
-    );
+    assert.equal(classifyInternalText('### Proposed Execution Plan:\n1. task'), 'plan_receipt');
     assert.equal(classifyInternalText('  [rebuttal:round=2] 保留意见'), 'router_marker');
     assert.equal(classifyInternalText('```json\n{"ok":true}\n```'), 'json_payload');
     assert.equal(

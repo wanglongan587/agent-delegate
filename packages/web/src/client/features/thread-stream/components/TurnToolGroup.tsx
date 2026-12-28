@@ -109,15 +109,15 @@ export function TurnToolGroup({
   // 2) hasError || hasPendingPermission
   // 3) isGroupRunning (keep collapsed if thinking-only with no tools)
   // 4) completed defaultOpen (false)
-  const isOpen = embedded || (
-    manualOpen !== null
+  const isOpen =
+    embedded ||
+    (manualOpen !== null
       ? manualOpen
       : effectiveHasError || hasPendingPermission
         ? true
         : isGroupRunning && normalizedItems.length > 0
           ? true
-          : defaultOpen
-  );
+          : defaultOpen);
 
   const baseLabel = buildGroupLabel(
     normalizedItems,
@@ -281,4 +281,3 @@ export function TurnToolGroup({
     </div>
   );
 }
-

@@ -291,7 +291,11 @@ export class PiRpcProcess {
    * Sends one of the whitelisted commands and resolves with the id-correlated response.
    * Throws synchronously for any non-whitelisted command type.
    */
-  sendCommand(type: string, payload: Record<string, unknown>, timeoutMs: number): Promise<PiRpcResponse> {
+  sendCommand(
+    type: string,
+    payload: Record<string, unknown>,
+    timeoutMs: number,
+  ): Promise<PiRpcResponse> {
     if (!isAllowedPiRpcCommand(type)) {
       throw new Error(`Pi RPC command "${type}" is not allowed.`);
     }
@@ -322,7 +326,9 @@ export class PiRpcProcess {
           if (entry.timer !== null) {
             clearTimeout(entry.timer);
           }
-          entry.reject(new PiRpcClosedError('Pi RPC transport closed before the command could be written.'));
+          entry.reject(
+            new PiRpcClosedError('Pi RPC transport closed before the command could be written.'),
+          );
         }
       }
     });
@@ -339,7 +345,9 @@ export class PiRpcProcess {
     }
     this.respondedUi.add(id);
     this.sentCommandTypes.push('extension_ui_response');
-    const ok = await this.writeLine(JSON.stringify({ type: 'extension_ui_response', id, ...payload }));
+    const ok = await this.writeLine(
+      JSON.stringify({ type: 'extension_ui_response', id, ...payload }),
+    );
     return ok ? 'written' : this.closedFlag ? 'closed' : 'failed';
   }
 

@@ -114,7 +114,11 @@ async function createDomCtx(): Promise<DomCtx> {
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const key of keys) {
-    Object.defineProperty(globalThis, key, { value: vals[key], configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value: vals[key],
+      configurable: true,
+      writable: true,
+    });
   }
 
   const { createRoot } = await import('react-dom/client');
@@ -435,7 +439,10 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_routing',
       fetchImpl: async (url, init) => {
-        if (url.includes('/api/routing-groups/active') && (!init?.method || init.method === 'GET')) {
+        if (
+          url.includes('/api/routing-groups/active') &&
+          (!init?.method || init.method === 'GET')
+        ) {
           return makeJsonResponse(200, activeRoutingResp);
         }
         if (url.includes('/api/routing-groups/compile-nl')) {
@@ -545,13 +552,13 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       // 4. QuickRoleDrawer creates specialist role with canDelegate: false
       await dom.click(dom.container.querySelector('[data-act="routing-quick-add-role"]')!);
       await flush(8);
-      const tplBtn = Array.from(dom.container.querySelectorAll('.quick-role-templates button')).find(
-        (b) => b.textContent?.includes('轻量快修助手'),
-      );
+      const tplBtn = Array.from(
+        dom.container.querySelectorAll('.quick-role-templates button'),
+      ).find((b) => b.textContent?.includes('轻量快修助手'));
       assert.ok(tplBtn);
       await dom.click(tplBtn);
-      const submitBtn = Array.from(dom.container.querySelectorAll('button[type="submit"]')).find((b) =>
-        b.textContent?.includes('创建并加入角色池'),
+      const submitBtn = Array.from(dom.container.querySelectorAll('button[type="submit"]')).find(
+        (b) => b.textContent?.includes('创建并加入角色池'),
       );
       assert.ok(submitBtn);
       await dom.click(submitBtn);
@@ -629,14 +636,18 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       assert.match(capsule.textContent ?? '', /自动派工/);
 
       // Mention confirmation strip shows target role & read-only badge
-      const mentionConfirm = dom.container.querySelector('[data-testid="composer-mention-confirm"]');
+      const mentionConfirm = dom.container.querySelector(
+        '[data-testid="composer-mention-confirm"]',
+      );
       assert.ok(mentionConfirm);
       assert.match(mentionConfirm.textContent ?? '', /方案与代码审核员/);
       assert.match(mentionConfirm.textContent ?? '', /只读/);
 
       // Selecting a specialist role in popover roles sub-view MUST only update defaultRoleId, NEVER overwrite plannerAgentId!
       await dom.click(capsule);
-      const roleViewTrigger = dom.container.querySelector('[data-testid="composer-role-view-trigger"]');
+      const roleViewTrigger = dom.container.querySelector(
+        '[data-testid="composer-role-view-trigger"]',
+      );
       assert.ok(roleViewTrigger);
       await dom.click(roleViewTrigger);
       const qkBtn = Array.from(dom.container.querySelectorAll('button.pop-item')).find((b) =>
@@ -726,7 +737,10 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_routing',
       fetchImpl: async (url, init) => {
-        if (url.includes('/api/routing-groups/active') && (!init?.method || init.method === 'GET')) {
+        if (
+          url.includes('/api/routing-groups/active') &&
+          (!init?.method || init.method === 'GET')
+        ) {
           if (url.includes('workspaceId=ws_b')) {
             return makeJsonResponse(200, wsBOwn);
           }
@@ -782,7 +796,10 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       candidateRolePoolIds: ['ag_cr', 'ag_qk'],
       rules: globalV1.group.rules,
     });
-    assert.equal(useAppStore.getState().activeRoutingGroupByScope[wsA.id]?.group.name, '全局路由组 v2');
+    assert.equal(
+      useAppStore.getState().activeRoutingGroupByScope[wsA.id]?.group.name,
+      '全局路由组 v2',
+    );
     assert.equal(
       useAppStore.getState().activeRoutingGroupByScope[wsB.id]?.group.name,
       '工作区 B 专属路由组',
@@ -823,7 +840,10 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       created_at: now,
       payload: { workspaceId: wsA.id, channelId: 'ch_1', messageId: 1, receipt },
     });
-    assert.equal(useAppStore.getState().latestRoutingReceiptByChannelId['ch_1']?.selectedRoleId, 'ag_qk');
+    assert.equal(
+      useAppStore.getState().latestRoutingReceiptByChannelId['ch_1']?.selectedRoleId,
+      'ag_qk',
+    );
     useAppStore.getState().handleDomainEvent({
       seq_id: 2,
       event_type: 'message.created',
@@ -842,7 +862,9 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       await flush(10);
 
       // Select fallback planner
-      const fbSelect = dom.container.querySelector('#routing-fallback-planner') as HTMLSelectElement;
+      const fbSelect = dom.container.querySelector(
+        '#routing-fallback-planner',
+      ) as HTMLSelectElement;
       assert.ok(fbSelect);
       await act(async () => {
         fbSelect.value = 'ag_mp_backup';
@@ -854,9 +876,9 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       const rule2 = dom.container.querySelector('[data-rule-id="rule_ui_simple"]')!;
       const addCondBtn = rule2.querySelector('button[aria-label="添加触发条件"]')!;
       await dom.click(addCondBtn);
-      const confirmAddBtn = Array.from(rule2.querySelectorAll('.routing-condition-adder button')).find(
-        (b) => b.textContent?.includes('添加'),
-      )!;
+      const confirmAddBtn = Array.from(
+        rule2.querySelectorAll('.routing-condition-adder button'),
+      ).find((b) => b.textContent?.includes('添加'))!;
       await dom.click(confirmAddBtn);
 
       // Save and inspect payload: rule #2 must have ONLY ONE category chip containing quick_edit, docs_ops, AND frontend
@@ -864,12 +886,22 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       await dom.click(dom.container.querySelector('[data-act="routing-save"]')!);
       await flush(8);
       assert.ok(savedBody !== null);
-      const savedRules = (savedBody as { rules: Array<{ id: string; conditions: Array<{ kind: string; values?: string[] }> }> }).rules;
+      const savedRules = (
+        savedBody as {
+          rules: Array<{ id: string; conditions: Array<{ kind: string; values?: string[] }> }>;
+        }
+      ).rules;
       const savedRule2 = savedRules.find((r) => r.id === 'rule_ui_simple')!;
       const categoryChips = savedRule2.conditions.filter((c) => c.kind === 'category');
-      assert.equal(categoryChips.length, 1, 'Adding another category must merge into existing category chip instead of creating contradictory AND chips');
+      assert.equal(
+        categoryChips.length,
+        1,
+        'Adding another category must merge into existing category chip instead of creating contradictory AND chips',
+      );
       assert.deepEqual(categoryChips[0]?.values, ['quick_edit', 'docs_ops', 'frontend']);
-      assert.deepEqual((savedBody as { fallbackPlannerRoleIds: string[] }).fallbackPlannerRoleIds, ['ag_mp_backup']);
+      assert.deepEqual((savedBody as { fallbackPlannerRoleIds: string[] }).fallbackPlannerRoleIds, [
+        'ag_mp_backup',
+      ]);
     } finally {
       await dom.cleanup();
     }
@@ -881,7 +913,10 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_routing',
       fetchImpl: async (url, init) => {
-        if (url.includes('/api/routing-groups/active') && (!init?.method || init.method === 'GET')) {
+        if (
+          url.includes('/api/routing-groups/active') &&
+          (!init?.method || init.method === 'GET')
+        ) {
           return makeJsonResponse(200, {
             inheritedFromGlobal: false,
             persisted: true,
@@ -1193,9 +1228,7 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
         (dom.container.querySelector('#routing-group-name') as HTMLInputElement).value,
         '试算时未保存的名称',
       );
-      await dom.click(
-        dom.container.querySelector(`button[data-edit-key="ws:${sampleWs.id}"]`)!,
-      );
+      await dom.click(dom.container.querySelector(`button[data-edit-key="ws:${sampleWs.id}"]`)!);
       await dom.setInputValue(
         dom.container.querySelector(`#assets-editor-ws-${sampleWs.id}`) as HTMLTextAreaElement,
         '# Memory draft to be discarded on tab switch to routing\n',

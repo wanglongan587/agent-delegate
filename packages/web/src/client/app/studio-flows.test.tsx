@@ -19,11 +19,7 @@ import type { Root } from 'react-dom/client';
 import { App } from './App.js';
 import { ApiClient } from '../shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from '../shared/api/auth.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
@@ -75,10 +71,7 @@ type ExtraHandler = (
   method: string,
 ) => Promise<Response | null> | Response | null;
 
-function createRecordedApi(
-  recorded: RecordedCall[],
-  extra: ExtraHandler,
-): ApiClient {
+function createRecordedApi(recorded: RecordedCall[], extra: ExtraHandler): ApiClient {
   return new ApiClient({
     baseUrl: 'http://127.0.0.1:4123',
     getToken: () => 'tok_v6',
@@ -222,7 +215,8 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     KeyboardEvent: win.KeyboardEvent,
     MouseEvent: win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -515,7 +509,10 @@ function makeRuntimeStatus(activeRuns = 0): unknown {
   };
 }
 
-function makeDiffFile(filePath: string, addedLine: string): NonNullable<ScopedDiffResponse['files']>[number] {
+function makeDiffFile(
+  filePath: string,
+  addedLine: string,
+): NonNullable<ScopedDiffResponse['files']>[number] {
   return {
     filePath,
     status: 'modified',
@@ -827,7 +824,9 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
       );
 
       // Stop targets the running channel after confirming the known queued count.
-      const stopBtn = dom.container.querySelector('button[aria-label="停止"]') as HTMLButtonElement | null;
+      const stopBtn = dom.container.querySelector(
+        'button[aria-label="停止"]',
+      ) as HTMLButtonElement | null;
       assert.ok(stopBtn, '运行中应出现停止按钮');
       await dom.click(stopBtn);
       const modal = dom.container.querySelector('.modal-dialog');
@@ -1009,7 +1008,11 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
         (c) => c.method === 'POST' && c.url.endsWith('/api/plans/plan_upgrade/approve'),
       );
       assert.equal(approveCalls.length, 1, '批准执行必须发出真实 approve 请求');
-      assert.equal(usePlanStore.getState().plansByWorkspace['ws_v6']?.find((p) => p.id === 'plan_upgrade')?.status, 'running');
+      assert.equal(
+        usePlanStore.getState().plansByWorkspace['ws_v6']?.find((p) => p.id === 'plan_upgrade')
+          ?.status,
+        'running',
+      );
       assert.equal(
         dom.container.querySelector('#nav-surface-inbox .attend-count')?.textContent?.trim(),
         '2',
@@ -1042,7 +1045,10 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
         await flushMicrotasks(12);
       });
       await dom.click(dom.container.querySelector('[data-ticket-id="plan:plan_beta"]')!);
-      assert.match(dom.container.querySelector('.desk-decision h2')?.textContent ?? '', /Beta 计划/);
+      assert.match(
+        dom.container.querySelector('.desk-decision h2')?.textContent ?? '',
+        /Beta 计划/,
+      );
       await dom.click(dom.container.querySelector('[data-act="desk-plan-cancel"]')!);
       const dialog = dom.container.querySelector('dialog.desk-confirm-dialog');
       assert.ok(dialog, '取消计划必须先弹确认框');
@@ -1157,8 +1163,17 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
           baseRef: 'HEAD',
           headRef: 'integration/plan_v6',
           dirtySnapshotCommit: null,
-          files: [{ path: 'src/ws_v6_only.ts', status: 'modified', additions: 1, deletions: 0, previousPath: null }],
-          unifiedDiff: 'diff --git a/src/ws_v6_only.ts b/src/ws_v6_only.ts\n--- a/src/ws_v6_only.ts\n+++ b/src/ws_v6_only.ts\n@@ -1 +1,2 @@\n ctx\n+export const v6 = true;\n',
+          files: [
+            {
+              path: 'src/ws_v6_only.ts',
+              status: 'modified',
+              additions: 1,
+              deletions: 0,
+              previousPath: null,
+            },
+          ],
+          unifiedDiff:
+            'diff --git a/src/ws_v6_only.ts b/src/ws_v6_only.ts\n--- a/src/ws_v6_only.ts\n+++ b/src/ws_v6_only.ts\n@@ -1 +1,2 @@\n ctx\n+export const v6 = true;\n',
           truncated: false,
         });
       }
@@ -1240,11 +1255,15 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
       });
       assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_other');
       assert.ok(
-        recorded.some((c) => c.method === 'GET' && c.url.endsWith('/api/workspaces/ws_other/channels')),
+        recorded.some(
+          (c) => c.method === 'GET' && c.url.endsWith('/api/workspaces/ws_other/channels'),
+        ),
         '切换工作区必须重新加载频道列表',
       );
       assert.ok(
-        recorded.some((c) => c.method === 'GET' && c.url.endsWith('/api/workspaces/ws_other/plans')),
+        recorded.some(
+          (c) => c.method === 'GET' && c.url.endsWith('/api/workspaces/ws_other/plans'),
+        ),
         '切换工作区必须重新加载执行计划',
       );
       assert.ok(
@@ -1272,10 +1291,21 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
 
       assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_other');
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_other');
-      assert.match(dom.container.querySelector('#center-header h1')?.textContent ?? '', /其他工作区线程/);
+      assert.match(
+        dom.container.querySelector('#center-header h1')?.textContent ?? '',
+        /其他工作区线程/,
+      );
       const textAfter = dom.container.textContent ?? '';
-      assert.equal(textAfter.includes('渲染管线归一化重构'), false, '切换后绝不能显示上一工作区的计划');
-      assert.equal(textAfter.includes('src/ws_v6_only.ts'), false, '切换后绝不能显示上一工作区的 diff');
+      assert.equal(
+        textAfter.includes('渲染管线归一化重构'),
+        false,
+        '切换后绝不能显示上一工作区的计划',
+      );
+      assert.equal(
+        textAfter.includes('src/ws_v6_only.ts'),
+        false,
+        '切换后绝不能显示上一工作区的 diff',
+      );
       assert.match(textAfter, /src\/ws_other_only\.ts/, '应显示第二工作区自己的 diff');
       const otherComposer = dom.container.querySelector('#composer-input') as HTMLTextAreaElement;
       assert.equal(otherComposer.value, '', '跨工作区不得泄漏上一频道草稿');
@@ -1306,7 +1336,14 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
   it('long agent message renders fully; scrolled-up reader keeps scrollTop and sees 回到最新 while bottom-follow updates automatically', async () => {
     resetStores();
     const recorded: RecordedCall[] = [];
-    const longLines: string[] = ['# 长篇分析', '', '| 项目 | 状态 |', '| --- | --- |', '| parser | 已完成 |', ''];
+    const longLines: string[] = [
+      '# 长篇分析',
+      '',
+      '| 项目 | 状态 |',
+      '| --- | --- |',
+      '| parser | 已完成 |',
+      '',
+    ];
     for (let i = 0; i < 160; i += 1) {
       longLines.push(`- 第 ${i + 1} 行详细说明：保留有意义的行尾空格并在解析阶段统一处理。`);
     }
@@ -1406,7 +1443,10 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
         await flushMicrotasks(12);
       });
       assert.equal(streamEl.scrollTop, 420, '用户在下方阅读时新增量不得抢走滚动位置');
-      assert.ok(dom.container.querySelector('#composer-new-messages'), '增量到达后仍保留回到最新控件');
+      assert.ok(
+        dom.container.querySelector('#composer-new-messages'),
+        '增量到达后仍保留回到最新控件',
+      );
       assert.match(dom.container.textContent ?? '', /新增增量 A/);
 
       // Activating the control jumps to the bottom and hides the control.

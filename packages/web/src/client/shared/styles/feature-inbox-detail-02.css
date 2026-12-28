@@ -133,7 +133,9 @@
   .desk-decision-top,
   .desk-decision-body,
   .desk-activity {
-    transition: opacity 160ms var(--ease-studio), transform 160ms var(--ease-studio);
+    transition:
+      opacity 160ms var(--ease-studio),
+      transform 160ms var(--ease-studio);
   }
 
   @starting-style {

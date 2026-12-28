@@ -15,7 +15,10 @@ import {
   resolveCodexAuthJsonPath,
 } from '../../domain/runs/codex-quota-policy.js';
 import { resolveAdapterBinary } from '../../ports/agent-driver.js';
-import type { ManagedProcessHandle, ProcessSupervisorPort } from '../../ports/process-supervisor.js';
+import type {
+  ManagedProcessHandle,
+  ProcessSupervisorPort,
+} from '../../ports/process-supervisor.js';
 
 /** Hard cap for a single JSON-RPC stdout line (defense against runaway CLI output). */
 const MAX_LINE_BYTES = 1024 * 1024;
@@ -110,8 +113,12 @@ function toWindow(
     return null;
   }
   const mins =
-    pickNumber(raw, ['window_minutes', 'windowMinutes', 'window_duration_mins', 'windowDurationMins']) ??
-    fallbackMins;
+    pickNumber(raw, [
+      'window_minutes',
+      'windowMinutes',
+      'window_duration_mins',
+      'windowDurationMins',
+    ]) ?? fallbackMins;
   return {
     usedPercent: Math.min(100, Math.max(0, usedPercent)),
     windowDurationMins: Number.isSafeInteger(mins) && mins >= 1 ? mins : fallbackMins,
@@ -135,7 +142,8 @@ function toQuotaSnapshot(wire: CodexRateLimitsWire, fetchedAt: string): QuotaSna
       : typeof codexLimit['ordinary_usage_allowed'] === 'boolean'
         ? codexLimit['ordinary_usage_allowed']
         : undefined;
-  const rateLimitReachedTypeRaw = codexLimit['rateLimitReachedType'] ?? codexLimit['rate_limit_reached_type'];
+  const rateLimitReachedTypeRaw =
+    codexLimit['rateLimitReachedType'] ?? codexLimit['rate_limit_reached_type'];
   const rateLimitReachedType =
     typeof rateLimitReachedTypeRaw === 'string' && rateLimitReachedTypeRaw.length > 0
       ? rateLimitReachedTypeRaw
@@ -466,8 +474,17 @@ export class CodexQuotaClient {
           return killPromise;
         }
         killPromise = (async () => {
-          if (childRef.pid !== undefined && childRef.exitCode === null && childRef.signalCode === null) {
-            await stopProcessGroupTree(childRef.pid, process.platform === 'win32' ? null : childRef.pid, 150, childClosed);
+          if (
+            childRef.pid !== undefined &&
+            childRef.exitCode === null &&
+            childRef.signalCode === null
+          ) {
+            await stopProcessGroupTree(
+              childRef.pid,
+              process.platform === 'win32' ? null : childRef.pid,
+              150,
+              childClosed,
+            );
           }
         })();
         return killPromise;

@@ -13,7 +13,13 @@ import {
 
 describe('domain/tools/tool-categorizer', () => {
   it('classifies the full canonical catalog across all 6 categories, MCP prefixes, camelCase, and anti-false-positives', () => {
-    for (const blank of ['', '   ', null as unknown as string, 123 as unknown as string, 'unknown_custom_xyz']) {
+    for (const blank of [
+      '',
+      '   ',
+      null as unknown as string,
+      123 as unknown as string,
+      'unknown_custom_xyz',
+    ]) {
       assert.equal(categorizeTool(blank), 'other');
     }
 
@@ -186,9 +192,17 @@ describe('domain/tools/tool-categorizer', () => {
     assert.deepEqual(extractCwdPathsFromRawInput(['a']), []);
 
     for (const cwdKey of CWD_INPUT_KEYS) {
-      assert.deepEqual(extractCwdPathsFromRawInput({ [cwdKey]: ' /repo/dir ' }), ['/repo/dir'], cwdKey);
+      assert.deepEqual(
+        extractCwdPathsFromRawInput({ [cwdKey]: ' /repo/dir ' }),
+        ['/repo/dir'],
+        cwdKey,
+      );
       assert.deepEqual(extractCwdPathsFromRawInput({ [cwdKey]: '   ' }), [], cwdKey);
-      assert.deepEqual(extractToolTargets('Bash', { [cwdKey]: ' /repo/dir ' }).cwdPaths, ['/repo/dir'], cwdKey);
+      assert.deepEqual(
+        extractToolTargets('Bash', { [cwdKey]: ' /repo/dir ' }).cwdPaths,
+        ['/repo/dir'],
+        cwdKey,
+      );
       assert.deepEqual(extractToolTargets('Bash', { [cwdKey]: '   ' }).cwdPaths, [], cwdKey);
     }
 
@@ -209,9 +223,17 @@ describe('domain/tools/tool-categorizer', () => {
     for (const cmdKey of COMMAND_INPUT_KEYS) {
       assert.equal(extractToolTargets('Bash', { [cmdKey]: ' ls -la ' }).command, 'ls -la', cmdKey);
       assert.equal(extractToolTargets('Bash', { [cmdKey]: '   ' }).command, undefined, cmdKey);
-      assert.equal(extractToolTargets('Bash', { [cmdKey]: ['git', 'status'] }).command, 'git status', cmdKey);
+      assert.equal(
+        extractToolTargets('Bash', { [cmdKey]: ['git', 'status'] }).command,
+        'git status',
+        cmdKey,
+      );
       assert.equal(extractToolTargets('Bash', { [cmdKey]: ['  '] }).command, undefined, cmdKey);
-      assert.equal(extractToolTargets('Bash', { [cmdKey]: ['git', 99] }).command, undefined, cmdKey);
+      assert.equal(
+        extractToolTargets('Bash', { [cmdKey]: ['git', 99] }).command,
+        undefined,
+        cmdKey,
+      );
     }
 
     for (const diffKey of ['patch', 'diff', 'input', 'changes']) {
@@ -222,8 +244,9 @@ describe('domain/tools/tool-categorizer', () => {
       );
       for (const subKey of ['path', 'file_path', 'filePath', 'old_path', 'new_path']) {
         assert.deepEqual(
-          extractToolTargets('Edit', { [diffKey]: [{ [subKey]: ' src/sub.ts ' }, { [subKey]: '  ' }, null, 'str'] })
-            .targetPaths,
+          extractToolTargets('Edit', {
+            [diffKey]: [{ [subKey]: ' src/sub.ts ' }, { [subKey]: '  ' }, null, 'str'],
+          }).targetPaths,
           ['src/sub.ts'],
           `${diffKey}.${subKey}`,
         );
@@ -256,13 +279,9 @@ describe('domain/tools/tool-categorizer', () => {
       ].join('\r\n'),
       set,
     );
-    assert.deepEqual([...set], [
-      'src/a.ts',
-      'src/b.ts',
-      'src/c.ts',
-      'src/d.ts',
-      'src/old.ts',
-      'src/new.ts',
-    ]);
+    assert.deepEqual(
+      [...set],
+      ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts', 'src/old.ts', 'src/new.ts'],
+    );
   });
 });

@@ -1,4 +1,8 @@
-import type { ManagedExitResult, ManagedProcessHandle, ManagedSpawnSpec } from '../../ports/process-supervisor.js';
+import type {
+  ManagedExitResult,
+  ManagedProcessHandle,
+  ManagedSpawnSpec,
+} from '../../ports/process-supervisor.js';
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import type { Readable, Writable } from 'node:stream';
@@ -12,7 +16,10 @@ import {
 } from '@agent-delegate/contracts';
 import type { StatePaths } from '../../config/state-paths.js';
 import type { EventsLogRepositoryPort as EventsLogRepository } from '../../ports/repositories.js';
-import type { ProcessRunsRepositoryPort as ProcessRunsRepository, TerminalProcessRunStatusPort as TerminalProcessRunStatus } from '../../ports/repositories.js';
+import type {
+  ProcessRunsRepositoryPort as ProcessRunsRepository,
+  TerminalProcessRunStatusPort as TerminalProcessRunStatus,
+} from '../../ports/repositories.js';
 import {
   type BackendDetectionReport,
   type BackendProbeDeps,
@@ -33,7 +40,10 @@ import {
   readCurrentProcessPgid,
   readProcStat,
 } from '../../config/proc-identity.js';
-import { buildSanitizedDefaultEnv, stopProcessGroupTree } from '../../config/process-tree-stopper.js';
+import {
+  buildSanitizedDefaultEnv,
+  stopProcessGroupTree,
+} from '../../config/process-tree-stopper.js';
 import {
   type ReconciledRunSummary,
   reconcileProcessRuns,

@@ -115,7 +115,8 @@
     background-color: var(--bg-sidebar);
     border: 1px solid var(--border-hairline);
     border-radius: var(--r-md);
-    transition: border-color var(--duration-fast) var(--ease-out-rapid),
+    transition:
+      border-color var(--duration-fast) var(--ease-out-rapid),
       background-color var(--duration-fast) var(--ease-out-rapid);
   }
 
@@ -187,7 +188,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    transition: border-color var(--duration-fast) var(--ease-out-rapid),
+    transition:
+      border-color var(--duration-fast) var(--ease-out-rapid),
       box-shadow var(--duration-fast) var(--ease-out-rapid);
   }
 

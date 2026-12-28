@@ -53,7 +53,7 @@ A_EDITED_LINES[29] = 'export const line30 = 30; // hunk-two';
 
 // 验证命令**依赖被拒 hunk 的内容**：被拒 hunk 若从工作树消失，重跑必然失败。
 const VERIFY_REQUIRES_REJECTED_HUNK =
-  'node -e "const fs=require(\'fs\');const t=fs.readFileSync(\'src/a.ts\',\'utf8\');process.stdout.write(\'markers=\'+(t.includes(\'hunk-one\')?1:0)+(t.includes(\'hunk-two\')?1:0));process.exit(t.includes(\'hunk-one\')&&t.includes(\'hunk-two\')?0:1)"';
+  "node -e \"const fs=require('fs');const t=fs.readFileSync('src/a.ts','utf8');process.stdout.write('markers='+(t.includes('hunk-one')?1:0)+(t.includes('hunk-two')?1:0));process.exit(t.includes('hunk-one')&&t.includes('hunk-two')?0:1)\"";
 
 describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5.4）', { timeout: 240_000 }, () => {
   it('拒绝前后与合入后重跑同一条验证命令，退出码与输出完全一致；被拒内容始终留在集成工作树', async () => {
@@ -67,7 +67,9 @@ describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5
       port: 0,
       env,
       configureServer: (ctx) => {
-        const configured = m5ConfigureServer({ env, userHomeDir: iso.home, wakeupDebounceMs: 25 })(ctx);
+        const configured = m5ConfigureServer({ env, userHomeDir: iso.home, wakeupDebounceMs: 25 })(
+          ctx,
+        );
         bundle = configured.bundle;
         return configured;
       },
@@ -84,8 +86,12 @@ describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5
       gitSync(repoDir, ['commit', '-m', 'seed a.ts']);
 
       const ws = WorkspaceResponseSchema.parse(
-        (await m3Api<unknown>(handle, 'POST', '/api/workspaces', { name: 'M5 WS', repoPath: repoDir }))
-          .body,
+        (
+          await m3Api<unknown>(handle, 'POST', '/api/workspaces', {
+            name: 'M5 WS',
+            repoPath: repoDir,
+          })
+        ).body,
       ).workspace;
       const planner = RosterAgentResponseSchema.parse(
         (
@@ -139,7 +145,9 @@ describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5
           })
         ).body,
       ).channel;
-      await m3Api<unknown>(handle, 'POST', `/api/channels/${ch.id}/messages`, { content: '出一份执行计划' });
+      await m3Api<unknown>(handle, 'POST', `/api/channels/${ch.id}/messages`, {
+        content: '出一份执行计划',
+      });
 
       let plan: ExecutionPlan | undefined;
       await waitUntil(async () => {
@@ -183,9 +191,14 @@ describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5
       const fileA = scoped.files.find((f) => f.filePath === 'src/a.ts');
       assert.ok(fileA && fileA.hunks.length === 2, 'a.ts 必须恰好两个 hunk');
       const [hunk0, hunk1] = fileA.hunks;
-      await m3Api<unknown>(handle, 'POST', `/api/plans/${plan!.id}/hunks/${encodeHunkId(hunk0!.hunkKey)}/decision`, {
-        decision: 'accepted',
-      });
+      await m3Api<unknown>(
+        handle,
+        'POST',
+        `/api/plans/${plan!.id}/hunks/${encodeHunkId(hunk0!.hunkKey)}/decision`,
+        {
+          decision: 'accepted',
+        },
+      );
       const rejectRes = await m3Api<unknown>(
         handle,
         'POST',
@@ -195,7 +208,10 @@ describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5
       assert.equal(rejectRes.status, 200);
 
       // ② 拒绝后：被拒内容仍在工作树，重跑结果与拒绝前**完全一致**。
-      const worktreeAfterReject = fs.readFileSync(path.join(integrationPath, 'src', 'a.ts'), 'utf8');
+      const worktreeAfterReject = fs.readFileSync(
+        path.join(integrationPath, 'src', 'a.ts'),
+        'utf8',
+      );
       assert.ok(worktreeAfterReject.includes('hunk-two'), '被拒 hunk 必须仍留在集成工作树');
       const after = await bundle.orchestrator.runVerifyCommand(
         VERIFY_REQUIRES_REJECTED_HUNK,
@@ -219,7 +235,10 @@ describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5
       assert.equal(merged.skippedHunkCount, 1);
       assert.ok(merged.retainedIntegrationWorktreePath !== null);
       const mainA = fs.readFileSync(path.join(repoDir, 'src', 'a.ts'), 'utf8');
-      assert.ok(mainA.includes('hunk-one') && !mainA.includes('hunk-two'), 'main 只应含被接受的 hunk');
+      assert.ok(
+        mainA.includes('hunk-one') && !mainA.includes('hunk-two'),
+        'main 只应含被接受的 hunk',
+      );
 
       const afterMerge = await bundle.orchestrator.runVerifyCommand(
         VERIFY_REQUIRES_REJECTED_HUNK,

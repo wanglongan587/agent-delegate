@@ -54,7 +54,11 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       const opencode = byAdapter.get('opencode');
       const pi = byAdapter.get('pi');
 
-      assert.ok(antigravityEngine && antigravityEngine.executable === true && antigravityEngine.installed === true);
+      assert.ok(
+        antigravityEngine &&
+          antigravityEngine.executable === true &&
+          antigravityEngine.installed === true,
+      );
       assert.equal(antigravityEngine.supportedEfforts.includes('high'), true);
       assert.equal(antigravityEngine.supportedEfforts.includes('xhigh'), true);
       assert.ok(antigravityEngine.models.length >= 1);
@@ -137,12 +141,15 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       assert.equal(post1.status, 201);
       assert.equal(post1.json.triggeredTurnLoop, true);
 
-      await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/channels/${ch.id}/messages`);
-        return res.json.messages.some(
-          (m) => m.senderType === 'agent' && m.content.includes('DIRECT_PI_TOKEN_42'),
-        );
-      }, { timeoutMs: 25_000, message: 'Pi Specialist direct turn 1 reply' });
+      await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/channels/${ch.id}/messages`);
+          return res.json.messages.some(
+            (m) => m.senderType === 'agent' && m.content.includes('DIRECT_PI_TOKEN_42'),
+          );
+        },
+        { timeoutMs: 25_000, message: 'Pi Specialist direct turn 1 reply' },
+      );
 
       // Turn 2: Reuses existing Pi session without repeating [scenario:resume-memory]
       const post2 = await d.api('POST', `/api/channels/${ch.id}/messages`, {
@@ -150,11 +157,14 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       });
       assert.equal(post2.status, 201);
 
-      const msgsAfterTurn2 = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/channels/${ch.id}/messages`);
-        const agentMsgs = res.json.messages.filter((m) => m.senderType === 'agent');
-        return agentMsgs.length >= 2 ? res.json.messages : null;
-      }, { timeoutMs: 25_000, message: 'Pi Specialist direct turn 2 reply' });
+      const msgsAfterTurn2 = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/channels/${ch.id}/messages`);
+          const agentMsgs = res.json.messages.filter((m) => m.senderType === 'agent');
+          return agentMsgs.length >= 2 ? res.json.messages : null;
+        },
+        { timeoutMs: 25_000, message: 'Pi Specialist direct turn 2 reply' },
+      );
 
       const agentMsgs = msgsAfterTurn2.filter((m) => m.senderType === 'agent');
       assert.equal(agentMsgs.length, 2);
@@ -230,12 +240,15 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       await d.api('POST', `/api/channels/${ch.id}/messages`, {
         content: '[scenario:happy-chat] Summarize project architecture in one sentence',
       });
-      await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/channels/${ch.id}/messages`);
-        return res.json.messages.some(
-          (m) => m.senderType === 'agent' && m.content.includes('Hello from fake-claude!'),
-        );
-      }, { timeoutMs: 25_000, message: 'Tier-0 inline response' });
+      await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/channels/${ch.id}/messages`);
+          return res.json.messages.some(
+            (m) => m.senderType === 'agent' && m.content.includes('Hello from fake-claude!'),
+          );
+        },
+        { timeoutMs: 25_000, message: 'Tier-0 inline response' },
+      );
 
       const plansAfterTier0 = (await d.api('GET', `/api/workspaces/${ws.id}/plans`)).json.plans;
       assert.equal(plansAfterTier0.length, 0);
@@ -250,10 +263,13 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       });
       assert.equal(postTier1.status, 201);
 
-      const tier1ReadyPlan = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
-        return res.json.plans.find((p) => p.status === 'ready_to_merge') ?? null;
-      }, { timeoutMs: 35_000, message: 'Tier-1 plan ready_to_merge' });
+      const tier1ReadyPlan = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
+          return res.json.plans.find((p) => p.status === 'ready_to_merge') ?? null;
+        },
+        { timeoutMs: 35_000, message: 'Tier-1 plan ready_to_merge' },
+      );
 
       assert.ok(tier1ReadyPlan.summary.startsWith('[tier1] '));
 
@@ -272,8 +288,7 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       assert.ok(
         wsCollector.events.some(
           (ev) =>
-            ev.event_type === 'plan.planner_wakeup' &&
-            ev.payload?.planId === tier1ReadyPlan.id,
+            ev.event_type === 'plan.planner_wakeup' && ev.payload?.planId === tier1ReadyPlan.id,
         ),
         'Expected Tier-1 subtask completion to wake orchestrator',
       );
@@ -321,21 +336,30 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
         content: 'Propose Tier-2 plan while working tree is dirty',
       });
 
-      const awaitingPlan = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
-        return res.json.plans.find((p) => p.status === 'awaiting_approval') ?? null;
-      }, { timeoutMs: 25_000, message: 'Tier-2 awaiting_approval after dirty-tree autoApprove pause' });
+      const awaitingPlan = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
+          return res.json.plans.find((p) => p.status === 'awaiting_approval') ?? null;
+        },
+        {
+          timeoutMs: 25_000,
+          message: 'Tier-2 awaiting_approval after dirty-tree autoApprove pause',
+        },
+      );
 
       // Non-blocking recovery: system notice emitted & plan stays in awaiting_approval
-      await d.waitUntil(async () => {
-        const msgs = (await d.api('GET', `/api/channels/${ch.id}/messages`)).json.messages;
-        return msgs.some(
-          (m) =>
-            m.senderType === 'system' &&
-            m.metadata?.planId === awaitingPlan.id &&
-            m.content.includes('dirty_snapshot'),
-        );
-      }, { timeoutMs: 15_000, message: 'system notice for 409 DIRTY_WORKING_TREE recovery' });
+      await d.waitUntil(
+        async () => {
+          const msgs = (await d.api('GET', `/api/channels/${ch.id}/messages`)).json.messages;
+          return msgs.some(
+            (m) =>
+              m.senderType === 'system' &&
+              m.metadata?.planId === awaitingPlan.id &&
+              m.content.includes('dirty_snapshot'),
+          );
+        },
+        { timeoutMs: 15_000, message: 'system notice for 409 DIRTY_WORKING_TREE recovery' },
+      );
 
       // Explicit recovery approval using dirty_snapshot succeeds cleanly
       const approveDirty = await d.api('POST', `/api/plans/${awaitingPlan.id}/approve`, {
@@ -344,10 +368,13 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       assert.equal(approveDirty.status, 200);
       assert.equal(approveDirty.json.plan.baselineMode, 'dirty_snapshot');
 
-      await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/plans/${awaitingPlan.id}`);
-        return res.json.plan.status === 'ready_to_merge';
-      }, { timeoutMs: 35_000, message: 'Tier-2 plan ready_to_merge after dirty_snapshot recovery' });
+      await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/plans/${awaitingPlan.id}`);
+          return res.json.plan.status === 'ready_to_merge';
+        },
+        { timeoutMs: 35_000, message: 'Tier-2 plan ready_to_merge after dirty_snapshot recovery' },
+      );
 
       // Remove dirty file and verify autoApprovePlans approves automatically on clean repo
       fs.unlinkSync(path.join(repo.repoDir, 'uncommitted-note.txt'));
@@ -380,14 +407,17 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
         content: 'Propose Tier-2 plan on clean repo with autoApprovePlans=true',
       });
 
-      const autoApprovedReady = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
-        return (
-          res.json.plans.find(
-            (p) => p.title === 'Tier-2 AutoApprove Clean Test' && p.status === 'ready_to_merge',
-          ) ?? null
-        );
-      }, { timeoutMs: 35_000, message: 'Tier-2 clean plan auto-approved to ready_to_merge' });
+      const autoApprovedReady = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
+          return (
+            res.json.plans.find(
+              (p) => p.title === 'Tier-2 AutoApprove Clean Test' && p.status === 'ready_to_merge',
+            ) ?? null
+          );
+        },
+        { timeoutMs: 35_000, message: 'Tier-2 clean plan auto-approved to ready_to_merge' },
+      );
 
       assert.ok(autoApprovedReady.approvedAt !== null);
     } finally {
@@ -454,7 +484,11 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
         const steerRes = await d.api('POST', `/api/channels/${ch.id}/steer`, {
           prompt: `[scenario:midflight-steer] Pivot ${adapterId} now`,
         });
-        assert.equal(steerRes.status, 200, `Expected 200 steer for ${adapterId}, got ${JSON.stringify(steerRes.json)}`);
+        assert.equal(
+          steerRes.status,
+          200,
+          `Expected 200 steer for ${adapterId}, got ${JSON.stringify(steerRes.json)}`,
+        );
         assert.equal(steerRes.json.adapterId, adapterId);
         assert.equal(steerRes.json.mode, expectedMode);
         if (expectedMode === 'native') {
@@ -463,20 +497,31 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
           assert.ok(steerRes.json.newRunId);
         }
 
-        await d.waitUntil(async () => {
-          const msgs = (await d.api('GET', `/api/channels/${ch.id}/messages`)).json.messages;
-          return msgs.some(
-            (m) => m.senderType === 'agent' && m.content.includes(expectedReplySubstring),
-          );
-        }, { timeoutMs: 25_000, message: `steered completion for ${adapterId}` });
+        await d.waitUntil(
+          async () => {
+            const msgs = (await d.api('GET', `/api/channels/${ch.id}/messages`)).json.messages;
+            return msgs.some(
+              (m) => m.senderType === 'agent' && m.content.includes(expectedReplySubstring),
+            );
+          },
+          { timeoutMs: 25_000, message: `steered completion for ${adapterId}` },
+        );
 
         return ch;
       };
 
       // 1. Native Steer on claude-code, codex app-server, opencode serve; abort_resume on pi
-      await startMidflightAndSteer('claude-code', 'native', 'Steered response: Pivot claude-code now');
+      await startMidflightAndSteer(
+        'claude-code',
+        'native',
+        'Steered response: Pivot claude-code now',
+      );
       await startMidflightAndSteer('codex', 'native', 'Steered codex response: Pivot codex now');
-      await startMidflightAndSteer('opencode', 'native', 'Steered opencode response: Pivot opencode now');
+      await startMidflightAndSteer(
+        'opencode',
+        'native',
+        'Steered opencode response: Pivot opencode now',
+      );
       await startMidflightAndSteer('pi', 'abort_resume', 'Steered pi response');
 
       // 2. Queue FIFO auto-dispatch + channel.queue_updated WS event
@@ -521,11 +566,14 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       });
       assert.equal(finishTurn1.status, 200);
 
-      const qMsgs = await d.waitUntil(async () => {
-        const msgs = (await d.api('GET', `/api/channels/${qCh.id}/messages`)).json.messages;
-        const agentMsgs = msgs.filter((m) => m.senderType === 'agent');
-        return agentMsgs.length >= 3 ? agentMsgs : null;
-      }, { timeoutMs: 30_000, message: 'Queue FIFO auto-dispatch completion' });
+      const qMsgs = await d.waitUntil(
+        async () => {
+          const msgs = (await d.api('GET', `/api/channels/${qCh.id}/messages`)).json.messages;
+          const agentMsgs = msgs.filter((m) => m.senderType === 'agent');
+          return agentMsgs.length >= 3 ? agentMsgs : null;
+        },
+        { timeoutMs: 30_000, message: 'Queue FIFO auto-dispatch completion' },
+      );
 
       assert.match(qMsgs[0].content, /Finish active turn/);
       assert.match(qMsgs[1].content, /FIFO First/);
@@ -654,7 +702,10 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       const discardRes = await d.api('POST', `/api/channels/${wtCh.id}/worktree/discard`, {});
       assert.equal(discardRes.status, 200);
       assert.equal(discardRes.json.discarded, true);
-      assert.equal(fs.existsSync(path.join(activeSnap.worktreePath, 'src', 'wt-feature.ts')), false);
+      assert.equal(
+        fs.existsSync(path.join(activeSnap.worktreePath, 'src', 'wt-feature.ts')),
+        false,
+      );
 
       // Deleting worktree channel cleans up worktree directory on disk
       const delRes = await d.api('DELETE', `/api/channels/${wtCh.id}`);

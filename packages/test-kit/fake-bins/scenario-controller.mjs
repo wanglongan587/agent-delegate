@@ -108,7 +108,10 @@ export function stripScenarioMarkers(prompt) {
   if (typeof prompt !== 'string') {
     return '';
   }
-  return prompt.replace(/\[scenario:[a-z0-9-]+\]/gi, '').replace(/\s+/g, ' ').trim();
+  return prompt
+    .replace(/\[scenario:[a-z0-9-]+\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -314,7 +317,10 @@ export function resolveScenario({ adapterId, prompt = '', turnIndex = 0, env = p
 
   let hasExplicitScenario = false;
   let scenario = 'happy-chat';
-  if (typeof envConfig.scenario === 'string' && SCENARIO_SET.has(envConfig.scenario.toLowerCase())) {
+  if (
+    typeof envConfig.scenario === 'string' &&
+    SCENARIO_SET.has(envConfig.scenario.toLowerCase())
+  ) {
     scenario = envConfig.scenario.toLowerCase();
     hasExplicitScenario = true;
   }
@@ -492,8 +498,12 @@ export function processResumeMemoryTurn(sessionId, prompt, priorState) {
       ...(priorState && typeof priorState === 'object'
         ? {
             ...(typeof priorState.title === 'string' ? { title: priorState.title } : {}),
-            ...(typeof priorState.directory === 'string' ? { directory: priorState.directory } : {}),
-            ...(typeof priorState.createdAt === 'string' ? { createdAt: priorState.createdAt } : {}),
+            ...(typeof priorState.directory === 'string'
+              ? { directory: priorState.directory }
+              : {}),
+            ...(typeof priorState.createdAt === 'string'
+              ? { createdAt: priorState.createdAt }
+              : {}),
           }
         : {}),
       sessionId,
@@ -616,9 +626,8 @@ export function buildGiantPayload(targetBytes = 98304) {
 export function buildCodexQuotaResult(scenarioConfig = {}) {
   const isRateLimited = scenarioConfig.scenario === 'rate-limit';
   const nowEpoch = Math.floor(Date.now() / 1000);
-  const override = scenarioConfig.quota && typeof scenarioConfig.quota === 'object'
-    ? scenarioConfig.quota
-    : {};
+  const override =
+    scenarioConfig.quota && typeof scenarioConfig.quota === 'object' ? scenarioConfig.quota : {};
 
   const primary = {
     usedPercent: override.primary?.usedPercent ?? (isRateLimited ? 100 : 24),
@@ -718,7 +727,15 @@ export function readAllStdinUtf8() {
   });
 }
 
-const NON_CANDIDATE_TOKENS = new Set(['none', 'null', 'true', 'false', 'user', 'director', 'system']);
+const NON_CANDIDATE_TOKENS = new Set([
+  'none',
+  'null',
+  'true',
+  'false',
+  'user',
+  'director',
+  'system',
+]);
 
 function isValidCandidateEntityId(candidate) {
   return (
@@ -759,8 +776,9 @@ export function extractFirstGroupCandidateId(prompt) {
     return prefixedMatch[0];
   }
 
-  const uuidMatch =
-    /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i.exec(cleaned);
+  const uuidMatch = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i.exec(
+    cleaned,
+  );
   if (uuidMatch && isValidCandidateEntityId(uuidMatch[0])) {
     return uuidMatch[0];
   }
@@ -788,9 +806,7 @@ export function buildRequirementCardReply(prompt, scenarioCfg = {}) {
   return JSON.stringify({
     title: cleaned.length > 0 ? cleaned.slice(0, 80) : 'Extracted Requirement Card',
     backgroundGoal:
-      cleaned.length > 0
-        ? cleaned
-        : 'Synthesize consensus decisions from group discussion.',
+      cleaned.length > 0 ? cleaned : 'Synthesize consensus decisions from group discussion.',
     agreedDecisions: ['Proceed with agreed architecture and tests'],
     excludedScope: ['Unrelated refactoring outside agreed scope'],
     relatedCodePaths: ['packages/daemon/src/index.ts'],
@@ -887,7 +903,8 @@ export function applyConfinedWorktreeWrite({ cwd, relPath, content }) {
     }
   }
 
-  const text = typeof content === 'string' ? content : `// updated by fake-cli: ${normalizedInput}\n`;
+  const text =
+    typeof content === 'string' ? content : `// updated by fake-cli: ${normalizedInput}\n`;
   fs.writeFileSync(targetAbs, text, 'utf8');
   return {
     ok: true,
@@ -1032,9 +1049,13 @@ function parsePlannerAttentionLines(prompt) {
     const exitMatch = /verifyExitCode=(-?\d+)/.exec(rest);
     const verifyExitCode = exitMatch ? Number(exitMatch[1]) : null;
     const oosMatch = /outOfScope=\[([^\]]*)\]/.exec(rest);
-    const outOfScopePaths = oosMatch && oosMatch[1].trim().length > 0
-      ? oosMatch[1].split(',').map((s) => s.trim()).filter(Boolean)
-      : [];
+    const outOfScopePaths =
+      oosMatch && oosMatch[1].trim().length > 0
+        ? oosMatch[1]
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
     items.push({ status, subtaskId, title, verifyExitCode, outOfScopePaths });
   }
   return items;
@@ -1095,7 +1116,12 @@ export async function executePlannerMcpTurn({
       clientName,
       signal,
     });
-    calls.push({ toolName, arguments: toolArgs ?? {}, ok: res.ok, result: res.structuredContent ?? res.message });
+    calls.push({
+      toolName,
+      arguments: toolArgs ?? {},
+      ok: res.ok,
+      result: res.structuredContent ?? res.message,
+    });
     return res;
   };
 
@@ -1169,8 +1195,16 @@ export async function executePlannerMcpTurn({
         const reviewRes = await invoke(
           'review_subtask',
           canMerge
-            ? { subtaskId: item.subtaskId, verdict: 'accept_and_merge', feedback: 'Verified Tier-1 subtask.' }
-            : { subtaskId: item.subtaskId, verdict: 'request_changes', feedback: 'Verification failed; please fix.' },
+            ? {
+                subtaskId: item.subtaskId,
+                verdict: 'accept_and_merge',
+                feedback: 'Verified Tier-1 subtask.',
+              }
+            : {
+                subtaskId: item.subtaskId,
+                verdict: 'request_changes',
+                feedback: 'Verification failed; please fix.',
+              },
         );
         if (reviewRes.ok && reviewRes.structuredContent?.outcome === 'merged') {
           mergedCountThisTurn += 1;
@@ -1236,9 +1270,20 @@ export async function executePlannerMcpTurn({
       const canMerge =
         (item.verifyExitCode === null || item.verifyExitCode === 0) &&
         item.outOfScopePaths.length === 0;
-      const reviewRes = await invoke('review_subtask', canMerge
-        ? { subtaskId: item.subtaskId, verdict: 'accept_and_merge', feedback: 'Verified and accepted.' }
-        : { subtaskId: item.subtaskId, verdict: 'request_changes', feedback: 'Verification failed; please fix.' });
+      const reviewRes = await invoke(
+        'review_subtask',
+        canMerge
+          ? {
+              subtaskId: item.subtaskId,
+              verdict: 'accept_and_merge',
+              feedback: 'Verified and accepted.',
+            }
+          : {
+              subtaskId: item.subtaskId,
+              verdict: 'request_changes',
+              feedback: 'Verification failed; please fix.',
+            },
+      );
       if (reviewRes.ok && reviewRes.structuredContent?.outcome === 'merged') {
         mergedCountThisTurn += 1;
       }
@@ -1288,6 +1333,10 @@ export async function executePlannerMcpTurn({
   return {
     ok: calls.every((c) => c.ok),
     calls,
-    replyText: scenarioCfg?.replyText || (summary.length > 0 ? `Planner MCP phase complete (${summary}).` : 'Planner MCP turn acknowledged.'),
+    replyText:
+      scenarioCfg?.replyText ||
+      (summary.length > 0
+        ? `Planner MCP phase complete (${summary}).`
+        : 'Planner MCP turn acknowledged.'),
   };
 }

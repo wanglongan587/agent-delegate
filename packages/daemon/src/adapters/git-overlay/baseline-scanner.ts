@@ -32,7 +32,10 @@ import {
   readGitHeadRefRaw,
   safeRealpathOrSelf,
 } from './git-fs-primitives.js';
-import { buildGitRefsDigestExcludingSiblingWorktrees, collectOtherCheckoutBranchRefs } from './git-refs-digest.js';
+import {
+  buildGitRefsDigestExcludingSiblingWorktrees,
+  collectOtherCheckoutBranchRefs,
+} from './git-refs-digest.js';
 import {
   assertWorkspaceSafetyScanComplete,
   type NestedGitScanResult,
@@ -177,7 +180,11 @@ export async function captureWorkspaceBaselineInternal(
     if (ancestorFifoHit !== null) {
       throw new SandboxError(
         'GIT_COMMAND_FAILED',
-        formatGitBlockingHitMessage('Protected Git plumbing entry', ancestorFifoHit.path, ancestorFifoHit.kind),
+        formatGitBlockingHitMessage(
+          'Protected Git plumbing entry',
+          ancestorFifoHit.path,
+          ancestorFifoHit.kind,
+        ),
         { targetPath: realCwd },
       );
     }
@@ -220,7 +227,11 @@ export async function captureWorkspaceBaselineInternal(
       if (postDiscoveryHit !== null) {
         throw new SandboxError(
           'GIT_COMMAND_FAILED',
-          formatGitBlockingHitMessage('Protected Git plumbing entry', postDiscoveryHit.path, postDiscoveryHit.kind),
+          formatGitBlockingHitMessage(
+            'Protected Git plumbing entry',
+            postDiscoveryHit.path,
+            postDiscoveryHit.kind,
+          ),
           { targetPath: gitTopLevel },
         );
       }
@@ -250,7 +261,11 @@ export async function captureWorkspaceBaselineInternal(
       nestedScan = computedScan;
     }
 
-    const preOwnedByOtherCheckouts = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir);
+    const preOwnedByOtherCheckouts = collectOtherCheckoutBranchRefs(
+      gitTopLevel,
+      gitDir,
+      gitCommonDir,
+    );
     const [headRes, statusStdout, forEachRefStdout] = await Promise.all([
       execGitRaw(gitTopLevel, ['rev-parse', '--verify', 'HEAD']),
       execGitOrThrow(gitTopLevel, ['status', '--porcelain=v1', '-z', '-uall']),
@@ -261,7 +276,8 @@ export async function captureWorkspaceBaselineInternal(
       ]),
     ]);
 
-    const headCommit = headRes.ok && headRes.stdout.trim().length > 0 ? headRes.stdout.trim() : null;
+    const headCommit =
+      headRes.ok && headRes.stdout.trim().length > 0 ? headRes.stdout.trim() : null;
     const headRef = readGitHeadRefRaw(gitDir);
     const refsDigest = buildGitRefsDigestExcludingSiblingWorktrees(
       forEachRefStdout,

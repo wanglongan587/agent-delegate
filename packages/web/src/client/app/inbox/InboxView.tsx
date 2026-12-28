@@ -11,14 +11,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
-import {
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import { getVocab } from '../../shared/lib/vocab.js';
 import { useAppStore } from '../../shared/state/app-store.js';
@@ -245,9 +238,7 @@ export function InboxView(): ReactElement {
   const isInitialLoading =
     (loading && lastRefreshedAt === null) || (!hasCompletedInitialScan && error === null);
   const scanIncomplete =
-    error !== null ||
-    hasStaleData ||
-    (activeRunsCoverage !== null && !activeRunsCoverage.complete);
+    error !== null || hasStaleData || (activeRunsCoverage !== null && !activeRunsCoverage.complete);
   const runningRows = useMemo(() => model.running.filter((r) => !r.stalled), [model.running]);
 
   return (
@@ -495,7 +486,9 @@ export function InboxView(): ReactElement {
                 onCopyCommand={(cmd) => void handleCopyCommand(activeItem.card.id, cmd)}
                 onNavigateToThread={navigateToThread}
                 onRequestConfirm={setConfirmAction}
-                onPermissionDecision={(card, decision) => void runPermissionDecision(card, decision)}
+                onPermissionDecision={(card, decision) =>
+                  void runPermissionDecision(card, decision)
+                }
                 onPlanApprove={(card, baselineMode) => void runPlanApprove(card, baselineMode)}
                 onPlanAdjust={(card) => {
                   requestGuardedAction(() => {

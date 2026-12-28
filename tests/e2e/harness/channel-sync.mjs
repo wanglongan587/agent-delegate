@@ -321,7 +321,9 @@ export async function waitForCreatedChannelReady(page, triggerAction, options = 
     createdId,
     { timeout: domTimeout },
   );
-  await page.locator('#composer-input').waitFor({ state: 'visible', timeout: Math.max(1, remainingMs()) });
+  await page
+    .locator('#composer-input')
+    .waitFor({ state: 'visible', timeout: Math.max(1, remainingMs()) });
   await page
     .locator('#composer-mount button.capsule-btn')
     .first()

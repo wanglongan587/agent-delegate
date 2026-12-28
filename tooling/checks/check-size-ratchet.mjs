@@ -49,9 +49,7 @@ export function countRustProductionLines(content) {
       while (i < lines.length) {
         const line = lines[i];
         // Strip // line comments and simple string literals for brace counting
-        const codeOnly = line
-          .replace(/"(?:\\.|[^"\\])*"/g, '""')
-          .replace(/\/\/.*$/, '');
+        const codeOnly = line.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/\/\/.*$/, '');
         if (!startedBlock && codeOnly.includes(';') && !codeOnly.includes('{')) {
           i += 1;
           break;
@@ -162,7 +160,10 @@ export function checkSizeRatchet(options = {}) {
   const violations = [];
 
   for (const [relPath, mod] of modules.entries()) {
-    if (mod.lines > HARD_LINE_LIMIT && !Object.prototype.hasOwnProperty.call(baselineModules, relPath)) {
+    if (
+      mod.lines > HARD_LINE_LIMIT &&
+      !Object.prototype.hasOwnProperty.call(baselineModules, relPath)
+    ) {
       violations.push({
         rule: 'exceeds-hard-limit',
         path: relPath,
@@ -244,10 +245,7 @@ export function formatSizeRatchetReport(result) {
   if (result.ok) {
     return `[check-size-ratchet] OK: ${result.totalModules} production files checked (${result.aboveTargetCount} > ${TARGET_LINE_LIMIT} target, ${result.baselinedCount} ratcheted > ${HARD_LINE_LIMIT} hard limit).\n`;
   }
-  const lines = [
-    `[check-size-ratchet] FAILED with ${result.violations.length} violation(s):`,
-    '',
-  ];
+  const lines = [`[check-size-ratchet] FAILED with ${result.violations.length} violation(s):`, ''];
   for (const [idx, v] of result.violations.entries()) {
     lines.push(`  ${idx + 1}. [${v.rule}] ${v.path}`);
     lines.push(`     Problem: ${v.message}`);

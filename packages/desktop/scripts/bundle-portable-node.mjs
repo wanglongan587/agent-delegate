@@ -215,7 +215,11 @@ function assertCleanRuntimeTree(runtimeDir) {
   }
 
   walk(runtimeDir);
-  assert.deepEqual(symlinks, [], `Staged runtime must not contain symlinks: ${symlinks.join(', ')}`);
+  assert.deepEqual(
+    symlinks,
+    [],
+    `Staged runtime must not contain symlinks: ${symlinks.join(', ')}`,
+  );
   assert.deepEqual(
     nodeBinaries,
     [],

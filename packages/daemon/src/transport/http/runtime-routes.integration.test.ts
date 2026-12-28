@@ -18,7 +18,16 @@ import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
 import type { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { cleanupDir, collectWsFrames, createTempGitRepo, listEvents, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
+import {
+  cleanupDir,
+  collectWsFrames,
+  createTempGitRepo,
+  listEvents,
+  m3Api,
+  makeIsolatedEnv,
+  rawM3HttpRequest,
+  type IsolatedEnv,
+} from '@agent-delegate/test-kit';
 import { createV4RuntimeRoutes } from './runtime-routes.js';
 import type { RunningDaemonHandle } from '../../composition/daemon-serve-runtime.js';
 
@@ -80,7 +89,11 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
 
       for (const [method, p] of endpoints) {
         const res = await rawM3HttpRequest(handle, { method, path: p });
-        assert.equal(res.status, 401, `${method} ${p} must reject unauthenticated requests with 401`);
+        assert.equal(
+          res.status,
+          401,
+          `${method} ${p} must reject unauthenticated requests with 401`,
+        );
       }
 
       const badHost = await rawM3HttpRequest(handle, {
@@ -235,19 +248,14 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
       );
       const claudeSpec = claudeSpecRes.body.agent;
 
-      const piSpecRes = await m3Api<{ agent: RosterAgent }>(
-        handle,
-        'POST',
-        '/api/roster-agents',
-        {
-          displayName: 'Pi Specialist',
-          adapterId: 'pi',
-          canDelegate: false,
-          model: 'anthropic/claude-sonnet-4-5',
-          reasoningEffort: 'medium',
-          personaPrompt: 'You are a Pi specialist.',
-        },
-      );
+      const piSpecRes = await m3Api<{ agent: RosterAgent }>(handle, 'POST', '/api/roster-agents', {
+        displayName: 'Pi Specialist',
+        adapterId: 'pi',
+        canDelegate: false,
+        model: 'anthropic/claude-sonnet-4-5',
+        reasoningEffort: 'medium',
+        personaPrompt: 'You are a Pi specialist.',
+      });
       const piSpec = piSpecRes.body.agent;
 
       // 1. Direct Claude Specialist channel -> native steer + forced abort_resume on modelOverride change
@@ -349,7 +357,11 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
       // Verify the resumed run is running with the new modelOverride ('claude-opus-4-1')
       await waitUntil(() => {
         const active = bundle!.runs.getActiveRunsForChannel(claudeChId, { includeSubtasks: false });
-        if (active.length !== 1 || active[0]!.runId !== parsedOverride.newRunId || active[0]!.status !== 'running') {
+        if (
+          active.length !== 1 ||
+          active[0]!.runId !== parsedOverride.newRunId ||
+          active[0]!.status !== 'running'
+        ) {
           return false;
         }
         assert.equal(active[0]!.model, 'claude-opus-4-1');
@@ -382,7 +394,10 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
         'GET',
         `/api/channels/${claudeChId}`,
       );
-      assert.equal(ChannelResponseSchema.parse(updatedCh.body).channel.sessionModelOverride, 'claude-opus-4-1');
+      assert.equal(
+        ChannelResponseSchema.parse(updatedCh.body).channel.sessionModelOverride,
+        'claude-opus-4-1',
+      );
 
       // 2. Direct Pi Specialist channel -> unsupported native steer -> automatic abort_resume preserving session.jsonl!
       const piChRes = await m3Api<{ channel: PlannerChannel }>(
@@ -459,12 +474,9 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
         return detail !== null && detail.events.some((e) => e.type === 'text_delta');
       });
 
-      const groupSteer = await m3Api<unknown>(
-        handle,
-        'POST',
-        `/api/channels/${piGroupId}/steer`,
-        { prompt: '[scenario:midflight-steer] Steered group topic' },
-      );
+      const groupSteer = await m3Api<unknown>(handle, 'POST', `/api/channels/${piGroupId}/steer`, {
+        prompt: '[scenario:midflight-steer] Steered group topic',
+      });
       assert.equal(groupSteer.status, 200);
       const parsedGroupSteer = SteerChannelResponseSchema.parse(groupSteer.body);
       assert.equal(parsedGroupSteer.mode, 'abort_resume');
@@ -729,12 +741,10 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
 
       assert.equal(bundle.channelQueue.getState(channelB.id).queuedCount, 0);
 
-      const imageOnly = await m3Api<unknown>(
-        handle,
-        'POST',
-        `/api/channels/${channelA.id}/queue`,
-        { content: '', attachmentIds: [attachmentId] },
-      );
+      const imageOnly = await m3Api<unknown>(handle, 'POST', `/api/channels/${channelA.id}/queue`, {
+        content: '',
+        attachmentIds: [attachmentId],
+      });
       assert.equal(imageOnly.status, 201);
 
       const msgs = await m3Api<{ messages: Message[] }>(
@@ -792,7 +802,8 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
       );
       const channel = channelRes.body.channel;
 
-      const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const tinyPng =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
       const uploadRes = await m3Api<{ attachment: { id: string } }>(
         handle,
         'POST',
@@ -965,7 +976,8 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
         },
       });
       await waitUntil(
-        () => bundle!.runs.getActiveRunsForChannel(channelId, { includeSubtasks: true }).length === 1,
+        () =>
+          bundle!.runs.getActiveRunsForChannel(channelId, { includeSubtasks: true }).length === 1,
       );
 
       // Enqueue a queued message on the channel

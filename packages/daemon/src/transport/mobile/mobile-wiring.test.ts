@@ -86,7 +86,10 @@ describe('M5 ⑦ 移动端接线（真实 daemon）', { timeout: 180_000 }, () =
       const repoDir = createTempGitRepo(iso.tmp, 'm5-mobile-repo', 'main');
       await m3Api<unknown>(handle, 'POST', '/api/workspaces', { name: 'M5 WS', repoPath: repoDir });
 
-      const mobileLines = captured.join('').split('\n').filter((l) => l.startsWith('[mobile]'));
+      const mobileLines = captured
+        .join('')
+        .split('\n')
+        .filter((l) => l.startsWith('[mobile]'));
       const originLine = mobileLines.find((l) => l.includes('https://'));
       const codeLine = mobileLines.find((l) => l.includes('配对码'));
       const fingerprintLine = mobileLines.find((l) => l.includes('指纹'));

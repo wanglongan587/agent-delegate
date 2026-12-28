@@ -26,11 +26,7 @@ export function UnsavedChangesDialog(): ReactElement | null {
       maxWidth={440}
       footer={
         <>
-          <Button
-            id="btn-unsaved-stay"
-            variant="primary"
-            onClick={cancelPendingGuardAction}
-          >
+          <Button id="btn-unsaved-stay" variant="primary" onClick={cancelPendingGuardAction}>
             继续编辑
           </Button>
           <Button

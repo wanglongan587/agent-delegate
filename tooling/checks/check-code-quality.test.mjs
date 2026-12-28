@@ -87,7 +87,10 @@ describe('tooling/checks/check-code-quality', () => {
     const { root, baselinePath } = makeTempQualityRepo();
     try {
       fs.writeFileSync(path.join(root, 'packages/web/src/ok.ts'), 'export const a = 1;\n');
-      fs.writeFileSync(path.join(root, 'packages/web/src/styles/ok.css'), '.card { color: red; }\n');
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/styles/ok.css'),
+        '.card { color: red; }\n',
+      );
 
       const okRes = await checkCodeQuality({
         repoRoot: root,
@@ -153,6 +156,47 @@ describe('tooling/checks/check-code-quality', () => {
       const inlineRules = new Set(inlineFail.violations.map((v) => v.rule));
       assert.ok(inlineRules.has('web-min-font-size'));
       assert.ok(inlineRules.has('web-no-font-smoothing'));
+
+      // Verify Prettier gate catches unformatted code and passes formatted code
+      fs.writeFileSync(
+        path.join(root, '.prettierrc.json'),
+        JSON.stringify({ singleQuote: true, trailingComma: 'all', printWidth: 100, semi: true }),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/unformatted.ts'),
+        'export const x="bad"\n',
+      );
+      const prettierFail = await checkCodeQuality({
+        repoRoot: root,
+        baselinePath,
+        eslintConfigPath: path.join(REAL_REPO_ROOT, 'eslint.config.mjs'),
+        stylelintConfigPath: path.join(REAL_REPO_ROOT, '.stylelintrc.json'),
+        prettierConfigPath: path.join(root, '.prettierrc.json'),
+      });
+      const prettierViolations = prettierFail.violations.filter((v) => v.rule === 'prettier');
+      assert.ok(
+        prettierViolations.some((v) => v.path === 'packages/web/src/unformatted.ts'),
+        `Expected prettier violation on unformatted.ts: ${formatCodeQualityReport(prettierFail)}`,
+      );
+      assert.match(formatCodeQualityReport(prettierFail), /prettier --write/);
+
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/unformatted.ts'),
+        "export const x = 'ok';\n",
+      );
+      const prettierPass = await checkCodeQuality({
+        repoRoot: root,
+        baselinePath,
+        eslintConfigPath: path.join(REAL_REPO_ROOT, 'eslint.config.mjs'),
+        stylelintConfigPath: path.join(REAL_REPO_ROOT, '.stylelintrc.json'),
+        prettierConfigPath: path.join(root, '.prettierrc.json'),
+      });
+      assert.equal(
+        prettierPass.violations.some(
+          (v) => v.rule === 'prettier' && v.path === 'packages/web/src/unformatted.ts',
+        ),
+        false,
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

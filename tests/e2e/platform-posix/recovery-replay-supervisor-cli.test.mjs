@@ -216,17 +216,26 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
             const next = await ws2.nextFrame(250);
             if (next?.json?.type === 'event' && next.json.event) ws2Events.push(next.json.event);
           } catch {}
-          const updatedLast = ws2Events.length > 0 ? ws2Events[ws2Events.length - 1].seq_id : cutoffSeq;
+          const updatedLast =
+            ws2Events.length > 0 ? ws2Events[ws2Events.length - 1].seq_id : cutoffSeq;
           return updatedLast >= latestNow;
         },
-        { timeoutMs: 8_000, intervalMs: 20, message: `ws2 did not catch up to latestSeq=${latestNow}` }
+        {
+          timeoutMs: 8_000,
+          intervalMs: 20,
+          message: `ws2 did not catch up to latestSeq=${latestNow}`,
+        },
       );
 
       const combined = [...ws1Events, ...ws2Events].filter((e) => e.seq_id <= latestNow);
       assertMonotonicEnvelopes(combined, { expectedFirstSeq: baselineSeq + 1 });
-      const dbEnvs = withOpenDb(daemon, (db) => queryEventsLog(db, { afterSeq: baselineSeq, limit: 2000 }))
-        .filter((e) => e.seq_id <= latestNow);
-      assert.deepEqual(combined.map((e) => e.seq_id), dbEnvs.map((e) => e.seq_id));
+      const dbEnvs = withOpenDb(daemon, (db) =>
+        queryEventsLog(db, { afterSeq: baselineSeq, limit: 2000 }),
+      ).filter((e) => e.seq_id <= latestNow);
+      assert.deepEqual(
+        combined.map((e) => e.seq_id),
+        dbEnvs.map((e) => e.seq_id),
+      );
 
       for (const ev of getCanonicalEventsFromDetail(detail1)) {
         if (ev.type === 'tool_call_started' || ev.type === 'tool_call_finished') {
@@ -276,7 +285,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
             }
             return false;
           },
-          { timeoutMs: 8000, message: 'Expected live setsid grandchild under T3-14' }
+          { timeoutMs: 8000, message: 'Expected live setsid grandchild under T3-14' },
         );
 
         const abortRes = await daemon.http.abortDriverRun(runId);
@@ -286,8 +295,8 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         const detail = await waitForRunTerminal(daemon, runId, { timeoutMs: 20_000 });
         assert.ok(
           getCanonicalEventsFromDetail(detail).some(
-            (e) => e.type === 'turn_failed' && e.reason === 'aborted'
-          )
+            (e) => e.type === 'turn_failed' && e.reason === 'aborted',
+          ),
         );
 
         for (const pid of [supervisedPid, ...grandchildPids].filter(Boolean)) {
@@ -302,7 +311,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         assert.equal(procAfter.stop_requested, 1);
         assert.equal(procAfter.status, 'stopped');
         assert.ok(procAfter.finished_at);
-      }
+      },
     );
   });
 
@@ -332,7 +341,9 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         trustMode: 'full_trust',
       });
       assert.equal(turn2.detail.status, 'failed');
-      const failEv = getCanonicalEventsFromDetail(turn2.detail).find((e) => e.type === 'turn_failed');
+      const failEv = getCanonicalEventsFromDetail(turn2.detail).find(
+        (e) => e.type === 'turn_failed',
+      );
       assert.ok(failEv && failEv.reason === 'rate_limited');
       assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700);
 
@@ -348,7 +359,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       assert.equal(
         collectTextDeltas(getCanonicalEventsFromDetail(turn3.detail)).includes('MEM-77'),
         true,
-        `${adapterId} Turn 3 must recall MEM-77 after rate limit`
+        `${adapterId} Turn 3 must recall MEM-77 after rate limit`,
       );
     }
     repo.assertZeroGitPollution('T3-15 rate-limit resume');
@@ -366,7 +377,10 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         quotaFile = path.join(world.rootDir, 't316-quota.json');
         fs.writeFileSync(
           quotaFile,
-          JSON.stringify({ usedPercent: 75, resetsAtUnixSec: Math.floor((Date.now() + 2 * 3600_000) / 1000) })
+          JSON.stringify({
+            usedPercent: 75,
+            resetsAtUnixSec: Math.floor((Date.now() + 2 * 3600_000) / 1000),
+          }),
         );
         const codexStub = world.writeCliStub('codex-t316', buildDynamicCodexQuotaStub(quotaFile));
         return {
@@ -379,7 +393,9 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         };
       },
       async (daemon) => {
-        const scan1 = await daemon.http.scanDoctor({ body: { includeQuota: true, timeoutMs: 5000 } });
+        const scan1 = await daemon.http.scanDoctor({
+          body: { includeQuota: true, timeoutMs: 5000 },
+        });
         assert.equal(scan1.status, 200);
         const byId1 = Object.fromEntries(scan1.json.adapters.map((a) => [a.adapterId, a]));
         assert.equal(byId1.opencode.installed, false);
@@ -396,15 +412,20 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
 
         fs.writeFileSync(
           quotaFile,
-          JSON.stringify({ usedPercent: 96, resetsAtUnixSec: Math.floor((Date.now() + 2 * 3600_000) / 1000) })
+          JSON.stringify({
+            usedPercent: 96,
+            resetsAtUnixSec: Math.floor((Date.now() + 2 * 3600_000) / 1000),
+          }),
         );
-        const scan2 = await daemon.http.scanDoctor({ body: { includeQuota: true, timeoutMs: 5000 } });
+        const scan2 = await daemon.http.scanDoctor({
+          body: { includeQuota: true, timeoutMs: 5000 },
+        });
         assert.equal(scan2.status, 200);
         const codex2 = scan2.json.adapters.find((a) => a.adapterId === 'codex');
         assert.equal(codex2?.quota?.primary?.usedPercent, 96);
         assert.equal(codex2?.quota?.blocked, true);
         assert.equal(codex2?.quota?.recommendedMaxParallel, 0);
-      }
+      },
     );
   });
 
@@ -468,7 +489,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
           '--wait',
           '--json',
         ],
-        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker }
+        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker },
       );
       assertCleanCliResult(waitRun, { expectedExit: 0 });
       assert.equal(waitRun.json?.status, 'completed');
@@ -486,7 +507,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
           'strict',
           '--json',
         ],
-        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker }
+        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker },
       );
       assertCleanCliResult(permRun, { expectedExit: 0 });
       const permRunId = permRun.json?.runId;
@@ -504,10 +525,11 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       const reqId = extractCanonicalEvent(JSON.parse(permLine)).event.requestId;
       assert.ok(reqId);
 
-      const approveRes = await runCli(
-        ['approve', reqId, '--decision', 'allow_once', '--json'],
-        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker }
-      );
+      const approveRes = await runCli(['approve', reqId, '--decision', 'allow_once', '--json'], {
+        stateDir: world.stateDir,
+        env: cliEnv,
+        tracker: world.tracker,
+      });
       assertCleanCliResult(approveRes, { expectedExit: 0 });
       await watcher.waitForLine((line) => {
         try {
@@ -529,7 +551,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
           repo.repoDir,
           '--json',
         ],
-        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker }
+        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker },
       );
       assertCleanCliResult(hangRun, { expectedExit: 0 });
       const hangRunId = hangRun.json?.runId;
@@ -542,7 +564,11 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       await watcher.waitForLine((line) => {
         try {
           const ex = extractCanonicalEvent(JSON.parse(line));
-          return ex?.runId === hangRunId && ex?.canonicalType === 'turn_failed' && ex?.event?.reason === 'aborted';
+          return (
+            ex?.runId === hangRunId &&
+            ex?.canonicalType === 'turn_failed' &&
+            ex?.event?.reason === 'aborted'
+          );
         } catch {
           return false;
         }
@@ -608,7 +634,10 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
 
       await daemon1.kill9();
       daemon1 = null;
-      await world.tracker.killProcessTree(hangProc.pid, { pgid: hangProc.pgid ?? hangProc.pid, graceMs: 150 });
+      await world.tracker.killProcessTree(hangProc.pid, {
+        pgid: hangProc.pgid ?? hangProc.pid,
+        graceMs: 150,
+      });
 
       const recycledRowId = 'pr-recycled-innocent-t318';
       const db = openStateDb(world.stateDir, { readOnly: false, tracker: world.tracker });
@@ -632,7 +661,11 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       });
 
       assert.equal(innocent.isAlive(), true, 'Recycled innocent process must stay alive!');
-      assert.equal(innocent.wasSignaled(), false, 'Recycled innocent process must NEVER be signaled!');
+      assert.equal(
+        innocent.wasSignaled(),
+        false,
+        'Recycled innocent process must NEVER be signaled!',
+      );
 
       const [reconciledHang, reconciledInnocent] = withOpenDb(daemon2, (roDb) => [
         getProcessRun(roDb, running.processRunId),
@@ -643,10 +676,12 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       assert.ok(['failed', 'stopped'].includes(reconciledInnocent?.status));
       assert.ok(reconciledInnocent?.finished_at);
 
-      const postBootEvents = withOpenDb(daemon2, (roDb) => queryEventsLog(roDb, { afterSeq: 0, limit: 500 }));
+      const postBootEvents = withOpenDb(daemon2, (roDb) =>
+        queryEventsLog(roDb, { afterSeq: 0, limit: 500 }),
+      );
       assert.ok(
         postBootEvents.some((e) => /reconcil|failed|stopped/i.test(e.event_type)),
-        'Expected reconciliation event persisted to events_log'
+        'Expected reconciliation event persisted to events_log',
       );
 
       const freshRun = await startAndWaitForDriverRun(daemon2, {
@@ -742,7 +777,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         assertCleanCliResult(page2, { expectedExit: 0 });
         assert.ok(page2.ndjson.length >= 1);
         assertMonotonicEnvelopes([...page1.ndjson, ...page2.ndjson], { expectedFirstSeq: 1 });
-      }
+      },
     );
   });
 
@@ -771,12 +806,25 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         assert.equal(claudeRun.detail.status, 'completed');
 
         const events = getCanonicalEventsFromDetail(claudeRun.detail);
-        const giantStart = events.find((e) => e.type === 'tool_call_started' && e.toolCallId === 'tc_giant_1');
-        const giantEnd = events.find((e) => e.type === 'tool_call_finished' && e.toolCallId === 'tc_giant_1');
-        assert.ok(giantStart && giantEnd, 'Expected giant tool_call_started and subsequent tool_call_finished');
-        assert.ok(giantStart.rawPointer.byteLength > 256 * 1024, `Expected >256 KiB slice, got ${giantStart.rawPointer.byteLength}`);
+        const giantStart = events.find(
+          (e) => e.type === 'tool_call_started' && e.toolCallId === 'tc_giant_1',
+        );
+        const giantEnd = events.find(
+          (e) => e.type === 'tool_call_finished' && e.toolCallId === 'tc_giant_1',
+        );
+        assert.ok(
+          giantStart && giantEnd,
+          'Expected giant tool_call_started and subsequent tool_call_finished',
+        );
+        assert.ok(
+          giantStart.rawPointer.byteLength > 256 * 1024,
+          `Expected >256 KiB slice, got ${giantStart.rawPointer.byteLength}`,
+        );
 
-        const slicedStart = assertRawLogPointerSlice(giantStart.rawPointer, 'T3-20 giant >256KiB slice');
+        const slicedStart = assertRawLogPointerSlice(
+          giantStart.rawPointer,
+          'T3-20 giant >256KiB slice',
+        );
         assert.ok(slicedStart.text.includes('🚀测试'));
         const slicedEnd = assertRawLogPointerSlice(giantEnd.rawPointer, 'T3-20 post-giant slice');
         assert.ok(slicedEnd.text.includes('after-giant-ok-中文🧪'));
@@ -789,7 +837,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         });
         assert.equal(ocMalformed.detail.status, 'completed');
         assert.equal((await daemon.http.getHealth()).status, 200);
-      }
+      },
     );
   });
 
@@ -835,7 +883,11 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
           } catch {}
           return fastEnvs.length > 0 && fastEnvs[fastEnvs.length - 1].seq_id >= headSeq;
         },
-        { timeoutMs: 8000, intervalMs: 20, message: 'Fast WS subscriber was head-of-line blocked by slow consumer' }
+        {
+          timeoutMs: 8000,
+          intervalMs: 20,
+          message: 'Fast WS subscriber was head-of-line blocked by slow consumer',
+        },
       );
       assertMonotonicEnvelopes(fastEnvs, { expectedFirstSeq: seqBefore + 1 });
       assert.equal((await daemon.http.getHealth()).status, 200);
@@ -861,9 +913,12 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
               const next = await wsSlow.nextFrame(200);
               if (next?.json?.type === 'event' && next.json.event) slowEnvs.push(next.json.event);
             } catch {}
-            return wsSlow.isClosed() || (slowEnvs.length > 0 && slowEnvs[slowEnvs.length - 1].seq_id >= headSeq);
+            return (
+              wsSlow.isClosed() ||
+              (slowEnvs.length > 0 && slowEnvs[slowEnvs.length - 1].seq_id >= headSeq)
+            );
           },
-          { timeoutMs: 5000, intervalMs: 25 }
+          { timeoutMs: 5000, intervalMs: 25 },
         );
       }
 
@@ -878,7 +933,10 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
           await wsSlow2.close(1000, 'done');
         }
       } else {
-        assertMonotonicEnvelopes(slowEnvs.filter((e) => e.seq_id <= headSeq), { expectedFirstSeq: seqBefore + 1 });
+        assertMonotonicEnvelopes(
+          slowEnvs.filter((e) => e.seq_id <= headSeq),
+          { expectedFirstSeq: seqBefore + 1 },
+        );
       }
     } finally {
       await wsFast.close(1000, 'done');
@@ -904,14 +962,35 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       const { request } = await waitForPendingPermission(daemon, { runId });
       const mcpCfg = findSandboxMcpConfig(daemon.stateDir, sessionId, { verifyMode: true });
 
-      for (const badHdrs of [{ hostHeader: 'evil.rebind.test' }, { originHeader: 'https://evil.csrf.test' }]) {
-        assert.equal((await daemon.http.startDriverRun({ adapterId: 'pi', prompt: 'hi' }, badHdrs)).status, 403);
+      for (const badHdrs of [
+        { hostHeader: 'evil.rebind.test' },
+        { originHeader: 'https://evil.csrf.test' },
+      ]) {
+        assert.equal(
+          (await daemon.http.startDriverRun({ adapterId: 'pi', prompt: 'hi' }, badHdrs)).status,
+          403,
+        );
         assert.equal((await daemon.http.abortDriverRun(runId, {}, badHdrs)).status, 403);
-        assert.equal((await daemon.http.resolvePermission(request.requestId, { decision: 'allow_once' }, badHdrs)).status, 403);
+        assert.equal(
+          (
+            await daemon.http.resolvePermission(
+              request.requestId,
+              { decision: 'allow_once' },
+              badHdrs,
+            )
+          ).status,
+          403,
+        );
         assert.equal((await daemon.http.scanDoctor(badHdrs)).status, 403);
         assert.equal(
-          (await daemon.http.mcpRequest('POST', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { sessionToken: mcpCfg.sessionMcpToken, ...badHdrs })).status,
-          403
+          (
+            await daemon.http.mcpRequest(
+              'POST',
+              { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+              { sessionToken: mcpCfg.sessionMcpToken, ...badHdrs },
+            )
+          ).status,
+          403,
         );
         const wsBlocked = await daemon.connectWs(badHdrs);
         assert.equal(wsBlocked.upgraded, false);
@@ -926,13 +1005,16 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
 
       // Confirm zero state mutation occurred
       const stillPending = await daemon.http.listPermissions({ status: 'pending', runId });
-      assert.equal(stillPending.json.requests.some((r) => r.requestId === request.requestId), true);
+      assert.equal(
+        stillPending.json.requests.some((r) => r.requestId === request.requestId),
+        true,
+      );
 
       // Legitimate same-origin resolve succeeds
       const legit = await daemon.http.resolvePermission(
         request.requestId,
         { decision: 'allow_once' },
-        { originHeader: `http://127.0.0.1:${daemon.port}` }
+        { originHeader: `http://127.0.0.1:${daemon.port}` },
       );
       assert.equal(legit.status, 200);
       assert.equal((await waitForRunTerminal(daemon, runId)).status, 'completed');
@@ -977,7 +1059,10 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       });
       assert.equal(run2.detail.status, 'completed');
       const seqAfter2 = await daemon2.latestSeqId();
-      assert.ok(seqAfter2 > seqAfter1, `Expected seqAfter2 (${seqAfter2}) > seqAfter1 (${seqAfter1})`);
+      assert.ok(
+        seqAfter2 > seqAfter1,
+        `Expected seqAfter2 (${seqAfter2}) > seqAfter1 (${seqAfter1})`,
+      );
 
       const { ws, replay } = await connectBrowserWs(daemon2, { afterSeq: 0 });
       try {
@@ -1010,7 +1095,10 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
     const detail = await waitForRunTerminal(daemon, runId, { timeoutMs: 8_000 });
     const elapsed = Date.now() - startedAt;
     assert.ok(elapsed < 6000, `Expected timeoutMs=650 run to terminate quickly, took ${elapsed}ms`);
-    assert.ok(['timed_out', 'failed', 'aborted'].includes(detail.status), `Unexpected status: ${detail.status}`);
+    assert.ok(
+      ['timed_out', 'failed', 'aborted'].includes(detail.status),
+      `Unexpected status: ${detail.status}`,
+    );
     assert.ok(getCanonicalEventsFromDetail(detail).some((e) => e.type === 'turn_failed'));
 
     const procRow = withOpenDb(daemon, (db) => getProcessRun(db, detail.processRunId));

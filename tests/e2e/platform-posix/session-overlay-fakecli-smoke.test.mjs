@@ -419,12 +419,12 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       assert.equal(
         combinedMaterial.includes('PERSONA_MARKER_900'),
         true,
-        'Expected PERSONA_MARKER_900 in sandbox prompt artifacts or command_json'
+        'Expected PERSONA_MARKER_900 in sandbox prompt artifacts or command_json',
       );
       assert.equal(
         combinedMaterial.includes('WS_MEM_MARKER_901'),
         true,
-        'Expected WS_MEM_MARKER_901 workspace memory in sandbox prompt artifacts or command_json'
+        'Expected WS_MEM_MARKER_901 workspace memory in sandbox prompt artifacts or command_json',
       );
       assert.equal(fs.existsSync(path.join(repo.repoDir, 'CLAUDE.md')), false);
       assert.equal(fs.existsSync(path.join(repo.repoDir, 'AGENTS.md')), false);
@@ -438,7 +438,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       const { skillDir, skillMdPath } = createSkillFixture(
         path.join(daemon.stateDir, 'skills'),
         'tdd-guide',
-        '# TDD Skill\nAlways write failing test first.\n'
+        '# TDD Skill\nAlways write failing test first.\n',
       );
 
       const { detail } = await startAndWaitForDriverRun(daemon, {
@@ -459,11 +459,11 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           s.exists &&
           (s.realPath === realSkillDir ||
             s.realPath === realSkillMd ||
-            (s.realPath && s.realPath.startsWith(`${realSkillDir}${path.sep}`)))
+            (s.realPath && s.realPath.startsWith(`${realSkillDir}${path.sep}`))),
       );
       assert.ok(
         matchedLink,
-        `Expected symlink resolving to ${realSkillDir} inside sandbox; found: ${JSON.stringify(walked.symlinks)}`
+        `Expected symlink resolving to ${realSkillDir} inside sandbox; found: ${JSON.stringify(walked.symlinks)}`,
       );
       const exposedSkillMd =
         matchedLink.realPath === realSkillMd
@@ -493,11 +493,15 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       assert.equal(
         mcpCfg.mcpUrl.includes(`http://127.0.0.1:${daemon.port}/mcp`),
         true,
-        `Expected loopback /mcp URL on port ${daemon.port}, got ${mcpCfg.mcpUrl}`
+        `Expected loopback /mcp URL on port ${daemon.port}, got ${mcpCfg.mcpUrl}`,
       );
       assert.ok(mcpCfg.sessionMcpToken.length >= 16, 'Expected high-entropy sessionMcpToken');
       assert.notEqual(mcpCfg.sessionMcpToken, masterToken);
-      assert.equal(mcpCfg.rawText.includes(masterToken), false, 'MCP config leaked master daemon_token');
+      assert.equal(
+        mcpCfg.rawText.includes(masterToken),
+        false,
+        'MCP config leaked master daemon_token',
+      );
       repo.assertZeroGitPollution('F13-T1-04 MCP config must stay outside repo');
     });
 
@@ -553,7 +557,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           assert.equal(sha256File(piAuthSrc), piAuthHashBefore);
           assert.equal(sha256File(piModelsSrc), piModelsHashBefore);
           repo.assertZeroGitPollution('F13-T1-05 auth symlinking');
-        }
+        },
       );
     });
 
@@ -600,7 +604,9 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           assert.equal(run1.detail.status, 'completed');
           assert.equal(run2.detail.status, 'completed');
 
-          const spawns = readTraceRecords(tracePath).filter((r) => r.kind === 'spawn' && !r.argv.includes('--version'));
+          const spawns = readTraceRecords(tracePath).filter(
+            (r) => r.kind === 'spawn' && !r.argv.includes('--version'),
+          );
           assert.ok(spawns.length >= 2, `Expected >= 2 run spawn traces, got ${spawns.length}`);
           for (const rec of spawns) {
             assert.equal(rec.env.ANTHROPIC_API_KEY, 'sk-ant-e2e-whitelist');
@@ -614,7 +620,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           assertSandboxPermissionHygiene(daemon.stateDir, 'sess-conc-1');
           assertSandboxPermissionHygiene(daemon.stateDir, 'sess-conc-2');
           repo.assertZeroGitPollution('F13-T1-06 concurrent same-repo runs');
-        }
+        },
       );
     });
   });
@@ -657,9 +663,9 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
               label: `F14-T1-01 event[${idx}] ${ev.type}`,
               schemaNames: ['CanonicalAgentEvent'],
               value: ev,
-            }))
+            })),
           );
-        }
+        },
       );
     });
 
@@ -675,8 +681,10 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       });
       assert.equal(fullRun.detail.status, 'completed');
       assert.equal(
-        getCanonicalEventsFromDetail(fullRun.detail).filter((e) => e.type === 'permission_requested').length,
-        0
+        getCanonicalEventsFromDetail(fullRun.detail).filter(
+          (e) => e.type === 'permission_requested',
+        ).length,
+        0,
       );
 
       const smartRun = await startAndWaitForDriverRun(daemon, {
@@ -687,8 +695,10 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       });
       assert.equal(smartRun.detail.status, 'completed');
       assert.equal(
-        getCanonicalEventsFromDetail(smartRun.detail).filter((e) => e.type === 'permission_requested').length,
-        0
+        getCanonicalEventsFromDetail(smartRun.detail).filter(
+          (e) => e.type === 'permission_requested',
+        ).length,
+        0,
       );
 
       const strictStart = await startDriverRunChecked(daemon, {
@@ -709,7 +719,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       const strictDetail = await waitForRunTerminal(daemon, strictStart.runId);
       assert.equal(strictDetail.status, 'completed');
       assert.ok(
-        getCanonicalEventsFromDetail(strictDetail).some((e) => e.type === 'permission_requested')
+        getCanonicalEventsFromDetail(strictDetail).some((e) => e.type === 'permission_requested'),
       );
     });
 
@@ -763,7 +773,9 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         assert.equal(detail.status, 'completed');
 
         const dbRow = withOpenDb(daemon, (db) =>
-          db.prepare('SELECT status, decision, resolved_at FROM permission_requests WHERE id = ?').get(request.requestId)
+          db
+            .prepare('SELECT status, decision, resolved_at FROM permission_requests WHERE id = ?')
+            .get(request.requestId),
         );
         assert.ok(dbRow, 'Expected persisted row in SQLite permission_requests');
         assert.equal(dbRow.status, 'approved');
@@ -813,26 +825,49 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
 
           const allPerms = await daemon.http.listPermissions({ sessionId });
           assert.equal(allPerms.status, 200);
-          assert.equal(allPerms.json.requests.length, 1, 'Expected only 1 interactive prompt; second call auto-approved');
+          assert.equal(
+            allPerms.json.requests.length,
+            1,
+            'Expected only 1 interactive prompt; second call auto-approved',
+          );
 
           const assistantText = collectTextDeltas(getCanonicalEventsFromDetail(detail)).trim();
-          assert.ok(assistantText.length > 0, 'Expected assistant text summarizing both approve_tool responses');
+          assert.ok(
+            assistantText.length > 0,
+            'Expected assistant text summarizing both approve_tool responses',
+          );
           const summary = JSON.parse(assistantText);
-          assert.equal(summary.firstStatus, 200, `First approve_tool HTTP status must be 200: ${assistantText}`);
-          assert.equal(summary.secondStatus, 200, `Second approve_tool HTTP status must be 200: ${assistantText}`);
-          assert.notEqual(summary.first?.isError, true, `First approve_tool must not return isError: ${assistantText}`);
-          assert.notEqual(summary.second?.isError, true, `Second approve_tool must not return isError: ${assistantText}`);
+          assert.equal(
+            summary.firstStatus,
+            200,
+            `First approve_tool HTTP status must be 200: ${assistantText}`,
+          );
+          assert.equal(
+            summary.secondStatus,
+            200,
+            `Second approve_tool HTTP status must be 200: ${assistantText}`,
+          );
+          assert.notEqual(
+            summary.first?.isError,
+            true,
+            `First approve_tool must not return isError: ${assistantText}`,
+          );
+          assert.notEqual(
+            summary.second?.isError,
+            true,
+            `Second approve_tool must not return isError: ${assistantText}`,
+          );
           assert.equal(
             hasMcpToolBehavior(summary.first, 'allow'),
             true,
-            `Expected first approve_tool call to return behavior=allow: ${assistantText}`
+            `Expected first approve_tool call to return behavior=allow: ${assistantText}`,
           );
           assert.equal(
             hasMcpToolBehavior(summary.second, 'allow'),
             true,
-            `Expected second approve_tool call to return behavior=allow: ${assistantText}`
+            `Expected second approve_tool call to return behavior=allow: ${assistantText}`,
           );
-        }
+        },
       );
     });
 
@@ -859,17 +894,23 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
 
       const procRow = withOpenDb(daemon, (db) => getProcessRun(db, l1Run.detail.processRunId));
       assert.ok(procRow);
-      assert.notEqual(procRow.cwd, repo.repoDir, 'Repo-less L1 run must not execute in target repo cwd');
+      assert.notEqual(
+        procRow.cwd,
+        repo.repoDir,
+        'Repo-less L1 run must not execute in target repo cwd',
+      );
       assert.equal(
         procRow.cwd.startsWith(path.join(daemon.stateDir, 'sessions')),
         true,
-        `Expected isolated sandbox cwd for L1 run, got ${procRow.cwd}`
+        `Expected isolated sandbox cwd for L1 run, got ${procRow.cwd}`,
       );
       const argv = JSON.parse(procRow.command_json);
       assert.equal(
-        argv.includes('--tools') || argv.includes('--disallowedTools') || argv.includes('--no-tools'),
+        argv.includes('--tools') ||
+          argv.includes('--disallowedTools') ||
+          argv.includes('--no-tools'),
         true,
-        `Expected toolless restriction flags in L1 argv: ${JSON.stringify(argv)}`
+        `Expected toolless restriction flags in L1 argv: ${JSON.stringify(argv)}`,
       );
 
       const cliRes = await daemon.runCli([
@@ -910,7 +951,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
             'allowed/a.txt',
             'allowed/new-feature.ts',
           ]);
-        }
+        },
       );
     });
   });
@@ -940,7 +981,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         assert.equal(models.exitCode, 0, `fake-pi --list-models failed: ${models.stderr}`);
         assert.ok(
           models.lines.some((line) => /[a-z0-9_-]+\/[a-z0-9._-]+/i.test(line)),
-          `Expected >= 1 provider/model line from fake-pi --list-models, got:\n${models.stdout}`
+          `Expected >= 1 provider/model line from fake-pi --list-models, got:\n${models.stdout}`,
         );
       } finally {
         await world.cleanup();
@@ -954,12 +995,15 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         const claudeInput =
           JSON.stringify({
             type: 'user',
-            message: { role: 'user', content: [{ type: 'text', text: '[scenario:happy-chat] hi' }] },
+            message: {
+              role: 'user',
+              content: [{ type: 'text', text: '[scenario:happy-chat] hi' }],
+            },
           }) + '\n';
         const claudeRes = await spawnStandaloneFakeCli(
           FAKE_BINS.claude,
           ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
-          { input: claudeInput, tracker: world.tracker }
+          { input: claudeInput, tracker: world.tracker },
         );
         assert.equal(claudeRes.exitCode, 0, `fake-claude failed: ${claudeRes.stderr}`);
         assert.ok(claudeRes.jsonLines.some((m) => m.type === 'system' && m.session_id));
@@ -984,21 +1028,33 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           while ((idx = codexBuf.indexOf('\n')) >= 0) {
             const line = codexBuf.slice(0, idx).trim();
             codexBuf = codexBuf.slice(idx + 1);
-            try { codexRpcMsgs.push(JSON.parse(line)); } catch {}
+            try {
+              codexRpcMsgs.push(JSON.parse(line));
+            } catch {}
           }
         });
         const sendRpc = (obj) => codexRpc.stdin.write(JSON.stringify(obj) + '\n');
         try {
-          sendRpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'e2e', version: '1.0' } } });
+          sendRpc({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: { clientInfo: { name: 'e2e', version: '1.0' } },
+          });
           await eventually(() => codexRpcMsgs.some((m) => m.id === 1 && m.result), {
             timeoutMs: 5000,
             message: 'fake-codex app-server initialize response missing',
           });
           sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} });
-          sendRpc({ jsonrpc: '2.0', id: 2, method: 'thread/start', params: { cwd: world.rootDir } });
+          sendRpc({
+            jsonrpc: '2.0',
+            id: 2,
+            method: 'thread/start',
+            params: { cwd: world.rootDir },
+          });
           const threadResp = await eventually(
             () => codexRpcMsgs.find((m) => m.id === 2 && m.result),
-            { timeoutMs: 5000, message: 'fake-codex thread/start response missing' }
+            { timeoutMs: 5000, message: 'fake-codex thread/start response missing' },
           );
           const threadId = threadResp.result?.thread?.id || threadResp.result?.threadId;
           assert.ok(typeof threadId === 'string' && threadId.length > 0);
@@ -1020,32 +1076,46 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         const codexExec = await spawnStandaloneFakeCli(
           FAKE_BINS.codex,
           ['exec', '--json', '[scenario:happy-chat] fallback'],
-          { tracker: world.tracker }
+          { tracker: world.tracker },
         );
         assert.equal(codexExec.exitCode, 0, `fake-codex exec failed: ${codexExec.stderr}`);
         assert.ok(codexExec.jsonLines.some((m) => m.type === 'thread.started' && m.thread_id));
 
         // 3a. fake-opencode serve + SSE /event
         const ocPassword = 'fake-oc-serve-secret';
-        const ocServe = spawnFakeCliProcess(FAKE_BINS.opencode, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env: {
-            ...process.env,
-            HOME: world.fakeHome,
-            FAKE_CLI_STATE_DIR: path.join(world.rootDir, 'fake-cli-state'),
-            ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
-            OPENCODE_SERVER_PASSWORD: ocPassword,
+        const ocServe = spawnFakeCliProcess(
+          FAKE_BINS.opencode,
+          ['serve', '--hostname', '127.0.0.1', '--port', '0'],
+          {
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: {
+              ...process.env,
+              HOME: world.fakeHome,
+              FAKE_CLI_STATE_DIR: path.join(world.rootDir, 'fake-cli-state'),
+              ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
+              OPENCODE_SERVER_PASSWORD: ocPassword,
+            },
           },
-        });
+        );
         world.tracker.trackProcess(ocServe, { label: 'standalone-fake-opencode-serve' });
         let ocOut = '';
-        ocServe.stdout.on('data', (c) => { ocOut += c.toString('utf8'); });
-        ocServe.stderr.on('data', (c) => { ocOut += c.toString('utf8'); });
+        ocServe.stdout.on('data', (c) => {
+          ocOut += c.toString('utf8');
+        });
+        ocServe.stderr.on('data', (c) => {
+          ocOut += c.toString('utf8');
+        });
         try {
-          const ocPort = await eventually(() => {
-            const m = /127\.0\.0\.1:(\d+)/.exec(ocOut);
-            return m ? Number(m[1]) : 0;
-          }, { timeoutMs: 5000, message: `fake-opencode serve did not print loopback port: ${ocOut}` });
+          const ocPort = await eventually(
+            () => {
+              const m = /127\.0\.0\.1:(\d+)/.exec(ocOut);
+              return m ? Number(m[1]) : 0;
+            },
+            {
+              timeoutMs: 5000,
+              message: `fake-opencode serve did not print loopback port: ${ocOut}`,
+            },
+          );
           const basicAuth = 'Basic ' + Buffer.from(`opencode:${ocPassword}`).toString('base64');
           const sse = await openSseStream({
             connectHost: '127.0.0.1',
@@ -1054,7 +1124,11 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
             authorizationHeader: basicAuth,
             tracker: world.tracker,
           });
-          assert.equal(sse.ok, true, `Expected SSE 200 from fake-opencode serve /event, got ${sse.status}`);
+          assert.equal(
+            sse.ok,
+            true,
+            `Expected SSE 200 from fake-opencode serve /event, got ${sse.status}`,
+          );
           const sessRes = await rawHttpRequest({
             connectHost: '127.0.0.1',
             connectPort: ocPort,
@@ -1064,7 +1138,11 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
             body: {},
             tracker: world.tracker,
           });
-          assert.equal([200, 201].includes(sessRes.status), true, `POST /session failed: ${sessRes.status} ${sessRes.text}`);
+          assert.equal(
+            [200, 201].includes(sessRes.status),
+            true,
+            `POST /session failed: ${sessRes.status} ${sessRes.text}`,
+          );
           assert.ok(sessRes.json?.id || sessRes.json?.sessionId);
           sse.close();
         } finally {
@@ -1075,7 +1153,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         const ocRun = await spawnStandaloneFakeCli(
           FAKE_BINS.opencode,
           ['run', '--format', 'json', '[scenario:happy-chat] fallback'],
-          { tracker: world.tracker }
+          { tracker: world.tracker },
         );
         assert.equal(ocRun.exitCode, 0, `fake-opencode run failed: ${ocRun.stderr}`);
         assert.ok(ocRun.jsonLines.some((m) => m.sessionID || m.sessionId));
@@ -1085,12 +1163,16 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         const piRes = await spawnStandaloneFakeCli(
           FAKE_BINS.pi,
           ['--mode', 'json', '--session', piSessPath, '[scenario:happy-chat] hello pi'],
-          { tracker: world.tracker }
+          { tracker: world.tracker },
         );
         assert.equal(piRes.exitCode, 0, `fake-pi failed: ${piRes.stderr}`);
         assert.ok(piRes.jsonLines.some((m) => m.type === 'session' && m.id));
         assert.ok(piRes.jsonLines.some((m) => m.type === 'agent_end'));
-        assert.equal(fs.existsSync(piSessPath), true, 'Expected fake-pi to persist --session JSONL file');
+        assert.equal(
+          fs.existsSync(piSessPath),
+          true,
+          'Expected fake-pi to persist --session JSONL file',
+        );
       } finally {
         await world.cleanup();
       }
@@ -1107,10 +1189,13 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           input:
             JSON.stringify({
               type: 'user',
-              message: { role: 'user', content: [{ type: 'text', text: '[scenario:happy-chat] standalone' }] },
+              message: {
+                role: 'user',
+                content: [{ type: 'text', text: '[scenario:happy-chat] standalone' }],
+              },
             }) + '\n',
           tracker: world.tracker,
-        }
+        },
       );
       assert.equal(standaloneChat.exitCode, 0);
       assert.ok(standaloneChat.jsonLines.some((m) => m.type === 'result' && !m.is_error));
@@ -1136,7 +1221,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       });
       assert.equal(toolsRun.detail.status, 'completed');
       const toolEvents = getCanonicalEventsFromDetail(toolsRun.detail).filter(
-        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished'
+        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished',
       );
       assert.ok(toolEvents.length >= 2);
       for (const ev of toolEvents) {
@@ -1153,19 +1238,19 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       const piT1 = await spawnStandaloneFakeCli(
         FAKE_BINS.pi,
         ['--mode', 'json', '--session', piSessFile, '[scenario:resume-memory] REMEMBER_TOKEN_7749'],
-        { tracker: world.tracker }
+        { tracker: world.tracker },
       );
       assert.equal(piT1.exitCode, 0);
       const piT2 = await spawnStandaloneFakeCli(
         FAKE_BINS.pi,
         ['--mode', 'json', '--session', piSessFile, '[scenario:resume-memory] recall'],
-        { tracker: world.tracker }
+        { tracker: world.tracker },
       );
       assert.equal(piT2.exitCode, 0);
       assert.equal(
         piT2.stdout.includes('REMEMBER_TOKEN_7749'),
         true,
-        `Expected standalone fake-pi Turn 2 to recall REMEMBER_TOKEN_7749:\n${piT2.stdout}`
+        `Expected standalone fake-pi Turn 2 to recall REMEMBER_TOKEN_7749:\n${piT2.stdout}`,
       );
 
       // End-to-end Daemon multi-turn resume check
@@ -1194,7 +1279,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       assert.equal(
         recalledText.includes('REMEMBER_TOKEN_7749'),
         true,
-        `Expected Turn 2 text_delta to recall REMEMBER_TOKEN_7749, got: ${recalledText}`
+        `Expected Turn 2 text_delta to recall REMEMBER_TOKEN_7749, got: ${recalledText}`,
       );
     });
 
@@ -1221,13 +1306,23 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           } catch {
             res.writeHead(400, { 'Content-Type': 'application/json' });
             res.end(
-              JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: null,
+                error: { code: -32700, message: 'Parse error' },
+              }),
             );
             return;
           }
           if (msg.method === 'initialize') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} } } }));
+            res.end(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: msg.id,
+                result: { protocolVersion: '2025-03-26', capabilities: { tools: {} } },
+              }),
+            );
             return;
           }
           if (msg.method === 'notifications/initialized') {
@@ -1244,10 +1339,15 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
                   jsonrpc: '2.0',
                   id: msg.id,
                   result: {
-                    content: [{ type: 'text', text: JSON.stringify({ behavior: 'allow', decision: 'allow_once' }) }],
+                    content: [
+                      {
+                        type: 'text',
+                        text: JSON.stringify({ behavior: 'allow', decision: 'allow_once' }),
+                      },
+                    ],
                     structuredContent: { behavior: 'allow', decision: 'allow_once' },
                   },
-                })
+                }),
               );
             };
             return;
@@ -1270,7 +1370,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
             },
           },
         }),
-        { mode: 0o600 }
+        { mode: 0o600 },
       );
 
       let standaloneChildExited = false;
@@ -1296,7 +1396,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
             ...process.env,
             FAKE_CLI_STATE_DIR: path.join(world.rootDir, 'fake-cli-state'),
           },
-        }
+        },
       );
       world.tracker.trackProcess(standaloneChild, { label: 'standalone-f15-perm' });
       const standaloneExit = new Promise((resolve) => {
@@ -1310,8 +1410,11 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         standaloneChild.stdin.write(
           JSON.stringify({
             type: 'user',
-            message: { role: 'user', content: [{ type: 'text', text: '[scenario:permission-hang] wait for mcp' }] },
-          }) + '\n'
+            message: {
+              role: 'user',
+              content: [{ type: 'text', text: '[scenario:permission-hang] wait for mcp' }],
+            },
+          }) + '\n',
         );
         standaloneChild.stdin.end();
 
@@ -1320,7 +1423,11 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           message: 'Standalone fake-claude did not call /mcp approve_tool',
         });
         await sleep(150);
-        assert.equal(standaloneChildExited, false, 'fake-claude must stay suspended until /mcp responds');
+        assert.equal(
+          standaloneChildExited,
+          false,
+          'fake-claude must stay suspended until /mcp responds',
+        );
         releaseApproval();
         const code = await standaloneExit;
         assert.equal(code, 0, 'Standalone fake-claude should exit 0 once approved');
@@ -1338,7 +1445,9 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId: started.runId });
-      const resolved = await daemon.http.resolvePermission(request.requestId, { decision: 'allow_once' });
+      const resolved = await daemon.http.resolvePermission(request.requestId, {
+        decision: 'allow_once',
+      });
       assert.equal(resolved.status, 200);
       const detail = await waitForRunTerminal(daemon, started.runId);
       assert.equal(detail.status, 'completed');
@@ -1355,10 +1464,13 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
             input:
               JSON.stringify({
                 type: 'user',
-                message: { role: 'user', content: [{ type: 'text', text: 'plain user prompt without markers' }] },
+                message: {
+                  role: 'user',
+                  content: [{ type: 'text', text: 'plain user prompt without markers' }],
+                },
               }) + '\n',
             tracker: world.tracker,
-          }
+          },
         );
         assert.equal(standalone.exitCode, 0);
         assert.ok(
@@ -1366,9 +1478,9 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
             (m) =>
               m.type === 'assistant' &&
               Array.isArray(m.message?.content) &&
-              m.message.content.some((b) => b.type === 'tool_use')
+              m.message.content.some((b) => b.type === 'tool_use'),
           ),
-          'Expected standalone FAKE_CLI_SCENARIO=happy-tools to emit tool_use without prompt marker'
+          'Expected standalone FAKE_CLI_SCENARIO=happy-tools to emit tool_use without prompt marker',
         );
       } finally {
         await world.cleanup();
@@ -1393,7 +1505,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           assert.ok(events.some((e) => e.type === 'tool_call_started'));
           assert.ok(events.some((e) => e.type === 'tool_call_finished'));
           assert.ok(events.some((e) => e.type === 'turn_completed'));
-        }
+        },
       );
     });
   });

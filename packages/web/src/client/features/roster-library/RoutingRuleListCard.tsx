@@ -10,16 +10,7 @@ import {
   type TaskDifficulty,
   type TaskRoutingRule,
 } from '@agent-delegate/contracts';
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  Check,
-  Plus,
-  ShieldCheck,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Check, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { Button } from '../../shared/ui/index.js';
@@ -106,9 +97,7 @@ export function RoutingRuleListCard({
     <div className="routing-card">
       <div className="routing-card__head">
         <div>
-          <h3 className="routing-card__title">
-            派工规则（从上往下优先匹配 · First-Match-Wins）
-          </h3>
+          <h3 className="routing-card__title">派工规则（从上往下优先匹配 · First-Match-Wins）</h3>
           <p className="routing-card__sub">
             同一规则左侧多个条件需同时满足；右侧按顺序配置首选角色与限流备选链，并可挂载完工后独立代码审核。
           </p>

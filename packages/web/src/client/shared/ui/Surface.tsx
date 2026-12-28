@@ -2,15 +2,7 @@ import type { HTMLAttributes, ReactElement, ReactNode } from 'react';
 
 type SurfaceElevation = 'canvas' | 'sidebar' | 'surface' | 'overlay';
 type SurfaceRadius = 'none' | '2xs' | 'xs' | 'sm' | 'md' | 'lg';
-type SurfaceTag =
-  | 'div'
-  | 'section'
-  | 'aside'
-  | 'article'
-  | 'header'
-  | 'main'
-  | 'nav'
-  | 'footer';
+type SurfaceTag = 'div' | 'section' | 'aside' | 'article' | 'header' | 'main' | 'nav' | 'footer';
 
 interface SurfaceProps extends HTMLAttributes<HTMLElement> {
   readonly elevation: SurfaceElevation;
@@ -31,11 +23,7 @@ export function Surface({
   children,
   ...rest
 }: SurfaceProps): ReactElement {
-  const classes = [
-    'ui-surface',
-    `ui-surface--${elevation}`,
-    `ui-surface--r-${radius}`,
-  ];
+  const classes = ['ui-surface', `ui-surface--${elevation}`, `ui-surface--r-${radius}`];
   if (emphasisBorder) {
     classes.push('ui-surface--emphasis-border');
   } else if (bordered) {
@@ -46,11 +34,7 @@ export function Surface({
   }
 
   return (
-    <Tag
-      className={classes.join(' ')}
-      data-elevation={elevation}
-      {...rest}
-    >
+    <Tag className={classes.join(' ')} data-elevation={elevation} {...rest}>
       {children}
     </Tag>
   );

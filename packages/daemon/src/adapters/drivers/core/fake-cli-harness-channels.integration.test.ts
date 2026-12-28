@@ -53,11 +53,10 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 120_000
       M4_SCENARIO_NAMES: readonly string[];
     };
     assert.equal(controller.SCENARIO_NAMES.length, 11);
-    assert.deepEqual([...controller.M4_SCENARIO_NAMES], [
-      'stale-session',
-      'group-route',
-      'extract-requirement-card',
-    ]);
+    assert.deepEqual(
+      [...controller.M4_SCENARIO_NAMES],
+      ['stale-session', 'group-route', 'extract-requirement-card'],
+    );
   });
 
   it('[scenario:stale-session] fails cleanly on resume/pre-existing session and succeeds fresh across all 4 drivers', async () => {
@@ -329,7 +328,9 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 120_000
           env: { ...sb.env, ...baseEnv },
         });
         assert.equal(routeFallback.result.status, 'completed');
-        const decision2 = OpenMausRouteModelOutputSchema.parse(JSON.parse(routeFallback.result.text));
+        const decision2 = OpenMausRouteModelOutputSchema.parse(
+          JSON.parse(routeFallback.result.text),
+        );
         assert.equal(decision2.target, 'agent_1');
         assert.equal(decision2.confidence, 'high');
         assert.equal(decision2.reason, 'fake L1 routing');

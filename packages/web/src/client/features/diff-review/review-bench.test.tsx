@@ -14,7 +14,11 @@ import type {
 } from '@agent-delegate/contracts';
 import { RightWorkbench } from '../../app/RightWorkbench.js';
 import { ApiClient } from '../../shared/api/api-client.js';
-import { makeScopedDiffKey, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  makeScopedDiffKey,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from '../thread-stream/model.js';
 import { usePlanStore } from '../plan-dag/model.js';
 import { useReviewStore } from './model.js';
@@ -43,8 +47,18 @@ function makeHunk(path: string, idx: number, add: number, del: number) {
     decision: null,
     lines: [
       { kind: 'context' as const, oldLineNo: 1, newLineNo: 1, content: 'ctx' },
-      ...Array.from({ length: del }, () => ({ kind: 'remove' as const, oldLineNo: 2, newLineNo: null, content: 'old' })),
-      ...Array.from({ length: add }, () => ({ kind: 'add' as const, oldLineNo: null, newLineNo: 2, content: 'new' })),
+      ...Array.from({ length: del }, () => ({
+        kind: 'remove' as const,
+        oldLineNo: 2,
+        newLineNo: null,
+        content: 'old',
+      })),
+      ...Array.from({ length: add }, () => ({
+        kind: 'add' as const,
+        oldLineNo: null,
+        newLineNo: 2,
+        content: 'new',
+      })),
     ],
   };
 }
@@ -200,7 +214,12 @@ function seedReview(overrides: Partial<ReturnType<typeof useReviewStore.getState
     channelId: 'ch_1',
     diff: DIFF,
     decisions: {},
-    readiness: { mainAhead: 0, conflictFiles: [], conflictCheckSupported: true, checkedAt: '2026-12-05T00:00:00.000Z' },
+    readiness: {
+      mainAhead: 0,
+      conflictFiles: [],
+      conflictCheckSupported: true,
+      checkedAt: '2026-12-05T00:00:00.000Z',
+    },
     readinessKnown: true,
     loading: false,
     error: null,
@@ -258,29 +277,67 @@ function mockApi(decisions: Record<string, 'accepted' | 'rejected'>): void {
       }
       if (url.includes('/hunks/') && url.endsWith('/decision')) {
         const decision = body.decision as 'accepted' | 'rejected' | null;
-        const list = Object.entries(decisions).map(([hunkKey, d]) => ({ hunkKey, decision: d, updatedAt: '2026-12-05T00:00:00.000Z' }));
-        return new Response(JSON.stringify({ planId: 'plan_1', hunkKey: 'x', decision, decisions: list }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        const list = Object.entries(decisions).map(([hunkKey, d]) => ({
+          hunkKey,
+          decision: d,
+          updatedAt: '2026-12-05T00:00:00.000Z',
+        }));
+        return new Response(
+          JSON.stringify({ planId: 'plan_1', hunkKey: 'x', decision, decisions: list }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
       }
-      return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     },
   });
   setSharedApiClient(api);
 }
 
-async function withDom(fn: (container: HTMLElement, click: (el: Element) => Promise<void>) => Promise<void>): Promise<void> {
+async function withDom(
+  fn: (container: HTMLElement, click: (el: Element) => Promise<void>) => Promise<void>,
+): Promise<void> {
   const win = new Window({ url: 'http://127.0.0.1:4123/', width: 1440, height: 900 });
-  const keys = ['window', 'document', 'location', 'HTMLElement', 'Element', 'Node', 'HTMLInputElement', 'HTMLSelectElement', 'Event', 'MouseEvent', 'KeyboardEvent', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'] as const;
+  const keys = [
+    'window',
+    'document',
+    'location',
+    'HTMLElement',
+    'Element',
+    'Node',
+    'HTMLInputElement',
+    'HTMLSelectElement',
+    'Event',
+    'MouseEvent',
+    'KeyboardEvent',
+    'ResizeObserver',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'IS_REACT_ACT_ENVIRONMENT',
+  ] as const;
   const prev = new Map<string, PropertyDescriptor | undefined>();
   for (const k of keys) prev.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
   const vals: Record<string, unknown> = {
-    window: win, document: win.document, location: win.location, HTMLElement: win.HTMLElement,
-    Element: win.Element, Node: win.Node, HTMLInputElement: win.HTMLInputElement, HTMLSelectElement: win.HTMLSelectElement,
-    Event: win.Event, MouseEvent: win.MouseEvent, KeyboardEvent: win.KeyboardEvent, ResizeObserver: StubResizeObserver,
+    window: win,
+    document: win.document,
+    location: win.location,
+    HTMLElement: win.HTMLElement,
+    Element: win.Element,
+    Node: win.Node,
+    HTMLInputElement: win.HTMLInputElement,
+    HTMLSelectElement: win.HTMLSelectElement,
+    Event: win.Event,
+    MouseEvent: win.MouseEvent,
+    KeyboardEvent: win.KeyboardEvent,
+    ResizeObserver: StubResizeObserver,
     requestAnimationFrame: (cb: (t: number) => void) => setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  for (const k of keys) Object.defineProperty(globalThis, k, { value: vals[k], configurable: true, writable: true });
+  for (const k of keys)
+    Object.defineProperty(globalThis, k, { value: vals[k], configurable: true, writable: true });
   const { createRoot } = await import('react-dom/client');
   const container = globalThis.document.createElement('div');
   globalThis.document.body.appendChild(container);
@@ -292,10 +349,15 @@ async function withDom(fn: (container: HTMLElement, click: (el: Element) => Prom
     });
   };
   try {
-    await act(async () => { root.render(createElement(RightWorkbench)); await flush(); });
+    await act(async () => {
+      root.render(createElement(RightWorkbench));
+      await flush();
+    });
     await fn(container as unknown as HTMLElement, click);
   } finally {
-    await act(async () => { root.unmount(); });
+    await act(async () => {
+      root.unmount();
+    });
     for (const k of keys) {
       const d = prev.get(k);
       if (d === undefined) delete (globalThis as Record<string, unknown>)[k];
@@ -322,7 +384,11 @@ describe('2C-1b Unified RightWorkbench Plan Review (migrated from FullReviewSurf
       for (const f of DIFF.files) {
         const block = c.querySelector(`.review-file[data-path="${f.filePath}"]`)!;
         const dataLines = f.hunks.reduce((s, h) => s + h.lines.length, 0);
-        assert.equal(block.querySelectorAll('.diff-code-table .diff-line').length, dataLines, f.filePath);
+        assert.equal(
+          block.querySelectorAll('.diff-code-table .diff-line').length,
+          dataLines,
+          f.filePath,
+        );
         for (const h of f.hunks) {
           assert.ok(block.querySelector(`.review-hunk[data-hunk-key="${h.hunkKey}"]`), h.hunkKey);
         }
@@ -336,14 +402,25 @@ describe('2C-1b Unified RightWorkbench Plan Review (migrated from FullReviewSurf
     const decisions: Record<string, 'accepted' | 'rejected'> = {};
     mockApi(decisions);
     await withDom(async (c) => {
-      const h0 = c.querySelector('.review-file[data-path="src/a.ts"] .review-hunk[data-hunk-key="legacy-src/a.ts-0"]')!;
+      const h0 = c.querySelector(
+        '.review-file[data-path="src/a.ts"] .review-hunk[data-hunk-key="legacy-src/a.ts-0"]',
+      )!;
       decisions['legacy-src/a.ts-0'] = 'accepted';
-      await act(async () => { useReviewStore.setState({ decisions: { ...decisions } }); await flush(); });
+      await act(async () => {
+        useReviewStore.setState({ decisions: { ...decisions } });
+        await flush();
+      });
       assert.equal(h0.getAttribute('data-state'), 'accepted');
       const h1 = c.querySelector('.review-hunk[data-hunk-key="legacy-src/a.ts-1"]')!;
       assert.equal(h1.getAttribute('data-state'), 'pending');
-      assert.equal(c.querySelector('.review-file[data-path="src/a.ts"]')!.getAttribute('data-state'), 'partial');
-      assert.match(c.querySelector('#review-decision-counts')!.textContent ?? '', /1 接受 · 0 拒绝 · 2 未看/);
+      assert.equal(
+        c.querySelector('.review-file[data-path="src/a.ts"]')!.getAttribute('data-state'),
+        'partial',
+      );
+      assert.match(
+        c.querySelector('#review-decision-counts')!.textContent ?? '',
+        /1 接受 · 0 拒绝 · 2 未看/,
+      );
     });
   });
 
@@ -387,7 +464,12 @@ describe('2C-1b Unified RightWorkbench Plan Review (migrated from FullReviewSurf
     };
     seedReview({
       decisions: allAccepted,
-      readiness: { mainAhead: 1, conflictFiles: ['src/a.ts'], conflictCheckSupported: true, checkedAt: '2026-12-05T00:00:00.000Z' },
+      readiness: {
+        mainAhead: 1,
+        conflictFiles: ['src/a.ts'],
+        conflictCheckSupported: true,
+        checkedAt: '2026-12-05T00:00:00.000Z',
+      },
     });
     mockApi(allAccepted);
     await withDom(async (c) => {

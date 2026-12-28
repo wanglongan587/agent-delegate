@@ -2,13 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const IGNORED_SUBDIRS = new Set([
-  'logs',
-  'sessions',
-  'worktrees',
-  'skills',
-  'memories',
-]);
+const IGNORED_SUBDIRS = new Set(['logs', 'sessions', 'worktrees', 'skills', 'memories']);
 
 export function normalizeRow(row) {
   if (row === null || row === undefined || typeof row !== 'object') {
@@ -72,13 +66,10 @@ export function resolveStateDbPath(stateDir) {
  */
 export function openStateDb(
   stateDirOrDbPath,
-  { readOnly = false, foreignKeys = true, timeout = 5000, tracker } = {}
+  { readOnly = false, foreignKeys = true, timeout = 5000, tracker } = {},
 ) {
   let dbPath = stateDirOrDbPath;
-  if (
-    fs.existsSync(stateDirOrDbPath) &&
-    fs.statSync(stateDirOrDbPath).isDirectory()
-  ) {
+  if (fs.existsSync(stateDirOrDbPath) && fs.statSync(stateDirOrDbPath).isDirectory()) {
     dbPath = resolveStateDbPath(stateDirOrDbPath);
   } else if (!/\.(sqlite|sqlite3|db)$/i.test(stateDirOrDbPath)) {
     dbPath = resolveStateDbPath(stateDirOrDbPath);
@@ -127,16 +118,16 @@ export function listTables(db) {
   const rows = normalizeRows(
     db
       .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC"
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
       )
-      .all()
+      .all(),
   );
   return rows.map((r) => r.name);
 }
 
 export function getTableDdl(db, tableName) {
   const row = normalizeRow(
-    db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName)
+    db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName),
   );
   return row?.sql ?? null;
 }
@@ -159,9 +150,9 @@ export function queryEventsLog(db, { afterSeq = 0, limit = 1000 } = {}) {
   const rows = normalizeRows(
     db
       .prepare(
-        'SELECT seq_id, event_type, workspace_id, channel_id, run_id, payload_json, created_at FROM events_log WHERE seq_id > ? ORDER BY seq_id ASC LIMIT ?'
+        'SELECT seq_id, event_type, workspace_id, channel_id, run_id, payload_json, created_at FROM events_log WHERE seq_id > ? ORDER BY seq_id ASC LIMIT ?',
       )
-      .all(afterSeq, limit)
+      .all(afterSeq, limit),
   );
   return rows.map((r) => ({
     ...r,
@@ -177,7 +168,7 @@ export function queryEventsLog(db, { afterSeq = 0, limit = 1000 } = {}) {
 
 export function queryProcessRuns(db) {
   return normalizeRows(
-    db.prepare('SELECT * FROM process_runs ORDER BY started_at ASC, id ASC').all()
+    db.prepare('SELECT * FROM process_runs ORDER BY started_at ASC, id ASC').all(),
   );
 }
 
@@ -214,7 +205,7 @@ export function seedProcessRun(db, overrides = {}) {
       id, backend, status, pid, pgid, boot_id, process_start_ticks, systemd_unit,
       command_json, cwd, log_path, stderr_path, stop_requested, exit_code, signal,
       started_at, finished_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     row.id,
     row.backend,
@@ -232,7 +223,7 @@ export function seedProcessRun(db, overrides = {}) {
     row.exit_code,
     row.signal,
     row.started_at,
-    row.finished_at
+    row.finished_at,
   );
 
   return row;
@@ -241,11 +232,11 @@ export function seedProcessRun(db, overrides = {}) {
 export function seedEventsBatch(
   db,
   count,
-  { eventType = 'test.seeded', workspaceId = null, channelId = null, runId = null } = {}
+  { eventType = 'test.seeded', workspaceId = null, channelId = null, runId = null } = {},
 ) {
   const insertStmt = db.prepare(
     `INSERT INTO events_log (event_type, workspace_id, channel_id, run_id, payload_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const insertedSeqs = [];
   db.exec('BEGIN IMMEDIATE');

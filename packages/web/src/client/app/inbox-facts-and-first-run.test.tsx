@@ -99,7 +99,8 @@ async function createDomCtx(): Promise<DomCtx> {
     HTMLButtonElement: win.HTMLButtonElement,
     HTMLInputElement: win.HTMLInputElement,
     HTMLFormElement: win.HTMLFormElement,
-    HTMLDialogElement: (win as unknown as Record<string, unknown>)['HTMLDialogElement'] ?? win.HTMLElement,
+    HTMLDialogElement:
+      (win as unknown as Record<string, unknown>)['HTMLDialogElement'] ?? win.HTMLElement,
     Element: win.Element,
     Node: win.Node,
     localStorage: win.localStorage,
@@ -109,7 +110,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>)['PointerEvent'] ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -168,7 +170,11 @@ async function createDomCtx(): Promise<DomCtx> {
     async key(target: EventTarget, key: string): Promise<void> {
       await act(async () => {
         target.dispatchEvent(
-          new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }) as unknown as Event,
+          new win.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }) as unknown as Event,
         );
         await flushMicrotasks();
       });
@@ -391,7 +397,14 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
             adapterId: 'codex',
             status: 'running',
             startedAt: nowIso,
-            events: [{ type: 'tool_call_started', timestamp: nowIso, category: 'read', input: { path: 'README.md' } }],
+            events: [
+              {
+                type: 'tool_call_started',
+                timestamp: nowIso,
+                category: 'read',
+                input: { path: 'README.md' },
+              },
+            ],
           });
         }
         return makeJsonResponse(200, {});
@@ -504,7 +517,12 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
             planId: 'plan_deliv',
             decisions: [],
             bulkAccepted: false,
-            mergeReadiness: { mainAhead: 0, conflictFiles: [], conflictCheckSupported: true, checkedAt: nowIso },
+            mergeReadiness: {
+              mainAhead: 0,
+              conflictFiles: [],
+              conflictCheckSupported: true,
+              checkedAt: nowIso,
+            },
           });
         }
         if (url.endsWith('/api/plans/plan_deliv/diff')) {
@@ -514,8 +532,17 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
             baseRef: 'main',
             integrationBranch: 'integration/plan_deliv',
             truncated: false,
-            files: [{ path: 'src/store.ts', status: 'modified', additions: 3, deletions: 1, binary: false }],
-            unifiedDiff: 'diff --git a/src/store.ts b/src/store.ts\n--- a/src/store.ts\n+++ b/src/store.ts\n@@ -1,1 +1,3 @@\n-old\n+a\n+b\n+c',
+            files: [
+              {
+                path: 'src/store.ts',
+                status: 'modified',
+                additions: 3,
+                deletions: 1,
+                binary: false,
+              },
+            ],
+            unifiedDiff:
+              'diff --git a/src/store.ts b/src/store.ts\n--- a/src/store.ts\n+++ b/src/store.ts\n@@ -1,1 +1,3 @@\n-old\n+a\n+b\n+c',
           });
         }
         if (url.endsWith('/api/plans/plan_deliv')) {
@@ -523,7 +550,26 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
           return makeJsonResponse(200, {
             plan: planDeliv,
             subtasks: [sub1],
-            runs: [{ id: 'r1', subtaskId: 'st_1', processRunId: null, attemptNumber: 1, adapterId: 'codex', cliSessionId: null, status: 'completed', summary: null, verifyExitCode: 0, verifyOutputTail: null, outOfScopePaths: [], reviewerFeedback: null, failureReason: null, errorMessage: null, startedAt: nowIso, finishedAt: nowIso }],
+            runs: [
+              {
+                id: 'r1',
+                subtaskId: 'st_1',
+                processRunId: null,
+                attemptNumber: 1,
+                adapterId: 'codex',
+                cliSessionId: null,
+                status: 'completed',
+                summary: null,
+                verifyExitCode: 0,
+                verifyOutputTail: null,
+                outOfScopePaths: [],
+                reviewerFeedback: null,
+                failureReason: null,
+                errorMessage: null,
+                startedAt: nowIso,
+                finishedAt: nowIso,
+              },
+            ],
             integrationWorktree: null,
             subtaskWorktrees: [],
           });
@@ -541,12 +587,28 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
         }
         if (url.includes('/api/events')) {
           return makeJsonResponse(200, {
-            events: [{ seq_id: 1, event_type: 'agent.turn_started', workspace_id: 'ws_b2', channel_id: 'ch_b2_1', run_id: 'run_live', created_at: nowIso, payload: {} }],
+            events: [
+              {
+                seq_id: 1,
+                event_type: 'agent.turn_started',
+                workspace_id: 'ws_b2',
+                channel_id: 'ch_b2_1',
+                run_id: 'run_live',
+                created_at: nowIso,
+                payload: {},
+              },
+            ],
             latestSeqId: 1,
           });
         }
         if (url.endsWith('/api/driver-runs/run_live')) {
-          return makeJsonResponse(200, { runId: 'run_live', adapterId: 'codex', status: 'running', startedAt: nowIso, events: [] });
+          return makeJsonResponse(200, {
+            runId: 'run_live',
+            adapterId: 'codex',
+            status: 'running',
+            startedAt: nowIso,
+            events: [],
+          });
         }
         return makeJsonResponse(200, {});
       },
@@ -710,7 +772,17 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
         }
         if (url.includes('/api/events')) {
           return makeJsonResponse(200, {
-            events: [{ seq_id: 1, event_type: 'agent.turn_started', workspace_id: 'ws_b2', channel_id: 'ch_b2_1', run_id: 'run_stalled_b2', created_at: stalledStart, payload: {} }],
+            events: [
+              {
+                seq_id: 1,
+                event_type: 'agent.turn_started',
+                workspace_id: 'ws_b2',
+                channel_id: 'ch_b2_1',
+                run_id: 'run_stalled_b2',
+                created_at: stalledStart,
+                payload: {},
+              },
+            ],
             latestSeqId: 1,
           });
         }
@@ -720,7 +792,14 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
             adapterId: 'codex',
             status: runStatus,
             startedAt: stalledStart,
-            events: [{ type: 'tool_call_started', timestamp: stalledOut, category: 'bash', input: { command: 'pnpm build' } }],
+            events: [
+              {
+                type: 'tool_call_started',
+                timestamp: stalledOut,
+                category: 'bash',
+                input: { command: 'pnpm build' },
+              },
+            ],
           });
         }
         return makeJsonResponse(200, {});
@@ -738,16 +817,28 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
 
     await useInboxStore.getState().refresh();
     // 1) doctorReport 尚未加载时不得出 escape 卡
-    assert.equal(useInboxStore.getState().model.cards.some((c) => c.kind === 'escape'), false);
-    assert.equal(useInboxStore.getState().model.later.some((c) => c.id === 'stalled:run_stalled_b2'), true);
+    assert.equal(
+      useInboxStore.getState().model.cards.some((c) => c.kind === 'escape'),
+      false,
+    );
+    assert.equal(
+      useInboxStore.getState().model.later.some((c) => c.id === 'stalled:run_stalled_b2'),
+      true,
+    );
 
     // 2) doctorReport 就绪后自动触发重推导，escape 卡立即出现（M06-008）
     useAppStore.setState({ doctorReport: makeDoctor() });
-    assert.equal(useInboxStore.getState().model.cards.some((c) => c.kind === 'escape'), true);
+    assert.equal(
+      useInboxStore.getState().model.cards.some((c) => c.kind === 'escape'),
+      true,
+    );
 
     // 3) 暂缓 30 分钟后隐藏，推进全局时钟 +31 分钟后自动恢复（M06-007 / M06-009）
     useInboxStore.getState().dismiss('stalled:run_stalled_b2');
-    assert.equal(useInboxStore.getState().model.later.some((c) => c.id === 'stalled:run_stalled_b2'), false);
+    assert.equal(
+      useInboxStore.getState().model.later.some((c) => c.id === 'stalled:run_stalled_b2'),
+      false,
+    );
     assert.deepEqual(useInboxStore.getState().activeSnoozedCardIds, ['stalled:run_stalled_b2']);
 
     useAppStore.getState().tickClock(baseMs + 31 * 60_000);
@@ -882,7 +973,17 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
         if (url.includes('/api/events')) {
           const oldIso = new Date(Date.now() - 30 * 60_000).toISOString();
           return makeJsonResponse(200, {
-            events: [{ seq_id: 1, event_type: 'agent.turn_started', workspace_id: 'ws_b2', channel_id: 'ch_b2_1', run_id: 'run_secret_id_999', created_at: oldIso, payload: {} }],
+            events: [
+              {
+                seq_id: 1,
+                event_type: 'agent.turn_started',
+                workspace_id: 'ws_b2',
+                channel_id: 'ch_b2_1',
+                run_id: 'run_secret_id_999',
+                created_at: oldIso,
+                payload: {},
+              },
+            ],
             latestSeqId: 1,
           });
         }
@@ -893,7 +994,14 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
             adapterId: 'codex',
             status: 'running',
             startedAt: oldIso,
-            events: [{ type: 'tool_call_started', timestamp: oldIso, category: 'read', input: { path: 'a.ts' } }],
+            events: [
+              {
+                type: 'tool_call_started',
+                timestamp: oldIso,
+                category: 'read',
+                input: { path: 'a.ts' },
+              },
+            ],
           });
         }
         return makeJsonResponse(200, {});
@@ -940,7 +1048,11 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
 
       await dom.click(dom.container.querySelector('#btn-unsaved-stay')!);
       assert.equal(useInboxStore.getState().drawerOpen, true, '取消未保存弹窗必须恢复待办抽屉');
-      assert.equal(useInboxStore.getState().focusedCardId, 'permission:req_b2', '取消后不得丢失聚焦卡片');
+      assert.equal(
+        useInboxStore.getState().focusedCardId,
+        'permission:req_b2',
+        '取消后不得丢失聚焦卡片',
+      );
 
       // 2) 全部待办视图：验证分区顺序（blocking -> later -> running）、隐藏 runId（M06-004）、失效态不露 focusedCardId（M06-005）
       await act(async () => {
@@ -949,20 +1061,26 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       });
       await dom.render(createElement(TodoDrawer));
 
-      const sections = [...dom.container.querySelectorAll('#todo-drawer-content [data-section]')].map(
-        (el) => el.getAttribute('data-section'),
-      );
+      const sections = [
+        ...dom.container.querySelectorAll('#todo-drawer-content [data-section]'),
+      ].map((el) => el.getAttribute('data-section'));
       assert.deepEqual(sections, ['blocking', 'later', 'running']);
 
       const stalledCard = dom.container.querySelector('[data-card-kind="stalled"]')!;
-      assert.equal((stalledCard.textContent ?? '').includes('run_secret_id_999'), false, 'StalledTodoCard 不得暴露原始 runId');
+      assert.equal(
+        (stalledCard.textContent ?? '').includes('run_secret_id_999'),
+        false,
+        'StalledTodoCard 不得暴露原始 runId',
+      );
       assert.equal(stalledCard.getAttribute('data-run-id'), 'run_secret_id_999');
 
       // 计划卡：danger 取消按钮（M06-039/M09-050）、autoApprovePlans 失败反馈（M09-044）、中性基线选择（M09-051）
       const planCard = dom.container.querySelector('[data-card-kind="plan"]')!;
       const cancelBtn = planCard.querySelector('[data-act="plan-cancel-open"]')!;
       assert.match(cancelBtn.className, /danger/);
-      const autoCheck = planCard.querySelector('[data-act="plan-auto-approve"]') as HTMLInputElement;
+      const autoCheck = planCard.querySelector(
+        '[data-act="plan-auto-approve"]',
+      ) as HTMLInputElement;
       await dom.click(autoCheck);
       assert.match(planCard.textContent ?? '', /patch failed|500/);
 
@@ -970,7 +1088,11 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       const cleanBtn = planCard.querySelector('[data-act="plan-baseline-clean"]')!;
       const dirtyBtn = planCard.querySelector('[data-act="plan-baseline-dirty"]')!;
       assert.equal(cleanBtn.className.includes('primary'), false);
-      assert.equal(dirtyBtn.className.includes('primary'), false, 'dirty_snapshot 不得预设为主按钮');
+      assert.equal(
+        dirtyBtn.className.includes('primary'),
+        false,
+        'dirty_snapshot 不得预设为主按钮',
+      );
 
       // 失效态不暴露复合 focusedCardId（M06-005）
       await act(async () => {
@@ -979,7 +1101,10 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       await dom.render(createElement(TodoDrawer));
       const staleSection = dom.container.querySelector('[data-testid="todo-stale-state"]')!;
       assert.equal((staleSection.textContent ?? '').includes('secret_gone_id_123'), false);
-      assert.equal(staleSection.getAttribute('data-focused-card-id'), 'permission:secret_gone_id_123');
+      assert.equal(
+        staleSection.getAttribute('data-focused-card-id'),
+        'permission:secret_gone_id_123',
+      );
 
       // 3) InboxView 对等验证：目标缺失/409/dirty guard 均不崩溃
       await act(async () => {
@@ -1058,8 +1183,20 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
             probedAt: '2026-12-19T00:00:00.000Z',
             cached: true,
             engines: [
-              { adapterId: 'codex', installed: true, authStatus: 'authenticated', models: ['gpt-5'], defaultModel: 'gpt-5' },
-              { adapterId: 'claude-code', installed: true, authStatus: 'authenticated', models: ['claude-sonnet'], defaultModel: 'claude-sonnet' },
+              {
+                adapterId: 'codex',
+                installed: true,
+                authStatus: 'authenticated',
+                models: ['gpt-5'],
+                defaultModel: 'gpt-5',
+              },
+              {
+                adapterId: 'claude-code',
+                installed: true,
+                authStatus: 'authenticated',
+                models: ['claude-sonnet'],
+                defaultModel: 'claude-sonnet',
+              },
             ],
             readonlyIntegrations: [],
           });
@@ -1071,7 +1208,11 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
           const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
           createdAgents.push(body);
           return makeJsonResponse(201, {
-            agent: { ...plannerAgent, id: 'ag_created', displayName: String(body['displayName'] ?? 'Main Planner') },
+            agent: {
+              ...plannerAgent,
+              id: 'ag_created',
+              displayName: String(body['displayName'] ?? 'Main Planner'),
+            },
           });
         }
         if (method === 'POST' && url.includes('/channels')) {
@@ -1118,7 +1259,9 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       await dom.render(createElement(FirstRunView));
 
       // 验证首启承诺列表中包含全 6 类，无 revising
-      const promiseEls = [...dom.container.querySelectorAll('.firstrun-promise-kinds [data-promise-kind]')];
+      const promiseEls = [
+        ...dom.container.querySelectorAll('.firstrun-promise-kinds [data-promise-kind]'),
+      ];
       assert.deepEqual(
         promiseEls.map((el) => el.getAttribute('data-promise-kind')),
         [...INBOX_KINDS],
@@ -1128,8 +1271,15 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       await dom.click(dom.container.querySelector('#btn-firstrun-pick')!);
       assert.ok(dom.container.querySelector('[data-act="firstrun-pick-note"]'));
       await dom.click(dom.container.querySelector('#btn-firstrun-virtual')!);
-      assert.equal(dom.container.querySelector('[data-act="firstrun-pick-note"]'), null, '新建自由空间必须清空旧 pickNote');
-      assert.match(dom.container.querySelector('#firstrun-found')?.textContent ?? '', /自由空间（无本地目录）/);
+      assert.equal(
+        dom.container.querySelector('[data-act="firstrun-pick-note"]'),
+        null,
+        '新建自由空间必须清空旧 pickNote',
+      );
+      assert.match(
+        dom.container.querySelector('#firstrun-found')?.textContent ?? '',
+        /自由空间（无本地目录）/,
+      );
 
       // 2) 点「更换目录」返回重选（M07-016）
       await dom.click(dom.container.querySelector('[data-act="firstrun-repick"]')!);
@@ -1169,7 +1319,10 @@ describe('Wave B2 · Inbox Facts, Dual-Surface Parity & FirstRunView', () => {
       assert.ok(retryDocBtn);
       failDoctor = false;
       await dom.click(retryDocBtn);
-      assert.match(dom.container.querySelector('#firstrun-found')?.textContent ?? '', /2 个可用引擎（均已登录/);
+      assert.match(
+        dom.container.querySelector('#firstrun-found')?.textContent ?? '',
+        /2 个可用引擎（均已登录/,
+      );
 
       // 3) 意图 plan：无启用角色时自动创建规划者使用可读引擎名（不裸露 adapterId，M19-010），落空频道预填草稿且绝不自动发送（Assertion #32）
       await dom.click(dom.container.querySelector('[data-intent="plan"]')!);

@@ -76,11 +76,10 @@ describe('tooling/checks/run-with-clean-stderr', () => {
   });
 
   it('propagates non-zero child exit code directly', async () => {
-    const res = await runWithCleanStderr(
-      process.execPath,
-      ['-e', 'process.exit(5);'],
-      { captureStdout: true, forwardStderr: false },
-    );
+    const res = await runWithCleanStderr(process.execPath, ['-e', 'process.exit(5);'], {
+      captureStdout: true,
+      forwardStderr: false,
+    });
     assert.equal(res.ok, false);
     assert.equal(res.exitCode, 5);
   });

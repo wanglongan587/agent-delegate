@@ -1,9 +1,6 @@
 import type { MessageAttachment } from '@agent-delegate/contracts';
 import { type ReactElement, useEffect, useState } from 'react';
-import {
-  getCachedBlobObjectUrl,
-  putCachedBlobObjectUrl,
-} from '../../../shared/api/api-client.js';
+import { getCachedBlobObjectUrl, putCachedBlobObjectUrl } from '../../../shared/api/api-client.js';
 import { getSharedApiClient } from '../../../shared/state/app-store.js';
 import { Modal } from '../../../shared/ui/index.js';
 
@@ -21,7 +18,9 @@ export function ChannelAttachmentImage({
   attachment,
 }: ChannelAttachmentImageProps): ReactElement {
   const cacheKey = `att:${channelId}:${attachment.id}`;
-  const [srcUrl, setSrcUrl] = useState<string | null>(() => getCachedBlobObjectUrl(cacheKey) ?? null);
+  const [srcUrl, setSrcUrl] = useState<string | null>(
+    () => getCachedBlobObjectUrl(cacheKey) ?? null,
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 

@@ -228,7 +228,9 @@
     transition: background-color 130ms var(--ease-studio);
   }
 
-  .starter-item:hover { background: var(--bg-intent-hover); }
+  .starter-item:hover {
+    background: var(--bg-intent-hover);
+  }
 
   /* Composer */
   .composer-wrap {
@@ -310,7 +312,9 @@
     padding: 0;
     cursor: pointer;
     opacity: 0.92;
-    transition: opacity 0.15s ease, background-color 0.15s ease;
+    transition:
+      opacity 0.15s ease,
+      background-color 0.15s ease;
   }
 
   .composer-attachment-remove:hover,

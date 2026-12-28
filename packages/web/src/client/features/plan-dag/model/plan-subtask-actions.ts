@@ -76,7 +76,11 @@ export function createPlanSubtaskActions(
           );
           return diff;
         } catch (err) {
-          if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
+          if (
+            err instanceof ApiClientError &&
+            err.status === 409 &&
+            err.code === 'WORKTREE_CLEANED'
+          ) {
             set((s) => markPlanWorktreeCleaned(s, planId));
             return null;
           }

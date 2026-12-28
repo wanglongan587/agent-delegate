@@ -144,7 +144,9 @@ export class SessionOverlay {
       ...(input.agentMemo !== undefined ? { agentMemo: input.agentMemo } : {}),
       ...(input.agentMemoPath !== undefined ? { agentMemoPath: input.agentMemoPath } : {}),
       ...(input.memoryBlocks !== undefined ? { memoryBlocks: input.memoryBlocks } : {}),
-      ...(input.extraInstructions !== undefined ? { extraInstructions: input.extraInstructions } : {}),
+      ...(input.extraInstructions !== undefined
+        ? { extraInstructions: input.extraInstructions }
+        : {}),
       mountedSkills,
     });
 

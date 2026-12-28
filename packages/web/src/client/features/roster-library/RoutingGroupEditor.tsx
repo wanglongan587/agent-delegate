@@ -141,7 +141,8 @@ export function RoutingGroupEditor({
   }, [workspaceId, loadActiveRoutingGroup]);
 
   const effectiveGroup: TaskRoutingGroup = useMemo(
-    () => (activeEntry !== null ? activeEntry.group : synthesizeFallbackGroup(rosterAgents, workspaceId)),
+    () =>
+      activeEntry !== null ? activeEntry.group : synthesizeFallbackGroup(rosterAgents, workspaceId),
     [activeEntry, rosterAgents, workspaceId],
   );
 
@@ -291,9 +292,17 @@ export function RoutingGroupEditor({
         summary: '手动保存任务委派路由组配置',
       });
       hydrateFromGroup(res.group);
-      pushNotification('success', '路由组已保存并启用', `当前版本 #${res.group.revision} 已立即生效。`);
+      pushNotification(
+        'success',
+        '路由组已保存并启用',
+        `当前版本 #${res.group.revision} 已立即生效。`,
+      );
     } catch (err) {
-      pushNotification('error', '保存路由组失败', err instanceof Error ? err.message : '保存任务委派路由组失败。');
+      pushNotification(
+        'error',
+        '保存路由组失败',
+        err instanceof Error ? err.message : '保存任务委派路由组失败。',
+      );
     } finally {
       setSaving(false);
     }
@@ -310,7 +319,11 @@ export function RoutingGroupEditor({
         `已就绪 ${res.roles.length} 个中文角色与 ${res.group.rules.length} 条高低搭配派工规则。`,
       );
     } catch (err) {
-      pushNotification('error', '应用推荐团队失败', err instanceof Error ? err.message : '无法应用推荐团队。');
+      pushNotification(
+        'error',
+        '应用推荐团队失败',
+        err instanceof Error ? err.message : '无法应用推荐团队。',
+      );
     } finally {
       setApplyingRecommended(false);
     }
@@ -393,9 +406,17 @@ export function RoutingGroupEditor({
       const res = await rollbackRoutingGroup(effectiveGroup.id, targetRevision);
       hydrateFromGroup(res.group);
       setHistoryModalOpen(false);
-      pushNotification('success', '已回滚路由组', `已恢复至历史版本 #${targetRevision} 的规则配置。`);
+      pushNotification(
+        'success',
+        '已回滚路由组',
+        `已恢复至历史版本 #${targetRevision} 的规则配置。`,
+      );
     } catch (err) {
-      pushNotification('error', '回滚失败', err instanceof Error ? err.message : '无法回滚到该历史版本。');
+      pushNotification(
+        'error',
+        '回滚失败',
+        err instanceof Error ? err.message : '无法回滚到该历史版本。',
+      );
     } finally {
       setRollingBackRev(null);
     }
@@ -411,7 +432,11 @@ export function RoutingGroupEditor({
       setDryRunReceipt(res.receipt);
       setHighlightedRuleId(res.receipt.matchedRuleId);
     } catch (err) {
-      pushNotification('error', '试算派工失败', err instanceof Error ? err.message : '无法试算该任务的派工路径。');
+      pushNotification(
+        'error',
+        '试算派工失败',
+        err instanceof Error ? err.message : '无法试算该任务的派工路径。',
+      );
     } finally {
       setDryRunning(false);
     }

@@ -286,7 +286,11 @@ function runAcpServer() {
     try {
       const turnIndex = session.turnIndex ?? 0;
       session.turnIndex = turnIndex + 1;
-      const scenarioCfg = resolveScenario({ adapterId: 'antigravity', prompt: promptText, turnIndex });
+      const scenarioCfg = resolveScenario({
+        adapterId: 'antigravity',
+        prompt: promptText,
+        turnIndex,
+      });
       const scenario = scenarioCfg.scenario;
 
       // Auto-detect real-cli-smoke style planner prompt or explicit scenario
@@ -299,11 +303,13 @@ function runAcpServer() {
       const isSlow = scenario === 'slow' || /\[scenario:slow\]/i.test(promptText);
       const isMalformed =
         scenario === 'malformed-jsonl' || /\[scenario:malformed-jsonl\]/i.test(promptText);
-      const isGiant = scenario === 'giant-payload' || /\[scenario:giant-payload\]/i.test(promptText);
+      const isGiant =
+        scenario === 'giant-payload' || /\[scenario:giant-payload\]/i.test(promptText);
       const isPermHang =
         scenario === 'permission-hang' || /\[scenario:permission-hang\]/i.test(promptText);
       const isAllowViolation =
-        scenario === 'allow-paths-violation' || /\[scenario:allow-paths-violation\]/i.test(promptText);
+        scenario === 'allow-paths-violation' ||
+        /\[scenario:allow-paths-violation\]/i.test(promptText);
       const isWorktreeEdit =
         scenario === 'worktree-edit' ||
         /\[scenario:worktree-edit\]/i.test(promptText) ||
@@ -317,8 +323,7 @@ function runAcpServer() {
         scenario === 'group-route' || /\[scenario:group-route\]/i.test(promptText);
       const isReqCard =
         scenario === 'requirement-card' || /\[scenario:requirement-card\]/i.test(promptText);
-      const isRfcDebate =
-        scenario === 'rfc-debate' || /\[scenario:rfc-debate\]/i.test(promptText);
+      const isRfcDebate = scenario === 'rfc-debate' || /\[scenario:rfc-debate\]/i.test(promptText);
       const isResumeMemory =
         scenario === 'resume-memory' ||
         /\[scenario:resume-memory\]/i.test(promptText) ||
@@ -365,7 +370,13 @@ function runAcpServer() {
         emitToolCall(sessionId, tcId, 'run_command', 'run_command', 'execute', rawInput, 'pending');
         const permRes = await requestPermission(
           sessionId,
-          { toolCallId: tcId, name: 'run_command', title: 'run_command', kind: 'execute', rawInput },
+          {
+            toolCallId: tcId,
+            name: 'run_command',
+            title: 'run_command',
+            kind: 'execute',
+            rawInput,
+          },
           ac.signal,
         );
         if (ac.signal.aborted) {
@@ -419,10 +430,24 @@ function runAcpServer() {
         const tcId = `tc_${toolCallSeq++}`;
         const targetAbs = path.resolve(session.cwd, spec.relPath);
         const rawInput = { TargetFile: targetAbs, CodeContent: spec.content };
-        emitToolCall(sessionId, tcId, 'write_to_file', 'write_to_file', 'edit', rawInput, 'pending');
+        emitToolCall(
+          sessionId,
+          tcId,
+          'write_to_file',
+          'write_to_file',
+          'edit',
+          rawInput,
+          'pending',
+        );
         const permRes = await requestPermission(
           sessionId,
-          { toolCallId: tcId, name: 'write_to_file', title: 'write_to_file', kind: 'edit', rawInput },
+          {
+            toolCallId: tcId,
+            name: 'write_to_file',
+            title: 'write_to_file',
+            kind: 'edit',
+            rawInput,
+          },
           ac.signal,
         );
         if (ac.signal.aborted) {
@@ -472,10 +497,24 @@ function runAcpServer() {
             ToolName: callArgs.toolName,
             Arguments: callArgs.arguments ?? {},
           };
-          emitToolCall(sessionId, tcId, 'call_mcp_tool', 'call_mcp_tool', 'other', rawInput, 'pending');
+          emitToolCall(
+            sessionId,
+            tcId,
+            'call_mcp_tool',
+            'call_mcp_tool',
+            'other',
+            rawInput,
+            'pending',
+          );
           const permRes = await requestPermission(
             sessionId,
-            { toolCallId: tcId, name: 'call_mcp_tool', title: 'call_mcp_tool', kind: 'other', rawInput },
+            {
+              toolCallId: tcId,
+              name: 'call_mcp_tool',
+              title: 'call_mcp_tool',
+              kind: 'other',
+              rawInput,
+            },
             ac.signal,
           );
           if (!isApprovedOutcome(permRes)) {
@@ -489,7 +528,11 @@ function runAcpServer() {
               'failed',
               'MCP tool call denied by policy.',
             );
-            return { ok: false, message: 'MCP tool call denied by policy.', structuredContent: null };
+            return {
+              ok: false,
+              message: 'MCP tool call denied by policy.',
+              structuredContent: null,
+            };
           }
           const res = await callMcpTool(callArgs);
           emitToolCall(
@@ -728,10 +771,16 @@ function hasFakeAgyCredentials() {
   if (process.env.FAKE_AGY_AUTHENTICATED === '1') {
     return true;
   }
-  if (typeof process.env.GEMINI_API_KEY === 'string' && process.env.GEMINI_API_KEY.trim().length > 0) {
+  if (
+    typeof process.env.GEMINI_API_KEY === 'string' &&
+    process.env.GEMINI_API_KEY.trim().length > 0
+  ) {
     return true;
   }
-  if (typeof process.env.AGY_ADC_AUTH === 'string' && process.env.AGY_ADC_AUTH.trim().toLowerCase() === 'true') {
+  if (
+    typeof process.env.AGY_ADC_AUTH === 'string' &&
+    process.env.AGY_ADC_AUTH.trim().toLowerCase() === 'true'
+  ) {
     return true;
   }
   const home = process.env.HOME || process.env.USERPROFILE || '';

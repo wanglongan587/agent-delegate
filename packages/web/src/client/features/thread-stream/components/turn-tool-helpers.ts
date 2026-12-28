@@ -2,7 +2,14 @@ import type { ToolCategory } from '@agent-delegate/contracts';
 import type { LegacyWorkTraceStep, TurnToolItem } from '../../../shared/lib/turn-tool-item.js';
 
 export type SemanticKind = 'read' | 'edit' | 'search' | 'bash' | 'web' | 'mcp';
-export const SEMANTIC_ORDER: readonly SemanticKind[] = ['read', 'edit', 'search', 'bash', 'web', 'mcp'];
+export const SEMANTIC_ORDER: readonly SemanticKind[] = [
+  'read',
+  'edit',
+  'search',
+  'bash',
+  'web',
+  'mcp',
+];
 export const SEMANTIC_FILTER_LABEL: Readonly<Record<SemanticKind, string>> = {
   read: '读取',
   edit: '编辑',
@@ -82,10 +89,6 @@ export function buildLegacyItems(
   }
   return out;
 }
-
-
-
-
 
 export function classifySemanticKind(item: TurnToolItem): SemanticKind {
   if (item.category === 'bash') {
@@ -193,9 +196,7 @@ export function computeToolResultBadge(item: TurnToolItem): {
     if (code !== null) {
       return { label: `exit ${code}`, tone: code === 0 ? 'ok' : 'err' };
     }
-    return item.isError
-      ? { label: '失败', tone: 'err' }
-      : { label: '完成', tone: 'neutral' };
+    return item.isError ? { label: '失败', tone: 'err' } : { label: '完成', tone: 'neutral' };
   }
   if (item.isError) {
     if (raw.length > 0 && raw.length <= 24 && !raw.includes('\n')) {
@@ -208,7 +209,8 @@ export function computeToolResultBadge(item: TurnToolItem): {
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l.length > 0 && !/^\[(?:exit|truncated)\b/i.test(l));
-    const reported = lines.length === 1 ? /^(\d+)\s+(?:hits?|match(?:es)?)$/i.exec(lines[0]!) : null;
+    const reported =
+      lines.length === 1 ? /^(\d+)\s+(?:hits?|match(?:es)?)$/i.exec(lines[0]!) : null;
     if (reported) {
       return { label: reported[1] === '1' ? '1 hit' : `${reported[1]} hits`, tone: 'ok' };
     }
@@ -244,9 +246,7 @@ export function buildToolLabel(item: TurnToolItem, sk: SemanticKind): string {
       }
     }
     if (display.length > 0 && display.length <= 36) {
-      return isMcpStripped
-        ? display
-        : display.charAt(0).toUpperCase() + display.slice(1);
+      return isMcpStripped ? display : display.charAt(0).toUpperCase() + display.slice(1);
     }
   }
   switch (sk) {
@@ -352,4 +352,3 @@ export function copyText(text: string): Promise<boolean> {
   }
   return Promise.resolve(false);
 }
-

@@ -122,10 +122,7 @@ export function unwrapAntigravityMcpToolCall(
   };
 }
 
-function inferCategoryFromAcpTool(
-  effectiveToolName: string,
-  kind: string | null,
-): ToolCategory {
+function inferCategoryFromAcpTool(effectiveToolName: string, kind: string | null): ToolCategory {
   const byName = categorizeTool(effectiveToolName);
   if (byName !== 'other') {
     return byName;
@@ -174,9 +171,7 @@ function extractAcpToolOutput(update: Record<string, unknown>): string {
     return normalizeToolResultContent(update['rawOutput']);
   }
   if (Array.isArray(update['content'])) {
-    const parts = update['content']
-      .map(extractTextFromAcpContentBlock)
-      .filter((s) => s.length > 0);
+    const parts = update['content'].map(extractTextFromAcpContentBlock).filter((s) => s.length > 0);
     if (parts.length > 0) {
       return parts.join('\n');
     }
@@ -241,10 +236,7 @@ export function pickAcpPermissionOutcome(
  * (`~/.gemini/antigravity-cli/mcp` and `~/.gemini/antigravity/mcp`) when the session has
  * authorized MCP tools, so `readOnly` Main Planner runs can discover tool schemas cleanly.
  */
-export function isAntigravityMcpSchemaReadPath(
-  rawPath: string,
-  userHomeDir: string,
-): boolean {
+export function isAntigravityMcpSchemaReadPath(rawPath: string, userHomeDir: string): boolean {
   const trimmed = rawPath.trim();
   if (trimmed.length === 0 || trimmed.includes('\0')) {
     return false;
@@ -256,9 +248,7 @@ export function isAntigravityMcpSchemaReadPath(
     path.join(home, '.gemini', 'antigravity', 'mcp'),
   ].map((r) => path.resolve(r).replace(/\\/g, '/').toLowerCase());
 
-  return roots.some(
-    (root) => normalizedTarget === root || normalizedTarget.startsWith(`${root}/`),
-  );
+  return roots.some((root) => normalizedTarget === root || normalizedTarget.startsWith(`${root}/`));
 }
 
 export function resolveAcpToolCallName(toolCall: Record<string, unknown>): string {
@@ -369,17 +359,16 @@ export function mapAcpSessionUpdate(
       const rawName =
         typeof update['name'] === 'string' && update['name'].trim().length > 0
           ? update['name'].trim()
-          : existing?.toolName ?? resolveAcpToolCallName(update);
+          : (existing?.toolName ?? resolveAcpToolCallName(update));
       const title =
         typeof update['title'] === 'string' && update['title'].trim().length > 0
           ? update['title'].trim()
-          : existing?.title ?? rawName;
+          : (existing?.title ?? rawName);
       const acpKind =
         typeof update['kind'] === 'string' && update['kind'].trim().length > 0
           ? update['kind'].trim()
-          : existing?.kind ?? null;
-      const rawInput =
-        update['rawInput'] !== undefined ? update['rawInput'] : existing?.rawInput;
+          : (existing?.kind ?? null);
+      const rawInput = update['rawInput'] !== undefined ? update['rawInput'] : existing?.rawInput;
       const unwrapped = unwrapAntigravityMcpToolCall(rawName, rawInput);
       const category = inferCategoryFromAcpTool(unwrapped.effectiveToolName, acpKind);
 
@@ -407,7 +396,14 @@ export function mapAcpSessionUpdate(
       const events: CanonicalAgentEvent[] = [];
       const status = typeof update['status'] === 'string' ? update['status'] : '';
 
-      if (!tracked.useEmitted && (kind === 'tool_call' || status === 'pending' || status === 'in_progress' || status === 'completed' || status === 'failed')) {
+      if (
+        !tracked.useEmitted &&
+        (kind === 'tool_call' ||
+          status === 'pending' ||
+          status === 'in_progress' ||
+          status === 'completed' ||
+          status === 'failed')
+      ) {
         tracked.useEmitted = true;
         events.push(
           createCanonicalEvent({
@@ -467,12 +463,8 @@ export function mapAcpSessionUpdate(
             timestamp: ts,
             inputTokens: state.inputTokens,
             outputTokens: state.outputTokens,
-            ...(state.cachedInputTokens > 0
-              ? { cachedInputTokens: state.cachedInputTokens }
-              : {}),
-            ...(state.reasoningTokens > 0
-              ? { reasoningTokens: state.reasoningTokens }
-              : {}),
+            ...(state.cachedInputTokens > 0 ? { cachedInputTokens: state.cachedInputTokens } : {}),
+            ...(state.reasoningTokens > 0 ? { reasoningTokens: state.reasoningTokens } : {}),
           }),
         ];
       }

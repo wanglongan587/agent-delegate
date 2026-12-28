@@ -148,9 +148,7 @@ export class TaskRoutingGroupsRepository {
     const now = input.updatedAt ?? new Date().toISOString();
     return this.store.withTransaction(() => {
       const existing =
-        input.workspaceId !== null
-          ? this.findByWorkspace(input.workspaceId)
-          : this.findGlobal();
+        input.workspaceId !== null ? this.findByWorkspace(input.workspaceId) : this.findGlobal();
       const groupId =
         existing?.id ??
         (input.id !== undefined

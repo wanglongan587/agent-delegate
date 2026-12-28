@@ -69,12 +69,7 @@ describe('domain/runs/turn-event-projection', () => {
     ];
 
     const inspected = extractInspectedFiles(events, repo);
-    assert.deepEqual(inspected, [
-      'src/index.ts',
-      'src/utils',
-      '.',
-      outside.replace(/\\/g, '/'),
-    ]);
+    assert.deepEqual(inspected, ['src/index.ts', 'src/utils', '.', outside.replace(/\\/g, '/')]);
 
     const repoLess = extractInspectedFiles(
       [
@@ -112,10 +107,7 @@ describe('domain/runs/turn-event-projection', () => {
     );
 
     const exact = 'x'.repeat(MAX_PERSISTED_THINKING_CHARS);
-    assert.equal(
-      extractThinkingText([{ ...BASE, type: 'thinking_delta', delta: exact }]),
-      exact,
-    );
+    assert.equal(extractThinkingText([{ ...BASE, type: 'thinking_delta', delta: exact }]), exact);
 
     const huge = extractThinkingText([
       { ...BASE, type: 'thinking_delta', delta: 'a'.repeat(MAX_PERSISTED_THINKING_CHARS + 1) },
@@ -128,12 +120,39 @@ describe('domain/runs/turn-event-projection', () => {
   });
 
   it('identifies policy failure completions by structured kind or fallback error regex', () => {
-    assert.equal(isPolicyFailureCompletion({ policyFailureKind: 'out_of_scope_edits', error: null }), true);
-    assert.equal(isPolicyFailureCompletion({ policyFailureKind: 'permission_denied', error: null }), true);
-    assert.equal(isPolicyFailureCompletion({ policyFailureKind: null, error: 'Blocked out-of-scope edits in /etc' }), true);
-    assert.equal(isPolicyFailureCompletion({ policyFailureKind: null, error: 'ALLOW_PATHS VERIFICATION FAILED' }), true);
-    assert.equal(isPolicyFailureCompletion({ policyFailureKind: null, error: 'Tool permission denied by user' }), true);
-    assert.equal(isPolicyFailureCompletion({ policyFailureKind: null, error: 'Network socket closed' }), false);
+    assert.equal(
+      isPolicyFailureCompletion({ policyFailureKind: 'out_of_scope_edits', error: null }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({ policyFailureKind: 'permission_denied', error: null }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({
+        policyFailureKind: null,
+        error: 'Blocked out-of-scope edits in /etc',
+      }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({
+        policyFailureKind: null,
+        error: 'ALLOW_PATHS VERIFICATION FAILED',
+      }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({
+        policyFailureKind: null,
+        error: 'Tool permission denied by user',
+      }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({ policyFailureKind: null, error: 'Network socket closed' }),
+      false,
+    );
     assert.equal(isPolicyFailureCompletion({ policyFailureKind: null, error: null }), false);
   });
 });

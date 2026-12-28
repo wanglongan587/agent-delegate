@@ -162,7 +162,9 @@
     cursor: pointer;
     font-size: var(--fs-code);
     font-variant-numeric: tabular-nums;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .wb-explorer-toggle-btn:hover,
@@ -227,7 +229,7 @@
 
   /* Responsive Overlay Drawer for FileExplorerSidebar on 1024px-1279px & <1024px (Section 2.2) */
   @media (max-width: 1279px) {
-  .wb-inner-resizer {
+    .wb-inner-resizer {
       display: none;
     }
   }

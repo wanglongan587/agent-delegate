@@ -173,7 +173,10 @@ function makeApi(server: Harness, opts?: ApiOpts): ApiClient {
           await opts.holdDecision();
         }
         if (opts?.failNextDecision === true || opts?.failKeys?.has(key) === true) {
-          return makeJsonResponse(500, { code: 'WRITE_FAILED', message: 'hunk decision write failed' });
+          return makeJsonResponse(500, {
+            code: 'WRITE_FAILED',
+            message: 'hunk decision write failed',
+          });
         }
         const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
         const decision = body.decision as 'accepted' | 'rejected' | null;
@@ -277,9 +280,12 @@ describe('review-store setHunkDecision (O-2/CU-10 immediate refresh)', () => {
     await loadReview();
 
     let settled = false;
-    const pending = useReviewStore.getState().setHunkDecision(hunkKey, 'accepted').finally(() => {
-      settled = true;
-    });
+    const pending = useReviewStore
+      .getState()
+      .setHunkDecision(hunkKey, 'accepted')
+      .finally(() => {
+        settled = true;
+      });
 
     // 让乐观 set 先落地（不等待网络往返）。
     await new Promise<void>((r) => setTimeout(r, 0));

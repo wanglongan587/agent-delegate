@@ -248,7 +248,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       assert.equal(errRun.detail.status, 'failed');
       assert.ok(errRun.detail.error);
       const errEvents = getCanonicalEventsFromDetail(errRun.detail);
-      assert.equal(errEvents.some((e) => e.type === 'turn_completed'), false);
+      assert.equal(
+        errEvents.some((e) => e.type === 'turn_completed'),
+        false,
+      );
       assert.ok(errEvents.some((e) => e.type === 'turn_failed' && e.reason === 'error'));
 
       await withPreparedDaemon(
@@ -267,9 +270,12 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           assert.equal(detail.status, 'failed');
           assert.ok(detail.error);
           const evs = getCanonicalEventsFromDetail(detail);
-          assert.equal(evs.some((e) => e.type === 'turn_completed'), false);
+          assert.equal(
+            evs.some((e) => e.type === 'turn_completed'),
+            false,
+          );
           assert.ok(evs.some((e) => e.type === 'turn_failed' && e.reason === 'error'));
-        }
+        },
       );
     });
 
@@ -296,12 +302,17 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           });
 
           assert.equal(detail.status, 'completed');
-          assert.ok(typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0);
+          assert.ok(
+            typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0,
+          );
           const events = getCanonicalEventsFromDetail(detail);
           assert.ok(events.some((e) => e.type === 'turn_completed'));
-          assert.equal(events.some((e) => e.type === 'turn_failed'), false);
+          assert.equal(
+            events.some((e) => e.type === 'turn_failed'),
+            false,
+          );
           assert.ok(collectTextDeltas(events).length > 0, 'Expected preserved text_delta output');
-        }
+        },
       );
     });
 
@@ -326,8 +337,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       const detail = await waitForRunTerminal(daemon, runId);
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'permission_resolved' && e.decision === 'deny'
-        )
+          (e) => e.type === 'permission_resolved' && e.decision === 'deny',
+        ),
       );
       assert.equal(fs.existsSync(path.join(repo.repoDir, 'other/escape.txt')), false);
 
@@ -354,7 +365,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           });
           assert.equal(badDetail.status, 'failed');
           assert.equal(badDetail.nativeSessionId, null);
-        }
+        },
       );
     });
 
@@ -376,7 +387,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       assert.equal(failEv.reason, 'rate_limited');
       assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700);
       const walked = walkSandboxEntries(daemon.stateDir, sessionId);
-      assert.ok(walked.files.length >= 1, 'Expected preserved OpenCode config files inside sandbox');
+      assert.ok(
+        walked.files.length >= 1,
+        'Expected preserved OpenCode config files inside sandbox',
+      );
     });
 
     it('[T2][F18] F18-T2-05: aborts active opencode serve run and reaps background HTTP server child cleanly ([scenario:hang])', async () => {
@@ -400,8 +414,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       assert.ok(['aborted', 'stopped', 'failed'].includes(detail.status));
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'turn_failed' && e.reason === 'aborted'
-        )
+          (e) => e.type === 'turn_failed' && e.reason === 'aborted',
+        ),
       );
       await eventually(() => isProcessFullyReaped(procRow.pid), {
         timeoutMs: 5000,
@@ -421,8 +435,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       assert.equal(crashed.detail.status, 'failed');
       assert.ok(
         getCanonicalEventsFromDetail(crashed.detail).some(
-          (e) => e.type === 'turn_failed' && e.reason === 'error'
-        )
+          (e) => e.type === 'turn_failed' && e.reason === 'error',
+        ),
       );
       assert.equal((await daemon.http.getHealth()).status, 200);
 
@@ -448,7 +462,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           });
           assert.equal(detail.status, 'completed');
           assert.equal((await freshDaemon.http.getHealth()).status, 200);
-        }
+        },
       );
     });
   });
@@ -460,30 +474,53 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
         'f19-stopreason',
         (world) => {
           modeFile = path.join(world.rootDir, 'pi-stop-mode.json');
-          fs.writeFileSync(modeFile, JSON.stringify({ stopReason: 'error', errorMessage: 'Internal model error' }));
+          fs.writeFileSync(
+            modeFile,
+            JSON.stringify({ stopReason: 'error', errorMessage: 'Internal model error' }),
+          );
           const stub = world.writeCliStub('pi-stop-stub', buildPiStopReasonStub(modeFile));
           return { binOverrides: { pi: stub } };
         },
         async (daemon, world) => {
           const repo = world.createGitRepo({ label: 'f19-stop-repo' });
           const cases = [
-            { stopReason: 'error', errorMessage: 'Internal model error', expectedReason: 'error', sid: 'sess-pi-sr-err' },
+            {
+              stopReason: 'error',
+              errorMessage: 'Internal model error',
+              expectedReason: 'error',
+              sid: 'sess-pi-sr-err',
+            },
             { stopReason: 'aborted', expectedReason: 'aborted', sid: 'sess-pi-sr-abort' },
             { stopReason: 'length', expectedReason: 'error', sid: 'sess-pi-sr-len' },
-            { stopReason: 'error', errorMessage: 'HTTP 429 rate limit exceeded', expectedReason: 'rate_limited', sid: 'sess-pi-sr-429' },
+            {
+              stopReason: 'error',
+              errorMessage: 'HTTP 429 rate limit exceeded',
+              expectedReason: 'rate_limited',
+              sid: 'sess-pi-sr-429',
+            },
           ];
 
           for (const tc of cases) {
-            fs.writeFileSync(modeFile, JSON.stringify({ stopReason: tc.stopReason, errorMessage: tc.errorMessage }));
+            fs.writeFileSync(
+              modeFile,
+              JSON.stringify({ stopReason: tc.stopReason, errorMessage: tc.errorMessage }),
+            );
             const { detail } = await startAndWaitForDriverRun(daemon, {
               adapterId: 'pi',
               sessionId: tc.sid,
               prompt: `trigger stopReason ${tc.stopReason}`,
               cwd: repo.repoDir,
             });
-            assert.notEqual(detail.status, 'completed', `stopReason=${tc.stopReason} must not complete`);
+            assert.notEqual(
+              detail.status,
+              'completed',
+              `stopReason=${tc.stopReason} must not complete`,
+            );
             const events = getCanonicalEventsFromDetail(detail);
-            assert.equal(events.some((e) => e.type === 'turn_completed'), false);
+            assert.equal(
+              events.some((e) => e.type === 'turn_completed'),
+              false,
+            );
             const failEv = events.find((e) => e.type === 'turn_failed');
             assert.ok(failEv, `Expected turn_failed for stopReason=${tc.stopReason}`);
             assert.equal(failEv.reason, tc.expectedReason);
@@ -492,9 +529,9 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           const walked429 = walkSandboxEntries(daemon.stateDir, 'sess-pi-sr-429');
           assert.ok(
             walked429.files.some((f) => f.name.endsWith('.jsonl')),
-            'Expected preserved session.jsonl after rate_limited failure'
+            'Expected preserved session.jsonl after rate_limited failure',
           );
-        }
+        },
       );
     });
 
@@ -519,14 +556,22 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           });
           assert.equal(missingRun.detail.status, 'failed');
           assert.equal(missingRun.detail.nativeSessionId, null);
-          assert.equal(getCanonicalEventsFromDetail(missingRun.detail).some((e) => e.type === 'turn_completed'), false);
+          assert.equal(
+            getCanonicalEventsFromDetail(missingRun.detail).some(
+              (e) => e.type === 'turn_completed',
+            ),
+            false,
+          );
           assert.ok(
             getCanonicalEventsFromDetail(missingRun.detail).some(
-              (e) => e.type === 'turn_failed' && e.reason === 'error'
-            )
+              (e) => e.type === 'turn_failed' && e.reason === 'error',
+            ),
           );
 
-          fs.writeFileSync(modeFile, JSON.stringify({ sessionId: '--no-sandbox', stopReason: 'stop' }));
+          fs.writeFileSync(
+            modeFile,
+            JSON.stringify({ sessionId: '--no-sandbox', stopReason: 'stop' }),
+          );
           const dashRun = await startAndWaitForDriverRun(daemon, {
             adapterId: 'pi',
             prompt: 'exit 0 with dash session id',
@@ -536,10 +581,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           assert.equal(dashRun.detail.nativeSessionId, null);
           assert.ok(
             getCanonicalEventsFromDetail(dashRun.detail).some(
-              (e) => e.type === 'turn_failed' && e.reason === 'error'
-            )
+              (e) => e.type === 'turn_failed' && e.reason === 'error',
+            ),
           );
-        }
+        },
       );
     });
 
@@ -564,7 +609,9 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             trustMode: 'sandbox_smart',
           });
           assert.equal(run1.detail.status, 'failed');
-          const fail1 = getCanonicalEventsFromDetail(run1.detail).find((e) => e.type === 'turn_failed');
+          const fail1 = getCanonicalEventsFromDetail(run1.detail).find(
+            (e) => e.type === 'turn_failed',
+          );
           assert.ok(fail1 && fail1.reason === 'error');
           assert.match(fail1.message, /allow_paths|other\//i);
 
@@ -578,10 +625,12 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             trustMode: 'sandbox_smart',
           });
           assert.equal(run2.detail.status, 'failed');
-          const fail2 = getCanonicalEventsFromDetail(run2.detail).find((e) => e.type === 'turn_failed');
+          const fail2 = getCanonicalEventsFromDetail(run2.detail).find(
+            (e) => e.type === 'turn_failed',
+          );
           assert.ok(fail2 && fail2.reason === 'error');
           assert.match(fail2.message, /allow_paths|other\//i);
-        }
+        },
       );
     });
 
@@ -605,12 +654,16 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             trustMode: 'sandbox_smart',
           });
 
-          assert.equal(repo.gitStatusPorcelain(), '', 'Stub committed escape so porcelain status is empty');
+          assert.equal(
+            repo.gitStatusPorcelain(),
+            '',
+            'Stub committed escape so porcelain status is empty',
+          );
           assert.equal(detail.status, 'failed');
           const failEv = getCanonicalEventsFromDetail(detail).find((e) => e.type === 'turn_failed');
           assert.ok(failEv && failEv.reason === 'error');
           assert.match(failEv.message, /allow_paths|other\/sneaky-committed/i);
-        }
+        },
       );
     });
 
@@ -637,10 +690,16 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
         assert.notEqual(detail.status, 'awaiting_permission');
         assert.ok(['failed', 'completed'].includes(detail.status));
       } else {
-        assert.equal([400, 422].includes(startRes.status), true, `Expected 400/422 rejection or clean terminal run, got ${startRes.status}`);
+        assert.equal(
+          [400, 422].includes(startRes.status),
+          true,
+          `Expected 400/422 rejection or clean terminal run, got ${startRes.status}`,
+        );
       }
 
-      const badResolve = await daemon.http.resolvePermission('fake-pi-req', { decision: 'allow_once' });
+      const badResolve = await daemon.http.resolvePermission('fake-pi-req', {
+        decision: 'allow_once',
+      });
       assert.equal(badResolve.status, 404);
     });
 
@@ -650,7 +709,11 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
         () => ({
           supervisorBackend: process.platform === 'linux' ? 'subreaper' : 'process_group',
           ...(process.platform !== 'linux'
-            ? { env: { FAKE_CLI_SCENARIO: JSON.stringify({ delayMs: 30_000, orphanTtlMs: 30_000 }) } }
+            ? {
+                env: {
+                  FAKE_CLI_SCENARIO: JSON.stringify({ delayMs: 30_000, orphanTtlMs: 30_000 }),
+                },
+              }
             : {}),
         }),
         async (daemon, world) => {
@@ -662,15 +725,17 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             prompt: '[scenario:hang] hang pi',
             cwd: repo.repoDir,
           });
-          const hangRunning = await waitForRunStatus(daemon, hangStart.runId, 'running', { timeoutMs: 8000 });
+          const hangRunning = await waitForRunStatus(daemon, hangStart.runId, 'running', {
+            timeoutMs: 8000,
+          });
           const hangProc = withOpenDb(daemon, (db) => getProcessRun(db, hangRunning.processRunId));
           assert.ok(hangProc?.pid);
           assert.equal((await daemon.http.abortDriverRun(hangStart.runId)).status, 200);
           const hangDetail = await waitForRunTerminal(daemon, hangStart.runId);
           assert.ok(
             getCanonicalEventsFromDetail(hangDetail).some(
-              (e) => e.type === 'turn_failed' && e.reason === 'aborted'
-            )
+              (e) => e.type === 'turn_failed' && e.reason === 'aborted',
+            ),
           );
           await eventually(() => isProcessFullyReaped(hangProc.pid), {
             timeoutMs: 4000,
@@ -694,14 +759,19 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
               const fromProc = discoverGrandchildPids(daemon.pid, supPid, world.tracker);
               const fromLog = parseGrandchildPidsFromLog(r.json.logPath);
               for (const p of fromLog) world.tracker.trackPid(p, p, 'pi-log-gc');
-              const alive = [...new Set([...fromProc, ...fromLog])].filter((p) => isProcessAlive(p));
+              const alive = [...new Set([...fromProc, ...fromLog])].filter((p) =>
+                isProcessAlive(p),
+              );
               if (alive.length > 0) {
                 gcPids = alive;
                 return true;
               }
               return false;
             },
-            { timeoutMs: 8000, message: 'Expected live setsid grandchild under pi [scenario:orphan-grandchild]' }
+            {
+              timeoutMs: 8000,
+              message: 'Expected live setsid grandchild under pi [scenario:orphan-grandchild]',
+            },
           );
 
           await daemon.http.abortDriverRun(orphanStart.runId);
@@ -713,7 +783,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             });
           }
           assert.deepEqual(findZombieDescendants(daemon.pid), []);
-        }
+        },
       );
     });
   });
@@ -733,9 +803,11 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             installCliTrampoline(process.execPath, path.join(isolatedBinDir, 'node.exe'));
             const sysRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
             const sys32 = path.join(sysRoot, 'System32');
-            isolatedPath = [isolatedBinDir, path.dirname(gitBin), ...(fs.existsSync(sys32) ? [sys32] : [])].join(
-              path.delimiter
-            );
+            isolatedPath = [
+              isolatedBinDir,
+              path.dirname(gitBin),
+              ...(fs.existsSync(sys32) ? [sys32] : []),
+            ].join(path.delimiter);
           } else {
             fs.symlinkSync(process.execPath, path.join(isolatedBinDir, 'node'));
             fs.symlinkSync(gitBin, path.join(isolatedBinDir, 'git'));
@@ -772,7 +844,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
               assert.equal(entry.version, null);
             }
           }
-        }
+        },
       );
     });
 
@@ -789,7 +861,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           const hungPi = world.writeCliStub('pi-hung-ver', buildHungVersionPiStub(hungPidLog));
           const faultyCodex = world.writeCliStub(
             'codex-faulty-quota',
-            buildFaultyQuotaCodexStub(modeFile, hungPidLog)
+            buildFaultyQuotaCodexStub(modeFile, hungPidLog),
           );
           return {
             binOverrides: { pi: hungPi, codex: faultyCodex },
@@ -809,17 +881,20 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             assert.ok(elapsed < 8000, `Doctor scan (${mode}) took too long: ${elapsed}ms`);
 
             const piEntry = scanRes.json.adapters.find((a) => a.adapterId === 'pi');
-            assert.ok(piEntry?.error || piEntry?.installed === false, 'Expected timeout diagnostic on hung pi probe');
+            assert.ok(
+              piEntry?.error || piEntry?.installed === false,
+              'Expected timeout diagnostic on hung pi probe',
+            );
 
             const codexEntry = scanRes.json.adapters.find((a) => a.adapterId === 'codex');
             assert.equal(
               codexEntry?.installed,
               true,
-              `Expected codexEntry.installed === true in ${mode} mode, got ${JSON.stringify(codexEntry)}`
+              `Expected codexEntry.installed === true in ${mode} mode, got ${JSON.stringify(codexEntry)}`,
             );
             assert.ok(
               codexEntry?.quota === undefined || Boolean(codexEntry?.error),
-              `Expected codexEntry.quota === undefined or error diagnostic in ${mode} mode, got ${JSON.stringify(codexEntry)}`
+              `Expected codexEntry.quota === undefined or error diagnostic in ${mode} mode, got ${JSON.stringify(codexEntry)}`,
             );
           }
 
@@ -828,7 +903,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           assert.equal(
             fs.existsSync(hungPidLog),
             true,
-            `Expected hung probe PID log to exist at ${hungPidLog}`
+            `Expected hung probe PID log to exist at ${hungPidLog}`,
           );
           const pids = fs
             .readFileSync(hungPidLog, 'utf8')
@@ -837,7 +912,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
             .filter((n) => Number.isInteger(n) && n > 1);
           assert.ok(
             pids.length >= 2,
-            `Expected >= 2 recorded hung/faulty probe PIDs (pi + codex), got ${JSON.stringify(pids)}`
+            `Expected >= 2 recorded hung/faulty probe PIDs (pi + codex), got ${JSON.stringify(pids)}`,
           );
           for (const p of pids) {
             await eventually(() => isProcessFullyReaped(p), {
@@ -845,7 +920,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
               message: `Hung Doctor/Quota probe PID ${p} was not reaped`,
             });
           }
-        }
+        },
       );
     });
 
@@ -857,7 +932,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       assert.equal((await daemon.http.abortDriverRun('missing-run-id')).status, 404);
       assert.equal(
         (await daemon.http.resolvePermission('missing-req-id', { decision: 'allow_once' })).status,
-        404
+        404,
       );
 
       const { runId } = await startDriverRunChecked(daemon, {
@@ -869,7 +944,9 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       });
       const { request } = await waitForPendingPermission(daemon, { runId });
 
-      const first = await daemon.http.resolvePermission(request.requestId, { decision: 'allow_once' });
+      const first = await daemon.http.resolvePermission(request.requestId, {
+        decision: 'allow_once',
+      });
       assert.equal(first.status, 200);
       assert.equal(first.json.status, 'approved');
 
@@ -880,13 +957,15 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       assert.equal(detail.status, 'completed');
 
       const dbRow = withOpenDb(daemon, (db) =>
-        db.prepare('SELECT status, decision FROM permission_requests WHERE id = ?').get(request.requestId)
+        db
+          .prepare('SELECT status, decision FROM permission_requests WHERE id = ?')
+          .get(request.requestId),
       );
       assert.equal(dbRow?.status, 'approved');
       assert.equal(dbRow?.decision, 'allow_once');
 
       const resolvedEvents = getCanonicalEventsFromDetail(detail).filter(
-        (e) => e.type === 'permission_resolved' && e.requestId === request.requestId
+        (e) => e.type === 'permission_resolved' && e.requestId === request.requestId,
       );
       assert.equal(resolvedEvents.length, 1, 'Must emit exactly 1 permission_resolved event');
     });
@@ -905,15 +984,26 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       ];
       for (const body of invalidRuns) {
         const res = await daemon.http.startDriverRun(body);
-        assert.equal(res.status, 400, `Expected 400 for ${JSON.stringify(body)}, got ${res.status}: ${res.text}`);
+        assert.equal(
+          res.status,
+          400,
+          `Expected 400 for ${JSON.stringify(body)}, got ${res.status}: ${res.text}`,
+        );
         assert.ok(typeof res.json?.code === 'string' && typeof res.json?.message === 'string');
       }
 
-      const badResolve = await daemon.http.resolvePermission('req-1', { decision: 'allow_forever' });
+      const badResolve = await daemon.http.resolvePermission('req-1', {
+        decision: 'allow_forever',
+      });
       assert.equal(badResolve.status, 400);
-      assert.ok(typeof badResolve.json?.code === 'string' && typeof badResolve.json?.message === 'string');
+      assert.ok(
+        typeof badResolve.json?.code === 'string' && typeof badResolve.json?.message === 'string',
+      );
 
-      assert.equal(withOpenDb(daemon, (db) => queryProcessRuns(db).length), runsBefore);
+      assert.equal(
+        withOpenDb(daemon, (db) => queryProcessRuns(db).length),
+        runsBefore,
+      );
       assert.equal((await daemon.http.getHealth()).status, 200);
     });
 
@@ -934,43 +1024,63 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
       try {
         await waitForRunStatus(daemon, runId, ['running', 'starting']);
         const mcpCfg = await eventually(
-          () => findSandboxMcpConfig(daemon.stateDir, sessionId, { verifyMode: true, allowMissing: true }),
-          { timeoutMs: 6000 }
+          () =>
+            findSandboxMcpConfig(daemon.stateDir, sessionId, {
+              verifyMode: true,
+              allowMissing: true,
+            }),
+          { timeoutMs: 6000 },
         );
         const sessTok = mcpCfg.sessionMcpToken;
 
         // (a) /mcp without auth -> 401
         assert.equal(
-          (await daemon.http.mcpRequest('POST', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { omitAuth: true })).status,
-          401
+          (
+            await daemon.http.mcpRequest(
+              'POST',
+              { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+              { omitAuth: true },
+            )
+          ).status,
+          401,
         );
         // (b) /mcp with master daemon_token -> 401 or 403
         const mcpMaster = await daemon.http.mcpRequest(
           'POST',
           { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-          { sessionToken: masterToken }
+          { sessionToken: masterToken },
         );
         assert.equal([401, 403].includes(mcpMaster.status), true);
 
         // (c) /api/* with sessionMcpToken -> 401
         assert.equal((await daemon.http.getDoctor({ token: sessTok })).status, 401);
         assert.equal(
-          (await daemon.http.startDriverRun({ adapterId: 'pi', prompt: 'hi' }, { token: sessTok })).status,
-          401
+          (await daemon.http.startDriverRun({ adapterId: 'pi', prompt: 'hi' }, { token: sessTok }))
+            .status,
+          401,
         );
         assert.equal((await daemon.http.listPermissions({ token: sessTok })).status, 401);
 
         // (d) Spoofed Host / evil Origin -> 403 across all M5 endpoints
-        for (const hdrOpts of [{ hostHeader: 'attacker.com' }, { originHeader: 'https://evil.example' }]) {
+        for (const hdrOpts of [
+          { hostHeader: 'attacker.com' },
+          { originHeader: 'https://evil.example' },
+        ]) {
           assert.equal((await daemon.http.getDoctor(hdrOpts)).status, 403);
           assert.equal(
             (await daemon.http.startDriverRun({ adapterId: 'pi', prompt: 'hi' }, hdrOpts)).status,
-            403
+            403,
           );
           assert.equal((await daemon.http.listPermissions(hdrOpts)).status, 403);
           assert.equal(
-            (await daemon.http.mcpRequest('POST', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { sessionToken: sessTok, ...hdrOpts })).status,
-            403
+            (
+              await daemon.http.mcpRequest(
+                'POST',
+                { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+                { sessionToken: sessTok, ...hdrOpts },
+              )
+            ).status,
+            403,
           );
         }
       } finally {
@@ -1000,7 +1110,13 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
         assert.notEqual(res3.exitCode, 0);
         assert.equal(res3.stderr.includes('ExperimentalWarning'), false);
 
-        const res4 = await daemon.runCli(['approve', 'no-such-req', '--decision', 'allow_once', '--json']);
+        const res4 = await daemon.runCli([
+          'approve',
+          'no-such-req',
+          '--decision',
+          'allow_once',
+          '--json',
+        ]);
         assert.notEqual(res4.exitCode, 0);
         assert.equal(res4.stderr.includes('ExperimentalWarning'), false);
 

@@ -20,10 +20,7 @@ import type {
 } from '../../adapters/drivers/core/types.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { createLoopbackSecurityPolicy } from '../../security/headers.js';
-import {
-  DriverRunService,
-  DriverRunServiceError,
-} from '../../application/runs/index.js';
+import { DriverRunService, DriverRunServiceError } from '../../application/runs/index.js';
 import { HttpRequestError } from './http-utils.js';
 import { createRunsRoutes, type RunsRouteDeps } from './runs-routes.js';
 import type { DaemonRequestContext, DaemonRouteDefinition, ReadJsonBodyOptions } from './types.js';
@@ -136,7 +133,10 @@ function buildCreateRequestContext(
     pathname: '/api/driver-runs',
     searchParams: new URLSearchParams(),
     params: {},
-    securityPolicy: createLoopbackSecurityPolicy({ boundPort: 1, daemonToken: 'test-daemon-token' }),
+    securityPolicy: createLoopbackSecurityPolicy({
+      boundPort: 1,
+      daemonToken: 'test-daemon-token',
+    }),
     readJsonBody: async <T = unknown>(_options?: ReadJsonBodyOptions) => body as T,
     sendJson: (statusCode: number, payload: unknown) => {
       onSendJson(statusCode, payload);
@@ -264,8 +264,16 @@ describe('A-07: run --cwd input validation (400 INVALID_CWD)', { timeout: 60_000
       const err = assertInvalidCwdError(res.thrown, 'Workspace cwd does not exist');
       assert.ok(err.message.includes(missing), `message must name the cwd: ${err.message}`);
       assert.equal(res.sentStatus, null, 'rejected request must not send 202');
-      assert.equal(fx.driver.startCalls.length, 0, 'invalid cwd must be rejected before the driver turn starts');
-      assert.equal(fx.idCalls.count, 0, 'invalid cwd must be rejected before consuming a run/session id');
+      assert.equal(
+        fx.driver.startCalls.length,
+        0,
+        'invalid cwd must be rejected before the driver turn starts',
+      );
+      assert.equal(
+        fx.idCalls.count,
+        0,
+        'invalid cwd must be rejected before consuming a run/session id',
+      );
       assert.deepEqual(
         fs.existsSync(fx.paths.sessionsDir) ? fs.readdirSync(fx.paths.sessionsDir) : [],
         [],
@@ -326,7 +334,11 @@ describe('A-07: run --cwd input validation (400 INVALID_CWD)', { timeout: 60_000
 
   it(
     'inaccessible cwd (POSIX chmod 000) → 400 INVALID_CWD "not accessible"',
-    { skip: process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0) },
+    {
+      skip:
+        process.platform === 'win32' ||
+        (typeof process.getuid === 'function' && process.getuid() === 0),
+    },
     async () => {
       const fx = makeCwdFixture();
       const denied = path.join(fx.tmp, 'denied-dir');
@@ -387,7 +399,11 @@ describe('A-07: run --cwd input validation (400 INVALID_CWD)', { timeout: 60_000
       // a relative path that resolves to a missing directory must be INVALID_CWD.
       const missingRelative = `ad-a07-missing-${process.pid}-${Date.now()}`;
       assert.equal(fs.existsSync(path.resolve(missingRelative)), false);
-      const relRes = await fx.createRoute({ adapterId: 'codex', prompt: 'hi', cwd: missingRelative });
+      const relRes = await fx.createRoute({
+        adapterId: 'codex',
+        prompt: 'hi',
+        cwd: missingRelative,
+      });
       assertInvalidCwdError(relRes.thrown, 'Workspace cwd does not exist');
     } finally {
       await fx.dispose();
@@ -407,7 +423,11 @@ describe('A-07: run --cwd input validation (400 INVALID_CWD)', { timeout: 60_000
         cwd: missing,
         workspaceBound: false,
       });
-      assert.equal(res.thrown, null, `no-workspace must not reject a repo-less cwd: ${String(res.thrown)}`);
+      assert.equal(
+        res.thrown,
+        null,
+        `no-workspace must not reject a repo-less cwd: ${String(res.thrown)}`,
+      );
       assert.equal(res.sentStatus, 202);
       const accepted = res.sentBody as { runId: string; sessionId: string; status: string };
       assert.equal(accepted.status, 'starting');

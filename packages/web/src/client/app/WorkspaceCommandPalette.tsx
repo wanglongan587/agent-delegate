@@ -50,10 +50,7 @@ function formatCardLabel(card: InboxCard): string {
   }
 }
 
-function formatCardMeta(
-  card: InboxCard,
-  workspaceNameById: ReadonlyMap<string, string>,
-): string {
+function formatCardMeta(card: InboxCard, workspaceNameById: ReadonlyMap<string, string>): string {
   const wsName = card.workspaceId !== null ? workspaceNameById.get(card.workspaceId) : undefined;
   const parts: string[] = [];
   if (wsName !== undefined) {
@@ -191,7 +188,7 @@ export function WorkspaceCommandPalette(): ReactElement | null {
 
     const activeChannel =
       selectedChannelId !== null
-        ? channels.find((c) => c.id === selectedChannelId) ?? null
+        ? (channels.find((c) => c.id === selectedChannelId) ?? null)
         : null;
 
     const inWorkspaceView = activeView === 'workspaces';
@@ -203,9 +200,7 @@ export function WorkspaceCommandPalette(): ReactElement | null {
       threads: channels
         .filter((c) => c.type !== 'group')
         .map((c) => ({ id: c.id, title: c.title })),
-      rooms: channels
-        .filter((c) => c.type === 'group')
-        .map((c) => ({ id: c.id, title: c.title })),
+      rooms: channels.filter((c) => c.type === 'group').map((c) => ({ id: c.id, title: c.title })),
       roles: rosterAgents.map((a) => ({
         id: a.id,
         name: a.displayName,
@@ -312,7 +307,9 @@ export function WorkspaceCommandPalette(): ReactElement | null {
           requestId: card.requestId,
           channelId: targetChannelId,
         });
-        if (!useAppStore.getState().pendingPermissions.some((p) => p.requestId === card.requestId)) {
+        if (
+          !useAppStore.getState().pendingPermissions.some((p) => p.requestId === card.requestId)
+        ) {
           void useAppStore
             .getState()
             .refreshPendingPermissions()

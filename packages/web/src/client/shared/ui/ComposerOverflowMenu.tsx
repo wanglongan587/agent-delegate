@@ -192,8 +192,7 @@ export function ComposerOverflowMenu({
 
     const active =
       typeof globalThis.document !== 'undefined' ? globalThis.document.activeElement : null;
-    const currentIndex =
-      active instanceof globalThis.HTMLElement ? focusables.indexOf(active) : -1;
+    const currentIndex = active instanceof globalThis.HTMLElement ? focusables.indexOf(active) : -1;
     const isTextEditable =
       target !== null &&
       (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);

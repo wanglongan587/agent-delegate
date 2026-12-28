@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { Channel, EventEnvelope, ExecutionPlan, RosterAgent, Workspace } from '@agent-delegate/contracts';
+import type {
+  Channel,
+  EventEnvelope,
+  ExecutionPlan,
+  RosterAgent,
+  Workspace,
+} from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { App } from './App.js';
@@ -412,7 +418,11 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
       });
 
       await dom.key(dom.window, '2', { ctrlKey: true });
-      assert.equal(useChatStore.getState().selectedChannelId, 'ch_r1', 'Mod+2 应切回最近访问的圆桌');
+      assert.equal(
+        useChatStore.getState().selectedChannelId,
+        'ch_r1',
+        'Mod+2 应切回最近访问的圆桌',
+      );
 
       // Mod+1 直达 InboxView (D1-A)，Mod+3 去 assets；IME 组字期间全部忽略
       await dom.key(dom.window, '1', { ctrlKey: true, isComposing: true });
@@ -425,7 +435,12 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
       assert.equal(useAppStore.getState().activeView, 'workspaces');
 
       // M18-008: Mod+Alt+Shift+\ 不得触发全宽审阅
-      await dom.key(dom.window, '\\', { ctrlKey: true, shiftKey: true, altKey: true, code: 'Backslash' });
+      await dom.key(dom.window, '\\', {
+        ctrlKey: true,
+        shiftKey: true,
+        altKey: true,
+        code: 'Backslash',
+      });
       assert.equal(useReviewStore.getState().open, false);
 
       // M18-011: 输入框聚焦时按 Mod+B 收起侧栏不得抢走输入框焦点
@@ -445,7 +460,11 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
       });
       await dom.key(dom.window, 'Escape');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
-      assert.equal(useSystemLogStore.getState().dockOpen, true, '设置页按 Esc 不得关闭隐藏的系统日志');
+      assert.equal(
+        useSystemLogStore.getState().dockOpen,
+        true,
+        '设置页按 Esc 不得关闭隐藏的系统日志',
+      );
 
       // M18-017: 未选中工作区时（即使 workspaces.length > 0），Mod+N 不得静默回退到首个工作区
       await act(async () => {
@@ -638,9 +657,15 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
 
       await dom.render(createElement(SystemLogDock, { channelId: 'ch_t1' }));
       assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /共 1 条/);
-      assert.equal(dom.container.querySelectorAll('script').length, 0, 'HTML 字面量不得成为可执行 DOM 节点');
+      assert.equal(
+        dom.container.querySelectorAll('script').length,
+        0,
+        'HTML 字面量不得成为可执行 DOM 节点',
+      );
       assert.ok(
-        dom.container.querySelector('.system-log-text')?.textContent?.includes('<script>alert(1)</script>'),
+        dom.container
+          .querySelector('.system-log-text')
+          ?.textContent?.includes('<script>alert(1)</script>'),
       );
 
       // A6 同源统计：1 hunk 接受(+4 -7) + 1 hunk 拒绝(原始 +6 -10)
@@ -650,7 +675,10 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
       // 按类型标签搜索匹配
       const search = dom.container.querySelector('.system-log-search') as HTMLInputElement;
       await dom.setInputValue(search, '规划唤醒');
-      assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /显示 1 \/ 共 1 条/);
+      assert.match(
+        dom.container.querySelector('#system-log-count')?.textContent ?? '',
+        /显示 1 \/ 共 1 条/,
+      );
 
       // 0 条匹配时禁用复制且不弹成功提示
       await dom.setInputValue(search, 'no-match-xyz');

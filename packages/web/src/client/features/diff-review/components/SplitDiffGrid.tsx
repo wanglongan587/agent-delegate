@@ -54,7 +54,11 @@ function buildSplitRows(lines: readonly DiffHunkLine[]): readonly SplitRow[] {
   return rows;
 }
 
-export function SplitDiffGrid({ lines, filePath, totalDiffLines }: SplitDiffGridProps): ReactElement {
+export function SplitDiffGrid({
+  lines,
+  filePath,
+  totalDiffLines,
+}: SplitDiffGridProps): ReactElement {
   const rows = useMemo(() => buildSplitRows(lines), [lines]);
   const effectiveTotal = totalDiffLines ?? lines.length;
   const highlightEnabled = filePath !== undefined && effectiveTotal <= MAX_HIGHLIGHT_TOTAL_LINES;

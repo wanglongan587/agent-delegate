@@ -68,7 +68,8 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
               {
                 id: 'st_w2_opencode',
                 title: 'OpenCode module edit',
-                prompt: '[scenario:worktree-edit] [edit:src/opencode-part.ts] Write opencode module',
+                prompt:
+                  '[scenario:worktree-edit] [edit:src/opencode-part.ts] Write opencode module',
                 assigneeRosterId: agOpenCode.id,
                 allowPaths: ['src/opencode-part.ts'],
                 verifyCommand: 'node -e "process.exit(0)"',
@@ -101,12 +102,15 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
       assert.equal(postMsg.status, 201);
       assert.equal(postMsg.json.triggeredTurnLoop, true);
 
-      const proposedPlan = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
-        assert.equal(res.status, 200);
-        const found = res.json.plans.find((p) => p.status === 'awaiting_approval');
-        return found ?? null;
-      }, { timeoutMs: 25_000, message: 'propose_plan awaiting_approval' });
+      const proposedPlan = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/workspaces/${ws.id}/plans`);
+          assert.equal(res.status, 200);
+          const found = res.json.plans.find((p) => p.status === 'awaiting_approval');
+          return found ?? null;
+        },
+        { timeoutMs: 25_000, message: 'propose_plan awaiting_approval' },
+      );
 
       // 2. Approve without baselineMode -> 409 DIRTY_WORKING_TREE
       const dirtyErr = await d.api('POST', `/api/plans/${proposedPlan.id}/approve`, {});
@@ -130,11 +134,14 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
       assert.equal(repo.readFile('dirty-draft.txt'), 'local uncommitted work\n');
 
       // 4. Wait for PermissionBroker suspension on st_w2_codex and resolve it
-      const pendingPerm = await d.waitUntil(async () => {
-        const res = await d.api('GET', '/api/permissions?status=pending');
-        assert.equal(res.status, 200);
-        return res.json.requests.find((r) => r.subtaskId === 'st_w2_codex') ?? null;
-      }, { timeoutMs: 25_000, message: 'PermissionBroker pending request for st_w2_codex' });
+      const pendingPerm = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', '/api/permissions?status=pending');
+          assert.equal(res.status, 200);
+          return res.json.requests.find((r) => r.subtaskId === 'st_w2_codex') ?? null;
+        },
+        { timeoutMs: 25_000, message: 'PermissionBroker pending request for st_w2_codex' },
+      );
 
       const resolvePermRes = await d.api(
         'POST',
@@ -145,11 +152,14 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
       assert.equal(resolvePermRes.json.status, 'approved');
 
       // 5. Wait for Planner reactive wakeup -> review_subtask -> submit_final_delivery -> ready_to_merge
-      const readyPlanDetail = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/plans/${proposedPlan.id}`);
-        assert.equal(res.status, 200);
-        return res.json.plan.status === 'ready_to_merge' ? res.json : null;
-      }, { timeoutMs: 40_000, message: 'plan ready_to_merge' });
+      const readyPlanDetail = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/plans/${proposedPlan.id}`);
+          assert.equal(res.status, 200);
+          return res.json.plan.status === 'ready_to_merge' ? res.json : null;
+        },
+        { timeoutMs: 40_000, message: 'plan ready_to_merge' },
+      );
 
       assert.equal(readyPlanDetail.subtasks.length, 3);
       for (const st of readyPlanDetail.subtasks) {
@@ -219,12 +229,13 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
       assert.equal(execRun.status, 202);
       const { runId: execRunId, sessionId: execSessionId } = execRun.json;
       const mcpConfigPath = path.join(d.stateDir, 'sessions', execSessionId, 'mcp-config.json');
-      await d.waitUntil(() => fs.existsSync(mcpConfigPath), { message: 'executor mcp-config.json' });
+      await d.waitUntil(() => fs.existsSync(mcpConfigPath), {
+        message: 'executor mcp-config.json',
+      });
       const mcpCfg = JSON.parse(fs.readFileSync(mcpConfigPath, 'utf8'));
-      const execToken = String(mcpCfg.mcpServers['agent-delegate']?.headers?.Authorization ?? '').replace(
-        /^Bearer /,
-        '',
-      );
+      const execToken = String(
+        mcpCfg.mcpServers['agent-delegate']?.headers?.Authorization ?? '',
+      ).replace(/^Bearer /, '');
       assert.ok(execToken.length > 0, 'Expected executor MCP session token');
 
       const rpcRes = await d.rawHttp({
@@ -295,7 +306,8 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
               {
                 id: 'st_w2_oob',
                 title: 'Out-of-scope write',
-                prompt: '[scenario:allow-paths-violation] [violation:outside-forbidden.txt] Write out of scope',
+                prompt:
+                  '[scenario:allow-paths-violation] [violation:outside-forbidden.txt] Write out of scope',
                 assigneeRosterId: agPi.id,
                 allowPaths: ['src/index.ts'],
               },
@@ -307,21 +319,30 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
       await d.api('POST', `/api/channels/${chOob.id}/messages`, {
         content: 'Propose OOB test plan',
       });
-      const oobPlan = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/workspaces/${ws.id}/plans?plannerChannelId=${encodeURIComponent(chOob.id)}`);
-        return res.json.plans.find((p) => p.status === 'awaiting_approval') ?? null;
-      }, { timeoutMs: 25_000, message: 'OOB plan awaiting_approval' });
+      const oobPlan = await d.waitUntil(
+        async () => {
+          const res = await d.api(
+            'GET',
+            `/api/workspaces/${ws.id}/plans?plannerChannelId=${encodeURIComponent(chOob.id)}`,
+          );
+          return res.json.plans.find((p) => p.status === 'awaiting_approval') ?? null;
+        },
+        { timeoutMs: 25_000, message: 'OOB plan awaiting_approval' },
+      );
 
       const oobApprove = await d.api('POST', `/api/plans/${oobPlan.id}/approve`, {
         baselineMode: 'clean_head',
       });
       assert.equal(oobApprove.status, 200);
 
-      const oobDetail = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/plans/${oobPlan.id}`);
-        const st = res.json.subtasks.find((s) => s.id === 'st_w2_oob');
-        return st && st.status === 'failed' ? res.json : null;
-      }, { timeoutMs: 25_000, message: 'st_w2_oob failed on allow_paths_violation' });
+      const oobDetail = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/plans/${oobPlan.id}`);
+          const st = res.json.subtasks.find((s) => s.id === 'st_w2_oob');
+          return st && st.status === 'failed' ? res.json : null;
+        },
+        { timeoutMs: 25_000, message: 'st_w2_oob failed on allow_paths_violation' },
+      );
 
       const oobSubtask = oobDetail.subtasks[0];
       assert.equal(oobSubtask.mergedCommit, null);
@@ -333,7 +354,9 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
         'Subtask worktree must be retained on allow_paths_violation for inspection/fix',
       );
       assert.equal(
-        fs.existsSync(path.join(oobApprove.json.integrationWorktree.worktreePath, 'outside-forbidden.txt')),
+        fs.existsSync(
+          path.join(oobApprove.json.integrationWorktree.worktreePath, 'outside-forbidden.txt'),
+        ),
         false,
         'Out-of-scope file must NOT be merged into integration worktree',
       );
@@ -376,21 +399,30 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
       await d.api('POST', `/api/channels/${chRate.id}/messages`, {
         content: 'Propose rate-limit test plan',
       });
-      const rlPlan = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/workspaces/${ws.id}/plans?plannerChannelId=${encodeURIComponent(chRate.id)}`);
-        return res.json.plans.find((p) => p.status === 'awaiting_approval') ?? null;
-      }, { timeoutMs: 25_000, message: 'RL plan awaiting_approval' });
+      const rlPlan = await d.waitUntil(
+        async () => {
+          const res = await d.api(
+            'GET',
+            `/api/workspaces/${ws.id}/plans?plannerChannelId=${encodeURIComponent(chRate.id)}`,
+          );
+          return res.json.plans.find((p) => p.status === 'awaiting_approval') ?? null;
+        },
+        { timeoutMs: 25_000, message: 'RL plan awaiting_approval' },
+      );
 
       const rlApprove = await d.api('POST', `/api/plans/${rlPlan.id}/approve`, {
         baselineMode: 'clean_head',
       });
       assert.equal(rlApprove.status, 200);
 
-      const rlDetail = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/plans/${rlPlan.id}`);
-        const st = res.json.subtasks.find((s) => s.id === 'st_w2_rl');
-        return st && st.status === 'rate_limited' ? res.json : null;
-      }, { timeoutMs: 25_000, message: 'st_w2_rl rate_limited' });
+      const rlDetail = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/plans/${rlPlan.id}`);
+          const st = res.json.subtasks.find((s) => s.id === 'st_w2_rl');
+          return st && st.status === 'rate_limited' ? res.json : null;
+        },
+        { timeoutMs: 25_000, message: 'st_w2_rl rate_limited' },
+      );
 
       const rlSubtask = rlDetail.subtasks[0];
       assert.ok(rlSubtask.subtaskWorktreePath !== null);

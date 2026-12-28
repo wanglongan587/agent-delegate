@@ -13,7 +13,10 @@ const TS = '2026-12-27T12:00:00.000Z';
 
 function seedFixture() {
   const store = new SqliteStore({ dbPath: ':memory:' });
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   const ws = store.repos.workspaces.create({
     id: 'ws_req',
     name: 'Req Binding WS',
@@ -260,7 +263,10 @@ describe('RequirementCard -> ExecutionPlan binding & executor prompt injection',
         },
         f.makeSession(f.plainPlannerCh.id),
       );
-      assert.equal(f.store.repos.executionPlans.findById(plainPlan.planId)?.requirementCardId, null);
+      assert.equal(
+        f.store.repos.executionPlans.findById(plainPlan.planId)?.requirementCardId,
+        null,
+      );
     } finally {
       await f.eventBus.close();
       f.store.close();
@@ -319,7 +325,11 @@ describe('RequirementCard -> ExecutionPlan binding & executor prompt injection',
         },
       } as unknown as DagOrchestratorContext;
 
-      const makeExec = (planId: string, subtaskId: string, runId: string): ActiveSubtaskExecution => ({
+      const makeExec = (
+        planId: string,
+        subtaskId: string,
+        runId: string,
+      ): ActiveSubtaskExecution => ({
         planId,
         subtaskId,
         subtaskRunId: runId,
@@ -380,7 +390,10 @@ describe('RequirementCard -> ExecutionPlan binding & executor prompt injection',
       // 1) Card with agreedDecisions & excludedScope -> injected
       await runWithCard('plan_with_card', 'st_with_card', f.handedCard.id);
       assert.equal(capturedPrompts.length, 1);
-      assert.match(capturedPrompts[0]!, /### Linked Requirement Card Constraints \(Parser Boundary Spec\)/);
+      assert.match(
+        capturedPrompts[0]!,
+        /### Linked Requirement Card Constraints \(Parser Boundary Spec\)/,
+      );
       assert.match(capturedPrompts[0]!, /Agreed decisions \(must preserve\):/);
       assert.match(capturedPrompts[0]!, /- Keep parser pure/);
       assert.match(capturedPrompts[0]!, /Excluded scope \(do NOT implement or expand into\):/);

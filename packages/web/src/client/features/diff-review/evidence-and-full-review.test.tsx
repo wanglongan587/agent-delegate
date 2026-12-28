@@ -490,7 +490,9 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
     const dom = await createDomCtx();
     try {
       // 1. Terminal tab: real run + unexecuted subtask verifyCommand + bash tool call (no fake exit 0 for bash tool call)
-      await dom.render(createElement(EvidenceTerminalTab, { detail: detailB5, messages: [bashMsg] }));
+      await dom.render(
+        createElement(EvidenceTerminalTab, { detail: detailB5, messages: [bashMsg] }),
+      );
       const termText = dom.container.textContent ?? '';
       assert.match(termText, /pnpm --filter @agent-delegate\/web test/);
       assert.match(termText, /exit 0/);
@@ -664,14 +666,23 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       fetchImpl: async (url) => {
         if (url.includes('/api/plans/plan_b5/diff')) return makeJsonResponse(200, planDiffB5);
         if (url.includes('/api/subtasks/st_b5_1/diff')) {
-          return makeJsonResponse(200, { ...planDiffB5, subtaskId: 'st_b5_1', files: [planDiffB5.files[0]!] });
+          return makeJsonResponse(200, {
+            ...planDiffB5,
+            subtaskId: 'st_b5_1',
+            files: [planDiffB5.files[0]!],
+          });
         }
         if (url.includes('/api/plans/plan_b5/review')) {
           return makeJsonResponse(200, {
             planId: 'plan_b5',
             decisions: [],
             bulkAccepted: false,
-            mergeReadiness: { mainAhead: 0, conflictFiles: [], conflictCheckSupported: true, checkedAt: '2026-12-19T00:00:00.000Z' },
+            mergeReadiness: {
+              mainAhead: 0,
+              conflictFiles: [],
+              conflictCheckSupported: true,
+              checkedAt: '2026-12-19T00:00:00.000Z',
+            },
           });
         }
         return makeJsonResponse(200, {});
@@ -704,7 +715,11 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       const dag = dom.container.querySelector('.v6-dag');
       assert.ok(dag, '3-layer DAG must render');
       assert.match(dag.textContent ?? '', /依赖 实现大纲定位/);
-      assert.equal(dag.querySelector('.diff-code-table'), null, 'Plan tab must NOT duplicate a diff viewer');
+      assert.equal(
+        dag.querySelector('.diff-code-table'),
+        null,
+        'Plan tab must NOT duplicate a diff viewer',
+      );
 
       // Click DAG node -> opens SubtaskDetailDrawer
       await dom.click(dag.querySelector('.v6-dag-node')!);
@@ -737,7 +752,14 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
             workspaceKind: 'git',
             dirPath: '',
             entries: [
-              { name: 'README.md', relativePath: 'README.md', kind: 'file', sizeBytes: 10, gitStatus: null, isIgnored: false },
+              {
+                name: 'README.md',
+                relativePath: 'README.md',
+                kind: 'file',
+                sizeBytes: 10,
+                gitStatus: null,
+                isIgnored: false,
+              },
             ],
           });
         }
@@ -803,7 +825,10 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       );
       assert.ok(dom.container.querySelector('[data-fe-section="plan-touched"]'));
       assert.ok(dom.container.querySelector('[data-fe-section="all"]'));
-      assert.match(dom.container.querySelector('[data-fe-section="all"]')?.textContent ?? '', /README\.md/);
+      assert.match(
+        dom.container.querySelector('[data-fe-section="all"]')?.textContent ?? '',
+        /README\.md/,
+      );
 
       const filterInput = dom.container.querySelector('.fe-filter-input') as HTMLInputElement;
       await dom.setInputValue(filterInput, 'no-such-file');
@@ -815,9 +840,9 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       // Search error rendered honestly instead of fake empty
       assert.match(dom.container.textContent ?? '', /search backend failed/);
 
-      const clearBtn = Array.from(dom.container.querySelectorAll('.fe-empty-row--filter button')).find(
-        (b) => b.textContent?.trim() === '清空筛选',
-      )!;
+      const clearBtn = Array.from(
+        dom.container.querySelectorAll('.fe-empty-row--filter button'),
+      ).find((b) => b.textContent?.trim() === '清空筛选')!;
       await dom.click(clearBtn);
       assert.equal(dom.window.document.activeElement, filterInput);
       assert.equal(filterInput.value, '');
@@ -870,7 +895,12 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
             planId: 'plan_b5',
             decisions: [],
             bulkAccepted: false,
-            mergeReadiness: { mainAhead: 0, conflictFiles: [], conflictCheckSupported: true, checkedAt: '2026-12-19T00:00:00.000Z' },
+            mergeReadiness: {
+              mainAhead: 0,
+              conflictFiles: [],
+              conflictCheckSupported: true,
+              checkedAt: '2026-12-19T00:00:00.000Z',
+            },
           });
         }
         if (url.includes('/api/plans/plan_b5')) return makeJsonResponse(200, detailB5);
@@ -884,7 +914,16 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
         if (url.includes('/api/workspaces/ws_b5/diff/revert')) {
           return makeJsonResponse(200, {
             workspaceId: 'ws_b5',
-            mark: { id: 'mk_1', workspaceId: 'ws_b5', diffScope: body.diffScope, filePath: body.filePath, hunkKey: body.hunkKey, decision: 'reverted', undoPayloadJson: '{}', updatedAt: '2026-12-19T00:02:00.000Z' },
+            mark: {
+              id: 'mk_1',
+              workspaceId: 'ws_b5',
+              diffScope: body.diffScope,
+              filePath: body.filePath,
+              hunkKey: body.hunkKey,
+              decision: 'reverted',
+              undoPayloadJson: '{}',
+              updatedAt: '2026-12-19T00:02:00.000Z',
+            },
             revertedPaths: [body.filePath],
             diff: {
               workspaceId: 'ws_b5',
@@ -965,7 +1004,9 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
                     newLines: 2,
                     header: '@@ -1,1 +1,2 @@',
                     decision: null,
-                    lines: [{ kind: 'add', oldLineNo: null, newLineNo: 2, content: 'const x = 1;' }],
+                    lines: [
+                      { kind: 'add', oldLineNo: null, newLineNo: 2, content: 'const x = 1;' },
+                    ],
                   },
                 ],
                 fileDecision: null,
@@ -1028,13 +1069,17 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
     const dom = await createDomCtx(1200, 900);
     try {
       await act(async () => {
-        await useReviewStore.getState().openReview('plan_b5', 'ws_b5', 'ch_plan_b5', { maximize: true });
+        await useReviewStore
+          .getState()
+          .openReview('plan_b5', 'ws_b5', 'ch_plan_b5', { maximize: true });
       });
       await dom.render(createElement(RightWorkbench));
       await flushMicrotasks(12);
 
       // 1. Sticky outline jump updates focused file
-      const outlineBtns = dom.container.querySelectorAll('.v6-ev-outline button[data-act="jump-file"]');
+      const outlineBtns = dom.container.querySelectorAll(
+        '.v6-ev-outline button[data-act="jump-file"]',
+      );
       assert.equal(outlineBtns.length, 2);
       await dom.click(outlineBtns[1]!);
       assert.equal(useAppStore.getState().focusedDiffFilePath, 'src/notes.md');
@@ -1045,7 +1090,9 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       ) as HTMLInputElement;
       await dom.setInputValue(commentInput, '请保留草稿直到成功');
       const commentBtn = Array.from(
-        dom.container.querySelectorAll('.diff-file-block[data-diff-path="src/outline.ts"] .review-comment button'),
+        dom.container.querySelectorAll(
+          '.diff-file-block[data-diff-path="src/outline.ts"] .review-comment button',
+        ),
       ).find((b) => b.textContent?.trim() === '评论')!;
       await dom.click(commentBtn);
       await flushMicrotasks(10);
@@ -1060,11 +1107,18 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
 
       // 3. Switch scope away from all_plan -> exits hunk write mode cleanly with notice + return CTA
       const scopeSel = dom.container.querySelector('#wb-scope-select') as HTMLSelectElement;
-      assert.ok(dom.container.querySelector('label[for="wb-scope-select"]')?.textContent?.includes('作用域'));
+      assert.ok(
+        dom.container
+          .querySelector('label[for="wb-scope-select"]')
+          ?.textContent?.includes('作用域'),
+      );
       await dom.setSelectValue(scopeSel, 'working_tree');
       await flushMicrotasks(10);
       assert.equal(dom.container.querySelector('#btn-review-merge'), null);
-      assert.match(dom.container.querySelector('.wb-scope-readonly-bar')?.textContent ?? '', /已退出计划 hunk 审阅写态/);
+      assert.match(
+        dom.container.querySelector('.wb-scope-readonly-bar')?.textContent ?? '',
+        /已退出计划 hunk 审阅写态/,
+      );
 
       // 4. Role scope role:FE is preserved & requested from backend
       assert.ok(Array.from(scopeSel.options).some((o) => o.value === 'role:FE'));
@@ -1085,10 +1139,14 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
         dom.container.querySelectorAll('.diff-file-block[data-diff-path="src/fe.ts"] button'),
       ).find((b) => b.textContent?.trim() === '还原')!;
       await dom.click(revertBtn);
-      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      const confirmRevertBtn = globalThis.document.querySelector(
+        'button[data-act="confirm-revert"]',
+      )!;
       await dom.click(confirmRevertBtn);
       await flushMicrotasks(10);
-      const undoToastBtn = dom.container.querySelector('[data-act="toast-undo-revert"]') as HTMLButtonElement | null;
+      const undoToastBtn = dom.container.querySelector(
+        '[data-act="toast-undo-revert"]',
+      ) as HTMLButtonElement | null;
       assert.ok(undoToastBtn, 'Revert must render 撤销还原 action in toast');
       await dom.click(undoToastBtn);
       await flushMicrotasks(10);
@@ -1096,9 +1154,14 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       assert.equal(undoPayloads[0]?.['filePath'], 'src/fe.ts');
 
       // 6. <= 1279px explorer overlay backdrop + Escape closes explorer and restores focus
-      const toggleExplorer = dom.container.querySelector('#btn-wb-toggle-explorer') as HTMLButtonElement;
+      const toggleExplorer = dom.container.querySelector(
+        '#btn-wb-toggle-explorer',
+      ) as HTMLButtonElement;
       await dom.click(toggleExplorer);
-      assert.ok(dom.container.querySelector('.fe-overlay-backdrop'), '1024-1279px explorer must render backdrop');
+      assert.ok(
+        dom.container.querySelector('.fe-overlay-backdrop'),
+        '1024-1279px explorer must render backdrop',
+      );
       const explorerEl = dom.container.querySelector('#file-explorer-sidebar')!;
       await dom.key(explorerEl, 'Escape');
       assert.equal(useWorkbenchStore.getState().explorerOpen, false);
@@ -1116,7 +1179,10 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
       });
       await flushMicrotasks(10);
       const controls = dom.container.querySelector('.wb-file-controls');
-      assert.ok(controls && controls.children.length <= 3, `Expected <=3 controls, got ${controls?.children.length}`);
+      assert.ok(
+        controls && controls.children.length <= 3,
+        `Expected <=3 controls, got ${controls?.children.length}`,
+      );
       const resizer = dom.container.querySelector('#pane-resizer')!;
       await dom.key(resizer, 'ArrowLeft');
       const paneEl = dom.container.querySelector('#diff-pane') as HTMLElement;
@@ -1144,8 +1210,14 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
     tokenized.forEach((toks, i) => {
       assert.equal(toks.map((t) => t.text).join(''), blockLines[i]);
     });
-    assert.ok(tokenized[1]!.some((t) => t.kind === 'cmt'), 'line 2 of block comment must highlight as cmt');
-    assert.ok(tokenized[4]!.some((t) => t.kind === 'str'), 'line 2 of template string must highlight as str');
+    assert.ok(
+      tokenized[1]!.some((t) => t.kind === 'cmt'),
+      'line 2 of block comment must highlight as cmt',
+    );
+    assert.ok(
+      tokenized[4]!.some((t) => t.kind === 'str'),
+      'line 2 of template string must highlight as str',
+    );
 
     // Exceeding MAX_HIGHLIGHT_TOTAL_LINES across total lines degrades cleanly to plain
     const overLimit = Array.from({ length: MAX_HIGHLIGHT_TOTAL_LINES + 1 }, () => 'const x = 1;');
@@ -1154,7 +1226,12 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
   });
 
   it('forbids comment submission when channelId === null and validates role scope formatting + B5 CSS invariants', async () => {
-    useReviewStore.setState({ open: true, planId: 'plan_b5', workspaceId: 'ws_b5', channelId: null });
+    useReviewStore.setState({
+      open: true,
+      planId: 'plan_b5',
+      workspaceId: 'ws_b5',
+      channelId: null,
+    });
     await assert.rejects(
       () => useReviewStore.getState().addComment('src/a.ts', 'hello'),
       /未绑定频道/,
@@ -1217,7 +1294,9 @@ describe('Wave B5 · Evidence Panel & Full-Width Review', () => {
             newLines: 1,
             header: '@@ -1,1 +1,1 @@',
             decision: null,
-            lines: [{ kind: 'add', oldLineNo: null, newLineNo: 1, content: 'export const big = 1;' }],
+            lines: [
+              { kind: 'add', oldLineNo: null, newLineNo: 1, content: 'export const big = 1;' },
+            ],
           },
         ],
         fileDecision: null,

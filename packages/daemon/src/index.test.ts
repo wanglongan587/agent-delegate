@@ -326,7 +326,11 @@ describe('Daemon Scaffold & MCP Contract Integration Suite', () => {
 
       const expectedToolProps: Record<
         string,
-        { inputProps: readonly string[]; required?: readonly string[]; outputProps: readonly string[] }
+        {
+          inputProps: readonly string[];
+          required?: readonly string[];
+          outputProps: readonly string[];
+        }
       > = {
         list_roster_agents: {
           inputProps: ['includeUnavailable'],
@@ -368,7 +372,14 @@ describe('Daemon Scaffold & MCP Contract Integration Suite', () => {
         delegate_subtask: {
           inputProps: ['title', 'prompt', 'assigneeRosterId', 'allowPaths', 'isolationPreference'],
           required: ['title', 'prompt', 'assigneeRosterId'],
-          outputProps: ['delegationId', 'subtaskId', 'status', 'assigneeRosterId', 'isolationUsed', 'summary'],
+          outputProps: [
+            'delegationId',
+            'subtaskId',
+            'status',
+            'assigneeRosterId',
+            'isolationUsed',
+            'summary',
+          ],
         },
         approve_tool: {
           inputProps: ['tool_name', 'input', 'tool_use_id'],
@@ -391,7 +402,11 @@ describe('Daemon Scaffold & MCP Contract Integration Suite', () => {
         if (spec.required) {
           assert.deepEqual(tool.inputSchema.required, [...spec.required]);
         }
-        assert.equal(tool.outputSchema?.type, 'object', `Tool ${toolName} must expose object outputSchema`);
+        assert.equal(
+          tool.outputSchema?.type,
+          'object',
+          `Tool ${toolName} must expose object outputSchema`,
+        );
         const outPropKeys = Object.keys(tool.outputSchema?.properties ?? {});
         for (const prop of spec.outputProps) {
           assert.ok(

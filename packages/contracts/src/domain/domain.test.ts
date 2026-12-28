@@ -626,10 +626,7 @@ describe('All 17 GLOSSARY.md Domain Models & Relational Bridge Schemas', () => {
       MessageSchema.parse({ ...validAgentMsg, id: Number.MAX_SAFE_INTEGER }).id,
       Number.MAX_SAFE_INTEGER,
     );
-    assert.equal(
-      MessageSchema.safeParse({ ...validAgentMsg, id: 2 ** 53 }).success,
-      false,
-    );
+    assert.equal(MessageSchema.safeParse({ ...validAgentMsg, id: 2 ** 53 }).success, false);
 
     assert.equal(
       MessageSchema.safeParse({
@@ -1013,7 +1010,8 @@ describe('v4 Unified Workbench Domain Contracts & Enums', () => {
     for (const d of AGENT_DOMAINS) assert.equal(AgentDomainSchema.parse(d), d);
     for (const e of REASONING_EFFORTS) assert.equal(ReasoningEffortSchema.parse(e), e);
     for (const dd of DIFF_REVIEW_DECISIONS) assert.equal(DiffReviewDecisionSchema.parse(dd), dd);
-    for (const ws of WORKTREE_SNAPSHOT_STATES) assert.equal(WorktreeSnapshotStateSchema.parse(ws), ws);
+    for (const ws of WORKTREE_SNAPSHOT_STATES)
+      assert.equal(WorktreeSnapshotStateSchema.parse(ws), ws);
 
     const folderWs = WorkspaceSchema.parse({
       id: 'ws_folder',
@@ -1102,12 +1100,16 @@ describe('v4 Unified Workbench Domain Contracts & Enums', () => {
   });
 
   it('validates Diff & WorktreeSnapshot schemas', () => {
-
     // DiffScope validation
     for (const validScope of ['last_turn', 'all_plan', 'working_tree', 'role:BE', 'role:MP_1']) {
       assert.equal(DiffScopeSchema.parse(validScope), validScope);
     }
-    for (const badScope of ['role:', 'role:way_too_long_role_code_here', 'unknown_scope', 'role:a/b']) {
+    for (const badScope of [
+      'role:',
+      'role:way_too_long_role_code_here',
+      'unknown_scope',
+      'role:a/b',
+    ]) {
       assert.equal(DiffScopeSchema.safeParse(badScope).success, false);
     }
 
@@ -1335,10 +1337,7 @@ describe('v4 Unified Workbench Domain Contracts & Enums', () => {
     assert.equal(enrichedResp.snapshotId, 'wts_1');
     assert.equal(enrichedResp.truncated, true);
 
-    assert.equal(
-      DiffHunkSchema.safeParse({ ...minimalHunk, decision: 'comment' }).success,
-      false,
-    );
+    assert.equal(DiffHunkSchema.safeParse({ ...minimalHunk, decision: 'comment' }).success, false);
     assert.equal(
       DiffFileEntrySchema.safeParse({ ...minimalFile, skippedReason: '   ' }).success,
       false,

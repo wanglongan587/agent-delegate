@@ -144,7 +144,10 @@ function setupHarness() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m5-director-'));
   const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
   const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
@@ -220,7 +223,9 @@ function setupHarness() {
   return { store, groupService, prompts, plannerWakeups, cleanup };
 }
 
-function listEvents(store: SqliteStore): Array<{ event_type: string; payload: Record<string, unknown> }> {
+function listEvents(
+  store: SqliteStore,
+): Array<{ event_type: string; payload: Record<string, unknown> }> {
   return store.repos.eventsLog
     .listAfterSeq(0)
     .map((e) => ({ event_type: e.event_type, payload: e.payload as Record<string, unknown> }));
@@ -319,7 +324,9 @@ describe('M5 ⑤ 导演指令写侧（07 §7）', { timeout: 60_000 }, () => {
       assert.equal(director.message.metadata.offstage, true);
       assert.deepEqual(harness.plannerWakeups, [], '场外指令不得唤醒规划者');
 
-      const user = await harness.groupService.postMessage(plannerChannel.id, { content: '出一份执行计划' });
+      const user = await harness.groupService.postMessage(plannerChannel.id, {
+        content: '出一份执行计划',
+      });
       assert.equal(user.triggeredTurnLoop, true);
       assert.equal(user.message.senderType, 'user');
       assert.equal(user.message.metadata.offstage, undefined);

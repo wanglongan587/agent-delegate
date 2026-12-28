@@ -16,11 +16,7 @@ import { WorkspaceCommandPalette } from './WorkspaceCommandPalette.js';
 import { ApiClient } from '../shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from '../shared/api/auth.js';
 import type { BriefFact, InboxModel } from '../shared/lib/inbox-model.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
@@ -96,7 +92,9 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     get: () => currentWidth,
   });
 
-  (win as unknown as { matchMedia: (query: string) => MediaQueryList }).matchMedia = (query: string) => {
+  (win as unknown as { matchMedia: (query: string) => MediaQueryList }).matchMedia = (
+    query: string,
+  ) => {
     const isNarrow = query.includes('1023px');
     const mql = {
       media: query,
@@ -137,7 +135,8 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     KeyboardEvent: win.KeyboardEvent,
     MouseEvent: win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (time: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (time: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -185,7 +184,10 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     async resize(nextWidth: number) {
       await act(async () => {
         currentWidth = nextWidth;
-        const ev = { matches: nextWidth <= 1023, media: '(max-width: 1023px)' } as MediaQueryListEvent;
+        const ev = {
+          matches: nextWidth <= 1023,
+          media: '(max-width: 1023px)',
+        } as MediaQueryListEvent;
         for (const cb of mqlListeners) {
           cb(ev);
         }
@@ -474,7 +476,8 @@ function installMockApi(): ApiClient {
       if (url.endsWith('/api/runtime/status')) return makeJsonResponse(200, runtimeStatus);
       if (url.endsWith('/api/doctor')) return makeJsonResponse(200, doctorReport);
       if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
-      if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [sampleAgent] });
+      if (url.endsWith('/api/roster-agents'))
+        return makeJsonResponse(200, { agents: [sampleAgent] });
       if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
       if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
       if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
@@ -546,7 +549,8 @@ function installMockApi(): ApiClient {
       }
       if (url.includes('/api/channels/')) {
         if (url.includes('/messages')) return makeJsonResponse(200, { messages: [] });
-        const matched = [chA, chB, chRoom].find((c) => url.endsWith(`/api/channels/${c.id}`)) ?? chA;
+        const matched =
+          [chA, chB, chRoom].find((c) => url.endsWith(`/api/channels/${c.id}`)) ?? chA;
         return makeJsonResponse(200, { channel: matched, members: [], sessions: [] });
       }
       if (url.includes('/api/drivers/models')) {
@@ -641,7 +645,9 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
 
       await dom.key(dom.window, 'k', { ctrlKey: true });
       assert.equal(usePaletteStore.getState().open, true);
-      const headings = [...dom.container.querySelectorAll('.palette-group')].map((g) => g.textContent?.trim());
+      const headings = [...dom.container.querySelectorAll('.palette-group')].map((g) =>
+        g.textContent?.trim(),
+      );
       assert.match(headings[0] ?? '', /^待你处理 2/);
       assert.ok(headings.includes('返回简报'));
       assert.ok(headings.includes('后台运行'));
@@ -685,7 +691,11 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       );
       assert.ok(orphanItem);
       await dom.click(orphanItem);
-      assert.equal(useInboxStore.getState().drawerOpen, true, '无 channelId 必须进入全局待办详情抽屉而非借用当前会话');
+      assert.equal(
+        useInboxStore.getState().drawerOpen,
+        true,
+        '无 channelId 必须进入全局待办详情抽屉而非借用当前会话',
+      );
       assert.equal(useInboxStore.getState().focusedCardId, 'perm:req_orphan');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_a');
@@ -769,7 +779,11 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       assert.equal(usePaletteStore.getState().open, true);
       await dom.key(dom.window, 'Escape');
       assert.equal(usePaletteStore.getState().open, false);
-      assert.equal(useAppStore.getState().activeView, 'settings', '第一次 Esc 不得穿透关闭下层设置页');
+      assert.equal(
+        useAppStore.getState().activeView,
+        'settings',
+        '第一次 Esc 不得穿透关闭下层设置页',
+      );
       await dom.key(dom.window, 'Escape');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
 
@@ -836,9 +850,9 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       assert.equal(useAppStore.getState().splitActivePane, 'diff');
       // StageHeader appears so user can still toggle sidebar or switch back to 对话
       assert.ok(dom.container.querySelector('#stage-header'));
-      const streamBtn = [...dom.container.querySelectorAll('#stage-header #split-pane-switch button')].find(
-        (b) => b.textContent?.trim() === '对话',
-      );
+      const streamBtn = [
+        ...dom.container.querySelectorAll('#stage-header #split-pane-switch button'),
+      ].find((b) => b.textContent?.trim() === '对话');
       assert.ok(streamBtn);
       await dom.click(streamBtn);
       assert.equal(useAppStore.getState().splitActivePane, 'stream');
@@ -848,13 +862,19 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
 
       // Touch/no-hover row more button toggles .is-actions-open and Esc closes only the row menu
-      const moreBtn = dom.container.querySelector('button[aria-label="更多操作 会话 A · 导航重构"]');
+      const moreBtn = dom.container.querySelector(
+        'button[aria-label="更多操作 会话 A · 导航重构"]',
+      );
       assert.ok(moreBtn);
       await dom.click(moreBtn);
       assert.ok(dom.container.querySelector('.thread-row.is-actions-open'));
       await dom.key(dom.window, 'Escape');
       assert.equal(dom.container.querySelector('.thread-row.is-actions-open'), null);
-      assert.equal(useAppStore.getState().diffPaneCollapsed, false, '关闭行操作菜单的 Esc 不应穿透关闭右栏');
+      assert.equal(
+        useAppStore.getState().diffPaneCollapsed,
+        false,
+        '关闭行操作菜单的 Esc 不应穿透关闭右栏',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -912,7 +932,9 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       // 1024 -> 1023px 窄窗态：抽屉关闭时侧栏 aria-hidden + inert，开关 aria-expanded="false"
       await dom.resize(1023);
       const sidebarNarrow = dom.container.querySelector('#left-sidebar');
-      const toggleNarrow = dom.container.querySelector('#center-header #btn-toggle-sidebar') as HTMLElement | null;
+      const toggleNarrow = dom.container.querySelector(
+        '#center-header #btn-toggle-sidebar',
+      ) as HTMLElement | null;
       assert.ok(sidebarNarrow);
       assert.ok(toggleNarrow);
       assert.equal(sidebarNarrow.classList.contains('is-drawer-open'), false);
@@ -939,7 +961,9 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       // 鼠标打开再点侧栏内收起按钮：关闭抽屉并归还焦点到可见开关
       await dom.click(toggleNarrow);
       assert.equal(sidebarNarrow.classList.contains('is-drawer-open'), true);
-      const innerCloseBtn = dom.container.querySelector('#left-sidebar button[aria-label="收起左侧导航栏"]');
+      const innerCloseBtn = dom.container.querySelector(
+        '#left-sidebar button[aria-label="收起左侧导航栏"]',
+      );
       assert.ok(innerCloseBtn);
       await dom.click(innerCloseBtn);
       assert.equal(sidebarNarrow.classList.contains('is-drawer-open'), false);
@@ -948,14 +972,17 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       assert.equal(dom.window.document.activeElement, toggleNarrow);
 
       // 窄窗切至变更面板后点击工作台右上角 #btn-wb-close：同步切回 stream 并归还焦点
-      const diffBtn = [...dom.container.querySelectorAll('#center-header #split-pane-switch button')].find(
-        (b) => b.textContent?.trim() === '变更',
-      ) as HTMLElement | undefined;
+      const diffBtn = [
+        ...dom.container.querySelectorAll('#center-header #split-pane-switch button'),
+      ].find((b) => b.textContent?.trim() === '变更') as HTMLElement | undefined;
       assert.ok(diffBtn);
       diffBtn.focus();
       await dom.click(diffBtn);
       assert.equal(useAppStore.getState().splitActivePane, 'diff');
-      assert.equal(dom.container.querySelector('.app-shell')?.getAttribute('data-split-pane'), 'diff');
+      assert.equal(
+        dom.container.querySelector('.app-shell')?.getAttribute('data-split-pane'),
+        'diff',
+      );
 
       const wbCloseBtn = dom.container.querySelector('#btn-wb-close') as HTMLElement | null;
       assert.ok(wbCloseBtn, '窄窗变更面板应显示 #btn-wb-close');
@@ -967,7 +994,10 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
         await flushMicrotasks(4);
       });
       assert.equal(useAppStore.getState().splitActivePane, 'stream');
-      assert.equal(dom.container.querySelector('.app-shell')?.getAttribute('data-split-pane'), 'stream');
+      assert.equal(
+        dom.container.querySelector('.app-shell')?.getAttribute('data-split-pane'),
+        'stream',
+      );
       assert.equal(useAppStore.getState().diffPaneCollapsed, true);
       const activeAfterClose = dom.window.document.activeElement as HTMLElement | null;
       assert.ok(

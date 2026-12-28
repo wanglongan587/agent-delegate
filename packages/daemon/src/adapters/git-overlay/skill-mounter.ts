@@ -11,11 +11,7 @@ import {
   type StatePaths,
   StateRootSecurityError,
 } from '../../config/index.js';
-import {
-  type MountedSkill,
-  type OverlaySkillInput,
-  SandboxError,
-} from './types.js';
+import { type MountedSkill, type OverlaySkillInput, SandboxError } from './types.js';
 
 const SAFE_SKILL_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -43,7 +39,9 @@ function isStrictlyContained(parentDir: string, childPath: string): boolean {
 function isSameOrContained(parentDir: string, candidatePath: string): boolean {
   const resolvedParent = path.resolve(parentDir);
   const resolvedCandidate = path.resolve(candidatePath);
-  return resolvedParent === resolvedCandidate || isStrictlyContained(resolvedParent, resolvedCandidate);
+  return (
+    resolvedParent === resolvedCandidate || isStrictlyContained(resolvedParent, resolvedCandidate)
+  );
 }
 
 function tryRealpathSync(targetPath: string): string | null {
@@ -239,11 +237,10 @@ function validateSkillInput(
     dirStat = fs.lstatSync(skillDir);
   } catch (err) {
     if (getErrnoCode(err) === 'ENOENT') {
-      throw new SandboxError(
-        'INVALID_SKILL',
-        `Skill directory does not exist: ${skillDir}`,
-        { targetPath: skillDir, cause: err },
-      );
+      throw new SandboxError('INVALID_SKILL', `Skill directory does not exist: ${skillDir}`, {
+        targetPath: skillDir,
+        cause: err,
+      });
     }
     throw err;
   }

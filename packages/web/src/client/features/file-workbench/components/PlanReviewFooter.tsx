@@ -1,7 +1,4 @@
-import type {
-  ExecutionPlan,
-  PlanDetailResponse,
-} from '@agent-delegate/contracts';
+import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
 import type { ReactElement } from 'react';
 import type { MergeGate } from '../../../shared/lib/merge-gate.js';
 import { isBulkAckSatisfied } from '../../../shared/lib/merge-gate.js';
@@ -181,9 +178,7 @@ export function PlanReviewFooter({
             <label
               className="review-check muted"
               title={
-                reviewPendingWriteCount > 0
-                  ? '审阅决定正在保存，请等待保存完成后再确认'
-                  : undefined
+                reviewPendingWriteCount > 0 ? '审阅决定正在保存，请等待保存完成后再确认' : undefined
               }
             >
               <input

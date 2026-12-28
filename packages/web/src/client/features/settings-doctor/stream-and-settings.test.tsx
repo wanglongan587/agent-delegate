@@ -23,7 +23,11 @@ import { EmptyThreadStarter } from '../thread-stream/components/EmptyThreadStart
 import { TurnThinkingHeader } from '../thread-stream/components/TurnThinkingHeader.js';
 import { TurnToolGroup } from '../thread-stream/components/TurnToolGroup.js';
 import { ApiClient } from '../../shared/api/api-client.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  getSharedWsClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from '../thread-stream/model.js';
 import { usePlanStore } from '../plan-dag/model.js';
 
@@ -477,7 +481,9 @@ describe('M2 Stream & Settings Components', () => {
           legacySteps: [{ kind: 'read', text: 'App.tsx', status: 'finished' }],
         }),
       );
-      let toggle = dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement | null;
+      let toggle = dom.container.querySelector(
+        'button.turn-tool-group-toggle',
+      ) as HTMLButtonElement | null;
       assert.ok(toggle);
       assert.equal(toggle.getAttribute('aria-expanded'), 'false');
       assert.equal(dom.container.querySelector('.turn-tool-group-body'), null);
@@ -511,7 +517,9 @@ describe('M2 Stream & Settings Components', () => {
           turnKey: 'turn-2',
           isRunning: false,
           hasError: true,
-          legacySteps: [{ kind: 'bash', text: 'pnpm test failed', status: 'finished', isError: true }],
+          legacySteps: [
+            { kind: 'bash', text: 'pnpm test failed', status: 'finished', isError: true },
+          ],
         }),
       );
       assert.equal(toggle.getAttribute('aria-expanded'), 'true');
@@ -624,8 +632,18 @@ describe('M2 Stream & Settings Components', () => {
         finishedAt: null,
       },
       entries: [
-        { seq: 1, ts: '2026-12-05T00:00:02.000Z', stream: 'stdout', text: 'Running test runner...' },
-        { seq: 2, ts: '2026-12-05T00:00:03.000Z', stream: 'stderr', text: 'Minor deprecation notice' },
+        {
+          seq: 1,
+          ts: '2026-12-05T00:00:02.000Z',
+          stream: 'stdout',
+          text: 'Running test runner...',
+        },
+        {
+          seq: 2,
+          ts: '2026-12-05T00:00:03.000Z',
+          stream: 'stderr',
+          text: 'Minor deprecation notice',
+        },
       ],
       verifyOutputTail: 'PASS 12/12',
     };
@@ -818,7 +836,13 @@ describe('M2 Stream & Settings Components', () => {
       headRef: 'integration/plan_cf',
       dirtySnapshotCommit: null,
       files: [
-        { path: 'src/alpha.ts', status: 'modified', additions: 2, deletions: 1, previousPath: null },
+        {
+          path: 'src/alpha.ts',
+          status: 'modified',
+          additions: 2,
+          deletions: 1,
+          previousPath: null,
+        },
         { path: 'src/beta.ts', status: 'added', additions: 5, deletions: 0, previousPath: null },
       ],
       unifiedDiff: [
@@ -911,7 +935,9 @@ describe('M2 Stream & Settings Components', () => {
       );
 
       // TurnThinkingHeader is collapsed, ChangedFilesStrip sits outside thinking/tool group
-      const thinkToggle = dom.container.querySelector('button.turn-thinking-header') as HTMLButtonElement;
+      const thinkToggle = dom.container.querySelector(
+        'button.turn-thinking-header',
+      ) as HTMLButtonElement;
       assert.ok(thinkToggle);
       assert.equal(thinkToggle.getAttribute('aria-expanded'), 'false');
       const betaRow = Array.from(dom.container.querySelectorAll('button.changed-file-row')).find(
@@ -1235,7 +1261,9 @@ describe('M2 Stream & Settings Components', () => {
       assert.deepEqual(effortButtons, ['低', '中', '高']);
 
       // Select Pi Fast Explorer from roles sub-view -> sets both defaultRoleId and plannerAgentId cleanly; returns to main & stays open
-      const roleViewTrigger1 = rolePopover.querySelector('[data-testid="composer-role-view-trigger"]');
+      const roleViewTrigger1 = rolePopover.querySelector(
+        '[data-testid="composer-role-view-trigger"]',
+      );
       assert.ok(roleViewTrigger1);
       await dom.click(roleViewTrigger1);
       const piItem = Array.from(rolePopover.querySelectorAll('button.pop-item')).find((b) =>
@@ -1248,8 +1276,8 @@ describe('M2 Stream & Settings Components', () => {
           (c) =>
             c.method === 'PATCH' &&
             c.url.endsWith('/api/channels/ch_comp') &&
-            (c.body as { defaultRoleId?: string; plannerAgentId?: string | null })?.defaultRoleId ===
-              'ag_pi_spec' &&
+            (c.body as { defaultRoleId?: string; plannerAgentId?: string | null })
+              ?.defaultRoleId === 'ag_pi_spec' &&
             (c.body as { plannerAgentId?: string | null })?.plannerAgentId === 'ag_pi_spec',
         ),
       );
@@ -1262,7 +1290,9 @@ describe('M2 Stream & Settings Components', () => {
       ).map((b) => b.textContent?.trim());
       assert.deepEqual(piEfforts, ['低', '中', '高', '极高']);
 
-      const roleViewTrigger2 = rolePopover2.querySelector('[data-testid="composer-role-view-trigger"]');
+      const roleViewTrigger2 = rolePopover2.querySelector(
+        '[data-testid="composer-role-view-trigger"]',
+      );
       assert.ok(roleViewTrigger2);
       await dom.click(roleViewTrigger2);
       const orchItem = Array.from(rolePopover2.querySelectorAll('button.pop-item')).find((b) =>
@@ -1284,7 +1314,9 @@ describe('M2 Stream & Settings Components', () => {
         useChatStore.setState({
           channelsByWorkspace: {
             ws_git: [plannerCh],
-            ws_folder: [{ ...plannerCh, id: 'ch_folder', workspaceId: 'ws_folder', isolationMode: 'local' }],
+            ws_folder: [
+              { ...plannerCh, id: 'ch_folder', workspaceId: 'ws_folder', isolationMode: 'local' },
+            ],
           },
           selectedChannelId: 'ch_folder',
         });
@@ -1320,17 +1352,21 @@ describe('M2 Stream & Settings Components', () => {
 
       const textarea = dom.container.querySelector('#composer-input') as HTMLTextAreaElement;
       assert.equal(
-        Array.from(dom.container.querySelectorAll('button')).some((b) => b.textContent?.trim() === '纠偏'),
+        Array.from(dom.container.querySelectorAll('button')).some(
+          (b) => b.textContent?.trim() === '纠偏',
+        ),
         false,
       );
 
       await dom.setInputValue(textarea, 'Next run docs update');
-      const runActionsBtn = dom.container.querySelector('#btn-composer-run-actions') as HTMLButtonElement;
+      const runActionsBtn = dom.container.querySelector(
+        '#btn-composer-run-actions',
+      ) as HTMLButtonElement;
       assert.ok(runActionsBtn);
       await dom.click(runActionsBtn);
-      const queueBtn = Array.from(globalThis.document.querySelectorAll('button[role="menuitem"]')).find(
-        (b) => b.textContent?.includes('排队'),
-      );
+      const queueBtn = Array.from(
+        globalThis.document.querySelectorAll('button[role="menuitem"]'),
+      ).find((b) => b.textContent?.includes('排队'));
       assert.ok(queueBtn);
       await dom.click(queueBtn);
       assert.ok(calls.some((c) => c.url.endsWith('/api/channels/ch_comp/queue')));
@@ -1385,9 +1421,9 @@ describe('M2 Stream & Settings Components', () => {
       assert.ok(dom.container.querySelector('#roster-prompt-input') !== null);
 
       const getEffortValues = (): string[] =>
-        Array.from(
-          dom.container.querySelectorAll('#roster-effort-select option'),
-        ).map((o) => o.textContent?.trim() ?? '');
+        Array.from(dom.container.querySelectorAll('#roster-effort-select option')).map(
+          (o) => o.textContent?.trim() ?? '',
+        );
 
       // Cold state (driversModels === null): claude-code defaults to low/medium/high (no xhigh)
       assert.deepEqual(getEffortValues(), ['low', 'medium', 'high']);
@@ -1427,7 +1463,13 @@ describe('M2 Stream & Settings Components', () => {
     const doctorReport: DoctorReport = {
       ok: true,
       scannedAt: '2026-12-05T01:00:00.000Z',
-      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+      host: {
+        platform: 'win32',
+        arch: 'x64',
+        release: '10.0',
+        nodeVersion: 'v22.22.0',
+        isWsl: false,
+      },
       supervisorBackend: 'process_group',
       sqliteWal: true,
       stateDir: 'C:/state',

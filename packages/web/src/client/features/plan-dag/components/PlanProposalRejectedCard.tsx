@@ -121,9 +121,7 @@ export function PlanProposalRejectedCard({
       </div>
 
       {superseded ? (
-        <div className="secondary text-base">
-          已经有新的计划提案，这张卡是历史记录。
-        </div>
+        <div className="secondary text-base">已经有新的计划提案，这张卡是历史记录。</div>
       ) : (
         <>
           <div className="secondary text-base">
@@ -157,9 +155,7 @@ export function PlanProposalRejectedCard({
               已把指令发给规划者，等它重新出计划；它仍可能再提一次重叠的提案。
             </div>
           ) : null}
-          {error !== null ? (
-            <div className="fail-line">指令没有发出去：{error}</div>
-          ) : null}
+          {error !== null ? <div className="fail-line">指令没有发出去：{error}</div> : null}
         </>
       )}
     </section>

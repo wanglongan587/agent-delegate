@@ -75,7 +75,9 @@ export function parseGitHubRepoSlug(remoteUrl) {
   const scpMatch = /^git@github\.com:([^/\s]+)\/([^/\s]+?)(?:\.git)?$/i.exec(trimmed);
   if (scpMatch) return `${scpMatch[1]}/${scpMatch[2]}`;
   const sshMatch =
-    /^ssh:\/\/(?:[^/@\s]+@)?github\.com(?::\d+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(trimmed);
+    /^ssh:\/\/(?:[^/@\s]+@)?github\.com(?::\d+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(
+      trimmed,
+    );
   if (sshMatch) return `${sshMatch[1]}/${sshMatch[2]}`;
   return null;
 }
@@ -207,20 +209,27 @@ function spawnExternal(bin, args, { cwd, stdio = 'inherit', encoding, timeout } 
 
 function runPnpmInstall(target, contextLabel = 'worktree') {
   const hasInstallInputs =
-    existsSync(path.join(target, 'package.json')) && existsSync(path.join(target, 'pnpm-lock.yaml'));
+    existsSync(path.join(target, 'package.json')) &&
+    existsSync(path.join(target, 'pnpm-lock.yaml'));
   if (!hasInstallInputs) return false;
   const installArgs = ['install', '--frozen-lockfile'];
   const override = process.env.AGENT_DELEGATE_PNPM_BIN;
   const install = override
     ? spawnExternal(override, installArgs, { cwd: target, stdio: 'inherit' })
     : process.platform === 'win32'
-      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'pnpm install --frozen-lockfile'], {
-          cwd: target,
-          stdio: 'inherit',
-        })
+      ? spawnSync(
+          process.env.ComSpec || 'cmd.exe',
+          ['/d', '/s', '/c', 'pnpm install --frozen-lockfile'],
+          {
+            cwd: target,
+            stdio: 'inherit',
+          },
+        )
       : spawnSync('pnpm', installArgs, { cwd: target, stdio: 'inherit' });
   if (install.error) {
-    throw new Error(`${contextLabel}已就绪于 ${shown(target)}，但无法执行 pnpm install：${install.error.message}`);
+    throw new Error(
+      `${contextLabel}已就绪于 ${shown(target)}，但无法执行 pnpm install：${install.error.message}`,
+    );
   }
   if (install.status !== 0) {
     throw new Error(
@@ -257,9 +266,11 @@ function listWorktrees(mainRoot) {
     .filter((block) => block.trim())
     .map((block) => {
       const lines = block.split(/\r?\n/);
-      const worktreePath = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length) ?? '';
+      const worktreePath =
+        lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length) ?? '';
       const head = lines.find((line) => line.startsWith('HEAD '))?.slice('HEAD '.length) ?? null;
-      const branch = lines.find((line) => line.startsWith('branch '))?.slice('branch '.length) ?? null;
+      const branch =
+        lines.find((line) => line.startsWith('branch '))?.slice('branch '.length) ?? null;
       const detached = lines.includes('detached');
       const bare = lines.includes('bare');
       const prunable = lines.some((line) => line.startsWith('prunable'));
@@ -325,7 +336,8 @@ function checkCleanWorktree(dir) {
   // Explicitly request untracked files so user/repo `status.showUntrackedFiles=no` cannot hide them.
   const status = runGit(['status', '--porcelain', '--untracked-files=normal'], dir).stdout.trim();
   if (status) return { clean: false, reason: '工作区有未提交的改动或未跟踪文件' };
-  if (hasInProgressGitOp(dir)) return { clean: false, reason: '存在进行中的 merge/rebase/cherry-pick/bisect 操作' };
+  if (hasInProgressGitOp(dir))
+    return { clean: false, reason: '存在进行中的 merge/rebase/cherry-pick/bisect 操作' };
   return { clean: true, reason: null };
 }
 
@@ -338,7 +350,9 @@ function fetchRemoteMain(mainRoot, baseRemote, { allowFailure = false } = {}) {
 }
 
 function resolveCommit(cwd, rev) {
-  const full = runGit(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], cwd, { allowFailure: true });
+  const full = runGit(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], cwd, {
+    allowFailure: true,
+  });
   if (full.status !== 0) return null;
   const fullSha = full.stdout.trim();
   const shortSha = runGit(['rev-parse', '--short', fullSha], cwd).stdout.trim();
@@ -368,7 +382,9 @@ function collectLocalMainSnapshots(mainRoot, worktreesRoot, baseRemote) {
   }
   const remoteTracking = resolveCommit(mainRoot, `refs/remotes/${baseRemote}/main`);
   if (remoteTracking) {
-    snapshots.push(`本地跟踪 ${baseRemote}/main @ ${remoteTracking.short} (${remoteTracking.full})`);
+    snapshots.push(
+      `本地跟踪 ${baseRemote}/main @ ${remoteTracking.short} (${remoteTracking.full})`,
+    );
   }
   return snapshots;
 }
@@ -389,12 +405,18 @@ function create(branchArg) {
   fetchRemoteMain(mainRoot, baseRemote);
   const baseCommit = resolveCommit(mainRoot, `refs/remotes/${baseRemote}/main`);
   if (!baseCommit) {
-    throw new Error(`找不到 ${baseRemote}/main；请确认 remote ${baseRemote} 已配置且存在 main 分支`);
+    throw new Error(
+      `找不到 ${baseRemote}/main；请确认 remote ${baseRemote} 已配置且存在 main 分支`,
+    );
   }
 
-  const localBranch = runGit(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], mainRoot, {
-    allowFailure: true,
-  });
+  const localBranch = runGit(
+    ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`],
+    mainRoot,
+    {
+      allowFailure: true,
+    },
+  );
   if (localBranch.status === 0) throw new Error(`分支已存在：${branch}`);
 
   // Ask remotes directly: fetching only main would leave stale remote-tracking refs.
@@ -415,10 +437,14 @@ function create(branchArg) {
   }
 
   const target = path.join(worktreesRoot, dirName);
-  if (isSymlinkPath(target) || existsSync(target)) throw new Error(`worktree 目录已存在：${shown(target)}`);
+  if (isSymlinkPath(target) || existsSync(target))
+    throw new Error(`worktree 目录已存在：${shown(target)}`);
   mkdirSync(worktreesRoot, { recursive: true });
 
-  runGit(['worktree', 'add', '--no-track', '-b', branch, target, `refs/remotes/${baseRemote}/main`], mainRoot);
+  runGit(
+    ['worktree', 'add', '--no-track', '-b', branch, target, `refs/remotes/${baseRemote}/main`],
+    mainRoot,
+  );
 
   if (process.env.AGENT_DELEGATE_WORKTREE_SKIP_INSTALL !== '1') {
     runPnpmInstall(target, 'worktree ');
@@ -521,7 +547,9 @@ function readonlyMode({ install }) {
     }
     const verified = resolveCommit(mainRoot, 'HEAD');
     if (verified?.full !== targetCommit.full) {
-      throw new Error(`主目录 main 快进校验失败：期望 ${targetCommit.short}，实际 ${verified?.short ?? 'unknown'}`);
+      throw new Error(
+        `主目录 main 快进校验失败：期望 ${targetCommit.short}，实际 ${verified?.short ?? 'unknown'}`,
+      );
     }
     if (install) {
       runPnpmInstall(mainRoot, '主目录只读基线');
@@ -540,7 +568,9 @@ function readonlyMode({ install }) {
   upsertDetachedWorktree(mainRoot, worktreesRoot, mirrorTarget, targetCommit.full, '只读镜像');
   const verified = resolveCommit(mirrorTarget, 'HEAD');
   if (verified?.full !== targetCommit.full) {
-    throw new Error(`只读镜像 HEAD 校验失败：期望 ${targetCommit.short}，实际 ${verified?.short ?? 'unknown'}`);
+    throw new Error(
+      `只读镜像 HEAD 校验失败：期望 ${targetCommit.short}，实际 ${verified?.short ?? 'unknown'}`,
+    );
   }
   if (install) {
     runPnpmInstall(mirrorTarget, '只读镜像');
@@ -583,18 +613,29 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
       const remoteSlugs = orderedRemotes
         .map((r) => ({ remote: r, slug: parseGitHubRepoSlug(getRemoteUrl(mainRoot, r)) }))
         .filter((item) => item.slug !== null);
-      const matched = remoteSlugs.find((item) => item.slug.toLowerCase() === pr.repoSlug.toLowerCase());
+      const matched = remoteSlugs.find(
+        (item) => item.slug.toLowerCase() === pr.repoSlug.toLowerCase(),
+      );
       if (matched) {
         prRemote = matched.remote;
       } else if (remoteSlugs.length > 0) {
         const expected = remoteSlugs.map((item) => `${item.remote} (${item.slug})`).join(' / ');
-        throw new Error(`PR URL 仓库（${pr.repoSlug}）与当前配置的 GitHub remote（${expected}）不匹配，拒绝拉取`);
+        throw new Error(
+          `PR URL 仓库（${pr.repoSlug}）与当前配置的 GitHub remote（${expected}）不匹配，拒绝拉取`,
+        );
       }
     }
-    const dirName = prRemote === baseRemote ? `review-pr-${pr.number}` : makeReviewDirName(`${prRemote}-pr-${pr.number}`);
-    const fetchPr = runGit(['fetch', '--quiet', prRemote, `refs/pull/${pr.number}/head`], mainRoot, {
-      allowFailure: true,
-    });
+    const dirName =
+      prRemote === baseRemote
+        ? `review-pr-${pr.number}`
+        : makeReviewDirName(`${prRemote}-pr-${pr.number}`);
+    const fetchPr = runGit(
+      ['fetch', '--quiet', prRemote, `refs/pull/${pr.number}/head`],
+      mainRoot,
+      {
+        allowFailure: true,
+      },
+    );
     if (fetchPr.status !== 0) {
       const detail = `${fetchPr.stderr ?? ''}${fetchPr.stdout ?? ''}`.trim();
       const snap = findExistingReviewSnapshot(mainRoot, worktreesRoot, dirName);
@@ -634,7 +675,12 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
       if (refCheck.status !== 0) throw new Error(`非法的远端分支名：${rawTarget}`);
 
       const fetchRes = runGit(
-        ['fetch', '--quiet', remote, `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`],
+        [
+          'fetch',
+          '--quiet',
+          remote,
+          `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`,
+        ],
         mainRoot,
         { allowFailure: true },
       );
@@ -644,7 +690,9 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
         const snap = localTracking
           ? `本地可用快照：${remote}/${branchName} @ ${localTracking.short} (${localTracking.full})，若继续使用请标注“基于本地快照”。`
           : '';
-        throw new Error(`拉取 ${remote}/${branchName} 失败${detail ? `：${detail}` : ''}${snap ? `。${snap}` : ''}`);
+        throw new Error(
+          `拉取 ${remote}/${branchName} 失败${detail ? `：${detail}` : ''}${snap ? `。${snap}` : ''}`,
+        );
       }
       const commit = resolveCommit(mainRoot, `refs/remotes/${remote}/${branchName}`);
       if (!commit) throw new Error(`无法解析 ${remote}/${branchName} 的 commit`);
@@ -668,9 +716,13 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
       allowFailure: true,
     }).status === 0;
   const hasRemoteTracking =
-    runGit(['show-ref', '--verify', '--quiet', `refs/remotes/${baseRemote}/${rawTarget}`], mainRoot, {
-      allowFailure: true,
-    }).status === 0;
+    runGit(
+      ['show-ref', '--verify', '--quiet', `refs/remotes/${baseRemote}/${rawTarget}`],
+      mainRoot,
+      {
+        allowFailure: true,
+      },
+    ).status === 0;
   const hasLocalBranch =
     runGit(['show-ref', '--verify', '--quiet', `refs/heads/${rawTarget}`], mainRoot, {
       allowFailure: true,
@@ -704,10 +756,12 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
 
   // 3c. Bare branch name (prefer baseRemote branch, fallback to remote tag, local branch, or local rev).
   // Skip ls-remote branch/tag lookups for full 40-char SHAs so they go directly to commit fetch.
-  const isUnreferencedFullSha = FULL_SHA_RE.test(rawTarget) && !hasLocalBranch && !hasRemoteTracking && !hasLocalTag;
+  const isUnreferencedFullSha =
+    FULL_SHA_RE.test(rawTarget) && !hasLocalBranch && !hasRemoteTracking && !hasLocalTag;
   const validBranchName =
     !isUnreferencedFullSha &&
-    runGit(['check-ref-format', `refs/heads/${rawTarget}`], mainRoot, { allowFailure: true }).status === 0;
+    runGit(['check-ref-format', `refs/heads/${rawTarget}`], mainRoot, { allowFailure: true })
+      .status === 0;
 
   if (validBranchName) {
     const lsRemote = runGit(
@@ -732,7 +786,12 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
 
     if (lsRemote.stdout.trim()) {
       runGit(
-        ['fetch', '--quiet', baseRemote, `+refs/heads/${rawTarget}:refs/remotes/${baseRemote}/${rawTarget}`],
+        [
+          'fetch',
+          '--quiet',
+          baseRemote,
+          `+refs/heads/${rawTarget}:refs/remotes/${baseRemote}/${rawTarget}`,
+        ],
         mainRoot,
       );
       const commit = resolveCommit(mainRoot, `refs/remotes/${baseRemote}/${rawTarget}`);
@@ -757,11 +816,9 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
     }
 
     // Remote has no branch of that name: check remote tag into FETCH_HEAD without mutating local refs/tags/.
-    const lsTag = runGit(
-      ['ls-remote', '--tags', baseRemote, `refs/tags/${rawTarget}`],
-      mainRoot,
-      { allowFailure: true },
-    );
+    const lsTag = runGit(['ls-remote', '--tags', baseRemote, `refs/tags/${rawTarget}`], mainRoot, {
+      allowFailure: true,
+    });
     if (lsTag.status === 0 && lsTag.stdout.trim()) {
       runGit(['fetch', '--quiet', '--no-tags', baseRemote, `refs/tags/${rawTarget}`], mainRoot);
       const commit = resolveCommit(mainRoot, 'FETCH_HEAD');
@@ -829,7 +886,9 @@ function resolveReviewTarget(mainRoot, worktreesRoot, baseRemote, remotes, rawTa
     };
   }
 
-  throw new Error(`找不到审查目标（既非 ${baseRemote} 远端分支/tag，也非本地分支/tag/commit）：${rawTarget}`);
+  throw new Error(
+    `找不到审查目标（既非 ${baseRemote} 远端分支/tag，也非本地分支/tag/commit）：${rawTarget}`,
+  );
 }
 
 function reviewMode(rawTarget, { install }) {
@@ -918,11 +977,15 @@ function checkMergedViaGh(mainRoot, baseRemote, branch) {
     if (typeof pr.headRefOid !== 'string' || !FULL_SHA_RE.test(pr.headRefOid)) continue;
 
     let hasCommit =
-      runGit(['cat-file', '-e', `${pr.headRefOid}^{commit}`], mainRoot, { allowFailure: true }).status === 0;
+      runGit(['cat-file', '-e', `${pr.headRefOid}^{commit}`], mainRoot, { allowFailure: true })
+        .status === 0;
     if (!hasCommit && Number.isInteger(pr.number) && pr.number > 0) {
-      runGit(['fetch', '--quiet', baseRemote, `refs/pull/${pr.number}/head`], mainRoot, { allowFailure: true });
+      runGit(['fetch', '--quiet', baseRemote, `refs/pull/${pr.number}/head`], mainRoot, {
+        allowFailure: true,
+      });
       hasCommit =
-        runGit(['cat-file', '-e', `${pr.headRefOid}^{commit}`], mainRoot, { allowFailure: true }).status === 0;
+        runGit(['cat-file', '-e', `${pr.headRefOid}^{commit}`], mainRoot, { allowFailure: true })
+          .status === 0;
     }
     if (!hasCommit) continue;
 
@@ -986,19 +1049,34 @@ function checkBranchMerged(mainRoot, baseRemote, branch) {
   const mergeBaseRes = runGit(['merge-base', baseRef, branchRef], mainRoot, { allowFailure: true });
   if (mergeBaseRes.status === 0) {
     const mergeBase = mergeBaseRes.stdout.trim();
-    const branchTreeRes = runGit(['rev-parse', '--verify', '--quiet', `${branchRef}^{tree}`], mainRoot, {
-      allowFailure: true,
-    });
-    const baseTreeRes = runGit(['rev-parse', '--verify', '--quiet', `${mergeBase}^{tree}`], mainRoot, {
-      allowFailure: true,
-    });
+    const branchTreeRes = runGit(
+      ['rev-parse', '--verify', '--quiet', `${branchRef}^{tree}`],
+      mainRoot,
+      {
+        allowFailure: true,
+      },
+    );
+    const baseTreeRes = runGit(
+      ['rev-parse', '--verify', '--quiet', `${mergeBase}^{tree}`],
+      mainRoot,
+      {
+        allowFailure: true,
+      },
+    );
     if (
       branchTreeRes.status === 0 &&
       baseTreeRes.status === 0 &&
       branchTreeRes.stdout.trim() !== baseTreeRes.stdout.trim()
     ) {
       const commitTree = runGit(
-        ['commit-tree', branchTreeRes.stdout.trim(), '-p', mergeBase, '-m', 'worktree-squash-check'],
+        [
+          'commit-tree',
+          branchTreeRes.stdout.trim(),
+          '-p',
+          mergeBase,
+          '-m',
+          'worktree-squash-check',
+        ],
         mainRoot,
         {
           allowFailure: true,
@@ -1013,7 +1091,9 @@ function checkBranchMerged(mainRoot, baseRemote, branch) {
       );
       if (commitTree.status === 0) {
         const squashSha = commitTree.stdout.trim();
-        const squashCherry = runGit(['cherry', baseRef, squashSha], mainRoot, { allowFailure: true });
+        const squashCherry = runGit(['cherry', baseRef, squashSha], mainRoot, {
+          allowFailure: true,
+        });
         if (squashCherry.status === 0) {
           const lines = squashCherry.stdout
             .split(/\r?\n/)
@@ -1041,7 +1121,10 @@ function unregisterAndCleanWorktree(mainRoot, target) {
     try {
       rmSync(target, { recursive: true, force: true, maxRetries: 3 });
     } catch (error) {
-      throw new Error(`worktree 已从 git 注销，但残留目录未能删除：${shown(target)}（${error.message}）`, { cause: error });
+      throw new Error(
+        `worktree 已从 git 注销，但残留目录未能删除：${shown(target)}（${error.message}）`,
+        { cause: error },
+      );
     }
   }
 }

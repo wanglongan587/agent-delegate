@@ -1,13 +1,6 @@
 import type { DiffFileEntry, FileContentFileResponse } from '@agent-delegate/contracts';
 import { AlertTriangle, Check, Copy, RotateCcw } from 'lucide-react';
-import {
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ExternalEditorId,
   isTauriDesktop,
@@ -120,8 +113,7 @@ export function SingleFileViewerPane({
     tab.mode === 'diff' && diffEntry === undefined && !loadingDiff && canTryFallback
       ? `${workspace.id}:${channelId ?? ''}:${tab.id}:${tab.runId ?? ''}:${tab.subtaskId ?? ''}:${activeDiffScope}:${refreshNonce}`
       : null;
-  const isFallbackPending =
-    fallbackLookupKey !== null && resolvedFallbackKey !== fallbackLookupKey;
+  const isFallbackPending = fallbackLookupKey !== null && resolvedFallbackKey !== fallbackLookupKey;
 
   useEffect(() => {
     if (diffEntry !== undefined) {
@@ -345,7 +337,13 @@ export function SingleFileViewerPane({
       return parts;
     }
     return [workspace.name, ...parts];
-  }, [fileData?.displayPath, fileData?.isExternal, tab.displayPath, tab.isExternal, workspace.name]);
+  }, [
+    fileData?.displayPath,
+    fileData?.isExternal,
+    tab.displayPath,
+    tab.isExternal,
+    workspace.name,
+  ]);
 
   const resolvedDiskPath = useMemo(() => {
     if (fileData?.resolvedPath) {
@@ -396,8 +394,7 @@ export function SingleFileViewerPane({
       });
       onNotify('info', '已唤起外部编辑器', `正在用 ${editor} 打开 ${tab.displayPath}`);
     } catch (err) {
-      const msg =
-        typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
+      const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
       if (msg.startsWith('TARGET_NOT_FOUND:')) {
         onNotify('warning', '目标文件不存在', '目标文件不存在或已被移动，请刷新工作台后重试。');
       } else {
@@ -419,8 +416,7 @@ export function SingleFileViewerPane({
     try {
       await revealInFileExplorer(resolvedDiskPath);
     } catch (err) {
-      const msg =
-        typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
+      const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
       onNotify(
         'warning',
         '定位文件失败',

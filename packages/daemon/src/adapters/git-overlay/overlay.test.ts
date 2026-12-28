@@ -122,7 +122,10 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       // Skill mounted inside <overlayDir>/claude-config/skills/my-skill
       const claudeSkillMount = path.join(mounted.claudeConfigDir!, 'skills', 'my-skill');
       assert.equal(fs.lstatSync(claudeSkillMount).isSymbolicLink(), true);
-      assert.equal(fs.readFileSync(path.join(claudeSkillMount, 'SKILL.md'), 'utf8'), '# My Skill\n');
+      assert.equal(
+        fs.readFileSync(path.join(claudeSkillMount, 'SKILL.md'), 'utf8'),
+        '# My Skill\n',
+      );
 
       if (process.platform !== 'win32') {
         assert.equal(fs.statSync(mounted.claudeConfigDir!).mode & 0o777, PRIVATE_DIR_MODE);
@@ -169,9 +172,17 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       assert.equal(fs.readFileSync(settingsPath, 'utf8'), settingsContent);
 
       // cleanupStaleOverlays preserves active session and removes stale ones
-      const activeMounted = await overlay.mountOverlay({ sessionId: 'sess_keep', adapterId: 'claude-code' });
-      const staleMounted = await overlay.mountOverlay({ sessionId: 'sess_stale', adapterId: 'claude-code' });
-      const cleaned = await overlay.cleanupStaleOverlays(new Set(['sess_keep', 'sess_codex_overlay']));
+      const activeMounted = await overlay.mountOverlay({
+        sessionId: 'sess_keep',
+        adapterId: 'claude-code',
+      });
+      const staleMounted = await overlay.mountOverlay({
+        sessionId: 'sess_stale',
+        adapterId: 'claude-code',
+      });
+      const cleaned = await overlay.cleanupStaleOverlays(
+        new Set(['sess_keep', 'sess_codex_overlay']),
+      );
       assert.deepEqual([...cleaned], ['sess_stale']);
       assert.equal(fs.existsSync(activeMounted.overlayDir), true);
       assert.equal(fs.existsSync(staleMounted.overlayDir), false);
@@ -203,7 +214,12 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
           fs.mkdirSync(targetDir, { recursive: true });
           fs.symlinkSync(targetDir, claudeHome, 'junction');
           assert.throws(
-            () => buildClaudeConfigOverlay({ overlayDir, userHomeDir: homeDir, adapterId: 'claude-code' }),
+            () =>
+              buildClaudeConfigOverlay({
+                overlayDir,
+                userHomeDir: homeDir,
+                adapterId: 'claude-code',
+              }),
             (thrown: unknown) =>
               thrown instanceof StateRootSecurityError && thrown.code === 'SYMLINK_REJECTED',
           );
@@ -213,7 +229,8 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       }
 
       assert.throws(
-        () => buildClaudeConfigOverlay({ overlayDir, userHomeDir: homeDir, adapterId: 'claude-code' }),
+        () =>
+          buildClaudeConfigOverlay({ overlayDir, userHomeDir: homeDir, adapterId: 'claude-code' }),
         (thrown: unknown) =>
           thrown instanceof StateRootSecurityError && thrown.code === 'SYMLINK_REJECTED',
       );
@@ -302,7 +319,9 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
         }),
       });
       assert.equal(winAllowWhole.ok, true);
-      assert.deepEqual(winAllowWhole.changedPaths, ['packages/daemon/src/overlay/session-overlay.ts']);
+      assert.deepEqual(winAllowWhole.changedPaths, [
+        'packages/daemon/src/overlay/session-overlay.ts',
+      ]);
       assert.deepEqual(winAllowWhole.outOfScopePaths, []);
 
       const winRejectGitAndTraversal = await evaluatePostTurnAllowPaths({
@@ -466,10 +485,18 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       });
       const stdioCfg = JSON.parse(fs.readFileSync(stdioMounted.piMcpConfigPath, 'utf8'));
       assert.equal(stdioCfg.mcpServers['agent-delegate'].type, 'stdio');
-      assert.equal(stdioCfg.mcpServers['agent-delegate'].env.AGENT_DELEGATE_MCP_URL, 'http://127.0.0.1:41234/mcp');
-      assert.equal(stdioCfg.mcpServers['agent-delegate'].env.AGENT_DELEGATE_MCP_TOKEN, stdioMounted.sessionMcpToken);
+      assert.equal(
+        stdioCfg.mcpServers['agent-delegate'].env.AGENT_DELEGATE_MCP_URL,
+        'http://127.0.0.1:41234/mcp',
+      );
+      assert.equal(
+        stdioCfg.mcpServers['agent-delegate'].env.AGENT_DELEGATE_MCP_TOKEN,
+        stdioMounted.sessionMcpToken,
+      );
       assert.equal(stdioCfg.mcpServers['agent-delegate'].exposure, 'direct');
-      assert.deepEqual(stdioCfg.mcpServers['agent-delegate'].toolExposure, { approve_tool: 'hidden' });
+      assert.deepEqual(stdioCfg.mcpServers['agent-delegate'].toolExposure, {
+        approve_tool: 'hidden',
+      });
 
       // 4. disableAllTools writes empty mcpServers
       const disabledMounted = await overlay.mountOverlay({
@@ -521,9 +548,15 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       fs.mkdirSync(path.join(nonGitDir, 'src'), { recursive: true });
       fs.mkdirSync(path.join(nonGitDir, 'node_modules', 'pkg'), { recursive: true });
       fs.mkdirSync(path.join(nonGitDir, 'dist'), { recursive: true });
-      fs.mkdirSync(path.join(nonGitDir, '.git', 'worktrees', '_readonly-main'), { recursive: true });
+      fs.mkdirSync(path.join(nonGitDir, '.git', 'worktrees', '_readonly-main'), {
+        recursive: true,
+      });
       fs.writeFileSync(path.join(nonGitDir, 'src', 'app.ts'), 'export const a = 1;\n', 'utf8');
-      fs.writeFileSync(path.join(nonGitDir, 'node_modules', 'pkg', 'index.js'), 'module.exports = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(nonGitDir, 'node_modules', 'pkg', 'index.js'),
+        'module.exports = 1;\n',
+        'utf8',
+      );
       fs.writeFileSync(path.join(nonGitDir, 'dist', 'bundle.js'), 'console.log(1);\n', 'utf8');
       fs.writeFileSync(path.join(nonGitDir, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
       fs.writeFileSync(path.join(nonGitDir, '.git', 'config'), '[core]\n\tbare = true\n', 'utf8');
@@ -535,8 +568,16 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       assert.equal(snapBase.directoryEntries.has('dist/bundle.js'), false);
 
       // Mutate .git/FETCH_HEAD, .git/worktrees/_readonly-main/HEAD, and dist/ -> must NOT trigger false positive
-      fs.writeFileSync(path.join(nonGitDir, '.git', 'FETCH_HEAD'), 'deadbeef\tbranch main\n', 'utf8');
-      fs.writeFileSync(path.join(nonGitDir, '.git', 'worktrees', '_readonly-main', 'HEAD'), 'deadbeef\n', 'utf8');
+      fs.writeFileSync(
+        path.join(nonGitDir, '.git', 'FETCH_HEAD'),
+        'deadbeef\tbranch main\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(nonGitDir, '.git', 'worktrees', '_readonly-main', 'HEAD'),
+        'deadbeef\n',
+        'utf8',
+      );
       fs.writeFileSync(path.join(nonGitDir, 'dist', 'bundle.js'), 'console.log(2);\n', 'utf8');
       const snapAfterFetch = await verifyAllowPaths(nonGitDir, snapBase, [], {
         readOnly: true,
@@ -571,7 +612,11 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
 
       // Creating nested src/.git MUST still be rejected as git_metadata_protected
       fs.mkdirSync(path.join(nonGitDir, 'src', '.git'), { recursive: true });
-      fs.writeFileSync(path.join(nonGitDir, 'src', '.git', 'HEAD'), 'ref: refs/heads/evil\n', 'utf8');
+      fs.writeFileSync(
+        path.join(nonGitDir, 'src', '.git', 'HEAD'),
+        'ref: refs/heads/evil\n',
+        'utf8',
+      );
       const snapNestedGit = await verifyAllowPaths(nonGitDir, snapBase, [], {
         allowWholeWorkspace: true,
       });
@@ -588,7 +633,11 @@ describe('M0 Track C: SessionOverlay, CLAUDE_CONFIG_DIR, NTFS Junction Safe Clea
       execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: localRepo });
 
       // Advance remote by 1 commit after cloning
-      fs.writeFileSync(path.join(remoteRepo, 'src', 'remote-only.ts'), 'export const r = 1;\n', 'utf8');
+      fs.writeFileSync(
+        path.join(remoteRepo, 'src', 'remote-only.ts'),
+        'export const r = 1;\n',
+        'utf8',
+      );
       execFileSync('git', ['add', '-A'], { cwd: remoteRepo });
       execFileSync('git', ['commit', '-m', 'remote advance'], { cwd: remoteRepo });
 

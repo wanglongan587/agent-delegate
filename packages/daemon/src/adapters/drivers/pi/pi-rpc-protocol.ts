@@ -22,7 +22,12 @@ const DIALOG_METHODS: ReadonlySet<string> = new Set(['select', 'confirm', 'input
 
 type PiPermissionClassification =
   /** Valid, version-1 envelope from our own hook. */
-  | { readonly kind: 'ok'; readonly uiId: string; readonly toolCallId: string; readonly toolName: string }
+  | {
+      readonly kind: 'ok';
+      readonly uiId: string;
+      readonly toolCallId: string;
+      readonly toolName: string;
+    }
   /** A dialog that is not ours (other title/method): answer `cancelled:true` once. */
   | { readonly kind: 'foreign'; readonly uiId: string }
   /** Fire-and-forget request (notify/setStatus/...): never answered. */
@@ -33,7 +38,9 @@ type PiPermissionClassification =
   | { readonly kind: 'fatal'; readonly uiId: string | null; readonly reason: string };
 
 function asRecord(v: unknown): Record<string, unknown> | null {
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
 }
 
 /** Pure classification of an `extension_ui_request` record (R1/R3 of the contract revision). */
@@ -121,7 +128,10 @@ export function samePiSessionPath(
 }
 
 /** Canonical serialization key for per-session serialization (R4). */
-export function canonicalPiSessionKey(sessionPath: string, platform: NodeJS.Platform = process.platform): string {
+export function canonicalPiSessionKey(
+  sessionPath: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
   let resolved = path.resolve(sessionPath);
   try {
     // The directory usually exists even when session.jsonl does not yet.

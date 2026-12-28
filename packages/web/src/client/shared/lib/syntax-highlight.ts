@@ -140,7 +140,9 @@ type HastNode =
   | HastElementNode
   | { readonly type: string; readonly value?: string; readonly children?: readonly HastNode[] };
 
-function mapHljsClassToKind(classNames: readonly (string | number)[] | undefined): SyntaxTokenKind | null {
+function mapHljsClassToKind(
+  classNames: readonly (string | number)[] | undefined,
+): SyntaxTokenKind | null {
   if (!classNames || classNames.length === 0) {
     return null;
   }
@@ -343,7 +345,11 @@ export function renderTokensForLine(
   return tokens.map((tok, idx) =>
     tok.kind === 'plain'
       ? tok.text
-      : createElement('span', { key: `${keyPrefix}-${idx}`, className: `tok-${tok.kind}` }, tok.text),
+      : createElement(
+          'span',
+          { key: `${keyPrefix}-${idx}`, className: `tok-${tok.kind}` },
+          tok.text,
+        ),
   );
 }
 

@@ -60,29 +60,38 @@ describe('engine availability', () => {
     assert.equal(selectAvailableEngine(engines, 'claude-code')?.adapterId, 'pi');
     assert.equal(selectAlternativeEngine(engines, 'codex')?.adapterId, 'pi');
     assert.equal(selectAlternativeEngine(engines, 'pi')?.adapterId ?? null, null);
-    const withHealthyCodex = engines.map((engine) => engine.adapterId === 'codex'
-      ? { ...engine, quota: { blocked: false } }
-      : engine);
+    const withHealthyCodex = engines.map((engine) =>
+      engine.adapterId === 'codex' ? { ...engine, quota: { blocked: false } } : engine,
+    );
     assert.equal(selectAlternativeEngine(withHealthyCodex, 'codex')?.adapterId, 'pi');
     assert.equal(selectAvailableEngine([], 'codex'), null);
     assert.equal(
-      selectAvailableEngine(engines.map((engine) => ({ ...engine, installed: false })), 'codex'),
+      selectAvailableEngine(
+        engines.map((engine) => ({ ...engine, installed: false })),
+        'codex',
+      ),
       null,
     );
   });
 
   it('reports installation and probe failures before authentication or quota', () => {
-    assert.equal(getEngineAvailability({
-      adapterId: 'codex',
-      installed: false,
-      authStatus: 'unauthenticated',
-    }).reason, 'not_installed');
-    assert.equal(getEngineAvailability({
-      adapterId: 'codex',
-      installed: true,
-      authStatus: 'authenticated',
-      error: 'probe failed',
-      quota: { blocked: true },
-    }).reason, 'probe_error');
+    assert.equal(
+      getEngineAvailability({
+        adapterId: 'codex',
+        installed: false,
+        authStatus: 'unauthenticated',
+      }).reason,
+      'not_installed',
+    );
+    assert.equal(
+      getEngineAvailability({
+        adapterId: 'codex',
+        installed: true,
+        authStatus: 'authenticated',
+        error: 'probe failed',
+        quota: { blocked: true },
+      }).reason,
+      'probe_error',
+    );
   });
 });

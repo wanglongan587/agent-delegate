@@ -114,9 +114,18 @@ const M3_DOMAIN_EVENT_VARIANTS = [
     event_type: z.literal('workspace.memory_updated'),
     payload: WorkspaceMemoryUpdatedPayloadSchema,
   }),
-  z.object({ event_type: z.literal('roster_agent.created'), payload: RosterAgentCreatedPayloadSchema }),
-  z.object({ event_type: z.literal('roster_agent.updated'), payload: RosterAgentUpdatedPayloadSchema }),
-  z.object({ event_type: z.literal('roster_agent.deleted'), payload: RosterAgentDeletedPayloadSchema }),
+  z.object({
+    event_type: z.literal('roster_agent.created'),
+    payload: RosterAgentCreatedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('roster_agent.updated'),
+    payload: RosterAgentUpdatedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('roster_agent.deleted'),
+    payload: RosterAgentDeletedPayloadSchema,
+  }),
   z.object({
     event_type: z.literal('roster_agent.memo_updated'),
     payload: RosterAgentMemoUpdatedPayloadSchema,
@@ -125,10 +134,15 @@ const M3_DOMAIN_EVENT_VARIANTS = [
   z.object({ event_type: z.literal('skill.updated'), payload: SkillUpdatedPayloadSchema }),
   z.object({ event_type: z.literal('skill.deleted'), payload: SkillDeletedPayloadSchema }),
   z.object({ event_type: z.literal('skill.imported'), payload: SkillImportedPayloadSchema }),
-  z.object({ event_type: z.literal('presets.initialized'), payload: PresetsInitializedPayloadSchema }),
+  z.object({
+    event_type: z.literal('presets.initialized'),
+    payload: PresetsInitializedPayloadSchema,
+  }),
 ] as const;
 
-export const M3DomainEventSchema = z.discriminatedUnion('event_type', [...M3_DOMAIN_EVENT_VARIANTS]);
+export const M3DomainEventSchema = z.discriminatedUnion('event_type', [
+  ...M3_DOMAIN_EVENT_VARIANTS,
+]);
 export type M3DomainEvent = z.infer<typeof M3DomainEventSchema>;
 
 export const M4_DOMAIN_EVENT_TYPES = [
@@ -233,7 +247,9 @@ const M4_DOMAIN_EVENT_VARIANTS = [
   z.object({ event_type: z.literal('group.turn_state'), payload: GroupTurnStatePayloadSchema }),
 ] as const;
 
-export const M4DomainEventSchema = z.discriminatedUnion('event_type', [...M4_DOMAIN_EVENT_VARIANTS]);
+export const M4DomainEventSchema = z.discriminatedUnion('event_type', [
+  ...M4_DOMAIN_EVENT_VARIANTS,
+]);
 export type M4DomainEvent = z.infer<typeof M4DomainEventSchema>;
 
 export const M5_DOMAIN_EVENT_TYPES = [
@@ -453,7 +469,9 @@ const M5_DOMAIN_EVENT_VARIANTS = [
   z.object({ event_type: z.literal('worktree.cleaned'), payload: WorktreeCleanedPayloadSchema }),
 ] as const;
 
-export const M5DomainEventSchema = z.discriminatedUnion('event_type', [...M5_DOMAIN_EVENT_VARIANTS]);
+export const M5DomainEventSchema = z.discriminatedUnion('event_type', [
+  ...M5_DOMAIN_EVENT_VARIANTS,
+]);
 export type M5DomainEvent = z.infer<typeof M5DomainEventSchema>;
 
 export const V4_DOMAIN_EVENT_TYPES = [
@@ -504,7 +522,9 @@ const V4_DOMAIN_EVENT_VARIANTS = [
   }),
 ] as const;
 
-export const V4DomainEventSchema = z.discriminatedUnion('event_type', [...V4_DOMAIN_EVENT_VARIANTS]);
+export const V4DomainEventSchema = z.discriminatedUnion('event_type', [
+  ...V4_DOMAIN_EVENT_VARIANTS,
+]);
 export type V4DomainEvent = z.infer<typeof V4DomainEventSchema>;
 
 export const DOMAIN_EVENT_TYPES = [
@@ -568,10 +588,7 @@ export const DomainEventSchema = z.discriminatedUnion('event_type', [
 ]);
 export type DomainEvent = z.infer<typeof DomainEventSchema>;
 
-export const ROUTING_DOMAIN_EVENT_TYPES = [
-  'routing.decided',
-  'routing.group_updated',
-] as const;
+export const ROUTING_DOMAIN_EVENT_TYPES = ['routing.decided', 'routing.group_updated'] as const;
 export const RoutingDomainEventTypeSchema = z.enum(ROUTING_DOMAIN_EVENT_TYPES);
 export type RoutingDomainEventType = z.infer<typeof RoutingDomainEventTypeSchema>;
 

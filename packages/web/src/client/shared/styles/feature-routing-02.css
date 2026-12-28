@@ -40,7 +40,8 @@
     background-color: var(--bg-sidebar);
     color: var(--text-primary);
     cursor: pointer;
-    transition: border-color var(--duration-fast) var(--ease-out-rapid),
+    transition:
+      border-color var(--duration-fast) var(--ease-out-rapid),
       background-color var(--duration-fast) var(--ease-out-rapid);
   }
 

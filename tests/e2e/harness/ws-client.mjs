@@ -4,7 +4,10 @@ import http from 'node:http';
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
 function computeAcceptKey(wsKey) {
-  return crypto.createHash('sha1').update(wsKey + WS_GUID).digest('base64');
+  return crypto
+    .createHash('sha1')
+    .update(wsKey + WS_GUID)
+    .digest('base64');
 }
 
 function encodeClientFrame(opcode, payloadBuf = Buffer.alloc(0)) {
@@ -184,7 +187,9 @@ export function connectWs({
             res.socket?.destroy();
           } catch {}
           rejectOnce(
-            new Error(`WS pre-upgrade HTTP response for ${path} ended prematurely before full body arrived`)
+            new Error(
+              `WS pre-upgrade HTTP response for ${path} ended prematurely before full body arrived`,
+            ),
           );
           return;
         }
@@ -208,7 +213,9 @@ export function connectWs({
             res.socket?.destroy();
           } catch {}
           rejectOnce(
-            new Error(`WS pre-upgrade HTTP response for ${path} closed prematurely before full body arrived`)
+            new Error(
+              `WS pre-upgrade HTTP response for ${path} closed prematurely before full body arrived`,
+            ),
           );
         }
       });
@@ -227,8 +234,8 @@ export function connectWs({
         socket.destroy();
         rejectOnce(
           new Error(
-            `Invalid Sec-WebSocket-Accept header: expected ${expectedAccept}, got ${actualAccept}`
-          )
+            `Invalid Sec-WebSocket-Accept header: expected ${expectedAccept}, got ${actualAccept}`,
+          ),
         );
         return;
       }
@@ -262,7 +269,7 @@ export function connectWs({
         while (frameWaiters.length > 0) {
           const waiter = frameWaiters.shift();
           const err = new Error(
-            `WebSocket closed (code=${code}, reason=${JSON.stringify(reason)}) while waiting for frame`
+            `WebSocket closed (code=${code}, reason=${JSON.stringify(reason)}) while waiting for frame`,
           );
           err.closeCode = code;
           err.closeReason = reason;
@@ -439,7 +446,7 @@ export function connectWs({
           }
           if (closedInfo) {
             const err = new Error(
-              `WebSocket already closed (code=${closedInfo.code}, reason=${JSON.stringify(closedInfo.reason)})`
+              `WebSocket already closed (code=${closedInfo.code}, reason=${JSON.stringify(closedInfo.reason)})`,
             );
             err.closeCode = closedInfo.code;
             err.closeReason = closedInfo.reason;
@@ -474,7 +481,7 @@ export function connectWs({
           }
           if (closedInfo) {
             const err = new Error(
-              `WebSocket already closed (code=${closedInfo.code}) before matching frame arrived`
+              `WebSocket already closed (code=${closedInfo.code}) before matching frame arrived`,
             );
             err.closeCode = closedInfo.code;
             err.closeReason = closedInfo.reason;
@@ -529,7 +536,9 @@ export function connectWs({
                 allFrames,
               };
             } else if (msg.type === 'error') {
-              const err = new Error(`WS received error frame during replay: ${JSON.stringify(msg)}`);
+              const err = new Error(
+                `WS received error frame during replay: ${JSON.stringify(msg)}`,
+              );
               err.errorFrame = msg;
               throw err;
             }
@@ -560,10 +569,7 @@ export function connectWs({
             try {
               socket.write(encodeClientFrame(0x8, payload));
             } catch {}
-            await Promise.race([
-              closePromise,
-              new Promise((r) => setTimeout(r, 250)),
-            ]);
+            await Promise.race([closePromise, new Promise((r) => setTimeout(r, 250))]);
           }
           socket.destroy();
         },

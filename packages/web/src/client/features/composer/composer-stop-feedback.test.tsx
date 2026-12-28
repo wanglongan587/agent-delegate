@@ -101,7 +101,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>).PointerEvent ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -335,8 +336,18 @@ const driversModels: DriversModelsResponse = {
 };
 
 const groupMembers: readonly ChannelMember[] = [
-  { channelId: 'ch_b4_group', rosterAgentId: 'ag_codex', roleInRoom: 'pro', addedAt: '2026-12-19T00:00:00.000Z' },
-  { channelId: 'ch_b4_group', rosterAgentId: 'ag_claude', roleInRoom: 'con', addedAt: '2026-12-19T00:00:00.000Z' },
+  {
+    channelId: 'ch_b4_group',
+    rosterAgentId: 'ag_codex',
+    roleInRoom: 'pro',
+    addedAt: '2026-12-19T00:00:00.000Z',
+  },
+  {
+    channelId: 'ch_b4_group',
+    rosterAgentId: 'ag_claude',
+    roleInRoom: 'con',
+    addedAt: '2026-12-19T00:00:00.000Z',
+  },
 ];
 
 afterEach(() => {
@@ -391,7 +402,9 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       assert.equal(warnings.length, 0, 'Must not trigger console.warn for budget overflow');
 
       // Open role menu -> closes others
-      const roleTrigger = dom.container.querySelector('.composer-role-trigger') as HTMLButtonElement;
+      const roleTrigger = dom.container.querySelector(
+        '.composer-role-trigger',
+      ) as HTMLButtonElement;
       await dom.click(roleTrigger);
       assert.ok(dom.container.querySelector('.composer-role-menu'));
 
@@ -402,10 +415,18 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       assert.ok(radioItems.length > 0);
       for (const item of radioItems) {
         assert.notEqual(item.getAttribute('aria-checked'), null);
-        assert.equal(item.getAttribute('aria-pressed'), null, 'menuitemradio must not carry invalid aria-pressed');
+        assert.equal(
+          item.getAttribute('aria-pressed'),
+          null,
+          'menuitemradio must not carry invalid aria-pressed',
+        );
       }
       const roleMenuText = dom.container.querySelector('.composer-role-menu')?.textContent ?? '';
-      assert.equal(roleMenuText.includes('claude-code'), false, 'Must not leak raw claude-code enum');
+      assert.equal(
+        roleMenuText.includes('claude-code'),
+        false,
+        'Must not leak raw claude-code enum',
+      );
       assert.match(roleMenuText, /Claude/);
 
       // Opening run-actions closes role menu
@@ -415,13 +436,19 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       assert.ok(globalThis.document.querySelector('.composer-run-menu'));
 
       // Opening overflow menu closes run-actions and exposes / skill, @ mention & image upload
-      const moreBtn = dom.container.querySelector('[data-composer-overflow-trigger="true"]') as HTMLButtonElement;
+      const moreBtn = dom.container.querySelector(
+        '[data-composer-overflow-trigger="true"]',
+      ) as HTMLButtonElement;
       assert.ok(moreBtn);
       await dom.click(moreBtn);
       assert.equal(globalThis.document.querySelector('.composer-run-menu'), null);
-      const overflowMenu = globalThis.document.querySelector('[data-composer-overflow-menu="true"]')!;
+      const overflowMenu = globalThis.document.querySelector(
+        '[data-composer-overflow-menu="true"]',
+      )!;
       assert.ok(overflowMenu.querySelector('[data-composer-action-id="attach-image"]'));
-      const skillTrigger = overflowMenu.querySelector('[data-composer-action-id="trigger-skill"]') as HTMLButtonElement;
+      const skillTrigger = overflowMenu.querySelector(
+        '[data-composer-action-id="trigger-skill"]',
+      ) as HTMLButtonElement;
       assert.ok(skillTrigger);
 
       // Click / skill trigger -> closes overflow, inserts /, opens single-anchor autocomplete
@@ -430,7 +457,11 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       assert.equal(draft, '/');
       assert.equal(globalThis.document.querySelector('[data-composer-overflow-menu="true"]'), null);
       const anchorChildren = dom.container.querySelectorAll('.ui-composer-shell__autocomplete > *');
-      assert.equal(anchorChildren.length, 1, 'Single positioning anchor must hold exactly 1 overlay');
+      assert.equal(
+        anchorChildren.length,
+        1,
+        'Single positioning anchor must hold exactly 1 overlay',
+      );
       assert.ok(dom.container.querySelector('.mention-popover[role="listbox"]'));
     } finally {
       console.warn = origWarn;
@@ -448,12 +479,18 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
     });
 
     // Parser @all consistency
-    assert.deepEqual(resolveMentionsFromText('@all 请评审', [agentCodex, agentClaude], [], true), ['ag_codex', 'ag_claude']);
-    assert.deepEqual(resolveMentionsFromText('@allen 你好', [agentCodex, agentClaude], [], true), []);
+    assert.deepEqual(resolveMentionsFromText('@all 请评审', [agentCodex, agentClaude], [], true), [
+      'ag_codex',
+      'ag_claude',
+    ]);
     assert.deepEqual(
-      insertMentionToken('请先看边界 补充说明', 6, 6, '@Beta Reviewer'),
-      { nextText: '请先看边界 @Beta Reviewer 补充说明', nextCursor: 21 },
+      resolveMentionsFromText('@allen 你好', [agentCodex, agentClaude], [], true),
+      [],
     );
+    assert.deepEqual(insertMentionToken('请先看边界 补充说明', 6, 6, '@Beta Reviewer'), {
+      nextText: '请先看边界 @Beta Reviewer 补充说明',
+      nextCursor: 21,
+    });
 
     try {
       let draft = '前面内容 /code';
@@ -506,7 +543,9 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       // Track cursor via keyup/select onto /code -> opens autocomplete
       await act(async () => {
         textarea.setSelectionRange(10, 10);
-        textarea.dispatchEvent(new globalThis.KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+        textarea.dispatchEvent(
+          new globalThis.KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }),
+        );
         await flushMicrotasks();
       });
       assert.equal(textarea.getAttribute('aria-expanded'), 'true');
@@ -543,7 +582,10 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       assert.match(draft, /^前面内容 \/code @Beta Reviewer /);
 
       // M10-014: persistent shortcut hint remains visible while typing
-      assert.match(dom.container.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 排队 · (Ctrl\+Enter|⌘Enter) 插话/);
+      assert.match(
+        dom.container.querySelector('.composer-key-hint')?.textContent ?? '',
+        /Enter 排队 · (Ctrl\+Enter|⌘Enter) 插话/,
+      );
     } finally {
       await dom.cleanup();
     }
@@ -595,9 +637,19 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       const chipsText = dom.container.querySelector('.composer-context-chips')?.textContent ?? '';
       assert.match(chipsText, /Free Space/);
       assert.match(chipsText, /纯对话 · 无本地目录/);
-      assert.match(dom.container.querySelector('.composer-role-trigger .composer-context-branch')?.textContent ?? '', /自由空间 · 无本地目录/);
-      assert.match(dom.container.querySelector('.composer-role-trigger')?.textContent ?? '', /选择智能体/);
-      assert.ok(dom.container.querySelector('#btn-composer-open-engines'), 'Engine recovery check button must be accessible when activeRole is missing and all engines are unavailable');
+      assert.match(
+        dom.container.querySelector('.composer-role-trigger .composer-context-branch')
+          ?.textContent ?? '',
+        /自由空间 · 无本地目录/,
+      );
+      assert.match(
+        dom.container.querySelector('.composer-role-trigger')?.textContent ?? '',
+        /选择智能体/,
+      );
+      assert.ok(
+        dom.container.querySelector('#btn-composer-open-engines'),
+        'Engine recovery check button must be accessible when activeRole is missing and all engines are unavailable',
+      );
 
       // Clicking role trigger still opens menu even with activeRole === undefined
       await dom.click(dom.container.querySelector('.composer-role-trigger')!);
@@ -693,7 +745,10 @@ describe('Wave B4 · Composer & Stop Feedback', () => {
       aborting = true;
       await renderState();
       assert.ok(dom.container.querySelector('.composer-cta-spinner'));
-      assert.match(dom.container.querySelector('.composer-key-hint')?.textContent ?? '', /正在停止当前运行/);
+      assert.match(
+        dom.container.querySelector('.composer-key-hint')?.textContent ?? '',
+        /正在停止当前运行/,
+      );
       aborting = false;
       await renderState();
 

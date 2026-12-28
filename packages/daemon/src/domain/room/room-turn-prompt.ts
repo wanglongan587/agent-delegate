@@ -78,7 +78,11 @@ export function parseSkillMentions(
     return result;
   }
 
-  const candidates: Array<{ readonly tokenLower: string; readonly isId: boolean; readonly id: string }> = [];
+  const candidates: Array<{
+    readonly tokenLower: string;
+    readonly isId: boolean;
+    readonly id: string;
+  }> = [];
   for (const skill of skills) {
     const nameLower = skill.name.trim().toLowerCase();
     const idLower = skill.id.trim().toLowerCase();
@@ -189,7 +193,7 @@ export function buildRoomModeInstructions(roomMode: RoomMode | undefined): strin
       ];
     case 'roleplay':
       return [
-        'Room mode: roleplay. Stay inside your assigned role and argue from that role\'s priorities and incentives; do not converge on consensus unless your role\'s stance demands it.',
+        "Room mode: roleplay. Stay inside your assigned role and argue from that role's priorities and incentives; do not converge on consensus unless your role's stance demands it.",
       ];
     default:
       return [];
@@ -280,9 +284,7 @@ export function buildDeltaTranscript(
         break;
       case 'agent':
         if (msg.metadata.toolOnlyTurn === true) {
-          blocks.push(
-            `[${getName(msg.senderAgentId)}]: （本轮仅执行了工具操作，无自然语言输出）`,
-          );
+          blocks.push(`[${getName(msg.senderAgentId)}]: （本轮仅执行了工具操作，无自然语言输出）`);
         } else {
           blocks.push(`[${getName(msg.senderAgentId)}]: ${msg.content}`);
         }

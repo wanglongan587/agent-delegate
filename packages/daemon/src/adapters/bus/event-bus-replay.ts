@@ -5,7 +5,10 @@ import {
   WsClientFrameSchema,
   type WsServerFrame,
 } from '@agent-delegate/contracts';
-import type { EventSequenceBoundsPort as EventSequenceBounds, EventsLogRepositoryPort as EventsLogRepository } from '../../ports/repositories.js';
+import type {
+  EventSequenceBoundsPort as EventSequenceBounds,
+  EventsLogRepositoryPort as EventsLogRepository,
+} from '../../ports/repositories.js';
 import { rawWsDataByteLength, rawWsDataToUtf8 } from '../../security/ws-auth.js';
 import type {
   BusSubscriberTransport,

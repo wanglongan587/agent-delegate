@@ -5,7 +5,16 @@ interface WorkspaceHeadInfo {
   readonly detail: string;
   readonly isLive: boolean;
   readonly isError: boolean;
-  readonly state: 'branch' | 'detached' | 'unborn' | 'not_git' | 'error' | 'legacy' | 'virtual' | 'folder' | 'none';
+  readonly state:
+    | 'branch'
+    | 'detached'
+    | 'unborn'
+    | 'not_git'
+    | 'error'
+    | 'legacy'
+    | 'virtual'
+    | 'folder'
+    | 'none';
 }
 
 export function resolveWorkspaceHead(workspace: Workspace | null): WorkspaceHeadInfo {
@@ -131,7 +140,8 @@ export function getVocab(workspace: Workspace | null): WorkspaceVocab {
     workspace?.kind === 'virtual' || (workspace !== null && workspace.repoPath === null);
   const isFolder = !isVirtual && workspace?.kind === 'folder';
   const headInfo = resolveWorkspaceHead(workspace);
-  const targetBranchLabel = workspace?.defaultBranch?.trim() || workspace?.currentBranch?.trim() || 'main';
+  const targetBranchLabel =
+    workspace?.defaultBranch?.trim() || workspace?.currentBranch?.trim() || 'main';
   const envMeta = headInfo.label;
   const workspaceModeLabel =
     workspace === null

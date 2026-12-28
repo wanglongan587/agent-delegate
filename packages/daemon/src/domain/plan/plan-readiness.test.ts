@@ -26,10 +26,7 @@ describe('domain/plan/plan-readiness', () => {
       const byId = new Map<string, { optional: boolean; status: SubtaskStatus }>([
         ['dep_known', { optional: false, status: 'merged' }],
       ]);
-      assert.equal(
-        isSubtaskReadyByDeps({ dependsOn: ['dep_known', 'dep_missing'] }, byId),
-        false,
-      );
+      assert.equal(isSubtaskReadyByDeps({ dependsOn: ['dep_known', 'dep_missing'] }, byId), false);
       assert.equal(isSubtaskReadyByDeps({ dependsOn: ['dep_missing'] }, new Map()), false);
     });
 
@@ -40,8 +37,7 @@ describe('domain/plan/plan-readiness', () => {
         assert.equal(isSubtaskReadyByDeps({ dependsOn: ['dep_1'] }, byId), expectedRequired);
       });
 
-      const expectedOptional =
-        status === 'merged' || status === 'failed' || status === 'cancelled';
+      const expectedOptional = status === 'merged' || status === 'failed' || status === 'cancelled';
       it(`optional dependency (optional=true) with status="${status}" -> ${expectedOptional}`, () => {
         const byId = new Map([['dep_opt', { optional: true, status }]]);
         assert.equal(isSubtaskReadyByDeps({ dependsOn: ['dep_opt'] }, byId), expectedOptional);
@@ -58,16 +54,10 @@ describe('domain/plan/plan-readiness', () => {
       ]);
 
       assert.equal(
-        isSubtaskReadyByDeps(
-          { dependsOn: ['req_merged', 'opt_failed', 'opt_cancelled'] },
-          byId,
-        ),
+        isSubtaskReadyByDeps({ dependsOn: ['req_merged', 'opt_failed', 'opt_cancelled'] }, byId),
         true,
       );
-      assert.equal(
-        isSubtaskReadyByDeps({ dependsOn: ['req_merged', 'opt_ready'] }, byId),
-        false,
-      );
+      assert.equal(isSubtaskReadyByDeps({ dependsOn: ['req_merged', 'opt_ready'] }, byId), false);
       assert.equal(
         isSubtaskReadyByDeps({ dependsOn: ['req_merged', 'req_cancelled'] }, byId),
         false,
@@ -211,10 +201,7 @@ describe('domain/plan/plan-readiness', () => {
         const expected = expectedClassification[status];
         assert.equal(isPlanTerminalStatus(status), expected === 'terminal');
         assert.equal(isPlanNonTerminalActiveStatus(status), expected === 'active');
-        assert.equal(
-          isPlanTerminalStatus(status) && isPlanNonTerminalActiveStatus(status),
-          false,
-        );
+        assert.equal(isPlanTerminalStatus(status) && isPlanNonTerminalActiveStatus(status), false);
       });
     }
   });

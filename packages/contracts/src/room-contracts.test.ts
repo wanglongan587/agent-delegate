@@ -41,7 +41,10 @@ const LEGACY_TURN_STATE = {
 describe('M3 C2-A · 路由理由契约（向后兼容增量）', () => {
   it('persisted failure metadata accepts valid failureReason values and rejects unknown ones', () => {
     for (const reason of ['rate_limited', 'aborted', 'error']) {
-      const parsed = MessageMetadataSchema.parse({ adapterId: 'claude-code', failureReason: reason });
+      const parsed = MessageMetadataSchema.parse({
+        adapterId: 'claude-code',
+        failureReason: reason,
+      });
       assert.equal(parsed.failureReason, reason);
     }
     assert.equal(

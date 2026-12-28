@@ -291,7 +291,12 @@ export function useMemoryRulesController() {
 
   useEffect(() => {
     const snap = editingSnapshotRef.current;
-    if (snap === null || editingKey === null || snap.key !== editingKey || savingKey === editingKey) {
+    if (
+      snap === null ||
+      editingKey === null ||
+      snap.key !== editingKey ||
+      savingKey === editingKey
+    ) {
       return;
     }
     const currentEntry = entries.find((e) => e.key === editingKey);
@@ -376,7 +381,10 @@ export function useMemoryRulesController() {
         if (showRoutingSection && !nextShowRouting) setIsRoutingDirty(false);
         if (showMemorySection && !nextShowMemory) resetMemoryDraftState();
         setAssetsInitialTab(next);
-        if ((nextShowRouting && isRoutingDirtyRef.current) || (nextShowMemory && isMemoryDirtyRef.current)) {
+        if (
+          (nextShowRouting && isRoutingDirtyRef.current) ||
+          (nextShowMemory && isMemoryDirtyRef.current)
+        ) {
           setUnsavedDraftSource('assets');
         }
       };
@@ -406,7 +414,8 @@ export function useMemoryRulesController() {
     const restore = (): void => {
       globalThis.document.querySelector<HTMLElement>(`button[data-edit-key="${docKey}"]`)?.focus();
     };
-    if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(restore);
+    if (typeof globalThis.requestAnimationFrame === 'function')
+      globalThis.requestAnimationFrame(restore);
     else setTimeout(restore, 0);
   }, []);
 
@@ -431,7 +440,15 @@ export function useMemoryRulesController() {
       if (isMemoryDirty) requestGuardedAction(openDoc);
       else openDoc();
     },
-    [savingKey, editingKey, workspaceId, isMemoryDirty, requestGuardedAction, currentRevisionForKey, setUnsavedDraftSource],
+    [
+      savingKey,
+      editingKey,
+      workspaceId,
+      isMemoryDirty,
+      requestGuardedAction,
+      currentRevisionForKey,
+      setUnsavedDraftSource,
+    ],
   );
 
   const cancelEdit = useCallback(() => {
@@ -444,7 +461,14 @@ export function useMemoryRulesController() {
     };
     if (isMemoryDirty) requestGuardedAction(closeEditor);
     else closeEditor();
-  }, [savingKey, isMemoryDirty, requestGuardedAction, resetMemoryDraftState, restoreEditButtonFocus, setUnsavedDraftSource]);
+  }, [
+    savingKey,
+    isMemoryDirty,
+    requestGuardedAction,
+    resetMemoryDraftState,
+    restoreEditButtonFocus,
+    setUnsavedDraftSource,
+  ]);
 
   useEffect(() => {
     if (editingEntry === null || typeof globalThis.window === 'undefined') return;
@@ -474,7 +498,11 @@ export function useMemoryRulesController() {
         );
         return;
       }
-      if (validation.isBlank && entry.content.trim().length > 0 && confirmEmptySaveKey !== entry.key) {
+      if (
+        validation.isBlank &&
+        entry.content.trim().length > 0 &&
+        confirmEmptySaveKey !== entry.key
+      ) {
         setConfirmEmptySaveKey(entry.key);
         return;
       }
@@ -493,7 +521,11 @@ export function useMemoryRulesController() {
       }
       try {
         await entry.save(draft);
-        if (!isMountedRef.current || saveSeq !== saveReqSeqRef.current || workspaceIdRef.current !== targetWorkspaceId) {
+        if (
+          !isMountedRef.current ||
+          saveSeq !== saveReqSeqRef.current ||
+          workspaceIdRef.current !== targetWorkspaceId
+        ) {
           return;
         }
         if (editingKeyRef.current === entry.key) {
@@ -506,11 +538,22 @@ export function useMemoryRulesController() {
         setSavedKey(entry.key);
         pushNotification('success', '已保存', '下一轮起生效。');
       } catch (err) {
-        if (prevBaseRevision !== null && editingSnapshotRef.current !== null && editingSnapshotRef.current.key === entry.key) {
-          editingSnapshotRef.current = { ...editingSnapshotRef.current, baseRevision: prevBaseRevision };
+        if (
+          prevBaseRevision !== null &&
+          editingSnapshotRef.current !== null &&
+          editingSnapshotRef.current.key === entry.key
+        ) {
+          editingSnapshotRef.current = {
+            ...editingSnapshotRef.current,
+            baseRevision: prevBaseRevision,
+          };
         }
         if (!isMountedRef.current || saveSeq !== saveReqSeqRef.current) return;
-        pushNotification('error', '保存失败', err instanceof Error ? err.message : '保存失败，内容未改动。');
+        pushNotification(
+          'error',
+          '保存失败',
+          err instanceof Error ? err.message : '保存失败，内容未改动。',
+        );
       } finally {
         if (isMountedRef.current && saveSeq === saveReqSeqRef.current) setSavingKey(null);
       }

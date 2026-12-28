@@ -11,7 +11,11 @@ import {
   type WsServerFrame,
   WsServerFrameSchema,
 } from '@agent-delegate/contracts';
-import type { EventSequenceBoundsPort as EventSequenceBounds, EventsLogRepositoryPort as EventsLogRepository, ListEventsAfterSeqOptionsPort as ListEventsAfterSeqOptions } from '../../ports/repositories.js';
+import type {
+  EventSequenceBoundsPort as EventSequenceBounds,
+  EventsLogRepositoryPort as EventsLogRepository,
+  ListEventsAfterSeqOptionsPort as ListEventsAfterSeqOptions,
+} from '../../ports/repositories.js';
 import { DEFAULT_WS_MAX_CLIENT_FRAME_BYTES } from '../../security/ws-auth.js';
 import {
   createClosedSessionHandle,

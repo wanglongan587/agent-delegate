@@ -18,13 +18,12 @@ import { StateRootSecurityError } from '../../config/index.js';
 import type { GroupService } from '../../application/rooms/index.js';
 import type { RequirementCardService } from '../../application/rooms/requirement-card-service.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
-import { type ChannelAttachmentService, DaemonServiceError } from '../../application/workspaces/index.js';
+import {
+  type ChannelAttachmentService,
+  DaemonServiceError,
+} from '../../application/workspaces/index.js';
 import { HttpRequestError } from './http-utils.js';
-import type {
-  DaemonRequestContext,
-  DaemonRouteDefinition,
-  DaemonRouteHandler,
-} from './types.js';
+import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 export interface M4RouteDeps {
   readonly groups: Pick<

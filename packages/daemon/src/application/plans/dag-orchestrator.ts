@@ -17,7 +17,10 @@ import {
   evaluateSubtaskConcurrencyAdmission,
 } from './concurrency-admission.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
-import { computeReadySubtaskIds, selectSchedulableSubtasks } from '../../domain/plan/dag-reducer.js';
+import {
+  computeReadySubtaskIds,
+  selectSchedulableSubtasks,
+} from '../../domain/plan/dag-reducer.js';
 import { handoffToAntigravityCompanion } from '../routing/antigravity-companion.js';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
 import { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';

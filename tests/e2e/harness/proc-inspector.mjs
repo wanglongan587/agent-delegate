@@ -9,7 +9,7 @@ export function sleep(ms) {
 
 export async function eventually(
   fn,
-  { timeoutMs = 5000, intervalMs = 35, message = 'Condition did not settle before timeout' } = {}
+  { timeoutMs = 5000, intervalMs = 35, message = 'Condition did not settle before timeout' } = {},
 ) {
   const deadline = Date.now() + timeoutMs;
   let lastErr = null;
@@ -221,7 +221,9 @@ export function findZombieDescendants(rootPid) {
  * Used by F8 PID-reuse safety tests to prove innocent live processes are NEVER signaled.
  */
 export async function spawnInnocentProcess({ tempDir, tracker, execPath = process.execPath } = {}) {
-  const signalLogPath = tempDir ? path.join(tempDir, `innocent-sig-${Date.now()}-${Math.random().toString(16).slice(2)}.log`) : null;
+  const signalLogPath = tempDir
+    ? path.join(tempDir, `innocent-sig-${Date.now()}-${Math.random().toString(16).slice(2)}.log`)
+    : null;
   const script = `
     const fs = require('node:fs');
     const logPath = process.env.INNOCENT_SIG_LOG || '';
@@ -251,7 +253,10 @@ export async function spawnInnocentProcess({ tempDir, tracker, execPath = proces
   }
 
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Timed out waiting for innocent sleeper READY')), 5000);
+    const timer = setTimeout(
+      () => reject(new Error('Timed out waiting for innocent sleeper READY')),
+      5000,
+    );
     let buf = '';
     child.stdout.on('data', (chunk) => {
       buf += chunk.toString('utf8');

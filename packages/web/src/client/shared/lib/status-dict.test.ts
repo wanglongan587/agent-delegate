@@ -89,13 +89,24 @@ describe('plan merge gate (07 §5.3 的 M0 最小子集：计划状态 gate)', (
   });
 
   it('closes with an honest reason for every other plan status', () => {
-    const cases = ['draft', 'awaiting_approval', 'running', 'paused', 'merged', 'failed', 'cancelled'] as const;
+    const cases = [
+      'draft',
+      'awaiting_approval',
+      'running',
+      'paused',
+      'merged',
+      'failed',
+      'cancelled',
+    ] as const;
     for (const status of cases) {
       const gate = resolvePlanMergeGate(status, 3);
       assert.equal(gate.canMerge, false, status);
       assert.ok(gate.reason !== null && gate.reason.length > 0, status);
       // main 是分支名（设计措辞「合入 main」），其余不得出现英文标识符
-      assert.ok(!/[a-z_]/i.test((gate.reason ?? '').replace(/\bmain\b/g, '')), `${status} reason must be Chinese`);
+      assert.ok(
+        !/[a-z_]/i.test((gate.reason ?? '').replace(/\bmain\b/g, '')),
+        `${status} reason must be Chinese`,
+      );
     }
     assert.equal(resolvePlanMergeGate('merged', 3).reason, '已合入 main');
   });

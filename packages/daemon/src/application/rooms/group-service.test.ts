@@ -21,7 +21,12 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../../adapters/drivers/core/types.js';
+import type {
+  AgentDriver,
+  DriverTurnHandle,
+  DriverTurnRequest,
+  DriverTurnResult,
+} from '../../adapters/drivers/core/types.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
@@ -242,7 +247,10 @@ function setupHarness(
     typeof extraOptionsOrFactory === 'function'
       ? extraOptionsOrFactory({ statePaths, store })
       : extraOptionsOrFactory;
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
   const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
@@ -348,14 +356,19 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
         displayName: 'Codex',
         adapterId: 'codex',
       });
-      const channel = groupService.createChannel(workspace.id, { type: 'planner', title: 'Planner' });
+      const channel = groupService.createChannel(workspace.id, {
+        type: 'planner',
+        title: 'Planner',
+      });
 
       await groupService.postMessage(channel.id, { content: 'History', triggerTurnLoop: false });
-      await assert.rejects(
-        groupService.postMessage(channel.id, { content: 'Missing planner' }),
-        { code: 'PLANNER_AGENT_REQUIRED' },
+      await assert.rejects(groupService.postMessage(channel.id, { content: 'Missing planner' }), {
+        code: 'PLANNER_AGENT_REQUIRED',
+      });
+      assert.deepEqual(
+        groupService.listMessages(channel.id).map((message) => message.content),
+        ['History'],
       );
-      assert.deepEqual(groupService.listMessages(channel.id).map((message) => message.content), ['History']);
 
       groupService.updateChannel(channel.id, { plannerAgentId: codex.id });
       const result = await groupService.postMessage(channel.id, { content: 'Start planning' });
@@ -390,7 +403,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       // Unknown workspace
       assert.throws(
         () => groupService.createChannel('ws_missing', { title: 'Nope' }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 404 && e.code === 'WORKSPACE_NOT_FOUND',
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 404 &&
+          e.code === 'WORKSPACE_NOT_FOUND',
       );
 
       // Duplicate initial member -> 409, disabled -> 400, missing -> 404
@@ -400,15 +416,32 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
             title: 'Dup',
             members: [{ rosterAgentId: ag1.id }, { rosterAgentId: ag1.id }],
           }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 409 && e.code === 'MEMBER_ALREADY_EXISTS',
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 409 &&
+          e.code === 'MEMBER_ALREADY_EXISTS',
       );
       assert.throws(
-        () => groupService.createChannel(ws.id, { title: 'Off', members: [{ rosterAgentId: agDisabled.id }] }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'ROSTER_AGENT_DISABLED',
+        () =>
+          groupService.createChannel(ws.id, {
+            title: 'Off',
+            members: [{ rosterAgentId: agDisabled.id }],
+          }),
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 400 &&
+          e.code === 'ROSTER_AGENT_DISABLED',
       );
       assert.throws(
-        () => groupService.createChannel(ws.id, { title: 'Miss', members: [{ rosterAgentId: 'ag_none' }] }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 404 && e.code === 'ROSTER_AGENT_NOT_FOUND',
+        () =>
+          groupService.createChannel(ws.id, {
+            title: 'Miss',
+            members: [{ rosterAgentId: 'ag_none' }],
+          }),
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 404 &&
+          e.code === 'ROSTER_AGENT_NOT_FOUND',
       );
 
       // Create OpenMaus GroupRoom with initial member + updateGroupRoom
@@ -432,8 +465,16 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
 
       // Create PlannerChannel & verify planner 400 guards
       assert.throws(
-        () => groupService.createChannel(ws.id, { type: 'planner', title: 'Bad Planner', plannerAgentId: agDisabled.id }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'ROSTER_AGENT_DISABLED',
+        () =>
+          groupService.createChannel(ws.id, {
+            type: 'planner',
+            title: 'Bad Planner',
+            plannerAgentId: agDisabled.id,
+          }),
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 400 &&
+          e.code === 'ROSTER_AGENT_DISABLED',
       );
       const planner = groupService.createChannel(ws.id, {
         type: 'planner',
@@ -451,29 +492,49 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
 
       assert.throws(
         () => groupService.updateGroupRoom(planner.id, { title: 'Nope' }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'INVALID_CHANNEL_TYPE',
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 400 &&
+          e.code === 'INVALID_CHANNEL_TYPE',
       );
       assert.throws(
         () => groupService.addMember(planner.id, { rosterAgentId: ag2.id }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'INVALID_CHANNEL_TYPE',
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 400 &&
+          e.code === 'INVALID_CHANNEL_TYPE',
       );
       assert.throws(
         () => groupService.updateMember(planner.id, ag2.id, { roleInRoom: 'X' }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'INVALID_CHANNEL_TYPE',
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 400 &&
+          e.code === 'INVALID_CHANNEL_TYPE',
       );
       await assert.rejects(
         () => groupService.removeMember(planner.id, ag2.id),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'INVALID_CHANNEL_TYPE',
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 400 &&
+          e.code === 'INVALID_CHANNEL_TYPE',
       );
 
       // Member CRUD on group room
       assert.throws(
         () => groupService.addMember(room.id, { rosterAgentId: ag1.id }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 409 && e.code === 'MEMBER_ALREADY_EXISTS',
+        (e: unknown) =>
+          e instanceof DaemonServiceError &&
+          e.statusCode === 409 &&
+          e.code === 'MEMBER_ALREADY_EXISTS',
       );
-      const added = groupService.addMember(room.id, { rosterAgentId: ag2.id, roleInRoom: 'Red Challenger' });
+      const added = groupService.addMember(room.id, {
+        rosterAgentId: ag2.id,
+        roleInRoom: 'Red Challenger',
+      });
       assert.equal(added.roleInRoom, 'Red Challenger');
-      const updatedMember = groupService.updateMember(room.id, ag2.id, { roleInRoom: 'Chief Challenger' });
+      const updatedMember = groupService.updateMember(room.id, ag2.id, {
+        roleInRoom: 'Chief Challenger',
+      });
       assert.equal(updatedMember.roleInRoom, 'Chief Challenger');
       assert.equal(groupService.listMembers(room.id).length, 2);
 
@@ -490,7 +551,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.equal(pinnedPlanner.autoApprovePlans, true);
       assert.equal((store.repos.channels.findById(planner.id) as PlannerChannel).pinned, true);
 
-      const unpinnedPlanner = groupService.updateChannel(planner.id, { pinned: false }) as PlannerChannel;
+      const unpinnedPlanner = groupService.updateChannel(planner.id, {
+        pinned: false,
+      }) as PlannerChannel;
       assert.equal(unpinnedPlanner.pinned, false);
 
       const pinnedRoom = groupService.updateChannel(room.id, {
@@ -589,7 +652,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
             e.event_type === 'group.turn_state' &&
             (e.payload as { state?: string }).state === 'started',
         ).length;
-      await groupService.postMessage(room.id, { content: '@Alice Start another turn so we can abort mid-flight.' });
+      await groupService.postMessage(room.id, {
+        content: '@Alice Start another turn so we can abort mid-flight.',
+      });
       await waitUntil(
         () =>
           store.repos.eventsLog
@@ -670,7 +735,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.ok(turn1Req.sandboxDir !== undefined);
       assert.equal(fs.existsSync(path.join(turn1Req.sandboxDir, 'skills', 'tdd')), true);
       assert.equal(fs.existsSync(path.join(turn1Req.sandboxDir, 'skills', 'domain-perm')), true);
-      assert.match(fs.readFileSync(path.join(turn1Req.sandboxDir, 'system-prompt.md'), 'utf8'), /tdd/);
+      assert.match(
+        fs.readFileSync(path.join(turn1Req.sandboxDir, 'system-prompt.md'), 'utf8'),
+        /tdd/,
+      );
 
       ctrl.resolveNextTurn?.('Alice Turn 1 done @Bob');
       await waitUntil(() => ctrl.turnsStarted.length === 2);
@@ -809,7 +877,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     const emittedUserMessages: Array<{ metadata: Record<string, unknown> }> = [];
     const unsub = eventBus.addListener((env) => {
       if (env.event_type === 'message.created') {
-        const msg = (env.payload as { message: { senderType: string; metadata: Record<string, unknown> } }).message;
+        const msg = (
+          env.payload as { message: { senderType: string; metadata: Record<string, unknown> } }
+        ).message;
         if (msg.senderType === 'user') {
           emittedUserMessages.push(msg);
         }
@@ -879,7 +949,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.deepEqual(res1.message.metadata.mentionedSkillIds, [activeSkill.id]);
 
       // Verify persisted row in SQLite and emitted message.created event both carry mentionedAgentIds
-      const persisted = groupService.listMessages(plannerChannel.id).find((m) => m.id === res1.message.id);
+      const persisted = groupService
+        .listMessages(plannerChannel.id)
+        .find((m) => m.id === res1.message.id);
       assert.deepEqual(persisted?.metadata.mentionedAgentIds, [fakeAlpha.id]);
       assert.deepEqual(persisted?.metadata.mentionedSkillIds, [activeSkill.id]);
       assert.deepEqual(emittedUserMessages[0]?.metadata['mentionedAgentIds'], [fakeAlpha.id]);
@@ -967,7 +1039,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       }
 
       // includeTimelineOutput: true preserves full 8 KiB outputPreview
-      const fullMsgs = groupService.listMessages(room.id, { afterId: 0, includeTimelineOutput: 'true' });
+      const fullMsgs = groupService.listMessages(room.id, {
+        afterId: 0,
+        includeTimelineOutput: 'true',
+      });
       const fullItem = fullMsgs[0]?.metadata.timeline?.[0];
       assert.equal(fullItem?.kind, 'tool_call');
       if (fullItem?.kind === 'tool_call') {
@@ -985,7 +1060,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     fs.mkdirSync(repoDir, { recursive: true });
     const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
     const mounter = new SessionOverlay({ statePaths, daemonToken, userHomeDir: tmp });
@@ -1008,7 +1086,13 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       startTurn(req): DriverTurnHandle {
         const ts = new Date().toISOString();
         const events: CanonicalAgentEvent[] = [
-          createCanonicalEvent({ type: 'turn_started', runId: req.runId, sessionId: req.sessionId, timestamp: ts, adapterId: 'claude-code' }),
+          createCanonicalEvent({
+            type: 'turn_started',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            adapterId: 'claude-code',
+          }),
           createCanonicalEvent({
             type: 'tool_call_started',
             runId: req.runId,
@@ -1106,7 +1190,13 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       driverRunService: runs,
       statePaths,
       getLastTurnChangedFiles: ({ roleCode }) => [
-        { path: 'src/hello.ts', status: 'modified', added: 2, removed: 1, ...(roleCode ? { roleCode } : {}) },
+        {
+          path: 'src/hello.ts',
+          status: 'modified',
+          added: 2,
+          removed: 1,
+          ...(roleCode ? { roleCode } : {}),
+        },
       ],
     });
 
@@ -1141,7 +1231,11 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
         title: 'Virtual Room',
       }) as GroupRoom;
 
-      store.repos.messages.create({ channelId: roomGit.id, senderType: 'user', content: 'Run edit' });
+      store.repos.messages.create({
+        channelId: roomGit.id,
+        senderType: 'user',
+        content: 'Run edit',
+      });
       const resGit = await runner.runTurn({
         room: roomGit,
         workspace: wsGit,
@@ -1164,7 +1258,11 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.ok(listAfterCalls.every((c) => c.fields === 'content_only'));
 
       // Virtual workspace skips changedFiles
-      store.repos.messages.create({ channelId: roomVirt.id, senderType: 'user', content: 'Run virtual' });
+      store.repos.messages.create({
+        channelId: roomVirt.id,
+        senderType: 'user',
+        content: 'Run virtual',
+      });
       const resVirt = await runner.runTurn({
         room: roomVirt,
         workspace: wsVirtual,
@@ -1224,8 +1322,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
 
       // Second reply keeps the generated title unchanged.
       await groupService.postMessage(room.id, { content: '@Alice 再解释一下原因' });
-      await waitUntil(() =>
-        store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent').length >= 2,
+      await waitUntil(
+        () =>
+          store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent')
+            .length >= 2,
       );
       await groupService.whenIdle();
       assert.equal(store.repos.channels.findById(room.id)?.title, '检查一下登录流程');
@@ -1274,7 +1374,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
 
       const events = eventBus.listEventsAfter(0).events;
       const started = events.filter(
-        (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+        (ev) =>
+          ev.event_type === 'group.turn_state' &&
+          (ev.payload as Record<string, unknown>)['state'] === 'started',
       );
       assert.equal(started.length, 1);
       const startedPayload = started[0]!.payload as Record<string, unknown>;
@@ -1337,7 +1439,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       const started = eventBus
         .listEventsAfter(0)
         .events.filter(
-          (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+          (ev) =>
+            ev.event_type === 'group.turn_state' &&
+            (ev.payload as Record<string, unknown>)['state'] === 'started',
         );
       assert.equal((started[0]!.payload as Record<string, unknown>)['speakerId'], alice.id);
     } finally {
@@ -1380,7 +1484,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.ok(notice !== undefined);
       assert.match(notice!.content, /暂无成员可以发言/);
       assert.match(notice!.content, /Alice/);
-      assert.equal(messages.some((m) => m.senderType === 'agent'), false);
+      assert.equal(
+        messages.some((m) => m.senderType === 'agent'),
+        false,
+      );
     } finally {
       await cleanup();
     }
@@ -1436,7 +1543,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       const started = eventBus
         .listEventsAfter(0)
         .events.filter(
-          (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+          (ev) =>
+            ev.event_type === 'group.turn_state' &&
+            (ev.payload as Record<string, unknown>)['state'] === 'started',
         );
       assert.equal((started[0]!.payload as Record<string, unknown>)['speakerId'], carol.id);
       assert.equal((started[0]!.payload as Record<string, unknown>)['reasonCode'], 'agent_mention');
@@ -1485,14 +1594,23 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       await waitUntil(() => ctrl.turnsStarted.length === 2);
       assert.equal(ctrl.turnsStarted[1]?.sessionId.includes(carol.id), true);
       ctrl.resolveNextTurn?.('Carol reply');
-      await waitUntil(() =>
-        store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent').length >= 2,
+      await waitUntil(
+        () =>
+          store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent')
+            .length >= 2,
       );
       await groupService.whenIdle();
 
       const messages = store.repos.messages.listByChannel(room.id);
       const notices = messages.filter((m) => m.senderType === 'system');
-      assert.ok(notices.some((m) => m.content.includes('Bob') && m.content.includes('已停用') && m.content.includes('已跳过')));
+      assert.ok(
+        notices.some(
+          (m) =>
+            m.content.includes('Bob') &&
+            m.content.includes('已停用') &&
+            m.content.includes('已跳过'),
+        ),
+      );
       assert.deepEqual(
         messages.filter((m) => m.senderType === 'agent').map((m) => m.senderAgentId),
         [alice.id, carol.id],
@@ -1500,7 +1618,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       const started = eventBus
         .listEventsAfter(0)
         .events.filter(
-          (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+          (ev) =>
+            ev.event_type === 'group.turn_state' &&
+            (ev.payload as Record<string, unknown>)['state'] === 'started',
         );
       assert.deepEqual(
         started.map((ev) => (ev.payload as Record<string, unknown>)['speakerId']),
@@ -1514,7 +1634,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
   it('posts a skip notice for an @mention of a disabled member and routes to an available member', async () => {
     const { store, groupService, cleanup } = setupHarness();
     try {
-      const ws = store.repos.workspaces.create({ id: 'ws_gov_dis_mention', name: 'Disabled Mention WS' });
+      const ws = store.repos.workspaces.create({
+        id: 'ws_gov_dis_mention',
+        name: 'Disabled Mention WS',
+      });
       const alice = store.repos.rosterAgents.create({
         id: 'ag_gov_dm_alice',
         displayName: 'Alice',
@@ -1583,8 +1706,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       store.repos.rosterAgents.update(lead.id, { enabled: false });
 
       await groupService.postMessage(room.id, { content: '@Bob @Carol 看一下' });
-      await waitUntil(() =>
-        store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent').length >= 2,
+      await waitUntil(
+        () =>
+          store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent')
+            .length >= 2,
       );
       await groupService.whenIdle();
       const messages = store.repos.messages.listByChannel(room.id);
@@ -1727,7 +1852,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
 
       await groupService.postMessage(room.id, { content: '第一次失败' });
       await groupService.whenIdle();
-      const first = store.repos.messages.listByChannel(room.id).find((m) => m.senderType === 'system');
+      const first = store.repos.messages
+        .listByChannel(room.id)
+        .find((m) => m.senderType === 'system');
       assert.ok(first !== undefined);
       const firstMeta = MessageMetadataSchema.parse(first!.metadata);
       assert.equal(firstMeta.failureReason, 'rate_limited');
@@ -1735,7 +1862,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       mode = 'null';
       await groupService.postMessage(room.id, { content: '第二次失败' });
       await groupService.whenIdle();
-      const systemMessages = store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'system');
+      const systemMessages = store.repos.messages
+        .listByChannel(room.id)
+        .filter((m) => m.senderType === 'system');
       assert.equal(systemMessages.length, 2);
       const secondMeta = MessageMetadataSchema.parse(systemMessages[1]!.metadata);
       assert.equal(secondMeta.failureReason, 'error');
@@ -1793,7 +1922,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.match(notice!.content, /暂无成员可以发言/);
       assert.match(notice!.content, /Alice Disabled/);
       assert.match(notice!.content, /已停用/);
-      assert.equal(messages.some((m) => m.senderType === 'agent'), false);
+      assert.equal(
+        messages.some((m) => m.senderType === 'agent'),
+        false,
+      );
     } finally {
       await cleanup();
     }

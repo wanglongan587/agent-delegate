@@ -7,7 +7,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
 import { promisify } from 'node:util';
 import { EventEnvelopeSchema } from '@agent-delegate/contracts';
-import { PRIVATE_FILE_MODE, isPosixPlatform, StateRootSecurityError } from '../../config/fs-security.js';
+import {
+  PRIVATE_FILE_MODE,
+  isPosixPlatform,
+  StateRootSecurityError,
+} from '../../config/fs-security.js';
 import {
   DEFAULT_MIGRATIONS,
   MigrationChecksumMismatchError,
@@ -151,7 +155,8 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         fs.symlinkSync(dbPath, symDb);
         assert.throws(
           () => new SqliteStore({ dbPath: symDb }),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
       }
     } finally {
@@ -230,7 +235,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
 
       // Upgrading an existing V1-only database applies V2+V3 non-destructively and preserves rows.
       const upgradeDbPath = path.join(tmp, 'upgrade-v1-to-v2.sqlite');
-      const v1Only = new SqliteStore({ dbPath: upgradeDbPath, migrations: [V1_INITIAL_SCHEMA_MIGRATION] });
+      const v1Only = new SqliteStore({
+        dbPath: upgradeDbPath,
+        migrations: [V1_INITIAL_SCHEMA_MIGRATION],
+      });
       try {
         assert.equal(v1Only.listAppliedMigrations().length, 1);
         // Insert directly against v1 schema (before v3 columns exist)
@@ -627,10 +635,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         mcpRefs: [{ id: 'mcp_1', transport: 'streamable_http', url: 'https://example.com/mcp' }],
       });
       assert.equal(store.repos.rosterAgents.list({ enabledOnly: true }).length, 1);
-      assert.equal(
-        store.repos.rosterAgents.update(agent.id, { enabled: false })?.enabled,
-        false,
-      );
+      assert.equal(store.repos.rosterAgents.update(agent.id, { enabled: false })?.enabled, false);
       assert.equal(store.repos.rosterAgents.list({ enabledOnly: true }).length, 0);
 
       // 4. channels
@@ -649,10 +654,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       });
       assert.equal(store.repos.channels.listByWorkspace(ws.id).length, 2);
       assert.equal(store.repos.channels.listByWorkspace(ws.id, 'group').length, 1);
-      assert.equal(
-        store.repos.channels.update(chGroup.id, { title: 'G1 Renamed' })?.type,
-        'group',
-      );
+      assert.equal(store.repos.channels.update(chGroup.id, { title: 'G1 Renamed' })?.type, 'group');
 
       // 5. channel_members
       store.repos.channelMembers.add({
@@ -934,7 +936,11 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       const verifyStore = new SqliteStore({ dbPath });
       try {
         const events = verifyStore.repos.eventsLog.listAfterSeq(0);
-        assert.equal(events.length, 40, 'All 8 * 5 concurrent open/write/close events must persist');
+        assert.equal(
+          events.length,
+          40,
+          'All 8 * 5 concurrent open/write/close events must persist',
+        );
         const seqIds = events.map((e) => e.seq_id);
         assert.equal(new Set(seqIds).size, 40);
         for (let i = 1; i < seqIds.length; i += 1) {
@@ -1087,7 +1093,9 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       });
 
       // 1-4. channels (type='group') with NULL room_mode, max_auto_turns, auto_turns_remaining, is_paused_for_user
-      const groupNullCases: Array<[string, string | null, number | null, number | null, number | null]> = [
+      const groupNullCases: Array<
+        [string, string | null, number | null, number | null, number | null]
+      > = [
         ['ch_null_mode', null, 5, 5, 0],
         ['ch_null_max', 'consensus', null, 5, 0],
         ['ch_null_rem', 'consensus', 5, null, 0],
@@ -1178,9 +1186,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       assert.throws(() => store.repos.permissionRequests.list({ sessionId: '-invalid-flag' }));
 
       // Polish #2: RosterAgentsRepository.list({ adapterId }) & ChannelMembersRepository.updateRole Zod validation
-      assert.throws(() =>
-        store.repos.rosterAgents.list({ adapterId: 'invalid-adapter' as never }),
-      );
+      assert.throws(() => store.repos.rosterAgents.list({ adapterId: 'invalid-adapter' as never }));
       store.repos.channelMembers.add({
         channelId: planner.id,
         rosterAgentId: agent.id,
@@ -1248,7 +1254,11 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assigneeRosterId: agent.id,
       });
 
-      const nullPkCases: Array<{ table: string; sql: string; params: Array<string | number | null> }> = [
+      const nullPkCases: Array<{
+        table: string;
+        sql: string;
+        params: Array<string | number | null>;
+      }> = [
         {
           table: 'process_runs',
           sql: `INSERT INTO process_runs (id, backend, status, command_json, cwd, log_path, stderr_path, started_at)
@@ -1328,66 +1338,68 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
     'F5-F regression: validates ${dbPath}-journal sidecar against FIFO deadlocks and live/dangling symlinks without unlinking them',
     { skip: !isPosixPlatform() ? 'mkfifo and unprivileged file symlinks require POSIX' : false },
     () => {
-    const tmp = makeTempDir('ad-f5-journal-');
-    try {
-      // 1. Existing DELETE-mode DB + pre-planted FIFO (0600 and 0000) at ${dbPath}-journal rejects fast (< 500ms)
-      for (const fifoMode of ['0600', '0000'] as const) {
-        const dbPath = path.join(tmp, `delete-fifo-${fifoMode}.sqlite`);
-        const raw = new DatabaseSync(dbPath);
-        raw.exec('PRAGMA journal_mode = DELETE; CREATE TABLE t (x INT);');
-        raw.close();
-
-        const journalPath = `${dbPath}-journal`;
-        execFileSync('mkfifo', ['-m', fifoMode, journalPath]);
-
-        const t0 = Date.now();
-        assert.throws(
-          () => new SqliteStore({ dbPath, autoMigrate: false }),
-          (err: unknown) =>
-            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-        );
-        const elapsedMs = Date.now() - t0;
-        assert.ok(
-          elapsedMs < 500,
-          `-journal FIFO (${fifoMode}) rejection must be immediate (took ${elapsedMs}ms)`,
-        );
-      }
-
-      // 2. Live and dangling symlinks at ${dbPath}-journal on BOTH fresh DB and existing DELETE-mode DB
-      const victimPath = path.join(tmp, 'victim.txt');
-      fs.writeFileSync(victimPath, 'KEEP_ME', { mode: 0o600 });
-
-      for (const dbKind of ['fresh', 'existing'] as const) {
-        for (const symKind of ['live', 'dangling'] as const) {
-          const dbPath = path.join(tmp, `journal-${dbKind}-${symKind}.sqlite`);
-          if (dbKind === 'existing') {
-            const raw = new DatabaseSync(dbPath);
-            raw.exec('PRAGMA journal_mode = DELETE; CREATE TABLE t (x INT);');
-            raw.close();
-          }
+      const tmp = makeTempDir('ad-f5-journal-');
+      try {
+        // 1. Existing DELETE-mode DB + pre-planted FIFO (0600 and 0000) at ${dbPath}-journal rejects fast (< 500ms)
+        for (const fifoMode of ['0600', '0000'] as const) {
+          const dbPath = path.join(tmp, `delete-fifo-${fifoMode}.sqlite`);
+          const raw = new DatabaseSync(dbPath);
+          raw.exec('PRAGMA journal_mode = DELETE; CREATE TABLE t (x INT);');
+          raw.close();
 
           const journalPath = `${dbPath}-journal`;
-          const target = symKind === 'live' ? victimPath : path.join(tmp, `missing-${dbKind}.txt`);
-          fs.symlinkSync(target, journalPath);
+          execFileSync('mkfifo', ['-m', fifoMode, journalPath]);
 
+          const t0 = Date.now();
           assert.throws(
             () => new SqliteStore({ dbPath, autoMigrate: false }),
             (err: unknown) =>
-              err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-            `Expected SYMLINK_REJECTED for ${dbKind} DB with ${symKind} -journal symlink`,
+              err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
           );
-          assert.equal(
-            fs.lstatSync(journalPath).isSymbolicLink(),
-            true,
-            `-journal symlink must NOT be unlinked (${dbKind}/${symKind})`,
+          const elapsedMs = Date.now() - t0;
+          assert.ok(
+            elapsedMs < 500,
+            `-journal FIFO (${fifoMode}) rejection must be immediate (took ${elapsedMs}ms)`,
           );
-          assert.equal(fs.readFileSync(victimPath, 'utf8'), 'KEEP_ME');
         }
+
+        // 2. Live and dangling symlinks at ${dbPath}-journal on BOTH fresh DB and existing DELETE-mode DB
+        const victimPath = path.join(tmp, 'victim.txt');
+        fs.writeFileSync(victimPath, 'KEEP_ME', { mode: 0o600 });
+
+        for (const dbKind of ['fresh', 'existing'] as const) {
+          for (const symKind of ['live', 'dangling'] as const) {
+            const dbPath = path.join(tmp, `journal-${dbKind}-${symKind}.sqlite`);
+            if (dbKind === 'existing') {
+              const raw = new DatabaseSync(dbPath);
+              raw.exec('PRAGMA journal_mode = DELETE; CREATE TABLE t (x INT);');
+              raw.close();
+            }
+
+            const journalPath = `${dbPath}-journal`;
+            const target =
+              symKind === 'live' ? victimPath : path.join(tmp, `missing-${dbKind}.txt`);
+            fs.symlinkSync(target, journalPath);
+
+            assert.throws(
+              () => new SqliteStore({ dbPath, autoMigrate: false }),
+              (err: unknown) =>
+                err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+              `Expected SYMLINK_REJECTED for ${dbKind} DB with ${symKind} -journal symlink`,
+            );
+            assert.equal(
+              fs.lstatSync(journalPath).isSymbolicLink(),
+              true,
+              `-journal symlink must NOT be unlinked (${dbKind}/${symKind})`,
+            );
+            assert.equal(fs.readFileSync(victimPath, 'utf8'), 'KEEP_ME');
+          }
+        }
+      } finally {
+        removeTempDirSync(tmp);
       }
-    } finally {
-      removeTempDirSync(tmp);
-    }
-  });
+    },
+  );
 
   it('0003_v4_unified_workbench: upgrades v2 DB with backfills and runs idempotently', () => {
     const tmp = makeTempDir('ad-v4-mig-');
@@ -1685,7 +1697,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
 
         // Verify execution_plans.previous_plan_id column + ON DELETE SET NULL FK
         const cols = v4Store.queryAll<{ name: string }>('PRAGMA table_info(execution_plans)');
-        assert.equal(cols.some((c) => c.name === 'previous_plan_id'), true);
+        assert.equal(
+          cols.some((c) => c.name === 'previous_plan_id'),
+          true,
+        );
         v4Store.run(
           `INSERT INTO execution_plans (
             id, workspace_id, planner_channel_id, planner_agent_id, title, summary, status, previous_plan_id, created_at, updated_at
@@ -1818,7 +1833,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.deepEqual(v5Store.runMigrations(DEFAULT_MIGRATIONS), []);
 
         const cols = v5Store.queryAll<{ name: string }>('PRAGMA table_info(skills_index)');
-        assert.equal(cols.some((c) => c.name === 'enabled'), true);
+        assert.equal(
+          cols.some((c) => c.name === 'enabled'),
+          true,
+        );
 
         const legacySkill = v5Store.repos.skillsIndex.findById('sk_legacy');
         assert.equal(legacySkill?.enabled, true);
@@ -1843,7 +1861,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.equal(reopened.listAppliedMigrations().length, DEFAULT_MIGRATIONS.length);
         assert.equal(reopened.repos.skillsIndex.findById('sk_legacy')?.enabled, false);
         assert.equal(reopened.repos.skillsIndex.findById('sk_disabled')?.enabled, false);
-        assert.equal(reopened.repos.skillsIndex.update('sk_legacy', { enabled: true })?.enabled, true);
+        assert.equal(
+          reopened.repos.skillsIndex.update('sk_legacy', { enabled: true })?.enabled,
+          true,
+        );
       } finally {
         reopened.close();
       }
@@ -1905,8 +1926,14 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.deepEqual(v6Store.runMigrations(DEFAULT_MIGRATIONS), []);
 
         const cols = v6Store.queryAll<{ name: string }>('PRAGMA table_info(channels)');
-        assert.equal(cols.some((c) => c.name === 'default_responder_mode'), true);
-        assert.equal(cols.some((c) => c.name === 'default_responder_member_id'), true);
+        assert.equal(
+          cols.some((c) => c.name === 'default_responder_mode'),
+          true,
+        );
+        assert.equal(
+          cols.some((c) => c.name === 'default_responder_member_id'),
+          true,
+        );
 
         // Legacy V5 group & message readable cleanly with normalized OpenMaus defaults
         const legacyCh = v6Store.repos.channels.findById('ch_v5_grp');
@@ -1928,10 +1955,9 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           defaultResponderMemberId: 'ag_v5',
         });
         v6Store.repos.rosterAgents.delete('ag_v5');
-        const rowAfterAgentDelete = v6Store.queryOne<{ default_responder_member_id: string | null }>(
-          'SELECT default_responder_member_id FROM channels WHERE id = ?',
-          'ch_v5_grp',
-        );
+        const rowAfterAgentDelete = v6Store.queryOne<{
+          default_responder_member_id: string | null;
+        }>('SELECT default_responder_member_id FROM channels WHERE id = ?', 'ch_v5_grp');
         assert.equal(rowAfterAgentDelete?.default_responder_member_id, null);
 
         // New inserts enforce isolationMode='local' & canDelegate=true defaults at repository layer
@@ -1998,18 +2024,27 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       assert.equal(limited.truncated, true);
       assert.equal(limited.events.length, 1);
 
-      const unbounded = store.repos.eventsLog.listByRunId(
-        'run_bound',
-        ['agent.tool_call_updated', 'agent.tool_call_finished'],
-      );
+      const unbounded = store.repos.eventsLog.listByRunId('run_bound', [
+        'agent.tool_call_updated',
+        'agent.tool_call_finished',
+      ]);
       assert.equal(unbounded.truncated, false);
       assert.equal(unbounded.events.length, 3);
 
       // SubtaskRunsRepository.listByProcessRunIds
       assert.deepEqual(store.repos.subtaskRuns.listByProcessRunIds([]), []);
       const ws = store.repos.workspaces.create({ id: 'ws_pr_q', name: 'PR Query' });
-      const ag = store.repos.rosterAgents.create({ id: 'ag_pr_q', displayName: 'Codex', adapterId: 'codex' });
-      const ch = store.repos.channels.create({ id: 'ch_pr_q', workspaceId: ws.id, type: 'planner', title: 'P' });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_pr_q',
+        displayName: 'Codex',
+        adapterId: 'codex',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_pr_q',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'P',
+      });
       const plan = store.repos.executionPlans.create({
         id: 'plan_pr_q',
         workspaceId: ws.id,
@@ -2198,12 +2233,27 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         );
         assert.equal(v13Store.repos.messages.listByChannel('ch_v12_plan').length, 1);
         assert.equal(v13Store.repos.subtaskRuns.findById('sr_v12')?.adapterId, 'claude-code');
-        assert.equal(v13Store.repos.permissionRequests.findById('perm_v12')?.adapterId, 'claude-code');
+        assert.equal(
+          v13Store.repos.permissionRequests.findById('perm_v12')?.adapterId,
+          'claude-code',
+        );
         assert.equal(v13Store.repos.workspaces.findById('ws_v12')?.name, 'WS V12');
-        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM channel_turn_queue')?.c, 1);
-        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM turn_fs_snapshots')?.c, 1);
-        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM worktree_snapshots')?.c, 1);
-        assert.equal(v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM task_routing_groups')?.c, 1);
+        assert.equal(
+          v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM channel_turn_queue')?.c,
+          1,
+        );
+        assert.equal(
+          v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM turn_fs_snapshots')?.c,
+          1,
+        );
+        assert.equal(
+          v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM worktree_snapshots')?.c,
+          1,
+        );
+        assert.equal(
+          v13Store.queryOne<{ c: number }>('SELECT count(*) as c FROM task_routing_groups')?.c,
+          1,
+        );
 
         // 'antigravity' now accepted in all 4 rebuilt tables
         const agyAgent = v13Store.repos.rosterAgents.create({
@@ -2217,7 +2267,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         v13Store.repos.channels.update('ch_v12_plan', {
           sessionAdapterOverride: 'antigravity',
         });
-        assert.equal(v13Store.repos.channels.findById('ch_v12_plan')?.sessionAdapterOverride, 'antigravity');
+        assert.equal(
+          v13Store.repos.channels.findById('ch_v12_plan')?.sessionAdapterOverride,
+          'antigravity',
+        );
 
         v13Store.run(
           `INSERT INTO subtask_runs (id, subtask_id, process_run_id, attempt_number, adapter_id, status, started_at)
@@ -2231,7 +2284,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
            VALUES ('perm_agy', 'run_agy', 'sess_agy', 'ws_v12', 'ch_v12_plan', 'st_v12', 'antigravity', 'run_command', 'bash', 'Run cmd', 'pending', ?)`,
           ts,
         );
-        assert.equal(v13Store.repos.permissionRequests.findById('perm_agy')?.adapterId, 'antigravity');
+        assert.equal(
+          v13Store.repos.permissionRequests.findById('perm_agy')?.adapterId,
+          'antigravity',
+        );
 
         // Invalid adapter values remain rejected
         assert.throws(() => {
@@ -2284,7 +2340,9 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.deepEqual(freshTables, [...EXPECTED_TABLES]);
         assert.equal(freshTables.length, 23);
         assert.deepEqual(freshStore.queryAll('PRAGMA foreign_key_check'), []);
-        assert.deepEqual(freshStore.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+        assert.deepEqual(freshStore.queryAll('PRAGMA integrity_check'), [
+          { integrity_check: 'ok' },
+        ]);
       } finally {
         freshStore.close();
       }
@@ -2588,10 +2646,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         const memRow = inspectAfterFail.queryOne<{ content_md: string }>(
           "SELECT content_md FROM assets_memory_blocks WHERE id = 'mb_hist'",
         );
-        assert.equal(
-          memRow?.content_md,
-          '# Never drop user memory\\n- Keep tests deterministic',
-        );
+        assert.equal(memRow?.content_md, '# Never drop user memory\\n- Keep tests deterministic');
         const mcpRow = inspectAfterFail.queryOne<{ command: string; args_json: string }>(
           "SELECT command, args_json FROM assets_mcp_servers WHERE id = 'mcp_hist'",
         );
@@ -2617,7 +2672,8 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       // Case C: Partially populated legacy DB (only assets_memory_blocks non-empty) with real
       // multiline/unicode/quote content_md, plus mid-archive failure on the 2nd table rolling back the 1st.
       const partialPath = path.join(tmp, 'v13-partial-unicode.sqlite');
-      const multilineMd = '# 历史规则\n- Preserve "quotes" & \'apostrophes\'\n- Emoji: 🔒\n- Backslash: C:\\repo\\file';
+      const multilineMd =
+        '# 历史规则\n- Preserve "quotes" & \'apostrophes\'\n- Emoji: 🔒\n- Backslash: C:\\repo\\file';
       const v13Partial = new SqliteStore({ dbPath: partialPath, migrations: v1ToV13 });
       try {
         v13Partial.run(
@@ -2632,9 +2688,11 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       }
       const partialUpgraded = new SqliteStore({ dbPath: partialPath });
       try {
-        const archived = partialUpgraded.queryAll<{ source_table: string; row_key: string; payload_json: string }>(
-          `SELECT source_table, row_key, payload_json FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}`,
-        );
+        const archived = partialUpgraded.queryAll<{
+          source_table: string;
+          row_key: string;
+          payload_json: string;
+        }>(`SELECT source_table, row_key, payload_json FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}`);
         assert.equal(archived.length, 1);
         assert.equal(archived[0]?.source_table, 'assets_memory_blocks');
         assert.equal(archived[0]?.row_key, 'mb_uni');
@@ -2642,7 +2700,9 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.equal(parsed['content_md'], multilineMd);
         assert.equal(parsed['title'], '中文记忆块');
         assert.deepEqual(partialUpgraded.queryAll('PRAGMA foreign_key_check'), []);
-        assert.deepEqual(partialUpgraded.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+        assert.deepEqual(partialUpgraded.queryAll('PRAGMA integrity_check'), [
+          { integrity_check: 'ok' },
+        ]);
       } finally {
         partialUpgraded.close();
       }
@@ -2680,8 +2740,12 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           `SELECT COUNT(*) AS cnt FROM ${RETIRED_ASSET_HUB_ARCHIVE_TABLE}`,
         );
         assert.equal(partialArchiveCount?.cnt, 0);
-        assert.ok(inspectMidFail.queryOne("SELECT id FROM assets_mcp_servers WHERE id = 'mcp_hist'"));
-        assert.ok(inspectMidFail.queryOne("SELECT id FROM assets_memory_blocks WHERE id = 'mb_hist'"));
+        assert.ok(
+          inspectMidFail.queryOne("SELECT id FROM assets_mcp_servers WHERE id = 'mcp_hist'"),
+        );
+        assert.ok(
+          inspectMidFail.queryOne("SELECT id FROM assets_memory_blocks WHERE id = 'mb_hist'"),
+        );
       } finally {
         inspectMidFail.close();
       }

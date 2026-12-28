@@ -82,7 +82,11 @@ export function evaluateCoverageSummary(summary, options = {}) {
     }
   };
 
-  checkEntry('total (domain + core orchestration)', summary.total, 'coverage-total-below-threshold');
+  checkEntry(
+    'total (domain + core orchestration)',
+    summary.total,
+    'coverage-total-below-threshold',
+  );
   for (const [absFile, metrics] of fileEntries) {
     const rel = path.relative(repoRoot, absFile).replace(/\\/g, '/');
     checkEntry(rel, metrics, 'coverage-file-below-threshold');
@@ -119,9 +123,8 @@ export function checkCoverage(options = {}) {
     );
   }
 
-  const domainTests = collectMatchingTestFiles(
-    path.join(daemonDir, 'dist-test/domain'),
-    (name) => name.endsWith('.test.js'),
+  const domainTests = collectMatchingTestFiles(path.join(daemonDir, 'dist-test/domain'), (name) =>
+    name.endsWith('.test.js'),
   );
   const coreAppTests = collectMatchingTestFiles(
     path.join(daemonDir, 'dist-test/application'),

@@ -217,7 +217,10 @@ describe('W2-M6 DaemonRouter Wildcards & Static SPA Hosting Suite', () => {
       try {
         fs.symlinkSync(secretFile, path.join(distDir, 'escape-file.txt'));
         escapePaths.push('/escape-file.txt');
-        fs.symlinkSync(path.join(outsideDir, 'does-not-exist.txt'), path.join(distDir, 'dangling.txt'));
+        fs.symlinkSync(
+          path.join(outsideDir, 'does-not-exist.txt'),
+          path.join(distDir, 'dangling.txt'),
+        );
         escapePaths.push('/dangling.txt');
       } catch (err) {
         if (process.platform !== 'win32' || (err as NodeJS.ErrnoException).code !== 'EPERM') {
@@ -263,7 +266,11 @@ describe('W2-M6 DaemonRouter Wildcards & Static SPA Hosting Suite', () => {
       }
 
       // 4. SPA client-side deep routes fall back to index.html (200, no-store)
-      for (const spaPath of ['/workspaces/ws_1', '/workspaces/ws_1/plans/plan_2', '/channels/ch_1']) {
+      for (const spaPath of [
+        '/workspaces/ws_1',
+        '/workspaces/ws_1/plans/plan_2',
+        '/channels/ch_1',
+      ]) {
         const res = await sendHttp(port, { path: spaPath });
         assert.equal(res.status, 200, `Expected 200 SPA fallback for ${spaPath}`);
         assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
@@ -272,7 +279,12 @@ describe('W2-M6 DaemonRouter Wildcards & Static SPA Hosting Suite', () => {
       }
 
       // 5. Missing assets or paths with non-empty extension -> 404 (never index.html)
-      for (const missingPath of ['/assets/missing.js', '/assets/missing', '/favicon.ico', '/robots.txt']) {
+      for (const missingPath of [
+        '/assets/missing.js',
+        '/assets/missing',
+        '/favicon.ico',
+        '/robots.txt',
+      ]) {
         const res = await sendHttp(port, { path: missingPath });
         assert.equal(res.status, 404, `Expected 404 for ${missingPath}`);
       }
@@ -369,7 +381,10 @@ describe('W2-M6 DaemonRouter Wildcards & Static SPA Hosting Suite', () => {
 
       const deepRes = await sendHttp(port, { path: '/workspaces/ws_1' });
       assert.equal(deepRes.status, 404);
-      assert.equal((JSON.parse(deepRes.body.toString('utf8')) as { code: string }).code, 'SPA_NOT_BUILT');
+      assert.equal(
+        (JSON.parse(deepRes.body.toString('utf8')) as { code: string }).code,
+        'SPA_NOT_BUILT',
+      );
     } finally {
       await fxMissing.cleanup();
       fs.rmSync(path.dirname(missingDist), { recursive: true, force: true });
@@ -382,7 +397,10 @@ describe('W2-M6 DaemonRouter Wildcards & Static SPA Hosting Suite', () => {
       const { port } = await fxEmpty.server.start();
       const res = await sendHttp(port, { path: '/' });
       assert.equal(res.status, 404);
-      assert.equal((JSON.parse(res.body.toString('utf8')) as { code: string }).code, 'SPA_NOT_BUILT');
+      assert.equal(
+        (JSON.parse(res.body.toString('utf8')) as { code: string }).code,
+        'SPA_NOT_BUILT',
+      );
     } finally {
       await fxEmpty.cleanup();
       fs.rmSync(emptyDist, { recursive: true, force: true });

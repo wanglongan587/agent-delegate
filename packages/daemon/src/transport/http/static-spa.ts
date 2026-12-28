@@ -2,11 +2,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { getErrnoCode } from '../../config/fs-security.js';
-import type {
-  DaemonRequestContext,
-  DaemonRouteHandler,
-  StaticSpaServerLike,
-} from './types.js';
+import type { DaemonRequestContext, DaemonRouteHandler, StaticSpaServerLike } from './types.js';
 
 export const SPA_ROUTE_EXCLUDE_PREFIXES = ['/api', '/ws', '/mcp'] as const;
 export const MAX_SPA_FILE_BYTES = 64 * 1024 * 1024; // 64 MiB
@@ -54,7 +50,16 @@ export function resolveWebDistDir(options?: StaticSpaOptions): string | undefine
 
   const moduleDir = import.meta.dirname;
   if (typeof moduleDir === 'string' && moduleDir.length > 0) {
-    const monorepoCandidate = path.resolve(moduleDir, '..', '..', '..', '..', 'web', 'dist', 'client');
+    const monorepoCandidate = path.resolve(
+      moduleDir,
+      '..',
+      '..',
+      '..',
+      '..',
+      'web',
+      'dist',
+      'client',
+    );
     if (fs.existsSync(monorepoCandidate)) {
       return monorepoCandidate;
     }
@@ -76,10 +81,7 @@ export function resolveWebDistDir(options?: StaticSpaOptions): string | undefine
 
 function isContainedInRoot(realRoot: string, targetPath: string): boolean {
   const rel = path.relative(realRoot, targetPath);
-  return (
-    rel === '' ||
-    (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel))
-  );
+  return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 }
 
 type ContainedCandidateResult =
@@ -175,7 +177,9 @@ function getMimeType(filePath: string): string {
 
 function decodePathnameSegments(
   pathname: string,
-): { readonly ok: true; readonly segments: string[]; readonly trailingSlash: boolean } | { readonly ok: false } {
+):
+  | { readonly ok: true; readonly segments: string[]; readonly trailingSlash: boolean }
+  | { readonly ok: false } {
   if (pathname === '/') {
     return { ok: true, segments: [], trailingSlash: true };
   }

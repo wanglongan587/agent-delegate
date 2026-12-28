@@ -105,7 +105,11 @@ describe('WorkspaceService live Git HEAD freshness', () => {
     // Folder workspace -> not_git
     const folderDir = path.join(rootDir, 'plain-folder');
     fs.mkdirSync(folderDir, { recursive: true });
-    const folderWs = service.createWorkspace({ path: folderDir, kind: 'folder', name: 'Plain Folder' });
+    const folderWs = service.createWorkspace({
+      path: folderDir,
+      kind: 'folder',
+      name: 'Plain Folder',
+    });
     assert.equal(folderWs.gitHeadState, 'not_git');
     assert.equal(folderWs.currentBranch, null);
 

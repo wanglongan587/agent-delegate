@@ -234,7 +234,9 @@ export interface PlanStoreSnapshot {
   readonly subtaskLogsById: Readonly<Record<string, SubtaskLogsResponse>>;
   readonly liveSubtaskEventsByRunId: Readonly<Record<string, readonly CanonicalAgentEvent[]>>;
   readonly dirtyTreeConflictPlanId: string | null;
-  readonly mergeConflictsByPlanId: Readonly<Record<string, readonly WorktreeMergeConflictPayload[]>>;
+  readonly mergeConflictsByPlanId: Readonly<
+    Record<string, readonly WorktreeMergeConflictPayload[]>
+  >;
   readonly loadingPlans: boolean;
   readonly loadingPlanDetail: boolean;
   readonly mutatingPlan: boolean;

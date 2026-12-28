@@ -41,7 +41,6 @@ function tomlMultilineBasicString(value: string, label: string): string {
   return JSON.stringify(value);
 }
 
-
 function stripTomlCommentOutsideQuotes(line: string): string {
   let inDouble = false;
   let inSingle = false;
