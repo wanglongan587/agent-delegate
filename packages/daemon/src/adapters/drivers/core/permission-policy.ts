@@ -10,7 +10,6 @@ import { isGitMetadataPath } from '../../../domain/allow-paths/path-policy.js';
 import { categorizeTool, extractToolTargets } from '../../../domain/tools/tool-categorizer.js';
 
 type PermissionPolicyAction = 'allow' | 'ask' | 'deny';
-type TrustPolicyAction = PermissionPolicyAction;
 
 export interface PermissionPolicyContext {
   readonly cwd?: string;
@@ -22,7 +21,6 @@ export interface PermissionPolicyContext {
   readonly allowPaths?: readonly string[];
   readonly allowedMcpTools?: readonly string[];
 }
-type TrustPolicyContext = PermissionPolicyContext;
 
 interface PermissionPolicyInput {
   readonly toolName: string;
@@ -32,7 +30,6 @@ interface PermissionPolicyInput {
   readonly command?: string;
   readonly context: PermissionPolicyContext;
 }
-type TrustPolicyInput = PermissionPolicyInput;
 
 interface PermissionPolicyDecision {
   readonly decision: PermissionPolicyAction;
@@ -42,7 +39,6 @@ interface PermissionPolicyDecision {
   readonly targetPaths: readonly string[];
   readonly command?: string;
 }
-type TrustPolicyDecision = PermissionPolicyDecision;
 
 interface StartupToolPolicy {
   readonly mode: 'none' | 'read_only' | 'writable';
@@ -553,8 +549,6 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
     command,
   );
 }
-
-const evaluateTrustPolicy = evaluatePermissionPolicy;
 
 /**
  * Computes adapter startup tool restriction flags (`--no-tools`, `--tools read,grep,find,ls`,

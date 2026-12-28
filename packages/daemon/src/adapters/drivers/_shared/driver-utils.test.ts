@@ -307,7 +307,15 @@ describe('drivers/_shared/driver-utils (pure helpers)', () => {
         }),
       );
 
-      await waitForCondition(() => fs.existsSync(parentPidFile) && fs.existsSync(childPidFile), 5000);
+      const hasPositivePid = (pidFile: string): boolean => {
+        try {
+          const parsed = Number(fs.readFileSync(pidFile, 'utf8').trim());
+          return Number.isInteger(parsed) && parsed > 0;
+        } catch {
+          return false;
+        }
+      };
+      await waitForCondition(() => hasPositivePid(parentPidFile) && hasPositivePid(childPidFile), 5000);
       const parentPid = Number(fs.readFileSync(parentPidFile, 'utf8').trim());
       const gcPid = Number(fs.readFileSync(childPidFile, 'utf8').trim());
       cleanupPids.push(parentPid, gcPid);

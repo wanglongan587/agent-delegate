@@ -470,7 +470,7 @@ export async function startWave2Daemon({
     const notifyWaiters = (ev) => {
       for (let i = 0; i < waiters.length; i += 1) {
         const w = waiters[i];
-        let matched = false;
+        let matched;
         try {
           matched = Boolean(w.predicate(ev));
         } catch (err) {

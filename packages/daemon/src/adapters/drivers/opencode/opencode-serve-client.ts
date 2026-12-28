@@ -1,10 +1,9 @@
-import { mapReasoningEffortToOpenCodeVariant, type OpenCodeSplitModelVariant, splitOpenCodeModelVariant } from '../../../ports/agent-driver.js';
+import { splitOpenCodeModelVariant } from '../../../ports/agent-driver.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import type { ReasoningEffort } from '@agent-delegate/contracts';
 import type { DriverImageAttachment } from '../core/types.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
-import { SseFrameParser, parseSseJson, type SseFrame } from './sse-parser.js';
+import { SseFrameParser, type SseFrame } from './sse-parser.js';
 
 /**
  * HTTP/SSE client for one `opencode serve --hostname 127.0.0.1 --port 0`

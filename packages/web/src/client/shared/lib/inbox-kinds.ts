@@ -109,10 +109,6 @@ export const INBOX_LATER_PROMISES: readonly InboxPromise[] = INBOX_PROMISES.filt
   (p) => !INBOX_KIND_SPECS[p.kind].blocking,
 );
 
-function inboxKindSpec(kind: InboxKind): InboxKindSpec {
-  return INBOX_KIND_SPECS[kind];
-}
-
 export function isInboxKind(value: string): value is InboxKind {
   return (INBOX_KINDS as readonly string[]).includes(value);
 }

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  type AdapterId,
   type Channel,
   type ChannelMember,
   type GroupRoom,
@@ -8,7 +7,6 @@ import {
   IMAGE_ONLY_FALLBACK_CONTENT,
   type Message,
   type MessageAttachment,
-  type MessageMetadata,
   parseAgentMentions,
   parseEveryoneMention,
   type PlannerChannel,
@@ -19,19 +17,10 @@ import {
   type RosterAgent,
   supportsPlannerMcp,
 } from '@agent-delegate/contracts';
-import { type DriverRunService, DriverRunServiceError } from '../runs/index.js';
+import { DriverRunServiceError } from '../runs/index.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
-import type { ChannelMembersRepositoryPort as ChannelMembersRepository, ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
-import type { MessagesRepositoryPort as MessagesRepository, RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository } from '../../ports/repositories.js';
-import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
-import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
-import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import { buildAllGroupSessionIds, parseSkillMentions } from '../../domain/room/room-turn-prompt.js';
-import type { WorktreeManager } from '../plans/worktree-manager.js';
-import type { WorktreeSnapshotService } from '../plans/worktree-snapshot-service.js';
-import type { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
-import type { DeltaEnvelopeRunner } from './delta-envelope.js';
 import {
   createGroupOrPlannerChannel,
   deleteGroupOrPlannerChannel,
@@ -49,7 +38,6 @@ import {
   updateGroupMember,
 } from './group-member-crud.js';
 import { executeGroupOpenMausCycle } from './group-openmaus-cycle.js';
-import type { GroupRouter } from './group-router.js';
 import {
   availabilityReasonText,
   type ChannelLoopState,
@@ -64,65 +52,11 @@ import {
   resolveGroupMemberAvailability,
   type TurnLoopTriggerContext,
 } from './group-service-helpers.js';
-
-export interface GroupServiceOptions {
-  readonly withTransaction?: <T>(fn: () => T) => T;
-  readonly workspacesRepo: WorkspacesRepository;
-  readonly channelsRepo: ChannelsRepository;
-  readonly channelMembersRepo: ChannelMembersRepository;
-  readonly messagesRepo: MessagesRepository;
-  readonly roomAgentSessionsRepo: RoomAgentSessionsRepository;
-  readonly rosterAgentsRepo: RosterAgentsRepository;
-  readonly skillsIndexRepo?: SkillsIndexRepository;
-  readonly eventBus: EventBus;
-  readonly driverRunService: DriverRunService;
-  readonly envelopeRunner: DeltaEnvelopeRunner;
-  readonly router: GroupRouter;
-  readonly worktreeManager?: WorktreeManager;
-  readonly worktreeSnapshotService?: WorktreeSnapshotService;
-  readonly channelAttachments?: Pick<
-    ChannelAttachmentService,
-    'resolveAttachments' | 'deleteChannelAttachments'
-  >;
-  readonly onEnsureDirectChannelWorktree?: (channel: PlannerChannel) => Promise<void>;
-  readonly isStoreOpen?: () => boolean;
-  readonly idGenerator?: () => string;
-  readonly now?: () => string;
-  readonly isPlannerCompatibleAdapter?: (adapterId: AdapterId) => boolean;
-  readonly onPlannerMessage?: (input: {
-    readonly channel: PlannerChannel;
-    readonly message: Message;
-    readonly triggerTurnLoop: boolean;
-    readonly roleId?: string | null;
-    readonly mentionedAgentIds?: readonly string[];
-    readonly adapterOverride?: AdapterId | null;
-    readonly modelOverride?: string | null;
-    readonly effortOverride?: ReasoningEffort | null;
-    readonly immediate?: boolean;
-  }) => Promise<boolean> | boolean;
-  readonly hasActiveRoutingGroup?: (workspaceId: string) => boolean;
-  readonly onBeforeDeletePlannerChannel?: (channel: PlannerChannel) => Promise<void>;
-  readonly onBeforeDeleteChannel?: (channel: Channel) => Promise<void> | void;
-  readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;
-  readonly resolveAgentAvailability?: (agent: RosterAgent) => {
-    readonly available: boolean;
-    readonly reason?: string;
-  };
-}
-
-export interface PostChannelMessageInternalOptions {
-  readonly roleId?: string | null;
-  readonly adapterOverride?: AdapterId | null;
-  readonly modelOverride?: string | null;
-  readonly effortOverride?: ReasoningEffort | null;
-  readonly immediate?: boolean;
-  readonly metadata?: Partial<MessageMetadata>;
-}
-
-export interface AbortChannelTurnResult {
-  readonly channel: GroupRoom;
-  readonly abortedRunIds: string[];
-}
+import type {
+  AbortChannelTurnResult,
+  GroupServiceOptions,
+  PostChannelMessageInternalOptions,
+} from './group-service-types.js';
 
 export class GroupService {
   readonly resolveAgentAvailability: GroupServiceOptions['resolveAgentAvailability'];

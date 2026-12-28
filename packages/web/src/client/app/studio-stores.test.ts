@@ -56,8 +56,6 @@ import {
 import {
   createAppStore,
   makeScopedDiffKey,
-  setSharedApiClient,
-  useAppStore,
 } from '../shared/state/app-store.js';
 import { createChatStore } from '../features/thread-stream/model.js';
 import { createPlanStore } from '../features/plan-dag/model.js';

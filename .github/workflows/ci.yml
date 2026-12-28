@@ -71,6 +71,8 @@ jobs:
           key: stryker-incremental-${{ runner.os }}-node${{ steps.stryker-env.outputs.node_major }}-${{ steps.stryker-env.outputs.env_hash }}-${{ hashFiles('packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts') }}
           restore-keys: |
             stryker-incremental-${{ runner.os }}-node${{ steps.stryker-env.outputs.node_major }}-${{ steps.stryker-env.outputs.env_hash }}-
+      - name: Run pure-domain & core-orchestration coverage gate
+        run: pnpm run test:coverage
       - name: Run incremental mutation testing gate
         run: pnpm run test:mutate
       - name: Run worktree helper tests

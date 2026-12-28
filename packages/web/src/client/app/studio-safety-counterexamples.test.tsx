@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, statSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type {
   Channel,
   DiffFileEntry,
@@ -26,7 +23,6 @@ import { WorkspaceCommandPalette } from './WorkspaceCommandPalette.js';
 import { AwayLandingBanner } from './inbox/AwayLandingBanner.js';
 import { RightWorkbench } from './RightWorkbench.js';
 import { MergeReceiptDialog } from '../features/diff-review/components/MergeReceiptDialog.js';
-import { ReviewDialogs } from '../features/diff-review/index.js';
 import { CenterEditorialStream } from '../features/thread-stream/index.js';
 import { PlanDeliveryCard } from '../features/plan-dag/index.js';
 import { UnifiedComposer } from '../features/composer/index.js';
@@ -50,16 +46,6 @@ import { useSystemLogStore } from '../features/thread-stream/model.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-function walkTsFiles(dir: string, out: string[] = []): string[] {
-  for (const ent of readdirSync(dir)) {
-    const abs = path.join(dir, ent);
-    const st = statSync(abs);
-    if (st.isDirectory()) walkTsFiles(abs, out);
-    else if (ent.endsWith('.ts') || ent.endsWith('.tsx')) out.push(abs);
-  }
-  return out;
-}
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

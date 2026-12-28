@@ -6,9 +6,9 @@ import crypto from 'node:crypto';
 /** Crockford base32（32 字符集，去掉易混的 I/L/O/U）→ 8 位 ≈ 2^40 熵。 */
 export const PAIRING_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 export const PAIRING_CODE_LENGTH = 8;
-export const DEFAULT_PAIRING_TTL_MS = 5 * 60 * 1000;
-export const DEFAULT_MAX_PAIR_ATTEMPTS = 5;
-export const DEFAULT_TOKEN_TTL_MS = 30 * 60 * 1000;
+const DEFAULT_PAIRING_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_MAX_PAIR_ATTEMPTS = 5;
+const DEFAULT_TOKEN_TTL_MS = 30 * 60 * 1000;
 const TOKEN_BYTES = 32;
 
 export function generatePairingCode(): string {

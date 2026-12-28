@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
@@ -20,9 +19,6 @@ import {
 } from './antigravity-config-injector.js';
 import { AntigravityDriver } from './antigravity-driver.js';
 import { isAntigravityMcpSchemaReadPath, unwrapAntigravityMcpToolCall } from './antigravity-event-mapper.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-
 
 const tempDirs: string[] = [];
 afterEach(() => {

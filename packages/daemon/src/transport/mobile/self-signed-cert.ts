@@ -24,7 +24,6 @@ const octetString = (buf: Buffer): Buffer => tlv(0x04, buf);
 const bitString = (buf: Buffer): Buffer => tlv(0x03, Buffer.concat([Buffer.from([0x00]), buf]));
 const boolean = (value: boolean): Buffer => tlv(0x01, Buffer.from([value ? 0xff : 0x00]));
 const utf8String = (value: string): Buffer => tlv(0x0c, Buffer.from(value, 'utf8'));
-const ia5String = (value: string): Buffer => tlv(0x16, Buffer.from(value, 'ascii'));
 
 function integer(value: Buffer | number): Buffer {
   if (typeof value === 'number') {

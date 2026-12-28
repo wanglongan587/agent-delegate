@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   DriversModelsResponseSchema,
   type AdapterId,
@@ -23,8 +22,6 @@ import { CodexQuotaClient } from './codex-quota-client.js';
 import { DoctorService } from './doctor-service.js';
 import { stripJsoncCommentsAndTrailingCommas } from '../../config/jsonc.js';
 import { ModelProbeService } from './model-probe-service.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_CLAUDE = path.join(HARNESS_DIR, 'fake-claude');
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');

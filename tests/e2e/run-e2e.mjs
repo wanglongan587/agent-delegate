@@ -327,7 +327,7 @@ async function main() {
   }
 
   const runTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-e2e-run-'));
-  let exitCode = 1;
+  let exitCode;
   try {
     const startedAt = Date.now();
     // Run repo-mutating build/typecheck smoke file alone first so parallel E2E servers

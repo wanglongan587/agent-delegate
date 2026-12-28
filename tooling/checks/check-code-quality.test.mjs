@@ -67,6 +67,20 @@ describe('tooling/checks/check-code-quality', () => {
       ),
       false,
     );
+    assert.equal(
+      detectSourceTextReadInTest(
+        'tests/e2e/journeys/ok-temp-repo.test.mjs',
+        "const repo = createTempGitRepo();\nconst text = repo.readFile('src/shared.ts');",
+      ),
+      false,
+    );
+    assert.equal(
+      detectSourceTextReadInTest(
+        'tests/e2e/journeys/bad-read.test.mjs',
+        "import fs from 'node:fs';\nconst text = fs.promises.readFile('src/ok.ts', 'utf8');",
+      ),
+      true,
+    );
   });
 
   it('passes clean TS/CSS files and blocks !important + source-text regex tests with fix guidance', async () => {

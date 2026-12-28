@@ -113,7 +113,6 @@ export function rawHttpRequest({
     }
 
     if (hostHeader !== undefined) {
-      hasExplicitHost = true;
       deleteHeaderCaseInsensitive(outHeaders, 'host');
       if (hostHeader !== null) {
         outHeaders.Host = String(hostHeader);
@@ -279,7 +278,6 @@ export function openSseStream({
     }
 
     if (hostHeader !== undefined) {
-      hasExplicitHost = true;
       deleteHeaderCaseInsensitive(outHeaders, 'host');
       if (hostHeader !== null) {
         outHeaders.Host = String(hostHeader);

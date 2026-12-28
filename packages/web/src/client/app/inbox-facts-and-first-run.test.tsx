@@ -17,7 +17,7 @@ import { AwayLandingBanner } from './inbox/AwayLandingBanner.js';
 import { InboxView } from './inbox/InboxView.js';
 import { TodoDrawer } from './inbox/TodoDrawer.js';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog.js';
-import { ApiClient, ApiClientError } from '../shared/api/api-client.js';
+import { ApiClient } from '../shared/api/api-client.js';
 import {
   INBOX_BLOCKING_PROMISES,
   INBOX_KINDS,
