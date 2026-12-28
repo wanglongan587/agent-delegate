@@ -1,5 +1,4 @@
 import type {
-  AllChangesWorkbenchTab,
   FileTabMode,
   FileWorkbenchTab,
   WorkbenchTab,
@@ -11,9 +10,9 @@ import {
   toPosixSlashes,
 } from '../../../shared/lib/path-linkifier.js';
 
-export type { AllChangesWorkbenchTab, FileTabMode, FileWorkbenchTab, WorkbenchTab };
+export type { FileTabMode, FileWorkbenchTab, WorkbenchTab };
 
-export interface ChannelWorkbenchState {
+interface ChannelWorkbenchState {
   readonly open: boolean;
   readonly tabs: readonly WorkbenchTab[];
   readonly activeTabId: string | null;
@@ -36,7 +35,7 @@ export interface OpenFileTabRequest {
   readonly isDeleted?: boolean;
 }
 
-export interface WorkbenchStoreSnapshot {
+interface WorkbenchStoreSnapshot {
   readonly channels: Readonly<Record<string, ChannelWorkbenchState>>;
   readonly explorerOpen: boolean;
   readonly explorerWidth: number;
@@ -131,7 +130,7 @@ export function defaultContentModeForPath(filePath: string, isDeleted?: boolean)
   return 'source';
 }
 
-export interface FileTabIdentityScope {
+interface FileTabIdentityScope {
   readonly workspaceId?: string;
   readonly channelId?: string;
   readonly subtaskId?: string;

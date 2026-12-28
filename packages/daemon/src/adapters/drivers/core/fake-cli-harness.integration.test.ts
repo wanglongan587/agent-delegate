@@ -12,7 +12,8 @@ import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initializeStateRoot, isPosixPlatform, resolveSpawnTarget } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { checkGitClean, SessionOverlay } from '../../git-overlay/index.js';
+import { checkGitClean } from '../../git-overlay/baseline-scanner.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
 import {
   ProcessSupervisor,
   readRawLogPointerUtf8,

@@ -4,7 +4,7 @@ import type { Channel, Workspace } from '@agent-delegate/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FirstRunView } from './FirstRunView.js';
 import { LeftSidebar } from './LeftSidebar.js';
-import { EmptyThreadStarter } from '../features/thread-stream/index.js';
+import { EmptyThreadStarter } from '../features/thread-stream/components/EmptyThreadStarter.js';
 import { BrandMark } from '../shared/ui/BrandMark.js';
 
 describe('Delegate Seal BrandMark', () => {

@@ -1,5 +1,5 @@
 import { DoctorReportSchema, type DoctorReport } from '@agent-delegate/contracts';
-import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
+import { DaemonHttpError, requestDaemonJson } from '../../config/daemon-http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
 import { describeDaemonHttpError, resolveDaemonTarget } from './command-helpers.js';

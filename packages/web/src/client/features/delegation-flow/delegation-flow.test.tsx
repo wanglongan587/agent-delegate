@@ -9,7 +9,7 @@ import {
   describeTopologyPattern,
   type DelegationTraceFrame,
   type TurnTraceStatus,
-} from './index.js';
+} from './trace-model.js';
 import {
   collectObstacleRects,
   computeEdgeGeometry,

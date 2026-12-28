@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { normalizeAllowPath } from '@agent-delegate/contracts';
-import { getErrnoCode } from '../../config/index.js';
+import { buildScrubbedEnv, getErrnoCode } from '../../config/index.js';
 import {
   type SilentGitInitInput,
   type SilentGitInitResult,
@@ -15,7 +15,6 @@ import { resolveSpawnTarget } from '../../config/win32-spawn.js';
 import {
   appendBoundedOutput,
   assertExistingDirectory,
-  buildScrubbedEnv,
   formatTailOutput,
   parseNullDelimitedStrings,
   parsePorcelainStatusZ,

@@ -52,6 +52,10 @@ describe('tooling/checks/check-feature-interfaces', () => {
         path.join(clientDir, 'features/thread-stream/StreamView.tsx'),
         "import { PublicComposer } from '../composer/index.js';\nexport const v = PublicComposer;\n",
       );
+      fs.writeFileSync(
+        path.join(clientDir, 'features/thread-stream/StreamView.test.tsx'),
+        "import { SECRET_TOKEN } from '../composer/internal.js';\nexport const t = SECRET_TOKEN;\n",
+      );
       const res = checkFeatureInterfaces({ repoRoot: root });
       assert.equal(res.ok, true, formatFeatureInterfacesReport(res));
       assert.equal(res.featureCount, 2);

@@ -9,7 +9,7 @@ import {
 
 export type FileTabMode = 'rendered' | 'source' | 'diff' | 'image';
 
-export interface AllChangesWorkbenchTab {
+interface AllChangesWorkbenchTab {
   readonly id: 'all_changes';
   readonly kind: 'all_changes';
   readonly pinned: true;

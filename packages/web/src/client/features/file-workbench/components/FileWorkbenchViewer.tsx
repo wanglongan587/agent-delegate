@@ -22,7 +22,6 @@ import { PlanReviewFooter } from './PlanReviewFooter.js';
 import { QuickFilePickerPopover } from './QuickFilePickerPopover.js';
 import { SingleFileViewerPane } from './SingleFileViewerPane.js';
 
-export type { FileWorkbenchViewerProps };
 
 export function FileWorkbenchViewer({
   workspace,

@@ -17,7 +17,7 @@ import { OpenCodeDriver } from '../../adapters/drivers/opencode/opencode-driver.
 import { PiDriver } from '../../adapters/drivers/pi/pi-driver.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/index.js';
-import { SessionOverlay } from '../../adapters/git-overlay/index.js';
+import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/index.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
 import { DoctorService } from './doctor-service.js';

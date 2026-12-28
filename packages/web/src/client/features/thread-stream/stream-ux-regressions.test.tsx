@@ -16,7 +16,7 @@ import { act, createElement } from 'react';
 import { App } from '../../app/App.js';
 import { RightWorkbench } from '../../app/RightWorkbench.js';
 import { CenterEditorialStream } from './index.js';
-import { TurnToolGroup } from './index.js';
+import { TurnToolGroup } from './components/TurnToolGroup.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { bootstrapTokenFromLocation } from '../../shared/api/auth.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
