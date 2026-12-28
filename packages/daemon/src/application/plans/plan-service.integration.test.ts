@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +17,7 @@ import {
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot, resolveRunLogPaths } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
@@ -669,6 +670,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     });
 
     const doctor = new DoctorService({
+      probeRunner: defaultCommandProbeRunner,
       registry,
       quotaClient: new CodexQuotaClient(),
       stateDir: paths.stateDir,

@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from './command-probe-runner.js';
 import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -5,18 +6,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DriversModelsResponseSchema, type AdapterId } from '@agent-delegate/contracts';
-import { ClaudeCodeDriver } from '../../adapters/drivers/claude-code/claude-code-driver.js';
-import { CodexDriver } from '../../adapters/drivers/codex/codex-driver.js';
-import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
-import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import { OpenCodeDriver } from '../../adapters/drivers/opencode/opencode-driver.js';
-import { PiDriver } from '../../adapters/drivers/pi/pi-driver.js';
+import { ClaudeCodeDriver } from '../drivers/claude-code/claude-code-driver.js';
+import { CodexDriver } from '../drivers/codex/codex-driver.js';
+import { DriverRegistry } from '../drivers/core/driver-registry.js';
+import { PermissionBroker } from '../drivers/core/permission-broker.js';
+import { OpenCodeDriver } from '../drivers/opencode/opencode-driver.js';
+import { PiDriver } from '../drivers/pi/pi-driver.js';
 import { initializeStateRoot } from '../../config/index.js';
-import { SqliteStore } from '../../adapters/sqlite/index.js';
-import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
-import { ProcessSupervisor } from '../../adapters/supervisor/index.js';
+import { SqliteStore } from '../sqlite/index.js';
+import { SessionOverlay } from '../git-overlay/session-overlay.js';
+import { ProcessSupervisor } from '../supervisor/index.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
-import { DoctorService } from './doctor-service.js';
+import { DoctorService } from '../../application/doctor/doctor-service.js';
 import { stripJsoncCommentsAndTrailingCommas } from '../../config/jsonc.js';
 import { ModelProbeService } from './model-probe-service.js';
 
@@ -263,6 +264,7 @@ describe('M2 ModelProbeService', () => {
 
         const quotaClient = new CodexQuotaClient({ env, userHomeDir: homeDir, supervisor });
         const doctorService = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry,
           quotaClient,
           stateDir: stateRoot.paths.stateDir,
@@ -657,6 +659,7 @@ describe('M2 ModelProbeService', () => {
         AGENT_DELEGATE_AGY_BIN: path.join(tmp, 'missing-agy'),
       };
       const doctorService = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env }),
         stateDir: tmp,

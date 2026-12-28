@@ -11,7 +11,7 @@ import {
   resolveStatePaths,
 } from '../../config/index.js';
 import { SqliteStore } from '../sqlite/index.js';
-import { ModelProbeService } from '../../application/doctor/model-probe-service.js';
+import { ModelProbeService } from '../host-probe/model-probe-service.js';
 import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-config-injector.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { buildPiRpcArgs, buildPiTurnPlan } from '../drivers/pi/pi-config-injector.js';

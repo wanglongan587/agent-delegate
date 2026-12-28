@@ -1,10 +1,8 @@
 import type { DriverRunService } from '../application/runs/index.js';
 import type { DaemonServeConfigureContext } from './daemon-serve-runtime.js';
-import type {
-  CodexQuotaClient,
-  DoctorService,
-  ModelProbeService,
-} from '../application/doctor/index.js';
+import type { CodexQuotaClient } from '../adapters/host-probe/codex-quota-client.js';
+import type { ModelProbeService } from '../adapters/host-probe/model-probe-service.js';
+import type { DoctorService } from '../application/doctor/index.js';
 import type { DriverRegistry } from '../adapters/drivers/core/driver-registry.js';
 import type { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
 import type { PermissionBroker } from '../adapters/drivers/core/permission-broker.js';

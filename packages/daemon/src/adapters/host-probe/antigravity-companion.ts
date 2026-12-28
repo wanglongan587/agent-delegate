@@ -6,13 +6,13 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-export interface AntigravityCompanionDetection {
+interface AntigravityCompanionDetection {
   readonly detected: boolean;
   readonly ideExecutablePath: string | null;
   readonly agentApiPath: string | null;
 }
 
-export interface AntigravityCompanionHandoffInput {
+interface AntigravityCompanionHandoffInput {
   readonly cwd: string;
   readonly channelTitle: string;
   readonly roleDisplayName: string;
@@ -23,7 +23,7 @@ export interface AntigravityCompanionHandoffInput {
   readonly launchProcess?: (cmd: string, args: readonly string[], cwd: string) => Promise<void>;
 }
 
-export interface AntigravityCompanionHandoffResult {
+interface AntigravityCompanionHandoffResult {
   readonly handedOff: boolean;
   readonly binaryPath: string | null;
   readonly method: 'agentapi' | 'ide_window' | 'unavailable';
@@ -77,7 +77,7 @@ export function detectAntigravityCompanion(opts?: {
   };
 }
 
-export function buildAntigravityFrontendBrief(input: {
+function buildAntigravityFrontendBrief(input: {
   readonly cwd: string;
   readonly channelTitle: string;
   readonly roleDisplayName: string;
@@ -99,7 +99,7 @@ export function buildAntigravityFrontendBrief(input: {
   ].join('\n');
 }
 
-export function sanitizeForCmdBatArg(text: string): string {
+function sanitizeForCmdBatArg(text: string): string {
   return text
     .replace(/[\r\n]+/g, ' ')
     .replace(/[&|<>^%!"()]/g, ' ')

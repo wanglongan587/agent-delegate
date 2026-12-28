@@ -33,7 +33,7 @@ import { compileNaturalLanguageRouting } from './nl-rule-compiler.js';
 import {
   detectAntigravityCompanion,
   handoffToAntigravityCompanion,
-} from './antigravity-companion.js';
+} from '../../adapters/host-probe/antigravity-companion.js';
 import { RoutingGroupService } from './routing-group-service.js';
 import { evaluateRoutingRules, matchPathGlob, resolveTargetRoleFromChain } from './rule-engine.js';
 

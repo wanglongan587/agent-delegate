@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { FAKE_CLAUDE } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
 import { resolveL1ConfigFromEnv } from '../../composition/runtime-env-config.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
 import { ClaudeCodeDriver } from '../../adapters/drivers/claude-code/index.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
@@ -64,6 +65,7 @@ function makeFakeDoctorService(
   }> | null,
 ): DoctorService {
   const doctor = new DoctorService({
+    probeRunner: defaultCommandProbeRunner,
     registry,
     quotaClient: new CodexQuotaClient({ userHomeDir }),
     stateDir,

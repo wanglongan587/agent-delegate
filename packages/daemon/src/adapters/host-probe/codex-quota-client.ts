@@ -24,9 +24,9 @@ import type {
 const MAX_LINE_BYTES = 1024 * 1024;
 const DEFAULT_QUOTA_TIMEOUT_MS = 15_000;
 
-export type QuotaProcessSupervisor = Pick<ProcessSupervisorPort, 'spawnManaged'>;
+type QuotaProcessSupervisor = Pick<ProcessSupervisorPort, 'spawnManaged'>;
 
-export interface CodexQuotaClientOptions {
+interface CodexQuotaClientOptions {
   /** Environment snapshot used for `AGENT_DELEGATE_CODEX_BIN`, `CODEX_HOME`, `HOME`. */
   readonly env?: NodeJS.ProcessEnv;
   /** Explicit binary path override (takes precedence over `AGENT_DELEGATE_CODEX_BIN`). */
@@ -41,7 +41,7 @@ export interface CodexQuotaClientOptions {
   readonly supervisor?: QuotaProcessSupervisor;
 }
 
-export interface FetchQuotaOptions {
+interface FetchQuotaOptions {
   readonly timeoutMs?: number;
   readonly env?: NodeJS.ProcessEnv;
   readonly binaryPath?: string;
@@ -57,7 +57,7 @@ export interface FetchQuotaOptions {
 }
 
 /** Raw wire shape of one rate-limit window as emitted by `codex app-server`. */
-export interface CodexRateLimitWindowWire {
+interface CodexRateLimitWindowWire {
   readonly used_percent?: number;
   readonly usedPercent?: number;
   readonly window_minutes?: number;
@@ -70,7 +70,7 @@ export interface CodexRateLimitWindowWire {
 }
 
 /** Raw wire shape of `account/rateLimits/read` → `result` (or `result.rateLimits`). */
-export interface CodexRateLimitsWire {
+interface CodexRateLimitsWire {
   readonly primary?: CodexRateLimitWindowWire;
   readonly secondary?: CodexRateLimitWindowWire;
   readonly rate_limit_reached_type?: string | null;
