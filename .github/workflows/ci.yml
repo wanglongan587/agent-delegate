@@ -68,7 +68,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/stryker-incremental.json
-          key: stryker-incremental-${{ runner.os }}-node${{ steps.stryker-env.outputs.node_major }}-${{ steps.stryker-env.outputs.env_hash }}-${{ hashFiles('packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts') }}
+          key: stryker-incremental-${{ runner.os }}-node${{ steps.stryker-env.outputs.node_major }}-${{ steps.stryker-env.outputs.env_hash }}-${{ hashFiles('packages/daemon/src/domain/**/*.ts', 'packages/daemon/src/application/**/*-admission*.ts', 'packages/daemon/src/application/**/*-policy*.ts', 'packages/daemon/src/application/**/*-reducer*.ts', 'packages/daemon/src/application/plans/plan-service-helpers*.ts', 'packages/daemon/src/application/runs/pi-session-file*.ts', 'packages/daemon/src/application/runs/run-cwd-and-skills*.ts', 'packages/daemon/src/application/workspaces/agent-availability*.ts') }}
           restore-keys: |
             stryker-incremental-${{ runner.os }}-node${{ steps.stryker-env.outputs.node_major }}-${{ steps.stryker-env.outputs.env_hash }}-
       - name: Run pure-domain & core-orchestration coverage gate

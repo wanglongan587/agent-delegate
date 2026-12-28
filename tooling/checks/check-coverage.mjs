@@ -126,10 +126,16 @@ export function checkCoverage(options = {}) {
   const domainTests = collectMatchingTestFiles(path.join(daemonDir, 'dist-test/domain'), (name) =>
     name.endsWith('.test.js'),
   );
-  const coreAppTests = collectMatchingTestFiles(
-    path.join(daemonDir, 'dist-test/application'),
-    (name) => /-(?:admission|policy|reducer)\.test\.js$/.test(name),
-  );
+  const coreAppTests = [
+    ...collectMatchingTestFiles(path.join(daemonDir, 'dist-test/application'), (name) =>
+      /-(?:admission|policy|reducer)\.test\.js$/.test(name),
+    ),
+    path.join(daemonDir, 'dist-test/application/plans/plan-service-helpers.test.js'),
+    path.join(daemonDir, 'dist-test/application/runs/pi-session-file.test.js'),
+    path.join(daemonDir, 'dist-test/application/runs/run-cwd-and-skills.test.js'),
+    path.join(daemonDir, 'dist-test/application/workspaces/agent-availability.test.js'),
+    path.join(daemonDir, 'dist-test/application/workspaces/auto-title.test.js'),
+  ].filter((p) => fs.existsSync(p));
   const testFiles = [...domainTests, ...coreAppTests].sort();
 
   if (testFiles.length === 0) {
@@ -155,6 +161,11 @@ export function checkCoverage(options = {}) {
       '--reporter=json-summary',
       '--include=packages/daemon/dist-test/domain/**',
       '--include=packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.js',
+      '--include=packages/daemon/dist-test/application/plans/plan-service-helpers.js',
+      '--include=packages/daemon/dist-test/application/runs/pi-session-file.js',
+      '--include=packages/daemon/dist-test/application/runs/run-cwd-and-skills.js',
+      '--include=packages/daemon/dist-test/application/workspaces/agent-availability.js',
+      '--include=packages/daemon/dist-test/application/workspaces/auto-title.js',
       '--exclude=**/*.test.js',
       '--all',
       process.execPath,
