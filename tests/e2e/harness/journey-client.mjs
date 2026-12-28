@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { encodeHunkId, parsePlanDiffToScopedDiff } from '../../../packages/contracts/dist/index.js';
 import {
   CLI_BIN,
   FAKE_BINS,
@@ -608,6 +609,35 @@ export async function startWave2Daemon({
     }
   };
 
+  const preparePlanMergeGate = async (planId, opts = {}) => {
+    const diffRes = await api('GET', `/api/plans/${planId}/diff`);
+    assert.equal(diffRes.status, 200, `GET /api/plans/${planId}/diff failed: ${diffRes.text}`);
+    const scoped = parsePlanDiffToScopedDiff('e2e', 'git', 'all_plan', diffRes.json);
+    for (const file of scoped.files) {
+      for (const hunk of file.hunks) {
+        const decRes = await api(
+          'POST',
+          `/api/plans/${planId}/hunks/${encodeHunkId(hunk.hunkKey)}/decision`,
+          {
+            decision: 'accepted',
+          },
+        );
+        assert.equal(decRes.status, 200, `Accept hunk failed: ${decRes.text}`);
+      }
+    }
+    const reviewRes = await api('GET', `/api/plans/${planId}/review`);
+    assert.equal(
+      reviewRes.status,
+      200,
+      `GET /api/plans/${planId}/review failed: ${reviewRes.text}`,
+    );
+    return {
+      expectedIntegrationHeadSha: reviewRes.json.mergeReadiness?.integrationHeadSha,
+      expectedTargetHeadSha: reviewRes.json.mergeReadiness?.targetHeadSha,
+      ...opts,
+    };
+  };
+
   return {
     pid: daemon.pid,
     host: daemon.host,
@@ -624,6 +654,7 @@ export async function startWave2Daemon({
     setScenario: world.setScenario,
     createGitRepo: world.createGitRepo,
     api,
+    preparePlanMergeGate,
     rawHttp,
     connectWsFirstFrame,
     openWsReplayCollector,

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { type PlannerChannel } from '@agent-delegate/contracts';
+import { parsePlanDiffToScopedDiff, type PlannerChannel } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../sqlite/sqlite-store.js';
@@ -741,6 +741,23 @@ describe(
             targetBranch: 'main',
             baselineMode: 'clean_head',
           });
+          fs.writeFileSync(
+            path.join(integ.integrationWorktreePath, 'pr-change.ts'),
+            'export const pr = 1;\n',
+            'utf8',
+          );
+          git(integ.integrationWorktreePath, ['add', '-A']);
+          git(integ.integrationWorktreePath, [
+            '-c',
+            'user.name=T',
+            '-c',
+            'user.email=t@t.local',
+            'commit',
+            '-m',
+            'pr change',
+          ]);
+          const newSha = git(integ.integrationWorktreePath, ['rev-parse', 'HEAD']).trim();
+          git(repoDir, ['update-ref', 'refs/delegate/plans/plan_pr_1/integration', newSha]);
 
           const plan = store.repos.executionPlans.create({
             id: 'plan_pr_1',
@@ -763,9 +780,18 @@ describe(
           workspaceId = ws.id;
           plannerAgentId = planner.id;
 
+          const diffPr = await planService.getPlanDiff(plan.id, { statOnly: false });
+          for (const f of parsePlanDiffToScopedDiff(ws.id, 'git', 'all_plan', diffPr).files) {
+            for (const h of f.hunks) {
+              await planService.setHunkDecision(plan.id, h.hunkKey, { decision: 'accepted' });
+            }
+          }
+          const revPr = await planService.getPlanReviewState(plan.id);
           const prRes = await planService.createPlanPr(plan.id, {
             title: 'PR Delivery Plan',
             cleanupWorktrees: true,
+            expectedIntegrationHeadSha: revPr.mergeReadiness!.integrationHeadSha!,
+            expectedTargetHeadSha: revPr.mergeReadiness!.targetHeadSha!,
           });
           assert.equal(prRes.prUrl, 'https://github.com/example/repo/pull/77');
           assert.equal(prRes.prNumber, 77);

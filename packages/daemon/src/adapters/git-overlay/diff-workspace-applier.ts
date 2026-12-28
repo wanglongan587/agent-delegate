@@ -38,6 +38,20 @@ function clearAllDiffMarksForWorkspace(deps: DiffRevertDeps, workspaceId: string
   }
 }
 
+const GATE_KEYS = [
+  'expectedIntegrationHeadSha',
+  'expectedTargetHeadSha',
+  'bulkAck',
+  'bulkAckFingerprint',
+  'forceMergeReason',
+] as const;
+
+function pickDeliveryGateFields(req: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  for (const k of GATE_KEYS) if (req[k] !== undefined) out[k] = req[k];
+  return out;
+}
+
 export async function executeApplyWorkspaceChanges(
   deps: DiffRevertDeps,
   workspaceId: string,
@@ -128,6 +142,7 @@ export async function executeApplyWorkspaceChanges(
           remote: req.remote,
           draft: req.draft,
           cleanupWorktrees: req.cleanupWorktrees,
+          ...pickDeliveryGateFields(req),
         });
         prUrl = res.prUrl;
         prNumber = res.prNumber;
@@ -196,6 +211,7 @@ export async function executeApplyWorkspaceChanges(
         strategy: mode,
         ...(req.commitMessage !== undefined ? { commitMessage: req.commitMessage } : {}),
         cleanupWorktrees: req.cleanupWorktrees,
+        ...pickDeliveryGateFields(req),
       });
       mergedCommit = res.mergedCommit;
       targetBranch = res.targetBranch;

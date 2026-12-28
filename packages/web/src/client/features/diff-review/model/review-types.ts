@@ -43,6 +43,7 @@ export interface ReviewStore {
   readonly bulkAck: boolean;
   readonly bulkAckFingerprint: string | null;
   readonly forceMerge: boolean;
+  readonly forceMergeReason: string;
   readonly commentsByFile: Readonly<Record<string, readonly string[]>>;
   readonly mergeDialogOpen: boolean;
   readonly dropDialogOpen: boolean;
@@ -78,6 +79,7 @@ export interface ReviewStore {
   setViewMode(mode: 'unified' | 'split'): void;
   setBulkAck(value: boolean): void;
   setForceMerge(value: boolean): void;
+  setForceMergeReason(value: string): void;
   addComment(filePath: string, text: string): Promise<void>;
   openMergeDialog(): void;
   closeMergeDialog(): void;
@@ -127,6 +129,7 @@ export const INITIAL_REVIEW_STATE = {
   bulkAck: false,
   bulkAckFingerprint: null as string | null,
   forceMerge: false,
+  forceMergeReason: '',
   commentsByFile: {},
   mergeDialogOpen: false,
   dropDialogOpen: false,

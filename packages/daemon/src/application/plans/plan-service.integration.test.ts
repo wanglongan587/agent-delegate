@@ -11,6 +11,7 @@ import {
   type AdapterId,
   type CanonicalAgentEvent,
   DEFAULT_DRIVER_CAPABILITIES,
+  parsePlanDiffToScopedDiff,
   PlanDetailResponseSchema,
   type PlannerChannel,
   SubtaskLogsResponseSchema,
@@ -54,6 +55,18 @@ function gitSync(cwd: string, args: readonly string[]): string {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+}
+
+async function preparePlanGate(ps: PlanService, planId: string) {
+  const diff = await ps.getPlanDiff(planId, { statOnly: false });
+  for (const f of parsePlanDiffToScopedDiff('ws', 'git', 'all_plan', diff).files) {
+    for (const h of f.hunks) await ps.setHunkDecision(planId, h.hunkKey, { decision: 'accepted' });
+  }
+  const rev = await ps.getPlanReviewState(planId);
+  return {
+    expectedIntegrationHeadSha: rev.mergeReadiness!.integrationHeadSha!,
+    expectedTargetHeadSha: rev.mergeReadiness!.targetHeadSha!,
+  };
 }
 
 function createGitRepo(parentDir: string, name = 'repo'): string {
@@ -554,9 +567,11 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       );
 
       // createPlanPr
+      const gate1 = await preparePlanGate(planService, plan.id);
       const prOut = await planService.createPlanPr(plan.id, {
         draft: true,
         cleanupWorktrees: false,
+        ...gate1,
       });
       assert.equal(prOut.prNumber, 42);
       assert.equal(prInvocations.length, 2);
@@ -567,6 +582,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       const merged = await planService.mergePlan(plan.id, {
         strategy: 'merge_commit',
         cleanupWorktrees: true,
+        ...gate1,
       });
       assert.equal(merged.plan.status, 'merged');
       assert.equal(fs.existsSync(approved.integrationWorktree.worktreePath), false);
@@ -1317,9 +1333,11 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
           'rev-parse',
           `refs/delegate/plans/${plan.id}/integration`,
         ]).trim();
+        const prGate = await preparePlanGate(planService, plan.id);
         const prOut = await planService.createPlanPr(plan.id, {
           draft: true,
           cleanupWorktrees: true,
+          ...prGate,
         });
         assert.equal(prOut.prUrl, 'https://github.com/acme/agent-delegate/pull/77');
         assert.equal(prOut.prNumber, 77);
@@ -1552,7 +1570,11 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
           events.push(ev.event_type);
         }
       });
-      const prRes = await planService.createPlanPr(p1.planId, { cleanupWorktrees: false });
+      const p1Gate = await preparePlanGate(planService, p1.planId);
+      const prRes = await planService.createPlanPr(p1.planId, {
+        cleanupWorktrees: false,
+        ...p1Gate,
+      });
       unsub();
 
       assert.equal(prRes.prNumber, 55);
@@ -1607,6 +1629,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       const merged1 = await planService.mergePlan(p1.planId, {
         strategy: 'squash',
         cleanupWorktrees: true,
+        ...p1Gate,
       });
       assert.equal(merged1.plan.status, 'merged');
     } finally {

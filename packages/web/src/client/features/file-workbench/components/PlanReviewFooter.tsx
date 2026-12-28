@@ -33,6 +33,7 @@ interface PlanReviewFooterProps {
   readonly reviewDataFailed: boolean;
   readonly reviewError: string | null;
   readonly reviewForceMerge: boolean;
+  readonly reviewForceMergeReason: string;
   readonly reviewBulkAccepted: boolean;
   readonly reviewBulkAck: boolean;
   readonly reviewDecisionFingerprint: string | null;
@@ -42,6 +43,7 @@ interface PlanReviewFooterProps {
   readonly onOpenMergeDialog: () => void;
   readonly onOpenDropDialog: () => void;
   readonly onSetForceMerge: (checked: boolean) => void;
+  readonly onSetForceMergeReason: (value: string) => void;
   readonly onSetBulkAck: (checked: boolean) => void;
 }
 
@@ -60,6 +62,7 @@ export function PlanReviewFooter({
   reviewDataFailed,
   reviewError,
   reviewForceMerge,
+  reviewForceMergeReason,
   reviewBulkAccepted,
   reviewBulkAck,
   reviewDecisionFingerprint,
@@ -69,6 +72,7 @@ export function PlanReviewFooter({
   onOpenMergeDialog,
   onOpenDropDialog,
   onSetForceMerge,
+  onSetForceMergeReason,
   onSetBulkAck,
 }: PlanReviewFooterProps): ReactElement {
   return (
@@ -164,15 +168,28 @@ export function PlanReviewFooter({
             ) : null}
           </div>
           {verifyFailedCount > 0 ? (
-            <label className="review-check muted">
-              <input
-                id="review-override-verify"
-                type="checkbox"
-                checked={reviewBindsActivePlan ? reviewForceMerge : false}
-                onChange={(ev) => onSetForceMerge(ev.target.checked)}
-              />
-              我知道有 {verifyFailedCount} 个子任务验证失败，仍要合入
-            </label>
+            <div className="review-foot-row">
+              <label className="review-check muted">
+                <input
+                  id="review-override-verify"
+                  type="checkbox"
+                  checked={reviewBindsActivePlan ? reviewForceMerge : false}
+                  onChange={(ev) => onSetForceMerge(ev.target.checked)}
+                />
+                我知道有 {verifyFailedCount} 个子任务验证失败，仍要合入
+              </label>
+              {reviewBindsActivePlan && reviewForceMerge ? (
+                <input
+                  id="review-force-merge-reason"
+                  type="text"
+                  className="input input-sm"
+                  placeholder="填写强制合入原因（必填）"
+                  aria-label="强制合入原因"
+                  value={reviewForceMergeReason}
+                  onChange={(ev) => onSetForceMergeReason(ev.target.value)}
+                />
+              ) : null}
+            </div>
           ) : null}
           {reviewBindsActivePlan && reviewBulkAccepted ? (
             <label

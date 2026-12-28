@@ -4,7 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
+import {
+  type CanonicalAgentEvent,
+  encodeHunkId,
+  parsePlanDiffToScopedDiff,
+} from '@agent-delegate/contracts';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
 import { SessionOverlay } from '../../git-overlay/session-overlay.js';
@@ -449,9 +453,20 @@ describe('AntigravityDriver integration with fake-agy', () => {
         return res.json['plan']?.status === 'ready_to_merge' ? res.json : null;
       }, 25_000);
 
+      const diffRes = await api('GET', `/api/plans/${plan.id}/diff`);
+      for (const f of parsePlanDiffToScopedDiff(workspaceId, 'git', 'all_plan', diffRes.json as any)
+        .files) {
+        for (const h of f.hunks)
+          await api('POST', `/api/plans/${plan.id}/hunks/${encodeHunkId(h.hunkKey)}/decision`, {
+            decision: 'accepted',
+          });
+      }
+      const rev = await api('GET', `/api/plans/${plan.id}/review`);
       const merge = await api('POST', `/api/plans/${plan.id}/merge`, {
         strategy: 'merge_commit',
         cleanupWorktrees: true,
+        expectedIntegrationHeadSha: rev.json['mergeReadiness'].integrationHeadSha,
+        expectedTargetHeadSha: rev.json['mergeReadiness'].targetHeadSha,
       });
       assert.equal(merge.status, 200);
       assert.equal(merge.json['plan'].status, 'merged');

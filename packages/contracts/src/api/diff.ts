@@ -119,6 +119,11 @@ export const WorkspaceApplyRequestSchema = z.object({
   remote: NonEmptyStringSchema.optional().default('origin'),
   draft: z.boolean().optional().default(false),
   cleanupWorktrees: z.boolean().optional().default(true),
+  expectedIntegrationHeadSha: NonEmptyStringSchema.optional(),
+  expectedTargetHeadSha: NonEmptyStringSchema.optional(),
+  bulkAck: z.boolean().optional(),
+  bulkAckFingerprint: NonEmptyStringSchema.optional(),
+  forceMergeReason: NonEmptyStringSchema.optional(),
 });
 export type WorkspaceApplyRequest = z.infer<typeof WorkspaceApplyRequestSchema>;
 export type WorkspaceApplyRequestInput = z.input<typeof WorkspaceApplyRequestSchema>;

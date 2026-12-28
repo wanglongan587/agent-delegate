@@ -168,6 +168,7 @@ export function createReviewLoadActions(
         bulkAck: false,
         bulkAckFingerprint: null,
         forceMerge: false,
+        forceMergeReason: '',
         commentsByFile: {},
         applying: false,
         bulkAccepting: false,

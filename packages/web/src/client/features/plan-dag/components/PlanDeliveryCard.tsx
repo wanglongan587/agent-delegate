@@ -148,9 +148,11 @@ export function PlanDeliveryCard({
   const rawBulkAck = useReviewStore((s) => s.bulkAck);
   const rawDecisionFingerprint = useReviewStore((s) => s.decisionFingerprint);
   const rawBulkAckFingerprint = useReviewStore((s) => s.bulkAckFingerprint);
-  const rawForceMerge = useReviewStore((s) => s.forceMerge);
+  const rawForceMerge = useReviewStore((s) => s.forceMerge),
+    rawForceMergeReason = useReviewStore((s) => s.forceMergeReason);
   const rawApplying = useReviewStore((s) => s.applying);
-  const setForceMerge = useReviewStore((s) => s.setForceMerge);
+  const setForceMerge = useReviewStore((s) => s.setForceMerge),
+    setForceMergeReason = useReviewStore((s) => s.setForceMergeReason);
   const openMergeDialog = useReviewStore((s) => s.openMergeDialog);
   const openDropDialog = useReviewStore((s) => s.openDropDialog);
   const refreshReadiness = useReviewStore((s) => s.refreshReadiness);
@@ -183,7 +185,8 @@ export function PlanDeliveryCard({
   const bulkAck = reviewMatchesThisPlan ? rawBulkAck : false;
   const decisionFingerprint = reviewMatchesThisPlan ? rawDecisionFingerprint : null;
   const bulkAckFingerprint = reviewMatchesThisPlan ? rawBulkAckFingerprint : null;
-  const forceMerge = reviewMatchesThisPlan ? rawForceMerge : false;
+  const forceMerge = reviewMatchesThisPlan ? rawForceMerge : false,
+    forceMergeReason = reviewMatchesThisPlan ? rawForceMergeReason : '';
   const applying = reviewMatchesThisPlan ? rawApplying : false;
 
   const conflictInFlightRef = useRef(false);
@@ -290,6 +293,8 @@ export function PlanDeliveryCard({
     totals,
     verifyFailedCount,
     forceMerge,
+    forceMergeReason,
+    requireForceMergeReason: true,
     bulkAccepted,
     bulkAck,
     decisionFingerprint,
@@ -552,6 +557,17 @@ export function PlanDeliveryCard({
               />
               我知道测试没过，仍要合入
             </label>
+            {forceMerge ? (
+              <input
+                id="delivery-force-merge-reason"
+                type="text"
+                className="input input-sm"
+                placeholder="填写强制合入原因（必填）"
+                aria-label="强制合入原因"
+                value={forceMergeReason}
+                onChange={(e) => setForceMergeReason(e.target.value)}
+              />
+            ) : null}
           </span>
         </div>
       ) : null}
