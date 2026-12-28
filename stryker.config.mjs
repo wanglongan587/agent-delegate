@@ -9,6 +9,7 @@ export default {
   disableTypeChecks: false,
   tempDirName: '.cache/stryker-tmp',
   cleanTempDir: 'always',
+  ignorePatterns: ['packages/desktop/src-tauri/target/**'],
   htmlReporter: {
     fileName: '.cache/stryker-report/mutation.html',
   },
@@ -30,7 +31,7 @@ export default {
     nodeArgs: [
       '--disable-warning=ExperimentalWarning',
       '--test',
-      '--experimental-test-isolation=none',
+      '--test-isolation=none',
       '--test-reporter=tap',
     ],
   },

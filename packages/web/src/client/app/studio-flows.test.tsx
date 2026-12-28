@@ -918,7 +918,7 @@ describe('Presence v6 flows · composer, inbox decisions, workspace switch and l
       subtaskWorktrees: [],
     });
 
-    const api = createRecordedApi(recorded, (url, init, method) => {
+    const api = createRecordedApi(recorded, (url, _init, method) => {
       if (url.endsWith('/api/workspaces/ws_v6/channels')) {
         return makeJsonResponse(200, { channels: [inboxThread] });
       }

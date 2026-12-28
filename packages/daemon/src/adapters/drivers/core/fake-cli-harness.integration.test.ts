@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { describe, it } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { initializeStateRoot, isPosixPlatform, resolveSpawnTarget } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
 import { checkGitClean } from '../../git-overlay/baseline-scanner.js';
@@ -23,8 +23,6 @@ import {
   McpPermissionServer,
   PermissionBroker,
 } from './index.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_CLAUDE = path.join(HARNESS_DIR, 'fake-claude');
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');

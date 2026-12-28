@@ -7,8 +7,6 @@ import { buildScrubbedEnv, getErrnoCode } from '../../config/index.js';
 import { isGitMetadataSegmentFast } from '../../domain/allow-paths/path-policy.js';
 import {
   BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD,
-  DEFAULT_MAX_SNAPSHOT_DEPTH,
-  DEFAULT_MAX_SNAPSHOT_FILES,
   detectBlockingSpecialEntry,
   DIRECTORY_SNAPSHOT_IGNORED_DIRS,
   FILE_HASH_CHUNK_BYTES,

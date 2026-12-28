@@ -191,18 +191,6 @@ export function clearInFlightDiffRequests(): void {
   inFlightDiffRequests.clear();
 }
 
-function sanitizeScopedDiffMap(
-  map: Readonly<Record<string, ScopedDiffResponse>>,
-): Record<string, ScopedDiffResponse> {
-  const cleaned: Record<string, ScopedDiffResponse> = {};
-  for (const [k, v] of Object.entries(map)) {
-    if (isValidScopedDiffPayload(v)) {
-      cleaned[k] = v;
-    }
-  }
-  return cleaned;
-}
-
 export function formatScopeTabTitle(params: {
   readonly scope: DiffScope;
   readonly totalAdditions: number;

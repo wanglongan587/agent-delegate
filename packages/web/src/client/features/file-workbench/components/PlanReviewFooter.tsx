@@ -1,10 +1,9 @@
 import type {
   ExecutionPlan,
   PlanDetailResponse,
-  ScopedDiffResponse,
 } from '@agent-delegate/contracts';
 import type { ReactElement } from 'react';
-import type { MergeGate, ReviewTotals } from '../../../shared/lib/merge-gate.js';
+import type { MergeGate } from '../../../shared/lib/merge-gate.js';
 import { isBulkAckSatisfied } from '../../../shared/lib/merge-gate.js';
 
 interface PlanReviewFooterProps {
@@ -214,15 +213,4 @@ export function PlanReviewFooter({
       )}
     </div>
   );
-}
-
-interface AllChangesScopeInfo {
-  readonly scopedDiff: ScopedDiffResponse | undefined;
-  readonly isPlanReviewMode: boolean;
-  readonly planReviewTotals: ReviewTotals | null;
-  readonly rawTotalAdd: number;
-  readonly rawTotalDel: number;
-  readonly totalAdd: number;
-  readonly totalDel: number;
-  readonly totalsBasis: 'raw' | 'review' | 'review-excluding-rejected';
 }

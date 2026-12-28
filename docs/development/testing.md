@@ -6,7 +6,7 @@
 
 ## 1. 物理隔离编译与防幽灵测试（`dist/` vs `dist-test/`）
 
-- 各工作区包（`shared`、`daemon`、`web`）均拆分为两套 TypeScript 配置：
+- 各工作区包（`contracts`、`daemon`、`web`、`test-kit`）均拆分为两套 TypeScript 配置：
   - `tsconfig.build.json`：仅编译生产源码至 `dist/`，显式排除 `**/*.test.*`、`*test-fixture*` 与 `*test-harness*`，从根源上杜绝测试代码混入发布包与 Tauri `staging/runtime`。
   - `tsconfig.test.json`：编译源码与测试至独立的 `dist-test/`（已在 `.gitignore` 忽略）。
 - 统一测试入口 `scripts/run-tests.mjs` 在每次编译前**强制递归清空 `dist-test/`**，仅扫描 `dist-test/**/*.test.js`，彻底消灭重命名或删除测试文件后残留在磁盘上的“幽灵测试”，并在派生内部 `node --test` 时自动剥离外层 `NODE_TEST_CONTEXT` 防止嵌套静默跳过。
@@ -59,6 +59,9 @@ node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform auto
 pnpm run test:resilience
 # （无浏览器环境仅跑韧性编译与单测回归：pnpm run test:resilience -- --skip-browser）
 
-# 6. 纯领域增量变异测试
+# 6. 纯领域与核心编排覆盖率门禁（c8 >= 85%）
+pnpm run test:coverage
+
+# 7. 纯领域增量变异测试
 pnpm run test:mutate
 ```

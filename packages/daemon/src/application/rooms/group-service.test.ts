@@ -9,7 +9,6 @@ import {
   GroupRoomSchema,
   type GroupRoom,
   MessageMetadataSchema,
-  type IsolationMode,
   type PlannerChannel,
   type ReasoningEffort,
 } from '@agent-delegate/contracts';
@@ -30,7 +29,8 @@ import { DaemonServiceError } from '../workspaces/service-errors.js';
 import { buildDeltaTranscript, buildGroupSessionId } from '../../domain/room/room-turn-prompt.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
-import { GroupService, type GroupServiceOptions } from './group-service.js';
+import { GroupService } from './group-service.js';
+import type { GroupServiceOptions } from './group-service-types.js';
 
 const MOCK_CAPS = {
   interactiveApproval: true,
@@ -338,7 +338,7 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     });
     try {
       const workspace = store.repos.workspaces.create({ id: 'ws_planner', name: 'Planner' });
-      const pi = store.repos.rosterAgents.create({
+      store.repos.rosterAgents.create({
         id: 'ag_pi',
         displayName: 'Pi',
         adapterId: 'pi',

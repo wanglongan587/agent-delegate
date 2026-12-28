@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';

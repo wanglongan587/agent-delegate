@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../sqlite/sqlite-store.js';
@@ -27,10 +26,6 @@ import { WorktreeManager } from '../../application/plans/worktree-manager.js';
 import { SessionOverlay } from './session-overlay.js';
 import { DriverRunService } from '../../application/runs/index.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-
-
 
 function gitSync(cwd: string, args: readonly string[]): string {
   return execFileSync('git', ['--no-optional-locks', '-c', 'core.quotepath=false', ...args], {

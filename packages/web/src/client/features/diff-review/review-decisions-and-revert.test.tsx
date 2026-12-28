@@ -21,7 +21,6 @@ import { ApiClient } from '../../shared/api/api-client.js';
 import { clearInFlightDiffRequests } from '../../shared/lib/diff-adapter.js';
 import {
   getSharedWsClient,
-  makeScopedDiffKey,
   setSharedApiClient,
   useAppStore,
 } from '../../shared/state/app-store.js';

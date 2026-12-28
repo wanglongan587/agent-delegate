@@ -1,10 +1,9 @@
-import { FAKE_CLAUDE, FAKE_CLAUDE as FAKE_CLAUDE_BIN } from '@agent-delegate/test-kit';
+import { FAKE_CLAUDE } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import type { AdapterId, Channel, DoctorReport, GroupRoom, RequirementCard } from '@agent-delegate/contracts';
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
@@ -37,9 +36,6 @@ import {
   RequirementCardService,
   type RequirementCardRawExtractor,
 } from './requirement-card-service.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 function resolveFakeClaudePath(): string {
   return FAKE_CLAUDE;

@@ -260,7 +260,7 @@ describe('Phase 1 — Live subtask processRunId persistence, startup pending per
         adapterId: 'claude-code',
         personaPrompt: 'Plan and review.',
       });
-      const groupRoom = runtime.store.repos.channels.create({
+      runtime.store.repos.channels.create({
         id: 'ch_p1_group',
         workspaceId: ws.id,
         type: 'group',

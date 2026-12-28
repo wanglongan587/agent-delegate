@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type {
   Channel,
@@ -32,7 +31,6 @@ import {
 import { getVocab } from '../../shared/lib/vocab.js';
 import {
   getSharedWsClient,
-  makeScopedDiffKey,
   setSharedApiClient,
   useAppStore,
 } from '../../shared/state/app-store.js';
@@ -308,23 +306,6 @@ const chPlanB5: Channel = {
   autoApprovePlans: false,
   plannerAgentId: null,
   activePlanId: 'plan_b5',
-  createdAt: '2026-12-19T00:00:00.000Z',
-  updatedAt: '2026-12-19T00:00:00.000Z',
-};
-
-const chRoomB5: Channel = {
-  id: 'ch_room_b5',
-  workspaceId: 'ws_b5',
-  type: 'group',
-  title: '架构评审室',
-  pinned: false,
-  isolationMode: 'local',
-  defaultRoleId: null,
-  sessionModelOverride: null,
-  sessionEffortOverride: null,
-  autoApprovePlans: false,
-  defaultResponderMode: 'auto',
-  defaultResponderMemberId: null,
   createdAt: '2026-12-19T00:00:00.000Z',
   updatedAt: '2026-12-19T00:00:00.000Z',
 };

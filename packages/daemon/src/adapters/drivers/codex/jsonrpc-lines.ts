@@ -35,16 +35,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-type JsonRpcServerRequestHandler = (
-  request: JsonRpcServerRequest,
-  frame: JsonRpcLineFrame,
-) => void | Promise<void>;
-
-type JsonRpcNotificationHandler = (
-  notification: JsonRpcNotification,
-  frame: JsonRpcLineFrame,
-) => void | Promise<void>;
-
 export interface JsonRpcServerRequest {
   /** Server-originated request id (string in the fake harness, e.g. `req_approval_1`). */
   readonly id: string | number;
@@ -106,7 +96,7 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
   /** Serialized handler chain so notification side-effects keep arrival order. */
   private handlerChain: Promise<void> = Promise.resolve();
 
-  constructor(private readonly options: JsonRpcLineClientOptions<TFrame>) {
+  constructor(options: JsonRpcLineClientOptions<TFrame>) {
     this.defaultRequestTimeoutMs = options.defaultRequestTimeoutMs;
     // The dispatch paths below read these instance fields; they MUST be wired
     // from the options here (reading `this.onNotification` without assignment

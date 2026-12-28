@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type {
   Channel,

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import {
   type AdapterId,
   type CanonicalAgentEvent,
@@ -22,8 +22,6 @@ import { PiDriver } from '../pi/pi-driver.js';
 import { McpPermissionServer } from './mcp-permission-server.js';
 import { PermissionBroker } from './permission-broker.js';
 import type { AgentDriver, DriverTurnResult } from './types.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_BINS: Readonly<Record<AdapterId, string>> = {
   'claude-code': path.join(HARNESS_DIR, 'fake-claude'),

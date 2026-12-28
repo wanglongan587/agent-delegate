@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   type AdapterDoctorStatus,
   type AdapterId,
@@ -40,8 +39,6 @@ import {
 } from '../../domain/room/openmaus-routing-policy.js';
 import { GroupRouter } from './group-router.js';
 import { GroupService } from './group-service.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_CLAUDE_BIN = path.join(HARNESS_DIR, 'fake-claude');
 

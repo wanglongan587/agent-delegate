@@ -18,7 +18,6 @@ import { CenterStream } from '../../app/CenterStream.js';
 import { LeftSidebar } from '../../app/LeftSidebar.js';
 import { RightWorkbench } from '../../app/RightWorkbench.js';
 import { EnginesView } from './EnginesView.js';
-import { SettingsView } from './index.js';
 import { RosterView } from '../roster-library/index.js';
 import { EmptyThreadStarter } from '../thread-stream/components/EmptyThreadStarter.js';
 import { TurnThinkingHeader } from '../thread-stream/components/TurnThinkingHeader.js';

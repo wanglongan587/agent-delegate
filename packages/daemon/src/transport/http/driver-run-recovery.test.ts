@@ -7,7 +7,6 @@ import {
   type AdapterId,
   type CanonicalAgentEvent,
   DriverRunDetailResponseSchema,
-  type DriverRunDetailResponse,
   type EventEnvelope,
 } from '@agent-delegate/contracts';
 import { EventBus } from '../../adapters/bus/event-bus.js';

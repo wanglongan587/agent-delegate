@@ -1,8 +1,8 @@
-import { SandboxError, type SandboxErrorCode } from '../../ports/workspace-vcs.js';
+import { SandboxError } from '../../ports/workspace-vcs.js';
 import type { AdapterId, McpServerRef, McpSessionRole, TrustMode } from '@agent-delegate/contracts';
 import type { SessionOverlayRootKind, StatePaths } from '../../config/index.js';
 
-export { SandboxError, type SandboxErrorCode };
+export { SandboxError };
 
 export type OverlaySkillInput =
   | string
@@ -10,8 +10,6 @@ export type OverlaySkillInput =
       readonly sourcePath: string;
       readonly name?: string;
     };
-
-type SandboxSkillInput = OverlaySkillInput;
 
 export interface MountedSkill {
   readonly name: string;

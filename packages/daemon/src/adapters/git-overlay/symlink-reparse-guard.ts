@@ -9,7 +9,6 @@ import {
   toPosixRelative,
 } from '../../domain/allow-paths/path-policy.js';
 import { execGitRaw } from './git-exec-and-fingerprints.js';
-import { safeReadlink } from './git-fs-primitives.js';
 import type { AllowPathViolation } from './types.js';
 
 function resolvePossiblyNonExistentRealPath(

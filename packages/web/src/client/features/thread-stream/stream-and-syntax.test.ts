@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { describe, it, mock } from 'node:test';
 import type { EventEnvelope, Message, ToolCallFullOutputResponse } from '@agent-delegate/contracts';
 import { ApiClient } from '../../shared/api/api-client.js';

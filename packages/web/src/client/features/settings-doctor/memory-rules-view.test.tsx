@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
@@ -12,7 +11,6 @@ import {
   type Skill,
   type Workspace,
 } from '@agent-delegate/contracts';
-import { App } from '../../app/App.js';
 import { MemoryRulesView, RosterView } from '../roster-library/index.js';
 import { EnginesView } from './EnginesView.js';
 import { GeneralView } from './GeneralView.js';

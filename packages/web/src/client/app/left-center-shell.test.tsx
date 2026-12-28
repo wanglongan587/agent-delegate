@@ -4,7 +4,6 @@ import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type {
-  AgentMemo,
   Channel,
   ChannelMember,
   DoctorReport,
@@ -18,7 +17,6 @@ import type {
   SkillDetail,
   Subtask,
   Workspace,
-  WorkspaceMemory,
 } from '@agent-delegate/contracts';
 import { TokenGate } from './TokenGate.js';
 import { CenterStream } from './CenterStream.js';
@@ -318,39 +316,6 @@ const sampleSkills: readonly Skill[] = [
     source: 'builtin',
     originPath: null,
     hasTemplates: false,
-    createdAt: '2026-11-30T00:00:00.000Z',
-    updatedAt: '2026-11-30T00:00:00.000Z',
-  },
-];
-
-const sampleTemplates = [
-  {
-    id: 'tpl_tech_review',
-    title: 'Technical Design Review',
-    description: 'Consensus architecture & implementation review.',
-    roomMode: 'consensus',
-    scenarioPrompt: 'Align on API contracts, error handling, and verification.',
-    maxAutoTurns: 5,
-    recommendedRoleSlots: [],
-  },
-];
-
-const sampleScenarios = [
-  {
-    id: 'scenario_code_audit_fix',
-    name: '代码审计与修复',
-    description: '围绕代码漏洞与测试修复开展协作。',
-    workspaceId: null,
-    preferredDomain: 'engineering',
-    defaultRoleId: 'ag_planner',
-    modelOverride: null,
-    effortOverride: null,
-    isolationMode: 'worktree',
-    autoApprovePlans: false,
-    roleSkillGrants: [{ roleId: 'ALL', skillIds: ['sk_review', 'sk_tdd'] }],
-    memoryBlockIds: [],
-    mcpMounts: [],
-    isBuiltin: true,
     createdAt: '2026-11-30T00:00:00.000Z',
     updatedAt: '2026-11-30T00:00:00.000Z',
   },

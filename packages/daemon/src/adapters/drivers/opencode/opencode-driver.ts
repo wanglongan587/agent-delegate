@@ -4,10 +4,7 @@ import type {
   CanonicalAgentEvent,
   PermissionDecision,
 } from '@agent-delegate/contracts';
-import {
-  DEFAULT_DRIVER_CAPABILITIES,
-  OPENCODE_RUN_FALLBACK_CAPABILITIES,
-} from '@agent-delegate/contracts';
+import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/contracts';
 import type { SessionOverlayFullPort as SessionOverlay } from '../../../ports/session-overlay.js';
 import type { ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
 import {
@@ -66,7 +63,6 @@ interface OpenCodeDriverOptions {
 }
 
 const OPENCODE_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.opencode;
-const OPENCODE_RUN_FALLBACK = OPENCODE_RUN_FALLBACK_CAPABILITIES;
 
 const DEFAULT_READY_MS = 15_000;
 const DEFAULT_HTTP_MS = 30_000;

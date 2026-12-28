@@ -14,7 +14,6 @@ import {
 } from './composer-shell-budget.js';
 import type {
   ComposerActionItem,
-  ComposerActionPriority,
   ComposerOverflowReport,
   ComposerShellProps,
 } from './composer-shell-types.js';

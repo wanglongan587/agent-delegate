@@ -24,7 +24,7 @@ function restoreWritableRecursive(targetPath) {
     try {
       fs.chmodSync(targetPath, 0o700);
     } catch {}
-    let entries = [];
+    let entries;
     try {
       entries = fs.readdirSync(targetPath);
     } catch {
