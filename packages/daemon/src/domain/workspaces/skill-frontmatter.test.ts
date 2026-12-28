@@ -15,6 +15,67 @@ describe('domain/workspaces/skill-frontmatter', () => {
         name: 'demo-skill',
         description: 'Fast helper',
       });
+      // Space before # inside quotes + escaped quote before # ensures quote tracking is exercised
+      assert.deepEqual(
+        parseSkillFrontmatter(
+          '---\nname: a\' # inside single \' # tail\ndescription: b" # inside double " \\" # still-unquoted\n---\nbody',
+        ),
+        {
+          name: "a' # inside single '",
+          description: 'b" # inside double " \\"',
+        },
+      );
+      assert.deepEqual(parseSkillFrontmatter('---\nname: "abc\\\ndescription: "ok\\"\n---\n'), {
+        name: 'abc\\',
+        description: 'ok"',
+      });
+      assert.deepEqual(
+        parseSkillFrontmatter(
+          '---\nname: foo\\"" # not-comment "\ndescription: bar#baz\n---\nbody',
+        ),
+        {
+          name: 'foo\\"" # not-comment "',
+          description: 'bar#baz',
+        },
+      );
+      assert.deepEqual(
+        parseSkillFrontmatter('---\nname: "  padded  "\ndescription: \'  spaced  \'\n---\n'),
+        {
+          name: 'padded',
+          description: 'spaced',
+        },
+      );
+      assert.deepEqual(parseSkillFrontmatter('---\nname: ""\ndescription: \'\'\n---\nFallback'), {
+        name: null,
+        description: 'Fallback',
+      });
+      // Mid-string BOM is preserved; only leading BOM is stripped
+      assert.deepEqual(parseSkillFrontmatter('---\nname: a\ufeffb\n---\n'), {
+        name: 'a\ufeffb',
+        description: '',
+      });
+      // Non-leading comment line with colon must not set name
+      assert.deepEqual(parseSkillFrontmatter('---\n# name: bad\n  name: indented\n---\nbody'), {
+        name: null,
+        description: 'body',
+      });
+      // Block scalar with trailing blank lines and nested indentation
+      assert.deepEqual(
+        parseSkillFrontmatter(
+          '---\nname: >+2\n  one\n    two\n\n  three\n\n\ndescription: ok\n---\n',
+        ),
+        {
+          name: 'one two\nthree',
+          description: 'ok',
+        },
+      );
+      assert.deepEqual(
+        parseSkillFrontmatter('---\nname: |\n  one\n    two\n\n\ndescription: ok\n---\n'),
+        {
+          name: 'one\n  two',
+          description: 'ok',
+        },
+      );
     });
 
     it('parses double-quoted escapes and single-quoted escaped apostrophes', () => {
@@ -41,7 +102,7 @@ describe('domain/workspaces/skill-frontmatter', () => {
     it('parses literal | and folded > block scalars with blank lines and comments', () => {
       const literalMd = [
         '---',
-        'name: | # block',
+        'name: |2- # block',
         '  line one',
         '',
         '  line two',
@@ -60,13 +121,19 @@ describe('domain/workspaces/skill-frontmatter', () => {
         name: 'line one\n\nline two',
         description: 'para one continues\npara two',
       });
+      assert.deepEqual(parseSkillFrontmatter('---\nname: |\n  \n  \ndescription: x\n---\n'), {
+        name: null,
+        description: 'x',
+      });
     });
 
     it('ignores blank lines, comments, indented lines, and malformed lines in frontmatter', () => {
       const md = [
         '---',
         '',
+        '   ',
         '# comment',
+        '  # indented comment',
         '  indented: ignored',
         'no-colon-line',
         'extra: value',
@@ -75,11 +142,18 @@ describe('domain/workspaces/skill-frontmatter', () => {
         '',
         '---',
         '***',
-        '# Fallback Heading',
+        '___',
+        '######   ',
+        '  ##   Fallback Heading  ',
       ].join('\n');
       assert.deepEqual(parseSkillFrontmatter(md), {
         name: 'valid-name',
         description: 'Fallback Heading',
+      });
+      // Lines containing --- or ### mid-line must not be dropped as HR or strip mid-line hashes
+      assert.deepEqual(parseSkillFrontmatter('not --- hr\nnext'), {
+        name: null,
+        description: 'not --- hr',
       });
     });
 
@@ -87,6 +161,14 @@ describe('domain/workspaces/skill-frontmatter', () => {
       assert.deepEqual(parseSkillFrontmatter('---\n---\n\n\nFirst line', '  fallback  '), {
         name: 'fallback',
         description: 'First line',
+      });
+      assert.deepEqual(parseSkillFrontmatter('---\n---', 'only-fallback'), {
+        name: 'only-fallback',
+        description: '',
+      });
+      assert.deepEqual(parseSkillFrontmatter('---\nname: x\n---', 'unused'), {
+        name: 'x',
+        description: '',
       });
       assert.deepEqual(parseSkillFrontmatter('no frontmatter\nsecond', '   '), {
         name: null,
@@ -172,6 +254,14 @@ describe('domain/workspaces/skill-frontmatter', () => {
       assert.equal(
         updateSkillFrontmatterMetadata('---\nname: old\ndescription: old\n---\n', 'n', 'd'),
         '---\nname: n\ndescription: d\n---\n',
+      );
+      assert.equal(
+        updateSkillFrontmatterMetadata('---\n---\n\n\nBody', 'n', 'd'),
+        '---\nname: n\ndescription: d\n---\nBody',
+      );
+      assert.equal(
+        updateSkillFrontmatterMetadata('---\nversion: 1\n\n\n---\nBody', 'n', 'd'),
+        '---\nname: n\ndescription: d\nversion: 1\n\n---\nBody',
       );
     });
   });
