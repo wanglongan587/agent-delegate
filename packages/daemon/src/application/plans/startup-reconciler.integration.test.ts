@@ -17,7 +17,7 @@ import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { WorktreeManager } from './worktree-manager.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 import { reconcilePlansOnStartup } from './startup-reconciler.js';
 
 function createTempGitRepo(prefix = 'ad-reconcile-repo-'): {

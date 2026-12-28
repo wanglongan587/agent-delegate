@@ -30,8 +30,8 @@ import {
 } from '@agent-delegate/test-kit';
 import { PiDriver } from '../../adapters/drivers/pi/pi-driver.js';
 import type { PiRpcCertification } from '../../adapters/drivers/pi/pi-rpc-capability-probe.js';
-import { TurnSnapshotService } from '../../application/plans/turn-snapshot-service.js';
-import { WorktreeManager } from '../../application/plans/worktree-manager.js';
+import { TurnSnapshotService } from '../../adapters/git-overlay/turn-snapshot-service.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/index.js';
 import {

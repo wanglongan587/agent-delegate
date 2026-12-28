@@ -8,7 +8,7 @@ import {
   type StatePaths,
 } from '../../config/index.js';
 import type { TurnFsSnapshotsRepositoryPort as TurnFsSnapshotsRepository } from '../../ports/repositories.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   type ComputedFolderDiffResult,
   type ComputeFolderDiffInput,
@@ -26,7 +26,7 @@ import {
 } from './folder-line-diff.js';
 import { buildTurnSnapshotMetaEntry, parseTurnSnapshotMeta } from './snapshot-diff-helpers.js';
 
-export interface CaptureFolderSnapshotInput {
+interface CaptureFolderSnapshotInput {
   readonly workspaceId: string;
   readonly channelId?: string | null;
   readonly runId?: string | null;
@@ -37,7 +37,7 @@ export interface CaptureFolderSnapshotInput {
   readonly driverRunId?: string | null;
 }
 
-export interface CaptureFolderPostTurnSnapshotInput {
+interface CaptureFolderPostTurnSnapshotInput {
   readonly workspaceId: string;
   readonly channelId?: string | null;
   readonly runId?: string | null;
@@ -47,7 +47,7 @@ export interface CaptureFolderPostTurnSnapshotInput {
   readonly changedFiles: readonly string[];
 }
 
-export interface FolderSnapshotServiceOptions {
+interface FolderSnapshotServiceOptions {
   readonly statePaths: StatePaths;
   readonly turnSnapshotsRepo: TurnFsSnapshotsRepository;
   readonly now?: () => string;

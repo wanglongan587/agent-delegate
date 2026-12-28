@@ -36,7 +36,7 @@ import {
   DaemonServiceError,
   isSqliteForeignKeyError,
   isSqliteUniqueError,
-} from './service-errors.js';
+} from '../../ports/service-errors.js';
 
 export interface RosterServiceOptions {
   readonly statePaths: StatePaths;

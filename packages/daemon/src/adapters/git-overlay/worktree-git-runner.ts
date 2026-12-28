@@ -21,15 +21,17 @@ import {
   validateGitBranchName,
 } from './worktree-git-parsers.js';
 import {
+  type PrCommandInvocation,
+  type PrCommandResult,
+  type RepoStateInspection,
+} from '../../ports/worktree.js';
+import {
   DEFAULT_COMMAND_TIMEOUT_MS,
   DEFAULT_HOOK_TIMEOUT_MS,
   DEFAULT_MAX_DIFF_BYTES,
   FALLBACK_GIT_IDENTITY_ARGS,
   GIT_MAX_BUFFER_BYTES,
   type GitExecResult,
-  type PrCommandInvocation,
-  type PrCommandResult,
-  type RepoStateInspection,
   type WorktreeManagerOptions,
   type WorktreeRuntimeContext,
 } from './worktree-types.js';

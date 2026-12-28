@@ -29,13 +29,12 @@ import {
   type CreatePullRequestResult,
   type EnsureDirectChannelWorktreeInput,
   type EnsureDirectChannelWorktreeResult,
-  FALLBACK_GIT_IDENTITY_ARGS,
   type MergeDirectChannelWorktreeInput,
   type MergeDirectChannelWorktreeResult,
   type PrCommandResult,
   type RemoveDirectChannelWorktreeInput,
-  type WorktreeRuntimeContext,
-} from './worktree-types.js';
+} from '../../ports/worktree.js';
+import { FALLBACK_GIT_IDENTITY_ARGS, type WorktreeRuntimeContext } from './worktree-types.js';
 
 function resolveDirectChannelWorktreePath(
   statePaths: StatePaths,

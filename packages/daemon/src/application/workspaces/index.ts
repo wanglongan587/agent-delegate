@@ -1,6 +1,4 @@
-export * from './service-errors.js';
 export * from './memory-files.js';
-export * from './workspace-git-probe.js';
 export * from './workspace-service.js';
 export * from './roster-service.js';
 export * from './skill-frontmatter.js';

@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -44,7 +45,7 @@ import { DriverRunService } from '../../application/runs/index.js';
 import { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from '../../application/plans/plan-service.js';
-import { WorktreeManager } from '../../application/plans/worktree-manager.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 
 const tempRoots: string[] = [];
 
@@ -342,6 +343,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -731,6 +733,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -973,6 +976,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1310,6 +1314,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       },
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

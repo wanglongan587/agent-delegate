@@ -45,8 +45,11 @@ import type {
 } from '../routing/antigravity-companion.js';
 import type { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
 import type { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
-import type { WorktreeManager } from './worktree-manager.js';
-import type { WorktreeSnapshotService } from './worktree-snapshot-service.js';
+import type {
+  VerifyCommandRunnerPort,
+  WorktreeManagerPort as WorktreeManager,
+  WorktreeSnapshotServicePort as WorktreeSnapshotService,
+} from '../../ports/worktree.js';
 
 export const DEFAULT_GLOBAL_MAX_PARALLEL = 4;
 export const DEFAULT_WAKEUP_DEBOUNCE_MS = 200;
@@ -74,6 +77,7 @@ export interface DagOrchestratorOptions {
   readonly mounter: SessionOverlay;
   readonly worktreeManager: WorktreeManager;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
+  readonly verifyCommandRunner?: VerifyCommandRunnerPort;
   readonly channelAttachments?: Pick<ChannelAttachmentService, 'getAttachment'>;
   readonly doctorService?: DoctorService;
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;

@@ -25,10 +25,12 @@ import {
   type CleanupPlanWorktreesInput,
   type CleanupSubtaskWorktreeInput,
   type CleanupWorktreesResult,
-  EMPTY_GIT_TREE_OID,
-  FALLBACK_GIT_IDENTITY_ARGS,
   type RestoreWorktreeFromSnapshotRefInput,
   type RestoreWorktreeFromSnapshotRefResult,
+} from '../../ports/worktree.js';
+import {
+  EMPTY_GIT_TREE_OID,
+  FALLBACK_GIT_IDENTITY_ARGS,
   WORKTREE_INCLUDE_MAX_FILE_BYTES,
   WORKTREE_INCLUDE_MAX_FILES,
   WORKTREE_INCLUDE_MAX_TOTAL_BYTES,

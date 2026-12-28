@@ -8,7 +8,7 @@ import {
   type WorktreeSnapshot,
 } from '@agent-delegate/contracts';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { DiffRevertDeps } from './diff-revert-types.js';
 import type { parseTurnSnapshotMeta } from './snapshot-diff-helpers.js';
 import { EMPTY_GIT_TREE_OID } from './worktree-types.js';

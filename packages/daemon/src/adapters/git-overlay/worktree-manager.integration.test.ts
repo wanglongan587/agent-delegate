@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -7,11 +8,11 @@ import { afterEach, describe, it } from 'node:test';
 import { resolveStatePaths, type StatePaths } from '../../config/state-paths.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
-import { DagOrchestrator } from './dag-orchestrator.js';
-import type { DagOrchestratorOptions } from './dag-orchestrator-types.js';
+import { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
+import type { DagOrchestratorOptions } from '../../application/plans/dag-orchestrator-types.js';
 import { buildScrubbedEnv } from '../../config/index.js';
 import { WorktreeManager } from './worktree-manager.js';
-import type { PrCommandInvocation, PrCommandRunner } from './worktree-types.js';
+import type { PrCommandInvocation, PrCommandRunner } from '../../ports/worktree.js';
 
 const tempRoots: string[] = [];
 
@@ -1779,6 +1780,7 @@ describe('WorktreeManager', () => {
       const statePaths = createState(root);
       const calls: Array<{ pid: number | undefined; graceMs: number }> = [];
       const orchestrator = new DagOrchestrator({
+        verifyCommandRunner: defaultVerifyCommandRunner,
         statePaths,
         verifyTimeoutMs: 300,
         stopWin32ProcessTreeFn: async (
@@ -1827,6 +1829,7 @@ describe('WorktreeManager', () => {
 
         // 2. AbortSignal path kills grandchild tree (use a generous timeout so abort does not race verifyTimeoutMs)
         const abortOrchestrator = new DagOrchestrator({
+          verifyCommandRunner: defaultVerifyCommandRunner,
           statePaths,
           verifyTimeoutMs: 10_000,
           stopWin32ProcessTreeFn: async (

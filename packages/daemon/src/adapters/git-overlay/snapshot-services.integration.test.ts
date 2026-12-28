@@ -7,16 +7,17 @@ import { afterEach, describe, it } from 'node:test';
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { computeLineDiffHunks, MAX_FOLDER_FILE_BYTES } from './folder-line-diff.js';
-import { FolderSnapshotService } from './folder-snapshot-service.js';
-import { parseTurnSnapshotMeta } from './snapshot-diff-helpers.js';
-import { TurnSnapshotService } from './turn-snapshot-service.js';
-import { WorktreeManager } from './worktree-manager.js';
-import { EMPTY_GIT_TREE_OID } from './worktree-types.js';
 import {
-  DEFAULT_WORKTREE_MAX_SLOTS,
-  WorktreeSnapshotService,
-} from './worktree-snapshot-service.js';
+  computeLineDiffHunks,
+  MAX_FOLDER_FILE_BYTES,
+} from '../../adapters/git-overlay/folder-line-diff.js';
+import { FolderSnapshotService } from '../../adapters/git-overlay/folder-snapshot-service.js';
+import { parseTurnSnapshotMeta } from '../../adapters/git-overlay/snapshot-diff-helpers.js';
+import { TurnSnapshotService } from '../../adapters/git-overlay/turn-snapshot-service.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
+import { EMPTY_GIT_TREE_OID } from '../../adapters/git-overlay/worktree-types.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
+import { WorktreeSnapshotService } from '../../adapters/git-overlay/worktree-snapshot-service.js';
 
 const tempRoots: string[] = [];
 

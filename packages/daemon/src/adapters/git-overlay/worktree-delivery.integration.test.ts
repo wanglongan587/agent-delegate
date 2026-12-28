@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -5,22 +6,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { type PlannerChannel } from '@agent-delegate/contracts';
-import { EventBus } from '../../adapters/bus/event-bus.js';
+import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
-import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
-import { DoctorService } from '../doctor/doctor-service.js';
-import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
+import { SqliteStore } from '../sqlite/sqlite-store.js';
+import { CodexQuotaClient } from '../../application/doctor/codex-quota-client.js';
+import { DoctorService } from '../../application/doctor/doctor-service.js';
+import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import {
   McpPermissionServer,
   type ActiveMcpSession,
-} from '../../adapters/drivers/core/mcp-permission-server.js';
-import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
-import { DriverRunService } from '../runs/index.js';
-import { ProcessSupervisor } from '../../adapters/supervisor/process-supervisor.js';
-import { DagOrchestrator } from './dag-orchestrator.js';
-import { PlanService } from './plan-service.js';
+} from '../drivers/core/mcp-permission-server.js';
+import { PermissionBroker } from '../drivers/core/permission-broker.js';
+import { SessionOverlay } from './session-overlay.js';
+import { DriverRunService } from '../../application/runs/index.js';
+import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
+import { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
+import { PlanService } from '../../application/plans/plan-service.js';
 import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { WorktreeManager } from './worktree-manager.js';
@@ -357,6 +358,7 @@ describe(
       });
       const worktreeManager = new WorktreeManager({ statePaths: paths });
       const orchestrator = new DagOrchestrator({
+        verifyCommandRunner: defaultVerifyCommandRunner,
         store,
         workspacesRepo: store.repos.workspaces,
         rosterAgentsRepo: store.repos.rosterAgents,
@@ -671,6 +673,7 @@ describe(
           },
         });
         const orchestrator = new DagOrchestrator({
+          verifyCommandRunner: defaultVerifyCommandRunner,
           store,
           workspacesRepo: store.repos.workspaces,
           rosterAgentsRepo: store.repos.rosterAgents,
@@ -807,6 +810,7 @@ describe(
         });
         const worktreeManager = new WorktreeManager({ statePaths: paths });
         const orchestrator = new DagOrchestrator({
+          verifyCommandRunner: defaultVerifyCommandRunner,
           store,
           workspacesRepo: store.repos.workspaces,
           rosterAgentsRepo: store.repos.rosterAgents,

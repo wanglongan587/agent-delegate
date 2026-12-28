@@ -20,8 +20,8 @@ import {
 } from '../../domain/plan/dag-reducer.js';
 import type { WorkspaceBaselinePort as WorkspaceBaseline } from '../../ports/session-overlay.js';
 import type { ActiveSubtaskExecution, DagOrchestratorContext } from './dag-orchestrator-types.js';
-import { summarizeCompletionText } from './verify-command-runner.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
+import { summarizeCompletionText } from '../../ports/worktree.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 function buildSubtaskExecutorPrompt(
   subtask: Subtask,

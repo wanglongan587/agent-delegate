@@ -25,7 +25,7 @@ import {
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
-import type { PrCommandInvocation } from '../../application/plans/worktree-types.js';
+import type { PrCommandInvocation } from '../../ports/worktree.js';
 import { createM5PlanRoutes, type M5PlanRouteDeps } from './index.js';
 import {
   cleanupDir,

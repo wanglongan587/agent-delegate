@@ -24,7 +24,7 @@ import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
 import type { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
-import type { WorktreeManager } from '../../application/plans/worktree-manager.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
 
 export class AllowPathOverlapError extends Error {
   readonly code = 'ALLOW_PATHS_OVERLAP';

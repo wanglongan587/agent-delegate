@@ -32,22 +32,8 @@ import {
   type WorkspaceWorktreePort,
 } from '../../ports/workspace-vcs.js';
 import { initializeEmptyMarkdownMemory, removeMemoryFileIfPresent } from './memory-files.js';
-import { DaemonServiceError } from './service-errors.js';
-import {
-  createRedactedRepoPathError,
-  detectGitDefaultBranch,
-  enrichWorkspaceWithLiveHead,
-  ensureWorkspaceMemoryDirectoryHierarchy,
-  formatRedactedPathLabel,
-  isInsideGitWorkTree,
-  isSameOrContainedDir,
-  mergeUniqueStrings,
-  parseWorktreeIncludeFile,
-  scanRootDocs,
-  validateAndCanonicalizeDirectory,
-  validateAndCanonicalizeGitRepo,
-  validateWorktreeIncludeEntry,
-} from './workspace-git-probe.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
+import type { WorkspaceGitProbePort } from '../../ports/worktree.js';
 import {
   readWorkspaceMemoryRecord,
   syncWorkspaceMemoryWithRepoDoc,
@@ -62,6 +48,7 @@ export interface WorkspaceServiceOptions {
   readonly executionPlansRepo?: ExecutionPlansRepository;
   readonly subtasksRepo?: SubtasksRepository;
   readonly worktreeManager?: WorkspaceWorktreePort;
+  readonly gitProbe?: WorkspaceGitProbePort;
   readonly onBeforeDeleteWorkspace?: (workspace: Workspace) => Promise<void> | void;
   readonly onFolderWorkspaceCreated?: (workspace: Workspace) => Promise<void> | void;
   readonly onBeforeSilentGitInit?: (workspace: Workspace) => Promise<void> | void;
@@ -78,6 +65,7 @@ export class WorkspaceService {
   private readonly executionPlansRepo: ExecutionPlansRepository | undefined;
   private readonly subtasksRepo: SubtasksRepository | undefined;
   private readonly worktreeManager: WorkspaceWorktreePort | undefined;
+  private readonly gitProbe: WorkspaceGitProbePort;
   private readonly onBeforeDeleteWorkspace:
     ((workspace: Workspace) => Promise<void> | void) | undefined;
   private readonly onFolderWorkspaceCreated:
@@ -98,6 +86,14 @@ export class WorkspaceService {
     this.executionPlansRepo = options.executionPlansRepo;
     this.subtasksRepo = options.subtasksRepo;
     this.worktreeManager = options.worktreeManager;
+    if (options.gitProbe === undefined) {
+      throw new DaemonServiceError(
+        500,
+        'GIT_PROBE_MISSING',
+        'WorkspaceService gitProbe port is not configured.',
+      );
+    }
+    this.gitProbe = options.gitProbe;
     this.onBeforeDeleteWorkspace = options.onBeforeDeleteWorkspace;
     this.onFolderWorkspaceCreated = options.onFolderWorkspaceCreated;
     this.onBeforeSilentGitInit = options.onBeforeSilentGitInit;
@@ -112,12 +108,13 @@ export class WorkspaceService {
       statePaths: this.statePaths,
       workspacesRepo: this.workspacesRepo,
       eventBus: this.eventBus,
+      gitProbe: this.gitProbe,
       now: this.now,
     };
   }
 
   listWorkspaces(): Workspace[] {
-    return this.workspacesRepo.list().map((ws) => enrichWorkspaceWithLiveHead(ws));
+    return this.workspacesRepo.list().map((ws) => this.gitProbe.enrichWorkspaceWithLiveHead(ws));
   }
 
   getWorkspace(id: string): Workspace {
@@ -135,7 +132,7 @@ export class WorkspaceService {
         `Workspace "${parsedId.data}" not found.`,
       );
     }
-    return enrichWorkspaceWithLiveHead(ws);
+    return this.gitProbe.enrichWorkspaceWithLiveHead(ws);
   }
 
   createWorkspace(rawInput: unknown): Workspace {
@@ -164,31 +161,31 @@ export class WorkspaceService {
           'Directory path is required for folder or zero-config workspace import.',
         );
       }
-      const realDirPath = validateAndCanonicalizeDirectory(targetRawDir);
+      const realDirPath = this.gitProbe.validateAndCanonicalizeDirectory(targetRawDir);
       name = input.name ?? (path.basename(realDirPath) || realDirPath);
 
-      const isGit = input.kind !== 'folder' && isInsideGitWorkTree(realDirPath);
+      const isGit = input.kind !== 'folder' && this.gitProbe.isInsideGitWorkTree(realDirPath);
       if (isGit) {
         kind = 'git';
         repoPath = realDirPath;
         defaultBranch =
           input.defaultBranch !== undefined && input.defaultBranch !== null
             ? input.defaultBranch
-            : detectGitDefaultBranch(realDirPath);
+            : this.gitProbe.detectGitDefaultBranch(realDirPath);
         worktreeInitHook = input.worktreeInitHook ?? null;
-        const parsedInclude = parseWorktreeIncludeFile(realDirPath);
+        const parsedInclude = this.gitProbe.parseWorktreeIncludeFile(realDirPath);
         const inputInclude = (input.worktreeInclude ?? []).map((entry) =>
-          validateWorktreeIncludeEntry(entry, 'worktreeInclude'),
+          this.gitProbe.validateWorktreeIncludeEntry(entry, 'worktreeInclude'),
         );
-        worktreeInclude = mergeUniqueStrings(parsedInclude, inputInclude);
-        linkedRepoDocPaths = mergeUniqueStrings(
+        worktreeInclude = this.gitProbe.mergeUniqueStrings(parsedInclude, inputInclude);
+        linkedRepoDocPaths = this.gitProbe.mergeUniqueStrings(
           input.linkedRepoDocPaths,
-          scanRootDocs(realDirPath),
+          this.gitProbe.scanRootDocs(realDirPath),
         );
       } else {
         if (input.kind === 'git') {
-          const label = formatRedactedPathLabel(realDirPath);
-          throw createRedactedRepoPathError(
+          const label = this.gitProbe.formatRedactedPathLabel(realDirPath);
+          throw this.gitProbe.createRedactedRepoPathError(
             'NOT_A_GIT_REPO',
             'NOT_A_GIT_WORK_TREE',
             realDirPath,
@@ -200,33 +197,33 @@ export class WorkspaceService {
         defaultBranch = null;
         worktreeInitHook = null;
         worktreeInclude = [];
-        linkedRepoDocPaths = mergeUniqueStrings(
+        linkedRepoDocPaths = this.gitProbe.mergeUniqueStrings(
           input.linkedRepoDocPaths,
-          scanRootDocs(realDirPath),
+          this.gitProbe.scanRootDocs(realDirPath),
         );
       }
     } else {
       name = input.name!;
       if (input.repoPath !== undefined && input.repoPath !== null) {
         kind = 'git';
-        repoPath = validateAndCanonicalizeGitRepo(input.repoPath);
+        repoPath = this.gitProbe.validateAndCanonicalizeGitRepo(input.repoPath);
         defaultBranch =
           input.defaultBranch !== undefined && input.defaultBranch !== null
             ? input.defaultBranch
-            : detectGitDefaultBranch(repoPath);
+            : this.gitProbe.detectGitDefaultBranch(repoPath);
         worktreeInitHook = input.worktreeInitHook ?? null;
-        const parsedInclude = parseWorktreeIncludeFile(repoPath);
+        const parsedInclude = this.gitProbe.parseWorktreeIncludeFile(repoPath);
         const inputInclude = (input.worktreeInclude ?? []).map((entry) =>
-          validateWorktreeIncludeEntry(entry, 'worktreeInclude'),
+          this.gitProbe.validateWorktreeIncludeEntry(entry, 'worktreeInclude'),
         );
-        worktreeInclude = mergeUniqueStrings(parsedInclude, inputInclude);
+        worktreeInclude = this.gitProbe.mergeUniqueStrings(parsedInclude, inputInclude);
         linkedRepoDocPaths = [...input.linkedRepoDocPaths];
       }
     }
 
     const id = EntityIdSchema.parse(this.idGenerator());
     const createdAt = this.now();
-    ensureWorkspaceMemoryDirectoryHierarchy(this.statePaths);
+    this.gitProbe.ensureWorkspaceMemoryDirectoryHierarchy(this.statePaths);
     const memoryPath = resolveWorkspaceMemoryPath(this.statePaths, id);
     initializeEmptyMarkdownMemory(memoryPath);
 
@@ -266,7 +263,7 @@ export class WorkspaceService {
       payload: { workspace },
     });
 
-    return enrichWorkspaceWithLiveHead(workspace);
+    return this.gitProbe.enrichWorkspaceWithLiveHead(workspace);
   }
 
   async silentGitInit(id: string, rawInput?: unknown): Promise<SilentGitInitResponse> {
@@ -346,7 +343,7 @@ export class WorkspaceService {
       await this.onAfterSilentGitInit(existing);
     }
 
-    const parsedInclude = parseWorktreeIncludeFile(initRes.gitTopLevel);
+    const parsedInclude = this.gitProbe.parseWorktreeIncludeFile(initRes.gitTopLevel);
     const updatedAt = this.now();
     const updated = this.workspacesRepo.update(existing.id, {
       kind: 'git',
@@ -363,7 +360,7 @@ export class WorkspaceService {
       );
     }
 
-    const enriched = enrichWorkspaceWithLiveHead(updated);
+    const enriched = this.gitProbe.enrichWorkspaceWithLiveHead(updated);
 
     this.eventBus.publish({
       event_type: 'workspace.updated',
@@ -413,17 +410,17 @@ export class WorkspaceService {
           );
         }
         if (nextKind === 'folder') {
-          nextRepoPath = validateAndCanonicalizeDirectory(patch.repoPath);
+          nextRepoPath = this.gitProbe.validateAndCanonicalizeDirectory(patch.repoPath);
           nextDefaultBranch = null;
         } else {
-          nextRepoPath = validateAndCanonicalizeGitRepo(patch.repoPath);
+          nextRepoPath = this.gitProbe.validateAndCanonicalizeGitRepo(patch.repoPath);
           nextKind = 'git';
           if (
             existing.repoPath === null &&
             patch.defaultBranch === undefined &&
             existing.defaultBranch === null
           ) {
-            nextDefaultBranch = detectGitDefaultBranch(nextRepoPath);
+            nextDefaultBranch = this.gitProbe.detectGitDefaultBranch(nextRepoPath);
           }
         }
       }
@@ -443,9 +440,9 @@ export class WorkspaceService {
         );
       }
       if (patch.kind === 'git' && nextRepoPath !== null) {
-        nextRepoPath = validateAndCanonicalizeGitRepo(nextRepoPath);
+        nextRepoPath = this.gitProbe.validateAndCanonicalizeGitRepo(nextRepoPath);
         if (patch.defaultBranch === undefined && existing.defaultBranch === null) {
-          nextDefaultBranch = detectGitDefaultBranch(nextRepoPath);
+          nextDefaultBranch = this.gitProbe.detectGitDefaultBranch(nextRepoPath);
         }
       } else if (patch.kind === 'folder' && patch.defaultBranch === undefined) {
         nextDefaultBranch = null;
@@ -475,9 +472,9 @@ export class WorkspaceService {
       patch.worktreeInitHook !== undefined ? patch.worktreeInitHook : existing.worktreeInitHook;
     const nextWorktreeInclude =
       patch.worktreeInclude !== undefined
-        ? mergeUniqueStrings(
+        ? this.gitProbe.mergeUniqueStrings(
             patch.worktreeInclude.map((entry) =>
-              validateWorktreeIncludeEntry(entry, 'worktreeInclude'),
+              this.gitProbe.validateWorktreeIncludeEntry(entry, 'worktreeInclude'),
             ),
           )
         : patch.repoPath === null || nextKind === 'folder'
@@ -554,13 +551,16 @@ export class WorkspaceService {
       payload: { workspace: updated },
     });
 
-    return enrichWorkspaceWithLiveHead(updated);
+    return this.gitProbe.enrichWorkspaceWithLiveHead(updated);
   }
 
   private removeContainedWorktreeDirBestEffort(parentDir: string, candidatePath: string): void {
     try {
       const resolved = path.resolve(candidatePath);
-      if (isSameOrContainedDir(parentDir, resolved) && resolved !== path.resolve(parentDir)) {
+      if (
+        this.gitProbe.isSameOrContainedDir(parentDir, resolved) &&
+        resolved !== path.resolve(parentDir)
+      ) {
         fs.rmSync(resolved, { recursive: true, force: true });
       }
     } catch {

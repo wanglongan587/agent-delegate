@@ -57,7 +57,6 @@ import type {
   EnsureDirectChannelWorktreeResult,
   GetPlanDiffInput,
   GetSubtaskDiffInput,
-  GitExecResult,
   MergeDirectChannelWorktreeInput,
   MergeDirectChannelWorktreeResult,
   MergeIntegrationToTargetInput,
@@ -73,6 +72,9 @@ import type {
   SyncSubtaskWorktreeWithIntegrationResult,
   VerifySubtaskAllowPathsInput,
   VerifySubtaskAllowPathsResult,
+} from '../../ports/worktree.js';
+import type {
+  GitExecResult,
   WorktreeManagerOptions,
   WorktreeRuntimeContext,
 } from './worktree-types.js';
