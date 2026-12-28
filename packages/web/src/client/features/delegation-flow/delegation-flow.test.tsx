@@ -6,10 +6,14 @@ import {
   applyDomainEventToTraceFrame,
   buildDelegationTraceFrameFromReceipt,
   buildDelegationTraceFrameFromRule,
-  describeTopologyPattern,
-  type DelegationTraceFrame,
-  type TurnTraceStatus,
+  buildIdleGroupOverviewFrame,
 } from './trace-model.js';
+import {
+  computeFocusNodeSet,
+  computeLineage,
+  getEffectiveNodeStates,
+  remapEdgesForView,
+} from './trace-graph-ops.js';
 import {
   collectObstacleRects,
   computeEdgeGeometry,
@@ -21,22 +25,20 @@ import {
 import {
   BASE_FLOW_EDGES,
   BASE_FLOW_NODES,
-  buildIdleGroupOverviewFrame,
-  computeFocusNodeSet,
-  computeLineage,
+  describeTopologyPattern,
   FLOW_DRY_RUN_SAMPLES,
   FLOW_LANES,
-  getEffectiveNodeStates,
   hydrateFlowNodes,
-  remapEdgesForView,
   type DelegationStepItem,
+  type DelegationTraceFrame,
   type EdgeTone,
   type FlowCanvasMode,
   type FlowEdgeSpec,
   type FlowNodeSpec,
   type FlowNodeView,
   type NodeVisualTone,
-} from './trace-model.js';
+  type TurnTraceStatus,
+} from './trace-types.js';
 
 const NOW = '2026-12-26T00:00:00.000Z';
 const mkAgent = (

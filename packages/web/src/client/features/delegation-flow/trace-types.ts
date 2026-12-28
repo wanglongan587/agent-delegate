@@ -99,7 +99,7 @@ export interface DelegationStepItem {
   readonly meta?: string;
 }
 
-interface TopologyPatternSummary {
+export interface TopologyPatternSummary {
   readonly kind: 'direct' | 'direct_review' | 'planner_dag' | 'readonly_review' | 'verification';
   readonly label: string;
   readonly shortLabel: string;
