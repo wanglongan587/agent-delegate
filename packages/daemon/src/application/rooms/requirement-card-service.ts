@@ -33,7 +33,7 @@ import {
   renderRequirementCardMarkdown,
   type RequirementCardExtractionResult,
 } from './requirement-card-extraction.js';
-import { DaemonServiceError, isSqliteForeignKeyError } from '../workspaces/service-errors.js';
+import { DaemonServiceError, isSqliteForeignKeyError } from '../../ports/service-errors.js';
 import type { GroupService } from './group-service.js';
 
 const WAIT_TIMEOUT_BUFFER_MS = 2_000;

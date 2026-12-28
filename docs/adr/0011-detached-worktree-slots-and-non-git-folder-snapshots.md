@@ -2,8 +2,8 @@
 
 - **Status**: Accepted (refines [ADR 0004](./0004-two-tier-git-worktrees-with-planner-integration-branch.md) & supersedes [ADR 0007](./0007-v4-windows-desktop-unified-workbench.md) §4)
 - **Date**: 2026-06-01
-<!-- @symbols: ../../packages/daemon/src/application/plans/worktree-snapshot-service.ts#WorktreeSnapshotService,DEFAULT_WORKTREE_MAX_SLOTS -->
-<!-- @symbols: ../../packages/daemon/src/application/plans/folder-snapshot-service.ts#FolderSnapshotService -->
+<!-- @symbols: ../../packages/daemon/src/adapters/git-overlay/worktree-snapshot-service.ts#WorktreeSnapshotService -->
+<!-- @symbols: ../../packages/daemon/src/adapters/git-overlay/folder-snapshot-service.ts#FolderSnapshotService -->
 
 ## Context
 

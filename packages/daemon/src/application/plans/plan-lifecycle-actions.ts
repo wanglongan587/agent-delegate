@@ -16,7 +16,7 @@ import {
 } from '@agent-delegate/contracts';
 import { computePausedSubtaskResumeTargets } from '../../domain/plan/dag-reducer.js';
 import { isPlanResolvedForDelivery } from '../../domain/plan/plan-readiness.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   parsePlanEntityId,
   type PlanServiceContext,
@@ -24,8 +24,8 @@ import {
   requireWorkspace,
   rethrowWorktreeError,
 } from './plan-service-helpers.js';
-import type { WorktreeManager } from './worktree-manager.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 export async function approvePlanImpl(
   ctx: PlanServiceContext,

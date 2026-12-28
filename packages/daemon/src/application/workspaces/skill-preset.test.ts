@@ -24,10 +24,10 @@ import {
   type StatePaths,
 } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/index.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   BUILTIN_ROSTER_PRESETS,
   BUILTIN_SKILL_SPECS,
-  DaemonServiceError,
   getDefaultSkillScanRoots,
   PRESETS_INITIALIZED_MARKER_FILENAME,
   PRESETS_V4_INITIALIZED_MARKER_FILENAME,

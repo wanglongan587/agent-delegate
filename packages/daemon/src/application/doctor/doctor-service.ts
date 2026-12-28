@@ -11,18 +11,17 @@ import {
 } from '@agent-delegate/contracts';
 import type { ProbingDriverRegistryPort as DriverRegistry } from '../../ports/agent-driver.js';
 import { buildScrubbedEnv } from '../../config/env-sanitizer.js';
-import {
-  awaitAbortedProbes,
-  runProbeCommand,
-  withProbeAbortSignal,
-} from '../../config/probe-runner.js';
-import type { CodexQuotaClient } from './codex-quota-client.js';
+import type {
+  CodexQuotaClientPort as CodexQuotaClient,
+  CommandProbeRunnerPort,
+} from '../../ports/host-probe.js';
 
 export const DEFAULT_DOCTOR_PROBE_TIMEOUT_MS = 10_000;
 
 export interface DoctorServiceOptions {
   readonly registry: DriverRegistry;
   readonly quotaClient: CodexQuotaClient;
+  readonly probeRunner?: CommandProbeRunnerPort;
   readonly stateDir: string;
   readonly supervisorBackend: ProcessBackend;
   readonly sqliteWal: boolean;
@@ -67,6 +66,7 @@ function buildHostInfo(): DoctorHostInfo {
 export class DoctorService {
   private readonly registry: DriverRegistry;
   private readonly quotaClient: CodexQuotaClient;
+  private readonly probeRunner: CommandProbeRunnerPort;
   private readonly stateDir: string;
   private readonly supervisorBackend: ProcessBackend;
   private readonly sqliteWal: boolean;
@@ -106,6 +106,10 @@ export class DoctorService {
   constructor(options: DoctorServiceOptions) {
     this.registry = options.registry;
     this.quotaClient = options.quotaClient;
+    if (options.probeRunner === undefined) {
+      throw new Error('DoctorService probeRunner port is not configured.');
+    }
+    this.probeRunner = options.probeRunner;
     this.stateDir = options.stateDir;
     this.supervisorBackend = options.supervisorBackend;
     this.sqliteWal = options.sqliteWal;
@@ -351,7 +355,7 @@ export class DoctorService {
       (p): p is Promise<DoctorReport> => p !== null,
     );
     this.disposePromise = Promise.allSettled([
-      ...signals.map((sig) => awaitAbortedProbes(sig, 2000)),
+      ...signals.map((sig) => this.probeRunner.awaitAbortedProbes(sig, 2000)),
       ...pendingScans,
     ]).then(() => {});
     return this.disposePromise;
@@ -359,7 +363,7 @@ export class DoctorService {
 
   private async probeGit(timeoutMs: number, signal?: AbortSignal): Promise<GitDoctorStatus> {
     const executablePath = pathLikeBinary(this.gitBinary) ? this.gitBinary : 'git';
-    const res = await runProbeCommand({
+    const res = await this.probeRunner.runProbeCommand({
       binary: this.gitBinary,
       args: ['--version'],
       env: buildScrubbedEnv(undefined, this.env ?? process.env),
@@ -421,7 +425,7 @@ export class DoctorService {
     // moment this scan is superseded, without changing the frozen DriverProbeOptions contract.
     const probeRound = (): Promise<AdapterDoctorStatus[]> =>
       signal !== undefined
-        ? withProbeAbortSignal(signal, () => this.registry.probeAll(probeOpts))
+        ? this.probeRunner.withProbeAbortSignal(signal, () => this.registry.probeAll(probeOpts))
         : this.registry.probeAll(probeOpts);
     const [adapters, git] = await Promise.all([probeRound(), this.probeGit(timeoutMs, signal)]);
 

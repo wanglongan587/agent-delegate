@@ -6,7 +6,7 @@ import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import type { ActiveMcpSessionPort } from '../../ports/runtime.js';
 import type { ActiveSubtaskExecution, DagOrchestratorContext } from './dag-orchestrator-types.js';
 import { runSubtaskLifecycleImpl } from './dag-subtask-lifecycle.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { startTier1DelegationImpl } from './quick-delegation-runner.js';
 
 const TS = '2026-12-27T12:00:00.000Z';
