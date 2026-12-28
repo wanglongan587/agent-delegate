@@ -37,7 +37,7 @@ import {
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { reconcileInterruptedChannelRunsOnStartup } from '../../composition/startup-run-reconciler.js';
 import { SkillService } from '../workspaces/skill-service.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
 import { WorktreeManager } from './worktree-manager.js';
 
