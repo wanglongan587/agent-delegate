@@ -23,7 +23,7 @@ import {
   writePrivateFileAtomic,
 } from '../../config/index.js';
 import { MAX_SKILL_SCAN_DEPTH, MAX_SKILL_SCAN_ENTRIES } from '../../ports/workspace-vcs.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 
 export interface ScannedTreeEntry {
   readonly relativeSegments: readonly string[];

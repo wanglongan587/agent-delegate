@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (refined by [ADR 0011](./0011-detached-worktree-slots-and-non-git-folder-snapshots.md))
 - **Date**: 2026-03-01
-<!-- @symbols: ../../packages/daemon/src/application/plans/worktree-manager.ts#WorktreeManager -->
+<!-- @symbols: ../../packages/daemon/src/adapters/git-overlay/worktree-manager.ts#WorktreeManager -->
 <!-- @symbols: ../../packages/daemon/src/domain/allow-paths/path-policy.ts#checkPathsAgainstAllowPaths -->
 
 对于绑定 Git 仓库的执行计划，放弃 `v1.0.0` 单层散装分支（跑完 N 个任务留 N 个分支由用户手动合并）以及单工作区排队串行修改的做法，改为**双层 Git Worktree 拓扑**：立项时先从基线切出独立的**集成工作树（Integration Worktree）**（若主目录存在未提交改动，支持无损提取脏改动快照作为集成分支起点而不触碰主目录），再从集成分支为每个并行子任务切出独立的**子任务工作树（Subtask Worktree）**；子任务经规划者审查通过后合入集成工作树完成整体联调，最终仅向用户呈现一份干净的总 Diff 一键合回主分支，并自动回收历史临时工作树。

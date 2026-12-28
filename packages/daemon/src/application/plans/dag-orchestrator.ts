@@ -22,7 +22,7 @@ import {
   selectSchedulableSubtasks,
 } from '../../domain/plan/dag-reducer.js';
 import { handoffToAntigravityCompanion } from '../routing/antigravity-companion.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
 import {
   type ActiveSubtaskExecution,
@@ -40,10 +40,6 @@ import {
 } from './dag-orchestrator-types.js';
 import { startSubtaskExecutionImpl } from './dag-subtask-executor.js';
 import { cancelTier1PlanImpl, startTier1DelegationImpl } from './quick-delegation-runner.js';
-import {
-  readSubtaskRunLogEntriesFromDisk,
-  runVerifyCommandProcess,
-} from './verify-command-runner.js';
 import { WakeupChannelCoordinator } from './wakeup-channel-coordinator.js';
 
 /**
@@ -580,7 +576,15 @@ export class DagOrchestrator {
     cwd: string,
     signal?: AbortSignal,
   ): Promise<{ readonly exitCode: number; readonly outputTail: string }> {
-    return runVerifyCommandProcess({
+    const runner = this.opts.verifyCommandRunner;
+    if (runner === undefined) {
+      throw new DaemonServiceError(
+        500,
+        'VERIFY_RUNNER_MISSING',
+        'DagOrchestrator verifyCommandRunner port is not configured.',
+      );
+    }
+    return runner.runVerifyCommandProcess({
       command,
       cwd,
       timeoutMs: this.verifyTimeoutMs,
@@ -729,7 +733,15 @@ export class DagOrchestrator {
   }
 
   readSubtaskRunLogEntries(run: SubtaskRun, tailLines: number): SubtaskLogEntry[] {
-    return readSubtaskRunLogEntriesFromDisk({
+    const runner = this.opts.verifyCommandRunner;
+    if (runner === undefined) {
+      throw new DaemonServiceError(
+        500,
+        'VERIFY_RUNNER_MISSING',
+        'DagOrchestrator verifyCommandRunner port is not configured.',
+      );
+    }
+    return runner.readSubtaskRunLogEntriesFromDisk({
       statePaths: this.opts.statePaths,
       processRunsRepo: this.opts.processRunsRepo,
       run,

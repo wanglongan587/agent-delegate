@@ -1,3 +1,4 @@
+import { workspaceGitProbeAdapter } from '../adapters/git-overlay/workspace-git-probe.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DiffScope } from '@agent-delegate/contracts';
@@ -14,16 +15,11 @@ import { OpenCodeDriver } from '../adapters/drivers/opencode/index.js';
 import { PiDriver } from '../adapters/drivers/pi/index.js';
 import type { GroupService } from '../application/rooms/index.js';
 import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
-import type {
-  DagOrchestrator,
-  FolderSnapshotService,
-  WorktreeManager,
-} from '../application/plans/index.js';
-import {
-  type ChannelQueueService,
-  DaemonServiceError,
-  WorkspaceService,
-} from '../application/workspaces/index.js';
+import type { FolderSnapshotService } from '../adapters/git-overlay/folder-snapshot-service.js';
+import type { WorktreeManager } from '../adapters/git-overlay/worktree-manager.js';
+import type { DagOrchestrator } from '../application/plans/index.js';
+import { DaemonServiceError } from '../ports/service-errors.js';
+import { type ChannelQueueService, WorkspaceService } from '../application/workspaces/index.js';
 import type { ConfigureM5ServerContext } from './runtime-types.js';
 
 export function createRegisteredDriverRegistry(params: {
@@ -115,6 +111,7 @@ export function createWorkspaceServiceWithHooks(params: {
     params;
 
   return new WorkspaceService({
+    gitProbe: workspaceGitProbeAdapter,
     statePaths: ctx.paths,
     workspacesRepo: ctx.store.repos.workspaces,
     eventBus: ctx.eventBus,

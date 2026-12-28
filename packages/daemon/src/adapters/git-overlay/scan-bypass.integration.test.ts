@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import { FAKE_CLAUDE as FAKE_CLAUDE_BIN, FAKE_PI as FAKE_PI_BIN } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -22,7 +23,7 @@ import { captureWorkspaceBaseline } from './baseline-scanner.js';
 import { verifyAllowPaths } from './workspace-allow-paths-verifier.js';
 import { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import { PlanService } from '../../application/plans/plan-service.js';
-import { WorktreeManager } from '../../application/plans/worktree-manager.js';
+import { WorktreeManager } from './worktree-manager.js';
 import { SessionOverlay } from './session-overlay.js';
 import { DriverRunService } from '../../application/runs/index.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
@@ -236,6 +237,7 @@ describe(
 
         const worktreeManager = new WorktreeManager({ statePaths: paths });
         const orchestrator = new DagOrchestrator({
+          verifyCommandRunner: defaultVerifyCommandRunner,
           store,
           workspacesRepo: store.repos.workspaces,
           rosterAgentsRepo: store.repos.rosterAgents,

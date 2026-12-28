@@ -29,10 +29,10 @@ import type { SqliteTransactionStorePort as SqliteStoreLike } from '../../ports/
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import type { RoutingGroupService } from '../routing/routing-group-service.js';
 import type { TaskTriageRouter } from '../routing/task-triage-router.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { DagOrchestrator } from './dag-orchestrator.js';
-import type { WorktreeManager } from './worktree-manager.js';
-import type { WorktreeSnapshotService } from './worktree-snapshot-service.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
+import type { WorktreeSnapshotServicePort as WorktreeSnapshotService } from '../../ports/worktree.js';
 
 export interface PlanServiceOptions {
   readonly store: SqliteStoreLike;

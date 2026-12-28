@@ -28,8 +28,8 @@ import type {
   SubtaskDiffResult,
   VerifySubtaskAllowPathsInput,
   VerifySubtaskAllowPathsResult,
-  WorktreeRuntimeContext,
-} from './worktree-types.js';
+} from '../../ports/worktree.js';
+import type { WorktreeRuntimeContext } from './worktree-types.js';
 import {
   loadSubtaskUntrackedBaseline,
   partitionUntrackedBaselineStatus,

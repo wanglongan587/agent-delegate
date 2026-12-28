@@ -10,14 +10,14 @@ import {
 } from '@agent-delegate/contracts';
 import { isTier1ExecutionPlan, TIER1_PLAN_SUMMARY_PREFIX } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   type DagOrchestratorContext,
   resolveChannelRequirementCardId,
   type StartTier1DelegationInput,
 } from './dag-orchestrator-types.js';
-import type { WorktreeManager } from './worktree-manager.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 export async function startTier1DelegationImpl(
   ctx: DagOrchestratorContext,

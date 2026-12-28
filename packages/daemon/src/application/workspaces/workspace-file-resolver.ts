@@ -15,7 +15,7 @@ import type {
 } from '../../ports/repositories.js';
 import type { WorktreeSnapshotsRepositoryPort as WorktreeSnapshotsRepository } from '../../ports/repositories.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   assertNoSymlinksAlongAbsolutePath,
   assertNoSymlinksAlongSegments,

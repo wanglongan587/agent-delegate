@@ -1,14 +1,15 @@
+import { workspaceGitProbeAdapter } from './workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { EventBus } from '../../adapters/bus/event-bus.js';
+import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
-import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
-import { WorkspaceService } from '../workspaces/workspace-service.js';
+import { SqliteStore } from '../sqlite/sqlite-store.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
+import { WorkspaceService } from '../../application/workspaces/workspace-service.js';
 import { DiffRevertService } from './diff-revert-service.js';
 import { FolderSnapshotService } from './folder-snapshot-service.js';
 import { TurnSnapshotService } from './turn-snapshot-service.js';
@@ -303,6 +304,7 @@ describe('DiffRevertService', () => {
 
       let activeRunFlag = false;
       const wsSvc = new WorkspaceService({
+        gitProbe: workspaceGitProbeAdapter,
         statePaths: paths,
         workspacesRepo: store.repos.workspaces,
         eventBus,
@@ -389,6 +391,7 @@ describe('DiffRevertService', () => {
 
       // silentGitInit maps 503 GIT_NOT_INSTALLED when git binary unavailable
       const wsNoGit = new WorkspaceService({
+        gitProbe: workspaceGitProbeAdapter,
         statePaths: paths,
         workspacesRepo: store.repos.workspaces,
         eventBus,

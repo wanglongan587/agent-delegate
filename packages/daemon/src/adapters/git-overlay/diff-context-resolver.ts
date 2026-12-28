@@ -6,7 +6,7 @@ import type {
   TurnFsSnapshot,
   Workspace,
 } from '@agent-delegate/contracts';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { getScopeLabel, selectLatestEffectiveTurnSnapshot } from './diff-patch-helpers.js';
 import type { DiffComputationContext, DiffRevertDeps } from './diff-revert-types.js';
 import {

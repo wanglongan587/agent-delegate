@@ -19,10 +19,9 @@ import {
   type CreateIntegrationWorktreeResult,
   type CreateSubtaskWorktreeInput,
   type CreateSubtaskWorktreeResult,
-  FALLBACK_GIT_IDENTITY_ARGS,
   type ResetSubtaskWorktreeInput,
-  type WorktreeRuntimeContext,
-} from './worktree-types.js';
+} from '../../ports/worktree.js';
+import { FALLBACK_GIT_IDENTITY_ARGS, type WorktreeRuntimeContext } from './worktree-types.js';
 import {
   captureSubtaskUntrackedBaseline,
   deleteSubtaskUntrackedBaseline,

@@ -34,7 +34,7 @@ import {
   makeIsolatedEnv,
   rawM3HttpRequest,
 } from '@agent-delegate/test-kit';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/process-supervisor.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';

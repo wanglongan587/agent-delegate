@@ -18,7 +18,7 @@ import {
 } from '@agent-delegate/contracts';
 import { computeContinueSubtaskTargetStatus } from '../../domain/plan/dag-reducer.js';
 import { isSubtaskReadyByDeps } from '../../domain/plan/plan-readiness.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   parsePlanEntityId,
   type PlanServiceContext,

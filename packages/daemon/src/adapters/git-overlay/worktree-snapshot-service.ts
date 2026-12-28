@@ -21,12 +21,15 @@ import type {
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { WorktreeSnapshotsRepositoryPort as WorktreeSnapshotsRepository } from '../../ports/repositories.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
+import {
+  DEFAULT_WORKTREE_MAX_SLOTS,
+  type RegisterOrTouchWorktreeSnapshotInput,
+  type SnapshotProtectionStatus,
+} from '../../ports/worktree.js';
 import type { WorktreeManager } from './worktree-manager.js';
 
-export const DEFAULT_WORKTREE_MAX_SLOTS = 15;
-
-export interface WorktreeSnapshotServiceOptions {
+interface WorktreeSnapshotServiceOptions {
   readonly statePaths: StatePaths;
   readonly worktreeSnapshotsRepo: WorktreeSnapshotsRepository;
   readonly worktreeManager: WorktreeManager;
@@ -41,22 +44,6 @@ export interface WorktreeSnapshotServiceOptions {
   readonly isStoreOpen?: () => boolean;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
-}
-
-export interface RegisterOrTouchWorktreeSnapshotInput {
-  readonly workspaceId: string;
-  readonly planId?: string | null;
-  readonly channelId?: string | null;
-  readonly worktreePath: string;
-  readonly baseCommit: string;
-  readonly headCommit?: string | null;
-  readonly branchName?: string | null;
-  readonly state?: WorktreeSnapshotState;
-}
-
-export interface SnapshotProtectionStatus {
-  readonly protected: boolean;
-  readonly protectedReason: 'running' | 'pinned' | null;
 }
 
 function safeRealpath(targetPath: string): string {

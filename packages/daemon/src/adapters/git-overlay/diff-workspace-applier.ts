@@ -10,7 +10,7 @@ import {
   type WorkspaceApplyResponse,
   WorkspaceApplyResponseSchema,
 } from '@agent-delegate/contracts';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   requireDiffWorkspace,
   resolveDiffTargetPlan,

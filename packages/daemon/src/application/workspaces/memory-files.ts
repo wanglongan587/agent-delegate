@@ -13,7 +13,7 @@ import {
   StateRootSecurityError,
   writePrivateFileAtomic,
 } from '../../config/index.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 
 export interface MarkdownMemoryReadResult {
   readonly contentMarkdown: string;

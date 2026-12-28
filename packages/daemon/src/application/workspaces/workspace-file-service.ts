@@ -22,7 +22,7 @@ import type {
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { WorktreeSnapshotsRepositoryPort as WorktreeSnapshotsRepository } from '../../ports/repositories.js';
 import type { ScopedDiffLookupPort, WorkspaceGitCommandPort } from '../../ports/workspace-vcs.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   type EffectiveRootContext,
   resolveWorkspaceEffectiveRootContext,

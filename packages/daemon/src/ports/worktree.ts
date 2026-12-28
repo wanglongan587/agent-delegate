@@ -1,32 +1,62 @@
 import type {
+  DiffDecisionResponse,
   DiffFileStat,
-  DiffFileStatus,
+  DiffRevertResponse,
+  DiffUndoResponse,
+  DiscardChannelWorktreeResponse,
   MergeStrategy,
+  RestoreWorktreeSnapshotResponse,
+  ScopedDiffResponse,
+  SubtaskLogEntry,
+  SubtaskRun,
   Workspace,
+  WorkspaceApplyResponse,
+  WorkspaceWorktreesResponse,
   WorktreeBaselineMode,
+  WorktreeSnapshot,
+  WorktreeSnapshotState,
 } from '@agent-delegate/contracts';
-import type { StatePaths } from '../../config/index.js';
-import type { WorktreeManagerErrorCode } from '../../ports/workspace-vcs.js';
-import type { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
+import type { ProcessRunsRepositoryPort } from './repositories.js';
+import type { DaemonServiceError } from './service-errors.js';
+import type { WorktreeManagerErrorCode } from './workspace-vcs.js';
 
-export const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
-export const DEFAULT_HOOK_TIMEOUT_MS = 120_000;
-export const DEFAULT_MAX_DIFF_BYTES = 512 * 1024;
-export const MAX_CAPTURE_OUTPUT_BYTES = 64 * 1024;
-export const OUTPUT_TAIL_CHARS = 8192;
-export const EMPTY_GIT_TREE_OID = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
-export const WORKTREE_INCLUDE_MAX_FILE_BYTES = 1024 * 1024;
-export const WORKTREE_INCLUDE_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
-export const WORKTREE_INCLUDE_MAX_FILES = 200;
-export const WORKTREE_INCLUDE_PATTERN_MAX_BYTES = 64 * 1024;
+export const DEFAULT_WORKTREE_MAX_SLOTS = 15;
+const MAX_SUBTASK_SUMMARY_CHARS = 2000;
 
-export const FALLBACK_GIT_IDENTITY_ARGS = [
-  '-c',
-  'user.name=agent-delegate',
-  '-c',
-  'user.email=agent-delegate@local',
-] as const;
+export function summarizeCompletionText(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAX_SUBTASK_SUMMARY_CHARS) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, MAX_SUBTASK_SUMMARY_CHARS - 3)}...`;
+}
+
+export interface WorktreeStatePathsPort {
+  readonly stateDir: string;
+  readonly memoriesDir: string;
+  readonly workspaceMemoriesDir: string;
+  readonly logsDir: string;
+  readonly worktreesDir: string;
+}
+
+export interface PlanDeliveryActionsPort {
+  mergePlan(
+    planId: string,
+    rawInput?: unknown,
+  ): Promise<{
+    readonly mergedCommit: string;
+    readonly targetBranch: string;
+    readonly cleanedWorktreePaths: readonly string[];
+  }>;
+  createPlanPr(
+    planId: string,
+    rawInput?: unknown,
+  ): Promise<{
+    readonly prUrl: string | null;
+    readonly prNumber: number | null;
+    readonly baseBranch: string;
+  }>;
+}
 
 export interface RepoStateInspection {
   readonly gitTopLevel: string;
@@ -352,17 +382,7 @@ export interface CreateDirectChannelPrInput {
   readonly commandRunner?: PrCommandRunner;
 }
 
-export interface WorktreeManagerOptions {
-  readonly statePaths: StatePaths;
-  readonly now?: () => string;
-  readonly hookTimeoutMs?: number;
-  readonly commandTimeoutMs?: number;
-  readonly maxDiffBytes?: number;
-  readonly prCommandRunner?: PrCommandRunner;
-  readonly stopWin32ProcessTreeFn?: typeof stopWin32ProcessTree;
-}
-
-export interface GitExecResult {
+export interface GitExecPortResult {
   readonly ok: boolean;
   readonly exitCode: number | null;
   readonly stdout: string;
@@ -370,66 +390,204 @@ export interface GitExecResult {
   readonly errnoCode?: string;
 }
 
-export interface ParsedStatusRecord {
-  readonly path: string;
-  readonly origPath?: string;
-  readonly xy: string;
-  readonly rawPath: string;
-}
-
-export interface GitWorktreeEntry {
-  readonly worktreePath: string;
-  readonly branchRef: string | null;
-}
-
-export interface ParsedNameStatusEntry {
-  readonly path: string;
-  readonly previousPath: string | null;
-  readonly status: DiffFileStatus;
-}
-
-export interface WorktreeRuntimeContext {
-  readonly statePaths: StatePaths;
-  readonly now: () => string;
-  readonly hookTimeoutMs: number;
-  readonly commandTimeoutMs: number;
-  readonly maxDiffBytes: number;
-  readonly defaultPrRunner: PrCommandRunner | undefined;
-  readonly withPlanLock: <T>(planId: string, fn: () => Promise<T>) => Promise<T>;
-  readonly execGit: (
+export interface WorktreeManagerPort {
+  withPlanLock<T>(planId: string, fn: () => Promise<T>): Promise<T>;
+  runGit(
     cwd: string,
     args: readonly string[],
     envOverrides?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<GitExecResult>;
-  readonly execGitOrThrow: (
+  ): Promise<GitExecPortResult>;
+  runGitOrThrow(
     cwd: string,
     args: readonly string[],
     code?: WorktreeManagerErrorCode,
     statusCode?: number,
     envOverrides?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<string>;
-  readonly execGitBuffer: (
+  ): Promise<string>;
+  execGitBuffer(
     cwd: string,
     args: readonly string[],
     envOverrides?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<Buffer>;
-  readonly runShellHookOrCommand: (input: {
-    readonly command: string;
-    readonly cwd: string;
-    readonly errorCode: 'WORKTREE_INIT_HOOK_FAILED' | 'VERIFY_COMMAND_FAILED';
-    readonly statusCode: number;
-    readonly label: string;
-  }) => Promise<void>;
-  readonly runPrCommandDefault: (invocation: PrCommandInvocation) => Promise<PrCommandResult>;
-  readonly resolvePlanRefOrHead: (
+  ): Promise<Buffer>;
+  inspectRepoState(repoPath: string, targetBranch?: string): Promise<RepoStateInspection>;
+  syncWorktreeIncludes(
+    repoRoot: string,
+    targetDir: string,
+    extraPatterns?: readonly string[],
+  ): Promise<readonly string[]>;
+  resolvePlanRefOrHead(
     repoDir: string,
     preferredWorktreeDir: string | null | undefined,
     refNames: readonly string[],
-  ) => Promise<string | null>;
-  readonly deleteRefBestEffort: (repoDir: string, fullRefName: string) => Promise<void>;
-  readonly inspectRepoState: (
-    repoPath: string,
-    targetBranch?: string,
-  ) => Promise<RepoStateInspection>;
-  readonly collectConflictFiles: (worktreeDir: string) => Promise<string[]>;
+  ): Promise<string | null>;
+  createIntegrationWorktree(
+    input: CreateIntegrationWorktreeInput,
+  ): Promise<CreateIntegrationWorktreeResult>;
+  createSubtaskWorktree(input: CreateSubtaskWorktreeInput): Promise<CreateSubtaskWorktreeResult>;
+  resetSubtaskWorktree(input: ResetSubtaskWorktreeInput): Promise<CreateSubtaskWorktreeResult>;
+  verifySubtaskAllowPaths(
+    input: VerifySubtaskAllowPathsInput,
+  ): Promise<VerifySubtaskAllowPathsResult>;
+  acceptAndMergeSubtask(input: AcceptAndMergeSubtaskInput): Promise<AcceptAndMergeSubtaskResult>;
+  syncSubtaskWorktreeWithIntegration(
+    input: SyncSubtaskWorktreeWithIntegrationInput,
+  ): Promise<SyncSubtaskWorktreeWithIntegrationResult>;
+  getPlanDiff(input: GetPlanDiffInput): Promise<PlanDiffResult>;
+  getSubtaskDiff(input: GetSubtaskDiffInput): Promise<SubtaskDiffResult>;
+  mergeIntegrationToTarget(
+    input: MergeIntegrationToTargetInput,
+  ): Promise<MergeIntegrationToTargetResult>;
+  getMergeReadiness(input: {
+    readonly planId: string;
+    readonly repoPath: string;
+    readonly targetBranch: string;
+    readonly integrationBranch: string;
+    readonly integrationWorktreePath?: string | null;
+  }): Promise<{ mainAhead: number; conflictFiles: string[]; conflictCheckSupported: boolean }>;
+  buildDeliveryCommitWithSkippedHunks(input: {
+    readonly planId: string;
+    readonly repoPath: string;
+    readonly integrationHeadSha: string;
+    readonly patchText: string;
+    readonly commitMessage?: string;
+  }): Promise<{ deliveryHeadSha: string }>;
+  createPullRequest(input: CreatePullRequestInput): Promise<CreatePullRequestResult>;
+  cleanupSubtaskWorktree(input: CleanupSubtaskWorktreeInput): Promise<CleanupWorktreesResult>;
+  cleanupPlanWorktrees(input: CleanupPlanWorktreesInput): Promise<CleanupWorktreesResult>;
+  ensureDirectChannelWorktree(
+    input: EnsureDirectChannelWorktreeInput,
+  ): Promise<EnsureDirectChannelWorktreeResult>;
+  removeDirectChannelWorktree(
+    input: RemoveDirectChannelWorktreeInput,
+  ): Promise<CleanupWorktreesResult>;
+  archiveWorktreeToSnapshotRef(
+    input: ArchiveWorktreeToSnapshotRefInput,
+  ): Promise<ArchiveWorktreeToSnapshotRefResult>;
+  restoreWorktreeFromSnapshotRef(
+    input: RestoreWorktreeFromSnapshotRefInput,
+  ): Promise<RestoreWorktreeFromSnapshotRefResult>;
+  silentGitInit(input: {
+    readonly dirPath: string;
+    readonly defaultBranch?: string;
+    readonly initialCommitMessage?: string;
+  }): Promise<{
+    readonly gitTopLevel: string;
+    readonly defaultBranch: string;
+    readonly initialCommit: string;
+  }>;
+  mergeDirectChannelWorktree(
+    input: MergeDirectChannelWorktreeInput,
+  ): Promise<MergeDirectChannelWorktreeResult>;
+  createDirectChannelPr(input: CreateDirectChannelPrInput): Promise<CreatePullRequestResult>;
+}
+
+export interface RegisterOrTouchWorktreeSnapshotInput {
+  readonly workspaceId: string;
+  readonly planId?: string | null;
+  readonly channelId?: string | null;
+  readonly worktreePath: string;
+  readonly baseCommit: string;
+  readonly headCommit?: string | null;
+  readonly branchName?: string | null;
+  readonly state?: WorktreeSnapshotState;
+}
+
+export interface SnapshotProtectionStatus {
+  readonly protected: boolean;
+  readonly protectedReason: 'running' | 'pinned' | null;
+}
+
+export interface WorktreeSnapshotServicePort {
+  setOnBeforeArchiveWorktree(
+    hook: ((snapshot: WorktreeSnapshot) => Promise<void> | void) | undefined,
+  ): void;
+  registerOrTouchWorktreeSnapshot(input: RegisterOrTouchWorktreeSnapshotInput): WorktreeSnapshot;
+  markWorktreeStateByPath(
+    workspaceId: string,
+    worktreePath: string,
+    state: WorktreeSnapshotState,
+    patch?: { readonly headCommit?: string | null; readonly snapshotRef?: string | null },
+  ): WorktreeSnapshot | null;
+  markPlanWorktreesState(
+    workspaceId: string,
+    planId: string,
+    state: 'merged' | 'abandoned',
+  ): number;
+  isSnapshotProtected(snapshot: WorktreeSnapshot): SnapshotProtectionStatus;
+  enforceRollingRetentionLimit(
+    workspaceId: string,
+    maxSlots?: number,
+    options?: {
+      readonly repoPath?: string | null;
+      readonly protectedSnapshotIds?: ReadonlySet<string>;
+    },
+  ): Promise<{ readonly archivedSnapshotIds: readonly string[]; readonly activeCount: number }>;
+  listWorkspaceWorktrees(workspaceId: string): Promise<WorkspaceWorktreesResponse>;
+  restoreWorktreeSnapshot(
+    workspaceId: string,
+    snapshotId: string,
+  ): Promise<RestoreWorktreeSnapshotResponse>;
+}
+
+export interface DiffRevertServicePort {
+  getScopedDiff(workspaceId: string, rawQuery?: unknown): Promise<ScopedDiffResponse>;
+  markDecision(workspaceId: string, rawBody: unknown): Promise<DiffDecisionResponse>;
+  revertDiff(workspaceId: string, rawBody: unknown): Promise<DiffRevertResponse>;
+  undoRevert(workspaceId: string, rawBody: unknown): Promise<DiffUndoResponse>;
+  applyWorkspaceChanges(workspaceId: string, rawBody?: unknown): Promise<WorkspaceApplyResponse>;
+  discardChannelWorktree(
+    channelId: string,
+    opts?: {
+      readonly onBeforeDiscard?: (workspaceId: string, channelId: string) => Promise<void> | void;
+    },
+  ): Promise<DiscardChannelWorktreeResponse>;
+}
+
+export interface VerifyCommandRunnerPort {
+  runVerifyCommandProcess(input: {
+    readonly command: string;
+    readonly cwd: string;
+    readonly timeoutMs: number;
+    readonly stopWin32ProcessTreeFn?: (
+      pid: number,
+      graceMs: number,
+      childClosed: Promise<unknown>,
+    ) => Promise<unknown>;
+    readonly signal?: AbortSignal;
+  }): Promise<{ readonly exitCode: number; readonly outputTail: string }>;
+  readSubtaskRunLogEntriesFromDisk(input: {
+    readonly statePaths: WorktreeStatePathsPort;
+    readonly processRunsRepo: ProcessRunsRepositoryPort | undefined;
+    readonly run: SubtaskRun;
+    readonly tailLines: number;
+  }): SubtaskLogEntry[];
+}
+
+export interface WorkspaceGitProbePort {
+  readonly repoDocFileMode: number;
+  ensureWorkspaceMemoryDirectoryHierarchy(statePaths: WorktreeStatePathsPort): void;
+  isSameOrContainedDir(parentDir: string, candidatePath: string): boolean;
+  formatRedactedPathLabel(targetPath: string): string;
+  createRedactedRepoPathError(
+    code: 'INVALID_REPO' | 'NOT_A_GIT_REPO',
+    reason: string,
+    targetPath: string,
+    clientMessage: string,
+    cause?: unknown,
+  ): DaemonServiceError;
+  validateAndCanonicalizeDirectory(rawDirPath: string): string;
+  isInsideGitWorkTree(realDirPath: string): boolean;
+  validateAndCanonicalizeGitRepo(rawRepoPath: string): string;
+  validateWorktreeIncludeEntry(entry: string, sourceLabel: string): string;
+  parseWorktreeIncludeFile(realRepoRoot: string): string[];
+  scanRootDocs(realDirPath: string): string[];
+  mergeUniqueStrings(...lists: readonly (readonly string[])[]): string[];
+  enrichWorkspaceWithLiveHead(ws: Workspace): Workspace;
+  detectGitDefaultBranch(realRepoPath: string): string;
+  resolveContainedRepoDocPath(
+    realRepoRoot: string,
+    repoDocPath: string,
+    mode: 'read' | 'write',
+  ): string;
+  extractOversizedMemoryError(rawInput: unknown): DaemonServiceError | null;
 }

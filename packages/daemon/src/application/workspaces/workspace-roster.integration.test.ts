@@ -1,3 +1,4 @@
+import { workspaceGitProbeAdapter } from '../../adapters/git-overlay/workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,9 +29,9 @@ import {
   writeMarkdownMemory,
 } from './memory-files.js';
 import { RosterService } from './roster-service.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { WorkspaceService } from './workspace-service.js';
-import { WorktreeManager } from '../plans/worktree-manager.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 
 const DIR_SYMLINK_TYPE: 'dir' | 'junction' = isPosixPlatform() ? 'dir' : 'junction';
 
@@ -230,6 +231,7 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
     beforeEach(() => {
       wsIdSeq = 0;
       service = new WorkspaceService({
+        gitProbe: workspaceGitProbeAdapter,
         statePaths,
         workspacesRepo: store.repos.workspaces,
         eventBus,
@@ -773,6 +775,7 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       const worktreeManager = new WorktreeManager({ statePaths });
       let hookCalled = 0;
       const guardedService = new WorkspaceService({
+        gitProbe: workspaceGitProbeAdapter,
         statePaths,
         workspacesRepo: store.repos.workspaces,
         eventBus,

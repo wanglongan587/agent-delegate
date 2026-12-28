@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,12 +31,12 @@ import type {
 import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../rooms/index.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
-import { WorktreeManager } from './worktree-manager.js';
-import type { PrCommandInvocation } from './worktree-types.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
+import type { PrCommandInvocation } from '../../ports/worktree.js';
 
 const tempRoots: string[] = [];
 
@@ -315,6 +316,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -634,6 +636,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -775,6 +778,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -994,6 +998,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1161,6 +1166,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         userHomeDir: root,
       });
       const orchestrator = new DagOrchestrator({
+        verifyCommandRunner: defaultVerifyCommandRunner,
         store,
         workspacesRepo: store.repos.workspaces,
         rosterAgentsRepo: store.repos.rosterAgents,
@@ -1408,6 +1414,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1619,6 +1626,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

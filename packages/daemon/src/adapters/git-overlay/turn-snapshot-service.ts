@@ -10,7 +10,7 @@ import {
 } from '@agent-delegate/contracts';
 import type { StatePaths } from '../../config/index.js';
 import type { TurnFsSnapshotsRepositoryPort as TurnFsSnapshotsRepository } from '../../ports/repositories.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   buildTurnSnapshotMetaEntry,
   computeLiveDiskSha256,
@@ -28,7 +28,7 @@ import type { WorktreeManager } from './worktree-manager.js';
 const MAX_SNAPSHOT_UNTRACKED_FILES = 5_000;
 const MAX_SNAPSHOT_UNTRACKED_BYTES = 100 * 1024 * 1024; // 100 MiB
 
-export interface CaptureGitSnapshotInput {
+interface CaptureGitSnapshotInput {
   readonly workspaceId: string;
   readonly channelId?: string | null;
   readonly runId?: string | null;
@@ -42,7 +42,7 @@ export interface CaptureGitSnapshotInput {
   readonly driverRunId?: string | null;
 }
 
-export interface CaptureGitPostTurnSnapshotInput {
+interface CaptureGitPostTurnSnapshotInput {
   readonly workspaceId: string;
   readonly channelId?: string | null;
   readonly runId?: string | null;
@@ -55,7 +55,7 @@ export interface CaptureGitPostTurnSnapshotInput {
   readonly subtaskId?: string | null;
 }
 
-export interface ComputeGitDiffInput {
+interface ComputeGitDiffInput {
   readonly targetDir: string;
   readonly beforeTreeOid: string;
   readonly afterTreeOid?: string;
@@ -64,7 +64,7 @@ export interface ComputeGitDiffInput {
   readonly statOnly?: boolean;
 }
 
-export interface ComputedGitDiffResult {
+interface ComputedGitDiffResult {
   readonly beforeTreeOid: string;
   readonly afterTreeOid: string;
   readonly files: DiffFileEntry[];
@@ -73,7 +73,7 @@ export interface ComputedGitDiffResult {
   readonly truncated: boolean;
 }
 
-export interface TurnSnapshotServiceOptions {
+interface TurnSnapshotServiceOptions {
   readonly statePaths: StatePaths;
   readonly turnSnapshotsRepo: TurnFsSnapshotsRepository;
   readonly worktreeManager: WorktreeManager;

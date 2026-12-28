@@ -16,19 +16,14 @@ import {
 } from '../../config/index.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import { readMarkdownMemory, writeMarkdownMemory } from './memory-files.js';
-import { DaemonServiceError } from './service-errors.js';
-import {
-  ensureWorkspaceMemoryDirectoryHierarchy,
-  extractOversizedMemoryError,
-  REPO_DOC_FILE_MODE,
-  resolveContainedRepoDocPath,
-  validateAndCanonicalizeGitRepo,
-} from './workspace-git-probe.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
+import type { WorkspaceGitProbePort } from '../../ports/worktree.js';
 
 export interface WorkspaceMemorySyncDeps {
   readonly statePaths: StatePaths;
   readonly workspacesRepo: WorkspacesRepository;
   readonly eventBus: EventBus;
+  readonly gitProbe: WorkspaceGitProbePort;
   readonly now: () => string;
 }
 
@@ -53,7 +48,7 @@ export function updateWorkspaceMemoryRecord(
   ws: Workspace,
   rawInput: unknown,
 ): WorkspaceMemory {
-  const oversizedErr = extractOversizedMemoryError(rawInput);
+  const oversizedErr = deps.gitProbe.extractOversizedMemoryError(rawInput);
   if (oversizedErr !== null) {
     throw oversizedErr;
   }
@@ -78,7 +73,7 @@ export function updateWorkspaceMemoryRecord(
     );
   }
 
-  ensureWorkspaceMemoryDirectoryHierarchy(deps.statePaths);
+  deps.gitProbe.ensureWorkspaceMemoryDirectoryHierarchy(deps.statePaths);
   const filePath = ws.memoryPath ?? resolveWorkspaceMemoryPath(deps.statePaths, ws.id);
   const writtenAt = writeMarkdownMemory(filePath, input.contentMarkdown);
 
@@ -138,16 +133,20 @@ export function syncWorkspaceMemoryWithRepoDoc(
 
   const input = parsed.data;
   const repoDocPath = input.repoDocPath ?? ws.linkedRepoDocPaths[0] ?? 'AGENTS.md';
-  const realRepoRoot = validateAndCanonicalizeGitRepo(ws.repoPath);
+  const realRepoRoot = deps.gitProbe.validateAndCanonicalizeGitRepo(ws.repoPath);
   const memoryFilePath = ws.memoryPath ?? resolveWorkspaceMemoryPath(deps.statePaths, ws.id);
 
-  ensureWorkspaceMemoryDirectoryHierarchy(deps.statePaths);
+  deps.gitProbe.ensureWorkspaceMemoryDirectoryHierarchy(deps.statePaths);
 
   let contentMarkdown: string;
   let updatedAt: string;
 
   if (input.direction === 'from_repo') {
-    const targetRepoDoc = resolveContainedRepoDocPath(realRepoRoot, repoDocPath, 'read');
+    const targetRepoDoc = deps.gitProbe.resolveContainedRepoDocPath(
+      realRepoRoot,
+      repoDocPath,
+      'read',
+    );
     let readResult;
     try {
       readResult = readMarkdownMemory(targetRepoDoc);
@@ -169,9 +168,15 @@ export function syncWorkspaceMemoryWithRepoDoc(
   } else {
     const currentMem = readMarkdownMemory(memoryFilePath);
     contentMarkdown = currentMem.contentMarkdown;
-    const targetRepoDoc = resolveContainedRepoDocPath(realRepoRoot, repoDocPath, 'write');
+    const targetRepoDoc = deps.gitProbe.resolveContainedRepoDocPath(
+      realRepoRoot,
+      repoDocPath,
+      'write',
+    );
     try {
-      writePrivateFileAtomic(targetRepoDoc, contentMarkdown, { mode: REPO_DOC_FILE_MODE });
+      writePrivateFileAtomic(targetRepoDoc, contentMarkdown, {
+        mode: deps.gitProbe.repoDocFileMode,
+      });
     } catch (err) {
       if (err instanceof StateRootSecurityError) {
         throw new DaemonServiceError(

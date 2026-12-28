@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ import type {
 } from '../../adapters/drivers/core/types.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { MAX_AUTO_VERIFY_FAILURES } from '../../domain/plan/dag-reducer.js';
 import {
   buildPlannerSessionId,
@@ -39,7 +40,7 @@ import { reconcileInterruptedChannelRunsOnStartup } from '../../composition/star
 import { SkillService } from '../workspaces/skill-service.js';
 import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
-import { WorktreeManager } from './worktree-manager.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 
 const tempRoots: string[] = [];
 
@@ -335,6 +336,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -618,6 +620,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1007,6 +1010,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1208,6 +1212,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1463,6 +1468,7 @@ describe('W2-M5 DagOrchestrator', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1619,6 +1625,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1979,6 +1986,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -2479,6 +2487,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -2645,6 +2654,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -2847,6 +2857,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

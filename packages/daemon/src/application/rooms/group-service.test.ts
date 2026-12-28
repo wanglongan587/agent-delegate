@@ -30,7 +30,7 @@ import type {
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { buildDeltaTranscript, buildGroupSessionId } from '../../domain/room/room-turn-prompt.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';

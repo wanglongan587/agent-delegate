@@ -12,7 +12,7 @@ import { assertPathContained, getErrnoCode } from '../../config/index.js';
 export const MAX_DIFF_BYTES = 2 * 1024 * 1024; // 2 MiB
 const DISK_HASH_CHUNK_BYTES = 64 * 1024;
 
-export interface TurnSnapshotMetaEntry {
+interface TurnSnapshotMetaEntry {
   readonly kind: 'meta';
   readonly targetDir: string;
   readonly worktreeSnapshotId: string | null;

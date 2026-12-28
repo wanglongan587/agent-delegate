@@ -15,7 +15,7 @@ import {
   type WorkspaceApplyResponse,
 } from '@agent-delegate/contracts';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { computeRawScopedDiff } from './diff-context-resolver.js';
 import { collectAvailableRoleCodes, requireDiffWorkspace } from './diff-scope-helpers.js';
 import { mergeMarksAndReconstructReverted } from './diff-patch-helpers.js';
