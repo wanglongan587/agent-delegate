@@ -28,6 +28,12 @@ import {
   toneColorVar,
 } from './topology-geometry.js';
 import {
+  type ActivePathAnim,
+  type HoverFocus,
+  renderTopologySvg,
+  stepFlowAnimation,
+} from './topology-svg-renderer.js';
+import {
   BASE_FLOW_EDGES,
   BASE_FLOW_NODES,
   describeTopologyPattern,
@@ -375,6 +381,282 @@ describe('delegation-flow trace model & geometry', () => {
       assert.equal(placed.boxW, 28);
     } finally {
       await win.happyDOM.close();
+      if (prevHtmlEl) Object.defineProperty(globalThis, 'HTMLElement', prevHtmlEl);
+      else Reflect.deleteProperty(globalThis, 'HTMLElement');
+    }
+  });
+
+  it('maps Backend (BA) and Frontend (FR/claude-code) consistently in trace model and role overrides', () => {
+    const legacyRoster: readonly RosterAgent[] = [
+      mkAgent('preset_main_planner', 'Main Planner', 'MP', 'codex', 'gpt-5.4', {
+        canDelegate: true,
+      }),
+      mkAgent(
+        'preset_backend_executor',
+        'Backend Executor',
+        'BA',
+        'claude-code',
+        'claude-sonnet-4-6',
+        {
+          specialtySummary: 'Server, database, API',
+        },
+      ),
+      mkAgent(
+        'preset_frontend_executor',
+        'Frontend Executor',
+        'FR',
+        'claude-code',
+        'claude-sonnet-4-6',
+        {
+          specialtySummary: 'UI components, state stores',
+        },
+      ),
+      mkAgent('preset_code_reviewer', 'Code Reviewer', 'CR', 'codex', 'gpt-5.4', {
+        permissionMode: 'readonly_review',
+      }),
+    ];
+    const nodes = hydrateFlowNodes(legacyRoster, GROUP, null, null);
+    assert.equal(nodes['be']?.name, 'Backend Executor');
+    assert.equal(nodes['fe']?.name, 'Frontend Executor');
+    const feReceipt: TaskRoutingReceipt = {
+      ...RECEIPT_MANUAL_OVERRIDE,
+      selectedRoleId: 'preset_frontend_executor',
+      selectedRoleName: 'Frontend Executor',
+      selectedRoleMonogram: 'FR',
+      selectedAdapterId: 'antigravity',
+      selectedModel: 'gemini-4-neon-xhigh',
+      verifyReviewerRoleId: 'preset_code_reviewer',
+      verifyReviewerRoleName: 'Code Reviewer',
+    };
+    const frame = buildDelegationTraceFrameFromReceipt(feReceipt, {
+      group: GROUP,
+      rosterAgents: legacyRoster,
+      entryNodeId: 'e_chat',
+      turnStatus: 'running',
+    });
+    assert.equal(frame.nodes['fe'], 'active');
+    assert.equal(frame.nodes['be'], undefined);
+    assert.equal(frame.roleOverrides?.['fe']?.name, 'Frontend Executor');
+
+    const customRoster: readonly RosterAgent[] = [
+      mkAgent('custom_be', 'Backend Executor', 'BA', 'claude-code', 'claude-sonnet-4-6'),
+      mkAgent('custom_fe', 'Frontend Executor', 'FR', 'claude-code', 'claude-sonnet-4-6'),
+      mkAgent('custom_atlas', 'Atlas Worker', 'AW', 'claude-code', 'claude-sonnet-4-6'),
+    ];
+    const customNodes = hydrateFlowNodes(customRoster, null, null, null);
+    assert.equal(customNodes['be']?.name, 'Backend Executor');
+    assert.equal(customNodes['fe']?.name, 'Frontend Executor');
+    const atlasFrame = buildDelegationTraceFrameFromReceipt(
+      {
+        ...feReceipt,
+        selectedRoleId: 'custom_atlas',
+        selectedRoleName: 'Atlas Worker',
+        selectedRoleMonogram: 'AW',
+      },
+      { rosterAgents: customRoster, entryNodeId: 'e_chat', turnStatus: 'running' },
+    );
+    assert.equal(atlasFrame.roleOverrides?.['be']?.name, 'Atlas Worker');
+  });
+
+  it('routes forward curves with horizontal entry/exit lead segments and monotonic control handles', async () => {
+    const prevHtmlEl = Object.getOwnPropertyDescriptor(globalThis, 'HTMLElement');
+    const win = new Window({ url: 'http://localhost:4310/' });
+    Object.defineProperty(globalThis, 'HTMLElement', {
+      configurable: true,
+      value: win.HTMLElement,
+    });
+    try {
+      const vp = win.document.createElement('div') as unknown as HTMLElement;
+      const grid = win.document.createElement('div') as unknown as HTMLElement;
+      const svg = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'svg',
+      ) as unknown as SVGSVGElement;
+      const nodeA = win.document.createElement('div') as unknown as HTMLElement;
+      nodeA.className = 'df-node';
+      nodeA.dataset['nodeId'] = 'router';
+      const nodeB = win.document.createElement('div') as unknown as HTMLElement;
+      nodeB.className = 'df-node';
+      nodeB.dataset['nodeId'] = 'fe';
+      Object.defineProperty(nodeA, 'offsetParent', { value: vp });
+      Object.defineProperty(nodeB, 'offsetParent', { value: vp });
+      vp.appendChild(grid);
+      grid.appendChild(nodeA);
+      grid.appendChild(nodeB);
+      const metrics = measureLayoutMetrics(vp, grid, svg, null);
+
+      for (const gap of [28, 44, 68]) {
+        nodeA.getBoundingClientRect = () =>
+          ({
+            left: 20,
+            right: 160,
+            top: 80,
+            bottom: 130,
+            width: 140,
+            height: 50,
+            x: 20,
+            y: 80,
+            toJSON() {},
+          }) as DOMRect;
+        nodeB.getBoundingClientRect = () =>
+          ({
+            left: 160 + gap,
+            right: 300 + gap,
+            top: 140,
+            bottom: 190,
+            width: 140,
+            height: 50,
+            x: 160 + gap,
+            y: 140,
+            toJSON() {},
+          }) as DOMRect;
+        const g = computeEdgeGeometry(
+          { id: 'dr-2', from: 'router', to: 'fe', route: 'forward', tone: 'add' },
+          vp,
+          grid,
+          metrics,
+          'focus',
+          false,
+        )!;
+        const m = g.d.match(
+          /^M ([\d.-]+) ([\d.-]+) L ([\d.-]+) ([\d.-]+) C ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+) L ([\d.-]+) ([\d.-]+)$/,
+        );
+        assert.ok(m, `Expected flat-lead cubic path for gap=${gap}, got: ${g.d}`);
+        const [, x0, y0, x1, y1, cx1, cy1, cx2, cy2, x2, y2, x3, y3] = m.map(Number);
+        assert.equal(y0, y1);
+        assert.equal(y0, cy1);
+        assert.equal(y2, y3);
+        assert.equal(cy2, y3);
+        assert.ok(
+          x1! > x0! && cx1! >= x1! && cx2! >= cx1! && x2! >= cx2! && x3! > x2!,
+          `Non-monotonic x for gap=${gap}: ${g.d}`,
+        );
+      }
+      nodeB.getBoundingClientRect = () =>
+        ({
+          left: 220,
+          right: 360,
+          top: 80,
+          bottom: 130,
+          width: 140,
+          height: 50,
+          x: 220,
+          y: 80,
+          toJSON() {},
+        }) as DOMRect;
+      const flat = computeEdgeGeometry(
+        { id: 'dr-1', from: 'router', to: 'fe', route: 'forward', tone: 'add' },
+        vp,
+        grid,
+        metrics,
+        'focus',
+        false,
+      )!;
+      assert.match(flat.d, /^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
+    } finally {
+      await win.happyDOM.close();
+      if (prevHtmlEl) Object.defineProperty(globalThis, 'HTMLElement', prevHtmlEl);
+      else Reflect.deleteProperty(globalThis, 'HTMLElement');
+    }
+  });
+
+  it('renders SVG topology edges and steps animation particles without rebuilding hover targets', async () => {
+    const win = new Window({ url: 'http://localhost:4310/' });
+    const prevDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const prevHtmlEl = Object.getOwnPropertyDescriptor(globalThis, 'HTMLElement');
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: win.document });
+    Object.defineProperty(globalThis, 'HTMLElement', {
+      configurable: true,
+      value: win.HTMLElement,
+    });
+    try {
+      const vp = win.document.createElement('div') as unknown as HTMLDivElement;
+      const grid = win.document.createElement('div') as unknown as HTMLDivElement;
+      const svg = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'svg',
+      ) as unknown as SVGSVGElement;
+      const defs = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'defs',
+      ) as unknown as SVGDefsElement;
+      const baseG = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'g',
+      ) as unknown as SVGGElement;
+      const activeG = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'g',
+      ) as unknown as SVGGElement;
+      const partG = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'g',
+      ) as unknown as SVGGElement;
+      const labelG = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'g',
+      ) as unknown as SVGGElement;
+      const mkNode = (id: string, left: number) => {
+        const el = win.document.createElement('div') as unknown as HTMLElement;
+        el.className = 'df-node';
+        el.dataset['nodeId'] = id;
+        Object.defineProperty(el, 'offsetParent', { value: vp });
+        el.getBoundingClientRect = () =>
+          ({
+            left,
+            right: left + 140,
+            top: 80,
+            bottom: 130,
+            width: 140,
+            height: 50,
+            x: left,
+            y: 80,
+            toJSON() {},
+          }) as DOMRect;
+        return el;
+      };
+      vp.appendChild(grid);
+      grid.appendChild(mkNode('e_chat', 20));
+      grid.appendChild(mkNode('router', 220));
+      svg.append(defs, baseG, activeG, partG, labelG);
+      vp.appendChild(svg);
+
+      const frame = buildDelegationTraceFrameFromReceipt(RECEIPT_FE, {
+        group: GROUP,
+        rosterAgents: ROSTER,
+        entryNodeId: 'e_chat',
+        turnStatus: 'running',
+      });
+      const hovers: Array<HoverFocus | null> = [];
+      const anims: ActivePathAnim[] = renderTopologySvg({
+        vp,
+        grid,
+        svg,
+        gridSvg: null,
+        defs,
+        baseG,
+        activeG,
+        partG,
+        labelG,
+        frame,
+        effectiveNodes: frame.nodes,
+        visibleLaneIds: ['entry', 'triage'],
+        canvasMode: 'focus',
+        nodeView: 'split',
+        reducedMotion: false,
+        theme: 'light',
+        svgPrefix: 't1',
+        onHover: (h) => hovers.push(h),
+        onSelectEdge: () => {},
+      });
+      assert.ok(activeG.children.length >= 1);
+      assert.ok(Array.isArray(anims));
+      stepFlowAnimation(anims, 0.25);
+      assert.equal(hovers.length, 0);
+    } finally {
+      await win.happyDOM.close();
+      if (prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
+      else Reflect.deleteProperty(globalThis, 'document');
       if (prevHtmlEl) Object.defineProperty(globalThis, 'HTMLElement', prevHtmlEl);
       else Reflect.deleteProperty(globalThis, 'HTMLElement');
     }

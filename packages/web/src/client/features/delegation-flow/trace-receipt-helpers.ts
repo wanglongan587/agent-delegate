@@ -1,13 +1,17 @@
-import type { TaskRoutingReceipt } from '@agent-delegate/contracts';
+import type { RosterAgent, TaskRoutingReceipt } from '@agent-delegate/contracts';
 import {
   ADAPTER_TO_ENG,
+  BASE_FLOW_NODES,
   type DelegationTraceFrame,
   type EdgeTone,
   type FaultSimulationFlags,
   type FlowEdgeSpec,
   matchRoleSlot,
+  matchRoleSlotByName,
   MONO_TO_NODE,
   type NodeVisualTone,
+  PRESET_ID_TO_NODE,
+  type RoleNodeOverride,
   type TopologyPatternSummary,
   type TraceBuildContext,
   type TurnTraceStatus,
@@ -51,18 +55,39 @@ export const simBlock = (engId: string, f?: FaultSimulationFlags) =>
 export function resolveRoleNode(
   roleId: string | null | undefined,
   mono: string | null | undefined,
+  roleName: string | null | undefined,
   aid: string | null | undefined,
   ctx: TraceBuildContext,
 ): string {
+  if (roleId && ctx.group?.mainPlannerRoleId === roleId) return 'mp';
+  if (roleId && PRESET_ID_TO_NODE[roleId]) return PRESET_ID_TO_NODE[roleId]!;
   const m = roleId ? (ctx.rosterAgents ?? []).find((a) => a.id === roleId) : undefined;
   const s = m ? matchRoleSlot(m, ctx.group?.mainPlannerRoleId) : null;
-  return (
-    s ??
-    (roleId && ctx.group?.mainPlannerRoleId === roleId
-      ? 'mp'
-      : (mono && MONO_TO_NODE[mono.toUpperCase()]) ||
-        (aid === 'antigravity' ? 'fe' : aid === 'pi' ? 'qk' : aid === 'codex' ? 'cr' : 'be'))
-  );
+  if (s) return s;
+  if (mono && MONO_TO_NODE[mono.toUpperCase()]) return MONO_TO_NODE[mono.toUpperCase()]!;
+  const byName = matchRoleSlotByName(roleName, false);
+  if (byName) return byName;
+  return aid === 'antigravity' ? 'fe' : aid === 'pi' ? 'qk' : aid === 'codex' ? 'cr' : 'be';
+}
+
+export function buildRoleOverride(
+  slot: string,
+  roleId: string | null | undefined,
+  name: string,
+  mono: string | null | undefined,
+  agent: RosterAgent | undefined,
+  extra?: Partial<RoleNodeOverride>,
+): RoleNodeOverride {
+  const base = BASE_FLOW_NODES[slot];
+  return {
+    roleId: roleId ?? agent?.id ?? base?.roleId ?? null,
+    monogram: (mono || agent?.monogram || base?.monogram || name.slice(0, 2) || 'AG')
+      .slice(0, 3)
+      .toUpperCase(),
+    name,
+    sub: agent?.specialtySummary?.trim() || base?.sub || name,
+    ...extra,
+  };
 }
 
 export function buildVerificationTraceFrame(
@@ -74,10 +99,18 @@ export function buildVerificationTraceFrame(
     readonly globalFaultNodes: Record<string, NodeVisualTone>;
     readonly adapterLabel: string;
     readonly modelDisplay: string;
+    readonly verAgent?: RosterAgent;
   },
 ): DelegationTraceFrame {
-  const { isConversation, turnStatus, pattern, globalFaultNodes, adapterLabel, modelDisplay } =
-    params;
+  const {
+    isConversation,
+    turnStatus,
+    pattern,
+    globalFaultNodes,
+    adapterLabel,
+    modelDisplay,
+    verAgent,
+  } = params;
   const execTone: NodeVisualTone =
     turnStatus === 'failed' ? 'del' : turnStatus === 'completed' ? 'add' : 'review';
   const deliveryTone: NodeVisualTone =
@@ -93,6 +126,19 @@ export function buildVerificationTraceFrame(
     meta: `${pattern.label} · ${receipt.tier} · ${receipt.latencyMs}ms`,
     nodes: { int: 'add', cr: execTone, [verEng]: execTone, diff: deliveryTone },
     globalFaultNodes,
+    roleOverrides: {
+      cr: buildRoleOverride(
+        'cr',
+        receipt.selectedRoleId,
+        receipt.selectedRoleName,
+        receipt.selectedRoleMonogram,
+        verAgent,
+        {
+          adapterId: receipt.selectedAdapterId,
+          permissionMode: 'readonly_review',
+        },
+      ),
+    },
     engineOverrides: {
       [verEng]: {
         model: receipt.selectedModel,

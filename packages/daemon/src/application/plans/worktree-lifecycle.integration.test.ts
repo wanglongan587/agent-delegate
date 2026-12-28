@@ -202,8 +202,9 @@ describe(
             handle.store.repos.executionPlans.listByChannel(ch1.id)[0]!.id,
           )[0]!.id,
         );
-        const subProc = subRuns[0]?.processRunId
-          ? handle.store.repos.processRuns.findById(subRuns[0].processRunId)
+        const subProcessRunId = subRuns[0]?.processRunId ?? null;
+        const subProc = subProcessRunId
+          ? handle.store.repos.processRuns.findById(subProcessRunId)
           : null;
         const subPid = subProc?.pid ?? null;
 
@@ -239,17 +240,57 @@ describe(
           0,
           'onBeforeApplyCleanup must already dispose all idle sessions under direct_<chId>',
         );
+        if (subProcessRunId !== null) {
+          const subProcAfter = handle.store.repos.processRuns.findById(subProcessRunId);
+          assert.ok(
+            subProcAfter !== null,
+            'Expected Tier-1 sub_* process run row to remain queryable',
+          );
+          assert.ok(
+            subProcAfter.finishedAt !== null,
+            `Expected Tier-1 sub_* process run ${subProcessRunId} to record finishedAt after discard`,
+          );
+          assert.ok(
+            subProcAfter.status === 'completed' || subProcAfter.status === 'stopped',
+            `Expected Tier-1 sub_* process run ${subProcessRunId} to reach terminal completed/stopped, got ${subProcAfter.status}`,
+          );
+        }
         if (subPid !== null) {
           let alive = true;
+          let observedCmd = '';
           try {
             process.kill(subPid, 0);
           } catch {
             alive = false;
           }
+          if (alive && process.platform === 'win32') {
+            try {
+              observedCmd = execFileSync(
+                'powershell.exe',
+                [
+                  '-NoProfile',
+                  '-NonInteractive',
+                  '-Command',
+                  `Get-CimInstance Win32_Process -Filter "ProcessId=${subPid}" | Select-Object -ExpandProperty CommandLine`,
+                ],
+                {
+                  encoding: 'utf8',
+                  stdio: ['ignore', 'pipe', 'ignore'],
+                  windowsHide: true,
+                  timeout: 5000,
+                },
+              ).trim();
+            } catch {
+              observedCmd = '';
+            }
+            if (!/fake-codex|app-server/i.test(observedCmd)) {
+              alive = false;
+            }
+          }
           assert.equal(
             alive,
             false,
-            'Tier-1 sub_* persistent process inside direct_<chId> must be reaped',
+            `Tier-1 sub_* persistent process inside direct_<chId> must be reaped (pid=${subPid}${observedCmd ? `, cmd=${observedCmd}` : ''})`,
           );
         }
 

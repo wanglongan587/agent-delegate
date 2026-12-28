@@ -16,12 +16,14 @@ import {
   type FlowEdgeSpec,
   type NodeVisualTone,
   ROLE_TO_ENG,
+  type RoleNodeOverride,
   type TraceBuildContext,
   type TurnTraceStatus,
 } from './trace-types.js';
 import {
   appendDeliveryTopologyEdges,
   type BlockedTransition,
+  buildRoleOverride,
   buildVerificationTraceFrame,
   formatLocalClockTime,
   resolveRoleNode,
@@ -55,7 +57,7 @@ export function buildIdleGroupOverviewFrame(
         : rule.targetRoleIds[0];
     if (!targetId) continue;
     const agent = rosterAgents.find((a) => a.id === targetId);
-    const slot = resolveRoleNode(targetId, agent?.monogram, agent?.adapterId, {
+    const slot = resolveRoleNode(targetId, agent?.monogram, agent?.displayName, agent?.adapterId, {
       group,
       rosterAgents,
     });
@@ -131,6 +133,7 @@ export function buildDelegationTraceFrameFromReceipt(
   const modelDisplay = receipt.selectedModel ?? `${adapterLabel} 默认模型`;
 
   if (receipt.isVerificationTurn) {
+    const verAgent = (ctx.rosterAgents ?? []).find((a) => a.id === receipt.selectedRoleId);
     return buildVerificationTraceFrame(receipt, {
       isConversation,
       turnStatus,
@@ -138,12 +141,14 @@ export function buildDelegationTraceFrameFromReceipt(
       globalFaultNodes,
       adapterLabel,
       modelDisplay,
+      verAgent,
     });
   }
 
   let selNode = resolveRoleNode(
     receipt.selectedRoleId,
     receipt.selectedRoleMonogram,
+    receipt.selectedRoleName,
     receipt.selectedAdapterId,
     ctx,
   );
@@ -157,6 +162,7 @@ export function buildDelegationTraceFrameFromReceipt(
     ? 'eng_ag_ide'
     : (ADAPTER_TO_ENG[receipt.selectedAdapterId] ?? ROLE_TO_ENG[selNode] ?? 'eng_cl');
   let selAdapter: AdapterId = receipt.selectedAdapterId;
+  let selRoleAgent: RosterAgent | undefined = matchedA;
   let [usedFrom, usedReason] = [receipt.usedFallbackFromRoleId, receipt.usedFallbackReason];
   const blocked: BlockedTransition[] = [];
   let [roleFb, engFb] = [false, Boolean(receipt.usedFallbackReason)];
@@ -169,7 +175,7 @@ export function buildDelegationTraceFrameFromReceipt(
     for (const altId of rule?.targetRoleIds ?? []) {
       if (altId === receipt.selectedRoleId) continue;
       const altA = (ctx.rosterAgents ?? []).find((a) => a.id === altId && a.enabled);
-      const altN = resolveRoleNode(altId, altA?.monogram, altA?.adapterId, ctx);
+      const altN = resolveRoleNode(altId, altA?.monogram, altA?.displayName, altA?.adapterId, ctx);
       const altE = ADAPTER_TO_ENG[altA?.adapterId ?? ''] ?? ROLE_TO_ENG[altN] ?? 'eng_oc';
       if (!simBlock(altE, faults)) {
         usedFrom = receipt.selectedRoleId;
@@ -177,6 +183,7 @@ export function buildDelegationTraceFrameFromReceipt(
         selNode = altN;
         selEng = altE;
         selAdapter = altA?.adapterId ?? 'opencode';
+        selRoleAgent = altA;
         roleFb = true;
         resolved = true;
         break;
@@ -402,6 +409,37 @@ export function buildDelegationTraceFrameFromReceipt(
   const frameTone: DelegationTraceFrame['tone'] =
     turnStatus === 'failed' ? 'del' : turnStatus === 'completed' ? 'add' : 'verify';
 
+  const revAgent = receipt.verifyReviewerRoleId
+    ? (ctx.rosterAgents ?? []).find((a) => a.id === receipt.verifyReviewerRoleId)
+    : undefined;
+  const roleOverrides: Record<string, RoleNodeOverride> = {
+    [selNode]: buildRoleOverride(
+      selNode,
+      roleFb ? selRoleAgent?.id : receipt.selectedRoleId,
+      roleFb ? (selRoleAgent?.displayName ?? receipt.selectedRoleName) : receipt.selectedRoleName,
+      roleFb ? selRoleAgent?.monogram : receipt.selectedRoleMonogram,
+      selRoleAgent,
+      {
+        adapterId: isIde ? 'antigravity_ide' : selAdapter,
+        permissionMode: receipt.readOnly
+          ? 'readonly_review'
+          : (selRoleAgent?.permissionMode ?? 'workspace_write'),
+      },
+    ),
+    ...(hasVerify && receipt.verifyReviewerRoleName
+      ? {
+          cr: buildRoleOverride(
+            'cr',
+            receipt.verifyReviewerRoleId,
+            receipt.verifyReviewerRoleName,
+            revAgent?.monogram,
+            revAgent,
+            { permissionMode: 'readonly_review' },
+          ),
+        }
+      : {}),
+  };
+
   return {
     source: isConversation ? 'live_ws' : 'dryrun',
     turnStatus,
@@ -412,6 +450,7 @@ export function buildDelegationTraceFrameFromReceipt(
     meta: `${pattern.label} · ${statusLabel} · ${previewReceipt.tier} · ${previewReceipt.latencyMs}ms`,
     nodes: activeNodes,
     globalFaultNodes,
+    roleOverrides,
     engineOverrides: {
       [selEng]: {
         model: previewReceipt.selectedModel,

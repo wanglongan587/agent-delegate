@@ -113,6 +113,15 @@ interface EngineNodeOverride {
   readonly statusLabel?: string;
 }
 
+interface RoleNodeOverride {
+  readonly roleId?: string | null;
+  readonly monogram?: string;
+  readonly name: string;
+  readonly sub?: string;
+  readonly adapterId?: FlowAdapterKey;
+  readonly permissionMode?: string;
+}
+
 export interface DelegationTraceFrame {
   readonly source: 'dryrun' | 'rule_preview' | 'live_ws' | 'overview';
   readonly turnStatus: TurnTraceStatus;
@@ -123,6 +132,7 @@ export interface DelegationTraceFrame {
   readonly meta: string;
   readonly nodes: Readonly<Record<string, NodeVisualTone>>;
   readonly globalFaultNodes?: Readonly<Record<string, NodeVisualTone>>;
+  readonly roleOverrides?: Readonly<Record<string, RoleNodeOverride>>;
   readonly engineOverrides?: Readonly<Record<string, EngineNodeOverride>>;
   readonly nodeBeats?: Readonly<Record<string, number>> | null;
   readonly maxBeat: number;
@@ -465,6 +475,14 @@ export const BASE_FLOW_EDGES: readonly FlowEdgeSpec[] = (
   tone: 'verify',
 }));
 
+export const PRESET_ID_TO_NODE: Readonly<Record<string, string>> = {
+  preset_main_planner: 'mp',
+  preset_architect: 'ar',
+  preset_frontend_executor: 'fe',
+  preset_backend_executor: 'be',
+  preset_code_reviewer: 'cr',
+  preset_quick_edit: 'qk',
+};
 export const MONO_TO_NODE: Readonly<Record<string, string>> = {
   CR: 'cr',
   SR: 'cr',
@@ -498,18 +516,41 @@ export const ROLE_TO_ENG: Readonly<Record<string, string>> = {
   qk: 'eng_pi',
   cr: 'eng_cx',
 };
+export type { RoleNodeOverride };
+
+export function matchRoleSlotByName(
+  name: string | null | undefined,
+  readOnly = false,
+): string | null {
+  const n = (name ?? '').trim().toLowerCase();
+  if (!n) return null;
+  if (n.includes('架构') || n.includes('architect')) return 'ar';
+  if (n.includes('复核') || n.includes('审阅') || n.includes('审核') || n.includes('review'))
+    return 'cr';
+  if (readOnly) return 'cr';
+  if (n.includes('前端') || n.includes('frontend') || /\bui\b/.test(n)) return 'fe';
+  if (n.includes('快修') || n.includes('轻量') || n.includes('quick') || n.includes('lightweight'))
+    return 'qk';
+  if (n.includes('后端') || n.includes('backend') || n.includes('server') || /\bapi\b/.test(n))
+    return 'be';
+  if (n.includes('规划') || n.includes('planner')) return 'mp';
+  return null;
+}
 
 export function matchRoleSlot(a: RosterAgent, mpId?: string | null): string | null {
   if (mpId && a.id === mpId) return 'mp';
+  if (PRESET_ID_TO_NODE[a.id]) return PRESET_ID_TO_NODE[a.id]!;
   const m = a.monogram?.toUpperCase();
   if (m && MONO_TO_NODE[m]) return MONO_TO_NODE[m]!;
   if (a.canDelegate) return 'mp';
-  if (a.permissionMode === 'readonly_review') return a.displayName.includes('架构') ? 'ar' : 'cr';
-  return a.adapterId === 'antigravity' || a.displayName.includes('前端')
+  const byName = matchRoleSlotByName(a.displayName, a.permissionMode === 'readonly_review');
+  if (byName) return byName;
+  if (a.permissionMode === 'readonly_review') return 'cr';
+  return a.adapterId === 'antigravity'
     ? 'fe'
-    : a.adapterId === 'pi' || a.displayName.includes('快修') || a.displayName.includes('轻量')
+    : a.adapterId === 'pi'
       ? 'qk'
-      : a.adapterId === 'claude-code' || a.displayName.includes('后端')
+      : a.adapterId === 'claude-code'
         ? 'be'
         : null;
 }
@@ -522,9 +563,7 @@ export function hydrateFlowNodes(
 ): Record<string, FlowNodeSpec> {
   const out: Record<string, FlowNodeSpec> = { ...BASE_FLOW_NODES };
   const bound = new Set<string>();
-  for (const a of rosterAgents ?? []) {
-    const slot = matchRoleSlot(a, group?.mainPlannerRoleId);
-    if (!slot || bound.has(slot)) continue;
+  const applySlot = (slot: string, a: RosterAgent) => {
     bound.add(slot);
     const b = out[slot]!;
     out[slot] = {
@@ -546,6 +585,18 @@ export function hydrateFlowNodes(
         状态: a.enabled ? '已启用' : '已停用',
       },
     };
+  };
+  const agents = rosterAgents ?? [];
+  // Pass 1: Bind explicit mainPlannerRoleId and builtin preset IDs before heuristic fallbacks.
+  for (const a of agents) {
+    const exact = group?.mainPlannerRoleId === a.id ? 'mp' : PRESET_ID_TO_NODE[a.id];
+    if (exact && !bound.has(exact)) applySlot(exact, a);
+  }
+  // Pass 2: Bind remaining custom/legacy roles into unoccupied slots.
+  for (const a of agents) {
+    const slot = matchRoleSlot(a, group?.mainPlannerRoleId);
+    if (!slot || bound.has(slot)) continue;
+    applySlot(slot, a);
   }
   for (const [eid, aid] of [
     ['eng_cx', 'codex'],
