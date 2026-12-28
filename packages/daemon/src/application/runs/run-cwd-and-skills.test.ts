@@ -15,8 +15,20 @@ import { DriverRunServiceError } from './run-types.js';
 describe('application/runs/run-cwd-and-skills', () => {
   it('raceWithDeadline settles on resolve, reject, or timeout', async () => {
     const t0 = Date.now();
-    await raceWithDeadline(Promise.resolve('ok'), 2000);
-    await raceWithDeadline(Promise.reject(new Error('boom')), 2000);
+    let resolved = false;
+    await raceWithDeadline(
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          resolved = true;
+          resolve();
+        }, 15),
+      ),
+      2000,
+    );
+    assert.equal(resolved, true);
+    const rejected = Promise.reject(new Error('boom'));
+    rejected.catch(() => {});
+    await raceWithDeadline(rejected, 2000);
     assert.ok(Date.now() - t0 < 1000, 'should settle before deadline');
     await raceWithDeadline(new Promise(() => {}), 5);
   });
