@@ -18,12 +18,12 @@ import {
   buildAllGroupSessionIds,
   buildGroupSessionId,
 } from '../../domain/room/room-turn-prompt.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from '../plans/worktree-snapshot-service.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 import {
   reconcileWorkspacePlaceholderTitles,
   resolveUniquePlaceholderTitle,
 } from '../workspaces/auto-title.js';
-import { DaemonServiceError, isSqliteForeignKeyError } from '../workspaces/service-errors.js';
+import { DaemonServiceError, isSqliteForeignKeyError } from '../../ports/service-errors.js';
 import {
   type GroupServiceContext,
   loadEnabledGroupParticipants,

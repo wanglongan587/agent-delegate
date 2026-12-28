@@ -9,10 +9,8 @@ import {
 } from '@agent-delegate/contracts';
 import type { z } from 'zod/v4';
 import { StateRootSecurityError } from '../../config/index.js';
-import {
-  DaemonServiceError,
-  type WorkspaceFileService,
-} from '../../application/workspaces/index.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
+import { type WorkspaceFileService } from '../../application/workspaces/index.js';
 import { HttpRequestError } from './http-utils.js';
 import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 

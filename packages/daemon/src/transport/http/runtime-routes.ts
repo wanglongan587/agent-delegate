@@ -17,7 +17,7 @@ import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../por
 import type { ModelProbeService } from '../../application/doctor/model-probe-service.js';
 import type { GroupService } from '../../application/rooms/index.js';
 import type { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
-import { DaemonServiceError } from '../../application/workspaces/index.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { ChannelQueueService } from '../../application/workspaces/channel-queue-service.js';
 import { DriverRunServiceError, type DriverRunService } from '../../application/runs/index.js';
 import { HttpRequestError } from './http-utils.js';

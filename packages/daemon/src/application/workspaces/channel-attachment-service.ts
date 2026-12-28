@@ -20,7 +20,7 @@ import {
   writePrivateFileAtomic,
 } from '../../config/index.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 
 export interface ResolvedChannelAttachment extends MessageAttachment {
   readonly filePath: string;

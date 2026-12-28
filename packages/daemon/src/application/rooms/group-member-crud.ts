@@ -5,7 +5,7 @@ import {
   UpdateChannelMemberRequestSchema,
 } from '@agent-delegate/contracts';
 import { buildAllGroupSessionIds } from '../../domain/room/room-turn-prompt.js';
-import { DaemonServiceError, isSqliteUniqueError } from '../workspaces/service-errors.js';
+import { DaemonServiceError, isSqliteUniqueError } from '../../ports/service-errors.js';
 import {
   type GroupServiceContext,
   parseGroupEntityId,

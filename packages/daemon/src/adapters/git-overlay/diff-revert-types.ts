@@ -19,7 +19,7 @@ import type { TurnFsSnapshotsRepositoryPort as TurnFsSnapshotsRepository } from 
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { WorktreeSnapshotsRepositoryPort as WorktreeSnapshotsRepository } from '../../ports/repositories.js';
 import type { FolderSnapshotService } from './folder-snapshot-service.js';
-import type { PlanService } from './plan-service.js';
+import type { PlanDeliveryActionsPort } from '../../ports/worktree.js';
 import type { TurnSnapshotService } from './turn-snapshot-service.js';
 import type { WorktreeManager } from './worktree-manager.js';
 import type { WorktreeSnapshotService } from './worktree-snapshot-service.js';
@@ -119,7 +119,7 @@ export interface DiffRevertServiceOptions {
   readonly turnSnapshotService: TurnSnapshotService;
   readonly folderSnapshotService: FolderSnapshotService;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
-  readonly planDelivery?: Pick<PlanService, 'mergePlan' | 'createPlanPr'>;
+  readonly planDelivery?: PlanDeliveryActionsPort;
   readonly isRunActiveForWorkspace?: (workspaceId: string) => boolean;
   readonly eventBus?: Pick<EventBus, 'publish'>;
   readonly isStoreOpen?: () => boolean;
@@ -141,7 +141,7 @@ export interface DiffRevertDeps {
   readonly turnSnapshotService: TurnSnapshotService;
   readonly folderSnapshotService: FolderSnapshotService;
   readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
-  readonly planDelivery: Pick<PlanService, 'mergePlan' | 'createPlanPr'> | undefined;
+  readonly planDelivery: PlanDeliveryActionsPort | undefined;
   readonly isRunActiveForWorkspace: ((workspaceId: string) => boolean) | undefined;
   readonly eventBus: Pick<EventBus, 'publish'> | undefined;
   readonly isStoreOpen: () => boolean;

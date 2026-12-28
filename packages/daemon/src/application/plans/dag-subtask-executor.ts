@@ -13,7 +13,7 @@ import {
   type StartingSubtaskExecution,
 } from './dag-orchestrator-types.js';
 import { runSubtaskLifecycleImpl } from './dag-subtask-lifecycle.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 export async function startSubtaskExecutionImpl(
   ctx: DagOrchestratorContext,

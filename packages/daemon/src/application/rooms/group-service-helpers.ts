@@ -24,11 +24,11 @@ import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../por
 import type { GroupParticipant } from '../../domain/room/room-turn-prompt.js';
 import { processLiveSecrets } from '../../ports/live-secret-registry.js';
 import { truncateToolOutputForPreview } from '../plans/tool-output-normalizer.js';
-import type { WorktreeManager } from '../plans/worktree-manager.js';
-import type { WorktreeSnapshotService } from '../plans/worktree-snapshot-service.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
+import type { WorktreeSnapshotServicePort as WorktreeSnapshotService } from '../../ports/worktree.js';
 import { maybeAutoGenerateChannelTitle } from '../workspaces/auto-title.js';
 import type { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { DeltaEnvelopeRunner } from './delta-envelope.js';
 import type { GroupRouter } from './group-router.js';
 

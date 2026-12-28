@@ -42,7 +42,7 @@ import {
   safeBuildTurnMessageMetadata,
   TOOL_ONLY_TURN_CONTENT,
 } from './turn-timeline.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 function consumePendingForkMarker(
   sessionsDir: string,

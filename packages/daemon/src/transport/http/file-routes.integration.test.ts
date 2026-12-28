@@ -12,7 +12,7 @@ import {
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
-import { DaemonServiceError } from '../../application/workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { stripWindowsVerbatimPrefix } from '../../application/workspaces/workspace-file-security.js';
 import { WorkspaceFileService } from '../../application/workspaces/workspace-file-service.js';
 import {
