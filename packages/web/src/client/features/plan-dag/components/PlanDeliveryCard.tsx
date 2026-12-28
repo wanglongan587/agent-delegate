@@ -150,9 +150,13 @@ export function PlanDeliveryCard({
   const rawBulkAckFingerprint = useReviewStore((s) => s.bulkAckFingerprint);
   const rawForceMerge = useReviewStore((s) => s.forceMerge),
     rawForceMergeReason = useReviewStore((s) => s.forceMergeReason);
+  const rawHighRiskFuse = useReviewStore((s) => s.highRiskFuse),
+    rawHighRiskFuseAck = useReviewStore((s) => s.highRiskFuseAck),
+    rawHighRiskFuseAckFingerprint = useReviewStore((s) => s.highRiskFuseAckFingerprint);
   const rawApplying = useReviewStore((s) => s.applying);
   const setForceMerge = useReviewStore((s) => s.setForceMerge),
-    setForceMergeReason = useReviewStore((s) => s.setForceMergeReason);
+    setForceMergeReason = useReviewStore((s) => s.setForceMergeReason),
+    setHighRiskFuseAck = useReviewStore((s) => s.setHighRiskFuseAck);
   const openMergeDialog = useReviewStore((s) => s.openMergeDialog);
   const openDropDialog = useReviewStore((s) => s.openDropDialog);
   const refreshReadiness = useReviewStore((s) => s.refreshReadiness);
@@ -187,6 +191,9 @@ export function PlanDeliveryCard({
   const bulkAckFingerprint = reviewMatchesThisPlan ? rawBulkAckFingerprint : null;
   const forceMerge = reviewMatchesThisPlan ? rawForceMerge : false,
     forceMergeReason = reviewMatchesThisPlan ? rawForceMergeReason : '';
+  const highRiskFuse = reviewMatchesThisPlan ? rawHighRiskFuse : null,
+    highRiskFuseAck = reviewMatchesThisPlan ? rawHighRiskFuseAck : false,
+    highRiskFuseAckFingerprint = reviewMatchesThisPlan ? rawHighRiskFuseAckFingerprint : null;
   const applying = reviewMatchesThisPlan ? rawApplying : false;
 
   const conflictInFlightRef = useRef(false);
@@ -299,6 +306,11 @@ export function PlanDeliveryCard({
     bulkAck,
     decisionFingerprint,
     bulkAckFingerprint,
+    highRiskFuseTriggered: highRiskFuse?.triggered === true,
+    highRiskFuseSignedOff:
+      highRiskFuse?.triggered === true &&
+      highRiskFuseAck &&
+      highRiskFuseAckFingerprint === highRiskFuse.fingerprint,
     truncated: diff?.truncated === true,
     pendingWriteCount,
     baselineMode: plan.baselineMode,
@@ -568,6 +580,26 @@ export function PlanDeliveryCard({
                 onChange={(e) => setForceMergeReason(e.target.value)}
               />
             ) : null}
+          </span>
+        </div>
+      ) : null}
+      {highRiskFuse?.triggered === true ? (
+        <div className="delivery-fail-line" role="alert">
+          <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>
+            命中高危 Diff 熔断（
+            {highRiskFuse.hits.map((h) => `${h.category}:${h.filePath}`).join('、')}）
+          </span>
+          <span className="delivery-fail-actions">
+            <label className="delivery-check muted">
+              <input
+                id="delivery-high-risk-fuse-ack"
+                type="checkbox"
+                checked={highRiskFuseAck && highRiskFuseAckFingerprint === highRiskFuse.fingerprint}
+                onChange={(e) => setHighRiskFuseAck(e.target.checked)}
+              />
+              我已逐项核对并签字放行
+            </label>
           </span>
         </div>
       ) : null}

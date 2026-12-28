@@ -44,6 +44,8 @@ const GATE_KEYS = [
   'bulkAck',
   'bulkAckFingerprint',
   'forceMergeReason',
+  'highRiskFuseAck',
+  'highRiskFuseFingerprint',
 ] as const;
 
 function pickDeliveryGateFields(req: Record<string, unknown>) {

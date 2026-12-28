@@ -38,6 +38,7 @@ interface PermissionPolicyDecision {
   readonly downgradedFromAsk: boolean;
   readonly targetPaths: readonly string[];
   readonly command?: string;
+  readonly warnings?: readonly string[];
 }
 
 interface StartupToolPolicy {
@@ -340,6 +341,39 @@ function matchesAllowedMcpTool(toolName: string, allowedPatterns: readonly strin
   return false;
 }
 
+const BASH_HEURISTICS: ReadonlyArray<readonly [string, RegExp, boolean]> = [
+  [
+    'remote_pipe_exec',
+    /\b(?:curl|wget)\b[^|\r\n]*\|\s*(?:sh|bash|zsh|dash|pwsh|powershell)\b/i,
+    true,
+  ],
+  ['workflow_or_env_tamper', /(?:^|[\s"'`])(?:\.github\/|\.env(?:\.|$|\s))/i, true],
+  [
+    'manifest_or_container_tamper',
+    /(?:^|[\s"'`/])(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b|\bnpm\s+pkg\s+set\b/i,
+    false,
+  ],
+  ['executable_chmod', /\bchmod\s+(?:\+x|[0-7]*[1357][0-7]{0,2})\b/i, false],
+  [
+    'destructive_git_or_root',
+    /\bgit\s+push\b[^\r\n]*(?:--force|-f)\b|\brm\s+-[rRfF]*[rR][rRfF]*\s+(?:\/|~\/|\$HOME\b)/,
+    true,
+  ],
+];
+
+function inspectBashHeuristics(cmd: string | undefined) {
+  const warnings: string[] = [];
+  let escalate = false;
+  if (typeof cmd === 'string' && cmd.trim()) {
+    for (const [label, re, esc] of BASH_HEURISTICS)
+      if (re.test(cmd)) {
+        warnings.push(label);
+        if (esc) escalate = true;
+      }
+  }
+  return { warnings, escalate };
+}
+
 function finalizeDecision(
   desired: PermissionPolicyAction,
   category: ToolCategory,
@@ -347,7 +381,9 @@ function finalizeDecision(
   interactiveApproval: boolean,
   targetPaths: readonly string[],
   command?: string,
+  warnings?: readonly string[],
 ): PermissionPolicyDecision {
+  const warningProp = warnings !== undefined && warnings.length > 0 ? { warnings } : {};
   if (desired === 'ask' && !interactiveApproval) {
     return {
       decision: 'deny',
@@ -356,6 +392,7 @@ function finalizeDecision(
       downgradedFromAsk: true,
       targetPaths,
       ...(command !== undefined ? { command } : {}),
+      ...warningProp,
     };
   }
   return {
@@ -365,6 +402,7 @@ function finalizeDecision(
     downgradedFromAsk: false,
     targetPaths,
     ...(command !== undefined ? { command } : {}),
+    ...warningProp,
   };
 }
 
@@ -585,13 +623,18 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
         command,
       );
     }
+    const bash = category === 'bash' ? inspectBashHeuristics(command) : null;
+    const msg = bash?.escalate
+      ? `High-risk bash command heuristic (${bash.warnings.join(', ')}); approval required.`
+      : `Workspace-scoped "${category}" tool allowed in sandbox_smart mode.`;
     return finalizeDecision(
-      'allow',
+      bash?.escalate ? 'ask' : 'allow',
       category,
-      `Workspace-scoped "${category}" tool allowed in sandbox_smart mode.`,
+      msg,
       interactiveApproval,
       targetPaths,
       command,
+      bash?.warnings,
     );
   }
 

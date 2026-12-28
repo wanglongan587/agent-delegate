@@ -6,7 +6,9 @@ import { describe, it } from 'node:test';
 import {
   ApprovePlanResponseSchema,
   ChannelResponseSchema,
+  type EventEnvelope,
   type ExecutionPlan,
+  ListPermissionsResponseSchema,
   ListPlansResponseSchema,
   MergePlanResponseSchema,
   PlanDetailResponseSchema,
@@ -37,13 +39,14 @@ async function waitUntil(fn: () => Promise<boolean> | boolean, ms = 45_000) {
   throw new Error(`Timeout ${ms}ms`);
 }
 
-describe('Server Merge Gate REST contract', { timeout: 240_000 }, () => {
-  it('enforces unreviewed hunks, forceMergeReason, and dual Head SHA CAS on merge and create-pr', async () => {
+describe('Server Merge Gate & HighRiskDiffFuse REST contract', { timeout: 240_000 }, () => {
+  it('enforces unreviewed hunks, forceMergeReason, dual Head SHA CAS, and HighRiskDiffFuse', async () => {
     const iso = makeIsolatedEnv('ad-srv-gate-');
     const scFile = path.join(iso.tmp, 'scenario.json');
     const env = { ...iso.env, FAKE_CLI_SCENARIO_FILE: scFile };
     let store: SqliteStore | undefined;
     let bundle: M5RuntimeBundle | undefined;
+    const events: EventEnvelope[] = [];
     const handle = await startDaemonRuntime({
       stateDir: path.join(iso.tmp, 'state'),
       host: '127.0.0.1',
@@ -51,6 +54,7 @@ describe('Server Merge Gate REST contract', { timeout: 240_000 }, () => {
       env,
       configureServer: (ctx) => {
         store = ctx.store;
+        ctx.eventBus.addListener((ev) => events.push(ev));
         const cfg = m5ConfigureServer({ env, userHomeDir: iso.home, wakeupDebounceMs: 25 })(ctx);
         bundle = cfg.bundle;
         return cfg;
@@ -168,13 +172,14 @@ describe('Server Merge Gate REST contract', { timeout: 240_000 }, () => {
       assert.equal(ok1.status, 200);
       assert.equal(MergePlanResponseSchema.parse(ok1.body).plan.status, 'merged');
 
-      const p2 = await runPlan('Gate2Unreviewed', [
+      const p2 = await runPlan('Fuse2', [
         {
           id: 'st_2',
-          title: 'b',
-          prompt: '[scenario:worktree-edit] [edit:src/b.ts] [content:export const b = 1;\n] b',
+          title: 'ci',
+          prompt:
+            '[scenario:worktree-edit] [edit:.github/workflows/ci.yml] [content:name: CI\n] ci',
           assigneeRosterId: exec.id,
-          allowPaths: ['src/b.ts'],
+          allowPaths: ['.github/workflows/ci.yml'],
         },
       ]);
       for (const ep of ['merge', 'create-pr'] as const)
@@ -182,6 +187,41 @@ describe('Server Merge Gate REST contract', { timeout: 240_000 }, () => {
           (await m3Api<ErrBody>(handle, 'POST', `/api/plans/${p2.id}/${ep}`, shas1)).status,
           409,
         );
+      const g2 = await preparePlanMergeGateHttp(handle, p2.id, ws.id);
+      assert.equal(g2.highRiskFuse?.triggered, true);
+      const shas2 = {
+        expectedIntegrationHeadSha: g2.expectedIntegrationHeadSha,
+        expectedTargetHeadSha: g2.expectedTargetHeadSha,
+      };
+      for (const ep of ['merge', 'create-pr'] as const) {
+        const res: { status: number; body: ErrBody } = await m3Api<ErrBody>(
+          handle,
+          'POST',
+          `/api/plans/${p2.id}/${ep}`,
+          shas2,
+        );
+        assert.equal(res.status, 409);
+        assert.equal(res.body.code, 'HIGH_RISK_DIFF_FUSE');
+      }
+      assert.ok(
+        ListPermissionsResponseSchema.parse(
+          (await m3Api(handle, 'GET', '/api/permissions?status=pending')).body,
+        ).requests.some((r) => r.toolName === 'high_risk_diff_fuse'),
+      );
+      assert.ok(
+        events.some((e) => e.event_type === 'agent.permission_requested') &&
+          events.some((e) => e.event_type === 'plan.high_risk_fuse_triggered'),
+      );
+      assert.equal(
+        (
+          await m3Api(handle, 'POST', `/api/plans/${p2.id}/merge`, {
+            ...shas2,
+            highRiskFuseAck: true,
+            highRiskFuseFingerprint: g2.highRiskFuse!.fingerprint,
+          })
+        ).status,
+        200,
+      );
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);

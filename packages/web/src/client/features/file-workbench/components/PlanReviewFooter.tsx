@@ -1,4 +1,8 @@
-import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
+import type {
+  ExecutionPlan,
+  HighRiskDiffFuseReport,
+  PlanDetailResponse,
+} from '@agent-delegate/contracts';
 import type { ReactElement } from 'react';
 import type { MergeGate } from '../../../shared/lib/merge-gate.js';
 import { isBulkAckSatisfied } from '../../../shared/lib/merge-gate.js';
@@ -34,6 +38,9 @@ interface PlanReviewFooterProps {
   readonly reviewError: string | null;
   readonly reviewForceMerge: boolean;
   readonly reviewForceMergeReason: string;
+  readonly reviewHighRiskFuse: HighRiskDiffFuseReport | null;
+  readonly reviewHighRiskFuseAck: boolean;
+  readonly reviewHighRiskFuseAckFingerprint: string | null;
   readonly reviewBulkAccepted: boolean;
   readonly reviewBulkAck: boolean;
   readonly reviewDecisionFingerprint: string | null;
@@ -44,6 +51,7 @@ interface PlanReviewFooterProps {
   readonly onOpenDropDialog: () => void;
   readonly onSetForceMerge: (checked: boolean) => void;
   readonly onSetForceMergeReason: (value: string) => void;
+  readonly onSetHighRiskFuseAck: (checked: boolean) => void;
   readonly onSetBulkAck: (checked: boolean) => void;
 }
 
@@ -63,6 +71,9 @@ export function PlanReviewFooter({
   reviewError,
   reviewForceMerge,
   reviewForceMergeReason,
+  reviewHighRiskFuse,
+  reviewHighRiskFuseAck,
+  reviewHighRiskFuseAckFingerprint,
   reviewBulkAccepted,
   reviewBulkAck,
   reviewDecisionFingerprint,
@@ -73,6 +84,7 @@ export function PlanReviewFooter({
   onOpenDropDialog,
   onSetForceMerge,
   onSetForceMergeReason,
+  onSetHighRiskFuseAck,
   onSetBulkAck,
 }: PlanReviewFooterProps): ReactElement {
   return (
@@ -190,6 +202,23 @@ export function PlanReviewFooter({
                 />
               ) : null}
             </div>
+          ) : null}
+          {reviewBindsActivePlan && reviewHighRiskFuse?.triggered === true ? (
+            <label className="review-check text-del">
+              <input
+                id="review-high-risk-fuse-ack"
+                type="checkbox"
+                disabled={reviewApplying}
+                checked={
+                  reviewHighRiskFuseAck &&
+                  reviewHighRiskFuseAckFingerprint === reviewHighRiskFuse.fingerprint
+                }
+                onChange={(ev) => onSetHighRiskFuseAck(ev.target.checked)}
+              />
+              高危 Diff 熔断（
+              {reviewHighRiskFuse.hits.map((h) => `${h.category}:${h.filePath}`).join('、')}
+              ），我已逐项核对并签字放行
+            </label>
           ) : null}
           {reviewBindsActivePlan && reviewBulkAccepted ? (
             <label

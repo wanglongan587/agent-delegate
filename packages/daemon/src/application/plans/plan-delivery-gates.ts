@@ -9,7 +9,9 @@ import {
   type PlanDiffResponse,
   resolveFullMergeGate,
 } from '@agent-delegate/contracts';
+import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
+import { emitHighRiskFuseInterrupt } from './high-risk-fuse-interrupt.js';
 import type { PlanServiceContext } from './plan-service-helpers.js';
 
 type GateBody = Pick<
@@ -19,6 +21,8 @@ type GateBody = Pick<
   | 'bulkAck'
   | 'bulkAckFingerprint'
   | 'forceMergeReason'
+  | 'highRiskFuseAck'
+  | 'highRiskFuseFingerprint'
 >;
 
 export async function resolveHeadShas(
@@ -46,8 +50,24 @@ export async function resolveHeadShas(
   return { integrationHeadSha, targetHeadSha: tgt.ok ? tgt.stdout.trim() || null : null };
 }
 
+export async function computeFuse(
+  ctx: PlanServiceContext,
+  repo: string,
+  from: string | null,
+  to: string | null,
+) {
+  if (!from || !to) return null;
+  const inp = await ctx.worktreeManager.getPlanRefHighRiskInput({
+    gitCwd: repo,
+    fromRef: from,
+    toRef: to,
+  });
+  return evaluateHighRiskDiffFuse(inp);
+}
+
 export async function enforceDeliveryGates(
   ctx: PlanServiceContext,
+  stage: 'pre_merge' | 'pre_pr',
   plan: ExecutionPlan,
   repoPath: string,
   diff: PlanDiffResponse,
@@ -80,11 +100,42 @@ export async function enforceDeliveryGates(
       details,
     });
   }
+  const fuse = await computeFuse(ctx, repoPath, plan.dirtySnapshotCommit ?? plan.baseRef, intSha);
+  if (
+    fuse?.triggered &&
+    (!body.highRiskFuseAck || body.highRiskFuseFingerprint !== fuse.fingerprint)
+  ) {
+    const adapterId =
+      ctx.rosterAgentsRepo.findById(plan.plannerAgentId ?? '')?.adapterId ?? 'claude-code';
+    const repoOpt = ctx.permissionRequestsRepo
+      ? { permissionRequestsRepo: ctx.permissionRequestsRepo }
+      : {};
+    emitHighRiskFuseInterrupt({
+      report: fuse,
+      stage,
+      planId: plan.id,
+      workspaceId: plan.workspaceId,
+      channelId: plan.plannerChannelId,
+      runId: `fuse_${plan.id}`,
+      sessionId: `fuse_${plan.id}`,
+      agentId: plan.plannerAgentId ?? null,
+      adapterId,
+      now: ctx.now(),
+      ...repoOpt,
+      eventBus: ctx.eventBus,
+    });
+    throw new DaemonServiceError(409, 'HIGH_RISK_DIFF_FUSE', 'High-risk diff fuse triggered.', {
+      details: { highRiskFuse: fuse },
+    });
+  }
   const bulkAccepted = ctx.planHunkDecisionsRepo.hasBulkAccepted(plan.id);
   const subs = ctx.subtasksRepo.listByPlan(plan.id);
   const verifyFailedCount = countVerifyFailures(
     subs,
     subs.flatMap((s) => ctx.subtaskRunsRepo.listBySubtask(s.id)),
+  );
+  const signedOff = Boolean(
+    fuse?.triggered && body.highRiskFuseAck && body.highRiskFuseFingerprint === fuse.fingerprint,
   );
   const gate = resolveFullMergeGate({
     delivery: 'pending',
@@ -105,6 +156,8 @@ export async function enforceDeliveryGates(
       decisions,
     }),
     bulkAckFingerprint: body.bulkAckFingerprint ?? null,
+    highRiskFuseTriggered: fuse?.triggered === true,
+    highRiskFuseSignedOff: signedOff,
     truncated: diff.truncated,
     baselineMode: plan.baselineMode,
     dirtySnapshotCommit: plan.dirtySnapshotCommit,

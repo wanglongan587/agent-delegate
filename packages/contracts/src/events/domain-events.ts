@@ -30,6 +30,7 @@ import {
   NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
 } from '../domain/primitives.js';
+import { HighRiskDiffFuseReportSchema } from '../domain/high-risk-diff.js';
 import { WorkspaceMemorySchema, WorkspaceSchema } from '../domain/workspace.js';
 import { TaskRoutingGroupSchema, TaskRoutingReceiptSchema } from '../domain/routing.js';
 import { CanonicalAgentEventSchema } from './canonical-agent-event.js';
@@ -260,6 +261,7 @@ export const M5_DOMAIN_EVENT_TYPES = [
   'plan.merged',
   'plan.pr_created',
   'plan.planner_wakeup',
+  'plan.high_risk_fuse_triggered',
   'subtask.status_changed',
   'subtask.review_recorded',
   'subtask_run.started',
@@ -350,6 +352,18 @@ export const PlanPlannerWakeupPayloadSchema = z.object({
 });
 export type PlanPlannerWakeupPayload = z.infer<typeof PlanPlannerWakeupPayloadSchema>;
 
+export const PlanHighRiskFuseTriggeredPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  subtaskId: EntityIdSchema.nullable().optional(),
+  stage: z.enum(['pre_verify', 'pre_merge', 'pre_pr']),
+  permissionRequestId: EntityIdSchema.nullable().optional(),
+  report: HighRiskDiffFuseReportSchema,
+});
+export type PlanHighRiskFuseTriggeredPayload = z.infer<
+  typeof PlanHighRiskFuseTriggeredPayloadSchema
+>;
+
 export const SubtaskStatusChangedPayloadSchema = z.object({
   planId: EntityIdSchema,
   subtask: SubtaskSchema,
@@ -433,6 +447,10 @@ const M5_DOMAIN_EVENT_VARIANTS = [
   z.object({
     event_type: z.literal('plan.planner_wakeup'),
     payload: PlanPlannerWakeupPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('plan.high_risk_fuse_triggered'),
+    payload: PlanHighRiskFuseTriggeredPayloadSchema,
   }),
   z.object({
     event_type: z.literal('subtask.status_changed'),
@@ -566,6 +584,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'plan.merged': PlanMergedPayloadSchema,
   'plan.pr_created': PlanPrCreatedPayloadSchema,
   'plan.planner_wakeup': PlanPlannerWakeupPayloadSchema,
+  'plan.high_risk_fuse_triggered': PlanHighRiskFuseTriggeredPayloadSchema,
   'subtask.status_changed': SubtaskStatusChangedPayloadSchema,
   'subtask.review_recorded': SubtaskReviewRecordedPayloadSchema,
   'subtask_run.started': SubtaskRunStartedPayloadSchema,

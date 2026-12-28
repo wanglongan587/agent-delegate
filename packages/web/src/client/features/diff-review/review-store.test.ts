@@ -455,7 +455,7 @@ describe('review-store hardening edges (O-2/CU-10)', () => {
     assert.equal(mergeGate().canMerge, true);
   });
 
-  it('confirmMerge forwards forceMergeReason and CAS Head SHAs', async () => {
+  it('confirmMerge forwards forceMergeReason, highRiskFuseAck and CAS Head SHAs', async () => {
     let mergeBody: unknown = null;
     const runs = [
       {
@@ -468,6 +468,12 @@ describe('review-store hardening edges (O-2/CU-10)', () => {
       },
     ];
     const subtasks = [{ id: 's1', status: 'merged' }];
+    const fuse = {
+      triggered: true,
+      fingerprint: 'fp_123',
+      hits: [{ category: 'ci_workflow', filePath: '.github/workflows/ci.yml', detail: 'CI' }],
+      inspectedFilesCount: 1,
+    };
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_o2',
@@ -483,6 +489,7 @@ describe('review-store hardening edges (O-2/CU-10)', () => {
               integrationHeadSha: 'sha_int_1',
               targetHeadSha: 'sha_tgt_1',
             },
+            highRiskFuse: fuse,
           });
         }
         if (url.includes(`/api/plans/${planId}/merge`)) {
@@ -509,6 +516,7 @@ describe('review-store hardening edges (O-2/CU-10)', () => {
     await loadReview();
     useReviewStore.getState().setForceMerge(true);
     useReviewStore.getState().setForceMergeReason('Verified');
+    useReviewStore.getState().setHighRiskFuseAck(true);
     await useReviewStore.getState().confirmMerge();
     assert.deepEqual(mergeBody, {
       strategy: 'merge_commit',
@@ -516,6 +524,8 @@ describe('review-store hardening edges (O-2/CU-10)', () => {
       expectedIntegrationHeadSha: 'sha_int_1',
       expectedTargetHeadSha: 'sha_tgt_1',
       forceMergeReason: 'Verified',
+      highRiskFuseAck: true,
+      highRiskFuseFingerprint: 'fp_123',
     });
   });
 });

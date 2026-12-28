@@ -113,6 +113,9 @@ export function FileWorkbenchViewer({
   const reviewBulkAckFingerprint = useReviewStore((s) => s.bulkAckFingerprint);
   const reviewForceMerge = useReviewStore((s) => s.forceMerge);
   const reviewForceMergeReason = useReviewStore((s) => s.forceMergeReason);
+  const reviewHighRiskFuse = useReviewStore((s) => s.highRiskFuse);
+  const reviewHighRiskFuseAck = useReviewStore((s) => s.highRiskFuseAck);
+  const reviewHighRiskFuseAckFingerprint = useReviewStore((s) => s.highRiskFuseAckFingerprint);
   const reviewCommentsByFile = useReviewStore((s) => s.commentsByFile);
   const reviewApplying = useReviewStore((s) => s.applying);
   const reviewBulkAccepting = useReviewStore((s) => s.bulkAccepting);
@@ -129,6 +132,7 @@ export function FileWorkbenchViewer({
   const reviewSetBulkAck = useReviewStore((s) => s.setBulkAck);
   const reviewSetForceMerge = useReviewStore((s) => s.setForceMerge);
   const reviewSetForceMergeReason = useReviewStore((s) => s.setForceMergeReason);
+  const reviewSetHighRiskFuseAck = useReviewStore((s) => s.setHighRiskFuseAck);
   const reviewAddComment = useReviewStore((s) => s.addComment);
   const reviewOpenMergeDialog = useReviewStore((s) => s.openMergeDialog);
   const reviewOpenDropDialog = useReviewStore((s) => s.openDropDialog);
@@ -286,6 +290,12 @@ export function FileWorkbenchViewer({
       bulkAck: samePlan ? reviewBulkAck : false,
       decisionFingerprint: samePlan ? reviewDecisionFingerprint : null,
       bulkAckFingerprint: samePlan ? reviewBulkAckFingerprint : null,
+      highRiskFuseTriggered: samePlan ? reviewHighRiskFuse?.triggered === true : false,
+      highRiskFuseSignedOff: samePlan
+        ? reviewHighRiskFuse?.triggered === true &&
+          reviewHighRiskFuseAck &&
+          reviewHighRiskFuseAckFingerprint === reviewHighRiskFuse.fingerprint
+        : false,
       truncated: scopedDiff?.truncated === true,
       pendingWriteCount: reviewPendingWriteCount,
       baselineMode: activePlan?.baselineMode ?? null,
@@ -306,6 +316,9 @@ export function FileWorkbenchViewer({
     verifyFailedCount,
     reviewForceMerge,
     reviewForceMergeReason,
+    reviewHighRiskFuse,
+    reviewHighRiskFuseAck,
+    reviewHighRiskFuseAckFingerprint,
     reviewBulkAccepted,
     reviewBulkAck,
     reviewDecisionFingerprint,
@@ -686,6 +699,9 @@ export function FileWorkbenchViewer({
           reviewError={reviewError}
           reviewForceMerge={reviewForceMerge}
           reviewForceMergeReason={reviewForceMergeReason}
+          reviewHighRiskFuse={reviewHighRiskFuse}
+          reviewHighRiskFuseAck={reviewHighRiskFuseAck}
+          reviewHighRiskFuseAckFingerprint={reviewHighRiskFuseAckFingerprint}
           reviewBulkAccepted={reviewBulkAccepted}
           reviewBulkAck={reviewBulkAck}
           reviewDecisionFingerprint={reviewDecisionFingerprint}
@@ -696,6 +712,7 @@ export function FileWorkbenchViewer({
           onOpenDropDialog={reviewOpenDropDialog}
           onSetForceMerge={reviewSetForceMerge}
           onSetForceMergeReason={reviewSetForceMergeReason}
+          onSetHighRiskFuseAck={reviewSetHighRiskFuseAck}
           onSetBulkAck={reviewSetBulkAck}
         />
       ) : null}

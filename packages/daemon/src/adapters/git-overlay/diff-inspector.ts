@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type DiffFileStat, normalizeAllowPath } from '@agent-delegate/contracts';
+import {
+  type DiffFileStat,
+  type EvaluateHighRiskDiffInput,
+  type HighRiskDiffFileInput,
+  normalizeAllowPath,
+} from '@agent-delegate/contracts';
 import { getErrnoCode } from '../../config/index.js';
 import {
   isGitMetadataPath,
@@ -469,4 +474,144 @@ export async function getSubtaskDiffImpl(
     unifiedDiff: diff.unifiedDiff,
     truncated: diff.truncated,
   };
+}
+
+function parseRawModesZ(stdout: string): Map<string, { oldMode: string; newMode: string }> {
+  const modes = new Map<string, { oldMode: string; newMode: string }>();
+  const tokens = stdout.split('\0');
+  for (let i = 0; i + 1 < tokens.length; i += 2) {
+    const meta = tokens[i] ?? '';
+    const fp = tokens[i + 1] ?? '';
+    const parts = meta.startsWith(':') && fp ? meta.slice(1).split(' ') : [];
+    if (parts.length >= 2) {
+      modes.set(normalizeAllowPath(fp), { oldMode: parts[0]!, newMode: parts[1]! });
+    }
+  }
+  return modes;
+}
+
+function splitDiffByFile(rawDiff: string): Map<string, string> {
+  const byFile = new Map<string, string>();
+  for (const sec of rawDiff.split(/^(?=diff --git )/m)) {
+    if (!sec.startsWith('diff --git ')) continue;
+    const hdr = sec.slice(0, sec.includes('\n') ? sec.indexOf('\n') : sec.length).trim();
+    const rawPath =
+      /^\+\+\+ b\/(.+)$/m.exec(sec)?.[1] ?? /^diff --git a\/(.+?) b\/(.+)$/.exec(hdr)?.[2] ?? '';
+    const fp = normalizeAllowPath(rawPath.trim());
+    if (fp) byFile.set(fp, sec);
+  }
+  return byFile;
+}
+
+async function readBaseCodeowners(ctx: WorktreeRuntimeContext, cwd: string, ref: string) {
+  for (const p of ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS']) {
+    const res = await ctx.execGit(cwd, ['show', `${ref}:${p}`]);
+    if (res.ok && res.stdout.trim()) return res.stdout;
+  }
+  return null;
+}
+
+export async function inspectPlanRefHighRiskInputImpl(
+  ctx: WorktreeRuntimeContext,
+  input: { readonly gitCwd: string; readonly fromRef: string; readonly toRef: string },
+): Promise<EvaluateHighRiskDiffInput> {
+  const { gitCwd: cwd, fromRef, toRef } = input;
+  const g = (flags: string[]) =>
+    ctx.execGitOrThrow(
+      cwd,
+      ['diff', ...flags, '--no-renames', fromRef, toRef],
+      'GIT_COMMAND_FAILED',
+      400,
+    );
+  const [rawRes, numRes, uniRes, codeownersText] = await Promise.all([
+    g(['--raw', '-z']),
+    g(['--numstat', '-z']),
+    g(['--no-color']),
+    readBaseCodeowners(ctx, cwd, fromRef),
+  ]);
+  const modes = parseRawModesZ(rawRes);
+  const byFile = splitDiffByFile(uniRes);
+  const bins = new Set(
+    numRes
+      .split('\0')
+      .filter((t) => t.startsWith('-\t-\t'))
+      .map((t) => normalizeAllowPath(t.slice(4))),
+  );
+  const paths = new Set([...modes.keys(), ...bins, ...byFile.keys()]);
+  const files: HighRiskDiffFileInput[] = [...paths].sort().map((fp) => ({
+    path: fp,
+    ...modes.get(fp),
+    isBinary: bins.has(fp),
+    ...(byFile.has(fp) ? { unifiedDiff: byFile.get(fp)! } : {}),
+  }));
+  return { diffRevisionKey: `${fromRef}..${toRef}`, files, codeownersText };
+}
+
+export async function inspectWorkingTreeHighRiskInputImpl(
+  ctx: WorktreeRuntimeContext,
+  input: {
+    readonly cwd: string;
+    readonly baseCommit: string;
+    readonly planId?: string;
+    readonly subtaskId?: string;
+  },
+): Promise<EvaluateHighRiskDiffInput> {
+  const wt = assertExistingDirectory(input.cwd, 'NOT_GIT_BOUND', 'Worktree path');
+  const baseline = loadSubtaskUntrackedBaseline(ctx.statePaths, wt, input.planId, input.subtaskId);
+  const stOut = await ctx.execGitOrThrow(wt, ['status', '--porcelain=v1', '-z', '-uall']);
+  const part = partitionUntrackedBaselineStatus(
+    safeRealpath(wt),
+    parsePorcelainStatusZ(stOut),
+    baseline,
+  );
+  const gitDir = path.resolve(
+    (await ctx.execGitOrThrow(wt, ['rev-parse', '--absolute-git-dir'])).trim(),
+  );
+  fs.mkdirSync(ctx.statePaths.worktreesDir, { recursive: true });
+  const tmpDir = path.join(ctx.statePaths.worktreesDir, `.tmp-fuse-${crypto.randomUUID()}`);
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const env = { GIT_INDEX_FILE: path.join(tmpDir, 'index') };
+  const pfx = ['--git-dir', gitDir, '--work-tree', wt];
+  try {
+    await ctx.execGitOrThrow(
+      wt,
+      [...pfx, 'read-tree', input.baseCommit],
+      'GIT_COMMAND_FAILED',
+      400,
+      env,
+    );
+    await stageNonBaselineChanges(ctx, {
+      worktreeDir: wt,
+      gitArgsPrefix: pfx,
+      envOverrides: env,
+      ...part,
+    });
+    const liveTree = (
+      await ctx.execGitOrThrow(wt, [...pfx, 'write-tree'], 'GIT_COMMAND_FAILED', 400, env)
+    ).trim();
+    const report = await inspectPlanRefHighRiskInputImpl(ctx, {
+      gitCwd: wt,
+      fromRef: input.baseCommit,
+      toRef: liveTree,
+    });
+    const cached = await ctx.execGit(wt, [
+      'diff',
+      '--raw',
+      '-z',
+      '--no-renames',
+      '--cached',
+      input.baseCommit,
+    ]);
+    if (!cached.ok || !cached.stdout) return report;
+    const byPath = new Map(report.files.map((f) => [f.path, f]));
+    for (const [fp, mode] of parseRawModesZ(cached.stdout)) {
+      const ex = byPath.get(fp);
+      if (ex) byPath.set(fp, { ...ex, ...mode });
+      else if (mode.newMode === '100755' && mode.oldMode !== '100755')
+        byPath.set(fp, { path: fp, ...mode, isBinary: false });
+    }
+    return { ...report, files: [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path)) };
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 });
+  }
 }

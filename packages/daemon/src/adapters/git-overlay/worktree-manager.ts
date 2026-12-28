@@ -1,3 +1,4 @@
+import type { EvaluateHighRiskDiffInput } from '@agent-delegate/contracts';
 import type {
   SilentGitInitInput,
   SilentGitInitResult,
@@ -6,6 +7,8 @@ import type {
 import {
   getPlanDiffImpl,
   getSubtaskDiffImpl,
+  inspectPlanRefHighRiskInputImpl,
+  inspectWorkingTreeHighRiskInputImpl,
   verifySubtaskAllowPathsImpl,
 } from './diff-inspector.js';
 import {
@@ -178,6 +181,23 @@ export class WorktreeManager {
 
   async getSubtaskDiff(input: GetSubtaskDiffInput): Promise<SubtaskDiffResult> {
     return getSubtaskDiffImpl(this.ctx, input);
+  }
+
+  async getPlanRefHighRiskInput(input: {
+    readonly gitCwd: string;
+    readonly fromRef: string;
+    readonly toRef: string;
+  }): Promise<EvaluateHighRiskDiffInput> {
+    return inspectPlanRefHighRiskInputImpl(this.ctx, input);
+  }
+
+  async getWorkingTreeHighRiskInput(input: {
+    readonly cwd: string;
+    readonly baseCommit: string;
+    readonly planId?: string;
+    readonly subtaskId?: string;
+  }): Promise<EvaluateHighRiskDiffInput> {
+    return inspectWorkingTreeHighRiskInputImpl(this.ctx, input);
   }
 
   async mergeIntegrationToTarget(

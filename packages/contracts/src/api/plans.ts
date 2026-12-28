@@ -1,6 +1,7 @@
 import { z } from 'zod/v4';
 import { EphemeralAgentSpecSchema } from '../domain/agents.js';
 import { ExecutionPlanStatusSchema, WorktreeBaselineModeSchema } from '../domain/enums.js';
+import { HighRiskDiffFuseReportSchema } from '../domain/high-risk-diff.js';
 import {
   ExecutionPlanSchema,
   IntegrationWorktreeSchema,
@@ -200,6 +201,7 @@ export const PlanReviewStateResponseSchema = z.object({
   bulkAccepted: z.boolean().default(false),
   // folder/virtual 计划或工作树已回收 → null（不假装检测过）
   mergeReadiness: PlanMergeReadinessSchema.nullable(),
+  highRiskFuse: HighRiskDiffFuseReportSchema.nullable().optional(),
 });
 export type PlanReviewStateResponse = z.infer<typeof PlanReviewStateResponseSchema>;
 
@@ -212,6 +214,8 @@ export const MergePlanRequestSchema = z.object({
   bulkAck: z.boolean().optional(),
   bulkAckFingerprint: NonEmptyStringSchema.optional(),
   forceMergeReason: NonEmptyStringSchema.optional(),
+  highRiskFuseAck: z.boolean().optional(),
+  highRiskFuseFingerprint: NonEmptyStringSchema.optional(),
 });
 export type MergePlanRequest = z.infer<typeof MergePlanRequestSchema>;
 export type MergePlanRequestInput = z.input<typeof MergePlanRequestSchema>;
@@ -240,6 +244,8 @@ export const CreatePlanPrRequestSchema = z.object({
   bulkAck: z.boolean().optional(),
   bulkAckFingerprint: NonEmptyStringSchema.optional(),
   forceMergeReason: NonEmptyStringSchema.optional(),
+  highRiskFuseAck: z.boolean().optional(),
+  highRiskFuseFingerprint: NonEmptyStringSchema.optional(),
 });
 export type CreatePlanPrRequest = z.infer<typeof CreatePlanPrRequestSchema>;
 export type CreatePlanPrRequestInput = z.input<typeof CreatePlanPrRequestSchema>;

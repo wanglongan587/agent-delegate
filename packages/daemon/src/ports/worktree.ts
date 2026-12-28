@@ -4,6 +4,8 @@ import type {
   DiffRevertResponse,
   DiffUndoResponse,
   DiscardChannelWorktreeResponse,
+  EvaluateHighRiskDiffInput,
+  HighRiskDiffFuseReport,
   MergeStrategy,
   RestoreWorktreeSnapshotResponse,
   ScopedDiffResponse,
@@ -434,6 +436,17 @@ export interface WorktreeManagerPort {
   ): Promise<SyncSubtaskWorktreeWithIntegrationResult>;
   getPlanDiff(input: GetPlanDiffInput): Promise<PlanDiffResult>;
   getSubtaskDiff(input: GetSubtaskDiffInput): Promise<SubtaskDiffResult>;
+  getPlanRefHighRiskInput(input: {
+    readonly gitCwd: string;
+    readonly fromRef: string;
+    readonly toRef: string;
+  }): Promise<EvaluateHighRiskDiffInput>;
+  getWorkingTreeHighRiskInput(input: {
+    readonly cwd: string;
+    readonly baseCommit: string;
+    readonly planId?: string;
+    readonly subtaskId?: string;
+  }): Promise<EvaluateHighRiskDiffInput>;
   mergeIntegrationToTarget(
     input: MergeIntegrationToTargetInput,
   ): Promise<MergeIntegrationToTargetResult>;
@@ -554,7 +567,17 @@ export interface VerifyCommandRunnerPort {
       childClosed: Promise<unknown>,
     ) => Promise<unknown>;
     readonly signal?: AbortSignal;
-  }): Promise<{ readonly exitCode: number; readonly outputTail: string }>;
+    readonly preVerifyFuse?: {
+      readonly worktreeManager: Pick<WorktreeManagerPort, 'getWorkingTreeHighRiskInput'>;
+      readonly baseCommit?: string;
+      readonly planId?: string;
+      readonly subtaskId?: string;
+    };
+  }): Promise<{
+    readonly exitCode: number;
+    readonly outputTail: string;
+    readonly fuseReport?: HighRiskDiffFuseReport;
+  }>;
   readSubtaskRunLogEntriesFromDisk(input: {
     readonly statePaths: WorktreeStatePathsPort;
     readonly processRunsRepo: ProcessRunsRepositoryPort | undefined;

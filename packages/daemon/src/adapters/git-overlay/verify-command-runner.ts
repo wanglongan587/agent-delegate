@@ -1,8 +1,11 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   type CanonicalAgentEvent,
   CanonicalAgentEventSchema,
+  type EvaluateHighRiskDiffInput,
+  type HighRiskDiffFuseReport,
   type SubtaskLogEntry,
   type SubtaskRun,
 } from '@agent-delegate/contracts';
@@ -12,6 +15,7 @@ import {
   resolveRunLogPaths,
   type StatePaths,
 } from '../../config/index.js';
+import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
 import type { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
 import type { VerifyCommandRunnerPort, WorktreeStatePathsPort } from '../../ports/worktree.js';
@@ -75,7 +79,45 @@ async function runVerifyCommandProcess(input: {
   readonly timeoutMs: number;
   readonly stopWin32ProcessTreeFn: typeof stopWin32ProcessTree;
   readonly signal?: AbortSignal;
-}): Promise<{ readonly exitCode: number; readonly outputTail: string }> {
+  readonly preVerifyFuse?: {
+    readonly worktreeManager: {
+      getWorkingTreeHighRiskInput: (a: {
+        cwd: string;
+        baseCommit: string;
+        planId?: string;
+        subtaskId?: string;
+      }) => Promise<EvaluateHighRiskDiffInput>;
+    };
+    readonly baseCommit?: string;
+    readonly planId?: string;
+    readonly subtaskId?: string;
+  };
+}): Promise<{
+  readonly exitCode: number;
+  readonly outputTail: string;
+  readonly fuseReport?: HighRiskDiffFuseReport;
+}> {
+  const fuse = input.preVerifyFuse;
+  if (fuse && fs.existsSync(path.join(input.cwd, '.git'))) {
+    const req = {
+      cwd: input.cwd,
+      baseCommit: fuse.baseCommit ?? 'HEAD',
+      ...(fuse.planId ? { planId: fuse.planId } : {}),
+      ...(fuse.subtaskId ? { subtaskId: fuse.subtaskId } : {}),
+    };
+    const fuseReport = evaluateHighRiskDiffFuse(
+      await fuse.worktreeManager.getWorkingTreeHighRiskInput(req),
+    );
+    if (fuseReport.triggered) {
+      const hits = fuseReport.hits.map((h) => `${h.category}:${h.filePath}`).join(', ');
+      return {
+        exitCode: -2,
+        outputTail: `[HIGH_RISK_DIFF_FUSE] Blocked verifyCommand before execution (${hits}).`,
+        fuseReport,
+      };
+    }
+  }
+
   const stdoutChunks: Buffer[] = [];
   const stderrChunks: Buffer[] = [];
   const totalBytes = { bytes: 0 };
@@ -311,6 +353,7 @@ export const defaultVerifyCommandRunner: VerifyCommandRunnerPort = {
       stopWin32ProcessTreeFn: (input.stopWin32ProcessTreeFn ??
         (async () => undefined)) as typeof stopWin32ProcessTree,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
+      ...(input.preVerifyFuse !== undefined ? { preVerifyFuse: input.preVerifyFuse } : {}),
     }),
   readSubtaskRunLogEntriesFromDisk,
 };

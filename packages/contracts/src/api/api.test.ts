@@ -1285,9 +1285,11 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
       bulkAck: true,
       bulkAckFingerprint: 'fp_bulk',
       forceMergeReason: 'Verified manually',
+      highRiskFuseAck: true,
+      highRiskFuseFingerprint: 'fp_fuse',
     });
     assert.equal(gatedMergeReq.expectedIntegrationHeadSha, '1111111');
-    assert.equal(gatedMergeReq.forceMergeReason, 'Verified manually');
+    assert.equal(gatedMergeReq.highRiskFuseAck, true);
     assert.equal(
       MergePlanResponseSchema.parse({
         plan: {
