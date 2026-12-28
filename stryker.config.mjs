@@ -25,12 +25,20 @@ export default {
   mutate: [
     'packages/daemon/dist-test/domain/**/*.js',
     'packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.js',
+    'packages/daemon/dist-test/application/plans/plan-service-helpers.js',
+    'packages/daemon/dist-test/application/runs/pi-session-file.js',
+    'packages/daemon/dist-test/application/runs/run-cwd-and-skills.js',
+    'packages/daemon/dist-test/application/workspaces/agent-availability.js',
     '!**/*.test.js',
   ],
   tap: {
     testFiles: [
       'packages/daemon/dist-test/domain/**/*.test.js',
       'packages/daemon/dist-test/application/**/*-{admission,policy,reducer}.test.js',
+      'packages/daemon/dist-test/application/plans/plan-service-helpers.test.js',
+      'packages/daemon/dist-test/application/runs/pi-session-file.test.js',
+      'packages/daemon/dist-test/application/runs/run-cwd-and-skills.test.js',
+      'packages/daemon/dist-test/application/workspaces/agent-availability.test.js',
     ],
     nodeArgs: [
       '--disable-warning=ExperimentalWarning',
