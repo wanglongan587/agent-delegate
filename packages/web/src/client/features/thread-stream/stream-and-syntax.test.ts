@@ -5,13 +5,13 @@ import { ApiClient } from '../../shared/api/api-client.js';
 import { isClickableBacktickPath, isLocalFileHref } from '../../shared/lib/path-linkifier.js';
 import {
   detectLanguageFromPathOrHint,
-  KEYWORDS_BY_LANG,
   type LanguageFamily,
   MAX_HIGHLIGHT_LINE_LENGTH,
   MAX_HIGHLIGHT_TOTAL_LINES,
   renderHighlightedLine,
   tokenizeCodeLine,
 } from '../../shared/lib/syntax-highlight.js';
+import { KEYWORDS_BY_LANG } from '../../shared/lib/syntax-keywords.js';
 import { createChatStore } from './model.js';
 
 function makeMockResponse(status: number, body: unknown): Response {

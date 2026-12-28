@@ -1,4 +1,4 @@
-import { BASE_FLOW_NODES, type EdgeTone, type FlowCanvasMode, type FlowEdgeSpec } from './trace-model.js';
+import { BASE_FLOW_NODES, type EdgeTone, type FlowCanvasMode, type FlowEdgeSpec } from './trace-types.js';
 
 interface RelRect { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number; readonly cx: number; readonly cy: number; readonly w: number; readonly h: number; }
 interface LayoutMetrics {
