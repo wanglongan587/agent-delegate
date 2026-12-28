@@ -25,6 +25,7 @@ import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/r
 import type { MessagesRepositoryPort as MessagesRepository, RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository } from '../../ports/repositories.js';
 import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtaskRunsRepositoryPort as SubtaskRunsRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
+import type { RequirementCardsRepositoryPort as RequirementCardsRepository } from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
@@ -60,6 +61,7 @@ export interface DagOrchestratorOptions {
   readonly executionPlansRepo: ExecutionPlansRepository;
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
+  readonly requirementCardsRepo?: RequirementCardsRepository;
   readonly processRunsRepo?: ProcessRunsRepository;
   readonly eventBus: EventBus;
   readonly driverRunService: DriverRunService;
@@ -194,6 +196,7 @@ export interface DagOrchestratorContext {
   readonly executionPlansRepo: ExecutionPlansRepository;
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
+  readonly requirementCardsRepo: RequirementCardsRepository | undefined;
   readonly processRunsRepo: ProcessRunsRepository | undefined;
   readonly eventBus: EventBus;
   readonly driverRunService: DriverRunService;
@@ -330,4 +333,13 @@ export function buildSubtaskSessionId(
           .digest('hex')
           .slice(0, 12)}`;
   return buildBoundedSessionId('sub', [validPlanId, validSubtaskId, assigneeKey]);
+}
+
+export function resolveChannelRequirementCardId(
+  requirementCardsRepo: RequirementCardsRepository | undefined,
+  channelId: string,
+  fallbackCardId: string | null = null,
+): string | null {
+  const cards = requirementCardsRepo?.listByTargetChannel(channelId) ?? [];
+  return cards.length > 0 ? cards[cards.length - 1]!.id : fallbackCardId;
 }

@@ -109,6 +109,7 @@ export class DagOrchestrator {
       executionPlansRepo: options.executionPlansRepo,
       subtasksRepo: options.subtasksRepo,
       subtaskRunsRepo: options.subtaskRunsRepo,
+      requirementCardsRepo: options.requirementCardsRepo,
       processRunsRepo: options.processRunsRepo,
       eventBus: options.eventBus,
       driverRunService: options.driverRunService,

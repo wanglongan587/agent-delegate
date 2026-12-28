@@ -6,6 +6,7 @@ import {
   type IsolationMode,
   isTerminalDriverRunStatus,
   parseSafeNativeSessionId,
+  type RequirementCard,
   type Subtask,
   type SubtaskRun,
   type SubtaskStatus,
@@ -22,7 +23,10 @@ import type { ActiveSubtaskExecution, DagOrchestratorContext } from './dag-orche
 import { summarizeCompletionText } from './verify-command-runner.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
 
-function buildSubtaskExecutorPrompt(subtask: Subtask): string {
+function buildSubtaskExecutorPrompt(
+  subtask: Subtask,
+  requirementCard: RequirementCard | null = null,
+): string {
   const sections: string[] = [
     `Subtask ID: ${subtask.id}`,
     `Title: ${subtask.title}`,
@@ -42,6 +46,24 @@ function buildSubtaskExecutorPrompt(subtask: Subtask): string {
     sections.push(
       `- Verification command that will run on completion: \`${subtask.verifyCommand}\``,
     );
+  }
+  if (
+    requirementCard !== null &&
+    (requirementCard.agreedDecisions.length > 0 || requirementCard.excludedScope.length > 0)
+  ) {
+    sections.push('', `### Linked Requirement Card Constraints (${requirementCard.title})`);
+    if (requirementCard.agreedDecisions.length > 0) {
+      sections.push('Agreed decisions (must preserve):');
+      for (const decision of requirementCard.agreedDecisions) {
+        sections.push(`- ${decision}`);
+      }
+    }
+    if (requirementCard.excludedScope.length > 0) {
+      sections.push('Excluded scope (do NOT implement or expand into):');
+      for (const item of requirementCard.excludedScope) {
+        sections.push(`- ${item}`);
+      }
+    }
   }
   if (subtask.latestReviewFeedback !== null && subtask.latestReviewFeedback.trim().length > 0) {
     sections.push('', '### Reviewer Feedback to Address', subtask.latestReviewFeedback.trim());
@@ -219,7 +241,11 @@ export async function runSubtaskLifecycleImpl(
   }
 
   const baseCommit = subtask.baseCommit;
-  const prompt = buildSubtaskExecutorPrompt(subtask);
+  const requirementCard =
+    plan.requirementCardId !== null
+      ? (ctx.requirementCardsRepo?.findById(plan.requirementCardId) ?? null)
+      : null;
+  const prompt = buildSubtaskExecutorPrompt(subtask, requirementCard);
   const isEphemeral = subtask.ephemeralSpec !== null;
 
   let localBaseline: WorkspaceBaseline | null = null;

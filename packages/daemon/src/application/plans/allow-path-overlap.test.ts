@@ -40,6 +40,20 @@ const agent: RosterAgent = {
   enabled: true,
 } as unknown as RosterAgent;
 
+const readonlyAgent: RosterAgent = {
+  id: 'ag_reviewer',
+  displayName: 'Readonly Reviewer',
+  adapterId: 'claude-code',
+  permissionMode: 'readonly_review',
+  enabled: true,
+} as unknown as RosterAgent;
+
+function findRosterAgent(id: string): RosterAgent | null {
+  if (id === agent.id) return agent;
+  if (id === readonlyAgent.id) return readonlyAgent;
+  return null;
+}
+
 const session: ActiveMcpSession = {
   sessionId: 'pln_client',
   runId: 'run_pln',
@@ -62,7 +76,7 @@ function makeHandlers(published: unknown[]): ReturnType<typeof createPlannerMcpT
   const deps = {
     store: {},
     workspacesRepo: { findById: unexpected('workspacesRepo.findById') },
-    rosterAgentsRepo: { findById: (id: string) => (id === agent.id ? agent : null) },
+    rosterAgentsRepo: { findById: findRosterAgent },
     skillsIndexRepo: { findById: unexpected('skillsIndexRepo.findById') },
     channelsRepo: { findById: (id: string) => (id === channel.id ? channel : null) },
     // M5 ① 卡片持久化：被拒时**允许**写一条 system 卡片消息（唯一允许的副作用），
@@ -155,7 +169,7 @@ function makeUpdateHandlers(
   const deps = {
     store: { withTransaction: unexpected('store.withTransaction') },
     workspacesRepo: { findById: unexpected('workspacesRepo.findById') },
-    rosterAgentsRepo: { findById: (id: string) => (id === agent.id ? agent : null) },
+    rosterAgentsRepo: { findById: findRosterAgent },
     skillsIndexRepo: { findById: unexpected('skillsIndexRepo.findById') },
     channelsRepo: {
       findById: (id: string) => (id === channel.id ? { ...channel, activePlanId: plan.id } : null),
@@ -242,6 +256,47 @@ describe('M5 ① update_plan_dag · 不得绕过计划期拦截', () => {
     assert.equal(created.metadata.planProposalRejected?.planStillExists, true);
     assert.match(created.content, /计划没有改动/);
     assert.doesNotMatch(created.content, /没有创建/);
+  });
+
+  it('新增并行可写空 allowPaths 子任务与现有 scoped 子任务重叠 → 拒绝且 planStillExists=true', async () => {
+    const published: unknown[] = [];
+    const messages: Message[] = [];
+    const handlers = makeUpdateHandlers(published, messages);
+
+    await assert.rejects(
+      async () => {
+        await handlers.updatePlanDag(
+          {
+            add: [
+              {
+                id: 'st_whole',
+                title: 'Whole workspace',
+                prompt: 'edit anywhere',
+                dependsOn: [],
+                allowPaths: [],
+                optional: false,
+                assigneeRosterId: agent.id,
+              },
+            ],
+            update: [],
+            cancel: [],
+            reason: 'empty allowPaths overlap regression',
+          },
+          session,
+        );
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
+        assert.match(err.message, /整个工作区（含 src\/a\.ts）/);
+        return true;
+      },
+    );
+
+    const created = messages.find((m) => m.senderType === 'system');
+    assert.ok(created !== undefined);
+    assert.equal(created.metadata.planProposalRejected?.planStillExists, true);
+    assert.match(created.content, /整个工作区（含 src\/a\.ts）/);
+    assert.doesNotMatch(created.content, /allow_paths_overlap|ALLOW_PATHS_OVERLAP/);
   });
 
   it('新增子任务串行（dependsOn 现有子任务）→ 放行（不做副作用断言，只证明未被重叠检查拦下）', async () => {
@@ -367,6 +422,82 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
     assert.equal(
       published.some((e) => (e as { event_type?: string }).event_type === 'plan.proposal_rejected'),
       false,
+    );
+  });
+
+  it('两个并行可写子任务均为空 allowPaths → 拒绝并输出「整个工作区」', async () => {
+    const published: unknown[] = [];
+    const handlers = makeHandlers(published);
+
+    await assert.rejects(
+      async () => {
+        await handlers.proposePlan(proposeInput([], []), session);
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
+        assert.deepEqual(err.overlaps, [{ subtaskIds: ['st_a', 'st_b'], paths: [['.', '.']] }]);
+        assert.match(err.message, /st_a 与 st_b 都会碰 整个工作区/);
+        assert.doesNotMatch(err.message, /allow_paths_overlap|ALLOW_PATHS_OVERLAP/);
+        return true;
+      },
+    );
+    const event = published.find(
+      (e) => (e as { event_type?: string }).event_type === 'plan.proposal_rejected',
+    ) as { payload: unknown } | undefined;
+    assert.ok(event !== undefined, '必须发布 plan.proposal_rejected');
+    const payload = PlanProposalRejectedPayloadSchema.parse(event.payload);
+    assert.match(payload.message, /整个工作区/);
+  });
+
+  it('一个空 allowPaths 与一个限定路径并行 → 拒绝并输出「整个工作区（含 src/a.ts）」', async () => {
+    const published: unknown[] = [];
+    const handlers = makeHandlers(published);
+
+    await assert.rejects(
+      async () => {
+        await handlers.proposePlan(proposeInput([], ['src/a.ts']), session);
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
+        assert.deepEqual(err.overlaps, [{ subtaskIds: ['st_a', 'st_b'], paths: [['.', 'src/a.ts']] }]);
+        assert.match(err.message, /st_a 与 st_b 都会碰 整个工作区（含 src\/a\.ts）/);
+        return true;
+      },
+    );
+  });
+
+  it('readonly_review 子任务（空 allowPaths）与可写子任务并行 → 放行', async () => {
+    const published: unknown[] = [];
+    const handlers = makeHandlers(published);
+    const input = proposeInput([], []);
+    input.subtasks[0]!.assigneeRosterId = readonlyAgent.id;
+
+    await assert.rejects(
+      async () => {
+        await handlers.proposePlan(input, session);
+      },
+      (err: unknown) => {
+        assert.ok(!(err instanceof AllowPathOverlapError), `只读子任务不应判重叠：${String(err)}`);
+        assert.match(String(err), /UNEXPECTED: executionPlansRepo\.listByChannel/);
+        return true;
+      },
+    );
+    assert.equal(
+      published.some((e) => (e as { event_type?: string }).event_type === 'plan.proposal_rejected'),
+      false,
+    );
+
+    const scopedInput = proposeInput([], ['src/a.ts']);
+    scopedInput.subtasks[0]!.assigneeRosterId = readonlyAgent.id;
+    await assert.rejects(
+      async () => {
+        await handlers.proposePlan(scopedInput, session);
+      },
+      (err: unknown) => {
+        assert.ok(!(err instanceof AllowPathOverlapError), `只读子任务不应判重叠：${String(err)}`);
+        assert.match(String(err), /UNEXPECTED: executionPlansRepo\.listByChannel/);
+        return true;
+      },
     );
   });
 

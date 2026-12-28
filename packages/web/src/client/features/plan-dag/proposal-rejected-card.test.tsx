@@ -216,6 +216,33 @@ describe('M5 ① 提案被拦卡', () => {
     }
   });
 
+  it('空 allowPaths 全集冲突 → 渲染「整个工作区」且不泄露内部文本', async () => {
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(PlanProposalRejectedCard, {
+          rejected: {
+            reason: 'allow_paths_overlap',
+            plannerAgentId: 'ag_planner',
+            overlaps: [
+              { subtaskIds: ['st_a', 'st_b'], paths: [['.', 'src/a.ts']] },
+              { subtaskIds: ['st_c', 'st_d'], paths: [['.', '.']] },
+            ],
+            planStillExists: false,
+          },
+          superseded: false,
+          onSendInstruction: async () => {},
+        }),
+      );
+      const text = dom.container.textContent ?? '';
+      assert.match(text, /st_a 与 st_b 都会碰 整个工作区（含 src\/a\.ts）/);
+      assert.match(text, /st_c 与 st_d 都会碰 整个工作区/);
+      assert.doesNotMatch(text, INTERNAL_TEXT, `内部文本上屏：${text}`);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
   it('已有新提案（superseded）→ 降级为历史记录，不渲染动作、不再声称需要你', async () => {
     const dom = await createDomCtx();
     try {

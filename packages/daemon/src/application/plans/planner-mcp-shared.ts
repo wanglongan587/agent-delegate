@@ -10,6 +10,7 @@ import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtaskRunsRepositoryPort as SubtaskRunsRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type { RequirementCardsRepositoryPort as RequirementCardsRepository } from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
@@ -40,6 +41,7 @@ export interface PlannerMcpToolsDeps {
   readonly executionPlansRepo: ExecutionPlansRepository;
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
+  readonly requirementCardsRepo?: RequirementCardsRepository;
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
   readonly orchestrator: DagOrchestrator;
@@ -204,4 +206,17 @@ export function resolveSkillNames(
   skillIds: readonly string[],
 ): string[] {
   return skillIds.map((skillId) => deps.skillsIndexRepo.findById(skillId)?.name ?? skillId);
+}
+
+export function isSubtaskAssigneeReadOnly(
+  rosterAgentsRepo: RosterAgentsRepository,
+  assigneeRosterId?: string | null,
+): boolean {
+  if (assigneeRosterId === undefined || assigneeRosterId === null) {
+    return false;
+  }
+  return (
+    (rosterAgentsRepo.findById(assigneeRosterId)?.permissionMode ?? 'workspace_write') ===
+    'readonly_review'
+  );
 }

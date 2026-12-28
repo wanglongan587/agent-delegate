@@ -6,11 +6,15 @@
 // 非法路径由 `RelativeAllowPathSchema` 在入口拒绝，这里跳过不抛错。
 import { isValidRelativeAllowPath, normalizeAllowPath } from '../domain/primitives.js';
 
+const WHOLE_WORKSPACE_ALLOW_PATH = '.';
+
 export interface AllowPathOverlapSubtask {
   readonly id: string;
   readonly allowPaths: readonly string[];
   /** 依赖的子任务 id（串行化）。有依赖关系的两个子任务不会并行，不算重叠。 */
   readonly dependsOn?: readonly string[];
+  /** 只读子任务不会修改工作区文件，不与并行子任务产生写重叠。 */
+  readonly readOnly?: boolean;
 }
 
 export interface AllowPathOverlapPair {
@@ -78,6 +82,36 @@ export function findAllowPathOverlaps(
       if (ancestors.get(a.id)?.has(b.id) === true || ancestors.get(b.id)?.has(a.id) === true) {
         continue;
       }
+      if (a.readOnly === true || b.readOnly === true) {
+        continue;
+      }
+
+      const aWhole = a.allowPaths.length === 0;
+      const bWhole = b.allowPaths.length === 0;
+      if (aWhole && bWhole) {
+        pairs.push({
+          subtaskIds: [a.id, b.id],
+          paths: [[WHOLE_WORKSPACE_ALLOW_PATH, WHOLE_WORKSPACE_ALLOW_PATH]],
+        });
+        continue;
+      }
+      if (aWhole || bWhole) {
+        const scopedPaths = aWhole ? b.allowPaths : a.allowPaths;
+        const seen = new Set<string>();
+        const paths: Array<readonly [string, string]> = [];
+        for (const raw of scopedPaths) {
+          const normalized = normalizeAllowPath(raw);
+          if (!isValidRelativeAllowPath(normalized)) continue;
+          if (seen.has(normalized)) continue;
+          seen.add(normalized);
+          paths.push([WHOLE_WORKSPACE_ALLOW_PATH, normalized]);
+        }
+        if (paths.length > 0) {
+          paths.sort((x, y) => x[1].localeCompare(y[1]));
+          pairs.push({ subtaskIds: [a.id, b.id], paths });
+        }
+        continue;
+      }
 
       const seen = new Set<string>();
       const paths: Array<readonly [string, string]> = [];
@@ -107,6 +141,15 @@ export function findAllowPathOverlaps(
 /** 07 §6 失败态文案：「st_a 与 st_b 都会碰 X」。 */
 export function formatAllowPathOverlap(pair: AllowPathOverlapPair): string {
   const parts = pair.paths.map(([a, b]) => {
+    if (a === WHOLE_WORKSPACE_ALLOW_PATH && b === WHOLE_WORKSPACE_ALLOW_PATH) {
+      return '整个工作区';
+    }
+    if (a === WHOLE_WORKSPACE_ALLOW_PATH) {
+      return `整个工作区（含 ${b}）`;
+    }
+    if (b === WHOLE_WORKSPACE_ALLOW_PATH) {
+      return `整个工作区（含 ${a}）`;
+    }
     if (a === b) return a;
     const [prefix, longer] = a.length <= b.length ? [a, b] : [b, a];
     return `${prefix}（含 ${longer}）`;

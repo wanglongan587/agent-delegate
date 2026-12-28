@@ -11,9 +11,10 @@ import {
 import { isTier1ExecutionPlan, TIER1_PLAN_SUMMARY_PREFIX } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
-import type {
-  DagOrchestratorContext,
-  StartTier1DelegationInput,
+import {
+  type DagOrchestratorContext,
+  resolveChannelRequirementCardId,
+  type StartTier1DelegationInput,
 } from './dag-orchestrator-types.js';
 import type { WorktreeManager } from './worktree-manager.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
@@ -104,12 +105,16 @@ export async function startTier1DelegationImpl(
   let updatedChannel: PlannerChannel | null;
 
   try {
+    const requirementCardId = resolveChannelRequirementCardId(
+      ctx.requirementCardsRepo,
+      channel.id,
+    );
     const tx = ctx.store.withTransaction(() => {
       const plan = ctx.executionPlansRepo.create({
         id: planId,
         workspaceId: channel.workspaceId,
         plannerChannelId: channel.id,
-        requirementCardId: null,
+        requirementCardId,
         plannerAgentId: plannerAgent.id,
         title: input.title,
         summary: summaryText,

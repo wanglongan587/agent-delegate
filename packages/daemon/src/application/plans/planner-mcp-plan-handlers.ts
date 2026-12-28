@@ -20,9 +20,11 @@ import {
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
+import { resolveChannelRequirementCardId } from './dag-orchestrator-types.js';
 import {
   formatPlanProposalMessage,
   isNonBlockingDeliveredPrPlan,
+  isSubtaskAssigneeReadOnly,
   isUnstartedAwaitingApprovalPlan,
   type PlannerMcpRuntimeContext,
   rejectProposalForAllowPathOverlap,
@@ -142,7 +144,14 @@ export async function handleProposePlan(
   }
   deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
 
-  const overlaps = findAllowPathOverlaps(input.subtasks);
+  const overlaps = findAllowPathOverlaps(
+    input.subtasks.map((st) => ({
+      id: st.id,
+      allowPaths: st.allowPaths,
+      dependsOn: st.dependsOn,
+      readOnly: isSubtaskAssigneeReadOnly(deps.rosterAgentsRepo, st.assigneeRosterId),
+    })),
+  );
   if (overlaps.length > 0) {
     rejectProposalForAllowPathOverlap(deps, {
       channelId: channel.id,
@@ -229,14 +238,20 @@ export async function handleProposePlan(
       }
     }
 
-    const previousPlanId =
-      supersededPlans.length > 0 ? supersededPlans[supersededPlans.length - 1]!.plan.id : null;
+    const previousPlan =
+      supersededPlans.length > 0 ? supersededPlans[supersededPlans.length - 1]!.plan : null;
+    const previousPlanId = previousPlan?.id ?? null;
+    const requirementCardId = resolveChannelRequirementCardId(
+      deps.requirementCardsRepo,
+      channel.id,
+      previousPlan?.requirementCardId ?? null,
+    );
 
     const plan = deps.executionPlansRepo.create({
       id: planId,
       workspaceId: channel.workspaceId,
       plannerChannelId: channel.id,
-      requirementCardId: null,
+      requirementCardId,
       plannerAgentId: plannerAgent.id,
       previousPlanId,
       title: input.title,
@@ -416,13 +431,29 @@ export async function handleUpdatePlanDag(
       .filter((s) => !cancelledIds.has(s.id))
       .map((s) => {
         const patch = patchById.get(s.id);
+        let effectiveAssigneeRosterId = patch?.assigneeRosterId;
+        if (
+          patch?.ephemeralSpec !== undefined &&
+          patch.ephemeralSpec !== null &&
+          effectiveAssigneeRosterId === undefined
+        ) {
+          effectiveAssigneeRosterId = null;
+        }
+        const resolvedAssigneeRosterId =
+          effectiveAssigneeRosterId !== undefined ? effectiveAssigneeRosterId : s.assigneeRosterId;
         return {
           id: s.id,
           allowPaths: patch?.allowPaths ?? s.allowPaths,
           dependsOn: patch?.dependsOn ?? s.dependsOn,
+          readOnly: isSubtaskAssigneeReadOnly(deps.rosterAgentsRepo, resolvedAssigneeRosterId),
         };
       }),
-    ...input.add.map((a) => ({ id: a.id, allowPaths: a.allowPaths, dependsOn: a.dependsOn })),
+    ...input.add.map((a) => ({
+      id: a.id,
+      allowPaths: a.allowPaths,
+      dependsOn: a.dependsOn,
+      readOnly: isSubtaskAssigneeReadOnly(deps.rosterAgentsRepo, a.assigneeRosterId),
+    })),
   ];
   const dagOverlaps = findAllowPathOverlaps(resulting);
   if (dagOverlaps.length > 0) {
