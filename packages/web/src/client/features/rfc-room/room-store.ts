@@ -66,7 +66,10 @@ export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
         throw new Error('需求卡响应格式不正确。');
       }
       set((state) => ({
-        cardsByChannelId: { ...state.cardsByChannelId, [channelId]: cards as readonly RequirementCard[] },
+        cardsByChannelId: {
+          ...state.cardsByChannelId,
+          [channelId]: cards as readonly RequirementCard[],
+        },
         loadingByChannelId: { ...state.loadingByChannelId, [channelId]: false },
       }));
     } catch (err) {

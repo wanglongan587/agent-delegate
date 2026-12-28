@@ -145,7 +145,11 @@ export function extractWorkTraceSteps(
       const existingIdx = indexByCallId.get(ev.toolCallId);
       if (existingIdx !== undefined) {
         const entry = steps[existingIdx]!;
-        if (ev.toolName !== undefined && ev.toolName.trim().length > 0 && entry.toolName === 'tool') {
+        if (
+          ev.toolName !== undefined &&
+          ev.toolName.trim().length > 0 &&
+          entry.toolName === 'tool'
+        ) {
           entry.toolName = ev.toolName;
         }
         if (ev.input !== undefined) {
@@ -207,7 +211,11 @@ export function extractFallbackChangedFilesFromEvents(
     if (ev.type === 'tool_call_started' && ev.category === 'edit') {
       const targets = extractToolTargets(ev.toolName, ev.input).targetPaths;
       pathsByCallId.set(ev.toolCallId, [...targets]);
-    } else if (ev.type === 'tool_call_updated' && ev.category === 'edit' && ev.input !== undefined) {
+    } else if (
+      ev.type === 'tool_call_updated' &&
+      ev.category === 'edit' &&
+      ev.input !== undefined
+    ) {
       const prev = pathsByCallId.get(ev.toolCallId) ?? [];
       const updated = extractToolTargets(ev.toolName ?? 'edit', ev.input).targetPaths;
       pathsByCallId.set(ev.toolCallId, [...prev, ...updated]);
@@ -398,7 +406,11 @@ export function extractTurnTimeline(
         const callId = resolveEffectiveCallId(ev.toolCallId);
         const entry = ensureToolEntry(callId, ev.toolName, ev.category);
         if (entry !== null) {
-          if (typeof ev.toolName === 'string' && ev.toolName.trim().length > 0 && entry.toolName === 'tool') {
+          if (
+            typeof ev.toolName === 'string' &&
+            ev.toolName.trim().length > 0 &&
+            entry.toolName === 'tool'
+          ) {
             entry.toolName = ev.toolName.trim();
           }
           if (ev.input !== undefined) {
@@ -418,7 +430,11 @@ export function extractTurnTimeline(
         const callId = resolveEffectiveCallId(ev.toolCallId);
         const entry = ensureToolEntry(callId, ev.toolName, ev.category);
         if (entry !== null) {
-          if (typeof ev.toolName === 'string' && ev.toolName.trim().length > 0 && entry.toolName === 'tool') {
+          if (
+            typeof ev.toolName === 'string' &&
+            ev.toolName.trim().length > 0 &&
+            entry.toolName === 'tool'
+          ) {
             entry.toolName = ev.toolName.trim();
           }
           entry.isError = ev.isError;
@@ -429,7 +445,11 @@ export function extractTurnTimeline(
         break;
       }
       case 'turn_completed':
-        if (typeof ev.durationMs === 'number' && Number.isFinite(ev.durationMs) && ev.durationMs >= 0) {
+        if (
+          typeof ev.durationMs === 'number' &&
+          Number.isFinite(ev.durationMs) &&
+          ev.durationMs >= 0
+        ) {
           turnCompletedDurationMs = ev.durationMs;
         }
         break;

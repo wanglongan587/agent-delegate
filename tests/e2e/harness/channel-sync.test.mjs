@@ -57,9 +57,8 @@ function makeFakeDom(state) {
       return [];
     },
     querySelector: (selector) => {
-      const activeMatch = /^#left-sidebar \.thread-row\.is-active \[data-row-more-for="([^"]+)"\]$/.exec(
-        selector,
-      );
+      const activeMatch =
+        /^#left-sidebar \.thread-row\.is-active \[data-row-more-for="([^"]+)"\]$/.exec(selector);
       if (activeMatch) {
         return state.activeSidebarChannelId === activeMatch[1] ? {} : null;
       }
@@ -307,7 +306,11 @@ describe('tests/e2e/harness/channel-sync (M5)', () => {
 
     // Flush microtasks — must STILL be pending because headers != completed body
     for (let i = 0; i < 10; i += 1) await Promise.resolve();
-    assert.equal(settled, false, 'Must not return before detail finished() and messages body() complete');
+    assert.equal(
+      settled,
+      false,
+      'Must not return before detail finished() and messages body() complete',
+    );
 
     resolveDetailFinished(null);
     for (let i = 0; i < 10; i += 1) await Promise.resolve();

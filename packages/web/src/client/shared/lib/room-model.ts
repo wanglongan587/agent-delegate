@@ -116,7 +116,11 @@ export function deriveUnansweredMentions(
       }
     }
 
-    const mentions: Array<{ readonly targetId: string; readonly byLabel: string; readonly byAgentId: string | null }> = [];
+    const mentions: Array<{
+      readonly targetId: string;
+      readonly byLabel: string;
+      readonly byAgentId: string | null;
+    }> = [];
     if (message.senderType === 'user') {
       for (const targetId of message.metadata.mentionedAgentIds ?? []) {
         mentions.push({ targetId, byLabel: '你', byAgentId: null });
@@ -304,7 +308,12 @@ export function replaceOrRemoveAutoMentionToken(
   } else if (cleanBefore.endsWith(' ')) {
     cleanBefore = cleanBefore.slice(0, -1);
   }
-  if (cleanBefore.length > 0 && cleanAfter.length > 0 && !/\s$/.test(cleanBefore) && !/^\s/.test(cleanAfter)) {
+  if (
+    cleanBefore.length > 0 &&
+    cleanAfter.length > 0 &&
+    !/\s$/.test(cleanBefore) &&
+    !/^\s/.test(cleanAfter)
+  ) {
     cleanBefore = `${cleanBefore} `;
   }
   return {
@@ -413,4 +422,3 @@ export function memberDisplayName(
   }
   return members.find((m) => m.id === agentId)?.displayName ?? agentId;
 }
-

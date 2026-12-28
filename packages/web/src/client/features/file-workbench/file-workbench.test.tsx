@@ -106,7 +106,8 @@ async function createDomCtx(): Promise<DomCtx> {
     KeyboardEvent: win.KeyboardEvent,
     MouseEvent: win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => globalThis.clearTimeout(id),
     IS_REACT_ACT_ENVIRONMENT: true,
   };
@@ -141,7 +142,9 @@ async function createDomCtx(): Promise<DomCtx> {
     },
     async dblclick(el) {
       await act(async () => {
-        el.dispatchEvent(new globalThis.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        el.dispatchEvent(
+          new globalThis.MouseEvent('dblclick', { bubbles: true, cancelable: true }),
+        );
         await flushMicrotasks();
       });
     },
@@ -597,7 +600,12 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
     const dom = await createDomCtx();
     try {
       await dom.render(
-        createElement('div', { className: 'view-panel' }, createElement(CenterStream), createElement(RightWorkbench)),
+        createElement(
+          'div',
+          { className: 'view-panel' },
+          createElement(CenterStream),
+          createElement(RightWorkbench),
+        ),
       );
 
       // 1. Click backtick file chip `docs/GUIDE.md` in chat -> opens pinned rendered Markdown tab
@@ -609,8 +617,14 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
       const wbPane = dom.container.querySelector('#diff-pane');
       assert.ok(wbPane);
-      assert.ok(wbPane.querySelector('.wb-markdown-article table.md-table'), 'Markdown table rendered in viewer');
-      assert.ok(wbPane.querySelector('.wb-floating-copy-btn'), 'Floating copy full text button rendered');
+      assert.ok(
+        wbPane.querySelector('.wb-markdown-article table.md-table'),
+        'Markdown table rendered in viewer',
+      );
+      assert.ok(
+        wbPane.querySelector('.wb-floating-copy-btn'),
+        'Floating copy full text button rendered',
+      );
 
       // 2. Click "显示更改" in toolbar -> switches single-file tab to diff view
       const showDiffBtn = [...wbPane.querySelectorAll('button')].find((b) =>
@@ -618,14 +632,20 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
       );
       assert.ok(showDiffBtn, 'Expected 显示更改 button for modified file');
       await dom.click(showDiffBtn);
-      assert.ok(wbPane.querySelector('[data-diff-path="docs/GUIDE.md"]'), 'Single-file diff block visible');
+      assert.ok(
+        wbPane.querySelector('[data-diff-path="docs/GUIDE.md"]'),
+        'Single-file diff block visible',
+      );
 
       // 3. Click directory link [docs](./docs) -> reveals dir in FileExplorerSidebar without error tab
       const dirLink = dom.container.querySelector('a.md-local-file-link');
       assert.ok(dirLink);
       await dom.click(dirLink);
       await flushMicrotasks(12);
-      assert.ok(wbPane.querySelector('[data-tree-dir="docs"].is-highlighted-dir'), 'Directory highlighted in explorer');
+      assert.ok(
+        wbPane.querySelector('[data-tree-dir="docs"].is-highlighted-dir'),
+        'Directory highlighted in explorer',
+      );
 
       // 4. Maximize button toggles workbenchMaximized
       const maxBtn = wbPane.querySelector('#btn-wb-maximize');
@@ -677,9 +697,7 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
       content: '已完成修改，详情见 `scripts/bot/handle.ts`。',
       metadata: {
         runId: 'run_commit_42',
-        changedFiles: [
-          { path: 'scripts/bot/handle.ts', status: 'modified', added: 1, removed: 1 },
-        ],
+        changedFiles: [{ path: 'scripts/bot/handle.ts', status: 'modified', added: 1, removed: 1 }],
       },
       createdAt: '2026-12-25T00:01:00.000Z',
     };
@@ -710,7 +728,9 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
               newLines: 1,
               header: '@@ -0,0 +1,1 @@',
               decision: null,
-              lines: [{ kind: 'add', oldLineNo: null, newLineNo: 1, content: 'export const c = 1;' }],
+              lines: [
+                { kind: 'add', oldLineNo: null, newLineNo: 1, content: 'export const c = 1;' },
+              ],
             },
           ],
           fileDecision: null,
@@ -823,7 +843,12 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
     const dom = await createDomCtx();
     try {
       await dom.render(
-        createElement('div', { className: 'view-panel' }, createElement(CenterStream), createElement(RightWorkbench)),
+        createElement(
+          'div',
+          { className: 'view-panel' },
+          createElement(CenterStream),
+          createElement(RightWorkbench),
+        ),
       );
       await flushMicrotasks(8);
 
@@ -856,7 +881,9 @@ describe('MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
       );
 
       const wbPane = dom.container.querySelector('#diff-pane')!;
-      const diffBlock = wbPane.querySelector('.diff-file-block[data-diff-path="scripts/bot/handle.ts"]');
+      const diffBlock = wbPane.querySelector(
+        '.diff-file-block[data-diff-path="scripts/bot/handle.ts"]',
+      );
       assert.ok(diffBlock, 'Committed turn diff block must render');
       assert.match(diffBlock.textContent ?? '', /export const v = 1;/);
       assert.match(diffBlock.textContent ?? '', /export const v = 2;/);

@@ -445,7 +445,6 @@ export function buildOpenCodeConfig(input: {
   return config;
 }
 
-
 interface WriteSandboxMcpConfigsOptions {
   readonly mcpConfigPath: string;
   readonly opencodeConfigPath: string;

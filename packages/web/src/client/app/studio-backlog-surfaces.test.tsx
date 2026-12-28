@@ -169,7 +169,12 @@ const WS: Workspace = {
   updatedAt: '2026-12-16T00:00:00.000Z',
 };
 
-function makeAgent(id: string, displayName: string, adapterId: RosterAgent['adapterId'], enabled = true): RosterAgent {
+function makeAgent(
+  id: string,
+  displayName: string,
+  adapterId: RosterAgent['adapterId'],
+  enabled = true,
+): RosterAgent {
   return {
     id,
     displayName,
@@ -423,7 +428,9 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
       fetchImpl: async (url, init) => {
         const u = String(url);
         const method = init?.method ?? 'GET';
-        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+        const body = init?.body
+          ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+          : undefined;
         if (method === 'POST' && u.endsWith('/api/workspaces/ws_p1/channels')) {
           createBodies.push(body ?? {});
           const channel = {
@@ -448,7 +455,10 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
           });
         }
         if (u.includes('/api/channels/ch_quick_new') && u.includes('/messages')) {
-          return new Response(JSON.stringify({ messages: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify({ messages: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
         if (u.endsWith('/api/channels/ch_quick_new')) {
           const channel = {
@@ -467,13 +477,24 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
             createdAt: '2026-12-16T00:00:00.000Z',
             updatedAt: '2026-12-16T00:00:00.000Z',
           };
-          return new Response(JSON.stringify({ channel, members: [], sessions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify({ channel, members: [], sessions: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
-        return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
       },
     });
     setSharedApiClient(api);
-    useChatStore.setState({ channelsByWorkspace: {}, selectedChannelId: null, channelMembers: {}, messagesByChannel: {} });
+    useChatStore.setState({
+      channelsByWorkspace: {},
+      selectedChannelId: null,
+      channelMembers: {},
+      messagesByChannel: {},
+    });
     useAppStore.setState({
       workspaces: [WS],
       selectedWorkspaceId: WS.id,
@@ -517,7 +538,11 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
         notifications: [],
       });
       await createRoomChannel(WS.id);
-      assert.equal(createBodies.length, 0, 'must not create a room with fewer than two available roles');
+      assert.equal(
+        createBodies.length,
+        0,
+        'must not create a room with fewer than two available roles',
+      );
       const notes = useAppStore.getState().notifications;
       assert.ok(notes.some((n) => n.level === 'warning' && /不可用/.test(n.message)));
     }
@@ -531,7 +556,9 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
       fetchImpl: async (url, init) => {
         const u = String(url);
         const method = init?.method ?? 'GET';
-        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+        const body = init?.body
+          ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+          : undefined;
         if (method === 'POST' && u.endsWith('/api/workspaces/ws_p1/channels')) {
           createBodies.push(body ?? {});
           const channel = {
@@ -550,13 +577,22 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
             createdAt: '2026-12-16T00:00:00.000Z',
             updatedAt: '2026-12-16T00:00:00.000Z',
           };
-          return new Response(JSON.stringify({ channel }), { status: 201, headers: { 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify({ channel }), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
         if (u.includes('/api/doctor')) {
-          return new Response(JSON.stringify(EMPTY_DOCTOR), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify(EMPTY_DOCTOR), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
         if (u.includes('/api/channels/ch_firstrun_new') && u.includes('/messages')) {
-          return new Response(JSON.stringify({ messages: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify({ messages: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
         if (u.endsWith('/api/channels/ch_firstrun_new')) {
           const channel = {
@@ -575,13 +611,24 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
             createdAt: '2026-12-16T00:00:00.000Z',
             updatedAt: '2026-12-16T00:00:00.000Z',
           };
-          return new Response(JSON.stringify({ channel, members: [], sessions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify({ channel, members: [], sessions: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
-        return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
       },
     });
     setSharedApiClient(api);
-    useChatStore.setState({ channelsByWorkspace: {}, selectedChannelId: null, channelMembers: {}, messagesByChannel: {} });
+    useChatStore.setState({
+      channelsByWorkspace: {},
+      selectedChannelId: null,
+      channelMembers: {},
+      messagesByChannel: {},
+    });
     useAppStore.setState({
       workspaces: [WS],
       selectedWorkspaceId: WS.id,
@@ -781,7 +828,11 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
       const channelPosts = apiCalls.filter(
         (url) => url.includes('/api/workspaces/ws_p1/channels') && url.endsWith('/channels'),
       );
-      assert.equal(channelPosts.length, 0, 'submitting with only 1 available member must not create a room');
+      assert.equal(
+        channelPosts.length,
+        0,
+        'submitting with only 1 available member must not create a room',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -845,7 +896,10 @@ describe('P1 backlog web surfaces', { timeout: 60_000 }, () => {
         }),
       );
       const text = dom.container.textContent ?? '';
-      assert.match(text, /当前 Lead：Lead Codex（当前不可用：额度耗尽；发言前将自动降级到首位可用成员）/);
+      assert.match(
+        text,
+        /当前 Lead：Lead Codex（当前不可用：额度耗尽；发言前将自动降级到首位可用成员）/,
+      );
       const addCarol = dom.container.querySelector<HTMLButtonElement>(
         'button[aria-label="添加成员 Carol Codex"]',
       );

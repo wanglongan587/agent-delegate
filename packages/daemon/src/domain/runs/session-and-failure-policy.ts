@@ -13,10 +13,7 @@ export class InvalidSessionIdError extends Error {
   readonly code = 'INVALID_SESSION_ID' as const;
   readonly field: 'sessionId' | 'nativeSessionId' | 'cliFlag';
 
-  constructor(
-    field: 'sessionId' | 'nativeSessionId' | 'cliFlag',
-    message: string,
-  ) {
+  constructor(field: 'sessionId' | 'nativeSessionId' | 'cliFlag', message: string) {
     super(message);
     this.name = 'InvalidSessionIdError';
     this.field = field;
@@ -31,7 +28,10 @@ function formatSafePreview(value: unknown): string {
   }
   const escaped = value
     .slice(0, 32)
-    .replace(/[\x00-\x1f\x7f-\x9f]/g, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`);
+    .replace(
+      /[\x00-\x1f\x7f-\x9f]/g,
+      (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`,
+    );
   return JSON.stringify(escaped);
 }
 
@@ -93,7 +93,10 @@ export function assertSafeCliFlagValue(
   opts?: { readonly allowLeadingDash?: boolean; readonly allowMultiline?: boolean },
 ): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new InvalidSessionIdError('cliFlag', `CLI flag "${fieldName}" must be a non-empty string.`);
+    throw new InvalidSessionIdError(
+      'cliFlag',
+      `CLI flag "${fieldName}" must be a non-empty string.`,
+    );
   }
   const forbiddenControlRegex = opts?.allowMultiline
     ? MULTILINE_FORBIDDEN_CONTROL_CHAR_REGEX
@@ -113,10 +116,7 @@ export function assertSafeCliFlagValue(
   return value;
 }
 
-export function buildSafeResumeArgs(
-  adapterId: AdapterId,
-  nativeSessionId: string,
-): string[] {
+export function buildSafeResumeArgs(adapterId: AdapterId, nativeSessionId: string): string[] {
   const validAdapter = AdapterIdSchema.parse(adapterId);
   const safeId = assertSafeNativeSessionId(nativeSessionId);
 
@@ -188,10 +188,7 @@ export function classifyTurnFailure(input: ClassifyTurnFailureInput): TurnFailur
   ) {
     return 'aborted';
   }
-  if (
-    typeof input.errorCode === 'string' &&
-    ABORT_ERROR_CODE_REGEX.test(input.errorCode.trim())
-  ) {
+  if (typeof input.errorCode === 'string' && ABORT_ERROR_CODE_REGEX.test(input.errorCode.trim())) {
     return 'aborted';
   }
   if (input.isRateLimitFlag === true) {

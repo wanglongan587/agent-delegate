@@ -22,7 +22,6 @@ import { PlanReviewFooter } from './PlanReviewFooter.js';
 import { QuickFilePickerPopover } from './QuickFilePickerPopover.js';
 import { SingleFileViewerPane } from './SingleFileViewerPane.js';
 
-
 export function FileWorkbenchViewer({
   workspace,
   channelId,
@@ -382,8 +381,7 @@ export function FileWorkbenchViewer({
       await openExternalEditor(editor, effectiveTargetPath);
       onNotify('info', '已唤起外部编辑器', `正在用 ${editor} 打开 ${effectiveTargetPath}`);
     } catch (err) {
-      const msg =
-        typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
+      const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
       if (msg.startsWith('TARGET_NOT_FOUND:')) {
         onNotify('warning', '目标文件不存在', '目标文件不存在或已被移动，请刷新工作台后重试。');
       } else {
@@ -447,7 +445,11 @@ export function FileWorkbenchViewer({
     <div
       className={`wb-all-changes-pane${isCompactPlanSidebar ? ' v6-ev-compact' : ' v6-ev-full'}`}
       data-diff-scope={
-        activeSubtaskId !== null ? 'subtask' : activeSnapshotId !== null ? 'snapshot' : activeDiffScope
+        activeSubtaskId !== null
+          ? 'subtask'
+          : activeSnapshotId !== null
+            ? 'snapshot'
+            : activeDiffScope
       }
       data-subtask-id={activeSubtaskId ?? undefined}
       data-snapshot-id={activeSnapshotId ?? undefined}
@@ -538,7 +540,9 @@ export function FileWorkbenchViewer({
             <AlertTriangle size={14} strokeWidth={1.6} />
             <span>
               与 main 有冲突（{reviewReadiness.conflictFiles.join('、')}）
-              {reviewReadiness.mainAhead > 0 ? `，main 已前进 ${reviewReadiness.mainAhead} 个提交` : ''}
+              {reviewReadiness.mainAhead > 0
+                ? `，main 已前进 ${reviewReadiness.mainAhead} 个提交`
+                : ''}
             </span>
           </div>
         ) : null}

@@ -86,9 +86,7 @@ export interface DriverRunInternalOptions {
 }
 
 export type DriverRunPolicyFailureKind =
-  | 'allow_paths_violation'
-  | 'permission_denied'
-  | 'ungated_tool_execution';
+  'allow_paths_violation' | 'permission_denied' | 'ungated_tool_execution';
 
 export interface DriverRunCompletion {
   readonly runId: string;

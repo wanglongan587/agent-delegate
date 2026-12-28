@@ -1,13 +1,6 @@
 import type { FileSearchEntry } from '@agent-delegate/contracts';
 import { FileCode, FileText, Search, X } from 'lucide-react';
-import {
-  type KeyboardEvent,
-  type ReactElement,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { isMarkdownFilePath } from '../../../shared/lib/path-linkifier.js';
 import { fileChangeStatusLabel } from '../../../shared/lib/status-dict.js';
 import { getSharedApiClient } from '../../../shared/state/app-store.js';
@@ -55,45 +48,48 @@ export function QuickFilePickerPopover({
     }
     const controller = new AbortController();
     const seq = ++searchSeqRef.current;
-    const timer = setTimeout(() => {
-      if (controller.signal.aborted || searchSeqRef.current !== seq) {
-        return;
-      }
-      setLoading(true);
-      setSearchError(null);
-      void getSharedApiClient()
-        .searchWorkspaceFiles(
-          workspaceId,
-          {
-            ...(channelId !== null ? { channelId } : {}),
-            q: query.trim(),
-            limit: 50,
-          },
-          { signal: controller.signal },
-        )
-        .then((res) => {
-          if (!controller.signal.aborted && searchSeqRef.current === seq) {
-            setResults(Array.isArray(res?.entries) ? res.entries : []);
-            setSearchError(null);
-            setActiveIndex(0);
-          }
-        })
-        .catch((err) => {
-          if (!controller.signal.aborted && searchSeqRef.current === seq) {
-            setResults([]);
-            setSearchError(
-              err instanceof Error && err.message.trim().length > 0
-                ? err.message
-                : '文件检索失败，请重试。',
-            );
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted && searchSeqRef.current === seq) {
-            setLoading(false);
-          }
-        });
-    }, query.trim().length === 0 ? 0 : 120);
+    const timer = setTimeout(
+      () => {
+        if (controller.signal.aborted || searchSeqRef.current !== seq) {
+          return;
+        }
+        setLoading(true);
+        setSearchError(null);
+        void getSharedApiClient()
+          .searchWorkspaceFiles(
+            workspaceId,
+            {
+              ...(channelId !== null ? { channelId } : {}),
+              q: query.trim(),
+              limit: 50,
+            },
+            { signal: controller.signal },
+          )
+          .then((res) => {
+            if (!controller.signal.aborted && searchSeqRef.current === seq) {
+              setResults(Array.isArray(res?.entries) ? res.entries : []);
+              setSearchError(null);
+              setActiveIndex(0);
+            }
+          })
+          .catch((err) => {
+            if (!controller.signal.aborted && searchSeqRef.current === seq) {
+              setResults([]);
+              setSearchError(
+                err instanceof Error && err.message.trim().length > 0
+                  ? err.message
+                  : '文件检索失败，请重试。',
+              );
+            }
+          })
+          .finally(() => {
+            if (!controller.signal.aborted && searchSeqRef.current === seq) {
+              setLoading(false);
+            }
+          });
+      },
+      query.trim().length === 0 ? 0 : 120,
+    );
 
     return () => {
       controller.abort();
@@ -101,9 +97,19 @@ export function QuickFilePickerPopover({
     };
   }, [workspaceId, channelId, workspaceKind, query, searchRetryNonce]);
 
-  const items = useMemo<readonly { readonly path: string; readonly label: string; readonly hint?: string; readonly status?: string | null }[]>(() => {
+  const items = useMemo<
+    readonly {
+      readonly path: string;
+      readonly label: string;
+      readonly hint?: string;
+      readonly status?: string | null;
+    }[]
+  >(() => {
     const trimmed = query.trim().toLowerCase();
-    if (workspaceKind === 'virtual' || (trimmed.length === 0 && results.length === 0 && recentFiles.length > 0)) {
+    if (
+      workspaceKind === 'virtual' ||
+      (trimmed.length === 0 && results.length === 0 && recentFiles.length > 0)
+    ) {
       return recentFiles
         .filter((p) => trimmed.length === 0 || p.toLowerCase().includes(trimmed))
         .slice(0, 30)
@@ -129,7 +135,12 @@ export function QuickFilePickerPopover({
 
     if (trimmed.length === 0 && recentFiles.length > 0) {
       const seen = new Set<string>();
-      const combined: Array<{ readonly path: string; readonly label: string; readonly hint?: string; readonly status?: string | null }> = [];
+      const combined: Array<{
+        readonly path: string;
+        readonly label: string;
+        readonly hint?: string;
+        readonly status?: string | null;
+      }> = [];
       for (const recent of recentFiles.slice(0, 8)) {
         if (!seen.has(recent)) {
           seen.add(recent);
@@ -279,7 +290,10 @@ export function QuickFilePickerPopover({
                   ) : null}
                 </span>
                 {item.status ? (
-                  <span className={`fe-status-box fe-status--${item.status}`} aria-label={fileChangeStatusLabel(item.status)}>
+                  <span
+                    className={`fe-status-box fe-status--${item.status}`}
+                    aria-label={fileChangeStatusLabel(item.status)}
+                  >
                     {item.status === 'added' || item.status === 'untracked'
                       ? '+'
                       : item.status === 'deleted'

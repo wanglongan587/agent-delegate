@@ -5,8 +5,14 @@ import {
   sanitizeNativeSessionId,
 } from '../../../domain/runs/session-and-failure-policy.js';
 import { resolveCodexSandboxPolicy } from '../../../ports/workspace-vcs.js';
-import type { SessionOverlayFullPort as SessionOverlay, WorkspaceBaselinePort as WorkspaceBaseline } from '../../../ports/session-overlay.js';
-import type { ManagedExitResult, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
+import type {
+  SessionOverlayFullPort as SessionOverlay,
+  WorkspaceBaselinePort as WorkspaceBaseline,
+} from '../../../ports/session-overlay.js';
+import type {
+  ManagedExitResult,
+  ProcessSupervisorPort as ProcessSupervisor,
+} from '../../../ports/process-supervisor.js';
 import type { DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 import { buildToolDescription } from '../_shared/driver-utils.js';
 import { createCanonicalEvent } from '../core/event-stream.js';

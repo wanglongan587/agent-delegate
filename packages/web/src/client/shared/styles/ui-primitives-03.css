@@ -150,7 +150,7 @@
 
   /* Invisible 6px hit zone centered over 1px optical border */
   .ui-resizable-split::before {
-    content: "";
+    content: '';
     position: absolute;
     top: 0;
     bottom: 0;

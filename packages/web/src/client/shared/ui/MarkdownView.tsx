@@ -19,10 +19,7 @@ import {
   resolveRelativeFilePath,
   slugifyHeading,
 } from '../lib/path-linkifier.js';
-import {
-  MAX_HIGHLIGHT_TOTAL_LINES,
-  renderHighlightedLine,
-} from '../lib/syntax-highlight.js';
+import { MAX_HIGHLIGHT_TOTAL_LINES, renderHighlightedLine } from '../lib/syntax-highlight.js';
 
 export interface MarkdownLocalImageRenderProps {
   readonly filePath: string;
@@ -278,8 +275,7 @@ interface FencedCodeCardProps {
 function FencedCodeCard({ language, code }: FencedCodeCardProps): ReactElement {
   const [copied, setCopied] = useState(false);
   const codeLines = code.split('\n');
-  const enableHighlight =
-    language.length > 0 && codeLines.length <= MAX_HIGHLIGHT_TOTAL_LINES;
+  const enableHighlight = language.length > 0 && codeLines.length <= MAX_HIGHLIGHT_TOTAL_LINES;
 
   async function handleCopy(): Promise<void> {
     const ok = await copyCodeToClipboard(code);
@@ -460,16 +456,12 @@ export function MarkdownView({
       const isBlock =
         (typeof codeClassName === 'string' && codeClassName.includes('language-')) ||
         (typeof children === 'string' && children.includes('\n')) ||
-        (node?.position !== undefined &&
-          node.position.start.line !== node.position.end.line);
+        (node?.position !== undefined && node.position.start.line !== node.position.end.line);
       if (isBlock) {
         return <code className={codeClassName}>{children}</code>;
       }
       const trimmed = extractPlainText(children).trim();
-      if (
-        trimmed.length > 0 &&
-        isClickableBacktickPath(trimmed, knownFiles, knownTopLevelDirs)
-      ) {
+      if (trimmed.length > 0 && isClickableBacktickPath(trimmed, knownFiles, knownTopLevelDirs)) {
         const resolvedTarget = resolveTargetWithBase(trimmed, baseFilePath);
         return (
           <button
@@ -508,16 +500,12 @@ export function MarkdownView({
     },
     ul({ className: ulClassName, children }) {
       const isTask = typeof ulClassName === 'string' && ulClassName.includes('contains-task-list');
-      const merged = isTask
-        ? `${ulClassName} md-task-list`
-        : ulClassName;
+      const merged = isTask ? `${ulClassName} md-task-list` : ulClassName;
       return <ul className={merged}>{children}</ul>;
     },
     li({ className: liClassName, children }) {
       const isTask = typeof liClassName === 'string' && liClassName.includes('task-list-item');
-      const merged = isTask
-        ? `${liClassName} md-task-item`
-        : liClassName;
+      const merged = isTask ? `${liClassName} md-task-item` : liClassName;
       return <li className={merged}>{children}</li>;
     },
     input(props: ComponentPropsWithoutRef<'input'>) {

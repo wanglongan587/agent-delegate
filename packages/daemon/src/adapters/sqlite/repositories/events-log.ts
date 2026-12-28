@@ -183,9 +183,7 @@ export class EventsLogRepository {
       if (eventTypes.length === 0) {
         return { events: [], truncated: false };
       }
-      const validTypes = Array.from(
-        new Set(eventTypes.map((t) => NonEmptyStringSchema.parse(t))),
-      );
+      const validTypes = Array.from(new Set(eventTypes.map((t) => NonEmptyStringSchema.parse(t))));
       conditions.push(`event_type IN (${validTypes.map(() => '?').join(', ')})`);
       baseParams.push(...validTypes);
     }
@@ -239,7 +237,7 @@ export class EventsLogRepository {
     const latestSeqId =
       aggRow === null ? null : expectNullableInt(aggRow['latest_seq_id'], 'latest_seq_id');
     const count = aggRow === null ? 0 : expectInt(aggRow['row_count'], 'row_count');
-    const sqliteSeq = seqRow === null ? 0 : expectNullableInt(seqRow['seq'], 'seq') ?? 0;
+    const sqliteSeq = seqRow === null ? 0 : (expectNullableInt(seqRow['seq'], 'seq') ?? 0);
     const highWaterSeqId = Math.max(latestSeqId ?? 0, sqliteSeq);
 
     return {

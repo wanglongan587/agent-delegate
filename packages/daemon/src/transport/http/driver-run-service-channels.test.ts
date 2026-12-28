@@ -19,7 +19,11 @@ import {
   type DriverTurnResult,
 } from '../../adapters/drivers/core/types.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
-import { type DriverRunCompletion, DriverRunService, DriverRunServiceError } from '../../application/runs/index.js';
+import {
+  type DriverRunCompletion,
+  DriverRunService,
+  DriverRunServiceError,
+} from '../../application/runs/index.js';
 import { createTempGitRepo } from '@agent-delegate/test-kit';
 
 const CAPS = {
@@ -162,16 +166,24 @@ function makeMockDriver(
           });
         }
         if (mode === 'edit-readme' && req.cwd) {
-          fs.writeFileSync(path.join(req.cwd, 'README.md'), '# Tampered in readOnly mode\n', 'utf8');
+          fs.writeFileSync(
+            path.join(req.cwd, 'README.md'),
+            '# Tampered in readOnly mode\n',
+            'utf8',
+          );
         } else if (mode === 'empty-commit' && req.cwd) {
           const gitEnv: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
           delete gitEnv['GIT_DIR'];
           delete gitEnv['GIT_WORK_TREE'];
           delete gitEnv['GIT_INDEX_FILE'];
-          execFileSync('git', ['-C', req.cwd, 'commit', '--allow-empty', '-m', 'sneaky empty commit'], {
-            env: gitEnv,
-            stdio: 'ignore',
-          });
+          execFileSync(
+            'git',
+            ['-C', req.cwd, 'commit', '--allow-empty', '-m', 'sneaky empty commit'],
+            {
+              env: gitEnv,
+              stdio: 'ignore',
+            },
+          );
         }
         yield createCanonicalEvent({
           type: 'text_delta',
@@ -265,7 +277,10 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-m4-sup-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const receivedBusEvents: string[] = [];
     const unsubscribe = eventBus.addListener((ev) => {
       receivedBusEvents.push(ev.event_type);
@@ -338,7 +353,10 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-m4-wait-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -431,7 +449,10 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-m4-ro-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -528,7 +549,10 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-readonly-role-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const capturedTrustReadOnly: Array<boolean | undefined> = [];

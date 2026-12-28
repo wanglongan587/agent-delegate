@@ -1,6 +1,12 @@
 import type { DriverCapabilities, PermissionDecision } from '@agent-delegate/contracts';
-import type { SessionOverlayFullPort as SessionOverlay, WorkspaceBaselinePort as WorkspaceBaseline } from '../../../ports/session-overlay.js';
-import type { ManagedExitResult, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
+import type {
+  SessionOverlayFullPort as SessionOverlay,
+  WorkspaceBaselinePort as WorkspaceBaseline,
+} from '../../../ports/session-overlay.js';
+import type {
+  ManagedExitResult,
+  ProcessSupervisorPort as ProcessSupervisor,
+} from '../../../ports/process-supervisor.js';
 import {
   classifyTurnFailure,
   sanitizeNativeSessionId,

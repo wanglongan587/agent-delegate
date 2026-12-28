@@ -16,7 +16,11 @@ import { FileWorkbenchViewer } from '../file-workbench/index.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { parseFileTarget } from '../../shared/lib/path-linkifier.js';
 import { getVocab } from '../../shared/lib/vocab.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  getSharedWsClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from './model.js';
 import { usePlanStore } from '../plan-dag/model.js';
 import { useWorkbenchStore } from '../file-workbench/model.js';
@@ -363,10 +367,7 @@ describe('Phase 7 Codex MarkdownView Security, 5-branch Links & Streaming Stabil
   });
 
   it('stabilizeStreamingMarkdown closes unclosed fences, backticks, bold, and trailing partial links', () => {
-    assert.equal(
-      stabilizeStreamingMarkdown('```ts\nconst a = 1', true),
-      '```ts\nconst a = 1\n```',
-    );
+    assert.equal(stabilizeStreamingMarkdown('```ts\nconst a = 1', true), '```ts\nconst a = 1\n```');
     assert.equal(stabilizeStreamingMarkdown('Check `code', true), 'Check `code`');
     assert.equal(stabilizeStreamingMarkdown('Check **bold', true), 'Check **bold**');
     assert.equal(
@@ -652,10 +653,7 @@ describe('Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri E
       assert.ok(loadFullBtn);
       await dom.click(loadFullBtn);
 
-      assert.match(
-        dom.container.textContent ?? '',
-        /历史详细日志已过期清理，当前展示内联摘要/,
-      );
+      assert.match(dom.container.textContent ?? '', /历史详细日志已过期清理，当前展示内联摘要/);
     } finally {
       await dom.cleanup();
     }
@@ -764,14 +762,9 @@ describe('Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri E
       );
 
       assert.ok(
-        requestedUrls.some(
-          (u) => u.includes('subtaskId=st_1') && u.includes('runId=run_1'),
-        ),
+        requestedUrls.some((u) => u.includes('subtaskId=st_1') && u.includes('runId=run_1')),
       );
-      assert.match(
-        dom.container.textContent ?? '',
-        /原隔离工作树已清理，当前展示主工作区文件/,
-      );
+      assert.match(dom.container.textContent ?? '', /原隔离工作树已清理，当前展示主工作区文件/);
 
       // Open external menu, verify agy omits line-jump subtitle while cursor shows 跳转 L2
       const openBtn = [...dom.container.querySelectorAll('button')].find(
@@ -876,7 +869,11 @@ describe('M0 internal-text routing wiring (review N2: thinking suppression compo
       await dom.render(createElement(CenterEditorialStream));
       const text = dom.container.textContent ?? '';
       assert.ok(text.includes('已完成本轮规划。'), 'visible body stays');
-      assert.equal(text.includes('Planner MCP phase complete'), false, 'thinking receipt not on screen');
+      assert.equal(
+        text.includes('Planner MCP phase complete'),
+        false,
+        'thinking receipt not on screen',
+      );
       // 展开思考折叠头后仍不得出现原文
       const header = dom.container.querySelector('button.turn-thinking-header');
       if (header) {

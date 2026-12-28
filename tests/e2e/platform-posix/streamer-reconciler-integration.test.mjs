@@ -20,7 +20,10 @@ import {
   withFreshDaemon,
 } from '../harness/index.mjs';
 
-async function launchDriverRun(daemon, { adapterId = 'claude-code', prompt, cwd, trustMode = 'full_trust' }) {
+async function launchDriverRun(
+  daemon,
+  { adapterId = 'claude-code', prompt, cwd, trustMode = 'full_trust' },
+) {
   const body = { adapterId, prompt, cwd, trustMode };
   let res = await daemon.http.startDriverRun(body);
   if (res.status === 400 && /adapter\b/i.test(res.text) && !/adapterId/i.test(res.text)) {
@@ -39,7 +42,7 @@ async function waitForRunTerminal(daemon, runId, timeoutMs = 15_000) {
       latest = res.json;
       return ['completed', 'failed', 'aborted', 'stopped', 'cancelled'].includes(latest?.status);
     },
-    { timeoutMs, message: `Run ${runId} did not reach terminal status` }
+    { timeoutMs, message: `Run ${runId} did not reach terminal status` },
   );
   return latest;
 }
@@ -83,7 +86,7 @@ fs.writeSync(1, JSON.stringify({
 }) + '\\n');
 fs.writeSync(1, JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's-mal-1', result: 'recovered' }) + '\\n');
 process.exit(0);
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: bannerStub } });
@@ -104,7 +107,11 @@ process.exit(0);
           const evRes = await d2.http.getEvents({ afterSeq: seq2, limit: 100 });
           const toolEvents = evRes.json.events
             .map(extractCanonicalEvent)
-            .filter((e) => e?.canonicalType === 'tool_call_started' || e?.canonicalType === 'tool_call_finished');
+            .filter(
+              (e) =>
+                e?.canonicalType === 'tool_call_started' ||
+                e?.canonicalType === 'tool_call_finished',
+            );
           assert.equal(toolEvents.length, 2);
           for (const te of toolEvents) {
             const sliced = assertRawLogPointerSlice(te.event.rawPointer, 'post-malformed pointer');
@@ -153,7 +160,7 @@ const writeLine = (obj) => new Promise((resolve, reject) => {
   await writeLine({ type: 'result', subtype: 'success', is_error: false, session_id: 's-giant', result: 'done' });
   process.exit(0);
 })();
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: giantStub } });
@@ -171,25 +178,30 @@ const writeLine = (obj) => new Promise((resolve, reject) => {
           const evRes = await d2.http.getEvents({ afterSeq: seqBefore, limit: 200 });
           const toolEvents = evRes.json.events
             .map(extractCanonicalEvent)
-            .filter((e) => e?.canonicalType === 'tool_call_started' || e?.canonicalType === 'tool_call_finished');
+            .filter(
+              (e) =>
+                e?.canonicalType === 'tool_call_started' ||
+                e?.canonicalType === 'tool_call_finished',
+            );
 
           const giantFinish = toolEvents.find(
-            (e) => e.canonicalType === 'tool_call_finished' && e.event.toolCallId === 'tc_giant_1'
+            (e) => e.canonicalType === 'tool_call_finished' && e.event.toolCallId === 'tc_giant_1',
           );
           assert.ok(giantFinish, 'Expected giant tool_call_finished event');
           assert.ok(
             giantFinish.event.rawPointer.byteLength >= 1_550_000,
-            `Expected giant pointer byteLength >= 1.55MB, got ${giantFinish.event.rawPointer.byteLength}`
+            `Expected giant pointer byteLength >= 1.55MB, got ${giantFinish.event.rawPointer.byteLength}`,
           );
           assertRawLogPointerSlice(giantFinish.event.rawPointer, 'giant 1.5 MiB pointer');
 
           const secondStart = toolEvents.find(
-            (e) => e.canonicalType === 'tool_call_started' && e.event.toolCallId === 'tc_after_giant_2'
+            (e) =>
+              e.canonicalType === 'tool_call_started' && e.event.toolCallId === 'tc_after_giant_2',
           );
           assert.ok(secondStart, 'Expected second tool_call_started after giant frame');
           const slicedSecond = assertRawLogPointerSlice(
             secondStart.event.rawPointer,
-            'pointer after giant frame'
+            'pointer after giant frame',
           );
           assert.equal(slicedSecond.text.includes('tc_after_giant_2'), true);
         } finally {
@@ -221,7 +233,7 @@ fs.writeSync(1, JSON.stringify({
 // Deliberately omit trailing \\n on final result frame!
 fs.writeSync(1, JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's-eof', result: 'flushed_on_eof' }));
 process.exit(0);
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: noTrailingNlStub } });
@@ -233,7 +245,11 @@ process.exit(0);
             cwd: repo.repoDir,
           });
           const detail = await waitForRunTerminal(d2, runId);
-          assert.equal(detail.status, 'completed', 'Final JSONL frame without trailing \\n must be flushed at EOF');
+          assert.equal(
+            detail.status,
+            'completed',
+            'Final JSONL frame without trailing \\n must be flushed at EOF',
+          );
 
           const logContent = fs.readFileSync(detail.logPath, 'utf8');
           assert.equal(logContent.includes('flushed_on_eof'), true);
@@ -266,7 +282,7 @@ for (const obj of lines) {
   fs.writeSync(1, JSON.stringify(obj) + '\\r\\n');
 }
 process.exit(0);
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: crlfStub } });
@@ -284,7 +300,11 @@ process.exit(0);
           const evRes = await d2.http.getEvents({ afterSeq: seqBefore, limit: 100 });
           const toolEvents = evRes.json.events
             .map(extractCanonicalEvent)
-            .filter((e) => e?.canonicalType === 'tool_call_started' || e?.canonicalType === 'tool_call_finished');
+            .filter(
+              (e) =>
+                e?.canonicalType === 'tool_call_started' ||
+                e?.canonicalType === 'tool_call_finished',
+            );
           assert.equal(toolEvents.length, 2);
           for (const te of toolEvents) {
             const sliced = assertRawLogPointerSlice(te.event.rawPointer, 'CRLF pointer');
@@ -323,7 +343,7 @@ const pump = () => {
   process.exit(1);
 };
 pump();
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: runawayStub } });
@@ -338,7 +358,11 @@ pump();
           await waitForRunTerminal(d2, runId, 20_000);
 
           const health = await d2.http.getHealth();
-          assert.equal(health.status, 200, 'Daemon must remain healthy after unbounded line guard triggers');
+          assert.equal(
+            health.status,
+            200,
+            'Daemon must remain healthy after unbounded line guard triggers',
+          );
           assert.equal(health.json.ok, true);
         } finally {
           await d2.stop();
@@ -362,7 +386,7 @@ if (process.argv[2] === 'auth' || process.argv.includes('--help') || process.arg
 try { fs.closeSync(0); } catch {}
 process.stderr.write('Immediate exit closing stdin\\n');
 process.exit(1);
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: epipeStub } });
@@ -468,7 +492,11 @@ process.exit(1);
           assert.equal(row.status, 'failed');
           assert.ok(row.finished_at);
           assert.equal(innocent.isAlive(), true, 'Post-reboot live process MUST remain alive');
-          assert.equal(innocent.wasSignaled(), false, 'Zero signals may be sent when boot_id differs');
+          assert.equal(
+            innocent.wasSignaled(),
+            false,
+            'Zero signals may be sent when boot_id differs',
+          );
         } finally {
           await daemon2.stop();
           await innocent.stop();
@@ -499,7 +527,7 @@ process.stdin.resume();
 process.stdout.write(JSON.stringify({ type: 'session', id: 's-surv-1' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');
 setInterval(() => {}, 1000);
-`
+`,
           );
 
           const d1 = await daemon1.restart({
@@ -538,7 +566,7 @@ setInterval(() => {}, 1000);
             assert.equal(
               isProcessAlive(orphanPid),
               true,
-              `Detached child ${orphanPid} should still be alive right after daemon SIGKILL`
+              `Detached child ${orphanPid} should still be alive right after daemon SIGKILL`,
             );
           }
           assert.ok(runId);
@@ -574,7 +602,7 @@ setInterval(() => {}, 1000);
           } finally {
             await daemon2.stop();
           }
-        }
+        },
       );
     });
 
@@ -627,7 +655,7 @@ sys.stdout.flush()
 time.sleep(30)
 `,
           ],
-          { stdio: ['ignore', 'pipe', 'ignore'] }
+          { stdio: ['ignore', 'pipe', 'ignore'] },
         );
         world.tracker.trackProcess(zombieHolder, { label: 'zombie-holder' });
 
@@ -641,10 +669,13 @@ time.sleep(30)
         });
 
         let zStat = null;
-        await eventually(() => {
-          zStat = readProcStat(zpid);
-          return Boolean(zStat && zStat.state === 'Z');
-        }, { timeoutMs: 3_000, message: `Expected child ${zpid} to enter 'Z' zombie state` });
+        await eventually(
+          () => {
+            zStat = readProcStat(zpid);
+            return Boolean(zStat && zStat.state === 'Z');
+          },
+          { timeoutMs: 3_000, message: `Expected child ${zpid} to enter 'Z' zombie state` },
+        );
 
         const db = daemon1.openDb({ readOnly: false });
         seedProcessRun(db, {
@@ -667,7 +698,11 @@ time.sleep(30)
           const checkDb = daemon2.openDb({ readOnly: true });
           const row = getProcessRun(checkDb, 'pr-zombie-1');
           checkDb.close();
-          assert.equal(row.status, 'failed', 'Zombie process must be reconciled immediately as dead/failed');
+          assert.equal(
+            row.status,
+            'failed',
+            'Zombie process must be reconciled immediately as dead/failed',
+          );
           assert.ok(row.finished_at);
         } finally {
           await daemon2.stop();
@@ -692,7 +727,7 @@ process.stdout.write(JSON.stringify({ type: 'session', id: 's-comm' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'agent_end', messages: [] }) + '\\n');
 process.exit(0);
-`
+`,
           );
           const d2 = await daemon.restart({
             supervisorBackend: 'process_group',
@@ -728,14 +763,14 @@ process.stdout.write(JSON.stringify({ type: 'session', id: 's-comm' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');
 setInterval(() => {}, 1000);
 `,
-          'utf8'
+          'utf8',
         );
 
         const execWrapper = world.writeCliStub(
           'weird-comm-launcher',
           `#!/bin/sh
 exec ${JSON.stringify(weirdNodeLink)} ${JSON.stringify(weirdPiScript)} "$@"
-`
+`,
         );
 
         const d2 = await daemon.restart({
@@ -767,11 +802,15 @@ exec ${JSON.stringify(weirdNodeLink)} ${JSON.stringify(weirdPiScript)} "$@"
 
           const liveStat = readProcStat(row.pid);
           assert.ok(liveStat);
-          assert.equal(liveStat.comm.includes(') '), true, `Expected comm to contain ") ", got "${liveStat.comm}"`);
+          assert.equal(
+            liveStat.comm.includes(') '),
+            true,
+            `Expected comm to contain ") ", got "${liveStat.comm}"`,
+          );
           assert.match(
             String(row.process_start_ticks || ''),
             /^\d+$/,
-            `process_start_ticks must be pure digits via lastIndexOf(") "), got "${row.process_start_ticks}"`
+            `process_start_ticks must be pure digits via lastIndexOf(") "), got "${row.process_start_ticks}"`,
           );
           assert.equal(String(row.process_start_ticks), liveStat.startTicks);
 
@@ -816,9 +855,13 @@ exec ${JSON.stringify(weirdNodeLink)} ${JSON.stringify(weirdPiScript)} "$@"
           const recEvt = evRes.json.events.find(
             (e) =>
               e.event_type === 'process.reconciled' &&
-              (e.run_id === 'pr-null-starting' || JSON.stringify(e.payload).includes('pr-null-starting'))
+              (e.run_id === 'pr-null-starting' ||
+                JSON.stringify(e.payload).includes('pr-null-starting')),
           );
-          assert.ok(recEvt, 'Expected process.reconciled event for pre-spawn null-PID starting row');
+          assert.ok(
+            recEvt,
+            'Expected process.reconciled event for pre-spawn null-PID starting row',
+          );
         } finally {
           await daemon2.stop();
         }

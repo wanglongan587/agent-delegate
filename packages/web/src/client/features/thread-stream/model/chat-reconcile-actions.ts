@@ -31,8 +31,7 @@ export function createChatReconcileActions(
       set((state) => {
         const nextStreams: Record<string, RunStreamBuffer> = {};
         let nextSubtaskMeta:
-          | Record<string, { readonly planId: string; readonly subtaskId: string }>
-          | undefined;
+          Record<string, { readonly planId: string; readonly subtaskId: string }> | undefined;
         let changed = false;
         for (const [runId, buf] of Object.entries(state.liveStreamsByRunId)) {
           const inScope = channelId === undefined || buf.channelId === channelId;

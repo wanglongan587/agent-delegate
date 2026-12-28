@@ -449,9 +449,8 @@ function parseAdrDocument(markdown) {
       idx += 1;
       continue;
     }
-    const metaMatch = /^[ ]{0,3}-\s+\*\*(Status|Date|Deciders|Supersedes|Superseded-by)\*\*:\s*(.*)$/i.exec(
-      line,
-    );
+    const metaMatch =
+      /^[ ]{0,3}-\s+\*\*(Status|Date|Deciders|Supersedes|Superseded-by)\*\*:\s*(.*)$/i.exec(line);
     if (metaMatch) {
       const key = metaMatch[1].toLowerCase();
       const val = metaMatch[2].trim();
@@ -488,7 +487,10 @@ function isProductionSymbolTarget(targetRel) {
   if (!/^(?:packages|tooling|scripts)\//.test(targetRel)) return false;
   if (targetRel.startsWith('packages/test-kit/')) return false;
   const isProdBinJs = /^packages\/[^/]+\/bin\/.+\.js$/i.test(targetRel);
-  if (!isProdBinJs && (!/\.(?:ts|tsx|mts|mjs|rs)$/i.test(targetRel) || targetRel.endsWith('.d.ts'))) {
+  if (
+    !isProdBinJs &&
+    (!/\.(?:ts|tsx|mts|mjs|rs)$/i.test(targetRel) || targetRel.endsWith('.d.ts'))
+  ) {
     return false;
   }
   if (/\.(?:test|spec)\.[^/]+$/i.test(targetRel)) return false;
@@ -562,7 +564,7 @@ function extractTsBindingNames(nameNode, symbols) {
 
 function stripRustCommentsAndLiterals(source) {
   let out = '';
-  for (let i = 0; i < source.length; ) {
+  for (let i = 0; i < source.length;) {
     const ch = source[i];
     const next = source[i + 1];
     if (ch === '/' && next === '/') {
@@ -614,7 +616,10 @@ function stripRustCommentsAndLiterals(source) {
     }
     // Byte / C-string / normal string literals: b"...", c"...", "..."
     if (
-      (ch === '"' || ((ch === 'b' || ch === 'c') && next === '"' && (i === 0 || !/[A-Za-z0-9_]/.test(source[i - 1]))))
+      ch === '"' ||
+      ((ch === 'b' || ch === 'c') &&
+        next === '"' &&
+        (i === 0 || !/[A-Za-z0-9_]/.test(source[i - 1])))
     ) {
       i += ch === '"' ? 1 : 2;
       let newlines = '';
@@ -1060,7 +1065,11 @@ export function collectExportedSymbolsFromCode(absFilePath, visited = new Set())
       } else if (stmt.name) {
         symbols.add(stmt.name.text);
       }
-    } else if (ts.isModuleDeclaration(stmt) && hasExportModifier(stmt) && ts.isIdentifier(stmt.name)) {
+    } else if (
+      ts.isModuleDeclaration(stmt) &&
+      hasExportModifier(stmt) &&
+      ts.isIdentifier(stmt.name)
+    ) {
       symbols.add(stmt.name.text);
     } else if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
@@ -1165,7 +1174,11 @@ export function checkDocs(options = {}) {
   // 1. AGENTS.md concise line-budget guard (Plan §5.5.1 <=75 lines root, §5.5.2 <=30 lines nested)
   for (const rel of mdFiles) {
     if (rel === 'AGENTS.md') {
-      const lineCount = fs.readFileSync(path.join(repoRoot, rel), 'utf8').replace(/\r\n/g, '\n').trimEnd().split('\n').length;
+      const lineCount = fs
+        .readFileSync(path.join(repoRoot, rel), 'utf8')
+        .replace(/\r\n/g, '\n')
+        .trimEnd()
+        .split('\n').length;
       if (lineCount > ROOT_AGENTS_MAX_LINES) {
         violations.push({
           rule: 'agents-md-line-budget',
@@ -1175,7 +1188,11 @@ export function checkDocs(options = {}) {
         });
       }
     } else if (rel.startsWith('packages/') && path.basename(rel) === 'AGENTS.md') {
-      const lineCount = fs.readFileSync(path.join(repoRoot, rel), 'utf8').replace(/\r\n/g, '\n').trimEnd().split('\n').length;
+      const lineCount = fs
+        .readFileSync(path.join(repoRoot, rel), 'utf8')
+        .replace(/\r\n/g, '\n')
+        .trimEnd()
+        .split('\n').length;
       if (lineCount > MODULE_AGENTS_MAX_LINES) {
         violations.push({
           rule: 'micro-agents-md-line-budget',

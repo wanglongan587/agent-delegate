@@ -125,11 +125,10 @@ export function buildAppEventReducerSlice(
         }
       }
 
-      if (
-        event.event_type === 'agent.turn_completed' ||
-        event.event_type === 'agent.turn_failed'
-      ) {
-        void get().refreshWorkspaces().catch(() => {});
+      if (event.event_type === 'agent.turn_completed' || event.event_type === 'agent.turn_failed') {
+        void get()
+          .refreshWorkspaces()
+          .catch(() => {});
       }
 
       if (
@@ -137,8 +136,12 @@ export function buildAppEventReducerSlice(
         isObjectRecord(payload) &&
         payload['reason'] === 'rate_limited'
       ) {
-        void get().loadDriversModels(true).catch(() => {});
-        void get().refreshRuntimeStatus(false).catch(() => {});
+        void get()
+          .loadDriversModels(true)
+          .catch(() => {});
+        void get()
+          .refreshRuntimeStatus(false)
+          .catch(() => {});
       }
 
       const turnStartedRunId = extractTurnStartedRunId(event);
@@ -232,12 +235,18 @@ export function buildAppEventReducerSlice(
         const wsId = state.selectedWorkspaceId;
         const selectedChId = deps.getSelectedChannelId?.() ?? undefined;
         const tasks: Array<Promise<unknown>> = [
-          get().refreshPendingPermissions().catch(() => {}),
+          get()
+            .refreshPendingPermissions()
+            .catch(() => {}),
         ];
         if (wsId !== null) {
           const ws = state.workspaces.find((w) => w.id === wsId) ?? null;
           if (ws?.kind === 'git') {
-            tasks.push(get().loadWorkspaceWorktrees(wsId).catch(() => {}));
+            tasks.push(
+              get()
+                .loadWorkspaceWorktrees(wsId)
+                .catch(() => {}),
+            );
           }
           if (ws?.kind !== 'virtual') {
             tasks.push(

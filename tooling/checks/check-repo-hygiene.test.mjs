@@ -78,10 +78,11 @@ describe('tooling/checks/check-repo-hygiene', () => {
   it('passes on a clean synthetic workspace and prints OK report', () => {
     const { root, baselinePath, trackedFiles } = makeCleanSyntheticRepo();
     try {
+      fs.writeFileSync(path.join(root, '.git-blame-ignore-revs'), '# formatting commits\n');
       const res = checkRepoHygiene({
         repoRoot: root,
         baselinePath,
-        trackedFiles,
+        trackedFiles: [...trackedFiles, '.git-blame-ignore-revs'],
         checkRuntime: false,
         checkGitIgnore: false,
       });

@@ -17,7 +17,11 @@ function readJson(filePath) {
 function validateRgbaPng(filePath, minSize, exactSize = null) {
   assert.equal(fs.existsSync(filePath), true, `Missing PNG icon: ${filePath}`);
   const buf = fs.readFileSync(filePath);
-  assert.equal(buf.subarray(0, 8).equals(PNG_SIGNATURE), true, `Invalid PNG signature: ${filePath}`);
+  assert.equal(
+    buf.subarray(0, 8).equals(PNG_SIGNATURE),
+    true,
+    `Invalid PNG signature: ${filePath}`,
+  );
   const chunkType = buf.subarray(12, 16).toString('ascii');
   assert.equal(chunkType, 'IHDR', `First PNG chunk must be IHDR: ${filePath}`);
   const width = buf.readUInt32BE(16);
@@ -30,7 +34,10 @@ function validateRgbaPng(filePath, minSize, exactSize = null) {
     assert.equal(width, exactSize, `Expected width ${exactSize} in ${filePath}, got ${width}`);
     assert.equal(height, exactSize, `Expected height ${exactSize} in ${filePath}, got ${height}`);
   } else {
-    assert.ok(width >= minSize && height >= minSize, `Icon ${filePath} too small: ${width}x${height}`);
+    assert.ok(
+      width >= minSize && height >= minSize,
+      `Icon ${filePath} too small: ${width}x${height}`,
+    );
   }
 }
 
@@ -197,7 +204,10 @@ export function verifyDesktopManifest(options = {}) {
     TRAY_SIZE * TRAY_SIZE * 4,
     `tray.rgba must be ${TRAY_SIZE}x${TRAY_SIZE} RGBA`,
   );
-  assert.ok(trayRgba.some((byte) => byte !== 0), 'tray.rgba must not be empty');
+  assert.ok(
+    trayRgba.some((byte) => byte !== 0),
+    'tray.rgba must not be empty',
+  );
 
   // 7. Validate frontendDist path & contents when built/required
   const frontendDistDir = path.resolve(srcTauriDir, tauriConf.build.frontendDist);

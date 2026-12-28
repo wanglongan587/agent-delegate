@@ -114,10 +114,7 @@ export function PillSelect({
     const vh = globalThis.window.innerHeight || 900;
     const gap = 6;
     const margin = 8;
-    const menuWidth = Math.min(
-      menuRef.current?.offsetWidth ?? 220,
-      Math.max(120, vw - margin * 2),
-    );
+    const menuWidth = Math.min(menuRef.current?.offsetWidth ?? 220, Math.max(120, vw - margin * 2));
     const menuHeight = menuRef.current?.offsetHeight ?? Math.min(280, options.length * 32 + 10);
 
     const spaceBelow = vh - margin - (rect.bottom + gap);
@@ -205,9 +202,7 @@ export function PillSelect({
     }
 
     const doc =
-      menuRef.current?.ownerDocument ??
-      triggerRef.current?.ownerDocument ??
-      globalThis.document;
+      menuRef.current?.ownerDocument ?? triggerRef.current?.ownerDocument ?? globalThis.document;
     const layer = registerOverlayLayer(doc, {
       kind: 'select',
       getRootElement: () => menuRef.current,
@@ -444,7 +439,12 @@ export function PillSelect({
                 <span className="ui-pill-select__option-meta">{opt.meta}</span>
               ) : null}
               {isSelected ? (
-                <Check size={14} strokeWidth={1.7} className="ui-pill-select__check" aria-hidden="true" />
+                <Check
+                  size={14}
+                  strokeWidth={1.7}
+                  className="ui-pill-select__check"
+                  aria-hidden="true"
+                />
               ) : null}
             </span>
           </button>
@@ -453,8 +453,7 @@ export function PillSelect({
     </div>
   ) : null;
 
-  const canPortal =
-    typeof globalThis.document !== 'undefined' && globalThis.document.body !== null;
+  const canPortal = typeof globalThis.document !== 'undefined' && globalThis.document.body !== null;
 
   return (
     <div className={rootClasses.join(' ')}>

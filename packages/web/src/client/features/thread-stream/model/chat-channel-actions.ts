@@ -190,7 +190,9 @@ export function createChatChannelActions(
         fallbackSiblingId !== null &&
         get().messagesByChannel[fallbackSiblingId] === undefined
       ) {
-        await get().selectChannel(fallbackSiblingId).catch(() => {});
+        await get()
+          .selectChannel(fallbackSiblingId)
+          .catch(() => {});
       }
     },
 

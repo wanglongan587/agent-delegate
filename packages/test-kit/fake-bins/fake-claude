@@ -287,9 +287,7 @@ async function main() {
   }
 
   const hasResumeArg = typeof opts.resume === 'string' && opts.resume.trim().length > 0;
-  const sessionId = hasResumeArg
-    ? opts.resume.trim()
-    : generateSafeSessionId('claude_sess');
+  const sessionId = hasResumeArg ? opts.resume.trim() : generateSafeSessionId('claude_sess');
   const stateDir = resolveSessionStateDir(opts);
   const sessionFile = path.join(stateDir, `${sanitizeSessionStorageKey(sessionId)}.json`);
 
@@ -339,7 +337,11 @@ async function main() {
     });
   }
 
-  async function emitTextResponse(text, thinking, usage = { input_tokens: 120, output_tokens: 45, cache_read_input_tokens: 20 }) {
+  async function emitTextResponse(
+    text,
+    thinking,
+    usage = { input_tokens: 120, output_tokens: 45, cache_read_input_tokens: 20 },
+  ) {
     if (opts.outputFormat !== 'stream-json') {
       if (opts.outputFormat === 'json') {
         await writeJsonLine({
@@ -575,7 +577,10 @@ async function main() {
             return;
           }
         }
-        await emitTextResponse(`Spawned detached background worker: ${marker}`, 'Spawning worker...');
+        await emitTextResponse(
+          `Spawned detached background worker: ${marker}`,
+          'Spawning worker...',
+        );
         return;
       }
 
@@ -1087,7 +1092,9 @@ async function main() {
       const cleaned = stripScenarioMarkers(promptText);
       const reply =
         scenarioCfg.replyText ||
-        (cleaned.length > 0 ? `Hello from fake-claude! Echo: ${cleaned}` : 'Hello from fake-claude!');
+        (cleaned.length > 0
+          ? `Hello from fake-claude! Echo: ${cleaned}`
+          : 'Hello from fake-claude!');
       await emitTextResponse(reply, 'Inspecting request...');
     } finally {
       activeTurnAbort = null;

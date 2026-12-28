@@ -37,7 +37,13 @@ import { DriverRegistry } from './driver-registry.js';
 import { McpPermissionServer } from './mcp-permission-server.js';
 import { PermissionBroker } from './permission-broker.js';
 import { evaluatePermissionPolicy } from './permission-policy.js';
-import { type AgentDriver, type DriverTurnHandle, type DriverTurnRequest, type DriverTurnResult, SteerFallbackError } from './types.js';
+import {
+  type AgentDriver,
+  type DriverTurnHandle,
+  type DriverTurnRequest,
+  type DriverTurnResult,
+  SteerFallbackError,
+} from './types.js';
 
 const tempDirs: string[] = [];
 
@@ -64,7 +70,10 @@ function writeCrossPlatformCliShim(dir: string, baseName: string, mjsBody: strin
 function initGitRepo(repoDir: string): void {
   fs.mkdirSync(repoDir, { recursive: true });
   execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir, stdio: 'ignore' });
-  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], {
+    cwd: repoDir,
+    stdio: 'ignore',
+  });
   execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoDir, stdio: 'ignore' });
   fs.writeFileSync(path.join(repoDir, 'README.md'), '# test\n', 'utf8');
   execFileSync('git', ['add', '.'], { cwd: repoDir, stdio: 'ignore' });
@@ -152,7 +161,14 @@ rl.on('line', (line) => {
       const respLines = stderrContent
         .split(/\r?\n/)
         .filter((l) => l.startsWith('RESP:'))
-        .map((l) => JSON.parse(l.slice(5)) as { id: number; result?: Record<string, unknown>; error?: { code: number } });
+        .map(
+          (l) =>
+            JSON.parse(l.slice(5)) as {
+              id: number;
+              result?: Record<string, unknown>;
+              error?: { code: number };
+            },
+        );
 
       assert.equal(respLines.find((r) => r.id === 101)?.error?.code, -32602);
       assert.deepEqual(respLines.find((r) => r.id === 102)?.result, {
@@ -222,7 +238,10 @@ rl.on('line', (line) => {
     const port = (server.address() as AddressInfo).port;
     const url = `http://127.0.0.1:${port}/mcp`;
 
-    const verifyClaudeShape = (res: Awaited<ReturnType<Client['callTool']>>, expectedBehavior: 'allow' | 'deny') => {
+    const verifyClaudeShape = (
+      res: Awaited<ReturnType<Client['callTool']>>,
+      expectedBehavior: 'allow' | 'deny',
+    ) => {
       assert.equal(res.structuredContent, undefined);
       assert.ok(Array.isArray(res.content) && res.content.length === 1);
       const first = res.content[0] as { type: string; text: string };
@@ -245,7 +264,12 @@ rl.on('line', (line) => {
         runId: 'run_ca',
         adapterId: 'claude-code',
         token: tokA,
-        trustContext: { cwd: tmp, trustMode: 'sandbox_smart', readOnly: false, workspaceBound: true },
+        trustContext: {
+          cwd: tmp,
+          trustMode: 'sandbox_smart',
+          readOnly: false,
+          workspaceBound: true,
+        },
       });
       const clientA = new Client({ name: 'cA', version: '1.0.0' });
       await clientA.connect(
@@ -254,13 +278,19 @@ rl.on('line', (line) => {
         }),
       );
       const listed = await clientA.listTools();
-      assert.equal(listed.tools.find((t) => t.name === PERMISSION_MCP_TOOL_NAME)?.outputSchema, undefined);
+      assert.equal(
+        listed.tools.find((t) => t.name === PERMISSION_MCP_TOOL_NAME)?.outputSchema,
+        undefined,
+      );
 
       // 1. Policy allow
       verifyClaudeShape(
         await clientA.callTool({
           name: PERMISSION_MCP_TOOL_NAME,
-          arguments: { tool_name: 'Write', input: { file_path: path.join(tmp, 'ok.txt'), content: 'x' } },
+          arguments: {
+            tool_name: 'Write',
+            input: { file_path: path.join(tmp, 'ok.txt'), content: 'x' },
+          },
         }),
         'allow',
       );
@@ -268,7 +298,10 @@ rl.on('line', (line) => {
       verifyClaudeShape(
         await clientA.callTool({
           name: PERMISSION_MCP_TOOL_NAME,
-          arguments: { tool_name: 'Write', input: { file_path: path.join(tmp, '.git', 'config'), content: 'x' } },
+          arguments: {
+            tool_name: 'Write',
+            input: { file_path: path.join(tmp, '.git', 'config'), content: 'x' },
+          },
         }),
         'deny',
       );
@@ -300,7 +333,10 @@ rl.on('line', (line) => {
       // 4. Broker allow_once
       const pOnce = clientB.callTool({
         name: PERMISSION_MCP_TOOL_NAME,
-        arguments: { tool_name: 'Write', input: { file_path: path.join(tmp, 'b1.txt'), content: 'x' } },
+        arguments: {
+          tool_name: 'Write',
+          input: { file_path: path.join(tmp, 'b1.txt'), content: 'x' },
+        },
       });
       await new Promise((r) => setTimeout(r, 30));
       broker.resolve(broker.list({ status: 'pending' })[0]!.id, 'allow_once');
@@ -309,7 +345,10 @@ rl.on('line', (line) => {
       // 5. Broker allow_session + cached follow-up
       const pSess = clientB.callTool({
         name: PERMISSION_MCP_TOOL_NAME,
-        arguments: { tool_name: 'Write', input: { file_path: path.join(tmp, 'b2.txt'), content: 'x' } },
+        arguments: {
+          tool_name: 'Write',
+          input: { file_path: path.join(tmp, 'b2.txt'), content: 'x' },
+        },
       });
       await new Promise((r) => setTimeout(r, 30));
       broker.resolve(broker.list({ status: 'pending' })[0]!.id, 'allow_session');
@@ -317,7 +356,10 @@ rl.on('line', (line) => {
       verifyClaudeShape(
         await clientB.callTool({
           name: PERMISSION_MCP_TOOL_NAME,
-          arguments: { tool_name: 'Write', input: { file_path: path.join(tmp, 'b2.txt'), content: 'y' } },
+          arguments: {
+            tool_name: 'Write',
+            input: { file_path: path.join(tmp, 'b2.txt'), content: 'y' },
+          },
         }),
         'allow',
       );
@@ -325,7 +367,10 @@ rl.on('line', (line) => {
       // 6. Broker deny & timeout/expire
       const pDeny = clientB.callTool({
         name: PERMISSION_MCP_TOOL_NAME,
-        arguments: { tool_name: 'Write', input: { file_path: path.join(tmp, 'b3.txt'), content: 'x' } },
+        arguments: {
+          tool_name: 'Write',
+          input: { file_path: path.join(tmp, 'b3.txt'), content: 'x' },
+        },
       });
       await new Promise((r) => setTimeout(r, 30));
       broker.resolve(broker.list({ status: 'pending' })[0]!.id, 'deny', 'Denied by test');
@@ -334,7 +379,10 @@ rl.on('line', (line) => {
 
       const pExp = clientB.callTool({
         name: PERMISSION_MCP_TOOL_NAME,
-        arguments: { tool_name: 'Write', input: { file_path: path.join(tmp, 'b4.txt'), content: 'x' } },
+        arguments: {
+          tool_name: 'Write',
+          input: { file_path: path.join(tmp, 'b4.txt'), content: 'x' },
+        },
       });
       await new Promise((r) => setTimeout(r, 30));
       broker.expire(broker.list({ status: 'pending' })[0]!.id, 'Timed out');
@@ -352,35 +400,98 @@ rl.on('line', (line) => {
     const ptr = { filePath: '/tmp/oc.jsonl', byteOffset: 0, byteLength: 10 };
     const ctx = { runId: 'run_ad10', sessionId: 'sess_ad10', sessionIdFilter: 'ses_1', state };
 
-    mapServeEvent({ type: 'message.updated', properties: { info: { id: 'msg_u', role: 'user', sessionID: 'ses_1' } } }, ptr, ctx);
-    mapServeEvent({ type: 'message.updated', properties: { info: { id: 'msg_s', role: 'system', sessionID: 'ses_1' } } }, ptr, ctx);
+    mapServeEvent(
+      {
+        type: 'message.updated',
+        properties: { info: { id: 'msg_u', role: 'user', sessionID: 'ses_1' } },
+      },
+      ptr,
+      ctx,
+    );
+    mapServeEvent(
+      {
+        type: 'message.updated',
+        properties: { info: { id: 'msg_s', role: 'system', sessionID: 'ses_1' } },
+      },
+      ptr,
+      ctx,
+    );
 
     const uPart = mapServeEvent(
-      { type: 'message.part.updated', properties: { part: { id: 'p_u', messageID: 'msg_u', sessionID: 'ses_1', type: 'text', text: 'PROMPT' } } },
+      {
+        type: 'message.part.updated',
+        properties: {
+          part: { id: 'p_u', messageID: 'msg_u', sessionID: 'ses_1', type: 'text', text: 'PROMPT' },
+        },
+      },
       ptr,
       ctx,
     );
     const uDelta = mapServeEvent(
-      { type: 'message.part.delta', properties: { sessionID: 'ses_1', partID: 'p_u', field: 'text', delta: '_ECHO' } },
+      {
+        type: 'message.part.delta',
+        properties: { sessionID: 'ses_1', partID: 'p_u', field: 'text', delta: '_ECHO' },
+      },
       ptr,
       ctx,
     );
     const sDelta = mapServeEvent(
-      { type: 'message.part.delta', properties: { sessionID: 'ses_1', partID: 'p_s', messageID: 'msg_s', field: 'text', delta: 'SYS' } },
+      {
+        type: 'message.part.delta',
+        properties: {
+          sessionID: 'ses_1',
+          partID: 'p_s',
+          messageID: 'msg_s',
+          field: 'text',
+          delta: 'SYS',
+        },
+      },
       ptr,
       ctx,
     );
 
-    mapServeEvent({ type: 'message.updated', properties: { info: { id: 'msg_a', role: 'assistant', sessionID: 'ses_1' } } }, ptr, ctx);
+    mapServeEvent(
+      {
+        type: 'message.updated',
+        properties: { info: { id: 'msg_a', role: 'assistant', sessionID: 'ses_1' } },
+      },
+      ptr,
+      ctx,
+    );
     const aDelta = mapServeEvent(
-      { type: 'message.part.delta', properties: { sessionID: 'ses_1', partID: 'p_a', messageID: 'msg_a', field: 'text', delta: 'ANSWER' } },
+      {
+        type: 'message.part.delta',
+        properties: {
+          sessionID: 'ses_1',
+          partID: 'p_a',
+          messageID: 'msg_a',
+          field: 'text',
+          delta: 'ANSWER',
+        },
+      },
       ptr,
       ctx,
     );
 
-    mapServeEvent({ type: 'message.updated', properties: { info: { id: 'msg_late', role: 'user', sessionID: 'ses_1' } } }, ptr, ctx);
+    mapServeEvent(
+      {
+        type: 'message.updated',
+        properties: { info: { id: 'msg_late', role: 'user', sessionID: 'ses_1' } },
+      },
+      ptr,
+      ctx,
+    );
     const lateDelta = mapServeEvent(
-      { type: 'message.part.delta', properties: { sessionID: 'ses_1', partID: 'p_late', messageID: 'msg_late', field: 'text', delta: 'IGNORED' } },
+      {
+        type: 'message.part.delta',
+        properties: {
+          sessionID: 'ses_1',
+          partID: 'p_late',
+          messageID: 'msg_late',
+          field: 'text',
+          delta: 'IGNORED',
+        },
+      },
       ptr,
       ctx,
     );
@@ -389,7 +500,10 @@ rl.on('line', (line) => {
     assert.equal(uDelta.kind, 'ignored');
     assert.equal(sDelta.kind, 'ignored');
     assert.equal(aDelta.kind, 'events');
-    assert.equal((aDelta as Extract<typeof aDelta, { kind: 'events' }>).events[0]?.type, 'text_delta');
+    assert.equal(
+      (aDelta as Extract<typeof aDelta, { kind: 'events' }>).events[0]?.type,
+      'text_delta',
+    );
     assert.equal(lateDelta.kind, 'ignored');
   });
 
@@ -694,7 +808,10 @@ rl.on('close', () => { process.exit(0); });
     const tmp = makeTempDir('m1-ad16-conc-steer-');
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -894,7 +1011,14 @@ rl.on('close', () => { process.exit(0); });
     }
 
     const routes = createV4RuntimeRoutes({
-      modelProbe: { getModels: async () => ({ probedAt: new Date().toISOString(), cached: false, engines: [], readonlyIntegrations: [] }) },
+      modelProbe: {
+        getModels: async () => ({
+          probedAt: new Date().toISOString(),
+          cached: false,
+          engines: [],
+          readonlyIntegrations: [],
+        }),
+      },
       driverRunService,
       channelQueue,
       groups: groupService,
@@ -955,7 +1079,8 @@ rl.on('close', () => { process.exit(0); });
           status: 'error',
           input: { filePath: '/outside/x.txt', content: 'hi' },
           output: '',
-          error: 'PermissionRejectedError: The user rejected permission to use this specific tool call.',
+          error:
+            'PermissionRejectedError: The user rejected permission to use this specific tool call.',
         },
       },
     });
@@ -963,8 +1088,13 @@ rl.on('close', () => { process.exit(0); });
     assert.equal(parsed.kind, 'events');
     const finished = parsed.events.find((e) => e.type === 'tool_call_finished');
     assert.ok(finished !== undefined && finished.type === 'tool_call_finished');
-    const rejection = detectOpenCodeRunMutatingPermissionRejection(finished, { trustMode: 'sandbox_smart' });
-    assert.ok(rejection !== null, 'Expected PermissionRejectedError to be detected even when state.output is ""');
+    const rejection = detectOpenCodeRunMutatingPermissionRejection(finished, {
+      trustMode: 'sandbox_smart',
+    });
+    assert.ok(
+      rejection !== null,
+      'Expected PermissionRejectedError to be detected even when state.output is ""',
+    );
   });
 
   it('AD-17: codex exec & opencode run settle completed on benign read ENOENT and failed on mutating permission denial', async () => {
@@ -1025,8 +1155,20 @@ rl.on('close', () => {
 `,
     );
 
-    const codexDriver = new CodexDriver({ supervisor, mounter, broker, env: process.env, mode: 'exec' });
-    const ocDriver = new OpenCodeDriver({ supervisor, mounter, broker, env: process.env, mode: 'run' });
+    const codexDriver = new CodexDriver({
+      supervisor,
+      mounter,
+      broker,
+      env: process.env,
+      mode: 'exec',
+    });
+    const ocDriver = new OpenCodeDriver({
+      supervisor,
+      mounter,
+      broker,
+      env: process.env,
+      mode: 'run',
+    });
 
     try {
       const cEnoent = await codexDriver.startTurn({

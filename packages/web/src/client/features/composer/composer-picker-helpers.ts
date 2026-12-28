@@ -1,9 +1,4 @@
-import type {
-  AdapterId,
-  ReasoningEffort,
-  RosterAgent,
-  TrustMode,
-} from '@agent-delegate/contracts';
+import type { AdapterId, ReasoningEffort, RosterAgent, TrustMode } from '@agent-delegate/contracts';
 import { shortModelLabel } from '../../shared/lib/composer-parser.js';
 
 export function effortDisplayLabel(effort: ReasoningEffort | null | undefined): string {

@@ -48,7 +48,11 @@ interface DomCtx {
   readonly container: HTMLElement;
   readonly render: (el: ReactElement) => Promise<void>;
   readonly click: (el: Element) => Promise<void>;
-  readonly setInputValue: (el: HTMLTextAreaElement, value: string, cursor?: number) => Promise<void>;
+  readonly setInputValue: (
+    el: HTMLTextAreaElement,
+    value: string,
+    cursor?: number,
+  ) => Promise<void>;
   readonly key: (
     el: { dispatchEvent(ev: unknown): boolean },
     key: string,
@@ -110,7 +114,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>).PointerEvent ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -398,14 +403,11 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       resolveMentionsFromText('@Alpha Architect 请审阅', [agent1, agent2], [], false),
       ['ag_1'],
     );
-    assert.deepEqual(
-      resolveMentionsFromText('@all 请大家一起看', [agent1, agent2], [], true),
-      ['ag_1', 'ag_2'],
-    );
-    assert.deepEqual(
-      resolveMentionsFromText('@all 请单人看', [agent1, agent2], [], false),
-      [],
-    );
+    assert.deepEqual(resolveMentionsFromText('@all 请大家一起看', [agent1, agent2], [], true), [
+      'ag_1',
+      'ag_2',
+    ]);
+    assert.deepEqual(resolveMentionsFromText('@all 请单人看', [agent1, agent2], [], false), []);
   });
 
   it('空态示例只填草稿不发送，且已有草稿时绝不覆盖；ComposerShell 常驻交互目标 <= 4', async () => {
@@ -463,7 +465,9 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
         fetchImpl: async (url, init) => {
           const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
           posted.push({ url, body });
-          return makeJsonResponse(201, { message: makeUserMsg('ch_a', posted.length, String(body.content ?? '')) });
+          return makeJsonResponse(201, {
+            message: makeUserMsg('ch_a', posted.length, String(body.content ?? '')),
+          });
         },
       }),
     );
@@ -488,10 +492,14 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       assert.ok(dom.container.querySelector('.mention-popover[role="listbox"]'));
       await dom.key(textarea, 'Enter');
       assert.equal(posted.length, 0, '补全展开时 Enter 应消费补全而非发送');
-      assert.match((dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value, /先执行 \/code-audit /);
+      assert.match(
+        (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value,
+        /先执行 \/code-audit /,
+      );
 
       // "@" autocomplete click writes back and preserves skill + mention
-      const currentVal = (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value;
+      const currentVal = (dom.container.querySelector('#composer-input') as HTMLTextAreaElement)
+        .value;
       await dom.setInputValue(textarea, `${currentVal}@Alpha`, currentVal.length + 6);
       const opt = dom.container.querySelector('.mention-item[role="option"]');
       assert.ok(opt);
@@ -515,7 +523,9 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
         baseUrl: 'http://127.0.0.1:4123',
         getToken: () => 'tok_2b1',
         fetchImpl: async (url, init) => {
-          const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+          const body = init?.body
+            ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+            : undefined;
           calls.push({ url, body });
           if (url.endsWith('/queue')) {
             return makeJsonResponse(201, {
@@ -567,19 +577,28 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       const textarea = dom.container.querySelector('#composer-input') as HTMLTextAreaElement;
 
       // Mouse run-actions with empty draft -> Queue & Steer items are disabled
-      const runActionsBtn = dom.container.querySelector('#btn-composer-run-actions') as HTMLButtonElement;
+      const runActionsBtn = dom.container.querySelector(
+        '#btn-composer-run-actions',
+      ) as HTMLButtonElement;
       assert.ok(runActionsBtn);
       await dom.click(runActionsBtn);
       const menuItemsDisabled = Array.from(
-        globalThis.document.querySelectorAll<HTMLButtonElement>('.composer-run-menu button[role="menuitem"]'),
+        globalThis.document.querySelectorAll<HTMLButtonElement>(
+          '.composer-run-menu button[role="menuitem"]',
+        ),
       );
       assert.equal(menuItemsDisabled.length, 2);
-      assert.equal(menuItemsDisabled.every((b) => b.disabled), true);
+      assert.equal(
+        menuItemsDisabled.every((b) => b.disabled),
+        true,
+      );
 
       // Type draft -> mouse click 排队 in menu (includes roleId/modelOverride/effortOverride)
       await dom.setInputValue(textarea, '追加一条排队任务');
       const queueMenuItem = Array.from(
-        globalThis.document.querySelectorAll<HTMLButtonElement>('.composer-run-menu button[role="menuitem"]'),
+        globalThis.document.querySelectorAll<HTMLButtonElement>(
+          '.composer-run-menu button[role="menuitem"]',
+        ),
       ).find((b) => b.textContent?.includes('排队'));
       assert.ok(queueMenuItem);
       assert.equal(queueMenuItem.disabled, false);
@@ -609,19 +628,23 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       assert.ok(stopBtn);
       await dom.click(stopBtn);
       assert.match(globalThis.document.body.textContent ?? '', /停止并清空 2 条待发消息/);
-      const cancelBtn = Array.from(globalThis.document.querySelectorAll('.modal-dialog button')).find(
-        (b) => b.textContent?.trim() === '取消',
-      );
+      const cancelBtn = Array.from(
+        globalThis.document.querySelectorAll('.modal-dialog button'),
+      ).find((b) => b.textContent?.trim() === '取消');
       assert.ok(cancelBtn);
       await dom.click(cancelBtn);
-      assert.equal(calls.filter((c) => c.url.endsWith('/abort')).length, 0, '取消停止不得发送 abort 请求');
+      assert.equal(
+        calls.filter((c) => c.url.endsWith('/abort')).length,
+        0,
+        '取消停止不得发送 abort 请求',
+      );
       assert.equal(useChatStore.getState().queuedCountByChannel['ch_a'], 2);
 
       // Click 停止 again and confirm -> aborts and clears queue
       await dom.click(stopBtn);
-      const confirmBtn = Array.from(globalThis.document.querySelectorAll('.modal-dialog button')).find(
-        (b) => b.textContent?.includes('停止并清空 2 条待发消息'),
-      );
+      const confirmBtn = Array.from(
+        globalThis.document.querySelectorAll('.modal-dialog button'),
+      ).find((b) => b.textContent?.includes('停止并清空 2 条待发消息'));
       assert.ok(confirmBtn);
       await dom.click(confirmBtn);
       assert.equal(calls.filter((c) => c.url.endsWith('/abort')).length, 1);
@@ -652,7 +675,9 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
               resolveDelayedA = resolve;
             });
           }
-          return makeJsonResponse(201, { message: makeUserMsg('ch_a', posted.length, String(body.content ?? '')) });
+          return makeJsonResponse(201, {
+            message: makeUserMsg('ch_a', posted.length, String(body.content ?? '')),
+          });
         },
       }),
     );
@@ -682,7 +707,10 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       assert.equal(posted.length, 2);
       assert.deepEqual(posted[1]!.body.mentionedAgentIds, ['ag_1']);
       assert.deepEqual(posted[1]!.body.mentionedSkillIds, ['sk_audit']);
-      assert.equal((dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value, '');
+      assert.equal(
+        (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value,
+        '',
+      );
 
       // 2. Double-click dedup + typing after submit + late A response after switching to B
       await dom.setInputValue(textarea, 'A 的延迟发送');
@@ -705,7 +733,9 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       // Now Session A's delayed response arrives!
       assert.ok(resolveDelayedA);
       await act(async () => {
-        resolveDelayedA!(makeJsonResponse(201, { message: makeUserMsg('ch_a', 99, 'A 的延迟发送') }));
+        resolveDelayedA!(
+          makeJsonResponse(201, { message: makeUserMsg('ch_a', 99, 'A 的延迟发送') }),
+        );
         await flushMicrotasks(10);
       });
 
@@ -840,7 +870,9 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
 
       // 放行旧 POST 201 回执
       await act(async () => {
-        pendingResolvers.shift()!(makeJsonResponse(201, { message: makeUserMsg('ch_a', 101, 'old') }));
+        pendingResolvers.shift()!(
+          makeJsonResponse(201, { message: makeUserMsg('ch_a', 101, 'old') }),
+        );
         await flushMicrotasks(10);
       });
 
@@ -869,10 +901,15 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       assert.deepEqual(calls[2]!.body.mentionedAgentIds, ['ag_1']);
       assert.deepEqual(calls[2]!.body.mentionedSkillIds, ['sk_audit']);
       await act(async () => {
-        pendingResolvers.shift()!(makeJsonResponse(201, { message: makeUserMsg('ch_a', 102, 'ok') }));
+        pendingResolvers.shift()!(
+          makeJsonResponse(201, { message: makeUserMsg('ch_a', 102, 'ok') }),
+        );
         await flushMicrotasks(10);
       });
-      assert.equal((dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value, '');
+      assert.equal(
+        (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value,
+        '',
+      );
 
       // 3. 排队（queue）与插话（steer）跨卸载重挂迟到回执同样不误清后续新稿
       await act(async () => {
@@ -978,20 +1015,25 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
     try {
       await dom.render(createElement(CenterStream));
       const stopBtn = () =>
-        Array.from(dom.container.querySelectorAll('button')).find((b) => b.textContent?.trim() === '停止')!;
+        Array.from(dom.container.querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === '停止',
+        )!;
 
       await dom.click(stopBtn());
       assert.match(globalThis.document.body.textContent ?? '', /可能清空待发队列/);
       assert.equal(abortCalls.length, 0, '未知队列态点停止必须先确认而非直接发出 abort');
-      const cancelBtn = Array.from(globalThis.document.querySelectorAll('.modal-dialog button')).find(
-        (b) => b.textContent?.trim() === '取消',
-      )!;
+      const cancelBtn = Array.from(
+        globalThis.document.querySelectorAll('.modal-dialog button'),
+      ).find((b) => b.textContent?.trim() === '取消')!;
       await dom.click(cancelBtn);
       assert.equal(abortCalls.length, 0, '取消确认必须保持 0 次 abort 请求');
 
       // 2. 已知零但有排队请求尚未回执 -> 必须视为未知并确认
       await act(async () => {
-        useChatStore.setState({ queuedCountByChannel: { ch_a: 0 }, queuedItemsByChannel: { ch_a: [] } });
+        useChatStore.setState({
+          queuedCountByChannel: { ch_a: 0 },
+          queuedItemsByChannel: { ch_a: [] },
+        });
         await flushMicrotasks();
       });
       const textarea = dom.container.querySelector('#composer-input') as HTMLTextAreaElement;
@@ -1021,7 +1063,10 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
 
       // 3. 断线恢复后仍有活动运行 -> 原已知 0 失效，转为未知需确认
       await act(async () => {
-        useChatStore.setState({ queuedCountByChannel: { ch_a: 0 }, queuedItemsByChannel: { ch_a: [] } });
+        useChatStore.setState({
+          queuedCountByChannel: { ch_a: 0 },
+          queuedItemsByChannel: { ch_a: [] },
+        });
         await useChatStore.getState().reconcileAfterDaemonReconnect({
           daemonRestarted: false,
           serverActiveRunCount: 1,
@@ -1030,7 +1075,10 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
         await flushMicrotasks(6);
       });
       await dom.click(stopBtn());
-      assert.match(globalThis.document.body.textContent ?? '', /连接恢复后待发队列数量尚未重新同步/);
+      assert.match(
+        globalThis.document.body.textContent ?? '',
+        /连接恢复后待发队列数量尚未重新同步/,
+      );
       assert.equal(abortCalls.length, 0);
 
       // 4. 停止失败保留弹窗并给出可重试错误，再次点击确认成功
@@ -1042,7 +1090,10 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       await dom.click(confirmUnknown());
       assert.equal(abortCalls.length, 1);
       assert.ok(globalThis.document.querySelector('.modal-dialog'), '停止失败时应保留弹窗以便重试');
-      assert.match(globalThis.document.querySelector('.modal-dialog')?.textContent ?? '', /停止接口失败/);
+      assert.match(
+        globalThis.document.querySelector('.modal-dialog')?.textContent ?? '',
+        /停止接口失败/,
+      );
 
       await dom.click(confirmUnknown());
       assert.equal(abortCalls.length, 2);
@@ -1099,7 +1150,9 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       };
 
       await renderPair();
-      const roleTrigger = dom.container.querySelector('.composer-role-trigger') as HTMLButtonElement;
+      const roleTrigger = dom.container.querySelector(
+        '.composer-role-trigger',
+      ) as HTMLButtonElement;
       assert.ok(roleTrigger);
       roleTrigger.focus();
       await dom.click(roleTrigger);
@@ -1107,7 +1160,10 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
 
       // IME 组字期间按 Esc 不关闭角色菜单
       await dom.key(dom.window.document, 'Escape', { isComposing: true, keyCode: 229 });
-      assert.ok(dom.container.querySelector('.composer-role-menu'), 'IME 组字 Esc 不应关闭角色菜单');
+      assert.ok(
+        dom.container.querySelector('.composer-role-menu'),
+        'IME 组字 Esc 不应关闭角色菜单',
+      );
 
       // 在角色菜单之上打开命令面板
       paletteOpen = true;
@@ -1149,7 +1205,9 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
         getToken: () => 'tok_2b1',
         fetchImpl: async (url) => {
           if (url.endsWith('/messages')) {
-            return makeJsonResponse(201, { message: makeUserMsg('ch_a', 201, 'old failed prompt') });
+            return makeJsonResponse(201, {
+              message: makeUserMsg('ch_a', 201, 'old failed prompt'),
+            });
           }
           if (url.endsWith('/abort')) {
             return makeJsonResponse(200, {

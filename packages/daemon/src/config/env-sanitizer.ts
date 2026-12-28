@@ -199,10 +199,7 @@ export function sanitizeChildEnv(options: SanitizeChildEnvOptions): NodeJS.Proce
   if (options.adapterId === undefined || options.adapterId === 'opencode') {
     merged['OPENCODE_CONFIG'] = options.opencodeConfigPath;
     merged['OPENCODE_CONFIG_DIR'] = options.opencodeConfigDir;
-    if (
-      typeof options.opencodeDataDir === 'string' &&
-      options.opencodeDataDir.trim().length > 0
-    ) {
+    if (typeof options.opencodeDataDir === 'string' && options.opencodeDataDir.trim().length > 0) {
       merged['XDG_DATA_HOME'] = options.opencodeDataDir;
     }
   }

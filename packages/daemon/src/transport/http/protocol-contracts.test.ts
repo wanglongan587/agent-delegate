@@ -403,11 +403,12 @@ async function createContractHarness() {
     driverRunService: {
       get: () => null,
       getActiveRunsForChannel: () => [],
-      steerRun: async () => ({
-        steered: false,
-        mode: 'none',
-        runId: 'r1',
-      }) as never,
+      steerRun: async () =>
+        ({
+          steered: false,
+          mode: 'none',
+          runId: 'r1',
+        }) as never,
       abort: async () => ({ runId: 'r1', aborted: true, status: 'aborted' }),
       abortChannelRuns: async () => [],
       waitForRun: async () => {
@@ -540,7 +541,10 @@ describe('HTTP, WebSocket & Streamable HTTP MCP Black-Box Protocol Contracts', (
       }
 
       assert.equal((await h.request('GET', '/api/routing-groups/active?workspaceId=')).status, 400);
-      assert.equal((await h.request('PUT', '/api/routing-groups/active', { body: {} })).status, 400);
+      assert.equal(
+        (await h.request('PUT', '/api/routing-groups/active', { body: {} })).status,
+        400,
+      );
       assert.equal(
         (await h.request('POST', '/api/routing-groups/compile-nl', { body: { instruction: '' } }))
           .status,
@@ -614,18 +618,13 @@ describe('HTTP, WebSocket & Streamable HTTP MCP Black-Box Protocol Contracts', (
       assert.equal(putRes.status, 200);
       ActiveRoutingGroupResponseSchema.parse(putRes.body);
 
-      const revRes = await h.request(
-        'GET',
-        `/api/routing-groups/${applied.group.id}/revisions`,
-      );
+      const revRes = await h.request('GET', `/api/routing-groups/${applied.group.id}/revisions`);
       assert.equal(revRes.status, 200);
       ListRoutingGroupRevisionsResponseSchema.parse(revRes.body);
 
-      const rbRes = await h.request(
-        'POST',
-        `/api/routing-groups/${applied.group.id}/rollback`,
-        { body: { targetRevision: 1 } },
-      );
+      const rbRes = await h.request('POST', `/api/routing-groups/${applied.group.id}/rollback`, {
+        body: { targetRevision: 1 },
+      });
       assert.equal(rbRes.status, 200);
       RollbackRoutingGroupResponseSchema.parse(rbRes.body);
 
@@ -675,10 +674,7 @@ describe('HTTP, WebSocket & Streamable HTTP MCP Black-Box Protocol Contracts', (
       );
       assert.equal(okGetAtt.status, 200);
       assert.equal(Buffer.isBuffer(okGetAtt.body), true);
-      assert.equal(
-        (okGetAtt.body as Buffer).equals(Buffer.from(TINY_PNG_BASE64, 'base64')),
-        true,
-      );
+      assert.equal((okGetAtt.body as Buffer).equals(Buffer.from(TINY_PNG_BASE64, 'base64')), true);
 
       assert.equal(
         (await h.request('GET', `/api/channels/${roomId}/requirement-cards`, { token: null }))
@@ -699,11 +695,9 @@ describe('HTTP, WebSocket & Streamable HTTP MCP Black-Box Protocol Contracts', (
         404,
       );
 
-      const createCardRes = await h.request(
-        'POST',
-        `/api/channels/${roomId}/requirement-cards`,
-        { body: {} },
-      );
+      const createCardRes = await h.request('POST', `/api/channels/${roomId}/requirement-cards`, {
+        body: {},
+      });
       assert.equal(createCardRes.status, 201);
       const createdCard = RequirementCardResponseSchema.parse(createCardRes.body);
 

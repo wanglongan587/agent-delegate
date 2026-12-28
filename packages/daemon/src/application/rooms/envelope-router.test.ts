@@ -16,7 +16,11 @@ import {
   type Workspace,
 } from '@agent-delegate/contracts';
 import { EventBus } from '../../adapters/bus/event-bus.js';
-import { initializeStateRoot, isPosixPlatform, resolveSessionOverlayDir } from '../../config/index.js';
+import {
+  initializeStateRoot,
+  isPosixPlatform,
+  resolveSessionOverlayDir,
+} from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
@@ -25,15 +29,16 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import type { DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../../adapters/drivers/core/types.js';
+import type {
+  DriverTurnHandle,
+  DriverTurnRequest,
+  DriverTurnResult,
+} from '../../adapters/drivers/core/types.js';
 import { PiDriver } from '../../adapters/drivers/pi/pi-driver.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/process-supervisor.js';
-import {
-  parseAgentMentions,
-  parseEveryoneMention,
-} from '@agent-delegate/contracts';
+import { parseAgentMentions, parseEveryoneMention } from '@agent-delegate/contracts';
 import {
   buildDeltaTranscript,
   buildGroupSessionId,
@@ -55,7 +60,9 @@ const MOCK_CAPS = {
   persistentProcess: true,
 } as const;
 
-function makeRosterAgent(overrides: Partial<RosterAgent> & { id: string; displayName: string }): RosterAgent {
+function makeRosterAgent(
+  overrides: Partial<RosterAgent> & { id: string; displayName: string },
+): RosterAgent {
   const now = '2026-11-29T16:00:00.000Z';
   return {
     id: overrides.id,
@@ -120,7 +127,9 @@ function makeWorkspace(overrides?: Partial<Workspace>): Workspace {
   };
 }
 
-function makeFakeDoctor(installedAdapters: ReadonlyArray<{ id: AdapterId; auth?: 'authenticated' | 'unauthenticated' }>): DoctorService {
+function makeFakeDoctor(
+  installedAdapters: ReadonlyArray<{ id: AdapterId; auth?: 'authenticated' | 'unauthenticated' }>,
+): DoctorService {
   const registry = new DriverRegistry();
   for (const { id, auth } of installedAdapters) {
     registry.register({
@@ -168,7 +177,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
     // Boundary check: @Dev must NOT match @Dev2 or @Developer; @Main Planner beats @Main
     assert.deepEqual(
-      parseAgentMentions('Ignore user@Dev.com and @Developer, ask @Dev2 and @Main Planner', members),
+      parseAgentMentions(
+        'Ignore user@Dev.com and @Developer, ask @Dev2 and @Main Planner',
+        members,
+      ),
       ['ag_dev2', 'ag_main_planner'],
     );
 
@@ -180,7 +192,12 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
     // Explicit mentionedAgentIds merged first, filtered by enabled active members, deduplicated
     assert.deepEqual(
-      parseAgentMentions('And also @dev', members, ['ag_disabled', 'nonexistent', 'ag_main', 'ag_dev']),
+      parseAgentMentions('And also @dev', members, [
+        'ag_disabled',
+        'nonexistent',
+        'ag_main',
+        'ag_dev',
+      ]),
       ['ag_main', 'ag_dev'],
     );
   });
@@ -200,8 +217,16 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
   });
 
   it('buildRoomSystemInstructions includes room title, roster, anti-impersonation, and workspace boundary', () => {
-    const alice = makeRosterAgent({ id: 'ag_a', displayName: 'Architect', specialtySummary: 'System design' });
-    const bob = makeRosterAgent({ id: 'ag_b', displayName: 'Reviewer', specialtySummary: 'Security' });
+    const alice = makeRosterAgent({
+      id: 'ag_a',
+      displayName: 'Architect',
+      specialtySummary: 'System design',
+    });
+    const bob = makeRosterAgent({
+      id: 'ag_b',
+      displayName: 'Reviewer',
+      specialtySummary: 'Security',
+    });
     const participants = [
       { agent: alice, roleInRoom: 'Lead Architect' },
       { agent: bob, roleInRoom: 'Red Team' },
@@ -231,8 +256,16 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     }).join('\n');
     assert.match(toolless, /toolless|tools disabled|no filesystem|virtual/i);
 
-    const proAgent = makeRosterAgent({ id: 'ag_pro', displayName: 'Pro Lead', defaultStance: 'pro' });
-    const conAgent = makeRosterAgent({ id: 'ag_con', displayName: 'Con Critic', defaultStance: 'con' });
+    const proAgent = makeRosterAgent({
+      id: 'ag_pro',
+      displayName: 'Pro Lead',
+      defaultStance: 'pro',
+    });
+    const conAgent = makeRosterAgent({
+      id: 'ag_con',
+      displayName: 'Con Critic',
+      defaultStance: 'con',
+    });
     const proPrompt = buildRoomSystemInstructions({
       room: makeRoom({ title: 'Debate' }),
       workspace: makeWorkspace({ kind: 'virtual', repoPath: null }),
@@ -363,12 +396,21 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-delta-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
 
-    const capturedTurns: Array<{ agentId: string | null; prompt: string; resumeId: string | undefined; readOnly: boolean | undefined; role: string | undefined }> = [];
+    const capturedTurns: Array<{
+      agentId: string | null;
+      prompt: string;
+      resumeId: string | undefined;
+      readOnly: boolean | undefined;
+      role: string | undefined;
+    }> = [];
     const registry = new DriverRegistry();
     let seq = 0;
     registry.register({
@@ -481,8 +523,16 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       type: 'group',
       title: 'Delta Room',
     }) as GroupRoom;
-    store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: agentA.id, roleInRoom: 'Lead' });
-    store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: agentB.id, roleInRoom: 'Critic' });
+    store.repos.channelMembers.add({
+      channelId: room.id,
+      rosterAgentId: agentA.id,
+      roleInRoom: 'Lead',
+    });
+    store.repos.channelMembers.add({
+      channelId: room.id,
+      rosterAgentId: agentB.id,
+      roleInRoom: 'Critic',
+    });
 
     const driverRunService = new DriverRunService({
       registry,
@@ -601,7 +651,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-stale-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const supervisor = new ProcessSupervisor({
       statePaths: paths,
       processRunsRepo: store.repos.processRuns,
@@ -621,7 +674,14 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
     const registry = new DriverRegistry();
     registry.register(
-      new ClaudeCodeDriver({ supervisor, mounter, mcpServer, broker, userHomeDir: tmp, env: baseEnv }),
+      new ClaudeCodeDriver({
+        supervisor,
+        mounter,
+        mcpServer,
+        broker,
+        userHomeDir: tmp,
+        env: baseEnv,
+      }),
     );
     registry.register(
       new PiDriver({ supervisor, mounter, broker, userHomeDir: tmp, env: baseEnv }),
@@ -718,7 +778,9 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       assert.equal(claudeRuns.length, 2, 'Expected initial failed run + 1 fresh retry run');
       assert.ok(claudeRes.message !== null);
       const savedClaudeSess = store.repos.roomAgentSessions.find(room.id, claudeAgent.id);
-      assert.ok(savedClaudeSess?.cliSessionId && savedClaudeSess.cliSessionId !== 'stale_claude_404');
+      assert.ok(
+        savedClaudeSess?.cliSessionId && savedClaudeSess.cliSessionId !== 'stale_claude_404',
+      );
       assert.equal(savedClaudeSess?.lastSeenMsgId, claudeRes.message?.id);
 
       // Verify Pi stale session.jsonl unlink + recovery
@@ -859,7 +921,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-router-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const supervisor = new ProcessSupervisor({
       statePaths: paths,
       processRunsRepo: store.repos.processRuns,
@@ -877,7 +942,14 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     };
     const registry = new DriverRegistry();
     registry.register(
-      new ClaudeCodeDriver({ supervisor, mounter, mcpServer, broker, userHomeDir: tmp, env: baseEnv }),
+      new ClaudeCodeDriver({
+        supervisor,
+        mounter,
+        mcpServer,
+        broker,
+        userHomeDir: tmp,
+        env: baseEnv,
+      }),
     );
     const driverRunService = new DriverRunService({
       registry,
@@ -1090,7 +1162,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-bug1-ro-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -1102,8 +1177,14 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     delete gitEnv['GIT_WORK_TREE'];
     delete gitEnv['GIT_INDEX_FILE'];
     execFileSync('git', ['init', '-b', 'main', repoDir], { env: gitEnv, stdio: 'ignore' });
-    execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com'], { env: gitEnv, stdio: 'ignore' });
-    execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test'], { env: gitEnv, stdio: 'ignore' });
+    execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com'], {
+      env: gitEnv,
+      stdio: 'ignore',
+    });
+    execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test'], {
+      env: gitEnv,
+      stdio: 'ignore',
+    });
     fs.writeFileSync(path.join(repoDir, 'README.md'), '# Clean Repo\n', 'utf8');
     execFileSync('git', ['-C', repoDir, 'add', 'README.md'], { env: gitEnv, stdio: 'ignore' });
     execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env: gitEnv, stdio: 'ignore' });
@@ -1288,7 +1369,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       );
 
       // Reset README.md, then verify Turn 3 permission denial does NOT retry or wipe cliSessionId
-      execFileSync('git', ['-C', repoDir, 'checkout', '--', 'README.md'], { env: gitEnv, stdio: 'ignore' });
+      execFileSync('git', ['-C', repoDir, 'checkout', '--', 'README.md'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
       runsCount = 0;
       turnMode = 'deny-permission';
       const turn3 = await runner.runTurn({
@@ -1321,7 +1405,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-midturn-cue-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -1512,7 +1599,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-l1-pi-unlink-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const supervisor = new ProcessSupervisor({
       statePaths: paths,
       processRunsRepo: store.repos.processRuns,
@@ -1590,8 +1680,14 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       // Attempt 1 failed with stale-session (corrupt session.jsonl), unlinked session.jsonl,
       // Attempt 2 retried without session.jsonl and succeeded (fake-pi stale-session retry writes happy-chat -> fallback)
       assert.equal(res.tier, 'fallback');
-      const afterContent = fs.existsSync(sb.piSessionPath) ? fs.readFileSync(sb.piSessionPath, 'utf8') : '';
-      assert.doesNotMatch(afterContent, /stale_pi_l1/, 'Stale Pi session.jsonl must have been unlinked before retry');
+      const afterContent = fs.existsSync(sb.piSessionPath)
+        ? fs.readFileSync(sb.piSessionPath, 'utf8')
+        : '';
+      assert.doesNotMatch(
+        afterContent,
+        /stale_pi_l1/,
+        'Stale Pi session.jsonl must have been unlinked before retry',
+      );
 
       router.abortAll();
       await router.whenIdle();
@@ -1609,7 +1705,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-stale-own-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const supervisor = new ProcessSupervisor({
       statePaths: paths,
       processRunsRepo: store.repos.processRuns,
@@ -1628,7 +1727,14 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
     const registry = new DriverRegistry();
     registry.register(
-      new ClaudeCodeDriver({ supervisor, mounter, mcpServer, broker, userHomeDir: tmp, env: baseEnv }),
+      new ClaudeCodeDriver({
+        supervisor,
+        mounter,
+        mcpServer,
+        broker,
+        userHomeDir: tmp,
+        env: baseEnv,
+      }),
     );
 
     const ws = store.repos.workspaces.create({
@@ -1773,10 +1879,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       },
     ];
 
-    assert.deepEqual(
-      parseSkillMentions('Run /CODE-REVIEW-V2 then (/TDD).', skills),
-      ['sk_2', 'sk_tdd'],
-    );
+    assert.deepEqual(parseSkillMentions('Run /CODE-REVIEW-V2 then (/TDD).', skills), [
+      'sk_2',
+      'sk_tdd',
+    ]);
     assert.deepEqual(
       parseSkillMentions(
         'Ignore http://localhost/tdd, ./tdd, src/tdd, /api/tdd, /tdd/SKILL.md, /tdd.md, /tdd-extra, and /unknown',
@@ -1806,7 +1912,10 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
     assert.deepEqual(parseAgentMentions('@张三请看这个问题', agents), ['ag_zhangsan']);
     assert.deepEqual(parseAgentMentions('@张请看', agents), ['ag_zhang']);
-    assert.deepEqual(parseAgentMentions('@张三 和 @张 一起看', agents), ['ag_zhangsan', 'ag_zhang']);
+    assert.deepEqual(parseAgentMentions('@张三 和 @张 一起看', agents), [
+      'ag_zhangsan',
+      'ag_zhang',
+    ]);
     assert.deepEqual(parseAgentMentions('@AliceBob @coder2', agents), []);
     assert.deepEqual(parseAgentMentions('@Alice, @coder请看', agents), ['ag_alice']);
   });

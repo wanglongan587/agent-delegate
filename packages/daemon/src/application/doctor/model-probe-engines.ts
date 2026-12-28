@@ -374,8 +374,7 @@ async function probeCodexEngine(
   }
 
   const candidateCatalogPath =
-    catalogPathFromToml ??
-    (hasCustomProvider ? path.join(codexHome, 'magpie-models.json') : null);
+    catalogPathFromToml ?? (hasCustomProvider ? path.join(codexHome, 'magpie-models.json') : null);
   if (candidateCatalogPath !== null && isExistingFile(candidateCatalogPath)) {
     pushUnique(configSources, candidateCatalogPath);
     const catalogJson = readJsonFileSafe(candidateCatalogPath);

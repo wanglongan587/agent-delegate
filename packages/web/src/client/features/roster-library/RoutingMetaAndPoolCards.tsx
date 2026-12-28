@@ -162,7 +162,8 @@ export function RoutingMetaAndPoolCards({
           <div>
             <h3 className="routing-card__title">团队角色池（未命中专项规则时按顺序兜底）</h3>
             <p className="routing-card__sub">
-              每个专职角色绑定具体底层模型与权限边界；点击编辑即可随时切换模型、推理强度或 Antigravity 伴生模式。
+              每个专职角色绑定具体底层模型与权限边界；点击编辑即可随时切换模型、推理强度或
+              Antigravity 伴生模式。
             </p>
           </div>
           <Button

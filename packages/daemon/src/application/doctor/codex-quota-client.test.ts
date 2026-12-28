@@ -37,7 +37,11 @@ describe('F20 CodexQuotaClient (real fake-codex app-server)', () => {
       fs.writeFileSync(path.join(home, '.codex', 'auth.json'), '{"OPENAI_API_KEY":"sk-test"}\n');
       const env = isolatedEnv(tmp, home);
 
-      const client = new CodexQuotaClient({ env, userHomeDir: home, now: () => '2026-05-06T07:08:09.000Z' });
+      const client = new CodexQuotaClient({
+        env,
+        userHomeDir: home,
+        now: () => '2026-05-06T07:08:09.000Z',
+      });
       const snapshot = await client.fetchQuota({ timeoutMs: 15_000 });
       assert.notEqual(snapshot, null);
       const parsed = QuotaSnapshotSchema.parse(snapshot);
@@ -54,10 +58,13 @@ describe('F20 CodexQuotaClient (real fake-codex app-server)', () => {
       // resetsAt must be an ISO timestamp in the future (fake emits now+7200s / now+345600s).
       for (const win of [parsed.primary, parsed.secondary]) {
         assert.match(win?.resetsAt ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-        assert.ok((Date.parse(win?.resetsAt ?? '') - Date.now()) > 60_000);
+        assert.ok(Date.parse(win?.resetsAt ?? '') - Date.now() > 60_000);
       }
       const deltaPrimary = Date.parse(parsed.primary?.resetsAt ?? '') - Date.now();
-      assert.ok(deltaPrimary > 7_000_000 && deltaPrimary < 7_300_000, `primary resetsAt ≈ now+2h, got ${deltaPrimary}ms`);
+      assert.ok(
+        deltaPrimary > 7_000_000 && deltaPrimary < 7_300_000,
+        `primary resetsAt ≈ now+2h, got ${deltaPrimary}ms`,
+      );
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -111,7 +118,11 @@ describe('F20 CodexQuotaClient (real fake-codex app-server)', () => {
       assert.notEqual(snapshot, null);
       assert.equal(snapshot?.primary?.usedPercent, 80);
       assert.equal(snapshot?.primary?.windowDurationMins, 60);
-      assert.equal(snapshot?.primary?.resetsAt, isoReset, 'epoch-ms must normalize to the same ISO');
+      assert.equal(
+        snapshot?.primary?.resetsAt,
+        isoReset,
+        'epoch-ms must normalize to the same ISO',
+      );
       assert.equal(snapshot?.secondary?.resetsAt, isoReset, 'ISO string must pass through');
       assert.equal(snapshot?.blocked, false);
       assert.equal(snapshot?.recommendedMaxParallel, 2);
@@ -137,8 +148,10 @@ describe('F20 CodexQuotaClient (real fake-codex app-server)', () => {
       // 2. Missing auth.json (isolated HOME without ~/.codex).
       const emptyHome = path.join(tmp, 'empty-home');
       fs.mkdirSync(emptyHome, { recursive: true });
-      const noAuth = await new CodexQuotaClient({ env: isolatedEnv(tmp, emptyHome), userHomeDir: emptyHome })
-        .fetchQuota({ timeoutMs: 3000 });
+      const noAuth = await new CodexQuotaClient({
+        env: isolatedEnv(tmp, emptyHome),
+        userHomeDir: emptyHome,
+      }).fetchQuota({ timeoutMs: 3000 });
       assert.equal(noAuth, null);
 
       // 3. Binary that is not an app-server (e.g. `true`-like node one-liner that exits immediately).
@@ -233,14 +246,20 @@ describe('F20 CodexQuotaClient (real fake-codex app-server)', () => {
 
       let spawnCount = 0;
       const wrappedSupervisor = {
-        spawnManaged: (spec: Parameters<InstanceType<typeof ProcessSupervisor>['spawnManaged']>[0]) => {
+        spawnManaged: (
+          spec: Parameters<InstanceType<typeof ProcessSupervisor>['spawnManaged']>[0],
+        ) => {
           spawnCount += 1;
           return supervisor!.spawnManaged(spec);
         },
       };
 
       const env = isolatedEnv(tmp, home);
-      const client = new CodexQuotaClient({ env, userHomeDir: home, supervisor: wrappedSupervisor });
+      const client = new CodexQuotaClient({
+        env,
+        userHomeDir: home,
+        supervisor: wrappedSupervisor,
+      });
       const snap = await client.fetchQuota({ timeoutMs: 10_000 });
       assert.notEqual(snap, null);
       assert.equal(spawnCount, 1);

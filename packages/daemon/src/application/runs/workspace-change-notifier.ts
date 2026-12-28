@@ -2,10 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EntityIdSchema, isTerminalDriverRunStatus } from '@agent-delegate/contracts';
 import type { EventBusPort } from '../../ports/runtime.js';
-import {
-  type RunRecord,
-  WORKSPACE_FILES_CHANGED_DEBOUNCE_MS,
-} from './run-types.js';
+import { type RunRecord, WORKSPACE_FILES_CHANGED_DEBOUNCE_MS } from './run-types.js';
 
 interface WorkspaceFilesChangedPending {
   timer: NodeJS.Timeout | null;

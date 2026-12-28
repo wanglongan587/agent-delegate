@@ -65,7 +65,7 @@ function defaultSystemdExec(
         if (error) {
           const code =
             typeof (error as { code?: unknown }).code === 'number'
-              ? ((error as { code: number }).code)
+              ? (error as { code: number }).code
               : null;
           resolve({
             exitCode: code,
@@ -246,11 +246,10 @@ export async function stopSystemdUnit(
   }
 
   // Escalate to SIGKILL across the entire control group.
-  await execFn(
-    'systemctl',
-    ['--user', 'kill', '--kill-who=all', '--signal=SIGKILL', unitName],
-    { env: deps.env, timeoutMs: 3000 },
-  );
+  await execFn('systemctl', ['--user', 'kill', '--kill-who=all', '--signal=SIGKILL', unitName], {
+    env: deps.env,
+    timeoutMs: 3000,
+  });
 
   if (options?.childPid !== undefined && options.childPid !== null && options.childPid > 1) {
     try {

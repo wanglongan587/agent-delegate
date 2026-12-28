@@ -44,7 +44,13 @@ export function readMarkdownMemory(filePath: string): MarkdownMemoryReadResult {
         400,
         'MEMORY_TOO_LARGE',
         `Memory file exceeds maximum allowed size (${MAX_MEMORY_MARKDOWN_BYTES} bytes): ${resolved}`,
-        { details: { targetPath: resolved, maxBytes: MAX_MEMORY_MARKDOWN_BYTES, actualBytes: stat.size } },
+        {
+          details: {
+            targetPath: resolved,
+            maxBytes: MAX_MEMORY_MARKDOWN_BYTES,
+            actualBytes: stat.size,
+          },
+        },
       );
     }
 
@@ -55,7 +61,13 @@ export function readMarkdownMemory(filePath: string): MarkdownMemoryReadResult {
         400,
         'MEMORY_TOO_LARGE',
         `Memory file exceeds maximum allowed size (${MAX_MEMORY_MARKDOWN_BYTES} bytes): ${resolved}`,
-        { details: { targetPath: resolved, maxBytes: MAX_MEMORY_MARKDOWN_BYTES, actualBytes: utf8ByteLength } },
+        {
+          details: {
+            targetPath: resolved,
+            maxBytes: MAX_MEMORY_MARKDOWN_BYTES,
+            actualBytes: utf8ByteLength,
+          },
+        },
       );
     }
 

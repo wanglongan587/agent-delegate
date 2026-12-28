@@ -2,9 +2,18 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { ChannelResponseSchema, WorkspaceResponseSchema } from '@agent-delegate/contracts';
-import { cleanupDir, m3Api, makeIsolatedEnv, rawM3HttpRequest, type IsolatedEnv } from '@agent-delegate/test-kit';
+import {
+  cleanupDir,
+  m3Api,
+  makeIsolatedEnv,
+  rawM3HttpRequest,
+  type IsolatedEnv,
+} from '@agent-delegate/test-kit';
 import path from 'node:path';
-import { startDaemonRuntime, type RunningDaemonHandle } from '../../composition/daemon-serve-runtime.js';
+import {
+  startDaemonRuntime,
+  type RunningDaemonHandle,
+} from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
@@ -100,7 +109,10 @@ describe('M4 channel attachment GET authentication (D-03 / O-1)', { timeout: 60_
         headers: { Authorization: `Bearer ${handle.daemonToken}` },
       });
       assert.equal(bearerAndQueryToken.status, 400);
-      assert.equal((JSON.parse(bearerAndQueryToken.text) as { code: string }).code, 'INVALID_QUERY');
+      assert.equal(
+        (JSON.parse(bearerAndQueryToken.text) as { code: string }).code,
+        'INVALID_QUERY',
+      );
 
       // Valid Bearer without a query token succeeds with the attachment bytes and security headers.
       const ok = await rawM3HttpRequest(handle, {

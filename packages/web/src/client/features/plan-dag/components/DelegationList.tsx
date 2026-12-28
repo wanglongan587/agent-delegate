@@ -153,18 +153,10 @@ export function DelegationList({
                       <span>{pendingAction === 'continue' ? '续跑中…' : '续跑'}</span>
                     </Button>
                   ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => onFocusSubtaskDiff(item.id)}
-                  >
+                  <Button size="sm" variant="ghost" onClick={() => onFocusSubtaskDiff(item.id)}>
                     变更
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => onOpenSubtaskDrawer(item.id)}
-                  >
+                  <Button size="sm" variant="ghost" onClick={() => onOpenSubtaskDrawer(item.id)}>
                     详情
                   </Button>
                 </div>
@@ -224,7 +216,10 @@ export function DelegationList({
                   className="delegation-row-main"
                   onClick={() => onOpenSubtaskDrawer(sub.id)}
                 >
-                  <span className={`status-dot ${subtaskStatusDot(sub.status)}`} aria-hidden="true" />
+                  <span
+                    className={`status-dot ${subtaskStatusDot(sub.status)}`}
+                    aria-hidden="true"
+                  />
                   <span className="delegation-row-copy">
                     <span className="delegation-row-title">{sub.title}</span>
                     <span className="delegation-row-sub muted">
@@ -275,11 +270,7 @@ export function DelegationList({
                     <ScrollText size={14} strokeWidth={1.5} />
                     <span>详情</span>
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => onFocusSubtaskDiff(sub.id)}
-                  >
+                  <Button size="sm" variant="ghost" onClick={() => onFocusSubtaskDiff(sub.id)}>
                     变更
                   </Button>
                 </div>

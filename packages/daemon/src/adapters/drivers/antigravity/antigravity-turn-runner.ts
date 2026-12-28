@@ -1,8 +1,14 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
 import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
-import type { SessionOverlayFullPort as SessionOverlay, WorkspaceBaselinePort as WorkspaceBaseline } from '../../../ports/session-overlay.js';
-import type { ManagedExitResult, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
+import type {
+  SessionOverlayFullPort as SessionOverlay,
+  WorkspaceBaselinePort as WorkspaceBaseline,
+} from '../../../ports/session-overlay.js';
+import type {
+  ManagedExitResult,
+  ProcessSupervisorPort as ProcessSupervisor,
+} from '../../../ports/process-supervisor.js';
 import type { DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 import type { JsonRpcNotification, JsonRpcServerRequest } from '../codex/jsonrpc-lines.js';
 import { JsonRpcRequestError } from '../codex/jsonrpc-lines.js';

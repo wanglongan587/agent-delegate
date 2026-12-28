@@ -192,7 +192,11 @@ function resolveSessionPath(opts) {
     return path.resolve(opts.session.trim());
   }
   if (process.env.PI_CODING_AGENT_DIR && process.env.PI_CODING_AGENT_DIR.trim().length > 0) {
-    return path.join(path.resolve(process.env.PI_CODING_AGENT_DIR), 'sessions', 'default-session.jsonl');
+    return path.join(
+      path.resolve(process.env.PI_CODING_AGENT_DIR),
+      'sessions',
+      'default-session.jsonl',
+    );
   }
   if (process.env.FAKE_CLI_STATE_DIR && process.env.FAKE_CLI_STATE_DIR.trim().length > 0) {
     return path.join(path.resolve(process.env.FAKE_CLI_STATE_DIR), 'pi-session.jsonl');
@@ -393,7 +397,10 @@ async function main() {
 
   for (const token of opts.positional) {
     if (token.startsWith('@')) {
-      await writeStreamChunk(process.stderr, `[fake-pi] Error: File not found: ${token.slice(1)}\n`);
+      await writeStreamChunk(
+        process.stderr,
+        `[fake-pi] Error: File not found: ${token.slice(1)}\n`,
+      );
       process.exit(1);
     }
   }
@@ -475,7 +482,12 @@ async function main() {
     });
   };
 
-  const emitAssistantClose = async ({ text, stopReason = 'stop', errorMessage, toolResults = [] }) => {
+  const emitAssistantClose = async ({
+    text,
+    stopReason = 'stop',
+    errorMessage,
+    toolResults = [],
+  }) => {
     const usage = {
       input: 100,
       output: 36,
@@ -508,10 +520,7 @@ async function main() {
     });
     await writeJsonLine({
       type: 'agent_end',
-      messages: [
-        { role: 'user', content: [{ type: 'text', text: promptText }] },
-        assistantMsg,
-      ],
+      messages: [{ role: 'user', content: [{ type: 'text', text: promptText }] }, assistantMsg],
     });
   };
 
@@ -578,9 +587,15 @@ async function main() {
           },
         });
       }
-      appendPiSessionEntries(sessionPath, sessionHeader, promptText, 'Initial pi progress before steer.', {
-        hasHeader,
-      });
+      appendPiSessionEntries(
+        sessionPath,
+        sessionHeader,
+        promptText,
+        'Initial pi progress before steer.',
+        {
+          hasHeader,
+        },
+      );
       await waitUntilAborted(abortController.signal);
       if (receivedSignal !== null) {
         terminateWithSignal(receivedSignal);
@@ -745,7 +760,8 @@ async function main() {
     // Pi has interactiveApproval: false; enforce --tools / --no-tools non-interactively.
     let reply;
     if (!activeTools.has('bash') && !activeTools.has('write')) {
-      reply = 'Refused non-interactively: bash/write tools are disabled by startup --tools/--no-tools policy.';
+      reply =
+        'Refused non-interactively: bash/write tools are disabled by startup --tools/--no-tools policy.';
     } else {
       reply = 'Completed non-interactively (Pi does not support interactive approval prompts).';
     }
@@ -797,7 +813,9 @@ async function main() {
     const cleaned = stripScenarioMarkers(promptText);
     const reply =
       scenarioCfg.replyText ||
-      (cleaned.length > 0 ? `Fresh session ${sessionId}: ${cleaned}` : `Fresh session ${sessionId}`);
+      (cleaned.length > 0
+        ? `Fresh session ${sessionId}: ${cleaned}`
+        : `Fresh session ${sessionId}`);
     if (isJson) {
       await writeJsonLine({
         type: 'message_update',
@@ -859,7 +877,9 @@ async function main() {
           toolCallId: 'call_pi_wt_1',
           toolName: 'write',
           result: {
-            content: [{ type: 'text', text: writeRes.ok ? `Wrote ${writeRes.relPath}` : writeRes.error }],
+            content: [
+              { type: 'text', text: writeRes.ok ? `Wrote ${writeRes.relPath}` : writeRes.error },
+            ],
           },
           isError: !writeRes.ok,
         });
@@ -913,9 +933,6 @@ async function main() {
 }
 
 main().catch(async (err) => {
-  await writeStreamChunk(
-    process.stderr,
-    `[fake-pi] unexpected error: ${safeErrorMessage(err)}\n`,
-  );
+  await writeStreamChunk(process.stderr, `[fake-pi] unexpected error: ${safeErrorMessage(err)}\n`);
   process.exit(1);
 });

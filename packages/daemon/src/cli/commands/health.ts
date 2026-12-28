@@ -11,20 +11,14 @@ async function handleHealthCommand(ctx: CliExecutionContext): Promise<number> {
     const paths = resolveStatePaths(ctx.global.stateDir, ctx.env);
     const info = readDaemonInfo(paths);
     if (info === null) {
-      writeErrorLine(
-        ctx.stderr,
-        `Daemon is not running (missing ${paths.daemonInfoPath}).`,
-      );
+      writeErrorLine(ctx.stderr, `Daemon is not running (missing ${paths.daemonInfoPath}).`);
       return 1;
     }
 
     const token = readDaemonToken(paths);
     tokenForRedaction = token;
     if (token === null) {
-      writeErrorLine(
-        ctx.stderr,
-        `Missing daemon authentication token at ${paths.tokenPath}.`,
-      );
+      writeErrorLine(ctx.stderr, `Missing daemon authentication token at ${paths.tokenPath}.`);
       return 1;
     }
 

@@ -275,9 +275,7 @@ export function createWorkbenchTabActions(
       set((state) => {
         const prev = state.channels[channelId] ?? EMPTY_CHANNEL_WORKBENCH;
         const nextTabs = prev.tabs.map((t) =>
-          t.id === tabId && t.kind === 'file'
-            ? { ...t, mode, pinned: true, notice: null }
-            : t,
+          t.id === tabId && t.kind === 'file' ? { ...t, mode, pinned: true, notice: null } : t,
         );
         return {
           channels: {

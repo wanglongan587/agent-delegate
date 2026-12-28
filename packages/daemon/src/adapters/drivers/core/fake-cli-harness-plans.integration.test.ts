@@ -48,7 +48,9 @@ async function collectTurn(
   return { result, events };
 }
 
-function makeStubPlannerHandlers(calls: Array<{ tool: string; input: unknown }>): PlannerMcpToolHandlers {
+function makeStubPlannerHandlers(
+  calls: Array<{ tool: string; input: unknown }>,
+): PlannerMcpToolHandlers {
   return {
     async listRosterAgents(input) {
       calls.push({ tool: 'list_roster_agents', input });
@@ -191,16 +193,14 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
         'crash',
       ],
     );
-    assert.deepEqual([...controller.M4_SCENARIO_NAMES], [
-      'stale-session',
-      'group-route',
-      'extract-requirement-card',
-    ]);
-    assert.deepEqual([...controller.M5_SCENARIO_NAMES], [
-      'planner-mcp',
-      'worktree-edit',
-      'allow-paths-violation',
-    ]);
+    assert.deepEqual(
+      [...controller.M4_SCENARIO_NAMES],
+      ['stale-session', 'group-route', 'extract-requirement-card'],
+    );
+    assert.deepEqual(
+      [...controller.M5_SCENARIO_NAMES],
+      ['planner-mcp', 'worktree-edit', 'allow-paths-violation'],
+    );
 
     const executables = ['fake-claude', 'fake-codex', 'fake-opencode', 'fake-pi'];
     const helpers = ['scenario-controller.mjs', 'mcp-http-client.mjs'];
@@ -230,7 +230,10 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m5-mcpclient-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const calls: Array<{ tool: string; input: unknown }> = [];
     const mcpServer = new McpPermissionServer({
@@ -264,7 +267,11 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
         headers?: Record<string, string>;
         toolName: string;
         arguments?: Record<string, unknown>;
-      }) => Promise<{ ok: boolean; structuredContent?: unknown; rpcError?: { code: number; message: string } }>;
+      }) => Promise<{
+        ok: boolean;
+        structuredContent?: unknown;
+        rpcError?: { code: number; message: string };
+      }>;
     };
 
     try {
@@ -356,7 +363,10 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m5-planner-mcp-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const supervisor = new ProcessSupervisor({
       statePaths: paths,
       processRunsRepo: store.repos.processRuns,
@@ -394,10 +404,20 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
       AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
     };
 
-    const drivers: ReadonlyArray<{ id: 'claude-code' | 'codex' | 'opencode'; driver: AgentDriver }> = [
+    const drivers: ReadonlyArray<{
+      id: 'claude-code' | 'codex' | 'opencode';
+      driver: AgentDriver;
+    }> = [
       {
         id: 'claude-code',
-        driver: new ClaudeCodeDriver({ supervisor, mounter, mcpServer, broker, userHomeDir: tmp, env: baseEnv }),
+        driver: new ClaudeCodeDriver({
+          supervisor,
+          mounter,
+          mcpServer,
+          broker,
+          userHomeDir: tmp,
+          env: baseEnv,
+        }),
       },
       {
         id: 'codex',
@@ -504,7 +524,11 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
           sessionMcpToken: sb.sessionMcpToken,
           env: { ...sb.env, ...baseEnv, FAKE_CLI_SCENARIO: scenarioJson },
         });
-        assert.equal(turn.result.status, 'completed', `${id} failed: ${turn.result.errorMessage ?? ''}`);
+        assert.equal(
+          turn.result.status,
+          'completed',
+          `${id} failed: ${turn.result.errorMessage ?? ''}`,
+        );
         const newCalls = calls.slice(beforeCount).map((c) => c.tool);
         assert.deepEqual(newCalls, [
           'list_roster_agents',
@@ -532,7 +556,10 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m5-worktree-scenarios-'));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const supervisor = new ProcessSupervisor({
       statePaths: paths,
       processRunsRepo: store.repos.processRuns,
@@ -555,11 +582,20 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
 
     const registry = new DriverRegistry();
     registry.register(
-      new ClaudeCodeDriver({ supervisor, mounter, mcpServer, broker, userHomeDir: tmp, env: baseEnv }),
+      new ClaudeCodeDriver({
+        supervisor,
+        mounter,
+        mcpServer,
+        broker,
+        userHomeDir: tmp,
+        env: baseEnv,
+      }),
     );
     registry.register(new CodexDriver({ supervisor, mounter, broker, env: baseEnv }));
     registry.register(new OpenCodeDriver({ supervisor, mounter, broker, env: baseEnv }));
-    registry.register(new PiDriver({ supervisor, mounter, broker, userHomeDir: tmp, env: baseEnv }));
+    registry.register(
+      new PiDriver({ supervisor, mounter, broker, userHomeDir: tmp, env: baseEnv }),
+    );
 
     const runs = new DriverRunService({
       registry,
@@ -597,7 +633,11 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
           prompt: '[scenario:worktree-edit] [edit:src/feature.ts] Add feature',
         });
         const editDone = await runs.waitForRun(editRun.runId);
-        assert.equal(editDone.status, 'completed', `${adapterId} worktree-edit failed: ${editDone.error ?? ''}`);
+        assert.equal(
+          editDone.status,
+          'completed',
+          `${adapterId} worktree-edit failed: ${editDone.error ?? ''}`,
+        );
         assert.equal(fs.existsSync(path.join(workDir, 'src', 'feature.ts')), true);
 
         // 2. Path escape attempt in [edit:../escaped.txt] must NOT write outside workDir
@@ -630,7 +670,11 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
           prompt: '[scenario:allow-paths-violation] Touch disallowed file',
         });
         const violationDone = await runs.waitForRun(violationRun.runId);
-        assert.equal(violationDone.status, 'failed', `${adapterId} allow-paths-violation must fail`);
+        assert.equal(
+          violationDone.status,
+          'failed',
+          `${adapterId} allow-paths-violation must fail`,
+        );
         assert.equal(violationDone.policyFailureKind, 'allow_paths_violation');
       }
     } finally {

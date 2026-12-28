@@ -172,7 +172,14 @@ export function SubtaskDetailDrawer({
     setFollowUpPrompt('');
     setReassignAgentId(subtask?.assigneeRosterId ?? defaultFallbackAgentId);
     setTechDetailsOpen(focusIntent === 'terminal');
-  }, [open, subtask?.id, subtask?.assigneeRosterId, defaultFallbackAgentId, focusIntent, focusNonce]);
+  }, [
+    open,
+    subtask?.id,
+    subtask?.assigneeRosterId,
+    defaultFallbackAgentId,
+    focusIntent,
+    focusNonce,
+  ]);
 
   useEffect(() => {
     if (!open || subtask === null || focusIntent === 'default') {
@@ -181,17 +188,16 @@ export function SubtaskDetailDrawer({
     if (focusIntent === 'terminal' && (loadingLogs || !techDetailsOpen)) {
       return;
     }
-    const logsState =
-      logs === undefined ? 'e' : logs.verifyOutputTail ? 'v' : 'o';
+    const logsState = logs === undefined ? 'e' : logs.verifyOutputTail ? 'v' : 'o';
     const token = `${subtask.id}:${focusIntent}:${focusNonce}:${logsState}:${loadingLogs ? 'l' : 'd'}`;
     if (handledFocusNonceRef.current === token) {
       return;
     }
     const target =
       focusIntent === 'reassign'
-        ? (reassignSelectRef.current && !reassignSelectRef.current.disabled
-            ? reassignSelectRef.current
-            : reassignSectionRef.current)
+        ? reassignSelectRef.current && !reassignSelectRef.current.disabled
+          ? reassignSelectRef.current
+          : reassignSectionRef.current
         : (verifyOutputRef.current ?? logsOutputRef.current ?? terminalSectionRef.current);
     if (target === null) {
       return;
@@ -329,7 +335,12 @@ export function SubtaskDetailDrawer({
   }
 
   async function handleReassign(): Promise<void> {
-    if (subtask === null || mutating || !canReassignSubtask || reassignAgentId.trim().length === 0) {
+    if (
+      subtask === null ||
+      mutating ||
+      !canReassignSubtask ||
+      reassignAgentId.trim().length === 0
+    ) {
       return;
     }
     const targetId = subtask.id;
@@ -348,7 +359,8 @@ export function SubtaskDetailDrawer({
     }
   }
 
-  const effectiveAdapterId = assignee?.adapterId ?? subtask?.ephemeralSpec?.adapterId ?? logs?.run?.adapterId;
+  const effectiveAdapterId =
+    assignee?.adapterId ?? subtask?.ephemeralSpec?.adapterId ?? logs?.run?.adapterId;
   const adapterDoctor = effectiveAdapterId
     ? doctorReport?.adapters.find((a) => a.adapterId === effectiveAdapterId)
     : undefined;
@@ -408,8 +420,14 @@ export function SubtaskDetailDrawer({
 
           <div className="row-between-wrap">
             <div className="row-sm">
-              <Badge variant={subtaskStatusVariant(subtask.status)}>{subtaskStatusWord(subtask.status)}</Badge>
-              {assignee ? <Badge adapterId={assignee.adapterId}>{adapterDisplayName(assignee.adapterId)}</Badge> : null}
+              <Badge variant={subtaskStatusVariant(subtask.status)}>
+                {subtaskStatusWord(subtask.status)}
+              </Badge>
+              {assignee ? (
+                <Badge adapterId={assignee.adapterId}>
+                  {adapterDisplayName(assignee.adapterId)}
+                </Badge>
+              ) : null}
             </div>
             <div className="row-xs">
               {subtask.status === 'running' ? (
@@ -646,31 +664,31 @@ export function SubtaskDetailDrawer({
                       );
                     })()
                   : null}
-                {logs !== undefined ? (
-                  (() => {
-                    const entries = Array.isArray(logs.entries) ? logs.entries : [];
-                    return (
-                      <div>
-                        <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
-                          标准事件与输出流（{entries.length} 条）
+                {logs !== undefined
+                  ? (() => {
+                      const entries = Array.isArray(logs.entries) ? logs.entries : [];
+                      return (
+                        <div>
+                          <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
+                            标准事件与输出流（{entries.length} 条）
+                          </div>
+                          <pre
+                            ref={logsOutputRef}
+                            tabIndex={-1}
+                            data-testid="subtask-logs-output"
+                            className="code-block"
+                          >
+                            {entries.length > 0
+                              ? entries
+                                  .filter((e) => e.stream !== 'stderr')
+                                  .map((e) => `[${e.stream}] ${e.text}`)
+                                  .join('\n') || '（仅包含 stderr 输出）'
+                              : '（这次运行没有标准输出；stderr 里可能有内容）'}
+                          </pre>
                         </div>
-                        <pre
-                          ref={logsOutputRef}
-                          tabIndex={-1}
-                          data-testid="subtask-logs-output"
-                          className="code-block"
-                        >
-                          {entries.length > 0
-                            ? entries
-                                .filter((e) => e.stream !== 'stderr')
-                                .map((e) => `[${e.stream}] ${e.text}`)
-                                .join('\n') || '（仅包含 stderr 输出）'
-                            : '（这次运行没有标准输出；stderr 里可能有内容）'}
-                        </pre>
-                      </div>
-                    );
-                  })()
-                ) : null}
+                      );
+                    })()
+                  : null}
               </div>
             </details>
           </section>

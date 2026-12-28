@@ -167,7 +167,10 @@ export function App(): ReactElement {
                     getSharedWsClient().connect(token);
                   }
                   void loadInitialData().catch(() => {});
-                  void useInboxStore.getState().refresh().catch(() => {});
+                  void useInboxStore
+                    .getState()
+                    .refresh()
+                    .catch(() => {});
                 }}
               >
                 <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />

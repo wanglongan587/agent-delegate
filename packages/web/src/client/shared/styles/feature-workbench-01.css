@@ -160,7 +160,10 @@
     color: var(--text-secondary);
     text-align: left;
     white-space: nowrap;
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio), border-color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio),
+      border-color 130ms var(--ease-studio);
   }
 
   .sidebar-action-btn .kbd {
@@ -197,7 +200,9 @@
     gap: 4px;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: background-color 130ms var(--ease-studio), border-color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      border-color 130ms var(--ease-studio);
   }
 
   .header-attend-pill.split-only {
@@ -279,7 +284,9 @@
     color: var(--text-primary);
     background: var(--bg-canvas);
     border: 1px solid var(--border-hairline);
-    transition: background-color 130ms var(--ease-studio), border-color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      border-color 130ms var(--ease-studio);
   }
 
   .sidebar-back-btn:hover {
@@ -313,7 +320,9 @@
     font-weight: 400;
     color: var(--text-secondary);
     text-align: left;
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio);
   }
 
   .settings-nav-item:hover {
@@ -414,7 +423,9 @@
     align-items: center;
     justify-content: center;
     color: var(--text-muted);
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .ws-mini-btn:hover {

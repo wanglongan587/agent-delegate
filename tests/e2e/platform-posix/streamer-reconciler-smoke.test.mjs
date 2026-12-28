@@ -29,7 +29,7 @@ async function launchDriverRun(
     resumeNativeSessionId,
     resume,
     trustMode = 'full_trust',
-  }
+  },
 ) {
   const effectiveResume = resumeNativeSessionId ?? resume;
   const body = {
@@ -57,7 +57,7 @@ async function launchDriverRun(
   assert.equal(
     [200, 201, 202].includes(res.status),
     true,
-    `Expected 202 from POST /api/driver-runs, got ${res.status}: ${res.text}`
+    `Expected 202 from POST /api/driver-runs, got ${res.status}: ${res.text}`,
   );
   const runId = res.json?.runId ?? res.json?.id;
   assert.equal(typeof runId, 'string');
@@ -73,7 +73,7 @@ async function waitForRunTerminal(daemon, runId, timeoutMs = 12_000) {
       latest = res.json;
       return ['completed', 'failed', 'aborted', 'stopped', 'cancelled'].includes(latest?.status);
     },
-    { timeoutMs, message: `Run ${runId} did not reach terminal status` }
+    { timeoutMs, message: `Run ${runId} did not reach terminal status` },
   );
   return latest;
 }
@@ -109,7 +109,7 @@ describe('[T1] Bidirectional Stdio, .jsonl Byte-Offset Streamer & Crash Reconcil
       assert.equal(
         detail.logPath.startsWith(path.join(daemon.stateDir, 'logs')),
         true,
-        `logPath must reside under <stateDir>/logs: ${detail.logPath}`
+        `logPath must reside under <stateDir>/logs: ${detail.logPath}`,
       );
 
       const runLogDir = path.dirname(detail.logPath);
@@ -141,10 +141,13 @@ describe('[T1] Bidirectional Stdio, .jsonl Byte-Offset Streamer & Crash Reconcil
           (e) =>
             e &&
             e.runId === runId &&
-            (e.canonicalType === 'tool_call_started' || e.canonicalType === 'tool_call_finished')
+            (e.canonicalType === 'tool_call_started' || e.canonicalType === 'tool_call_finished'),
         );
 
-      assert.ok(toolEvents.length >= 2, `Expected >= 2 tool_call_* events, got ${toolEvents.length}`);
+      assert.ok(
+        toolEvents.length >= 2,
+        `Expected >= 2 tool_call_* events, got ${toolEvents.length}`,
+      );
       const hasStarted = toolEvents.some((e) => e.canonicalType === 'tool_call_started');
       const hasFinished = toolEvents.some((e) => e.canonicalType === 'tool_call_finished');
       assert.equal(hasStarted, true, 'Expected tool_call_started event');
@@ -153,11 +156,14 @@ describe('[T1] Bidirectional Stdio, .jsonl Byte-Offset Streamer & Crash Reconcil
       for (const item of toolEvents) {
         const ptr = item.event.rawPointer;
         assert.equal(ptr.filePath, detail.logPath);
-        const sliced = assertRawLogPointerSlice(ptr, `${item.canonicalType} (${item.event.toolCallId})`);
+        const sliced = assertRawLogPointerSlice(
+          ptr,
+          `${item.canonicalType} (${item.event.toolCallId})`,
+        );
         assert.equal(
           sliced.text.includes(item.event.toolCallId),
           true,
-          `Sliced raw JSON line must contain toolCallId "${item.event.toolCallId}": ${sliced.text}`
+          `Sliced raw JSON line must contain toolCallId "${item.event.toolCallId}": ${sliced.text}`,
         );
       }
     });
@@ -229,7 +235,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   fs.writeSync(1, resultLine);
   process.exit(0);
 })();
-`
+`,
         );
 
         const daemonUtf8 = await daemon.restart({
@@ -255,16 +261,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             assert.equal(
               serialized.includes('\ufffd'),
               false,
-              `UTF-8 replacement character U+FFFD leaked into event ${c.canonicalType}: ${serialized}`
+              `UTF-8 replacement character U+FFFD leaked into event ${c.canonicalType}: ${serialized}`,
             );
           }
 
           const toolEvents = canonicals.filter(
-            (c) => c.canonicalType === 'tool_call_started' || c.canonicalType === 'tool_call_finished'
+            (c) =>
+              c.canonicalType === 'tool_call_started' || c.canonicalType === 'tool_call_finished',
           );
           assert.equal(toolEvents.length, 2);
           for (const te of toolEvents) {
-            const sliced = assertRawLogPointerSlice(te.event.rawPointer, `UTF-8 split ${te.canonicalType}`);
+            const sliced = assertRawLogPointerSlice(
+              te.event.rawPointer,
+              `UTF-8 split ${te.canonicalType}`,
+            );
             assert.equal(sliced.text.includes('🚀'), true);
           }
         } finally {
@@ -316,7 +326,7 @@ process.stdin.on('data', (chunk) => {
     }
   }
 });
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: echoStdinClaude } });
@@ -342,7 +352,7 @@ process.stdin.on('data', (chunk) => {
           assert.equal(
             textDeltas.includes(`ECHO_STDIN:`) && textDeltas.includes(marker),
             true,
-            `Expected echoed stdin marker "${marker}" in text_delta stream, got: ${textDeltas}`
+            `Expected echoed stdin marker "${marker}" in text_delta stream, got: ${textDeltas}`,
           );
         } finally {
           await d2.stop();
@@ -379,7 +389,7 @@ for (let i = 0; i < 20; i += 1) {
 }
 fs.writeSync(1, JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 'sess-iso', result: 'ok' }) + '\\n');
 process.exit(0);
-`
+`,
         );
 
         const d2 = await daemon.restart({ binOverrides: { claude: interleavedClaude } });
@@ -398,17 +408,33 @@ process.exit(0);
           const agentLogText = fs.readFileSync(detail.logPath, 'utf8');
           const stderrLogText = fs.readFileSync(detail.stderrPath, 'utf8');
 
-          assert.equal(agentLogText.includes('STDERR_DIAG_LINE_'), false, 'stderr leaked into agent.jsonl');
+          assert.equal(
+            agentLogText.includes('STDERR_DIAG_LINE_'),
+            false,
+            'stderr leaked into agent.jsonl',
+          );
           for (let i = 0; i < 20; i += 1) {
             const expectedTag = `STDERR_DIAG_LINE_${String(i).padStart(2, '0')}_中文🚀`;
-            assert.equal(stderrLogText.includes(expectedTag), true, `Missing ${expectedTag} in stderr.log`);
+            assert.equal(
+              stderrLogText.includes(expectedTag),
+              true,
+              `Missing ${expectedTag} in stderr.log`,
+            );
           }
-          assert.equal(stderrLogText.includes('"tool_use"'), false, 'stdout JSONL leaked into stderr.log');
+          assert.equal(
+            stderrLogText.includes('"tool_use"'),
+            false,
+            'stdout JSONL leaked into stderr.log',
+          );
 
           const eventsRes = await d2.http.getEvents({ afterSeq: seqBefore, limit: 500 });
           const toolEvents = eventsRes.json.events
             .map(extractCanonicalEvent)
-            .filter((e) => e?.canonicalType === 'tool_call_started' || e?.canonicalType === 'tool_call_finished');
+            .filter(
+              (e) =>
+                e?.canonicalType === 'tool_call_started' ||
+                e?.canonicalType === 'tool_call_finished',
+            );
           assert.equal(toolEvents.length, 20);
           for (const te of toolEvents) {
             assertRawLogPointerSlice(te.event.rawPointer, `interleaved ${te.event.toolCallId}`);
@@ -443,11 +469,15 @@ process.exit(0);
       const detail2 = await waitForRunTerminal(daemon, turn2.runId);
       assert.equal(detail2.status, 'completed');
 
-      assert.notEqual(detail2.logPath, detail1.logPath, 'Each run must write its own independent agent.jsonl');
+      assert.notEqual(
+        detail2.logPath,
+        detail1.logPath,
+        'Each run must write its own independent agent.jsonl',
+      );
       assert.deepEqual(
         fs.readFileSync(detail1.logPath),
         turn1LogBytesBefore,
-        'Turn 1 agent.jsonl must remain immutable during Turn 2'
+        'Turn 1 agent.jsonl must remain immutable during Turn 2',
       );
 
       const eventsRes = await daemon.http.getEvents({ afterSeq: seqBeforeTurn2, limit: 200 });
@@ -456,7 +486,7 @@ process.exit(0);
         .filter(
           (e) =>
             e?.runId === turn2.runId &&
-            (e.canonicalType === 'tool_call_started' || e.canonicalType === 'tool_call_finished')
+            (e.canonicalType === 'tool_call_started' || e.canonicalType === 'tool_call_finished'),
         );
       assert.ok(turn2ToolEvents.length >= 2);
       for (const te of turn2ToolEvents) {
@@ -493,7 +523,7 @@ process.exit(0);
             db.close();
           }
         },
-        { timeoutMs: 8_000, message: 'Expected active running row in process_runs' }
+        { timeoutMs: 8_000, message: 'Expected active running row in process_runs' },
       );
 
       try {
@@ -613,7 +643,8 @@ process.exit(0);
           const recEvt = evRes.json.events.find(
             (e) =>
               e.event_type === 'process.reconciled' &&
-              (e.run_id === 'pr-dead-running-1' || JSON.stringify(e.payload).includes('pr-dead-running-1'))
+              (e.run_id === 'pr-dead-running-1' ||
+                JSON.stringify(e.payload).includes('pr-dead-running-1')),
           );
           assert.ok(recEvt, 'Expected process.reconciled event in events_log');
         } finally {
@@ -651,7 +682,7 @@ process.exit(0);
           assert.equal(
             reconciled.status,
             'stopped',
-            'stop_requested=1 row must reconcile to "stopped", not "failed"'
+            'stop_requested=1 row must reconcile to "stopped", not "failed"',
           );
           assert.ok(reconciled.finished_at);
 
@@ -659,7 +690,8 @@ process.exit(0);
           const recEvt = evRes.json.events.find(
             (e) =>
               e.event_type === 'process.reconciled' &&
-              (e.run_id === 'pr-dead-stopping-1' || JSON.stringify(e.payload).includes('pr-dead-stopping-1'))
+              (e.run_id === 'pr-dead-stopping-1' ||
+                JSON.stringify(e.payload).includes('pr-dead-stopping-1')),
           );
           assert.ok(recEvt, 'Expected process.reconciled event for stopping row');
         } finally {
@@ -702,7 +734,11 @@ process.exit(0);
           for (const st of terminalStatuses) {
             const row = getProcessRun(checkDb, `pr-term-${st}`);
             assert.equal(row.status, st, `Terminal status "${st}" must not be modified`);
-            assert.equal(row.finished_at, fixedFinishedAt, `Terminal finished_at for "${st}" must not change`);
+            assert.equal(
+              row.finished_at,
+              fixedFinishedAt,
+              `Terminal finished_at for "${st}" must not change`,
+            );
           }
           const activeRow = getProcessRun(checkDb, 'pr-stale-active');
           assert.equal(activeRow.status, 'failed');
@@ -713,7 +749,7 @@ process.exit(0);
           assert.equal(
             recEvents.length,
             1,
-            `Expected exactly 1 process.reconciled event (for stale active row), got ${recEvents.length}`
+            `Expected exactly 1 process.reconciled event (for stale active row), got ${recEvents.length}`,
           );
         } finally {
           await daemon2.stop();

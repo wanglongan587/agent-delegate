@@ -69,10 +69,7 @@ export class ModelProbeService {
   private latestCacheKey: string | null = null;
   private readonly inflight = new Map<string, Promise<DriversModelsResponse>>();
   private readonly inflightRefresh = new Map<string, Promise<DriversModelsResponse>>();
-  private readonly scheduledBackgroundRefreshes = new Map<
-    string,
-    ReturnType<typeof setTimeout>
-  >();
+  private readonly scheduledBackgroundRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
   private probeSeq = 0;
   private disposed = false;
   private readonly disposalController = new AbortController();
@@ -258,7 +255,10 @@ export class ModelProbeService {
     )
       .then((response) => {
         const currentEntry = this.cacheByKey.get(cacheKey);
-        if (!probeController.signal.aborted && (currentEntry === undefined || seq >= currentEntry.seq)) {
+        if (
+          !probeController.signal.aborted &&
+          (currentEntry === undefined || seq >= currentEntry.seq)
+        ) {
           this.cacheByKey.delete(cacheKey);
           this.cacheByKey.set(cacheKey, {
             key: cacheKey,

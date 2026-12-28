@@ -195,10 +195,16 @@ export function collectOtherCheckoutBranchRefs(
     if (mainHead !== null && mainHead.startsWith(REFS_HEADS_PREFIX)) {
       // Identify the main checkout path to make sure it is not the current one.
       const commonGitdirRead = readSmallRegularFileTrimmed(path.join(gitCommonDir, 'gitdir'), 4096);
-      const coreWorktree = readGitConfigFirstValue(path.join(gitCommonDir, 'config'), 'core', 'worktree');
+      const coreWorktree = readGitConfigFirstValue(
+        path.join(gitCommonDir, 'config'),
+        'core',
+        'worktree',
+      );
       const mainCandidates = [
         coreWorktree !== null ? [coreWorktree] : [],
-        commonGitdirRead.kind === 'file' ? [checkoutPathOfGitdir(commonGitdirRead.content.trim())] : [],
+        commonGitdirRead.kind === 'file'
+          ? [checkoutPathOfGitdir(commonGitdirRead.content.trim())]
+          : [],
         [path.dirname(gitCommonDir)],
       ];
       const mainIsCurrent = mainCandidates.some((cands) =>
@@ -253,7 +259,11 @@ function readGitConfigFirstValue(configPath: string, section: string, key: strin
       continue;
     }
     const kvMatch = /^([A-Za-z0-9.-]+)\s*=\s*(.*)$/.exec(line);
-    if (kvMatch?.[1] !== undefined && currentSection === section.toLowerCase() && kvMatch[1].toLowerCase() === key.toLowerCase()) {
+    if (
+      kvMatch?.[1] !== undefined &&
+      currentSection === section.toLowerCase() &&
+      kvMatch[1].toLowerCase() === key.toLowerCase()
+    ) {
       const value = kvMatch[2] ?? '';
       const hashIdx = value.indexOf(' #');
       const trimmed = (hashIdx === -1 ? value : value.slice(0, hashIdx)).trim();
@@ -348,7 +358,12 @@ export function parseScopedRefsDigest(digest: string): ScopedRefsDigest {
       i += 2;
     } else {
       // Malformed token: keep the digest non-matching by poisoning the hex.
-      return { hex: `${digest.slice(0, idx)}#malformed`, heads, ownedByOtherCheckouts, isLegacy: false };
+      return {
+        hex: `${digest.slice(0, idx)}#malformed`,
+        heads,
+        ownedByOtherCheckouts,
+        isLegacy: false,
+      };
     }
   }
   return { hex: digest.slice(0, idx), heads, ownedByOtherCheckouts, isLegacy: false };

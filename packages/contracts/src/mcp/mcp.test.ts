@@ -207,10 +207,7 @@ describe('Planner 7 MCP Tools & Deterministic DAG Validators', () => {
 
   it('validates update_plan_dag static & stateful invariants via validatePlanDagUpdate', () => {
     // Static rejections: (a) empty, (b) same ID in update + cancel, (c) add depending on cancelled ID
-    assert.equal(
-      UpdatePlanDagInputSchema.safeParse({ reason: 'No changes' }).success,
-      false,
-    );
+    assert.equal(UpdatePlanDagInputSchema.safeParse({ reason: 'No changes' }).success, false);
     assert.equal(
       UpdatePlanDagInputSchema.safeParse({
         update: [{ id: 'B', prompt: 'New prompt' }],
@@ -275,10 +272,7 @@ describe('Planner 7 MCP Tools & Deterministic DAG Validators', () => {
     assert.equal(cyclicMut.ok, false);
 
     // (f) Direct-call guards: reject empty patch, duplicate IDs within add/update/cancel, and overlapping targets across sections
-    assert.equal(
-      validatePlanDagUpdate(existing, { add: [], update: [], cancel: [] }).ok,
-      false,
-    );
+    assert.equal(validatePlanDagUpdate(existing, { add: [], update: [], cancel: [] }).ok, false);
     assert.equal(
       validatePlanDagUpdate(existing, {
         add: [

@@ -233,7 +233,8 @@ export async function executePlannerWakeupImpl(
     input.routingReceipt === null ||
     rawChannel.defaultRoleId !== null;
   const adapterOverride =
-    input.adapterOverride ?? (applyPlannerChannelOverrides ? rawChannel.sessionAdapterOverride : null);
+    input.adapterOverride ??
+    (applyPlannerChannelOverrides ? rawChannel.sessionAdapterOverride : null);
   const plannerAgent: RosterAgent =
     adapterOverride == null || adapterOverride === basePlannerAgent.adapterId
       ? basePlannerAgent

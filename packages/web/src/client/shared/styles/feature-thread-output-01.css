@@ -91,7 +91,11 @@
     font-size: var(--fs-code);
     font-weight: 500;
     box-shadow: var(--v6-paper-shadow);
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio), border-color 120ms var(--ease-studio), opacity 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio),
+      opacity 120ms var(--ease-studio);
   }
 
   .v6-ev-toggle-btn:hover {
@@ -319,7 +323,7 @@
   }
 
   .center-stream .turn-hover-toolbar::before {
-    content: "";
+    content: '';
     position: absolute;
     left: 0;
     right: 0;
@@ -409,11 +413,17 @@
   }
 
   /* Leave the 0fr track mounted for the opening transition, with no phantom gap. */
-  .v6-agent-turn-head > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap) > .v6-fold {
+  .v6-agent-turn-head
+    > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap)
+    > .v6-fold {
     margin-top: 0;
   }
 
-  .v6-agent-turn-head > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap) > .v6-fold > .v6-fold-inner > * {
+  .v6-agent-turn-head
+    > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap)
+    > .v6-fold
+    > .v6-fold-inner
+    > * {
     margin-top: 17px;
     margin-bottom: 0;
   }

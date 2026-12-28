@@ -125,7 +125,11 @@ async function createDomCtx(): Promise<DomCtx> {
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const key of keys) {
-    Object.defineProperty(globalThis, key, { value: vals[key], configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value: vals[key],
+      configurable: true,
+      writable: true,
+    });
   }
 
   const { createRoot } = await import('react-dom/client');
@@ -316,8 +320,18 @@ function makeTwoHunkDiff(opts?: {
             decision: opts?.hunk1Decision ?? null,
             lines: [
               { kind: 'context', oldLineNo: 2, newLineNo: 2, content: 'export const TOP_CTX = 1;' },
-              { kind: 'remove', oldLineNo: 3, newLineNo: null, content: 'export const topVal = "old";' },
-              { kind: 'add', oldLineNo: null, newLineNo: 3, content: 'export const topVal = "new";' },
+              {
+                kind: 'remove',
+                oldLineNo: 3,
+                newLineNo: null,
+                content: 'export const topVal = "old";',
+              },
+              {
+                kind: 'add',
+                oldLineNo: null,
+                newLineNo: 3,
+                content: 'export const topVal = "new";',
+              },
             ],
           },
           {
@@ -329,9 +343,24 @@ function makeTwoHunkDiff(opts?: {
             header: '@@ -25,3 +25,3 @@ bottom',
             decision: opts?.hunk2Decision ?? null,
             lines: [
-              { kind: 'context', oldLineNo: 25, newLineNo: 25, content: 'export const BOT_CTX = 1;' },
-              { kind: 'remove', oldLineNo: 26, newLineNo: null, content: 'export const botVal = "old";' },
-              { kind: 'add', oldLineNo: null, newLineNo: 26, content: 'export const botVal = "new";' },
+              {
+                kind: 'context',
+                oldLineNo: 25,
+                newLineNo: 25,
+                content: 'export const BOT_CTX = 1;',
+              },
+              {
+                kind: 'remove',
+                oldLineNo: 26,
+                newLineNo: null,
+                content: 'export const botVal = "old";',
+              },
+              {
+                kind: 'add',
+                oldLineNo: null,
+                newLineNo: 26,
+                content: 'export const botVal = "new";',
+              },
             ],
           },
         ],
@@ -364,10 +393,16 @@ afterEach(() => {
 describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cleanup', () => {
   it('removes obsolete parallel review surfaces once migrated', () => {
     const clientDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/client');
-    assert.equal(existsSync(path.join(clientDir, 'components/review/FullReviewSurface.tsx')), false);
+    assert.equal(
+      existsSync(path.join(clientDir, 'components/review/FullReviewSurface.tsx')),
+      false,
+    );
     assert.equal(existsSync(path.join(clientDir, 'components/review/ReviewFileBlock.tsx')), false);
     assert.equal(existsSync(path.join(clientDir, 'components/review/ReviewDiffLines.tsx')), false);
-    assert.equal(existsSync(path.join(clientDir, 'components/workbench/PlanChangesSummary.tsx')), false);
+    assert.equal(
+      existsSync(path.join(clientDir, 'components/workbench/PlanChangesSummary.tsx')),
+      false,
+    );
   });
 
   it('sends real hunkKey + expectedSha on hunk revert/undo, disables missing-key hunk with zero writes, and handles 409 without auto-retry', async () => {
@@ -452,7 +487,9 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
 
       // Hunk 2 has missing hunkKey -> button MUST be disabled and clicking fires ZERO writes
       const hunkButtons = Array.from(
-        dom.container.querySelectorAll('.diff-file-block[data-diff-path="src/multi.ts"] button[data-act="revert-hunk"]'),
+        dom.container.querySelectorAll(
+          '.diff-file-block[data-diff-path="src/multi.ts"] button[data-act="revert-hunk"]',
+        ),
       ) as HTMLButtonElement[];
       assert.equal(hunkButtons.length, 2);
       assert.equal(hunkButtons[0]!.disabled, false, 'real hunkKey must be enabled');
@@ -564,7 +601,9 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       await flush(10);
 
       // Open restore confirmation dialog
-      const openBtn = dom.container.querySelector('#btn-open-snapshot-restore') as HTMLButtonElement;
+      const openBtn = dom.container.querySelector(
+        '#btn-open-snapshot-restore',
+      ) as HTMLButtonElement;
       assert.ok(openBtn);
       await dom.click(openBtn);
       const dialog = dom.container.querySelector('#snapshot-restore-dialog')!;
@@ -603,7 +642,8 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
   });
 
   it('handles plan accept/reject/clear via setHunkDecision (0 disk reverts), comments, bulk accept/ack, merge/drop receipt cancel & dedupe, and Mod+Shift+\\ toggle', async () => {
-    const decisionCalls: Array<{ hunkKey: string; decision: string | null; viaBulk?: boolean }> = [];
+    const decisionCalls: Array<{ hunkKey: string; decision: string | null; viaBulk?: boolean }> =
+      [];
     let revertCalls = 0;
     let mergeCalls = 0;
     let cancelCalls = 0;
@@ -618,7 +658,15 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       baseRef: 'HEAD',
       headRef: 'integration/plan_2c1b',
       dirtySnapshotCommit: null,
-      files: [{ path: 'src/plan-a.ts', status: 'modified', additions: 2, deletions: 0, previousPath: null }],
+      files: [
+        {
+          path: 'src/plan-a.ts',
+          status: 'modified',
+          additions: 2,
+          deletions: 0,
+          previousPath: null,
+        },
+      ],
       unifiedDiff: [
         'diff --git a/src/plan-a.ts b/src/plan-a.ts',
         '--- a/src/plan-a.ts',
@@ -728,7 +776,9 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)));
+      await dom.render(
+        createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)),
+      );
 
       // 1. Mod+Shift+\ (openFullReview) opens unified maximized RightWorkbench & toggles back
       await act(async () => {
@@ -739,7 +789,9 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       assert.equal(useWorkbenchStore.getState().workbenchMaximized, true);
 
       // 2. Reject hunk 0 -> calls setHunkDecision('rejected'), NEVER calls disk revertDiff!
-      const rejectBtn0 = dom.container.querySelector('.review-hunk button[data-decision="rejected"]') as HTMLButtonElement;
+      const rejectBtn0 = dom.container.querySelector(
+        '.review-hunk button[data-decision="rejected"]',
+      ) as HTMLButtonElement;
       assert.ok(rejectBtn0);
       await dom.click(rejectBtn0);
       await flush(6);
@@ -791,7 +843,9 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       assert.equal(mergeCalls, 0);
 
       await dom.click(mergeBtn);
-      const confirmMergeBtn = dom.container.querySelector('#btn-merge-confirm') as HTMLButtonElement;
+      const confirmMergeBtn = dom.container.querySelector(
+        '#btn-merge-confirm',
+      ) as HTMLButtonElement;
       // Fire two rapid clicks while merge is in-flight
       await act(async () => {
         confirmMergeBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true }));
@@ -821,7 +875,15 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       baseRef: 'HEAD',
       headRef: 'integration/plan_2c1b',
       dirtySnapshotCommit: null,
-      files: [{ path: 'src/plan-a.ts', status: 'modified', additions: 1, deletions: 0, previousPath: null }],
+      files: [
+        {
+          path: 'src/plan-a.ts',
+          status: 'modified',
+          additions: 1,
+          deletions: 0,
+          previousPath: null,
+        },
+      ],
       unifiedDiff: [
         'diff --git a/src/plan-a.ts b/src/plan-a.ts',
         '--- a/src/plan-a.ts',
@@ -835,7 +897,15 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
 
     const realPlanHunkKey = parsePlanDiffToScopedDiff('ws_2c1b', 'git', 'all_plan', {
       ...planDiffPayload,
-      files: [{ path: 'src/plan-a.ts', status: 'modified' as const, additions: 1, deletions: 0, previousPath: null }],
+      files: [
+        {
+          path: 'src/plan-a.ts',
+          status: 'modified' as const,
+          additions: 1,
+          deletions: 0,
+          previousPath: null,
+        },
+      ],
     }).files[0]!.hunks[0]!.hunkKey;
     let releaseFailingMerge!: () => void;
     const api = new ApiClient({
@@ -848,7 +918,13 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
         if (url.includes('/api/plans/plan_2c1b/review')) {
           return makeJsonResponse(200, {
             planId: 'plan_2c1b',
-            decisions: [{ hunkKey: realPlanHunkKey, decision: 'accepted', updatedAt: '2026-12-14T00:01:00.000Z' }],
+            decisions: [
+              {
+                hunkKey: realPlanHunkKey,
+                decision: 'accepted',
+                updatedAt: '2026-12-14T00:01:00.000Z',
+              },
+            ],
             bulkAccepted: false,
             mergeReadiness: {
               mainAhead: 0,
@@ -893,7 +969,9 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)));
+      await dom.render(
+        createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)),
+      );
 
       // Enter maximized review
       await act(async () => {
@@ -940,14 +1018,17 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       assert.ok(dom.container.querySelector('#merge-receipt-dialog'));
 
       await act(async () => {
-        dom.container.querySelector('#btn-merge-confirm')!.dispatchEvent(
-          new globalThis.MouseEvent('click', { bubbles: true }),
-        );
+        dom.container
+          .querySelector('#btn-merge-confirm')!
+          .dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true }));
         await flush(4);
       });
       // Backdrop click mid-flight must NOT close dialog while applying === true
       await dom.click(dom.container.querySelector('.modal-backdrop')!);
-      assert.ok(dom.container.querySelector('#merge-receipt-dialog'), 'backdrop click must not close mid-flight merge');
+      assert.ok(
+        dom.container.querySelector('#merge-receipt-dialog'),
+        'backdrop click must not close mid-flight merge',
+      );
 
       releaseFailingMerge();
       await flush(10);
@@ -997,7 +1078,15 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       baseRef: 'HEAD',
       headRef: `integration/${planId}`,
       dirtySnapshotCommit: null,
-      files: [{ path: 'src/shared.ts', status: 'modified', additions: 2, deletions: 0, previousPath: null }],
+      files: [
+        {
+          path: 'src/shared.ts',
+          status: 'modified',
+          additions: 2,
+          deletions: 0,
+          previousPath: null,
+        },
+      ],
       unifiedDiff: [
         'diff --git a/src/shared.ts b/src/shared.ts',
         '--- a/src/shared.ts',
@@ -1066,7 +1155,8 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
         if (url.includes('/review')) {
           reviewLoads += 1;
           const pId = url.includes('plan_race_b') ? 'plan_race_b' : 'plan_race_a';
-          const savedMap = serverDecisionsByPlan.get(pId) ?? new Map<string, 'accepted' | 'rejected'>();
+          const savedMap =
+            serverDecisionsByPlan.get(pId) ?? new Map<string, 'accepted' | 'rejected'>();
           return makeJsonResponse(200, {
             planId: pId,
             decisions: Array.from(savedMap.entries()).map(([hunkKey, decision]) => ({
@@ -1094,7 +1184,8 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
           decisionPosts.push({ planId: pId, hunkKey: hk });
           const idx = decisionPosts.length;
           const saveDecision = (dec: 'accepted' | 'rejected' | null) => {
-            const map = serverDecisionsByPlan.get(pId) ?? new Map<string, 'accepted' | 'rejected'>();
+            const map =
+              serverDecisionsByPlan.get(pId) ?? new Map<string, 'accepted' | 'rejected'>();
             if (dec === null) map.delete(hk);
             else map.set(hk, dec);
             serverDecisionsByPlan.set(pId, map);
@@ -1167,7 +1258,11 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
     const p2 = useReviewStore.getState().setHunkDecision(hk0, 'rejected');
     releaseReq1();
     await p1;
-    assert.equal(useReviewStore.getState().pendingHunkKeys[hk0], true, 'Stale req1 must not clear req2 pending flag');
+    assert.equal(
+      useReviewStore.getState().pendingHunkKeys[hk0],
+      true,
+      'Stale req1 must not clear req2 pending flag',
+    );
     releaseReq2();
     await p2;
     assert.equal(useReviewStore.getState().pendingHunkKeys[hk0], undefined);
@@ -1178,14 +1273,21 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
     decisionPosts.length = 0;
     useReviewStore.getState().reset();
     await useReviewStore.getState().prepare('plan_race_a', 'ws_race', 'ch_race_a');
-    const pSlow503 = useReviewStore.getState().setHunkDecision(hk0, 'accepted').catch(() => 'rejected');
+    const pSlow503 = useReviewStore
+      .getState()
+      .setHunkDecision(hk0, 'accepted')
+      .catch(() => 'rejected');
     const pFastOk = useReviewStore.getState().setHunkDecision(hk1, 'accepted');
     await pFastOk;
     await useReviewStore.getState().prepare('plan_race_b', 'ws_race', 'ch_race_b');
     releaseLate503();
     assert.equal(await pSlow503, 'rejected');
     assert.equal(useReviewStore.getState().planId, 'plan_race_b');
-    assert.equal(useReviewStore.getState().error, null, 'Late 503 from plan_a must not set error on plan_b');
+    assert.equal(
+      useReviewStore.getState().error,
+      null,
+      'Late 503 from plan_a must not set error on plan_b',
+    );
 
     // 4. acceptAllPending mid-loop plan switch stops submitting remaining hunks
     mode = 'bulk_switch';
@@ -1221,14 +1323,22 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
     useReviewStore.setState({ decisions: { [hk0]: 'accepted', [hk1]: 'accepted' }, error: null });
     conflictOnMergeVerify = true;
     await assert.rejects(() => useReviewStore.getState().confirmMerge());
-    assert.equal(mergePosts, 0, 'confirmMerge must fire 0 POSTs when pre-submit readiness shows new conflict');
+    assert.equal(
+      mergePosts,
+      0,
+      'confirmMerge must fire 0 POSTs when pre-submit readiness shows new conflict',
+    );
 
     // 7. C1: confirmMerge fails closed when authoritative server returns decisions: []
     conflictOnMergeVerify = false;
     serverDecisionsByPlan.set('plan_race_a', new Map());
     useReviewStore.setState({ decisions: { [hk0]: 'accepted', [hk1]: 'accepted' }, error: null });
     await assert.rejects(() => useReviewStore.getState().confirmMerge());
-    assert.equal(mergePosts, 0, 'confirmMerge must not trust stale client decisions when server returns []');
+    assert.equal(
+      mergePosts,
+      0,
+      'confirmMerge must not trust stale client decisions when server returns []',
+    );
   });
 
   it('refreshes review totals and merge gate immediately after a single hunk accept (no reload) [O-2/CU-10]', async () => {
@@ -1238,7 +1348,15 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       baseRef: 'HEAD',
       headRef: 'integration/plan_2c1b',
       dirtySnapshotCommit: null,
-      files: [{ path: 'src/plan-a.ts', status: 'modified', additions: 1, deletions: 0, previousPath: null }],
+      files: [
+        {
+          path: 'src/plan-a.ts',
+          status: 'modified',
+          additions: 1,
+          deletions: 0,
+          previousPath: null,
+        },
+      ],
       unifiedDiff: [
         'diff --git a/src/plan-a.ts b/src/plan-a.ts',
         '--- a/src/plan-a.ts',
@@ -1319,32 +1437,48 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)));
+      await dom.render(
+        createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)),
+      );
 
       await act(async () => {
         openFullReview();
         await flush(12);
       });
 
-      const counts = () => dom.container.querySelector('#review-decision-counts')?.textContent ?? '';
+      const counts = () =>
+        dom.container.querySelector('#review-decision-counts')?.textContent ?? '';
       const gateWhy = () => dom.container.querySelector('#review-gate-why')?.textContent ?? '';
-      const mergeBtn = () => dom.container.querySelector('#btn-review-merge') as HTMLButtonElement | null;
+      const mergeBtn = () =>
+        dom.container.querySelector('#btn-review-merge') as HTMLButtonElement | null;
 
       assert.match(counts(), /0 接受/);
       assert.match(counts(), /1 未看/);
-      assert.equal(mergeBtn()?.disabled, true, 'merge button must be disabled before the hunk is decided');
+      assert.equal(
+        mergeBtn()?.disabled,
+        true,
+        'merge button must be disabled before the hunk is decided',
+      );
       assert.match(gateWhy(), /还有 1 个 hunk 未决定/);
 
-      const acceptBtn = dom.container.querySelector('.review-hunk button[data-decision="accepted"]') as HTMLButtonElement;
+      const acceptBtn = dom.container.querySelector(
+        '.review-hunk button[data-decision="accepted"]',
+      ) as HTMLButtonElement;
       assert.ok(acceptBtn, 'accept button must exist');
       await dom.click(acceptBtn);
       await flush(6);
 
       assert.match(counts(), /1 接受/);
       assert.match(counts(), /0 未看/);
-      assert.equal(mergeBtn()?.disabled, false, 'merge button must unlock immediately after the single hunk accept');
+      assert.equal(
+        mergeBtn()?.disabled,
+        false,
+        'merge button must unlock immediately after the single hunk accept',
+      );
       assert.equal(gateWhy(), '', 'merge gate reason must clear without reload');
-      assert.deepEqual(useReviewStore.getState().decisions, { 'legacy-src/plan-a.ts-0': 'accepted' });
+      assert.deepEqual(useReviewStore.getState().decisions, {
+        'legacy-src/plan-a.ts-0': 'accepted',
+      });
     } finally {
       await dom.cleanup();
     }

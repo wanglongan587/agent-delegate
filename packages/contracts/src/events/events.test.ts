@@ -155,7 +155,13 @@ describe('CanonicalAgentEvent 11-variant discriminated union', () => {
       { ...BASE, type: 'turn_completed' },
       { ...BASE, type: 'turn_completed', nativeSessionId: '--bad' },
       // tool_call_started / finished missing rawPointer
-      { ...BASE, type: 'tool_call_started', toolCallId: 'tc_1', toolName: 'Read', category: 'read' },
+      {
+        ...BASE,
+        type: 'tool_call_started',
+        toolCallId: 'tc_1',
+        toolName: 'Read',
+        category: 'read',
+      },
       { ...BASE, type: 'tool_call_finished', toolCallId: 'tc_1', category: 'read', isError: false },
       // usage_updated with negative/float/unsafe tokens or non-finite costUsd
       { ...BASE, type: 'usage_updated', inputTokens: -1, outputTokens: 0 },
@@ -242,18 +248,9 @@ describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', ()
     });
     assert.equal(env.seq_id, 1);
 
-    assert.equal(
-      EventEnvelopeSchema.safeParse({ ...env, seq_id: 0 }).success,
-      false,
-    );
-    assert.equal(
-      EventEnvelopeSchema.safeParse({ ...env, seq_id: -1 }).success,
-      false,
-    );
-    assert.equal(
-      EventEnvelopeSchema.safeParse({ ...env, seq_id: 2 ** 53 }).success,
-      false,
-    );
+    assert.equal(EventEnvelopeSchema.safeParse({ ...env, seq_id: 0 }).success, false);
+    assert.equal(EventEnvelopeSchema.safeParse({ ...env, seq_id: -1 }).success, false);
+    assert.equal(EventEnvelopeSchema.safeParse({ ...env, seq_id: 2 ** 53 }).success, false);
     assert.equal(
       EventEnvelopeSchema.parse({ ...env, seq_id: Number.MAX_SAFE_INTEGER }).seq_id,
       Number.MAX_SAFE_INTEGER,
@@ -265,10 +262,7 @@ describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', ()
     assert.equal(EventEnvelopeSchema.safeParse({ ...env, payload: undefined }).success, false);
     assert.equal(EventEnvelopeSchema.safeParse({ ...env, payload: Number.NaN }).success, false);
     for (const validPayload of [null, false, 0, '', ['a'], { ok: true }]) {
-      assert.equal(
-        EventEnvelopeSchema.safeParse({ ...env, payload: validPayload }).success,
-        true,
-      );
+      assert.equal(EventEnvelopeSchema.safeParse({ ...env, payload: validPayload }).success, true);
     }
   });
 
@@ -498,10 +492,7 @@ describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', ()
       }).type,
       'auth',
     );
-    assert.equal(
-      WsClientFrameSchema.parse({ type: 'subscribe', after_seq: 0 }).type,
-      'subscribe',
-    );
+    assert.equal(WsClientFrameSchema.parse({ type: 'subscribe', after_seq: 0 }).type, 'subscribe');
     assert.equal(WsClientFrameSchema.parse({ type: 'ping' }).type, 'ping');
 
     assert.equal(WsClientFrameSchema.safeParse({ type: 'auth', token: '' }).success, false);

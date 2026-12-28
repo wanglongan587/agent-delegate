@@ -117,7 +117,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       assert.equal(detail.status, 'failed');
       assert.ok(typeof detail.error === 'string' && detail.error.length > 0);
       const events = getCanonicalEventsFromDetail(detail);
-      assert.equal(events.some((e) => e.type === 'turn_completed'), false);
+      assert.equal(
+        events.some((e) => e.type === 'turn_completed'),
+        false,
+      );
       const failEv = events.find((e) => e.type === 'turn_failed');
       assert.ok(failEv);
       assert.equal(failEv.reason, 'error');
@@ -139,7 +142,11 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       const failEv = getCanonicalEventsFromDetail(detail).find((e) => e.type === 'turn_failed');
       assert.ok(failEv);
       assert.equal(failEv.reason, 'rate_limited');
-      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'preserved claude sandbox');
+      assertMode(
+        path.join(daemon.stateDir, 'sessions', sessionId),
+        0o700,
+        'preserved claude sandbox',
+      );
     });
 
     it('[T2][F16] F16-T2-03: propagates interactive permission deny over /mcp to claude-code and protects out-of-scope files', async () => {
@@ -165,8 +172,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       const detail = await waitForRunTerminal(daemon, runId);
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'permission_resolved' && e.decision === 'deny'
-        )
+          (e) => e.type === 'permission_resolved' && e.decision === 'deny',
+        ),
       );
       assert.equal(fs.existsSync(path.join(repo.repoDir, 'other/escape.txt')), false);
       repo.assertZeroGitPollution('F16-T2-03 denied write must not pollute repo');
@@ -193,8 +200,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       assert.ok(['aborted', 'stopped', 'failed'].includes(detail.status));
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'turn_failed' && e.reason === 'aborted'
-        )
+          (e) => e.type === 'turn_failed' && e.reason === 'aborted',
+        ),
       );
       await eventually(() => isProcessFullyReaped(procRow.pid), {
         timeoutMs: 4000,
@@ -214,7 +221,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       });
       assert.equal(malformed.detail.status, 'completed');
       const toolEvents = getCanonicalEventsFromDetail(malformed.detail).filter(
-        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished'
+        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished',
       );
       assert.ok(toolEvents.length >= 1);
       for (const ev of toolEvents) {
@@ -229,8 +236,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       assert.equal(crashed.detail.status, 'failed');
       assert.ok(
         getCanonicalEventsFromDetail(crashed.detail).some(
-          (e) => e.type === 'turn_failed' && e.reason === 'error'
-        )
+          (e) => e.type === 'turn_failed' && e.reason === 'error',
+        ),
       );
       assert.ok(crashed.detail.stderrPath && fs.existsSync(crashed.detail.stderrPath));
       assert.ok(fs.readFileSync(crashed.detail.stderrPath, 'utf8').trim().length > 0);
@@ -264,7 +271,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       assert.equal(
         argv[mcpIdx + 1].startsWith(path.join(daemon.stateDir, 'sessions', 'sess-f16-strict-mcp')),
         true,
-        `Expected --mcp-config inside sandbox, got ${argv[mcpIdx + 1]}`
+        `Expected --mcp-config inside sandbox, got ${argv[mcpIdx + 1]}`,
       );
       assert.ok(argv.includes('--strict-mcp-config'));
 
@@ -284,10 +291,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
           assert.equal(detail.status, 'failed');
           assert.ok(
             getCanonicalEventsFromDetail(detail).some(
-              (e) => e.type === 'turn_failed' && e.reason === 'error'
-            )
+              (e) => e.type === 'turn_failed' && e.reason === 'error',
+            ),
           );
-        }
+        },
       );
     });
   });
@@ -305,7 +312,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       assert.equal(appRun.detail.status, 'failed');
       assert.ok(appRun.detail.error);
       const appEvents = getCanonicalEventsFromDetail(appRun.detail);
-      assert.equal(appEvents.some((e) => e.type === 'turn_completed'), false);
+      assert.equal(
+        appEvents.some((e) => e.type === 'turn_completed'),
+        false,
+      );
       assert.ok(appEvents.some((e) => e.type === 'turn_failed' && e.reason === 'error'));
 
       await withPreparedDaemon(
@@ -324,9 +334,12 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
           assert.equal(detail.status, 'failed');
           assert.ok(detail.error);
           const evs = getCanonicalEventsFromDetail(detail);
-          assert.equal(evs.some((e) => e.type === 'turn_completed'), false);
+          assert.equal(
+            evs.some((e) => e.type === 'turn_completed'),
+            false,
+          );
           assert.ok(evs.some((e) => e.type === 'turn_failed' && e.reason === 'error'));
-        }
+        },
       );
     });
 
@@ -349,7 +362,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       });
       assert.equal(bad1.status, 400);
       assert.equal(bad2.status, 400);
-      assert.equal(withOpenDb(daemon, (db) => queryProcessRuns(db).length), runsBefore);
+      assert.equal(
+        withOpenDb(daemon, (db) => queryProcessRuns(db).length),
+        runsBefore,
+      );
 
       await withPreparedDaemon(
         'f17-poison-thread',
@@ -368,10 +384,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
           assert.equal(detail.nativeSessionId, null);
           assert.ok(
             getCanonicalEventsFromDetail(detail).some(
-              (e) => e.type === 'turn_failed' && e.reason === 'error'
-            )
+              (e) => e.type === 'turn_failed' && e.reason === 'error',
+            ),
           );
-        }
+        },
       );
     });
 
@@ -399,12 +415,14 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       const detail = await waitForRunTerminal(daemon, runId);
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'permission_resolved' && e.decision === 'deny'
-        )
+          (e) => e.type === 'permission_resolved' && e.decision === 'deny',
+        ),
       );
 
       const dbRow = withOpenDb(daemon, (db) =>
-        db.prepare('SELECT status, resolved_at FROM permission_requests WHERE id = ?').get(request.requestId)
+        db
+          .prepare('SELECT status, resolved_at FROM permission_requests WHERE id = ?')
+          .get(request.requestId),
       );
       assert.equal(dbRow?.status, 'denied');
       assert.ok(dbRow?.resolved_at);
@@ -439,9 +457,9 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
             walked,
             path.join(world.fakeHome, '.codex/auth.json'),
             'auth.json',
-            'CODEX_HOME/auth.json after rate limit'
+            'CODEX_HOME/auth.json after rate limit',
           );
-        }
+        },
       );
     });
 
@@ -466,8 +484,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       assert.ok(['aborted', 'stopped', 'failed'].includes(detail.status));
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'turn_failed' && e.reason === 'aborted'
-        )
+          (e) => e.type === 'turn_failed' && e.reason === 'aborted',
+        ),
       );
       await eventually(() => isProcessFullyReaped(procRow.pid), {
         timeoutMs: 4000,
@@ -487,7 +505,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       });
       assert.equal(noisy.detail.status, 'completed');
       const toolEvents = getCanonicalEventsFromDetail(noisy.detail).filter(
-        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished'
+        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished',
       );
       for (const ev of toolEvents) {
         assertRawLogPointerSlice(ev.rawPointer, `F17-T2-06 ${ev.type}`);
@@ -501,8 +519,8 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
       assert.equal(crashed.detail.status, 'failed');
       assert.ok(
         getCanonicalEventsFromDetail(crashed.detail).some(
-          (e) => e.type === 'turn_failed' && e.reason === 'error'
-        )
+          (e) => e.type === 'turn_failed' && e.reason === 'error',
+        ),
       );
       const health = await daemon.http.getHealth();
       assert.equal(health.status, 200);

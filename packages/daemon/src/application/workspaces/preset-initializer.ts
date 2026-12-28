@@ -491,8 +491,7 @@ export class PresetInitializer {
       preset.modelTier,
     );
     const effectiveCanDelegate =
-      preset.canDelegate &&
-      (isMainPlanner || supportsPlannerMcp(binding.adapterId, doctorReport));
+      preset.canDelegate && (isMainPlanner || supportsPlannerMcp(binding.adapterId, doctorReport));
     return this.rosterService.createAgent(
       {
         displayName: preset.displayName,
@@ -529,14 +528,12 @@ export class PresetInitializer {
     const updatedAgentIds: string[] = [];
     const skippedAgentIds: string[] = [];
     const usage = buildAdapterUsage(this.rosterRepo.list());
-    const anyUsableAdapter =
-      doctorReport !== null && hasAnyUsableAdapter(doctorReport);
+    const anyUsableAdapter = doctorReport !== null && hasAnyUsableAdapter(doctorReport);
     const skillNameByBuiltinId = new Map<string, string>();
 
     for (const spec of BUILTIN_SKILL_SPECS) {
       skillNameByBuiltinId.set(spec.id, spec.name);
-      const existing =
-        this.skillsRepo.findById(spec.id) ?? this.skillsRepo.findByName(spec.name);
+      const existing = this.skillsRepo.findById(spec.id) ?? this.skillsRepo.findByName(spec.name);
       if (existing !== null) {
         continue;
       }

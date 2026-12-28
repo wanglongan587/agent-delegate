@@ -591,7 +591,9 @@ export async function startWave2Daemon({
     try {
       await daemon.stop({ signal: 'SIGTERM', graceMs: 4_000 });
     } catch (err) {
-      process.stderr.write(`[journey-client] Warning stopping daemon ${daemonPid}: ${String(err)}\n`);
+      process.stderr.write(
+        `[journey-client] Warning stopping daemon ${daemonPid}: ${String(err)}\n`,
+      );
     }
 
     await world.cleanup();

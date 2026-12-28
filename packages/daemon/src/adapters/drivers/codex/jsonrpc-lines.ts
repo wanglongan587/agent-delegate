@@ -54,7 +54,8 @@ interface PendingEntry {
   readonly timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-type JsonRpcErrorCode = 'METHOD_NOT_FOUND' | 'RPC_ERROR' | 'TIMEOUT' | 'TRANSPORT_CLOSED' | 'INVALID_RESPONSE';
+type JsonRpcErrorCode =
+  'METHOD_NOT_FOUND' | 'RPC_ERROR' | 'TIMEOUT' | 'TRANSPORT_CLOSED' | 'INVALID_RESPONSE';
 
 export class JsonRpcRequestError extends Error {
   readonly code: JsonRpcErrorCode;
@@ -71,7 +72,10 @@ export class JsonRpcRequestError extends Error {
 interface JsonRpcLineClientOptions<TFrame extends JsonRpcLineFrame = JsonRpcLineFrame> {
   /** Called for every server response/notification line. Handlers are awaited in arrival order. */
   readonly onServerRequest?: (request: JsonRpcServerRequest, frame: TFrame) => void | Promise<void>;
-  readonly onNotification?: (notification: JsonRpcNotification, frame: TFrame) => void | Promise<void>;
+  readonly onNotification?: (
+    notification: JsonRpcNotification,
+    frame: TFrame,
+  ) => void | Promise<void>;
   readonly onInvalidLine?: (frame: TFrame, reason: 'empty' | 'invalid_json' | 'not_object') => void;
   /** Milliseconds a request may stay pending before it is rejected with `TIMEOUT`. */
   readonly defaultRequestTimeoutMs: number;
@@ -160,7 +164,12 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
       if (entry.timer !== undefined) {
         clearTimeout(entry.timer);
       }
-      entry.reject(new JsonRpcRequestError('TRANSPORT_CLOSED', `Transport closed while "${entry.method}" was pending.`));
+      entry.reject(
+        new JsonRpcRequestError(
+          'TRANSPORT_CLOSED',
+          `Transport closed while "${entry.method}" was pending.`,
+        ),
+      );
     }
   }
 
@@ -175,7 +184,10 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
     timeoutMs?: number,
   ): Promise<unknown> {
     if (this.closed) {
-      throw new JsonRpcRequestError('TRANSPORT_CLOSED', `Cannot send "${method}": transport is closed.`);
+      throw new JsonRpcRequestError(
+        'TRANSPORT_CLOSED',
+        `Cannot send "${method}": transport is closed.`,
+      );
     }
     const id = this.nextId;
     this.nextId += 1;
@@ -189,7 +201,12 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
     });
     const timer = setTimeout(() => {
       this.pending.delete(id);
-      rejectPending(new JsonRpcRequestError('TIMEOUT', `Request "${method}" timed out after ${effectiveTimeout}ms.`));
+      rejectPending(
+        new JsonRpcRequestError(
+          'TIMEOUT',
+          `Request "${method}" timed out after ${effectiveTimeout}ms.`,
+        ),
+      );
     }, effectiveTimeout);
     // Ref'd: a pending request timeout must keep the loop alive until the
     // request settles (settleResponse/close clear the timer).
@@ -211,15 +228,26 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
   }
 
   /** Sends a notification (no id, no response expected). */
-  async notify(write: (line: string) => Promise<void>, method: string, params: Record<string, unknown>): Promise<void> {
+  async notify(
+    write: (line: string) => Promise<void>,
+    method: string,
+    params: Record<string, unknown>,
+  ): Promise<void> {
     if (this.closed) {
-      throw new JsonRpcRequestError('TRANSPORT_CLOSED', `Cannot send "${method}": transport is closed.`);
+      throw new JsonRpcRequestError(
+        'TRANSPORT_CLOSED',
+        `Cannot send "${method}": transport is closed.`,
+      );
     }
     await write(`${JSON.stringify({ jsonrpc: '2.0', method, params })}\n`);
   }
 
   /** Answers a server-originated request (e.g. an approval callback). */
-  async respond(write: (line: string) => Promise<void>, id: string | number, result: Record<string, unknown>): Promise<void> {
+  async respond(
+    write: (line: string) => Promise<void>,
+    id: string | number,
+    result: Record<string, unknown>,
+  ): Promise<void> {
     if (this.closed) {
       return;
     }
@@ -227,7 +255,12 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
   }
 
   /** Rejects a server-originated request with a JSON-RPC error (never auto-approves). */
-  async respondError(write: (line: string) => Promise<void>, id: string | number, code: number, message: string): Promise<void> {
+  async respondError(
+    write: (line: string) => Promise<void>,
+    id: string | number,
+    code: number,
+    message: string,
+  ): Promise<void> {
     if (this.closed) {
       return;
     }

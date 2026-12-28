@@ -1,6 +1,6 @@
 @layer utilities {
   @media (prefers-reduced-motion: reduce) {
-  *,
+    *,
     *::before,
     *::after {
       animation-duration: 0.01ms;
@@ -23,7 +23,7 @@
   }
 
   @media (max-width: 600px) {
-  .ks-split-stage > aside.ks-split-pane {
+    .ks-split-stage > aside.ks-split-pane {
       width: 100%;
       border-bottom: 1px solid var(--border-hairline);
     }
@@ -34,14 +34,14 @@
   }
 
   @media (max-width: 1023px) {
-  .hide-compact,
+    .hide-compact,
     .hide-split,
     .pane-resizer,
     .topbar-crumb .meta-dot {
       display: none;
     }
 
-  .sidebar,
+    .sidebar,
     .left-sidebar {
       position: fixed;
       top: 0;
@@ -57,14 +57,14 @@
       display: flex;
     }
 
-  .diff-pane,
+    .diff-pane,
     .right-workbench {
       width: 100%;
       min-width: 0;
       max-width: none;
     }
 
-  .app-shell.app-shell--review-full #diff-pane,
+    .app-shell.app-shell--review-full #diff-pane,
     .app-shell.app-shell--review-full #diff-pane.is-maximized {
       display: flex;
       width: 100%;
@@ -72,7 +72,7 @@
       max-width: none;
     }
 
-  .list-column {
+    .list-column {
       width: 100%;
       max-height: 280px;
       border-right: none;
@@ -94,7 +94,7 @@
   }
 
   @media (max-width: 1023px) {
-  .right-workbench.has-explorer:not(.is-maximized) {
+    .right-workbench.has-explorer:not(.is-maximized) {
       width: 100%;
       max-width: none;
     }
@@ -112,7 +112,7 @@
 
   /* Responsive Overlay Drawer for FileExplorerSidebar on 1024px-1279px & <1024px (Section 2.2) */
   @media (max-width: 1279px) {
-  .file-explorer-sidebar {
+    .file-explorer-sidebar {
       position: absolute;
       top: 0;
       right: 0;

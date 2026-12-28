@@ -76,7 +76,8 @@ export const DOCTOR_COMMAND_SPEC: CliCommandSpec = {
     {
       name: 'refresh',
       type: 'boolean',
-      description: 'Force a fresh scan (POST /api/doctor/scan) instead of returning the cached report',
+      description:
+        'Force a fresh scan (POST /api/doctor/scan) instead of returning the cached report',
     },
   ],
   minPositionals: 0,

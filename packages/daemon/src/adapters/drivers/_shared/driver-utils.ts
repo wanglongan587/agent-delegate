@@ -12,7 +12,11 @@ export type { StdoutLineFrame };
  * caller counts them (`malformedLines`) and moves on.
  */
 type ParsedJsonlLine =
-  | { readonly ok: true; readonly value: Record<string, unknown>; readonly rawPointer: RawLogPointer }
+  | {
+      readonly ok: true;
+      readonly value: Record<string, unknown>;
+      readonly rawPointer: RawLogPointer;
+    }
   | {
       readonly ok: false;
       readonly reason: 'invalid_json' | 'oversized' | 'not_an_object';
@@ -36,7 +40,9 @@ export function toRawLogPointer(frame: RawLogPointer): RawLogPointer {
 }
 
 function previewOf(line: string): string {
-  const escaped = line.slice(0, PREVIEW_MAX_CHARS).replace(/[\x00-\x1f\x7f]/g, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`);
+  const escaped = line
+    .slice(0, PREVIEW_MAX_CHARS)
+    .replace(/[\x00-\x1f\x7f]/g, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`);
   return line.length > PREVIEW_MAX_CHARS ? `${escaped}…` : escaped;
 }
 
@@ -125,7 +131,11 @@ export class StderrTail {
  * unreadable, and `''` when the file exists but is empty — an empty stderr log is authoritative "no
  * stderr", not "unknown". Never throws.
  */
-export function readTailOfFile(filePath: string, fallback: string, maxBytes: number = DEFAULT_STDERR_TAIL_BYTES): string {
+export function readTailOfFile(
+  filePath: string,
+  fallback: string,
+  maxBytes: number = DEFAULT_STDERR_TAIL_BYTES,
+): string {
   if (filePath.length === 0) {
     return fallback;
   }
@@ -174,10 +184,15 @@ export function isStartupFailure(exit: ProcessExitFacts): boolean {
  * the message body so existing diagnostics (and their assertions) keep matching; the exit code /
  * signal is prefixed so the process outcome is never lost, including when stderr is empty.
  */
-export function describeStartupFailure(subject: string, exit: ProcessExitFacts, stderrTail: string): string {
-  const cause = exit.signal !== null
-    ? `terminated by ${exit.signal}`
-    : `exited with code ${exit.exitCode ?? 'null'}`;
+export function describeStartupFailure(
+  subject: string,
+  exit: ProcessExitFacts,
+  stderrTail: string,
+): string {
+  const cause =
+    exit.signal !== null
+      ? `terminated by ${exit.signal}`
+      : `exited with code ${exit.exitCode ?? 'null'}`;
   const tail = stderrTail.trim();
   return tail.length > 0 ? `${subject} ${cause}: ${tail}` : `${subject} ${cause}.`;
 }

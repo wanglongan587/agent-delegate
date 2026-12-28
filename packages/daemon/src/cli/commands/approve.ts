@@ -42,23 +42,38 @@ async function handleApproveCommand(ctx: CliExecutionContext): Promise<number> {
     if (ctx.global.json) {
       writeJsonLine(ctx.stdout, body);
     } else {
-      writeStreamSafe(ctx.stdout, `permission ${body.requestId}: ${body.decision} (status=${body.status})\n`);
+      writeStreamSafe(
+        ctx.stdout,
+        `permission ${body.requestId}: ${body.decision} (status=${body.status})\n`,
+      );
     }
     return 0;
   } catch (err) {
     if (err instanceof DaemonHttpError) {
       if (err.kind === 'http_status' && err.statusCode === 409) {
-        writeErrorLine(ctx.stderr, `Permission request ${requestId} is already resolved.`, target.daemonToken);
+        writeErrorLine(
+          ctx.stderr,
+          `Permission request ${requestId} is already resolved.`,
+          target.daemonToken,
+        );
         return 1;
       }
       if (err.kind === 'http_status' && err.statusCode === 404) {
-        writeErrorLine(ctx.stderr, `Permission request ${requestId} not found.`, target.daemonToken);
+        writeErrorLine(
+          ctx.stderr,
+          `Permission request ${requestId} not found.`,
+          target.daemonToken,
+        );
         return 1;
       }
       writeErrorLine(ctx.stderr, describeDaemonHttpError(err), target.daemonToken);
       return 1;
     }
-    writeErrorLine(ctx.stderr, err instanceof Error ? err.message : String(err), target.daemonToken);
+    writeErrorLine(
+      ctx.stderr,
+      err instanceof Error ? err.message : String(err),
+      target.daemonToken,
+    );
     return 1;
   }
 }
@@ -66,7 +81,8 @@ async function handleApproveCommand(ctx: CliExecutionContext): Promise<number> {
 export const APPROVE_COMMAND_SPEC: CliCommandSpec = {
   path: ['approve'],
   summary: 'Resolve a pending permission request (POST /api/permissions/:requestId/resolve)',
-  usage: 'approve <requestId> --decision <allow_once|allow_session|deny> [--reason <text>] [--json]',
+  usage:
+    'approve <requestId> --decision <allow_once|allow_session|deny> [--reason <text>] [--json]',
   options: [
     {
       name: 'decision',

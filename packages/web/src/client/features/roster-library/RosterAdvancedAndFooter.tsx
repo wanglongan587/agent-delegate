@@ -99,7 +99,9 @@ export function RosterAdvancedAndFooter({
               </div>
             ) : (
               <div className="field-hint">
-                Planner 角色需要支持 MCP 工具的引擎（Google Antigravity / Claude Code / OpenAI Codex / OpenCode / 支持内置 MCP 的 Pi Coding Agent）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
+                Planner 角色需要支持 MCP 工具的引擎（Google Antigravity / Claude Code / OpenAI Codex
+                / OpenCode / 支持内置 MCP 的 Pi Coding
+                Agent）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
               </div>
             )}
           </div>
@@ -157,11 +159,7 @@ export function RosterAdvancedAndFooter({
       <div className="roster-save-bar">
         <div className="roster-save-bar__status">
           {partialMemoWarning !== null ? (
-            <div
-              className="roster-partial-warning"
-              role="alert"
-              data-roster-save-status="partial"
-            >
+            <div className="roster-partial-warning" role="alert" data-roster-save-status="partial">
               <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>{partialMemoWarning}</span>
               {selectedAgent !== null ? (
@@ -205,7 +203,8 @@ export function RosterAdvancedAndFooter({
               confirmDeleteRosterId === selectedAgent.id ? (
                 <div className="roster-delete-confirm">
                   <span className="text-danger text-xs">
-                    确认删除「{selectedAgent.displayName}」？角色配置与备忘文件将永久移除且不可恢复（若仍被历史对话、计划或子任务引用则无法删除，可改用停用）。
+                    确认删除「{selectedAgent.displayName}
+                    」？角色配置与备忘文件将永久移除且不可恢复（若仍被历史对话、计划或子任务引用则无法删除，可改用停用）。
                   </span>
                   <div className="row-xs">
                     <Button

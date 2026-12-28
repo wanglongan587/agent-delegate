@@ -14,7 +14,11 @@ import {
 import { getErrnoCode, type StatePaths } from '../../config/index.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
-import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtaskRunsRepositoryPort as SubtaskRunsRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type {
+  ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  SubtaskRunsRepositoryPort as SubtaskRunsRepository,
+  SubtasksRepositoryPort as SubtasksRepository,
+} from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { WorktreeSnapshotsRepositoryPort as WorktreeSnapshotsRepository } from '../../ports/repositories.js';
 import type { ScopedDiffLookupPort, WorkspaceGitCommandPort } from '../../ports/workspace-vcs.js';

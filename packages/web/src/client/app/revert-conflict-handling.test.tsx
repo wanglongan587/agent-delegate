@@ -5,7 +5,12 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
-import type { Channel, DiffFileEntry, ScopedDiffResponse, Workspace } from '@agent-delegate/contracts';
+import type {
+  Channel,
+  DiffFileEntry,
+  ScopedDiffResponse,
+  Workspace,
+} from '@agent-delegate/contracts';
 import { CenterStream } from './CenterStream.js';
 import { RightWorkbench } from './RightWorkbench.js';
 import { ApiClient } from '../shared/api/api-client.js';
@@ -103,7 +108,11 @@ async function createDomCtx(): Promise<{
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const key of keys) {
-    Object.defineProperty(globalThis, key, { value: values[key], configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value: values[key],
+      configurable: true,
+      writable: true,
+    });
   }
 
   const { createRoot } = await import('react-dom/client');
@@ -192,7 +201,10 @@ const channel: Channel = {
   updatedAt: '2026-12-05T00:00:00.000Z',
 } as Channel;
 
-function makeDiff(fileDecision: 'kept' | 'reverted' | null, diskSha256: string): ScopedDiffResponse {
+function makeDiff(
+  fileDecision: 'kept' | 'reverted' | null,
+  diskSha256: string,
+): ScopedDiffResponse {
   const files: DiffFileEntry[] = [
     {
       filePath: 'src/auth.ts',
@@ -215,7 +227,12 @@ function makeDiff(fileDecision: 'kept' | 'reverted' | null, diskSha256: string):
           header: '@@ -40,3 +40,3 @@',
           decision: null,
           lines: [
-            { kind: 'context', oldLineNo: 40, newLineNo: 40, content: 'export function verify() {' },
+            {
+              kind: 'context',
+              oldLineNo: 40,
+              newLineNo: 40,
+              content: 'export function verify() {',
+            },
             { kind: 'remove', oldLineNo: 41, newLineNo: null, content: '  return false;' },
             { kind: 'add', oldLineNo: null, newLineNo: 41, content: '  return checkToken();' },
           ],
@@ -249,7 +266,10 @@ describe('M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONF
       getToken: () => 'tok_m5',
       fetchImpl: async (url, init) => {
         const method = init?.method ?? 'GET';
-        const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+        const body =
+          typeof init?.body === 'string'
+            ? (JSON.parse(init.body) as Record<string, unknown>)
+            : undefined;
         if (url.includes('/api/workspaces/ws_git/diff/revert') && method === 'POST') {
           revertBodies.push(body ?? {});
           return makeJsonResponse(409, {
@@ -278,7 +298,11 @@ describe('M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONF
       selectedChannelId: 'ch_m5',
       messagesByChannel: { ch_m5: [] },
     });
-    usePlanStore.setState({ plansByWorkspace: { ws_git: [] }, selectedPlanId: null, planDetailsById: {} });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_git: [] },
+      selectedPlanId: null,
+      planDetailsById: {},
+    });
 
     const dom = await createDomCtx();
     try {
@@ -293,14 +317,18 @@ describe('M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONF
       }
       const fetchesBefore = diffFetches;
 
-      const authBlock = dom.container.querySelector('.diff-file-block[data-diff-path="src/auth.ts"]');
+      const authBlock = dom.container.querySelector(
+        '.diff-file-block[data-diff-path="src/auth.ts"]',
+      );
       assert.ok(authBlock !== null, '必须渲染 src/auth.ts 文件块');
       const revertBtn = Array.from(authBlock.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === '还原',
       );
       assert.ok(revertBtn !== undefined, '必须存在文件级还原按钮');
       await dom.click(revertBtn);
-      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      const confirmRevertBtn = globalThis.document.querySelector(
+        'button[data-act="confirm-revert"]',
+      )!;
       await dom.click(confirmRevertBtn);
 
       // 1) 请求带 expectedSha（来自 diskSha256）
@@ -310,7 +338,9 @@ describe('M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONF
       assert.equal(revertBodies[0]?.['hunkKey'], '__file__');
 
       // 2) 409 冲突：UI **不**翻转成「已还原」，给出冲突说明
-      const blockAfter = dom.container.querySelector('.diff-file-block[data-diff-path="src/auth.ts"]');
+      const blockAfter = dom.container.querySelector(
+        '.diff-file-block[data-diff-path="src/auth.ts"]',
+      );
       assert.ok(blockAfter !== null);
       assert.equal(
         blockAfter.classList.contains('is-reverted'),

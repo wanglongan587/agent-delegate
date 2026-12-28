@@ -32,9 +32,7 @@ import {
   restoreWorktreeFromSnapshotRefImpl,
   syncWorktreeIncludesSync,
 } from './worktree-snapshot-gc.js';
-import {
-  buildDeliveryCommitWithSkippedHunksImpl,
-} from './worktree-delivery-commit.js';
+import { buildDeliveryCommitWithSkippedHunksImpl } from './worktree-delivery-commit.js';
 import {
   createPullRequestImpl,
   getMergeReadinessImpl,

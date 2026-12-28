@@ -133,10 +133,16 @@ describe('domain/paths/state-paths-policy', () => {
     );
 
     assert.equal(resolveFolderSnapshotDir(p, 'snap_1'), path.join(p.folderSnapshotsDir, 'snap_1'));
-    assert.equal(resolveWorkspaceMemoryPath(p, 'ws_1'), path.join(p.workspaceMemoriesDir, 'ws_1.md'));
+    assert.equal(
+      resolveWorkspaceMemoryPath(p, 'ws_1'),
+      path.join(p.workspaceMemoriesDir, 'ws_1.md'),
+    );
     assert.equal(resolveAgentMemoryPath(p, 'ag_1'), path.join(p.agentMemoriesDir, 'ag_1.md'));
     assert.equal(resolveSkillDir(p, 'code-review'), path.join(p.skillsDir, 'code-review'));
-    assert.equal(resolveSkillMdPath(p, 'code-review'), path.join(p.skillsDir, 'code-review', 'SKILL.md'));
+    assert.equal(
+      resolveSkillMdPath(p, 'code-review'),
+      path.join(p.skillsDir, 'code-review', 'SKILL.md'),
+    );
     assert.throws(
       () => validateSkillName('../escape'),
       (e: unknown) =>
@@ -145,7 +151,10 @@ describe('domain/paths/state-paths-policy', () => {
         e.message.includes('Invalid skill name'),
     );
 
-    assert.equal(resolveIntegrationWorktreeDir(p, 'plan_1'), path.join(p.integrationWorktreesDir, 'plan_1'));
+    assert.equal(
+      resolveIntegrationWorktreeDir(p, 'plan_1'),
+      path.join(p.integrationWorktreesDir, 'plan_1'),
+    );
     assert.equal(
       resolveSubtaskWorktreeDir(p, 'plan_1', 'st_1'),
       path.join(p.subtaskWorktreesDir, 'plan_1', 'st_1'),

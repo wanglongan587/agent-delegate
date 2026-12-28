@@ -69,7 +69,10 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
     assert.equal(envPaths.daemonInfoPath, path.join(envPaths.stateDir, 'daemon.json'));
     assert.equal(envPaths.skillsDir, path.join(envPaths.stateDir, 'skills'));
     assert.equal(envPaths.memoriesDir, path.join(envPaths.stateDir, 'memories'));
-    assert.equal(envPaths.workspaceMemoriesDir, path.join(envPaths.stateDir, 'memories', 'workspaces'));
+    assert.equal(
+      envPaths.workspaceMemoriesDir,
+      path.join(envPaths.stateDir, 'memories', 'workspaces'),
+    );
     assert.equal(envPaths.agentMemoriesDir, path.join(envPaths.stateDir, 'memories', 'agents'));
     assert.equal(envPaths.sessionsDir, path.join(envPaths.stateDir, 'sessions'));
     assert.equal(envPaths.folderSnapshotsDir, path.join(envPaths.stateDir, 'folder-snapshots'));
@@ -130,9 +133,7 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       resolveSessionOverlayDir(overridePaths, 'sess_01', 'sessions'),
       path.join(overridePaths.sessionsDir, 'sess_01'),
     );
-    assert.throws(() =>
-      resolveSessionOverlayDir(overridePaths, 'sess_01', 'sandboxes' as never),
-    );
+    assert.throws(() => resolveSessionOverlayDir(overridePaths, 'sess_01', 'sandboxes' as never));
     assert.equal(
       resolveFolderSnapshotDir(overridePaths, 'snap_01'),
       path.join(overridePaths.folderSnapshotsDir, 'snap_01'),
@@ -268,25 +269,34 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
 
       // 3b. Idempotent legacy <stateDir>/sandboxes/<id> -> <stateDir>/sessions/<id> startup migration
       const migStateDir = path.join(tmp, 'state-legacy-sandboxes');
-      fs.mkdirSync(path.join(migStateDir, 'sandboxes', 'sess_legacy_a'), { recursive: true, mode: 0o700 });
+      fs.mkdirSync(path.join(migStateDir, 'sandboxes', 'sess_legacy_a'), {
+        recursive: true,
+        mode: 0o700,
+      });
       fs.writeFileSync(
         path.join(migStateDir, 'sandboxes', 'sess_legacy_a', 'system-prompt.md'),
         '# legacy prompt',
       );
-      fs.mkdirSync(path.join(migStateDir, 'sandboxes', 'sess_conflict'), { recursive: true, mode: 0o700 });
+      fs.mkdirSync(path.join(migStateDir, 'sandboxes', 'sess_conflict'), {
+        recursive: true,
+        mode: 0o700,
+      });
       fs.writeFileSync(path.join(migStateDir, 'sandboxes', 'sess_conflict', 'marker.txt'), 'old');
-      fs.mkdirSync(path.join(migStateDir, 'sessions', 'sess_conflict'), { recursive: true, mode: 0o700 });
+      fs.mkdirSync(path.join(migStateDir, 'sessions', 'sess_conflict'), {
+        recursive: true,
+        mode: 0o700,
+      });
       fs.writeFileSync(path.join(migStateDir, 'sessions', 'sess_conflict', 'marker.txt'), 'newer');
 
       const { paths: migPaths } = initializeStateRoot(migStateDir);
       assert.equal(
-        fs.readFileSync(path.join(migPaths.sessionsDir, 'sess_legacy_a', 'system-prompt.md'), 'utf8'),
+        fs.readFileSync(
+          path.join(migPaths.sessionsDir, 'sess_legacy_a', 'system-prompt.md'),
+          'utf8',
+        ),
         '# legacy prompt',
       );
-      assert.equal(
-        fs.existsSync(path.join(migStateDir, 'sandboxes', 'sess_legacy_a')),
-        false,
-      );
+      assert.equal(fs.existsSync(path.join(migStateDir, 'sandboxes', 'sess_legacy_a')), false);
       // Existing sessions/<id> must never be overwritten, and second run must be a no-op
       assert.equal(
         fs.readFileSync(path.join(migPaths.sessionsDir, 'sess_conflict', 'marker.txt'), 'utf8'),
@@ -314,11 +324,13 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
         fs.symlinkSync(decoyToken, tokenPaths.tokenPath);
         assert.throws(
           () => ensureDaemonToken(tokenPaths),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
         assert.throws(
           () => readDaemonToken(tokenPaths),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
         fs.unlinkSync(tokenPaths.tokenPath);
 
@@ -326,7 +338,8 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
         fs.symlinkSync(path.join(tmp, 'does-not-exist'), tokenPaths.tokenPath);
         assert.throws(
           () => ensureDaemonToken(tokenPaths),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
         fs.unlinkSync(tokenPaths.tokenPath);
 
@@ -336,7 +349,8 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
         fs.symlinkSync(decoyInfo, tokenPaths.daemonInfoPath);
         assert.throws(
           () => readDaemonInfo(tokenPaths),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
         assert.throws(
           () =>
@@ -347,11 +361,13 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
               startedAt: new Date().toISOString(),
               version: '0.1.0',
             }),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
         assert.throws(
           () => removeDaemonInfo(tokenPaths),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
 
         // 6. Unix domain socket (default & 0o000), 0o000 FIFO, and 0o000 dir fail fast with NOT_A_REGULAR_FILE
@@ -656,10 +672,7 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
 
       assert.equal(validateSkillName('code-review'), 'code-review');
       assert.equal(validateSkillName('my.skill_v2'), 'my.skill_v2');
-      assert.equal(
-        resolveSkillDir(paths, 'grilling'),
-        path.join(paths.skillsDir, 'grilling'),
-      );
+      assert.equal(resolveSkillDir(paths, 'grilling'), path.join(paths.skillsDir, 'grilling'));
       assert.equal(
         resolveSkillMdPath(paths, 'grilling'),
         path.join(paths.skillsDir, 'grilling', 'SKILL.md'),
@@ -714,7 +727,8 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
         fs.symlinkSync(outsideMd, symSkillMd);
         assert.throws(
           () => openExistingRegularFileNoFollow(symSkillMd),
-          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
       }
     } finally {

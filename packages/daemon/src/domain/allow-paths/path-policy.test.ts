@@ -99,10 +99,10 @@ describe('domain/allow-paths/path-policy', () => {
       checkPathsAgainstAllowPaths(['src/a.ts'], { allowPaths: [], disableAllTools: true }),
       { ok: false, outOfScopePaths: ['src/a.ts'] },
     );
-    assert.deepEqual(
-      checkPathsAgainstAllowPaths(['src/a.ts', '.git/config'], { allowPaths: [] }),
-      { ok: false, outOfScopePaths: ['.git/config'] },
-    );
+    assert.deepEqual(checkPathsAgainstAllowPaths(['src/a.ts', '.git/config'], { allowPaths: [] }), {
+      ok: false,
+      outOfScopePaths: ['.git/config'],
+    });
   });
 
   it('handles path containment and cross-platform path implementation selection', () => {
@@ -179,9 +179,12 @@ describe('domain/allow-paths/path-policy', () => {
         if (abs.endsWith('ioerr.ts')) return { kind: 'error' };
         if (abs.endsWith('dangling.ts')) return { kind: 'symlink', realTarget: null };
         if (abs.endsWith('root-link')) return { kind: 'symlink', realTarget: realRoot };
-        if (abs.endsWith('escape-link')) return { kind: 'symlink', realTarget: path.resolve('/tmp/outside') };
-        if (abs.endsWith('git-link')) return { kind: 'symlink', realTarget: path.join(realRoot, '.git', 'config') };
-        if (abs.endsWith('safe-link')) return { kind: 'symlink', realTarget: path.join(realRoot, 'src', 'ok.ts') };
+        if (abs.endsWith('escape-link'))
+          return { kind: 'symlink', realTarget: path.resolve('/tmp/outside') };
+        if (abs.endsWith('git-link'))
+          return { kind: 'symlink', realTarget: path.join(realRoot, '.git', 'config') };
+        if (abs.endsWith('safe-link'))
+          return { kind: 'symlink', realTarget: path.join(realRoot, 'src', 'ok.ts') };
         if (abs.endsWith('nested-repo')) return { kind: 'directory', hasDotGit: true };
         return { kind: 'directory', hasDotGit: false };
       },

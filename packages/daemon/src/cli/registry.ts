@@ -74,10 +74,7 @@ export class CliCommandRegistry implements CommandPathResolver {
   listGroupCommands(prefix: readonly string[]): readonly CliCommandSpec[] {
     const out: CliCommandSpec[] = [];
     for (const cmd of this.commands.values()) {
-      if (
-        cmd.path.length > prefix.length &&
-        prefix.every((seg, idx) => cmd.path[idx] === seg)
-      ) {
+      if (cmd.path.length > prefix.length && prefix.every((seg, idx) => cmd.path[idx] === seg)) {
         out.push(cmd);
       }
     }
@@ -98,7 +95,8 @@ export class CliCommandRegistry implements CommandPathResolver {
     }
     lines.push('', 'Global Options:');
     for (const opt of GLOBAL_OPTION_SPECS) {
-      const label = opt.type === 'boolean' && opt.alias ? `-${opt.alias}, --${opt.name}` : `--${opt.name}`;
+      const label =
+        opt.type === 'boolean' && opt.alias ? `-${opt.alias}, --${opt.name}` : `--${opt.name}`;
       lines.push(`  ${label.padEnd(24)} ${opt.description}`);
     }
     lines.push('');
@@ -121,12 +119,7 @@ export class CliCommandRegistry implements CommandPathResolver {
   }
 
   formatCommandHelp(cmd: CliCommandSpec): string {
-    const lines: string[] = [
-      `${cmd.summary}`,
-      '',
-      'Usage:',
-      `  agent-delegate ${cmd.usage}`,
-    ];
+    const lines: string[] = [`${cmd.summary}`, '', 'Usage:', `  agent-delegate ${cmd.usage}`];
     if (cmd.options && cmd.options.length > 0) {
       lines.push('', 'Options:');
       for (const opt of cmd.options) {
@@ -138,12 +131,13 @@ export class CliCommandRegistry implements CommandPathResolver {
               : opt.type === 'string[]'
                 ? ' <value>...'
                 : ' <value>';
-        lines.push(`  ${(`--${opt.name}${suffix}`).padEnd(28)} ${opt.description}`);
+        lines.push(`  ${`--${opt.name}${suffix}`.padEnd(28)} ${opt.description}`);
       }
     }
     lines.push('', 'Global Options:');
     for (const opt of GLOBAL_OPTION_SPECS) {
-      const label = opt.type === 'boolean' && opt.alias ? `-${opt.alias}, --${opt.name}` : `--${opt.name}`;
+      const label =
+        opt.type === 'boolean' && opt.alias ? `-${opt.alias}, --${opt.name}` : `--${opt.name}`;
       lines.push(`  ${label.padEnd(28)} ${opt.description}`);
     }
     lines.push('');

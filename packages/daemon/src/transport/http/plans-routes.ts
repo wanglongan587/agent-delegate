@@ -34,11 +34,7 @@ import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { DaemonServiceError } from '../../application/workspaces/index.js';
 import type { DaemonServer } from './daemon-server.js';
 import { HttpRequestError } from './http-utils.js';
-import type {
-  DaemonRequestContext,
-  DaemonRouteDefinition,
-  DaemonRouteHandler,
-} from './types.js';
+import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 export interface M5PlanRouteDeps {
   readonly plans: Pick<
@@ -124,17 +120,10 @@ function requireParamId(ctx: DaemonRequestContext, name: string, label: string):
   return parseWithSchema(EntityIdSchema, ctx.params[name] ?? '', label);
 }
 
-function ensureUniqueQueryParams(
-  searchParams: URLSearchParams,
-  keys: readonly string[],
-): void {
+function ensureUniqueQueryParams(searchParams: URLSearchParams, keys: readonly string[]): void {
   for (const key of keys) {
     if (searchParams.getAll(key).length > 1) {
-      throw new HttpRequestError(
-        400,
-        'VALIDATION_ERROR',
-        `Duplicate "${key}" query parameter.`,
-      );
+      throw new HttpRequestError(400, 'VALIDATION_ERROR', `Duplicate "${key}" query parameter.`);
     }
   }
 }
@@ -312,10 +301,18 @@ export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteD
         try {
           hunkKey = decodeHunkId(hunkId);
         } catch {
-          throw new HttpRequestError(400, 'VALIDATION_ERROR', 'hunkId is not a valid base64url token.');
+          throw new HttpRequestError(
+            400,
+            'VALIDATION_ERROR',
+            'hunkId is not a valid base64url token.',
+          );
         }
         if (hunkKey.trim().length === 0) {
-          throw new HttpRequestError(400, 'VALIDATION_ERROR', 'hunkId decodes to an empty hunkKey.');
+          throw new HttpRequestError(
+            400,
+            'VALIDATION_ERROR',
+            'hunkId decodes to an empty hunkKey.',
+          );
         }
         const body = await ctx.readJsonBody<unknown>({ allowEmpty: true, maxBytes: smallMaxBytes });
         const result = await deps.plans.setHunkDecision(planId, hunkKey, body ?? {});
@@ -387,12 +384,11 @@ export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteD
       auth: 'daemon_bearer',
       handler: wrapHandler(async (ctx) => {
         const subtaskId = requireParamId(ctx, 'id', 'subtask id');
-        const raw = await ctx.readJsonBody<unknown>({ allowEmpty: false, maxBytes: defaultMaxBytes });
-        const body = parseWithSchema(
-          ReassignSubtaskRequestSchema,
-          raw,
-          'reassign subtask request',
-        );
+        const raw = await ctx.readJsonBody<unknown>({
+          allowEmpty: false,
+          maxBytes: defaultMaxBytes,
+        });
+        const body = parseWithSchema(ReassignSubtaskRequestSchema, raw, 'reassign subtask request');
         const result = await deps.plans.reassignSubtask(subtaskId, body);
         ctx.sendJson(200, SubtaskMutationResponseSchema.parse(result));
       }),

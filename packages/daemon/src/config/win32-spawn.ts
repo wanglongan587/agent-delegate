@@ -206,8 +206,12 @@ export function unwrapWin32NodeShebang(
     if (bytesRead <= 0) {
       return null;
     }
-    const firstLine = buf.subarray(0, bytesRead).toString('utf8').split(/\r?\n/, 1)[0]?.trim() ?? '';
-    if (firstLine === '#!/usr/bin/env node' || /^#!\/usr\/bin\/env(?:\s+-S)?\s+node(?:\s|$)/.test(firstLine)) {
+    const firstLine =
+      buf.subarray(0, bytesRead).toString('utf8').split(/\r?\n/, 1)[0]?.trim() ?? '';
+    if (
+      firstLine === '#!/usr/bin/env node' ||
+      /^#!\/usr\/bin\/env(?:\s+-S)?\s+node(?:\s|$)/.test(firstLine)
+    ) {
       return {
         command: nodeExecPath,
         args: [targetPath, ...args],

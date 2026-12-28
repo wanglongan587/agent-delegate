@@ -18,11 +18,7 @@ import type { Root } from 'react-dom/client';
 import { App } from './App.js';
 import { ApiClient } from '../shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from '../shared/api/auth.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
@@ -205,7 +201,8 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     KeyboardEvent: win.KeyboardEvent,
     MouseEvent: win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -302,9 +299,7 @@ function installMatchMedia(dom: DomCtx): MatchMediaStub {
   let dark = false;
   const listeners = new Set<() => void>();
   const orig =
-    typeof dom.window.matchMedia === 'function'
-      ? dom.window.matchMedia.bind(dom.window)
-      : null;
+    typeof dom.window.matchMedia === 'function' ? dom.window.matchMedia.bind(dom.window) : null;
   Object.defineProperty(dom.window, 'matchMedia', {
     configurable: true,
     writable: true,
@@ -849,8 +844,8 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
         /下一位/,
         '圆桌应显示下一位发言预测与理由',
       );
-      const stances = Array.from(dom.container.querySelectorAll('.v6-speech-stance')).map(
-        (el) => el.textContent?.trim(),
+      const stances = Array.from(dom.container.querySelectorAll('.v6-speech-stance')).map((el) =>
+        el.textContent?.trim(),
       );
       assert.deepEqual(stances, ['正方', '反方'], '圆桌讨论应保留每位发言者的真实立场');
 
@@ -873,9 +868,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
         await flushMicrotasks(26);
       });
       const handoffCall = recorded.find(
-        (c) =>
-          c.method === 'POST' &&
-          c.url.endsWith('/api/requirement-cards/card_room_1/handoff'),
+        (c) => c.method === 'POST' && c.url.endsWith('/api/requirement-cards/card_room_1/handoff'),
       );
       assert.ok(handoffCall, '转交必须调用需求卡 handoff 接口');
       const cardsAfterHandoff = useRoomCardsStore.getState().cardsByChannelId;
@@ -894,9 +887,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       const createdChannel = channels.find((c) => c.id === 'ch_handoff');
       assert.ok(createdChannel, '转交创建的规划频道必须进入频道列表');
       assert.equal(createdChannel.type, 'planner');
-      const handoffCardInChannel = useRoomCardsStore
-        .getState()
-        .cardsByChannelId['ch_handoff']?.[0];
+      const handoffCardInChannel = useRoomCardsStore.getState().cardsByChannelId['ch_handoff']?.[0];
       assert.equal(handoffCardInChannel?.sourceGroupRoomId, 'ch_room');
       assert.equal(handoffCardInChannel?.targetPlannerChannelId, 'ch_handoff');
       const handoffCardEl = dom.container.querySelector('#handoff-req-card');
@@ -927,7 +918,10 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
         await flushMicrotasks(26);
       });
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_room');
-      assert.equal(useRoomCardsStore.getState().cardsByChannelId['ch_room']?.[0]?.id, 'card_room_1');
+      assert.equal(
+        useRoomCardsStore.getState().cardsByChannelId['ch_room']?.[0]?.id,
+        'card_room_1',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -1024,17 +1018,20 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       assert.equal(dom.window.sessionStorage.getItem(SESSION_STORAGE_TOKEN_KEY), 'tok_v6');
       assert.equal(dom.window.document.documentElement.getAttribute('data-theme'), 'dark');
       assert.equal(dom.window.localStorage.getItem('color-scheme'), 'dark');
-      assert.match(dom.container.querySelector('#center-header h1')?.textContent ?? '', /渲染管线重构/);
+      assert.match(
+        dom.container.querySelector('#center-header h1')?.textContent ?? '',
+        /渲染管线重构/,
+      );
       assert.equal(
         (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value,
         '刷新后仍保留的草稿',
       );
       assert.equal(dom.container.querySelectorAll('.turn-entry--user').length, 1);
-      assert.equal(
-        dom.container.querySelectorAll('[aria-label^="实时输出流 run_live"]').length,
-        1,
+      assert.equal(dom.container.querySelectorAll('[aria-label^="实时输出流 run_live"]').length, 1);
+      assert.ok(
+        dom.container.querySelector('button[aria-label="停止"]'),
+        '在途运行应保持可停止状态',
       );
-      assert.ok(dom.container.querySelector('button[aria-label="停止"]'), '在途运行应保持可停止状态');
 
       // Unmount and remount the full App while keeping the session token in sessionStorage.
       await dom.unmount();
@@ -1052,16 +1049,16 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       assert.equal(useAppStore.getState().themePreference, 'dark');
       assert.equal(dom.window.document.documentElement.getAttribute('data-theme'), 'dark');
       assert.equal(dom.window.localStorage.getItem('color-scheme'), 'dark');
-      assert.match(dom.container.querySelector('#center-header h1')?.textContent ?? '', /渲染管线重构/);
+      assert.match(
+        dom.container.querySelector('#center-header h1')?.textContent ?? '',
+        /渲染管线重构/,
+      );
       assert.equal(
         (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value,
         '刷新后仍保留的草稿',
       );
       assert.equal(dom.container.querySelectorAll('.turn-entry--user').length, 1);
-      assert.equal(
-        dom.container.querySelectorAll('[aria-label^="实时输出流 run_live"]').length,
-        1,
-      );
+      assert.equal(dom.container.querySelectorAll('[aria-label^="实时输出流 run_live"]').length, 1);
       assert.match(dom.container.textContent ?? '', /正在生成的第一段/);
       assert.ok(dom.container.querySelector('button[aria-label="停止"]'));
 
@@ -1099,13 +1096,9 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       });
       assert.equal(useChatStore.getState().messagesByChannel['ch_thread']?.length, 1);
       assert.equal(dom.container.querySelectorAll('.turn-entry--user').length, 1);
-      assert.equal(
-        dom.container.querySelectorAll('[aria-label^="实时输出流 run_live"]').length,
-        1,
-      );
+      assert.equal(dom.container.querySelectorAll('[aria-label^="实时输出流 run_live"]').length, 1);
     } finally {
       await dom.cleanup();
     }
   });
 });
-

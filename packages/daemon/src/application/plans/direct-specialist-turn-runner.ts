@@ -116,7 +116,7 @@ export async function executeDirectSpecialistTurnImpl(
   const adapterOverride =
     input.req.isVerificationTurn !== true
       ? (input.req.adapterOverride ??
-          (applyChannelOverrides ? rawChannel.sessionAdapterOverride : null))
+        (applyChannelOverrides ? rawChannel.sessionAdapterOverride : null))
       : null;
   const agent: RosterAgent =
     adapterOverride == null || adapterOverride === rosterAgent.adapterId

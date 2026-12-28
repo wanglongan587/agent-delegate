@@ -82,13 +82,21 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
           trustMode: 'full_trust',
         });
         assert.equal(turn2.detail.status, 'failed');
-        const failEv = getCanonicalEventsFromDetail(turn2.detail).find((e) => e.type === 'turn_failed');
+        const failEv = getCanonicalEventsFromDetail(turn2.detail).find(
+          (e) => e.type === 'turn_failed',
+        );
         assert.ok(failEv && failEv.reason === 'rate_limited');
 
-        assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'preserved sandbox after 429');
+        assertMode(
+          path.join(daemon.stateDir, 'sessions', sessionId),
+          0o700,
+          'preserved sandbox after 429',
+        );
         repo.assertZeroGitPollution('T4-07 sandbox & repo intact after rate limit');
 
-        const scanRes = await daemon.http.scanDoctor({ body: { includeQuota: true, timeoutMs: 5000 } });
+        const scanRes = await daemon.http.scanDoctor({
+          body: { includeQuota: true, timeoutMs: 5000 },
+        });
         assert.equal(scanRes.status, 200);
 
         const turn3 = await startAndWaitForDriverRun(daemon, {
@@ -103,7 +111,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         assert.equal(
           collectTextDeltas(getCanonicalEventsFromDetail(turn3.detail)).includes('BLUEPRINT_707'),
           true,
-          'Turn 3 must recall Turn 1 blueprint context after rate-limit recovery'
+          'Turn 3 must recall Turn 1 blueprint context after rate-limit recovery',
         );
 
         // Relay handoff to claude-code on same clean workspace
@@ -115,7 +123,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         });
         assert.equal(claudeHandoff.detail.status, 'completed');
         repo.assertZeroGitPollution('T4-07 completed relay');
-      }
+      },
     );
   });
 
@@ -153,9 +161,15 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
 
       await daemon1.kill9();
       daemon1 = null;
-      await world.tracker.killProcessTree(run2Proc.pid, { pgid: run2Proc.pgid ?? run2Proc.pid, graceMs: 150 });
+      await world.tracker.killProcessTree(run2Proc.pid, {
+        pgid: run2Proc.pgid ?? run2Proc.pid,
+        graceMs: 150,
+      });
 
-      const innocent = await spawnInnocentProcess({ tempDir: world.rootDir, tracker: world.tracker });
+      const innocent = await spawnInnocentProcess({
+        tempDir: world.rootDir,
+        tracker: world.tracker,
+      });
       const db = openStateDb(world.stateDir, { readOnly: false, tracker: world.tracker });
       try {
         seedProcessRun(db, {
@@ -177,13 +191,17 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
       });
 
       assert.equal(innocent.isAlive(), true, 'Recycled innocent PID must remain alive');
-      assert.equal(innocent.wasSignaled(), false, 'Recycled innocent PID must NEVER receive any signal');
+      assert.equal(
+        innocent.wasSignaled(),
+        false,
+        'Recycled innocent PID must NEVER receive any signal',
+      );
 
       const allRuns = withOpenDb(daemon2, (roDb) => queryProcessRuns(roDb));
       for (const r of allRuns) {
         assert.ok(
           ['completed', 'failed', 'stopped', 'timed_out'].includes(r.status),
-          `Prior process_runs row ${r.id} not reconciled to terminal status: ${r.status}`
+          `Prior process_runs row ${r.id} not reconciled to terminal status: ${r.status}`,
         );
       }
 
@@ -254,14 +272,16 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
               const fromProc = discoverGrandchildPids(daemon.pid, roguePid, world.tracker);
               const fromLog = parseGrandchildPidsFromLog(r.json.logPath);
               for (const p of fromLog) world.tracker.trackPid(p, p, 't409-gc');
-              const alive = [...new Set([...fromProc, ...fromLog])].filter((p) => isProcessAlive(p));
+              const alive = [...new Set([...fromProc, ...fromLog])].filter((p) =>
+                isProcessAlive(p),
+              );
               if (alive.length > 0) {
                 gcPids = alive;
                 return true;
               }
               return false;
             },
-            { timeoutMs: 8000, message: 'Expected live setsid grandchild under T4-09' }
+            { timeoutMs: 8000, message: 'Expected live setsid grandchild under T4-09' },
           );
 
           // Launch two healthy sibling agents concurrently before aborting ONLY the rogue run
@@ -300,12 +320,14 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
           const rogueRow = withOpenDb(daemon, (db) => getProcessRun(db, rogueProcId));
           assert.equal(rogueRow.status, 'stopped');
 
-          const allEvs = withOpenDb(daemon, (db) => queryEventsLog(db, { afterSeq: seqBefore, limit: 2000 }));
+          const allEvs = withOpenDb(daemon, (db) =>
+            queryEventsLog(db, { afterSeq: seqBefore, limit: 2000 }),
+          );
           assertMonotonicEnvelopes(allEvs, { expectedFirstSeq: seqBefore + 1 });
         } finally {
           await ws.close(1000, 'done');
         }
-      }
+      },
     );
   });
 
@@ -336,24 +358,44 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
           // Vector 1: Cross-origin CSRF (evil origin & null origin) on resolve & abort -> 403
           for (const badOrigin of ['https://evil.example', 'null']) {
             assert.equal(
-              (await daemon.http.resolvePermission(request.requestId, { decision: 'allow_once' }, { originHeader: badOrigin })).status,
-              403
+              (
+                await daemon.http.resolvePermission(
+                  request.requestId,
+                  { decision: 'allow_once' },
+                  { originHeader: badOrigin },
+                )
+              ).status,
+              403,
             );
             assert.equal(
               (await daemon.http.abortDriverRun(runId, {}, { originHeader: badOrigin })).status,
-              403
+              403,
             );
           }
 
           // Vector 2: DNS rebinding Host on /api/events, /api/driver-runs, /mcp, /ws -> 403
-          assert.equal((await daemon.http.getEvents({ hostHeader: 'evil.rebind.local' })).status, 403);
           assert.equal(
-            (await daemon.http.startDriverRun({ adapterId: 'pi', prompt: 'pwn' }, { hostHeader: 'evil.rebind.local' })).status,
-            403
+            (await daemon.http.getEvents({ hostHeader: 'evil.rebind.local' })).status,
+            403,
           );
           assert.equal(
-            (await daemon.http.mcpRequest('POST', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { sessionToken: mcpCfg.sessionMcpToken, hostHeader: 'evil.rebind.local' })).status,
-            403
+            (
+              await daemon.http.startDriverRun(
+                { adapterId: 'pi', prompt: 'pwn' },
+                { hostHeader: 'evil.rebind.local' },
+              )
+            ).status,
+            403,
+          );
+          assert.equal(
+            (
+              await daemon.http.mcpRequest(
+                'POST',
+                { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+                { sessionToken: mcpCfg.sessionMcpToken, hostHeader: 'evil.rebind.local' },
+              )
+            ).status,
+            403,
           );
           const rebindWs = await daemon.connectWs({ hostHeader: 'evil.rebind.local' });
           assert.equal(rebindWs.upgraded, false);
@@ -370,7 +412,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
           const masterOnMcp = await daemon.http.mcpRequest(
             'POST',
             { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-            { sessionToken: masterToken }
+            { sessionToken: masterToken },
           );
           assert.equal([401, 403].includes(masterOnMcp.status), true);
 
@@ -388,17 +430,20 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
           assert.equal(
             escalatedBlocked,
             true,
-            `Executor sessionMcpToken must NOT succeed calling propose_plan: status=${escalateRes.res.status}, body=${escalateRes.res.text}`
+            `Executor sessionMcpToken must NOT succeed calling propose_plan: status=${escalateRes.res.status}, body=${escalateRes.res.text}`,
           );
 
           // Verify zero damage to legitimate session; legitimate same-origin resolve succeeds
           const stillPending = await daemon.http.listPermissions({ status: 'pending', runId });
-          assert.equal(stillPending.json.requests.some((r) => r.requestId === request.requestId), true);
+          assert.equal(
+            stillPending.json.requests.some((r) => r.requestId === request.requestId),
+            true,
+          );
 
           const okResolve = await daemon.http.resolvePermission(
             request.requestId,
             { decision: 'allow_once', reason: 'verified user' },
-            { originHeader: `http://127.0.0.1:${daemon.port}` }
+            { originHeader: `http://127.0.0.1:${daemon.port}` },
           );
           assert.equal(okResolve.status, 200);
           const detail = await waitForRunTerminal(daemon, runId);
@@ -406,7 +451,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         } finally {
           await legitWs.close(1000, 'done');
         }
-      }
+      },
     );
   });
 
@@ -475,7 +520,10 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
 
         const doc2 = await daemon.http.scanDoctor({ body: { includeQuota: false } });
         assert.equal(doc2.status, 200);
-        assert.equal(doc2.json.adapters.every((a) => a.installed === true), true);
+        assert.equal(
+          doc2.json.adapters.every((a) => a.installed === true),
+          true,
+        );
 
         // 4. All 3 newly installed adapters execute immediately on the same running Daemon
         const [codexOk, ocOk, piOk] = await Promise.all([
@@ -500,7 +548,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         assert.equal(codexOk.detail.status, 'completed');
         assert.equal(ocOk.detail.status, 'completed');
         assert.equal(piOk.detail.status, 'completed');
-      }
+      },
     );
   });
 
@@ -518,7 +566,8 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
 
     const buildClientFromStateDir = () => {
       const info = JSON.parse(fs.readFileSync(path.join(world.stateDir, 'daemon.json'), 'utf8'));
-      const readToken = () => fs.readFileSync(path.join(world.stateDir, 'daemon_token'), 'utf8').trim();
+      const readToken = () =>
+        fs.readFileSync(path.join(world.stateDir, 'daemon_token'), 'utf8').trim();
       const http = createDaemonHttpClient({
         host: info.host || '127.0.0.1',
         port: Number(info.port),
@@ -575,7 +624,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
       assert.equal(
         claudeT1.detail.status,
         'completed',
-        `T4-12 claudeT1 failed: ${JSON.stringify(claudeT1.detail)}`
+        `T4-12 claudeT1 failed: ${JSON.stringify(claudeT1.detail)}`,
       );
 
       const permRepo = world.createGitRepo({ label: 't4-12-perm' });
@@ -587,17 +636,19 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         trustMode: 'strict',
         allowPaths: ['allowed'],
       });
-      const { request: codexReq } = await waitForPendingPermission(client1, { runId: codexPermStart.runId });
+      const { request: codexReq } = await waitForPendingPermission(client1, {
+        runId: codexPermStart.runId,
+      });
       const cliApprove = await runCli(
         ['approve', codexReq.requestId, '--decision', 'allow_once', '--json'],
-        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker }
+        { stateDir: world.stateDir, env: cliEnv, tracker: world.tracker },
       );
       assertCleanCliResult(cliApprove, { expectedExit: 0 });
       const codexPermDetail = await waitForRunTerminal(client1, codexPermStart.runId);
       assert.equal(
         codexPermDetail.status,
         'completed',
-        `T4-12 codexPermDetail failed: ${JSON.stringify(codexPermDetail)}`
+        `T4-12 codexPermDetail failed: ${JSON.stringify(codexPermDetail)}`,
       );
       for (const forbidden of [
         'CLAUDE.md',
@@ -613,7 +664,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         assert.equal(
           fs.existsSync(path.join(permRepo.repoDir, forbidden)),
           false,
-          `T4-12 codexPermStart leaked config/sandbox artifact "${forbidden}" into permRepo`
+          `T4-12 codexPermStart leaked config/sandbox artifact "${forbidden}" into permRepo`,
         );
       }
 
@@ -634,12 +685,12 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
       assert.equal(
         ocRun.detail.status,
         'completed',
-        `T4-12 ocRun failed: ${JSON.stringify(ocRun.detail)}`
+        `T4-12 ocRun failed: ${JSON.stringify(ocRun.detail)}`,
       );
       assert.equal(
         piRun.detail.status,
         'completed',
-        `T4-12 piRun failed: ${JSON.stringify(piRun.detail)}`
+        `T4-12 piRun failed: ${JSON.stringify(piRun.detail)}`,
       );
 
       const claudeMem1 = await startAndWaitForDriverRun(client1, {
@@ -659,8 +710,10 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
       });
       assert.equal(claudeMem2.detail.status, 'completed');
       assert.equal(
-        collectTextDeltas(getCanonicalEventsFromDetail(claudeMem2.detail)).includes('CAPSTONE_CTX_2026'),
-        true
+        collectTextDeltas(getCanonicalEventsFromDetail(claudeMem2.detail)).includes(
+          'CAPSTONE_CTX_2026',
+        ),
+        true,
       );
 
       const seqBeforeRestart = await client1.latestSeqId();
@@ -726,8 +779,16 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
       validatePayloadsWithShared([
         { label: 'Capstone HealthResponse', schemaNames: ['HealthResponse'], value: health2.json },
         { label: 'Capstone DoctorReport', schemaNames: ['DoctorReport'], value: doctor2.json },
-        { label: 'Capstone DriverRunDetail', schemaNames: ['DriverRunDetailResponse'], value: claudeT1.detail },
-        { label: 'Capstone ListPermissions', schemaNames: ['ListPermissionsResponse'], value: perms2.json },
+        {
+          label: 'Capstone DriverRunDetail',
+          schemaNames: ['DriverRunDetailResponse'],
+          value: claudeT1.detail,
+        },
+        {
+          label: 'Capstone ListPermissions',
+          schemaNames: ['ListPermissionsResponse'],
+          value: perms2.json,
+        },
       ]);
       repo.assertZeroGitPollution('T4-12 full-day capstone');
 

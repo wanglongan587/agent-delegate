@@ -10,8 +10,7 @@ const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, '../..');
 function collectModuleReferences(source) {
   const found = [];
   const literal = (node) => (node !== undefined && ts.isStringLiteralLike(node) ? node.text : null);
-  const extractNames = (elements) =>
-    elements.map((el) => (el.propertyName ?? el.name).text);
+  const extractNames = (elements) => elements.map((el) => (el.propertyName ?? el.name).text);
 
   function visit(node) {
     if (ts.isImportDeclaration(node)) {
@@ -232,7 +231,10 @@ export function checkFeatureInterfaces(options = {}) {
     }
 
     for (const [specifier, entry] of Object.entries(policy.modules)) {
-      const target = resolveLocalModule(specifier, path.join(featuresRoot, feature, 'interface.json'));
+      const target = resolveLocalModule(
+        specifier,
+        path.join(featuresRoot, feature, 'interface.json'),
+      );
       const validNames =
         Array.isArray(entry?.exports) &&
         entry.exports.length > 0 &&

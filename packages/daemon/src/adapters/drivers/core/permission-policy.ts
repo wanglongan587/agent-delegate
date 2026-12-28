@@ -50,21 +50,69 @@ export const AMBIGUOUS_RAW_PATH_OPERAND_REASON =
   'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.';
 
 const RAW_PATH_OPERAND_KEYS: readonly string[] = [
-  'file_path', 'filePath', 'FilePath', 'path', 'Path', 'paths', 'Paths',
-  'target_file', 'targetFile', 'TargetFile', 'target_path', 'targetPath', 'TargetPath',
-  'absolute_path', 'absolutePath', 'AbsolutePath', 'directory_path', 'directoryPath', 'DirectoryPath',
-  'search_path', 'searchPath', 'SearchPath',
-  'notebook_path', 'notebookPath', 'old_path', 'new_path', 'oldPath', 'newPath', 'OldPath', 'NewPath',
-  'source', 'destination', 'dest', 'directory', 'dir',
+  'file_path',
+  'filePath',
+  'FilePath',
+  'path',
+  'Path',
+  'paths',
+  'Paths',
+  'target_file',
+  'targetFile',
+  'TargetFile',
+  'target_path',
+  'targetPath',
+  'TargetPath',
+  'absolute_path',
+  'absolutePath',
+  'AbsolutePath',
+  'directory_path',
+  'directoryPath',
+  'DirectoryPath',
+  'search_path',
+  'searchPath',
+  'SearchPath',
+  'notebook_path',
+  'notebookPath',
+  'old_path',
+  'new_path',
+  'oldPath',
+  'newPath',
+  'OldPath',
+  'NewPath',
+  'source',
+  'destination',
+  'dest',
+  'directory',
+  'dir',
 ];
-const RAW_CWD_OPERAND_KEYS: readonly string[] = ['cwd', 'Cwd', 'workdir', 'working_directory', 'workingDirectory'];
+const RAW_CWD_OPERAND_KEYS: readonly string[] = [
+  'cwd',
+  'Cwd',
+  'workdir',
+  'working_directory',
+  'workingDirectory',
+];
 const RAW_CHANGE_LIST_KEYS: readonly string[] = ['patch', 'diff', 'input', 'changes'];
-const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = ['path', 'file_path', 'filePath', 'old_path', 'new_path'];
+const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = [
+  'path',
+  'file_path',
+  'filePath',
+  'old_path',
+  'new_path',
+];
 const RAW_NESTED_CONTAINER_KEYS: readonly string[] = [
-  'arguments', 'input', 'params', 'tool_params', 'toolParams', 'args', 'payload',
+  'arguments',
+  'input',
+  'params',
+  'tool_params',
+  'toolParams',
+  'args',
+  'payload',
 ];
 const MAX_RAW_PATH_DEPTH = 4;
-const RAW_PATCH_BEGIN_FILE_HEADER_PATTERN = /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(?: (.*))?(?:\r)?$/;
+const RAW_PATCH_BEGIN_FILE_HEADER_PATTERN =
+  /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(?: (.*))?(?:\r)?$/;
 const RAW_PATCH_UNIFIED_NEW_HEADER_PATTERN = /^\+\+\+[ \t]+(?:[ab]\/)?(.*?)(?:\r)?(?:\t.*)?$/;
 const RAW_PATCH_UNIFIED_OLD_HEADER_PATTERN = /^---[ \t]+(?:[ab]\/)?(.*?)(?:\r)?(?:\t.*)?$/;
 
@@ -93,7 +141,10 @@ function collectRawPathOperandSpellings(
         continue;
       }
       const oldHeader = RAW_PATCH_UNIFIED_OLD_HEADER_PATTERN.exec(line);
-      if (oldHeader?.[1] !== undefined && RAW_PATCH_UNIFIED_NEW_HEADER_PATTERN.test(lines[i + 1] ?? '')) {
+      if (
+        oldHeader?.[1] !== undefined &&
+        RAW_PATCH_UNIFIED_NEW_HEADER_PATTERN.test(lines[i + 1] ?? '')
+      ) {
         if (oldHeader[1].length > 0 && oldHeader[1] !== '/dev/null') {
           out.push(oldHeader[1]);
         }
@@ -171,11 +222,15 @@ export function findAmbiguousRawPathOperand(rawInput: unknown): string | null {
 }
 
 function isWindowsStylePath(value: string | undefined): boolean {
-  return typeof value === 'string' && (/^[A-Za-z]:(?:[\\/]|$)/.test(value) || value.startsWith('\\\\'));
+  return (
+    typeof value === 'string' && (/^[A-Za-z]:(?:[\\/]|$)/.test(value) || value.startsWith('\\\\'))
+  );
 }
 
 function isInsideRel(rel: string, pathOps: typeof path.posix | typeof path.win32): boolean {
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${pathOps.sep}`) && !pathOps.isAbsolute(rel));
+  return (
+    rel === '' || (rel !== '..' && !rel.startsWith(`..${pathOps.sep}`) && !pathOps.isAbsolute(rel))
+  );
 }
 
 function resolveWithExistingAncestorRealpath(
@@ -259,10 +314,7 @@ function targetsSensitiveRuntimeSecret(value: string): boolean {
   return trimmed.includes('daemon_token') || trimmed.includes('AGENT_DELEGATE_STATE_DIR');
 }
 
-function matchesAllowedMcpTool(
-  toolName: string,
-  allowedPatterns: readonly string[],
-): boolean {
+function matchesAllowedMcpTool(toolName: string, allowedPatterns: readonly string[]): boolean {
   const lower = toolName.trim().toLowerCase();
   if (lower.length === 0 || allowedPatterns.length === 0) {
     return false;
@@ -389,7 +441,12 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
         command,
       );
     }
-    if (category === 'read' || category === 'search' || category === 'edit' || category === 'bash') {
+    if (
+      category === 'read' ||
+      category === 'search' ||
+      category === 'edit' ||
+      category === 'bash'
+    ) {
       return finalizeDecision(
         'deny',
         category,
@@ -429,8 +486,7 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
     cwdPaths.some((cp) => isGitMetadataPath(cp.trim()));
   const anyOutsideWorkspace = allInspections.some((r) => !r.insideWorkspace);
   const anyTargetsDaemonToken =
-    targetPaths.some(targetsSensitiveRuntimeSecret) ||
-    cwdPaths.some(targetsSensitiveRuntimeSecret);
+    targetPaths.some(targetsSensitiveRuntimeSecret) || cwdPaths.some(targetsSensitiveRuntimeSecret);
 
   if (category === 'edit' && anyTargetsGit) {
     return finalizeDecision(

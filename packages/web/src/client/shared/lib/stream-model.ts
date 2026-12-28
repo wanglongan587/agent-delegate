@@ -1,9 +1,4 @@
-import type {
-  ExecutionPlan,
-  Message,
-  Subtask,
-  TurnTimelineItem,
-} from '@agent-delegate/contracts';
+import type { ExecutionPlan, Message, Subtask, TurnTimelineItem } from '@agent-delegate/contracts';
 import type { ExecutionSpineStatus, ExecutionSubtaskStats } from '../ui/ExecutionSpine.js';
 import { isUserStoppedReason } from './engine-availability.js';
 import { planStatusWord, subtaskStatusWord } from './status-dict.js';
@@ -357,7 +352,12 @@ function liveToolActionLabel(
   tool: Pick<RunStreamBuffer['toolCalls'][number], 'category' | 'toolName'>,
   mode: 'running' | 'failed',
 ): string {
-  const isWeb = tool.category !== 'bash' && tool.category !== 'read' && tool.category !== 'edit' && tool.category !== 'search' && /web|fetch/i.test(tool.toolName);
+  const isWeb =
+    tool.category !== 'bash' &&
+    tool.category !== 'read' &&
+    tool.category !== 'edit' &&
+    tool.category !== 'search' &&
+    /web|fetch/i.test(tool.toolName);
   if (mode === 'running') {
     switch (tool.category) {
       case 'bash':
@@ -394,10 +394,7 @@ export function deriveLiveTurnSpine(
   const toolCallCount = stream.toolCalls.length;
   const hasThinking = thinkingText !== null && thinkingText.trim().length > 0;
   const hasProcess =
-    stream.status === 'running' ||
-    stream.status === 'failed' ||
-    toolCallCount > 0 ||
-    hasThinking;
+    stream.status === 'running' || stream.status === 'failed' || toolCallCount > 0 || hasThinking;
 
   const startTs = Date.parse(stream.startedAt);
   const endTs = stream.finishedAt !== null ? Date.parse(stream.finishedAt) : nowMs;
@@ -408,7 +405,10 @@ export function deriveLiveTurnSpine(
   const failedTool = [...stream.toolCalls].reverse().find((tc) => tc.isError);
   const runningTool = [...stream.toolCalls].reverse().find((tc) => tc.status === 'running');
 
-  if (stream.status === 'failed' && isUserStoppedReason(stream.failureReason, stream.errorMessage)) {
+  if (
+    stream.status === 'failed' &&
+    isUserStoppedReason(stream.failureReason, stream.errorMessage)
+  ) {
     return {
       hasProcess,
       status: 'stopped',

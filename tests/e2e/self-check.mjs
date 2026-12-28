@@ -566,7 +566,7 @@ function validateDynamicImport(entry, file, rel, contextDesc = '') {
   const where = contextDesc ? `${contextDesc} in ${rel}` : rel;
   if (entry.kind === 'dynamic_non_literal') {
     throw new Error(
-      `Forbidden non-literal/interpolated dynamic import (${entry.snippet}) in ${where}`
+      `Forbidden non-literal/interpolated dynamic import (${entry.snippet}) in ${where}`,
     );
   }
   const dynSpec = entry.specifier;
@@ -580,7 +580,7 @@ function validateDynamicImport(entry, file, rel, contextDesc = '') {
     const resolved = path.resolve(path.dirname(file), dynSpec);
     if (!isInsideE2ERoot(resolved)) {
       throw new Error(
-        `Forbidden dynamic cross-boundary import("${dynSpec}") -> ${path.relative(REPO_ROOT, resolved)} in ${where}`
+        `Forbidden dynamic cross-boundary import("${dynSpec}") -> ${path.relative(REPO_ROOT, resolved)} in ${where}`,
       );
     }
   }
@@ -593,7 +593,7 @@ function validateDynamicImport(entry, file, rel, contextDesc = '') {
     }
     if (!isInsideE2ERoot(resolved)) {
       throw new Error(
-        `Forbidden out-of-boundary file:// dynamic import("${dynSpec}") -> ${resolved} in ${where}`
+        `Forbidden out-of-boundary file:// dynamic import("${dynSpec}") -> ${resolved} in ${where}`,
       );
     }
   }
@@ -626,18 +626,23 @@ async function runGateA() {
 
   // Verify harness/paths.mjs canonical bindings
   assert.equal(CLI_BIN, path.join(REPO_ROOT, 'packages/daemon/bin/agent-delegate.js'));
-  assert.equal(SUBREAPER_SCRIPT, path.join(REPO_ROOT, 'packages/daemon/scripts/subreaper-wrapper.py'));
+  assert.equal(
+    SUBREAPER_SCRIPT,
+    path.join(REPO_ROOT, 'packages/daemon/scripts/subreaper-wrapper.py'),
+  );
   assert.equal(SHARED_DIST_INDEX, path.join(REPO_ROOT, 'packages/contracts/dist/index.js'));
   assert.equal(FAKE_BINS.claude, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-claude'));
   assert.equal(FAKE_BINS.codex, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-codex'));
-  assert.equal(FAKE_BINS.opencode, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-opencode'));
+  assert.equal(
+    FAKE_BINS.opencode,
+    path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-opencode'),
+  );
   assert.equal(FAKE_BINS.pi, path.join(REPO_ROOT, 'packages/test-kit/fake-bins/fake-pi'));
 
   const selfCheckDir = path.join(E2E_ROOT, 'self-check');
   for (const file of mjsFiles) {
     const rel = path.relative(E2E_ROOT, file);
-    const isSelfCheckOwned =
-      file === __filename || file.startsWith(`${selfCheckDir}${path.sep}`);
+    const isSelfCheckOwned = file === __filename || file.startsWith(`${selfCheckDir}${path.sep}`);
     const content = fs.readFileSync(file, 'utf8');
     const scan = scanCodeSecurity(content);
 
@@ -651,7 +656,7 @@ async function runGateA() {
         const resolved = path.resolve(path.dirname(file), spec);
         if (!isInsideE2ERoot(resolved)) {
           throw new Error(
-            `Forbidden cross-boundary import "${spec}" -> ${path.relative(REPO_ROOT, resolved)} in ${rel}`
+            `Forbidden cross-boundary import "${spec}" -> ${path.relative(REPO_ROOT, resolved)} in ${rel}`,
           );
         }
       }
@@ -715,12 +720,12 @@ async function runGateA() {
       env: { ...process.env, E2E_TIER_FILES: JSON.stringify(tierFiles) },
       encoding: 'utf8',
       timeout: 20_000,
-    }
+    },
   );
 
   if (collectRes.status !== 0) {
     throw new Error(
-      `Dynamic test registration probe failed (exit=${collectRes.status}):\n${collectRes.stderr || collectRes.stdout}`
+      `Dynamic test registration probe failed (exit=${collectRes.status}):\n${collectRes.stderr || collectRes.stdout}`,
     );
   }
 
@@ -750,15 +755,18 @@ async function runGateA() {
     }
     const strippedComments = stripJsComments(testItem.fnSource);
     const codeOnly = stripJsComments(testItem.fnSource, { blankStrings: true });
-    if (RUNTIME_SKIP_TODO_RE.test(strippedComments) || DESTRUCTURED_PARAM_SKIP_TODO_RE.test(codeOnly)) {
+    if (
+      RUNTIME_SKIP_TODO_RE.test(strippedComments) ||
+      DESTRUCTURED_PARAM_SKIP_TODO_RE.test(codeOnly)
+    ) {
       throw new Error(
-        `Forbidden runtime .skip()/.todo() access inside test body in ${relFile}: "${testItem.fullTitle}"`
+        `Forbidden runtime .skip()/.todo() access inside test body in ${relFile}: "${testItem.fullTitle}"`,
       );
     }
     const fnScan = scanCodeSecurity(testItem.fnSource);
     if (fnScan.hasCreateRequire) {
       throw new Error(
-        `Forbidden createRequire inside test body in ${relFile}: "${testItem.fullTitle}"`
+        `Forbidden createRequire inside test body in ${relFile}: "${testItem.fullTitle}"`,
       );
     }
     for (const dynEntry of fnScan.dynamicImports) {
@@ -767,19 +775,19 @@ async function runGateA() {
     const compactLen = strippedComments.replace(/\s+/g, ' ').trim().length;
     if (compactLen < 50) {
       throw new Error(
-        `Suspiciously trivial test body (${compactLen} non-comment chars) in ${relFile}: "${testItem.fullTitle}"`
+        `Suspiciously trivial test body (${compactLen} non-comment chars) in ${relFile}: "${testItem.fullTitle}"`,
       );
     }
     for (const badRe of TAUTOLOGICAL_PATTERNS) {
       if (badRe.test(strippedComments)) {
         throw new Error(
-          `Forbidden tautological assertion matching ${badRe} in ${relFile}: "${testItem.fullTitle}"`
+          `Forbidden tautological assertion matching ${badRe} in ${relFile}: "${testItem.fullTitle}"`,
         );
       }
     }
     if (!ASSERTION_CALL_RE.test(codeOnly)) {
       throw new Error(
-        `Test body lacks direct assertion call in ${relFile}: "${testItem.fullTitle}"`
+        `Test body lacks direct assertion call in ${relFile}: "${testItem.fullTitle}"`,
       );
     }
   }
@@ -815,7 +823,7 @@ function runGateB(collectedTests, phase) {
     for (const titleTier of tierTagMatches) {
       if (titleTier !== dirTier) {
         throw new Error(
-          `Tier tag [T${titleTier}] mismatches directory tier${dirTier} in leaf test title "${leafName}" (${relFile})`
+          `Tier tag [T${titleTier}] mismatches directory tier${dirTier} in leaf test title "${leafName}" (${relFile})`,
         );
       }
     }
@@ -867,9 +875,7 @@ function runGateB(collectedTests, phase) {
   }
 
   if (failures.length > 0) {
-    throw new Error(
-      `Coverage threshold gate (${phase}) failed:\n  - ${failures.join('\n  - ')}`
-    );
+    throw new Error(`Coverage threshold gate (${phase}) failed:\n  - ${failures.join('\n  - ')}`);
   }
 
   return { tierCounts, grandTotal, featureMatrix };
@@ -881,9 +887,13 @@ async function runGateC(phase) {
     const res = spawnSync(
       process.execPath,
       ['--disable-warning=ExperimentalWarning', RUNNER_PATH, '--tier', tier, '--list'],
-      { cwd: REPO_ROOT, encoding: 'utf8', timeout: 10_000 }
+      { cwd: REPO_ROOT, encoding: 'utf8', timeout: 10_000 },
     );
-    assert.equal(res.status, 0, `run-e2e.mjs --tier ${tier} --list exited ${res.status}: ${res.stderr}`);
+    assert.equal(
+      res.status,
+      0,
+      `run-e2e.mjs --tier ${tier} --list exited ${res.status}: ${res.stderr}`,
+    );
     listByTier[tier] = res.stdout
       .split('\n')
       .map((s) => s.trim())
@@ -897,27 +907,22 @@ async function runGateC(phase) {
     assert.ok(listByTier['4'].length >= 1, 'Expected >= 1 Tier 4 test file in final phase');
   }
 
-  const combined = [
-    ...listByTier['1'],
-    ...listByTier['2'],
-    ...listByTier['3'],
-    ...listByTier['4'],
-  ];
+  const combined = [...listByTier['1'], ...listByTier['2'], ...listByTier['3'], ...listByTier['4']];
   assert.deepEqual(
     listByTier.all,
     combined,
-    '--tier all --list must equal exact ordered union of Tiers 1..4'
+    '--tier all --list must equal exact ordered union of Tiers 1..4',
   );
   assert.equal(
     new Set(combined).size,
     combined.length,
-    'Tier 1..4 file lists must be strictly disjoint'
+    'Tier 1..4 file lists must be strictly disjoint',
   );
 
   const invalidRes = spawnSync(
     process.execPath,
     ['--disable-warning=ExperimentalWarning', RUNNER_PATH, '--tier', 'invalid'],
-    { cwd: REPO_ROOT, encoding: 'utf8', timeout: 10_000 }
+    { cwd: REPO_ROOT, encoding: 'utf8', timeout: 10_000 },
   );
   assert.notEqual(invalidRes.status, 0, 'Expected --tier invalid to exit non-zero');
 
@@ -930,15 +935,15 @@ async function runGateC(phase) {
 
     fs.writeFileSync(
       passSpec,
-      `import { describe, it } from 'node:test';\nimport assert from 'node:assert/strict';\ndescribe('p', () => { it('ok', () => { assert.equal(2 + 2, 4); }); });\n`
+      `import { describe, it } from 'node:test';\nimport assert from 'node:assert/strict';\ndescribe('p', () => { it('ok', () => { assert.equal(2 + 2, 4); }); });\n`,
     );
     fs.writeFileSync(
       failSpec,
-      `import { describe, it } from 'node:test';\nimport assert from 'node:assert/strict';\ndescribe('f', () => { it('boom', () => { assert.equal(2 + 2, 5); }); });\n`
+      `import { describe, it } from 'node:test';\nimport assert from 'node:assert/strict';\ndescribe('f', () => { it('boom', () => { assert.equal(2 + 2, 5); }); });\n`,
     );
     fs.writeFileSync(
       skipSpec,
-      `import { describe, it } from 'node:test';\ndescribe('s', () => { it.skip('skipped', () => {}); });\n`
+      `import { describe, it } from 'node:test';\ndescribe('s', () => { it.skip('skipped', () => {}); });\n`,
     );
 
     const passRun = await executeTestFiles([passSpec], { concurrency: 1, quiet: true });
@@ -980,12 +985,12 @@ async function runGateC(phase) {
       '--filter',
       'NON_EXISTENT_XYZ',
     ],
-    { cwd: REPO_ROOT, encoding: 'utf8', timeout: 15_000 }
+    { cwd: REPO_ROOT, encoding: 'utf8', timeout: 15_000 },
   );
   assert.notEqual(
     zeroFilterCli.status,
     0,
-    `Expected run-e2e.mjs --tier 1 --filter "NON_EXISTENT_XYZ" to exit non-zero, got ${zeroFilterCli.status}`
+    `Expected run-e2e.mjs --tier 1 --filter "NON_EXISTENT_XYZ" to exit non-zero, got ${zeroFilterCli.status}`,
   );
 
   return { listedFiles: listByTier.all.length };
@@ -1032,7 +1037,7 @@ async function runGateD() {
       assert.equal(
         healthEvilHost.status,
         403,
-        'http-client must transmit spoofed Host header verbatim without undici stripping'
+        'http-client must transmit spoofed Host header verbatim without undici stripping',
       );
 
       const healthEvilOrigin = await daemon.http.getHealth({
@@ -1046,14 +1051,14 @@ async function runGateD() {
       const mcpWithMaster = await daemon.http.mcpRequest(
         'POST',
         { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-        { sessionToken: daemon.readToken() }
+        { sessionToken: daemon.readToken() },
       );
       assert.equal(mcpWithMaster.status, 403);
 
       const mcpWithSession = await daemon.http.mcpRequest(
         'POST',
         { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-        { sessionToken: 'session-scoped-mcp-token-ref' }
+        { sessionToken: 'session-scoped-mcp-token-ref' },
       );
       assert.equal(mcpWithSession.status, 200);
       assert.deepEqual(mcpWithSession.mcpJson?.result?.tools, ['approve_tool']);
@@ -1067,7 +1072,7 @@ async function runGateD() {
           method: 'tools/call',
           params: { name: 'approve_tool', trailingNotification: true },
         },
-        { sessionToken: 'session-scoped-mcp-token-ref' }
+        { sessionToken: 'session-scoped-mcp-token-ref' },
       );
       assert.equal(mcpSse.status, 200);
       assert.equal(mcpSse.text.includes('data:'), true, 'mcpRequest must preserve raw SSE text');
@@ -1078,14 +1083,14 @@ async function runGateD() {
       const mcpViaTokenOpt = await daemon.http.mcpRequest(
         'POST',
         { jsonrpc: '2.0', id: 3, method: 'tools/list' },
-        { token: 'session-scoped-mcp-token-ref' }
+        { token: 'session-scoped-mcp-token-ref' },
       );
       assert.equal(mcpViaTokenOpt.status, 200);
 
       const mcpViaBadTokenOpt = await daemon.http.mcpRequest(
         'POST',
         { jsonrpc: '2.0', id: 4, method: 'tools/list' },
-        { token: 'wrong-session-token' }
+        { token: 'wrong-session-token' },
       );
       assert.equal(mcpViaBadTokenOpt.status, 403);
 
@@ -1180,10 +1185,12 @@ async function runGateD() {
       // Verify F11-T2-03 close-race pattern resolves cleanly on RFC6455 1008 close without unhandled rejection
       wsLive.sendJson({ type: 'subscribe', after_seq: -1 });
       const pCloseRace = wsLive.waitForClose(3000).then((c) => ({ kind: 'close', code: c.code }));
-      const pErrRace = wsLive.waitForFrame((m) => m?.type === 'error', 3000).then(
-        (f) => ({ kind: 'error', frame: f.json }),
-        (err) => (err?.closeCode !== undefined ? pCloseRace : Promise.reject(err))
-      );
+      const pErrRace = wsLive
+        .waitForFrame((m) => m?.type === 'error', 3000)
+        .then(
+          (f) => ({ kind: 'error', frame: f.json }),
+          (err) => (err?.closeCode !== undefined ? pCloseRace : Promise.reject(err)),
+        );
       pCloseRace.catch(() => {});
       pErrRace.catch(() => {});
       const raceOutcome = await Promise.race([pCloseRace, pErrRace]);
@@ -1208,15 +1215,13 @@ async function runGateD() {
       const copyDb = copyStateDbForIsolatedMutation(
         daemon.stateDir,
         path.join(world.rootDir, 'db-copy'),
-        world.tracker
+        world.tracker,
       );
       try {
         assert.throws(() => {
-          copyDb.prepare('INSERT INTO channels (id, workspace_id, title) VALUES (?, ?, ?)').run(
-            'ch-orphan',
-            'missing-ws',
-            'Orphan'
-          );
+          copyDb
+            .prepare('INSERT INTO channels (id, workspace_id, title) VALUES (?, ?, ?)')
+            .run('ch-orphan', 'missing-ws', 'Orphan');
         }, /FOREIGN KEY constraint failed/);
         seedProcessRun(copyDb, { id: 'pr-1' });
       } finally {
@@ -1230,7 +1235,10 @@ async function runGateD() {
       assert.notEqual(gitRepo.gitStatusPorcelain(), '');
 
       const logFile = path.join(daemon.stateDir, 'logs/sample-agent.jsonl');
-      const line1 = Buffer.from(JSON.stringify({ type: 'init', note: '中文🚀前缀' }) + '\n', 'utf8');
+      const line1 = Buffer.from(
+        JSON.stringify({ type: 'init', note: '中文🚀前缀' }) + '\n',
+        'utf8',
+      );
       const line2Payload = { type: 'tool_call_started', tool: 'read', text: '测试🧪字节偏移' };
       const line2Json = Buffer.from(JSON.stringify(line2Payload), 'utf8');
       const line3 = Buffer.from('\n' + JSON.stringify({ type: 'done' }) + '\n', 'utf8');
@@ -1242,7 +1250,7 @@ async function runGateD() {
           byteOffset: line1.length,
           byteLength: line2Json.length,
         },
-        'Gate D UTF-8 RawLogPointer'
+        'Gate D UTF-8 RawLogPointer',
       );
       assert.deepEqual(sliced.json, line2Payload);
 
@@ -1257,17 +1265,17 @@ async function runGateD() {
         () =>
           assertRawLogPointerSlice(
             { filePath: badSliceLog, byteOffset: 0, byteLength: arrBuf.length },
-            'reject JSON array'
+            'reject JSON array',
           ),
-        /plain JSON object/i
+        /plain JSON object/i,
       );
       assert.throws(
         () =>
           assertRawLogPointerSlice(
             { filePath: badSliceLog, byteOffset: arrBuf.length, byteLength: leadBlankBuf.length },
-            'reject leading blank line'
+            'reject leading blank line',
           ),
-        /single line|0x0a/i
+        /single line|0x0a/i,
       );
       assert.throws(
         () =>
@@ -1277,9 +1285,9 @@ async function runGateD() {
               byteOffset: arrBuf.length + leadBlankBuf.length,
               byteLength: trailBlankBuf.length,
             },
-            'reject trailing blank line'
+            'reject trailing blank line',
           ),
-        /single line|0x0a/i
+        /single line|0x0a/i,
       );
 
       // Verify findSandboxMcpConfig helper (0600 enforcement + token extraction)
@@ -1296,7 +1304,7 @@ async function runGateD() {
             },
           },
         }),
-        { mode: 0o600 }
+        { mode: 0o600 },
       );
       fs.chmodSync(sampleMcpPath, 0o600);
       const mcpFound = findSandboxMcpConfig(daemon.stateDir, 'sess-gate-d');
@@ -1335,9 +1343,12 @@ async function runGateD() {
               timeoutMs: 1200,
               tracker: world.tracker,
             }),
-          /aborted|prematurely|closed|ended|incomplete/i
+          /aborted|prematurely|closed|ended|incomplete/i,
         );
-        assert.ok(Date.now() - started < 1000, 'rawHttpRequest must reject promptly before timeout');
+        assert.ok(
+          Date.now() - started < 1000,
+          'rawHttpRequest must reject promptly before timeout',
+        );
       } finally {
         await closeRawServer(midCloseSrv.server);
       }
@@ -1359,7 +1370,7 @@ async function runGateD() {
               timeoutMs: 120,
               tracker: world.tracker,
             }),
-          /timed out/i
+          /timed out/i,
         );
         assert.ok(Date.now() - started < 1000, 'connectWs handshake timeout must reject promptly');
       } finally {
@@ -1383,7 +1394,7 @@ async function runGateD() {
               timeoutMs: 1200,
               tracker: world.tracker,
             }),
-          /aborted|prematurely|closed|ended|incomplete/i
+          /aborted|prematurely|closed|ended|incomplete/i,
         );
       } finally {
         await closeRawServer(truncWsSrv.server);
@@ -1401,7 +1412,7 @@ async function runGateD() {
             capturedWire.push(hdrBlock);
             const body = JSON.stringify({ ok: true });
             sock.end(
-              `HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`
+              `HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
             );
           }
         });
@@ -1443,15 +1454,23 @@ async function runGateD() {
           getToken: () => 'MASTER_SECRET_SHOULD_NOT_BE_SENT',
           tracker: world.tracker,
         });
-        await customMcpClient.mcpRequest('POST', { jsonrpc: '2.0', id: 9, method: 'tools/list' }, {
-          token: 'EXPLICIT_MCP_TOKEN_ONLY',
-        });
+        await customMcpClient.mcpRequest(
+          'POST',
+          { jsonrpc: '2.0', id: 9, method: 'tools/list' },
+          {
+            token: 'EXPLICIT_MCP_TOKEN_ONLY',
+          },
+        );
         await customMcpClient.getHealth({
           headers: { Authorization: 'Bearer CUSTOM_HEALTH_HDR' },
         });
-        await customMcpClient.mcpRequest('POST', { jsonrpc: '2.0', id: 10, method: 'tools/list' }, {
-          headers: { authorization: null },
-        });
+        await customMcpClient.mcpRequest(
+          'POST',
+          { jsonrpc: '2.0', id: 10, method: 'tools/list' },
+          {
+            headers: { authorization: null },
+          },
+        );
         const wsMasterToken = daemon.readToken();
         await daemon.connectWs({
           host: '127.0.0.1',
@@ -1482,7 +1501,11 @@ async function runGateD() {
         assert.equal(capturedWire.length, 10);
         assert.match(capturedWire[0], /\r\nHost: override\.http\.test\b/);
         assert.doesNotMatch(capturedWire[0], /\r\norigin:/i);
-        assert.doesNotMatch(capturedWire[1], /\r\nhost:/i, 'openSseStream hostHeader: null must omit Host');
+        assert.doesNotMatch(
+          capturedWire[1],
+          /\r\nhost:/i,
+          'openSseStream hostHeader: null must omit Host',
+        );
         assert.doesNotMatch(capturedWire[1], /\r\norigin:/i);
         assert.match(capturedWire[2], /\r\nHost: override\.ws\.test\b/);
         assert.doesNotMatch(capturedWire[2], /\r\norigin:/i);
@@ -1493,17 +1516,29 @@ async function runGateD() {
         assert.doesNotMatch(capturedWire[5], /\r\nauthorization:/i);
         assert.doesNotMatch(capturedWire[5], /MASTER_SECRET_SHOULD_NOT_BE_SENT/);
         assert.match(capturedWire[6], /\r\nAuthorization: Bearer CUSTOM_WS_HDR\b/);
-        assert.equal(capturedWire[6].includes(wsMasterToken), false, 'daemon.connectWs leaked master token');
+        assert.equal(
+          capturedWire[6].includes(wsMasterToken),
+          false,
+          'daemon.connectWs leaked master token',
+        );
         assert.doesNotMatch(capturedWire[7], /\r\nauthorization:/i);
-        assert.equal(capturedWire[7].includes(wsMasterToken), false, 'daemon.connectWs leaked master token on null auth');
+        assert.equal(
+          capturedWire[7].includes(wsMasterToken),
+          false,
+          'daemon.connectWs leaked master token on null auth',
+        );
         assert.equal(
           capturedWire[8].split('\r\n').includes(`Authorization: Bearer ${wsMasterToken}`),
           true,
-          'daemon.connectWs({ token: undefined }) must default to master daemon_token'
+          'daemon.connectWs({ token: undefined }) must default to master daemon_token',
         );
         assert.doesNotMatch(capturedWire[9], /\r\nauthorization:/i);
         assert.doesNotMatch(capturedWire[9], /SHOULD_BE_STRIPPED/);
-        assert.equal(capturedWire[9].includes(wsMasterToken), false, 'daemon.connectWs({ token: null }) leaked master token');
+        assert.equal(
+          capturedWire[9].includes(wsMasterToken),
+          false,
+          'daemon.connectWs({ token: null }) leaked master token',
+        );
       } finally {
         await closeRawServer(echoSrv.server);
       }
@@ -1517,7 +1552,7 @@ async function runGateD() {
             fakeHome: world.fakeHome,
             tracker: world.tracker,
           }),
-        (err) => err?.isMissingEntrypoint === true
+        (err) => err?.isMissingEntrypoint === true,
       );
 
       const hangGcPath = path.join(world.rootDir, 'hang-gc-pid.json');
@@ -1533,7 +1568,7 @@ const gc = spawn('/bin/sh', ['-c', 'trap "" TERM; exec sleep 60'], {
 gc.unref();
 fs.writeFileSync(${JSON.stringify(hangGcPath)}, JSON.stringify({ gcPid: gc.pid }));
 setInterval(() => {}, 1000);
-`
+`,
       );
       await assert.rejects(
         () =>
@@ -1543,12 +1578,12 @@ setInterval(() => {}, 1000);
             fakeHome: world.fakeHome,
             startupTimeoutMs: 700,
           }),
-        /timed out/i
+        /timed out/i,
       );
       assert.equal(
         fs.existsSync(hangGcPath),
         true,
-        'Expected hang-with-detached-child stub to write grandchild PID before timeout'
+        'Expected hang-with-detached-child stub to write grandchild PID before timeout',
       );
       const { gcPid: hangGcPid } = JSON.parse(fs.readFileSync(hangGcPath, 'utf8'));
       spawnedTestPids.push(hangGcPid);
@@ -1564,14 +1599,17 @@ setInterval(() => {}, 1000);
         label: badSuiteLabel,
         entrypointBin: '/nonexistent/ad-e2e-missing-suite-daemon.js',
       });
-      await assert.rejects(() => badSuite.start(), (err) => err?.isMissingEntrypoint === true);
+      await assert.rejects(
+        () => badSuite.start(),
+        (err) => err?.isMissingEntrypoint === true,
+      );
       const leakedByBadSuite = snapshotE2ETempDirs(`ad-e2e-${badSuiteLabel}-`).filter(
-        (d) => !dirsBeforeSuiteFail.has(d)
+        (d) => !dirsBeforeSuiteFail.has(d),
       );
       assert.deepEqual(
         leakedByBadSuite,
         [],
-        `createSuiteDaemon().start() leaked temp dirs on error: ${leakedByBadSuite.join(', ')}`
+        `createSuiteDaemon().start() leaked temp dirs on error: ${leakedByBadSuite.join(', ')}`,
       );
 
       // 9. Verify proc-inspector & ResourceTracker child+grandchild tree reap
@@ -1605,7 +1643,7 @@ setInterval(() => {}, 1000);
           setInterval(() => {}, 1000);
           `,
         ],
-        { stdio: ['ignore', 'pipe', 'ignore'] }
+        { stdio: ['ignore', 'pipe', 'ignore'] },
       );
       subTracker.trackProcess(treeParent);
       const treeIds = await new Promise((resolve, reject) => {
@@ -1623,9 +1661,11 @@ setInterval(() => {}, 1000);
       await subTracker.cleanup();
       await eventually(
         () =>
-          isProcessFullyReaped(treeIds.parentPid) &&
-          isProcessFullyReaped(treeIds.grandchildPid),
-        { timeoutMs: 3000, message: 'Expected parent + SIGTERM-ignoring grandchild to be fully reaped' }
+          isProcessFullyReaped(treeIds.parentPid) && isProcessFullyReaped(treeIds.grandchildPid),
+        {
+          timeoutMs: 3000,
+          message: 'Expected parent + SIGTERM-ignoring grandchild to be fully reaped',
+        },
       );
 
       // 10. Regression probes: writeTeeWrapperStub (SIGTERM, >128 KiB drain, EPIPE, -c flag rejectSubcommands)
@@ -1698,7 +1738,7 @@ if (mode === 'sleep') {
   process.stdout.write('OK:' + process.argv.slice(2).join(' ') + '\\n');
   process.exit(0);
 }
-`
+`,
       );
       const teeBin = writeTeeWrapperStub(world, {
         name: 'tee-regression-wrapper',
@@ -1708,11 +1748,19 @@ if (mode === 'sleep') {
       });
 
       // 10a. Global-flag bypass check: `-c sandbox=ro app-server` must exit 2
-      const teeRejectRes = await spawnStandaloneFakeCli(teeBin, ['-c', 'sandbox=ro', 'app-server'], {
-        timeoutMs: 3000,
-        tracker: world.tracker,
-      });
-      assert.equal(teeRejectRes.exitCode, 2, `Expected -c sandbox=ro app-server to exit 2, got ${teeRejectRes.exitCode}`);
+      const teeRejectRes = await spawnStandaloneFakeCli(
+        teeBin,
+        ['-c', 'sandbox=ro', 'app-server'],
+        {
+          timeoutMs: 3000,
+          tracker: world.tracker,
+        },
+      );
+      assert.equal(
+        teeRejectRes.exitCode,
+        2,
+        `Expected -c sandbox=ro app-server to exit 2, got ${teeRejectRes.exitCode}`,
+      );
 
       // 10b. SIGTERM clean exit with open stdin (must terminate promptly with signal=SIGTERM)
       const teeSigChild = spawn(teeBin, ['sleep'], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -1737,7 +1785,11 @@ if (mode === 'sleep') {
         });
         teeSigChild.kill('SIGTERM');
       });
-      assert.equal(teeSigExit.signal, 'SIGTERM', `Expected SIGTERM exit, got ${JSON.stringify(teeSigExit)}`);
+      assert.equal(
+        teeSigExit.signal,
+        'SIGTERM',
+        `Expected SIGTERM exit, got ${JSON.stringify(teeSigExit)}`,
+      );
 
       // 10c. >128 KiB stdout burst under brief parent read pause: 0 bytes dropped
       const teeBurstChild = spawn(teeBin, ['burst'], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -1756,7 +1808,11 @@ if (mode === 'sleep') {
       });
       assert.equal(burstExit.code, 0);
       const burstLines = Buffer.concat(burstChunks).toString('utf8').trim().split('\n');
-      assert.equal(burstLines.length, 192, `Expected 192 lines (>192 KiB) without truncation, got ${burstLines.length}`);
+      assert.equal(
+        burstLines.length,
+        192,
+        `Expected 192 lines (>192 KiB) without truncation, got ${burstLines.length}`,
+      );
 
       // 10d. Early-exit child stdin EPIPE survival
       const teeEpipeRes = await spawnStandaloneFakeCli(teeBin, ['early-exit'], {
@@ -1764,7 +1820,11 @@ if (mode === 'sleep') {
         timeoutMs: 3000,
         tracker: world.tracker,
       });
-      assert.equal(teeEpipeRes.exitCode, 0, `Expected early-exit tee wrapper exit 0, stderr=${teeEpipeRes.stderr}`);
+      assert.equal(
+        teeEpipeRes.exitCode,
+        0,
+        `Expected early-exit tee wrapper exit 0, stderr=${teeEpipeRes.stderr}`,
+      );
       assert.doesNotMatch(teeEpipeRes.stderr, /EPIPE|Unhandled/);
 
       // 10e. SIGTERM under paused 2 MiB saturated stdout must NOT hang in flushStream
@@ -1774,7 +1834,10 @@ if (mode === 'sleep') {
       teePausedChild.stdout.pause();
       await new Promise((resolve, reject) => {
         let errBuf = '';
-        const t = setTimeout(() => reject(new Error('tee-paused-sigterm BURST_STARTED timeout')), 3000);
+        const t = setTimeout(
+          () => reject(new Error('tee-paused-sigterm BURST_STARTED timeout')),
+          3000,
+        );
         teePausedChild.stderr.on('data', (c) => {
           errBuf += c.toString('utf8');
           if (errBuf.includes('BURST_STARTED')) {
@@ -1785,15 +1848,24 @@ if (mode === 'sleep') {
       });
       await new Promise((r) => setTimeout(r, 60));
       const teePausedExit = await new Promise((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error('writeTeeWrapperStub hung on SIGTERM under paused stdout')), 1500);
+        const t = setTimeout(
+          () => reject(new Error('writeTeeWrapperStub hung on SIGTERM under paused stdout')),
+          1500,
+        );
         teePausedChild.once('exit', (code, signal) => {
           clearTimeout(t);
           resolve({ code, signal });
         });
         teePausedChild.kill('SIGTERM');
       });
-      try { teePausedChild.stdout.destroy(); } catch {}
-      assert.equal(teePausedExit.signal, 'SIGTERM', `Expected SIGTERM exit under paused stdout, got ${JSON.stringify(teePausedExit)}`);
+      try {
+        teePausedChild.stdout.destroy();
+      } catch {}
+      assert.equal(
+        teePausedExit.signal,
+        'SIGTERM',
+        `Expected SIGTERM exit under paused stdout, got ${JSON.stringify(teePausedExit)}`,
+      );
 
       // 10f. R4-BUG-1 Probe 2C-1: target emits 2 MiB & exits 0 under paused stdout, then SIGTERM terminates wrapper immediately
       const teeExit0Child = spawn(teeBin, ['paused-exit0'], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -1802,7 +1874,10 @@ if (mode === 'sleep') {
       teeExit0Child.stdout.pause();
       await new Promise((resolve, reject) => {
         let errBuf = '';
-        const t = setTimeout(() => reject(new Error('tee-paused-exit0 PAUSED_EXIT0_DONE timeout')), 3000);
+        const t = setTimeout(
+          () => reject(new Error('tee-paused-exit0 PAUSED_EXIT0_DONE timeout')),
+          3000,
+        );
         teeExit0Child.stderr.on('data', (c) => {
           errBuf += c.toString('utf8');
           if (errBuf.includes('PAUSED_EXIT0_DONE')) {
@@ -1812,27 +1887,50 @@ if (mode === 'sleep') {
         });
       });
       await new Promise((r) => setTimeout(r, 120));
-      assert.equal(teeExit0Child.exitCode, null, 'Expected teeWrapper to be waiting in flushStream before SIGTERM');
-      assert.equal(teeExit0Child.signalCode, null, 'Expected teeWrapper to be alive before SIGTERM');
+      assert.equal(
+        teeExit0Child.exitCode,
+        null,
+        'Expected teeWrapper to be waiting in flushStream before SIGTERM',
+      );
+      assert.equal(
+        teeExit0Child.signalCode,
+        null,
+        'Expected teeWrapper to be alive before SIGTERM',
+      );
       const teeExit0Res = await new Promise((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error('writeTeeWrapperStub hung in flushStream after exit-0 + SIGTERM')), 1500);
+        const t = setTimeout(
+          () => reject(new Error('writeTeeWrapperStub hung in flushStream after exit-0 + SIGTERM')),
+          1500,
+        );
         teeExit0Child.once('exit', (code, signal) => {
           clearTimeout(t);
           resolve({ code, signal });
         });
         teeExit0Child.kill('SIGTERM');
       });
-      try { teeExit0Child.stdout.destroy(); teeExit0Child.stderr.destroy(); } catch {}
-      assert.equal(teeExit0Res.signal, 'SIGTERM', `Expected SIGTERM exit in Probe 2C-1, got ${JSON.stringify(teeExit0Res)}`);
+      try {
+        teeExit0Child.stdout.destroy();
+        teeExit0Child.stderr.destroy();
+      } catch {}
+      assert.equal(
+        teeExit0Res.signal,
+        'SIGTERM',
+        `Expected SIGTERM exit in Probe 2C-1, got ${JSON.stringify(teeExit0Res)}`,
+      );
 
       // 10g. R4-BUG-1 Probe 2C-2: target traps SIGTERM -> process.exit(143) under paused 2 MiB stdout must NOT hang in flushStream
-      const teeTrapChild = spawn(teeBin, ['paused-trap-sigterm'], { stdio: ['pipe', 'pipe', 'pipe'] });
+      const teeTrapChild = spawn(teeBin, ['paused-trap-sigterm'], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
       world.tracker.trackProcess(teeTrapChild, { label: 'tee-paused-trap-sigterm' });
       spawnedTestPids.push(teeTrapChild.pid);
       teeTrapChild.stdout.pause();
       await new Promise((resolve, reject) => {
         let errBuf = '';
-        const t = setTimeout(() => reject(new Error('tee-paused-trap PAUSED_TRAP_READY timeout')), 3000);
+        const t = setTimeout(
+          () => reject(new Error('tee-paused-trap PAUSED_TRAP_READY timeout')),
+          3000,
+        );
         teeTrapChild.stderr.on('data', (c) => {
           errBuf += c.toString('utf8');
           if (errBuf.includes('PAUSED_TRAP_READY')) {
@@ -1843,15 +1941,30 @@ if (mode === 'sleep') {
       });
       await new Promise((r) => setTimeout(r, 60));
       const teeTrapRes = await new Promise((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error('writeTeeWrapperStub hung in flushStream when target trapped SIGTERM -> exit(143)')), 1500);
+        const t = setTimeout(
+          () =>
+            reject(
+              new Error(
+                'writeTeeWrapperStub hung in flushStream when target trapped SIGTERM -> exit(143)',
+              ),
+            ),
+          1500,
+        );
         teeTrapChild.once('exit', (code, signal) => {
           clearTimeout(t);
           resolve({ code, signal });
         });
         teeTrapChild.kill('SIGTERM');
       });
-      try { teeTrapChild.stdout.destroy(); teeTrapChild.stderr.destroy(); } catch {}
-      assert.equal(teeTrapRes.code, 143, `Expected exit code 143 in Probe 2C-2, got ${JSON.stringify(teeTrapRes)}`);
+      try {
+        teeTrapChild.stdout.destroy();
+        teeTrapChild.stderr.destroy();
+      } catch {}
+      assert.equal(
+        teeTrapRes.code,
+        143,
+        `Expected exit code 143 in Probe 2C-2, got ${JSON.stringify(teeTrapRes)}`,
+      );
 
       // 11. Regression probe: discoverGrandchildPids (no false positives before setsid spawn; finds setsid grandchild; own-PGID safe)
       const gcTriggerFile = path.join(world.rootDir, 'gc-trigger.flag');
@@ -1891,7 +2004,7 @@ if (mode === 'sleep') {
           setInterval(() => {}, 1000);
           `,
         ],
-        { stdio: ['ignore', 'pipe', 'ignore'] }
+        { stdio: ['ignore', 'pipe', 'ignore'] },
       );
       const gcTracker = new ResourceTracker('gated-discover');
       gcTracker.trackProcess(fakeDaemonSim);
@@ -1908,7 +2021,10 @@ if (mode === 'sleep') {
       });
       spawnedTestPids.push(fakeDaemonSim.pid, simIds.subreaperPid, simIds.cliPid);
       // Before setsid grandchild spawns, discoverGrandchildPids must return [] for BOTH supervisedPid=subreaper and supervisedPid=cli
-      assert.deepEqual(discoverGrandchildPids(fakeDaemonSim.pid, simIds.subreaperPid, gcTracker), []);
+      assert.deepEqual(
+        discoverGrandchildPids(fakeDaemonSim.pid, simIds.subreaperPid, gcTracker),
+        [],
+      );
       assert.deepEqual(discoverGrandchildPids(fakeDaemonSim.pid, simIds.cliPid, gcTracker), []);
       fs.writeFileSync(gcTriggerFile, 'go');
       await eventually(() => fs.existsSync(gcOutFile), {
@@ -1920,10 +2036,13 @@ if (mode === 'sleep') {
       const discovered = discoverGrandchildPids(fakeDaemonSim.pid, simIds.cliPid, gcTracker);
       assert.deepEqual(discovered, [simGcPid]);
       await gcTracker.cleanup();
-      await eventually(() => isProcessFullyReaped(simGcPid) && isProcessFullyReaped(fakeDaemonSim.pid), {
-        timeoutMs: 3000,
-        message: 'Expected simulated daemon + setsid grandchild to be reaped',
-      });
+      await eventually(
+        () => isProcessFullyReaped(simGcPid) && isProcessFullyReaped(fakeDaemonSim.pid),
+        {
+          timeoutMs: 3000,
+          message: 'Expected simulated daemon + setsid grandchild to be reaped',
+        },
+      );
 
       // 12. Regression probe: runCli & spawnStandaloneFakeCli timeout with pipe-inheriting detached grandchild + spawnCli final carry line
       const pipeGcFile1 = path.join(world.rootDir, 'pipe-gc-1.json');
@@ -1940,7 +2059,7 @@ const gc = spawn('/bin/sh', ['-c', 'trap "" TERM; exec sleep 60'], {
 });
 fs.writeFileSync(outPath, JSON.stringify({ gcPid: gc.pid }));
 setInterval(() => {}, 1000);
-`
+`,
       );
       const standaloneTimeoutRes = await spawnStandaloneFakeCli(pipeHangStub, [pipeGcFile1], {
         timeoutMs: 650,
@@ -1950,11 +2069,15 @@ setInterval(() => {}, 1000);
       assert.equal(
         fs.existsSync(pipeGcFile1),
         true,
-        'Expected pipe-gc-hang (standalone) to write grandchild PID before timeout'
+        'Expected pipe-gc-hang (standalone) to write grandchild PID before timeout',
       );
       const { gcPid: pipeGcPid1 } = JSON.parse(fs.readFileSync(pipeGcFile1, 'utf8'));
       spawnedTestPids.push(pipeGcPid1);
-      assert.equal(isProcessFullyReaped(pipeGcPid1), true, `spawnStandaloneFakeCli leaked grandchild ${pipeGcPid1}`);
+      assert.equal(
+        isProcessFullyReaped(pipeGcPid1),
+        true,
+        `spawnStandaloneFakeCli leaked grandchild ${pipeGcPid1}`,
+      );
 
       const cliTimeoutRes = await runCli([pipeGcFile2], {
         cliBin: pipeHangStub,
@@ -1966,15 +2089,19 @@ setInterval(() => {}, 1000);
       assert.equal(
         fs.existsSync(pipeGcFile2),
         true,
-        'Expected pipe-gc-hang (runCli) to write grandchild PID before timeout'
+        'Expected pipe-gc-hang (runCli) to write grandchild PID before timeout',
       );
       const { gcPid: pipeGcPid2 } = JSON.parse(fs.readFileSync(pipeGcFile2, 'utf8'));
       spawnedTestPids.push(pipeGcPid2);
-      assert.equal(isProcessFullyReaped(pipeGcPid2), true, `runCli leaked grandchild ${pipeGcPid2}`);
+      assert.equal(
+        isProcessFullyReaped(pipeGcPid2),
+        true,
+        `runCli leaked grandchild ${pipeGcPid2}`,
+      );
 
       const noNewlineStub = world.writeCliStub(
         'no-newline-cli',
-        `#!/usr/bin/env node\nprocess.stdout.write('FINAL_LINE_WITHOUT_NEWLINE');\n`
+        `#!/usr/bin/env node\nprocess.stdout.write('FINAL_LINE_WITHOUT_NEWLINE');\n`,
       );
       const spawnedLineCli = spawnCli([], {
         cliBin: noNewlineStub,
@@ -1983,7 +2110,7 @@ setInterval(() => {}, 1000);
       });
       const matchedFinal = await spawnedLineCli.waitForLine(
         (l) => l === 'FINAL_LINE_WITHOUT_NEWLINE',
-        2000
+        2000,
       );
       assert.equal(matchedFinal, 'FINAL_LINE_WITHOUT_NEWLINE');
       await spawnedLineCli.waitForExit(2000);
@@ -2027,7 +2154,7 @@ setInterval(() => {}, 1000);
           setInterval(() => {}, 1000);
           `,
         ],
-        { stdio: ['ignore', 'pipe', 'ignore'] }
+        { stdio: ['ignore', 'pipe', 'ignore'] },
       );
       const ggcStart = await new Promise((resolve, reject) => {
         let out = '';
@@ -2047,14 +2174,14 @@ setInterval(() => {}, 1000);
       assert.equal(
         fs.existsSync(ggcFile),
         true,
-        'Expected gc SIGTERM handler to spawn great-grandchild and write ggcFile during grace'
+        'Expected gc SIGTERM handler to spawn great-grandchild and write ggcFile during grace',
       );
       const { ggcPid } = JSON.parse(fs.readFileSync(ggcFile, 'utf8'));
       spawnedTestPids.push(ggcPid);
       assert.equal(
         isProcessFullyReaped(ggcPid),
         true,
-        `Standalone killProcessTree leaked great-grandchild ${ggcPid} spawned during grace`
+        `Standalone killProcessTree leaked great-grandchild ${ggcPid} spawned during grace`,
       );
 
       // 14. Regression probe: daemon.stop() and daemon.kill9() must never hang or leak on pipe-inheriting child
@@ -2079,7 +2206,7 @@ process.stdout.write(JSON.stringify({
   stateDir: process.env.AGENT_DELEGATE_STATE_DIR,
 }) + '\\n');
 setInterval(() => {}, 1000);
-`
+`,
       );
       const pipeStopPidFile = path.join(world.rootDir, 'pipe-daemon-stop.json');
       const dPipeStop = await startDaemon({
@@ -2093,11 +2220,21 @@ setInterval(() => {}, 1000);
       await new Promise((r) => setTimeout(r, 50));
       const stopRes = await Promise.race([
         dPipeStop.stop({ graceMs: 150 }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('daemon.stop() hung on pipe-inheriting child')), 3000)),
+        new Promise((_, rej) =>
+          setTimeout(() => rej(new Error('daemon.stop() hung on pipe-inheriting child')), 3000),
+        ),
       ]);
       assert.equal(stopRes.exitCode, 0);
-      assert.equal(isProcessFullyReaped(pipeStopIds.stubPid), true, 'pipe-daemon stub should be reaped after stop()');
-      assert.equal(isProcessFullyReaped(pipeStopIds.gcPid), true, 'pipe-inheriting child should be reaped after stop()');
+      assert.equal(
+        isProcessFullyReaped(pipeStopIds.stubPid),
+        true,
+        'pipe-daemon stub should be reaped after stop()',
+      );
+      assert.equal(
+        isProcessFullyReaped(pipeStopIds.gcPid),
+        true,
+        'pipe-inheriting child should be reaped after stop()',
+      );
 
       const pipeKill9PidFile = path.join(world.rootDir, 'pipe-daemon-kill9.json');
       const dPipeKill9 = await startDaemon({
@@ -2111,9 +2248,15 @@ setInterval(() => {}, 1000);
       await new Promise((r) => setTimeout(r, 50));
       await Promise.race([
         dPipeKill9.kill9(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('daemon.kill9() hung on pipe-inheriting child')), 2500)),
+        new Promise((_, rej) =>
+          setTimeout(() => rej(new Error('daemon.kill9() hung on pipe-inheriting child')), 2500),
+        ),
       ]);
-      assert.equal(isProcessFullyReaped(pipeKill9Ids.stubPid), true, 'pipe-daemon stub should be reaped after kill9()');
+      assert.equal(
+        isProcessFullyReaped(pipeKill9Ids.stubPid),
+        true,
+        'pipe-daemon stub should be reaped after kill9()',
+      );
       await killProcessTree(pipeKill9Ids.gcPid, { graceMs: 100 });
       assert.equal(isProcessFullyReaped(pipeKill9Ids.gcPid), true);
 
@@ -2139,7 +2282,7 @@ process.stdout.write(JSON.stringify({
   stateDir: process.env.AGENT_DELEGATE_STATE_DIR,
 }) + '\\n');
 setInterval(() => {}, 1000);
-`
+`,
       );
       const ignoreStopPidFile = path.join(world.rootDir, 'ignore-daemon-stop.json');
       const dIgnoreStop = await startDaemon({
@@ -2153,25 +2296,38 @@ setInterval(() => {}, 1000);
       await new Promise((r) => setTimeout(r, 50));
       const ignoreStopRes = await Promise.race([
         dIgnoreStop.stop({ graceMs: 200 }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('daemon.stop() hung on ignore-stdio setsid child')), 3000)),
+        new Promise((_, rej) =>
+          setTimeout(() => rej(new Error('daemon.stop() hung on ignore-stdio setsid child')), 3000),
+        ),
       ]);
       assert.equal(ignoreStopRes.exitCode, 0);
-      assert.equal(isProcessFullyReaped(ignoreStopIds.stubPid), true, 'ignore-daemon stub should be reaped after stop()');
+      assert.equal(
+        isProcessFullyReaped(ignoreStopIds.stubPid),
+        true,
+        'ignore-daemon stub should be reaped after stop()',
+      );
       assert.equal(
         isProcessFullyReaped(ignoreStopIds.gcPid),
         true,
-        `Non-pipe-inheriting setsid grandchild ${ignoreStopIds.gcPid} leaked past daemon.stop()`
+        `Non-pipe-inheriting setsid grandchild ${ignoreStopIds.gcPid} leaked past daemon.stop()`,
       );
 
       // 15. R4-NEW-BUG-1 regression probe: hasMcpToolBehavior on standard MCP content[].text without structuredContent
       const stdAllowResult = {
-        content: [{ type: 'text', text: '{"behavior":"allow","decision":"allow_session","emoji":"🚀"}' }],
+        content: [
+          { type: 'text', text: '{"behavior":"allow","decision":"allow_session","emoji":"🚀"}' },
+        ],
       };
       const stdDenyResult = {
         content: [{ type: 'text', text: '{"behavior":"deny","message":"Session aborted"}' }],
       };
       const sneakyDenyResult = {
-        content: [{ type: 'text', text: '{"behavior":"deny","message":"rejected \\"behavior\\":\\"allow\\""}' }],
+        content: [
+          {
+            type: 'text',
+            text: '{"behavior":"deny","message":"rejected \\"behavior\\":\\"allow\\""}',
+          },
+        ],
       };
       assert.equal(hasMcpToolBehavior(stdAllowResult, 'allow'), true);
       assert.equal(hasMcpToolBehavior(stdAllowResult, 'deny'), false);
@@ -2200,8 +2356,12 @@ setInterval(() => {}, 1000);
       } finally {
         process.removeListener('SIGTERM', sigtermGuard);
       }
-      assert.equal(ownReceivedSigterm, false, 'ResourceTracker.cleanup() must NEVER signal own PGID');
-    }
+      assert.equal(
+        ownReceivedSigterm,
+        false,
+        'ResourceTracker.cleanup() must NEVER signal own PGID',
+      );
+    },
   );
 
   // Post-Gate-D leak verification: zero surviving test PIDs & zero leaked PID-scoped temp dirs
@@ -2216,7 +2376,7 @@ setInterval(() => {}, 1000);
   assert.deepEqual(
     postChildren,
     [],
-    `Gate D leaked descendant child PIDs: ${postChildren.join(', ')}`
+    `Gate D leaked descendant child PIDs: ${postChildren.join(', ')}`,
   );
 
   const postTempDirs = snapshotE2ETempDirs(gatePrefix);
@@ -2224,7 +2384,7 @@ setInterval(() => {}, 1000);
   assert.deepEqual(
     leakedDirs,
     [],
-    `Gate D leaked /tmp/${gatePrefix}* directories: ${leakedDirs.join(', ')}`
+    `Gate D leaked /tmp/${gatePrefix}* directories: ${leakedDirs.join(', ')}`,
   );
 
   return { verifiedPidsReaped: spawnedTestPids.length, leakedDirs: 0 };
@@ -2239,7 +2399,9 @@ async function main() {
   });
 
   if (values.phase !== 'final' && values.phase !== 'iter1') {
-    process.stderr.write(`[self-check] Invalid --phase "${values.phase}". Expected "final" or "iter1".\n`);
+    process.stderr.write(
+      `[self-check] Invalid --phase "${values.phase}". Expected "final" or "iter1".\n`,
+    );
     process.exit(1);
   }
 
@@ -2249,7 +2411,7 @@ async function main() {
   try {
     gateAResult = await runGateA();
     process.stdout.write(
-      `[PASS] Gate (a): Syntax, Import Purity & Real Assertions (${gateAResult.mjsCount} .mjs files, ${gateAResult.collectedTests.length} registered tests, 0 skip/todo/only)\n`
+      `[PASS] Gate (a): Syntax, Import Purity & Real Assertions (${gateAResult.mjsCount} .mjs files, ${gateAResult.collectedTests.length} registered tests, 0 skip/todo/only)\n`,
     );
   } catch (err) {
     hasFailure = true;
@@ -2260,7 +2422,7 @@ async function main() {
     try {
       const gateBResult = runGateB(gateAResult.collectedTests, values.phase);
       process.stdout.write(
-        `[PASS] Gate (b) [phase=${values.phase}]: Coverage Matrix Validated (T1=${gateBResult.tierCounts[1]}, T2=${gateBResult.tierCounts[2]}, T3=${gateBResult.tierCounts[3]}, T4=${gateBResult.tierCounts[4]}, Total=${gateBResult.grandTotal})\n`
+        `[PASS] Gate (b) [phase=${values.phase}]: Coverage Matrix Validated (T1=${gateBResult.tierCounts[1]}, T2=${gateBResult.tierCounts[2]}, T3=${gateBResult.tierCounts[3]}, T4=${gateBResult.tierCounts[4]}, Total=${gateBResult.grandTotal})\n`,
       );
     } catch (err) {
       hasFailure = true;
@@ -2274,7 +2436,7 @@ async function main() {
   try {
     const gateCResult = await runGateC(values.phase);
     process.stdout.write(
-      `[PASS] Gate (c): Runner --tier Filtering & Exit-Code Semantics (${gateCResult.listedFiles} tier file(s) indexed)\n`
+      `[PASS] Gate (c): Runner --tier Filtering & Exit-Code Semantics (${gateCResult.listedFiles} tier file(s) indexed)\n`,
     );
   } catch (err) {
     hasFailure = true;
@@ -2284,7 +2446,7 @@ async function main() {
   try {
     const gateDResult = await runGateD();
     process.stdout.write(
-      `[PASS] Gate (d): Live Loopback Harness Self-Tests & Zero-Leak Check (${gateDResult.verifiedPidsReaped} PIDs reaped, 0 leaked /tmp dirs)\n`
+      `[PASS] Gate (d): Live Loopback Harness Self-Tests & Zero-Leak Check (${gateDResult.verifiedPidsReaped} PIDs reaped, 0 leaked /tmp dirs)\n`,
     );
   } catch (err) {
     hasFailure = true;

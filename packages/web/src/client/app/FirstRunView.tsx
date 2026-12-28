@@ -80,8 +80,7 @@ export function FirstRunView(): ReactElement {
     return workspaces[workspaces.length - 1] ?? null;
   }, [importedWorkspaceId, workspaces]);
 
-  const effectiveStage: Stage =
-    stage === 'found' && importedWorkspace !== null ? 'found' : 'pick';
+  const effectiveStage: Stage = stage === 'found' && importedWorkspace !== null ? 'found' : 'pick';
 
   const runDoctorProbe = useCallback(async (): Promise<void> => {
     setDoctorLoading(true);
@@ -99,9 +98,15 @@ export function FirstRunView(): ReactElement {
     if (effectiveStage === 'found') {
       void runDoctorProbe();
       if (!Array.isArray(useAppStore.getState().driversModels?.engines)) {
-        void useAppStore.getState().loadDriversModels(false).catch(() => {});
+        void useAppStore
+          .getState()
+          .loadDriversModels(false)
+          .catch(() => {});
       }
-      void useAppStore.getState().scanLocalSkills().catch(() => {});
+      void useAppStore
+        .getState()
+        .scanLocalSkills()
+        .catch(() => {});
     }
   }, [effectiveStage, runDoctorProbe]);
 
@@ -146,11 +151,7 @@ export function FirstRunView(): ReactElement {
       picked = await pickLocalFolder();
     } catch (err) {
       const reason =
-        err instanceof Error
-          ? err.message.trim()
-          : typeof err === 'string'
-            ? err.trim()
-            : '';
+        err instanceof Error ? err.message.trim() : typeof err === 'string' ? err.trim() : '';
       setPickNote(
         reason.length > 0
           ? `打开系统文件夹选择器失败：${reason}。你也可以改用「或粘贴路径」。`
@@ -188,10 +189,7 @@ export function FirstRunView(): ReactElement {
   }
 
   const validDriversModels = Array.isArray(driversModels?.engines) ? driversModels : null;
-  const enabledAgents = useMemo(
-    () => rosterAgents.filter((a) => a.enabled),
-    [rosterAgents],
-  );
+  const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
   const availableAgents = useMemo(
     () => enabledAgents.filter((a) => getAgentAvailability(a, validDriversModels).available),
     [enabledAgents, validDriversModels],
@@ -255,7 +253,10 @@ export function FirstRunView(): ReactElement {
             '还不能开圆桌',
             unavailable.length > 0
               ? `圆桌至少需要 2 个可用角色；当前不可用：${unavailable
-                  .map((a) => `${a.displayName}（${getAgentAvailability(a, validDriversModels).label}）`)
+                  .map(
+                    (a) =>
+                      `${a.displayName}（${getAgentAvailability(a, validDriversModels).label}）`,
+                  )
                   .join('、')}。`
               : '圆桌至少需要 2 个可用角色，请先到设置里启用角色。',
           );
@@ -358,8 +359,9 @@ export function FirstRunView(): ReactElement {
               <span className="firstrun-promise-summary">
                 {INBOX_BLOCKING_PROMISES.map((p) => INBOX_KIND_SPECS[p.kind].cardTitle).join('、')}
                 等 {INBOX_BLOCKING_PROMISES.length} 类阻塞需你裁决；
-                {INBOX_LATER_PROMISES.map((p) => INBOX_KIND_SPECS[p.kind].cardTitle).join('、')}
-                等 {INBOX_LATER_PROMISES.length} 类仅稍后提醒。
+                {INBOX_LATER_PROMISES.map((p) => INBOX_KIND_SPECS[p.kind].cardTitle).join(
+                  '、',
+                )}等 {INBOX_LATER_PROMISES.length} 类仅稍后提醒。
               </span>
               <details className="firstrun-promise-details">
                 <summary>查看全部 {INBOX_PROMISES.length} 类详情</summary>
@@ -603,7 +605,9 @@ export function FirstRunView(): ReactElement {
                 <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" />
                 <span className="intent-title">{FIRST_RUN_INTENTS.plan.title}</span>
                 <span className="intent-desc">
-                  {noEngineReady ? '需至少 1 个已登录引擎后可用。' : FIRST_RUN_INTENTS.plan.description}
+                  {noEngineReady
+                    ? '需至少 1 个已登录引擎后可用。'
+                    : FIRST_RUN_INTENTS.plan.description}
                 </span>
               </button>
               <button
@@ -618,7 +622,9 @@ export function FirstRunView(): ReactElement {
                 <Inbox size={16} strokeWidth={1.5} aria-hidden="true" />
                 <span className="intent-title">{FIRST_RUN_INTENTS.ask.title}</span>
                 <span className="intent-desc">
-                  {noEngineReady ? '需至少 1 个已登录引擎后可用。' : FIRST_RUN_INTENTS.ask.description}
+                  {noEngineReady
+                    ? '需至少 1 个已登录引擎后可用。'
+                    : FIRST_RUN_INTENTS.ask.description}
                 </span>
               </button>
             </div>

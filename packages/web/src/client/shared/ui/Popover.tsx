@@ -164,9 +164,7 @@ export function Popover({
     }
 
     const doc =
-      panelRef.current?.ownerDocument ??
-      anchorRef.current?.ownerDocument ??
-      globalThis.document;
+      panelRef.current?.ownerDocument ?? anchorRef.current?.ownerDocument ?? globalThis.document;
     const layer = registerOverlayLayer(doc, {
       kind: 'popover',
       getRootElement: () => panelRef.current,
@@ -217,13 +215,12 @@ export function Popover({
           activeTag === 'TEXTAREA' ||
           activeTag === 'SELECT' ||
           activeEl.isContentEditable === true ||
-          activeEl.closest?.('[role="combobox"], [role="listbox"], [data-composer-overflow-menu="true"]') !== null);
+          activeEl.closest?.(
+            '[role="combobox"], [role="listbox"], [data-composer-overflow-menu="true"]',
+          ) !== null);
       if (
         !inOwnWidget &&
-        (ev.key === 'ArrowDown' ||
-          ev.key === 'ArrowUp' ||
-          ev.key === 'Home' ||
-          ev.key === 'End') &&
+        (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End') &&
         panelRef.current?.contains(activeEl)
       ) {
         const menuRoot =
@@ -360,8 +357,7 @@ export function Popover({
     </div>
   ) : null;
 
-  const canPortal =
-    typeof globalThis.document !== 'undefined' && globalThis.document.body !== null;
+  const canPortal = typeof globalThis.document !== 'undefined' && globalThis.document.body !== null;
 
   return (
     <div ref={anchorRef} className="ui-popover-anchor">

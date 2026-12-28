@@ -1,7 +1,16 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +59,11 @@ function cleanGitEnv(extra = {}) {
 
 function command(cwd, cmd, args) {
   const result = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: cleanGitEnv() });
-  assert.equal(result.status, 0, `${cmd} ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
+  assert.equal(
+    result.status,
+    0,
+    `${cmd} ${args.join(' ')} failed: ${result.stderr || result.stdout}`,
+  );
   return result.stdout.trim();
 }
 
@@ -159,7 +172,9 @@ process.exit(${exitCode});
     writeFileSync(binPath, `@echo off\r\n"${process.execPath}" "${runner}" %*\r\n`, 'utf8');
   } else {
     binPath = path.join(binDir, 'gh');
-    writeFileSync(binPath, `#!/bin/sh\nexec "${process.execPath}" "${runner}" "$@"\n`, { mode: 0o755 });
+    writeFileSync(binPath, `#!/bin/sh\nexec "${process.execPath}" "${runner}" "$@"\n`, {
+      mode: 0o755,
+    });
   }
   return {
     argsFile,
@@ -168,11 +183,15 @@ process.exit(${exitCode});
 }
 
 function runScript(fixture, args, { cwd = fixture.repo, env = {} } = {}) {
-  return spawnSync(process.execPath, [path.join(fixture.repo, 'scripts', 'worktree.mjs'), ...args], {
-    cwd,
-    encoding: 'utf8',
-    env: cleanGitEnv({ AGENT_DELEGATE_WORKTREE_SKIP_INSTALL: '1', ...env }),
-  });
+  return spawnSync(
+    process.execPath,
+    [path.join(fixture.repo, 'scripts', 'worktree.mjs'), ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      env: cleanGitEnv({ AGENT_DELEGATE_WORKTREE_SKIP_INSTALL: '1', ...env }),
+    },
+  );
 }
 
 // --- Pure helper unit tests ---
@@ -192,7 +211,10 @@ test('parses PR targets, GitHub repo slugs, and sanitizes review directory names
   assert.equal(parseGitHubRepoSlug('https://github.com/foo/bar.git'), 'foo/bar');
   assert.equal(parseGitHubRepoSlug('https://github.com/foo/bar/'), 'foo/bar');
   assert.equal(parseGitHubRepoSlug('https://user@github.com/foo/bar.git'), 'foo/bar');
-  assert.equal(parseGitHubRepoSlug('https://x-access-token:ghs_abc@github.com/foo/bar.git'), 'foo/bar');
+  assert.equal(
+    parseGitHubRepoSlug('https://x-access-token:ghs_abc@github.com/foo/bar.git'),
+    'foo/bar',
+  );
   assert.equal(parseGitHubRepoSlug('git@github.com:foo/bar.git'), 'foo/bar');
   assert.equal(parseGitHubRepoSlug('ssh://git@github.com/foo/bar.git'), 'foo/bar');
   assert.equal(parseGitHubRepoSlug('ssh://git@github.com:22/foo/bar.git'), 'foo/bar');
@@ -295,12 +317,18 @@ test('creates a worktree from the latest origin/main without touching the dirty 
 
   const target = path.join(f.worktreesRoot, 'feat-worktree-flow');
   assert.equal(existsSync(target), true);
-  assert.match(result.stdout.replaceAll('\\', '/'), new RegExp(`worktree: .*ad-worktrees/feat-worktree-flow`));
+  assert.match(
+    result.stdout.replaceAll('\\', '/'),
+    new RegExp(`worktree: .*ad-worktrees/feat-worktree-flow`),
+  );
   assert.match(result.stdout, /branch: feat\/worktree-flow/);
   assert.equal(git(target, 'rev-parse', 'HEAD'), newBase);
   assert.equal(git(target, 'branch', '--show-current'), 'feat/worktree-flow');
   assert.equal(git(target, 'status', '--porcelain'), '');
-  assert.equal(readFileSync(path.join(target, 'new-main.txt'), 'utf8').replaceAll('\r\n', '\n'), 'from remote main\n');
+  assert.equal(
+    readFileSync(path.join(target, 'new-main.txt'), 'utf8').replaceAll('\r\n', '\n'),
+    'from remote main\n',
+  );
 
   // The original checkout is untouched.
   assert.equal(git(f.repo, 'branch', '--show-current'), 'feat/local-work');
@@ -449,7 +477,10 @@ test('refuses to remove a registered worktree outside the managed ad-worktrees d
   assert.equal(result.status, 1);
   assert.match(result.stderr, /不是本脚本管理位置下已注册的 worktree/);
   assert.equal(existsSync(outside), true);
-  assert.equal(tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/outside').status, 0);
+  assert.equal(
+    tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/outside').status,
+    0,
+  );
 });
 
 test('--remove preserves a clean merged worktree when fetching origin/main fails', () => {
@@ -461,7 +492,10 @@ test('--remove preserves a clean merged worktree when fetching origin/main fails
   const result = runScript(f, ['--remove', 'feat/keep-on-fetch-fail']);
   assert.equal(result.status, 1);
   assert.equal(existsSync(target), true);
-  assert.equal(tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/keep-on-fetch-fail').status, 0);
+  assert.equal(
+    tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/keep-on-fetch-fail').status,
+    0,
+  );
 });
 
 // --- Multi-remote topology tests ---
@@ -501,7 +535,10 @@ test('prefers upstream over origin when both exist and checks both remotes for b
   const ro = runScript(f, ['--readonly']);
   assert.equal(ro.status, 0, ro.stderr);
   assert.match(ro.stdout, /ref: upstream\/main/);
-  assert.equal(git(path.join(f.worktreesRoot, READONLY_DIRNAME), 'rev-parse', 'HEAD'), upstreamHead);
+  assert.equal(
+    git(path.join(f.worktreesRoot, READONLY_DIRNAME), 'rev-parse', 'HEAD'),
+    upstreamHead,
+  );
 
   // Verify --remove checks upstream/main even when origin/main is stale.
   writeFileSync(path.join(target, 'up-work.txt'), 'done\n');
@@ -634,7 +671,10 @@ test('--readonly falls back to _readonly-main when main clone is on another bran
   assert.match(r3.stdout, /mode: readonly-mirror \(detached\)/);
   assert.match(r3.stdout, /无法 --ff-only 快进/);
   assert.equal(git(f3.repo, 'rev-parse', 'HEAD'), localAhead);
-  assert.equal(git(path.join(f3.worktreesRoot, READONLY_DIRNAME), 'rev-parse', 'HEAD'), remoteMain3);
+  assert.equal(
+    git(path.join(f3.worktreesRoot, READONLY_DIRNAME), 'rev-parse', 'HEAD'),
+    remoteMain3,
+  );
 });
 
 test('--readonly protects dirty mirror, skips install by default, honors --install, and works from linked worktree', () => {
@@ -766,14 +806,20 @@ test('--review handles remote branches, local-only branches, pinned tags/commits
   // Explicit remote branch origin/feat/demo.
   const explicit = runScript(f, ['--review', 'origin/feat/demo']);
   assert.equal(explicit.status, 0, explicit.stderr);
-  assert.equal(git(path.join(f.worktreesRoot, 'review-origin-feat-demo'), 'rev-parse', 'HEAD'), remoteDemoSha);
+  assert.equal(
+    git(path.join(f.worktreesRoot, 'review-origin-feat-demo'), 'rev-parse', 'HEAD'),
+    remoteDemoSha,
+  );
 
   // Bare branch name prefers remote and warns about diverged local branch.
   const bare = runScript(f, ['--review', 'feat/demo']);
   assert.equal(bare.status, 0, bare.stderr);
   assert.match(bare.stdout, /ref: origin\/feat\/demo/);
   assert.match(bare.stdout, /本地分支 feat\/demo .* 与远端 origin\/feat\/demo .* 不同/);
-  assert.equal(git(path.join(f.worktreesRoot, 'review-feat-demo'), 'rev-parse', 'HEAD'), remoteDemoSha);
+  assert.equal(
+    git(path.join(f.worktreesRoot, 'review-feat-demo'), 'rev-parse', 'HEAD'),
+    remoteDemoSha,
+  );
 
   // Local-only branch falls back cleanly with local:<branch>.
   git(f.repo, 'checkout', '-b', 'feat/local-only');
@@ -785,7 +831,10 @@ test('--review handles remote branches, local-only branches, pinned tags/commits
   const localRes = runScript(f, ['--review', 'feat/local-only']);
   assert.equal(localRes.status, 0, localRes.stderr);
   assert.match(localRes.stdout, /ref: local:feat\/local-only/);
-  assert.equal(git(path.join(f.worktreesRoot, 'review-feat-local-only'), 'rev-parse', 'HEAD'), localOnlySha);
+  assert.equal(
+    git(path.join(f.worktreesRoot, 'review-feat-local-only'), 'rev-parse', 'HEAD'),
+    localOnlySha,
+  );
 
   // Pinned historical tag & commit SHA stay at the exact requested commit (even if remote moves or is offline).
   const savedOrigin = git(f.repo, 'remote', 'get-url', 'origin');
@@ -799,7 +848,10 @@ test('--review handles remote branches, local-only branches, pinned tags/commits
   const shaRes = runScript(f, ['--review', initialSha.slice(0, 7)]);
   assert.equal(shaRes.status, 0, shaRes.stderr);
   assert.match(shaRes.stdout, /ref: commit:/);
-  assert.equal(git(path.join(f.worktreesRoot, `review-${initialSha.slice(0, 7)}`), 'rev-parse', 'HEAD'), initialSha);
+  assert.equal(
+    git(path.join(f.worktreesRoot, `review-${initialSha.slice(0, 7)}`), 'rev-parse', 'HEAD'),
+    initialSha,
+  );
 
   git(f.repo, 'remote', 'set-url', 'origin', savedOrigin);
 
@@ -834,7 +886,10 @@ test('--review handles remote branches, local-only branches, pinned tags/commits
   const remoteTagRes = runScript(f, ['--review', 'v0.2.0']);
   assert.equal(remoteTagRes.status, 0, remoteTagRes.stderr);
   assert.match(remoteTagRes.stdout, /ref: tag:v0\.2\.0/);
-  assert.equal(git(path.join(f.worktreesRoot, 'review-v0.2.0'), 'rev-parse', 'HEAD'), remoteOnlySha);
+  assert.equal(
+    git(path.join(f.worktreesRoot, 'review-v0.2.0'), 'rev-parse', 'HEAD'),
+    remoteOnlySha,
+  );
 
   // Create a second commit only on remote (not yet locally present) and fetch by full SHA.
   writeFileSync(path.join(f.other, 'remote-sha-2.txt'), 'remote sha 2\n');
@@ -929,12 +984,18 @@ test('--remove supports rebase/cherry-pick merge (Tier 2) and pure git squash me
 
   // Confirm Tier 1 ancestor check is false, yet --remove succeeds via Tier 2.
   git(f.repo, 'fetch', 'origin', 'main');
-  assert.notEqual(tryGit(f.repo, 'merge-base', '--is-ancestor', 'refs/heads/feat/rebased', 'origin/main').status, 0);
+  assert.notEqual(
+    tryGit(f.repo, 'merge-base', '--is-ancestor', 'refs/heads/feat/rebased', 'origin/main').status,
+    0,
+  );
   const removedRebased = runScript(f, ['--remove', 'feat/rebased']);
   assert.equal(removedRebased.status, 0, removedRebased.stderr);
   assert.match(removedRebased.stdout, /rebase\/cherry-pick/);
   assert.equal(existsSync(rebasedDir), false);
-  assert.notEqual(tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/rebased').status, 0);
+  assert.notEqual(
+    tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/rebased').status,
+    0,
+  );
 
   // 2) Pure Git Squash merge: two commits squashed into one commit on main.
   writeFileSync(path.join(squashedDir, 's1.txt'), 's1\n');
@@ -950,12 +1011,18 @@ test('--remove supports rebase/cherry-pick merge (Tier 2) and pure git squash me
   git(f.other, 'push', 'origin', 'main');
 
   git(f.repo, 'fetch', 'origin', 'main');
-  assert.notEqual(tryGit(f.repo, 'merge-base', '--is-ancestor', 'refs/heads/feat/squashed', 'origin/main').status, 0);
+  assert.notEqual(
+    tryGit(f.repo, 'merge-base', '--is-ancestor', 'refs/heads/feat/squashed', 'origin/main').status,
+    0,
+  );
   const removedSquashed = runScript(f, ['--remove', 'feat/squashed']);
   assert.equal(removedSquashed.status, 0, removedSquashed.stderr);
   assert.match(removedSquashed.stdout, /squash/);
   assert.equal(existsSync(squashedDir), false);
-  assert.notEqual(tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/squashed').status, 0);
+  assert.notEqual(
+    tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/squashed').status,
+    0,
+  );
 });
 
 test('--remove supports conflict-resolved squash merge via gh (Tier 3b) and refuses extra local commits', () => {
@@ -1028,9 +1095,15 @@ test('--remove supports conflict-resolved squash merge via gh (Tier 3b) and refu
 
   // Failing gh or invalid JSON must fail closed (refuse removal safely).
   const badJsonGh = addFakeGh(f, { stdout: 'not-json', exitCode: 0 });
-  assert.equal(runScript(f, ['--remove', 'feat/conflict-squash'], { env: badJsonGh.env }).status, 1);
+  assert.equal(
+    runScript(f, ['--remove', 'feat/conflict-squash'], { env: badJsonGh.env }).status,
+    1,
+  );
   const failingGh = addFakeGh(f, { stdout: '', exitCode: 1 });
-  assert.equal(runScript(f, ['--remove', 'feat/conflict-squash'], { env: failingGh.env }).status, 1);
+  assert.equal(
+    runScript(f, ['--remove', 'feat/conflict-squash'], { env: failingGh.env }).status,
+    1,
+  );
 
   // Now with merged PR into main -> succeeds!
   const okGh = addFakeGh(f, {
@@ -1048,7 +1121,10 @@ test('--remove supports conflict-resolved squash merge via gh (Tier 3b) and refu
   assert.equal(removed.status, 0, removed.stderr);
   assert.match(removed.stdout, /gh-pr#77/);
   assert.equal(existsSync(branchDir), false);
-  assert.notEqual(tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/conflict-squash').status, 0);
+  assert.notEqual(
+    tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/heads/feat/conflict-squash').status,
+    0,
+  );
 });
 
 // --- --list role classification tests ---
@@ -1072,9 +1148,30 @@ test('--list outputs role tags for main-clone, readonly-mirror, review, dev, and
 
   assert.equal(lines.length, 5);
   assert.equal(lines[0][1], '[main-clone]');
-  assert.ok(lines.some((cols) => cols[0].endsWith(`/${READONLY_DIRNAME}`) && cols[1] === '[readonly-mirror]' && cols[2] === '(detached)'));
-  assert.ok(lines.some((cols) => cols[0].endsWith('/review-origin-main') && cols[1] === '[review]' && cols[2] === '(detached)'));
-  assert.ok(lines.some((cols) => cols[0].endsWith('/feat-dev-one') && cols[1] === '[dev]' && cols[2] === 'refs/heads/feat/dev-one'));
+  assert.ok(
+    lines.some(
+      (cols) =>
+        cols[0].endsWith(`/${READONLY_DIRNAME}`) &&
+        cols[1] === '[readonly-mirror]' &&
+        cols[2] === '(detached)',
+    ),
+  );
+  assert.ok(
+    lines.some(
+      (cols) =>
+        cols[0].endsWith('/review-origin-main') &&
+        cols[1] === '[review]' &&
+        cols[2] === '(detached)',
+    ),
+  );
+  assert.ok(
+    lines.some(
+      (cols) =>
+        cols[0].endsWith('/feat-dev-one') &&
+        cols[1] === '[dev]' &&
+        cols[2] === 'refs/heads/feat/dev-one',
+    ),
+  );
   assert.ok(lines.some((cols) => cols[0].endsWith('/outside-wt') && cols[1] === '[other]'));
   for (const cols of lines) {
     assert.equal(cols.length, 4, `expected 4 tab columns in ${JSON.stringify(cols)}`);
@@ -1197,8 +1294,14 @@ test('--review handles underscore-prefixed refs, non-mutating remote tag fetches
 
   const remoteOnlyTagRes = runScript(f, ['--review', 'v-remote-only']);
   assert.equal(remoteOnlyTagRes.status, 0, remoteOnlyTagRes.stderr);
-  assert.equal(git(path.join(f.worktreesRoot, 'review-v-remote-only'), 'rev-parse', 'HEAD'), remoteV1Sha);
-  assert.notEqual(tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/tags/v-remote-only').status, 0);
+  assert.equal(
+    git(path.join(f.worktreesRoot, 'review-v-remote-only'), 'rev-parse', 'HEAD'),
+    remoteV1Sha,
+  );
+  assert.notEqual(
+    tryGit(f.repo, 'show-ref', '--verify', '--quiet', 'refs/tags/v-remote-only').status,
+    0,
+  );
 
   // 3) Offline PR fetch reports existing review-pr-<N> local snapshot SHA, and offline 40-char SHA reports commit error.
   git(f.other, 'push', 'origin', 'HEAD:refs/pull/55/head');
@@ -1226,14 +1329,18 @@ test('Tier 3b gh check fails closed when baseRefName or headRefName is missing f
   const headSha = git(branchDir, 'rev-parse', 'HEAD');
 
   const missingBase = addFakeGh(f, {
-    stdout: JSON.stringify([{ number: 90, state: 'MERGED', headRefName: 'feat/fail-closed', headRefOid: headSha }]),
+    stdout: JSON.stringify([
+      { number: 90, state: 'MERGED', headRefName: 'feat/fail-closed', headRefOid: headSha },
+    ]),
   });
   const res1 = runScript(f, ['--remove', 'feat/fail-closed'], { env: missingBase.env });
   assert.equal(res1.status, 1);
   assert.equal(existsSync(branchDir), true);
 
   const missingHead = addFakeGh(f, {
-    stdout: JSON.stringify([{ number: 91, state: 'MERGED', baseRefName: 'main', headRefOid: headSha }]),
+    stdout: JSON.stringify([
+      { number: 91, state: 'MERGED', baseRefName: 'main', headRefOid: headSha },
+    ]),
   });
   const res2 = runScript(f, ['--remove', 'feat/fail-closed'], { env: missingHead.env });
   assert.equal(res2.status, 1);

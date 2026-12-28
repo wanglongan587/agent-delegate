@@ -7,7 +7,11 @@ import {
   selectMostRecentProcessRun,
 } from './run-recovery.js';
 
-function makeProc(id: string, startedAt: string, status: ProcessRunRecord['status'] = 'completed'): ProcessRunRecord {
+function makeProc(
+  id: string,
+  startedAt: string,
+  status: ProcessRunRecord['status'] = 'completed',
+): ProcessRunRecord {
   return {
     id,
     backend: 'process_group',
@@ -118,7 +122,13 @@ describe('domain/runs/run-recovery', () => {
       makeEnv(
         4,
         'run.failed',
-        { runId: 'run_1', sessionId: 'sess_1', adapterId: 'codex', status: 'failed', error: 'boom' },
+        {
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          adapterId: 'codex',
+          status: 'failed',
+          error: 'boom',
+        },
         '2026-01-01T00:00:03.000Z',
       ),
     ];

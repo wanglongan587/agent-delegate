@@ -8,7 +8,10 @@ import { E2E_ROOT, REPO_ROOT } from './harness/paths.mjs';
 
 const DEFAULT_E2E_CONCURRENCY = Math.min(
   4,
-  Math.max(1, typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length),
+  Math.max(
+    1,
+    typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length,
+  ),
 );
 const DEFAULT_E2E_TIMEOUT_MS = 240_000;
 
@@ -222,7 +225,8 @@ export function executeTestFiles(
           reason = `${counts.fail + counts.cancelled} test(s) failed/cancelled`;
         else if (counts.skipped > 0 || counts.todo > 0)
           reason = `${counts.skipped + counts.todo} test(s) were skipped/todo (forbidden)`;
-        else reason = `Pass count (${counts.leafPass}) did not equal total leaf tests (${counts.leafTests})`;
+        else
+          reason = `Pass count (${counts.leafPass}) did not equal total leaf tests (${counts.leafTests})`;
       }
 
       resolve({
@@ -301,7 +305,9 @@ async function main() {
   if (values.suite === 'browser') {
     let ok = true;
     for (const script of selectedFiles) {
-      process.stdout.write(`\n=== [run-e2e] Executing browser script ${path.relative(REPO_ROOT, script)} ===\n`);
+      process.stdout.write(
+        `\n=== [run-e2e] Executing browser script ${path.relative(REPO_ROOT, script)} ===\n`,
+      );
       const code = await new Promise((resolve, reject) => {
         const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', script], {
           cwd: REPO_ROOT,
@@ -332,11 +338,11 @@ async function main() {
     const startedAt = Date.now();
     // Run repo-mutating build/typecheck smoke file alone first so parallel E2E servers
     // never race against `pnpm -r build` rewriting dist/.
-    const serialFiles = selectedFiles.filter((f) =>
-      path.basename(f) === 'foundation-contracts-smoke.test.mjs',
+    const serialFiles = selectedFiles.filter(
+      (f) => path.basename(f) === 'foundation-contracts-smoke.test.mjs',
     );
-    const parallelFiles = selectedFiles.filter((f) =>
-      path.basename(f) !== 'foundation-contracts-smoke.test.mjs',
+    const parallelFiles = selectedFiles.filter(
+      (f) => path.basename(f) !== 'foundation-contracts-smoke.test.mjs',
     );
     const batches = [];
     if (serialFiles.length > 0) batches.push({ files: serialFiles, concurrency: 1 });

@@ -265,9 +265,7 @@ export class TaskTriageRouter {
 
   async triage(input: TaskTriageInput): Promise<TaskTriageDecision> {
     const startMs = Date.now();
-    const rosterById = new Map<string, RosterAgent>(
-      input.rosterAgents.map((a) => [a.id, a]),
-    );
+    const rosterById = new Map<string, RosterAgent>(input.rosterAgents.map((a) => [a.id, a]));
     const enabledAgents = input.rosterAgents.filter((a) => a.enabled);
     const group = input.routingGroup;
 
@@ -357,7 +355,9 @@ export class TaskTriageRouter {
         usedFallbackFromRoleId: params.usedFallbackFromRoleId,
         usedFallbackReason: params.usedFallbackReason,
         verifyReviewerRoleId: allowPostVerify ? (params.verifyReviewer?.id ?? null) : null,
-        verifyReviewerRoleName: allowPostVerify ? (params.verifyReviewer?.displayName ?? null) : null,
+        verifyReviewerRoleName: allowPostVerify
+          ? (params.verifyReviewer?.displayName ?? null)
+          : null,
         isVerificationTurn: false,
         difficulty: params.classification?.difficulty ?? null,
         category: params.classification?.category ?? null,

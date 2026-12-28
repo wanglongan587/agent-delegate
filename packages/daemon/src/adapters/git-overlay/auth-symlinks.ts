@@ -11,11 +11,7 @@ import {
   openExistingRegularFileNoFollow,
   StateRootSecurityError,
 } from '../../config/index.js';
-import {
-  SandboxError,
-  type SkippedAuthFile,
-  type SymlinkedAuthFile,
-} from './types.js';
+import { SandboxError, type SkippedAuthFile, type SymlinkedAuthFile } from './types.js';
 
 interface AuthSymlinkTargetSpec {
   readonly adapter: 'codex' | 'pi' | 'opencode';

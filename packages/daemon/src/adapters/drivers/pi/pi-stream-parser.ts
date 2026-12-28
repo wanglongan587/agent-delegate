@@ -10,7 +10,6 @@ import { sanitizeNativeSessionId } from '../../../domain/runs/session-and-failur
 import { categorizeTool } from '../../../domain/tools/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../../ports/process-supervisor.js';
 
-
 export interface PiParserEmitContext {
   readonly runId: string;
   readonly sessionId: string;
@@ -54,7 +53,9 @@ interface PiParserSnapshot {
 export const PI_MISSING_SESSION_ID_MESSAGE = 'Pi session file did not yield a session id';
 
 function asRecord(v: unknown): Record<string, unknown> | null {
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
 }
 
 function asString(v: unknown): string | null {
@@ -62,7 +63,9 @@ function asString(v: unknown): string | null {
 }
 
 /** Extracts the canonical usage payload from a Pi assistant `message.usage` object. */
-export function usageFromPiMessage(message: Record<string, unknown> | null): PiUsageSnapshot | null {
+export function usageFromPiMessage(
+  message: Record<string, unknown> | null,
+): PiUsageSnapshot | null {
   const usage = asRecord(message?.['usage']);
   if (usage === null) {
     return null;
@@ -171,7 +174,12 @@ export class PiStreamParser {
     if (type === 'tool_execution_start') {
       const toolCallId = asString(value['toolCallId']);
       const toolName = asString(value['toolName']);
-      if (toolCallId === null || toolCallId.length === 0 || toolName === null || toolName.length === 0) {
+      if (
+        toolCallId === null ||
+        toolCallId.length === 0 ||
+        toolName === null ||
+        toolName.length === 0
+      ) {
         return [];
       }
       if (this.startedToolCalls.has(toolCallId)) {
@@ -200,7 +208,9 @@ export class PiStreamParser {
         return [];
       }
       const partial = asRecord(value['partialResult']);
-      const outputDelta = normalizeToolResultContent(partial?.['content'] ?? value['partialResult']);
+      const outputDelta = normalizeToolResultContent(
+        partial?.['content'] ?? value['partialResult'],
+      );
       const toolName = asString(value['toolName']);
       return [
         {
@@ -223,9 +233,10 @@ export class PiStreamParser {
       const toolName = asString(value['toolName']);
       const result = value['result'];
       const resultRecord = asRecord(result);
-      const output = resultRecord !== null && resultRecord['content'] !== undefined
-        ? normalizeToolResultContent(resultRecord['content'])
-        : normalizeToolResultContent(result);
+      const output =
+        resultRecord !== null && resultRecord['content'] !== undefined
+          ? normalizeToolResultContent(resultRecord['content'])
+          : normalizeToolResultContent(result);
       return [
         {
           type: 'tool_call_finished',
@@ -247,9 +258,8 @@ export class PiStreamParser {
 
     if (type === 'agent_end') {
       const messages = value['messages'];
-      const last: unknown = Array.isArray(messages) && messages.length > 0
-        ? messages[messages.length - 1]
-        : undefined;
+      const last: unknown =
+        Array.isArray(messages) && messages.length > 0 ? messages[messages.length - 1] : undefined;
       const lastRecord = asRecord(last);
       this.agentEndStopReason = asString(lastRecord?.['stopReason']) ?? null;
       this.agentEndErrorMessage = asString(lastRecord?.['errorMessage']) ?? null;

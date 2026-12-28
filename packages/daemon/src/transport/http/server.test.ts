@@ -14,11 +14,7 @@ import {
 } from '@agent-delegate/contracts';
 import { WebSocket } from 'ws';
 import { EventBus } from '../../adapters/bus/event-bus.js';
-import {
-  initializeStateRoot,
-  readDaemonInfo,
-  writeDaemonInfo,
-} from '../../config/index.js';
+import { initializeStateRoot, readDaemonInfo, writeDaemonInfo } from '../../config/index.js';
 import { isPosixPlatform, StateRootSecurityError } from '../../config/fs-security.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { LoopbackSecurityError } from '../../security/errors.js';
@@ -69,7 +65,10 @@ function createFixture(options?: {
   return { tmpDir, paths, daemonToken, store, eventBus, server, cleanup };
 }
 
-function sendRawHttp(port: number, rawRequest: string): Promise<{ statusCode: number; raw: string; body: string }> {
+function sendRawHttp(
+  port: number,
+  rawRequest: string,
+): Promise<{ statusCode: number; raw: string; body: string }> {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host: '127.0.0.1', port });
     const chunks: Buffer[] = [];
@@ -297,10 +296,18 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
         assert.equal(parsed.pid, process.pid);
         assert.equal(parsed.latestSeqId, 0);
         assert.equal(parsed.daemonInstanceId, fx.server.instanceId);
-        assert.ok(typeof parsed.daemonInstanceId === 'string' && parsed.daemonInstanceId.length > 0);
+        assert.ok(
+          typeof parsed.daemonInstanceId === 'string' && parsed.daemonInstanceId.length > 0,
+        );
         if (originHeader.length > 0) {
           const expectedOrigin = originHeader.slice('Origin: '.length).trim();
-          assert.match(res.raw, new RegExp(`\\r\\nAccess-Control-Allow-Origin: ${expectedOrigin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`, 'i'));
+          assert.match(
+            res.raw,
+            new RegExp(
+              `\\r\\nAccess-Control-Allow-Origin: ${expectedOrigin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`,
+              'i',
+            ),
+          );
           assert.match(res.raw, /\r\nVary: Origin\r\n/i);
         }
       }
@@ -311,9 +318,18 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
         `OPTIONS /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://tauri.localhost\r\nAccess-Control-Request-Method: GET\r\nAccess-Control-Request-Headers: Authorization, Content-Type\r\nConnection: close\r\n\r\n`,
       );
       assert.equal(tauriPreflight.statusCode, 204);
-      assert.match(tauriPreflight.raw, /\r\nAccess-Control-Allow-Origin: http:\/\/tauri\.localhost\r\n/i);
-      assert.match(tauriPreflight.raw, /\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS\r\n/i);
-      assert.match(tauriPreflight.raw, /\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\n/i);
+      assert.match(
+        tauriPreflight.raw,
+        /\r\nAccess-Control-Allow-Origin: http:\/\/tauri\.localhost\r\n/i,
+      );
+      assert.match(
+        tauriPreflight.raw,
+        /\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS\r\n/i,
+      );
+      assert.match(
+        tauriPreflight.raw,
+        /\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\n/i,
+      );
       assert.match(tauriPreflight.raw, /\r\nAccess-Control-Max-Age: 600\r\n/i);
       assert.match(tauriPreflight.raw, /\r\nVary: Origin\r\n/i);
 
@@ -354,7 +370,10 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       );
       assert.equal(eventsOk.statusCode, 200);
       const eventsPage = EventsPageResponseSchema.parse(JSON.parse(eventsOk.body));
-      assert.deepEqual(eventsPage.events.map((e) => e.seq_id), [3, 4]);
+      assert.deepEqual(
+        eventsPage.events.map((e) => e.seq_id),
+        [3, 4],
+      );
       assert.equal(eventsPage.latestSeqId, 5);
 
       for (const badQuery of [
@@ -424,7 +443,11 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
         }
         const candidate = authHeader.slice('Bearer '.length);
         if (timingSafeTokenEqual(candidate, fx.daemonToken)) {
-          ctx.sendError(403, 'MASTER_TOKEN_FORBIDDEN', 'Master daemon token is not allowed on /mcp.');
+          ctx.sendError(
+            403,
+            'MASTER_TOKEN_FORBIDDEN',
+            'Master daemon token is not allowed on /mcp.',
+          );
           return;
         }
         if (!timingSafeTokenEqual(candidate, sessionMcpToken)) {
@@ -439,9 +462,7 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       assert.throws(() =>
         fx.server.registerAuthenticatedRoute('GET', '/api/driver-runs/:otherId', () => {}),
       );
-      assert.throws(() =>
-        fx.server.registerAuthenticatedRoute('PUT', '/mcp', () => {}),
-      );
+      assert.throws(() => fx.server.registerAuthenticatedRoute('PUT', '/mcp', () => {}));
 
       const { port } = await fx.server.start();
 
@@ -497,7 +518,10 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       assert.equal(boomRes.statusCode, 500);
       assert.equal(boomRes.body.includes(fx.daemonToken), false);
       assert.equal(boomRes.body.includes('secret crash'), false);
-      assert.match(boomStderr.join(''), /agent-delegate-daemon route error: method=GET path=\/api\/boom/);
+      assert.match(
+        boomStderr.join(''),
+        /agent-delegate-daemon route error: method=GET path=\/api\/boom/,
+      );
 
       // HttpRequestError maps cleanly to 409.
       const conflictRes = await sendRawHttp(
@@ -598,9 +622,7 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       await new Promise<void>((resolve, reject) => {
         browserWs.on('error', reject);
         browserWs.on('open', () => {
-          browserWs.send(
-            JSON.stringify({ type: 'auth', token: fx.daemonToken, after_seq: 2 }),
-          );
+          browserWs.send(JSON.stringify({ type: 'auth', token: fx.daemonToken, after_seq: 2 }));
         });
         browserWs.on('message', (raw) => {
           const frame = WsServerFrameSchema.parse(JSON.parse(raw.toString('utf8')));
@@ -627,7 +649,10 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       const firstFrameRejectCases: Array<[string, (ws: WebSocket) => void]> = [
         ['invalid token', (ws) => ws.send(JSON.stringify({ type: 'auth', token: 'wrong-secret' }))],
         ['ping first frame', (ws) => ws.send(JSON.stringify({ type: 'ping' }))],
-        ['subscribe first frame', (ws) => ws.send(JSON.stringify({ type: 'subscribe', after_seq: 0 }))],
+        [
+          'subscribe first frame',
+          (ws) => ws.send(JSON.stringify({ type: 'subscribe', after_seq: 0 })),
+        ],
         ['invalid JSON', (ws) => ws.send('{bad json')],
         ['binary first frame', (ws) => ws.send(Buffer.from('{"type":"auth"}'), { binary: true })],
         [
@@ -684,7 +709,11 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
         });
         sock.on('end', () => {
           const textFrames = parseServerTextFrames(receivedAfterUpgrade);
-          assert.deepEqual(textFrames, [], 'Coalesced [bad-auth, valid-auth] must emit ZERO text frames');
+          assert.deepEqual(
+            textFrames,
+            [],
+            'Coalesced [bad-auth, valid-auth] must emit ZERO text frames',
+          );
           // Verify close frame carries code 1008 (0x03 0xF0)
           assert.equal(receivedAfterUpgrade[0], 0x88);
           assert.equal(receivedAfterUpgrade.readUInt16BE(2), 1008);
@@ -946,20 +975,22 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
 
       // Open 10 unauthenticated WS sockets, reject all 10 with 1008, await clean close on all 10.
       await Promise.all(
-        Array.from({ length: 10 }, () =>
-          new Promise<void>((resolve, reject) => {
-            const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
-              headers: { Origin: `http://127.0.0.1:${port}` },
-            });
-            ws.on('error', reject);
-            ws.on('open', () => {
-              ws.send(JSON.stringify({ type: 'auth', token: 'wrong-token' }));
-            });
-            ws.on('close', (code) => {
-              assert.equal(code, 1008);
-              resolve();
-            });
-          }),
+        Array.from(
+          { length: 10 },
+          () =>
+            new Promise<void>((resolve, reject) => {
+              const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+                headers: { Origin: `http://127.0.0.1:${port}` },
+              });
+              ws.on('error', reject);
+              ws.on('open', () => {
+                ws.send(JSON.stringify({ type: 'auth', token: 'wrong-token' }));
+              });
+              ws.on('close', (code) => {
+                assert.equal(code, 1008);
+                resolve();
+              });
+            }),
         ),
       );
       await new Promise((r) => origSetTimeout(r, 30));
@@ -1000,7 +1031,11 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
             `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
           );
         });
-        assert.equal(liveLongTimers.size, 1, 'Expected 1 armed terminateTimer for wedged 1008 peer');
+        assert.equal(
+          liveLongTimers.size,
+          1,
+          'Expected 1 armed terminateTimer for wedged 1008 peer',
+        );
 
         const stopP = fxTimer.server.stop();
         // Close wedged client socket shortly after stop() starts so closeAll finishes immediately.
@@ -1035,7 +1070,11 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       const startP = fxRace.server.start();
       const stopP = fxRace.server.stop();
       const [startResult, stopResult] = await Promise.allSettled([startP, stopP]);
-      assert.equal(startResult.status, 'rejected', 'start() must reject when aborted by concurrent stop()');
+      assert.equal(
+        startResult.status,
+        'rejected',
+        'start() must reject when aborted by concurrent stop()',
+      );
       assert.equal(stopResult.status, 'fulfilled', 'stop() must resolve cleanly');
       assert.equal(fxRace.server.isListening, false);
       assert.equal(fxRace.server.address, null);
@@ -1063,10 +1102,14 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
     try {
       assert.notEqual(fx1.server.instanceId, fx2.server.instanceId);
 
-      fx1.server.registerAuthenticatedRoute(['POST', 'PUT'], '/api/workspaces/:workspaceId/diff/decision', async (ctx) => {
-        const body = await ctx.readJsonBody<{ decision?: string }>();
-        ctx.sendJson(200, { ok: true, decision: body.decision ?? null });
-      });
+      fx1.server.registerAuthenticatedRoute(
+        ['POST', 'PUT'],
+        '/api/workspaces/:workspaceId/diff/decision',
+        async (ctx) => {
+          const body = await ctx.readJsonBody<{ decision?: string }>();
+          ctx.sendJson(200, { ok: true, decision: body.decision ?? null });
+        },
+      );
 
       const { port: port1 } = await fx1.server.start();
       const { port: port2 } = await fx2.server.start();
@@ -1090,13 +1133,23 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
 
       // Verify Tauri WebView2 Origins (http://tauri.localhost, https://tauri.localhost, tauri://localhost)
       // pass CORS preflight and authenticated POST/PUT mutations cleanly (AD-18).
-      for (const origin of ['http://tauri.localhost', 'https://tauri.localhost', 'tauri://localhost']) {
+      for (const origin of [
+        'http://tauri.localhost',
+        'https://tauri.localhost',
+        'tauri://localhost',
+      ]) {
         const preflight = await sendRawHttp(
           port1,
           `OPTIONS /api/workspaces/ws_1/diff/decision HTTP/1.1\r\nHost: 127.0.0.1:${port1}\r\nOrigin: ${origin}\r\nAccess-Control-Request-Method: POST\r\nAccess-Control-Request-Headers: Authorization, Content-Type\r\nConnection: close\r\n\r\n`,
         );
         assert.equal(preflight.statusCode, 204);
-        assert.match(preflight.raw, new RegExp(`\\r\\nAccess-Control-Allow-Origin: ${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`, 'i'));
+        assert.match(
+          preflight.raw,
+          new RegExp(
+            `\\r\\nAccess-Control-Allow-Origin: ${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`,
+            'i',
+          ),
+        );
 
         const payload = JSON.stringify({ decision: 'keep' });
         const postRes = await sendRawHttp(
@@ -1105,7 +1158,13 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
         );
         assert.equal(postRes.statusCode, 200);
         assert.deepEqual(JSON.parse(postRes.body), { ok: true, decision: 'keep' });
-        assert.match(postRes.raw, new RegExp(`\\r\\nAccess-Control-Allow-Origin: ${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`, 'i'));
+        assert.match(
+          postRes.raw,
+          new RegExp(
+            `\\r\\nAccess-Control-Allow-Origin: ${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`,
+            'i',
+          ),
+        );
       }
     } finally {
       await fx1.cleanup();

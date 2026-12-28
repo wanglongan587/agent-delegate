@@ -2,13 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement, StrictMode, useState } from 'react';
-import {
-  CommandDialog,
-  Drawer,
-  Modal,
-  PillSelect,
-  Popover,
-} from './index.js';
+import { CommandDialog, Drawer, Modal, PillSelect, Popover } from './index.js';
 import { isElementFocusable } from './dialog-a11y.js';
 
 async function flushMicrotasks(ticks = 5): Promise<void> {
@@ -96,7 +90,9 @@ async function createDomCtx(): Promise<DomCtx> {
     },
     async mousedown(el) {
       await act(async () => {
-        el.dispatchEvent(new globalThis.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        el.dispatchEvent(
+          new globalThis.MouseEvent('mousedown', { bubbles: true, cancelable: true }),
+        );
         await flushMicrotasks();
       });
     },
@@ -314,7 +310,9 @@ describe('Step 1F Shared Overlay Stack Edge Cases (StrictMode, Z-Order, 3-Layer,
       await dom.render(createElement(MultiLayerHarness));
 
       // Open Drawer (base z=60) -> then Modal (base z=50, must be promoted to 61)
-      const drawerTrigger = globalThis.document.getElementById('ml-open-drawer') as HTMLButtonElement;
+      const drawerTrigger = globalThis.document.getElementById(
+        'ml-open-drawer',
+      ) as HTMLButtonElement;
       drawerTrigger.focus();
       await dom.click(drawerTrigger);
 
@@ -323,10 +321,16 @@ describe('Step 1F Shared Overlay Stack Edge Cases (StrictMode, Z-Order, 3-Layer,
       await dom.click(modalTrigger);
 
       const modalBackdrop = globalThis.document.querySelector<HTMLElement>('.modal-backdrop')!;
-      assert.equal(modalBackdrop.style.zIndex, '61', 'Modal opened over Drawer must be promoted above Drawer z=60');
+      assert.equal(
+        modalBackdrop.style.zIndex,
+        '61',
+        'Modal opened over Drawer must be promoted above Drawer z=60',
+      );
 
       // Global shortcut Ctrl+B is NOT swallowed by stacked overlays
-      await dom.key(globalThis.document.activeElement ?? globalThis.document.body, 'b', { ctrlKey: true });
+      await dom.key(globalThis.document.activeElement ?? globalThis.document.body, 'b', {
+        ctrlKey: true,
+      });
       assert.equal(globalCtrlBHits, 1, 'Global shortcut must not be swallowed');
 
       // Esc closes Modal -> returns focus to modalTrigger inside Drawer
@@ -426,7 +430,9 @@ describe('Step 1F Shared Overlay Stack Edge Cases (StrictMode, Z-Order, 3-Layer,
       await dom.render(createElement(OffPanelAndPillHarness));
 
       // Open PillSelect -> open CommandDialog -> mousedown inside CommandDialog must NOT close PillSelect
-      const pillTrigger = dom.container.querySelector<HTMLButtonElement>('.ui-pill-select__trigger')!;
+      const pillTrigger = dom.container.querySelector<HTMLButtonElement>(
+        '.ui-pill-select__trigger',
+      )!;
       pillTrigger.focus();
       await dom.key(pillTrigger, 'ArrowDown');
       assert.ok(globalThis.document.body.querySelector('.ui-pill-select__menu'));
@@ -648,10 +654,7 @@ describe('Step 1F Shared Overlay Stack Edge Cases (StrictMode, Z-Order, 3-Layer,
       assert.equal(globalThis.document.getElementById('cmd-palette-input'), null);
       await dom.key(globalThis.document.activeElement!, 'Escape');
       assert.equal(globalThis.document.querySelector('.modal-backdrop'), null);
-      assert.equal(
-        globalThis.document.activeElement?.id,
-        'fallback-main-btn',
-      );
+      assert.equal(globalThis.document.activeElement?.id, 'fallback-main-btn');
     } finally {
       await dom.cleanup();
     }
@@ -711,7 +714,9 @@ describe('Step 1F Shared Overlay Stack Edge Cases (StrictMode, Z-Order, 3-Layer,
       // PillSelect: mouse open & hover uses .is-hovered, NOT .is-highlighted
       const pillBtn = dom.container.querySelector<HTMLButtonElement>('.ui-pill-select__trigger')!;
       await dom.click(pillBtn);
-      const opts = [...globalThis.document.body.querySelectorAll<HTMLButtonElement>('.ui-pill-select__option')];
+      const opts = [
+        ...globalThis.document.body.querySelectorAll<HTMLButtonElement>('.ui-pill-select__option'),
+      ];
       assert.equal(opts.length, 2);
       await act(async () => {
         opts[1]!.dispatchEvent(new globalThis.MouseEvent('mouseover', { bubbles: true }));

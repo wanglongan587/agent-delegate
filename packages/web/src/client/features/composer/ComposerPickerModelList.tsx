@@ -119,10 +119,7 @@ export function ComposerPickerModelList({
                 title={`跟随 ${summaryEngineLabel} 默认模型：${defaultDisplayModel}`}
                 className={`pop-item composer-model-item${channel.sessionModelOverride === null ? ' is-selected' : ''}`}
                 onClick={() => {
-                  void onUpdateConfiguration(
-                    { sessionModelOverride: null },
-                    { closeAfter: true },
-                  );
+                  void onUpdateConfiguration({ sessionModelOverride: null }, { closeAfter: true });
                 }}
               >
                 <span className="composer-model-item__main">

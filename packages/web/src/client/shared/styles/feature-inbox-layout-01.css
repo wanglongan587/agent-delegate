@@ -140,7 +140,10 @@
     color: var(--text-muted);
     font-size: var(--fs-ui);
     font-weight: 500;
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio), border-color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio),
+      border-color 130ms var(--ease-studio);
   }
 
   .desk-group-btn:hover {
@@ -203,7 +206,10 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     box-shadow: var(--v6-paper-shadow);
-    transition: border-color 160ms var(--ease-studio), background-color 160ms var(--ease-studio), transform 120ms var(--ease-studio);
+    transition:
+      border-color 160ms var(--ease-studio),
+      background-color 160ms var(--ease-studio),
+      transform 120ms var(--ease-studio);
   }
 
   .desk-ticket:hover {

@@ -272,7 +272,10 @@ export function scanAlternatesFileForBlockingEntries(
   return null;
 }
 
-export function scanAlternatesForBlockingEntries(dir: string, prefix: string): GitBlockingHit | null {
+export function scanAlternatesForBlockingEntries(
+  dir: string,
+  prefix: string,
+): GitBlockingHit | null {
   const objectsDir = path.join(dir, 'objects');
   const altAbs = path.join(objectsDir, 'info', 'alternates');
   const altDisplay = `.git/${prefix}objects/info/alternates`;

@@ -62,7 +62,11 @@ describe('config/env-sanitizer buildScrubbedEnv', () => {
       'BAD\0KEY',
       'BAD_VAL',
     ]) {
-      assert.equal(Object.prototype.hasOwnProperty.call(clean, forbidden), false, `${forbidden} leaked`);
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(clean, forbidden),
+        false,
+        `${forbidden} leaked`,
+      );
     }
     // Never mutates caller source object
     assert.equal(dirtyEnv['MSYSTEM'], 'MINGW64');
@@ -79,12 +83,32 @@ describe('config/env-sanitizer buildScrubbedEnv', () => {
     };
     try {
       const cleanInitEnv = buildScrubbedEnv();
-      execFileSync('git', ['init', '-b', 'main'], { cwd: tmpRepo, env: cleanInitEnv, stdio: 'ignore' });
-      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: tmpRepo, env: cleanInitEnv, stdio: 'ignore' });
-      execFileSync('git', ['config', 'user.email', 'test@local'], { cwd: tmpRepo, env: cleanInitEnv, stdio: 'ignore' });
+      execFileSync('git', ['init', '-b', 'main'], {
+        cwd: tmpRepo,
+        env: cleanInitEnv,
+        stdio: 'ignore',
+      });
+      execFileSync('git', ['config', 'user.name', 'Test'], {
+        cwd: tmpRepo,
+        env: cleanInitEnv,
+        stdio: 'ignore',
+      });
+      execFileSync('git', ['config', 'user.email', 'test@local'], {
+        cwd: tmpRepo,
+        env: cleanInitEnv,
+        stdio: 'ignore',
+      });
       fs.writeFileSync(path.join(tmpRepo, 'hello.txt'), 'hello\n', 'utf8');
-      execFileSync('git', ['add', 'hello.txt'], { cwd: tmpRepo, env: cleanInitEnv, stdio: 'ignore' });
-      execFileSync('git', ['commit', '-m', 'init'], { cwd: tmpRepo, env: cleanInitEnv, stdio: 'ignore' });
+      execFileSync('git', ['add', 'hello.txt'], {
+        cwd: tmpRepo,
+        env: cleanInitEnv,
+        stdio: 'ignore',
+      });
+      execFileSync('git', ['commit', '-m', 'init'], {
+        cwd: tmpRepo,
+        env: cleanInitEnv,
+        stdio: 'ignore',
+      });
 
       process.env['MSYSTEM'] = 'MINGW64';
       process.env['GIT_DIR'] = path.join(tmpRepo, 'does-not-exist.git');

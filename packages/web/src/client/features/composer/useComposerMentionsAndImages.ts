@@ -151,9 +151,7 @@ export function useComposerMentionsAndImages({
     const q = trigger.query.toLowerCase();
     if (trigger.kind === 'mention') {
       const agentItems: AutocompleteItem[] = mentionCandidates
-        .filter(
-          (a) => a.displayName.toLowerCase().includes(q) || a.id.toLowerCase().includes(q),
-        )
+        .filter((a) => a.displayName.toLowerCase().includes(q) || a.id.toLowerCase().includes(q))
         .slice(0, 8)
         .map((agent) => ({ kind: 'mention' as const, agent }));
       const includeEveryone =
@@ -437,8 +435,7 @@ export function useComposerMentionsAndImages({
     imageErrors,
     dragOver,
     userEditSeqRef,
-    hasStructuredRefs:
-      resolvedDraftMentionIds.length > 0 || resolvedDraftSkillIds.length > 0,
+    hasStructuredRefs: resolvedDraftMentionIds.length > 0 || resolvedDraftSkillIds.length > 0,
     resolvedMentionPreviewAgent,
     syncSelectionFromTextarea,
     applyAutocomplete,

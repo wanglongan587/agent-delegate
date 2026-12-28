@@ -9,7 +9,10 @@ import {
   type PermissionResolvedEvent,
   type ToolCategory,
 } from '@agent-delegate/contracts';
-import type { ListPermissionRequestsFilterPort as ListPermissionRequestsFilter, PermissionRequestsRepositoryPort as PermissionRequestsRepository } from '../../../ports/repositories.js';
+import type {
+  ListPermissionRequestsFilterPort as ListPermissionRequestsFilter,
+  PermissionRequestsRepositoryPort as PermissionRequestsRepository,
+} from '../../../ports/repositories.js';
 import { assertSafeSessionId } from '../../../domain/runs/session-and-failure-policy.js';
 import type { BrokerResolveResult } from '../../../ports/agent-driver.js';
 import { createCanonicalEvent, sanitizePlainJson } from './event-stream.js';

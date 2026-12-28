@@ -101,7 +101,7 @@ async function runThinHealthCli(argv) {
             resolve();
           }
         });
-      }
+      },
     );
     req.on('error', reject);
     req.end();
@@ -209,7 +209,7 @@ async function runReferenceDaemonServe(argv) {
     const createdAt = new Date().toISOString();
     const res = db
       .prepare(
-        'INSERT INTO events_log (event_type, workspace_id, channel_id, run_id, payload_json, created_at) VALUES (?, NULL, NULL, ?, ?, ?)'
+        'INSERT INTO events_log (event_type, workspace_id, channel_id, run_id, payload_json, created_at) VALUES (?, NULL, NULL, ?, ?, ?)',
       )
       .run(eventType, runId, JSON.stringify(payload), createdAt);
     const envelope = {
@@ -230,7 +230,9 @@ async function runReferenceDaemonServe(argv) {
   let boundPort = 0;
   const isAllowedHost = (h) => h === `127.0.0.1:${boundPort}` || h === `localhost:${boundPort}`;
   const isAllowedOrigin = (o) =>
-    o === undefined || o === `http://127.0.0.1:${boundPort}` || o === `http://localhost:${boundPort}`;
+    o === undefined ||
+    o === `http://127.0.0.1:${boundPort}` ||
+    o === `http://localhost:${boundPort}`;
 
   const server = http.createServer((req, res) => {
     const jsonResp = (code, obj) => {
@@ -283,7 +285,7 @@ async function runReferenceDaemonServe(argv) {
                 jsonrpc: '2.0',
                 method: 'notifications/message',
                 params: { level: 'info', data: 'trailing-notification' },
-              })}\n\n`
+              })}\n\n`,
             );
           }
           const sseBody = sseFrames.join('');
@@ -334,7 +336,7 @@ async function runReferenceDaemonServe(argv) {
       }
       const rows = db
         .prepare(
-          'SELECT seq_id, event_type, workspace_id, channel_id, run_id, payload_json, created_at FROM events_log WHERE seq_id > ? ORDER BY seq_id ASC LIMIT ?'
+          'SELECT seq_id, event_type, workspace_id, channel_id, run_id, payload_json, created_at FROM events_log WHERE seq_id > ? ORDER BY seq_id ASC LIMIT ?',
         )
         .all(afterSeq, limit);
       const events = rows.map((r) => ({
@@ -357,7 +359,10 @@ async function runReferenceDaemonServe(argv) {
       });
       req.on('end', () => {
         const parsed = body ? JSON.parse(body) : {};
-        const env = publishEvent(parsed.eventType || 'agent.text_delta', parsed.payload || { delta: 'hi' });
+        const env = publishEvent(
+          parsed.eventType || 'agent.text_delta',
+          parsed.payload || { delta: 'hi' },
+        );
         jsonResp(201, { event: env });
       });
       return;
@@ -384,7 +389,7 @@ async function runReferenceDaemonServe(argv) {
     const rejectHttp = (status, message) => {
       const body = JSON.stringify({ error: message });
       socket.write(
-        `HTTP/1.1 ${status} ${message}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`
+        `HTTP/1.1 ${status} ${message}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
       );
       socket.destroy();
     };
@@ -403,9 +408,12 @@ async function runReferenceDaemonServe(argv) {
     }
 
     const wsKey = req.headers['sec-websocket-key'];
-    const accept = crypto.createHash('sha1').update(wsKey + WS_GUID).digest('base64');
+    const accept = crypto
+      .createHash('sha1')
+      .update(wsKey + WS_GUID)
+      .digest('base64');
     socket.write(
-      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
     );
 
     let authenticated = hasAuthHeader;
@@ -414,7 +422,7 @@ async function runReferenceDaemonServe(argv) {
     const runReplayAndSubscribe = (afterSeq) => {
       const rows = db
         .prepare(
-          'SELECT seq_id, event_type, workspace_id, channel_id, run_id, payload_json, created_at FROM events_log WHERE seq_id > ? ORDER BY seq_id ASC'
+          'SELECT seq_id, event_type, workspace_id, channel_id, run_id, payload_json, created_at FROM events_log WHERE seq_id > ? ORDER BY seq_id ASC',
         )
         .all(afterSeq);
       let through = Math.min(afterSeq, latestSeqId());
@@ -519,7 +527,10 @@ async function runReferenceDaemonServe(argv) {
             closeWsWithCode(socket, 1008, 'Invalid auth token');
             return;
           }
-          if (msg.after_seq !== undefined && (!Number.isInteger(msg.after_seq) || msg.after_seq < 0)) {
+          if (
+            msg.after_seq !== undefined &&
+            (!Number.isInteger(msg.after_seq) || msg.after_seq < 0)
+          ) {
             closeWsWithCode(socket, 1008, 'Invalid after_seq');
             return;
           }
@@ -589,7 +600,7 @@ async function runReferenceDaemonServe(argv) {
       port: boundPort,
       pid: process.pid,
       stateDir,
-    })}\n`
+    })}\n`,
   );
 
   const shutdown = () => {
@@ -612,8 +623,7 @@ async function runReferenceDaemonServe(argv) {
   process.once('SIGINT', shutdown);
 }
 
-const isMain =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
   const args = process.argv.slice(2);

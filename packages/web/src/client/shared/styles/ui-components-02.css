@@ -24,7 +24,9 @@
     border-radius: var(--r-xs);
     font-size: var(--fs-ui);
     color: var(--text-secondary);
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio);
   }
 
   .segmented-btn[aria-pressed='true'] {
@@ -70,9 +72,13 @@
     overflow-wrap: break-word;
   }
 
-  .markdown-view p { margin: 0 0 10px; }
+  .markdown-view p {
+    margin: 0 0 10px;
+  }
 
-  .markdown-view p:last-child { margin-bottom: 0; }
+  .markdown-view p:last-child {
+    margin-bottom: 0;
+  }
 
   .markdown-view h1,
   .markdown-view h2,
@@ -85,14 +91,23 @@
   }
 
   .markdown-view ul,
-  .markdown-view ol { margin: 6px 0 10px; padding-left: 20px; }
+  .markdown-view ol {
+    margin: 6px 0 10px;
+    padding-left: 20px;
+  }
 
-  .markdown-view li > p { margin: 0 0 8px; }
+  .markdown-view li > p {
+    margin: 0 0 8px;
+  }
 
-  .markdown-view li > p:last-child { margin-bottom: 0; }
+  .markdown-view li > p:last-child {
+    margin-bottom: 0;
+  }
 
   .markdown-view li > .md-table-wrapper,
-  .markdown-view li > .md-code-card { margin: 8px 0; }
+  .markdown-view li > .md-code-card {
+    margin: 8px 0;
+  }
 
   .markdown-view blockquote {
     margin: 8px 0;
@@ -256,11 +271,19 @@
     transition: background-color 120ms var(--ease-studio);
   }
 
-  .pop-item:hover { background: var(--bg-intent-hover); }
+  .pop-item:hover {
+    background: var(--bg-intent-hover);
+  }
 
-  .pop-item.is-selected { background: var(--accent-soft); }
+  .pop-item.is-selected {
+    background: var(--accent-soft);
+  }
 
-  .pop-divider { height: 1px; background: var(--border-hairline); margin: 5px 0; }
+  .pop-divider {
+    height: 1px;
+    background: var(--border-hairline);
+    margin: 5px 0;
+  }
 
   /* TokenGate */
   .app-shell-auth {
@@ -329,7 +352,9 @@
     cursor: pointer;
     min-width: 0;
     overflow-wrap: anywhere;
-    transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio);
   }
 
   .check-row:hover {

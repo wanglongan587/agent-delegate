@@ -18,8 +18,7 @@ import type {
   ComposerShellProps,
 } from './composer-shell-types.js';
 
-export type {ComposerActionItem, ComposerOverflowReport
-};
+export type { ComposerActionItem, ComposerOverflowReport };
 
 export function ComposerShell({
   banner,
@@ -92,8 +91,7 @@ export function ComposerShell({
     ],
   );
 
-  const hasOverflow =
-    layout.structuredOverflow.length > 0 || layout.legacyOverflow.length > 0;
+  const hasOverflow = layout.structuredOverflow.length > 0 || layout.legacyOverflow.length > 0;
 
   useEffect(() => {
     if ((!hasOverflow || disabled) && overflowOpen) {

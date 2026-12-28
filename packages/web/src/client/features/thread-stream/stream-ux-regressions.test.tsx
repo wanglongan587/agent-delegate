@@ -18,7 +18,11 @@ import { CenterEditorialStream } from './index.js';
 import { TurnToolGroup } from './components/TurnToolGroup.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { bootstrapTokenFromLocation } from '../../shared/api/auth.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  getSharedWsClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from './model.js';
 import { usePlanStore } from '../plan-dag/model.js';
 
@@ -374,7 +378,13 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
             return makeJsonResponse(200, {
               ok: true,
               scannedAt: '2026-12-06T00:00:00.000Z',
-              host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+              host: {
+                platform: 'win32',
+                arch: 'x64',
+                release: '10.0',
+                nodeVersion: 'v22.22.0',
+                isWsl: false,
+              },
               supervisorBackend: 'process_group',
               sqliteWal: true,
               stateDir: 'C:/state',
@@ -425,7 +435,10 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       });
 
       assert.equal(dom.window.location.hash.includes('token='), false);
-      assert.equal(dom.window.sessionStorage.getItem('agent_delegate_daemon_token'), 'tok_same_doc_leak');
+      assert.equal(
+        dom.window.sessionStorage.getItem('agent_delegate_daemon_token'),
+        'tok_same_doc_leak',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -558,9 +571,11 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       assert.equal((truncatedBlock.textContent ?? '').includes('> 2 MiB 已跳过正文'), false);
 
       // F03: hunk expand/collapse & context toggle
-      const authBlock = dom.container.querySelector('.diff-file-block[data-diff-path="src/auth.ts"]')!;
-      const contextToggleBtn = Array.from(authBlock.querySelectorAll('.diff-hunk-bar button')).find((b) =>
-        b.textContent?.includes('折叠上下文'),
+      const authBlock = dom.container.querySelector(
+        '.diff-file-block[data-diff-path="src/auth.ts"]',
+      )!;
+      const contextToggleBtn = Array.from(authBlock.querySelectorAll('.diff-hunk-bar button')).find(
+        (b) => b.textContent?.includes('折叠上下文'),
       ) as HTMLButtonElement | undefined;
       assert.ok(contextToggleBtn);
       assert.equal(contextToggleBtn.getAttribute('aria-expanded'), 'true');
@@ -580,11 +595,16 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
         authBlock.querySelectorAll('.diff-file-head button'),
       ).find((b) => b.textContent?.trim() === '还原')!;
       await dom.click(fileHeadRevertBtn);
-      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      const confirmRevertBtn = globalThis.document.querySelector(
+        'button[data-act="confirm-revert"]',
+      )!;
       await dom.click(confirmRevertBtn);
       assert.equal((authBlock.textContent ?? '').includes('已还原'), false);
       assert.equal(authBlock.classList.contains('is-reverted'), false);
-      assert.match(dom.container.querySelector('[role="alert"]')?.textContent ?? '', /Disk write failed/);
+      assert.match(
+        dom.container.querySelector('[role="alert"]')?.textContent ?? '',
+        /Disk write failed/,
+      );
 
       // Normal file-level revert works cleanly
       assert.ok(dom.container.querySelector('#composer-input'));
@@ -676,7 +696,9 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       await dom.render(createElement(CenterEditorialStream));
 
       // AD-23: persisted trace & TurnToolGroup aria-expanded toggle button
-      const toggleBtn = dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement;
+      const toggleBtn = dom.container.querySelector(
+        'button.turn-tool-group-toggle',
+      ) as HTMLButtonElement;
       assert.ok(toggleBtn);
       assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
       await dom.click(toggleBtn);
@@ -684,7 +706,9 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       assert.match(dom.container.textContent ?? '', /src\/auth\.ts/);
 
       // AD-23: clickable .turn-tool-row-file opens file tab in RightWorkbench
-      const inspectedBtn = dom.container.querySelector('button.turn-tool-row-file') as HTMLButtonElement;
+      const inspectedBtn = dom.container.querySelector(
+        'button.turn-tool-row-file',
+      ) as HTMLButtonElement;
       assert.ok(inspectedBtn);
       await dom.click(inspectedBtn);
       assert.equal(useAppStore.getState().focusedDiffFilePath, 'src/auth.ts');
@@ -706,7 +730,10 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
         useChatStore.setState({ selectedChannelId: 'ch_b' });
         await flushMicrotasks();
       });
-      assert.equal((dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value, '');
+      assert.equal(
+        (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value,
+        '',
+      );
       await dom.setInputValue(
         dom.container.querySelector('#composer-input') as HTMLTextAreaElement,
         'Channel B draft text',
@@ -728,7 +755,9 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
           legacySteps: [{ kind: 'search', text: 'grep token', status: 'running' }],
         }),
       );
-      const liveToggle = dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement;
+      const liveToggle = dom.container.querySelector(
+        'button.turn-tool-group-toggle',
+      ) as HTMLButtonElement;
       assert.equal(liveToggle.getAttribute('aria-expanded'), 'true');
       await dom.click(liveToggle);
       assert.equal(liveToggle.getAttribute('aria-expanded'), 'false');

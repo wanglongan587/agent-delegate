@@ -14,7 +14,11 @@ import { OpenCodeDriver } from '../adapters/drivers/opencode/index.js';
 import { PiDriver } from '../adapters/drivers/pi/index.js';
 import type { GroupService } from '../application/rooms/index.js';
 import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
-import type { DagOrchestrator, FolderSnapshotService, WorktreeManager } from '../application/plans/index.js';
+import type {
+  DagOrchestrator,
+  FolderSnapshotService,
+  WorktreeManager,
+} from '../application/plans/index.js';
 import {
   type ChannelQueueService,
   DaemonServiceError,

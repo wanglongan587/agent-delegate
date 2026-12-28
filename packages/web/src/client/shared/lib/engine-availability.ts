@@ -7,7 +7,11 @@ import {
   getEngineAvailability,
 } from '@agent-delegate/contracts';
 
-export { getEngineAvailability, selectAlternativeEngine, selectAvailableEngine } from '@agent-delegate/contracts';
+export {
+  getEngineAvailability,
+  selectAlternativeEngine,
+  selectAvailableEngine,
+} from '@agent-delegate/contracts';
 
 export function adapterDisplayName(adapterId: AdapterId): string {
   switch (adapterId) {
@@ -73,9 +77,7 @@ export function engineAvailabilityDetail(engine: ModelProbeEngineEntry): string 
   }
 }
 
-export function defaultModelForEngine(
-  engine: ModelProbeEngineEntry | undefined,
-): string | null {
+export function defaultModelForEngine(engine: ModelProbeEngineEntry | undefined): string | null {
   if (engine === undefined) {
     return null;
   }
@@ -115,14 +117,7 @@ type ExecutionFailureAction =
   | 'check_permission'
   | 'switch_model';
 
-type ExecutionFailureIcon =
-  | 'key'
-  | 'gauge'
-  | 'lock'
-  | 'shield'
-  | 'timer'
-  | 'wifi'
-  | 'alert';
+type ExecutionFailureIcon = 'key' | 'gauge' | 'lock' | 'shield' | 'timer' | 'wifi' | 'alert';
 
 export interface ExecutionFailurePresentation {
   readonly title: string;
@@ -331,7 +326,9 @@ export function getAgentAvailability(
       detail: '尚未获取引擎探测结果，暂按可用处理',
     };
   }
-  const anyUsableEngine = driversModels.engines.some((entry) => getEngineAvailability(entry).usable);
+  const anyUsableEngine = driversModels.engines.some(
+    (entry) => getEngineAvailability(entry).usable,
+  );
   if (!anyUsableEngine) {
     return {
       available: true,
@@ -366,4 +363,3 @@ export function getAgentAvailability(
     detail: engineAvailabilityDetail(engine),
   };
 }
-

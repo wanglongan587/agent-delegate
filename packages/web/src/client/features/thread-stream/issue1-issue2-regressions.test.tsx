@@ -384,7 +384,10 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
 
     // Persisted system failure message preserves TaskRoutingReceiptBar & suppresses misleading engine-switch CTA
     const receipts = dom.container.querySelectorAll('[data-testid="task-routing-receipt"]');
-    assert.ok(receipts.length >= 2, 'Both persisted failed turn and live pending card must show topology receipt');
+    assert.ok(
+      receipts.length >= 2,
+      'Both persisted failed turn and live pending card must show topology receipt',
+    );
     assert.equal(
       Array.from(dom.container.querySelectorAll('button')).some((b) =>
         b.textContent?.includes('使用 Claude Code 重试'),
@@ -393,7 +396,9 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
       'workspace_guard failure must NOT show misleading "使用 Claude Code 重试" engine switch CTA',
     );
     assert.ok(
-      Array.from(dom.container.querySelectorAll('button')).some((b) => b.textContent?.trim() === '重试'),
+      Array.from(dom.container.querySelectorAll('button')).some(
+        (b) => b.textContent?.trim() === '重试',
+      ),
       'Plain Retry button must remain available',
     );
 
@@ -411,7 +416,9 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
       useChatStore.getState().handleDomainEvent(runStartingEv);
     });
     assert.equal(useChatStore.getState().liveStreamsByRunId['run_fast_start']?.status, 'running');
-    assert.ok(useChatStore.getState().activeRunIdsByChannel[AUTO_CHANNEL.id]?.includes('run_fast_start'));
+    assert.ok(
+      useChatStore.getState().activeRunIdsByChannel[AUTO_CHANNEL.id]?.includes('run_fast_start'),
+    );
   });
 
   it('A4: sends per-message adapterOverride/modelOverride/effortOverride when manually overridden in auto-routing mode', async () => {
@@ -449,12 +456,15 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
           }
           if (init?.method === 'PATCH' && url.includes(`/api/channels/${AUTO_CHANNEL.id}`)) {
             patchedBodies.push(body);
-            return new Response(
-              JSON.stringify({ channel: { ...overriddenChannel, ...body } }),
-              { status: 200, headers: { 'Content-Type': 'application/json' } },
-            );
+            return new Response(JSON.stringify({ channel: { ...overriddenChannel, ...body } }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
           }
-          return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return new Response('{}', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         },
       }),
     );
@@ -491,7 +501,9 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
       (b) => b.textContent?.trim() === '发送',
     )!;
     await act(async () => {
-      sendBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }));
+      sendBtn.dispatchEvent(
+        new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
       await new Promise((r) => setTimeout(r, 20));
     });
 
@@ -499,7 +511,11 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
     assert.equal(postedBodies[0]!['adapterOverride'], 'codex');
     assert.equal(postedBodies[0]!['modelOverride'], 'gpt-6.3-astra');
     assert.equal(postedBodies[0]!['effortOverride'], 'xhigh');
-    assert.equal(patchedBodies.length, 1, 'One-turn manual override should clear back to auto-routing after send');
+    assert.equal(
+      patchedBodies.length,
+      1,
+      'One-turn manual override should clear back to auto-routing after send',
+    );
     assert.equal(patchedBodies[0]!['sessionAdapterOverride'], null);
   });
 
@@ -513,12 +529,15 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
           const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
           if (init?.method === 'PATCH' && url.includes(`/api/channels/${AUTO_CHANNEL.id}`)) {
             patches.push(body);
-            return new Response(
-              JSON.stringify({ channel: { ...AUTO_CHANNEL, ...body } }),
-              { status: 200, headers: { 'Content-Type': 'application/json' } },
-            );
+            return new Response(JSON.stringify({ channel: { ...AUTO_CHANNEL, ...body } }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
           }
-          return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return new Response('{}', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         },
       }),
     );
@@ -545,14 +564,16 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
     });
 
     await dom.render(createElement(CenterStream));
-    const triggerBtn = dom.container.querySelector<HTMLButtonElement>(
-      '[data-testid="composer-role-chip"]',
-    ) ?? Array.from(dom.container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('自动派工'),
-    )!;
+    const triggerBtn =
+      dom.container.querySelector<HTMLButtonElement>('[data-testid="composer-role-chip"]') ??
+      Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('自动派工'),
+      )!;
     assert.ok(triggerBtn, 'Composer auto-routing trigger button must exist');
     await act(async () => {
-      triggerBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }));
+      triggerBtn.dispatchEvent(
+        new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
       await new Promise((r) => setTimeout(r, 10));
     });
 
@@ -561,7 +582,9 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
     )!;
     assert.ok(astraBtn, 'Model picker must list gpt-6.3-astra');
     await act(async () => {
-      astraBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }));
+      astraBtn.dispatchEvent(
+        new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
       await new Promise((r) => setTimeout(r, 20));
     });
     assert.equal(patches.length, 1);
@@ -617,6 +640,9 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
         payload: { runId: 'run_aborted_1', channelId: AUTO_CHANNEL.id },
       });
     });
-    assert.equal(useAppStore.getState().latestRoutingReceiptByChannelId[AUTO_CHANNEL.id], undefined);
+    assert.equal(
+      useAppStore.getState().latestRoutingReceiptByChannelId[AUTO_CHANNEL.id],
+      undefined,
+    );
   });
 });

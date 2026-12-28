@@ -379,8 +379,7 @@ async function runServe(opts) {
       if (session.steeredFromAbort) {
         session.steeredFromAbort = false;
         const steeredReply =
-          scenarioCfg.replyText ||
-          `Steered opencode response: ${stripScenarioMarkers(promptText)}`;
+          scenarioCfg.replyText || `Steered opencode response: ${stripScenarioMarkers(promptText)}`;
         const textPart = {
           id: generateSafeSessionId('prt'),
           sessionID: session.id,
@@ -460,8 +459,7 @@ async function runServe(opts) {
       }
 
       if (scenario === 'rate-limit') {
-        const msg =
-          scenarioCfg.errorMessage || '429 Too Many Requests: rate limit exceeded';
+        const msg = scenarioCfg.errorMessage || '429 Too Many Requests: rate limit exceeded';
         await writeStreamChunk(process.stderr, `[fake-opencode] ${msg}\n`);
         broadcastSse({
           type: 'session.error',
@@ -702,7 +700,10 @@ async function runServe(opts) {
           await sleepAbortable(scenarioCfg.delayMs, abortController.signal);
           if (abortController.signal.aborted) {
             emitIdle();
-            return { info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'aborted' }, parts };
+            return {
+              info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'aborted' },
+              parts,
+            };
           }
         }
         const textPart = {
@@ -777,12 +778,13 @@ async function runServe(opts) {
           properties: { part: textPart, delta: textPart.text },
         });
       } else if (scenario === 'resume-memory') {
-        const sessionFile = path.join(
-          sessionsDir,
-          `${sanitizeSessionStorageKey(session.id)}.json`,
-        );
+        const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(session.id)}.json`);
         const priorState = readJsonFileSafe(sessionFile);
-        const { replyText, nextState } = processResumeMemoryTurn(session.id, promptText, priorState);
+        const { replyText, nextState } = processResumeMemoryTurn(
+          session.id,
+          promptText,
+          priorState,
+        );
         writeJsonFileAtomicPrivate(sessionFile, nextState);
         const textPart = {
           id: generateSafeSessionId('prt'),
@@ -957,7 +959,9 @@ async function runServe(opts) {
         const cleaned = stripScenarioMarkers(promptText);
         const reply =
           scenarioCfg.replyText ||
-          (cleaned.length > 0 ? `Hello from fake-opencode! Echo: ${cleaned}` : 'Hello from fake-opencode!');
+          (cleaned.length > 0
+            ? `Hello from fake-opencode! Echo: ${cleaned}`
+            : 'Hello from fake-opencode!');
         const textPart = {
           id: generateSafeSessionId('prt'),
           sessionID: session.id,
@@ -1110,7 +1114,8 @@ async function runServe(opts) {
             sess = {
               id,
               title: typeof persisted.title === 'string' ? persisted.title : `Session ${id}`,
-              directory: typeof persisted.directory === 'string' ? persisted.directory : process.cwd(),
+              directory:
+                typeof persisted.directory === 'string' ? persisted.directory : process.cwd(),
               time: { created: ts, updated: ts },
               turnIndex: Array.isArray(persisted.turns) ? persisted.turns.length : 0,
               resumed: true,
@@ -1760,7 +1765,9 @@ async function runBatch(opts) {
   const cleaned = stripScenarioMarkers(promptText);
   const reply =
     scenarioCfg.replyText ||
-    (cleaned.length > 0 ? `Hello from fake-opencode! Echo: ${cleaned}` : 'Hello from fake-opencode!');
+    (cleaned.length > 0
+      ? `Hello from fake-opencode! Echo: ${cleaned}`
+      : 'Hello from fake-opencode!');
   await writeJsonLine({
     type: 'text',
     timestamp: now(),
@@ -1792,9 +1799,12 @@ const DEFAULT_OPENCODE_MODELS = [
 ];
 
 async function runModels() {
-  const custom = typeof process.env.FAKE_OPENCODE_MODELS === 'string'
-    ? process.env.FAKE_OPENCODE_MODELS.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean)
-    : [];
+  const custom =
+    typeof process.env.FAKE_OPENCODE_MODELS === 'string'
+      ? process.env.FAKE_OPENCODE_MODELS.split(/[\r\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
   const models = custom.length > 0 ? custom : DEFAULT_OPENCODE_MODELS;
   await writeStreamChunk(process.stdout, `${models.join('\n')}\n`);
   process.exit(0);

@@ -266,8 +266,16 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     async resize(nextWidth: number, nextHeight = height): Promise<void> {
       await act(async () => {
         currentWidth = nextWidth;
-        Object.defineProperty(win, 'innerWidth', { value: nextWidth, configurable: true, writable: true });
-        Object.defineProperty(win, 'innerHeight', { value: nextHeight, configurable: true, writable: true });
+        Object.defineProperty(win, 'innerWidth', {
+          value: nextWidth,
+          configurable: true,
+          writable: true,
+        });
+        Object.defineProperty(win, 'innerHeight', {
+          value: nextHeight,
+          configurable: true,
+          writable: true,
+        });
         const matches = nextWidth <= 1023;
         for (const cb of mqlListeners) {
           cb({ matches, media: '(max-width: 1023px)' } as MediaQueryListEvent);
@@ -448,9 +456,24 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       updatedAt: '2026-12-19T00:00:00.000Z',
     };
     const members: ChannelMember[] = [
-      { channelId: roomChannel.id, rosterAgentId: 'ag_mp', roleInRoom: null, addedAt: '2026-12-19T00:00:00.000Z' },
-      { channelId: roomChannel.id, rosterAgentId: 'ag_ar', roleInRoom: null, addedAt: '2026-12-19T00:00:01.000Z' },
-      { channelId: roomChannel.id, rosterAgentId: 'ag_off', roleInRoom: null, addedAt: '2026-12-19T00:00:02.000Z' },
+      {
+        channelId: roomChannel.id,
+        rosterAgentId: 'ag_mp',
+        roleInRoom: null,
+        addedAt: '2026-12-19T00:00:00.000Z',
+      },
+      {
+        channelId: roomChannel.id,
+        rosterAgentId: 'ag_ar',
+        roleInRoom: null,
+        addedAt: '2026-12-19T00:00:01.000Z',
+      },
+      {
+        channelId: roomChannel.id,
+        rosterAgentId: 'ag_off',
+        roleInRoom: null,
+        addedAt: '2026-12-19T00:00:02.000Z',
+      },
     ];
     let handoffCardsMode: 'fail' | 'empty' = 'fail';
     const api = new ApiClient({
@@ -503,7 +526,9 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
     try {
       await dom.render(createElement(CenterEditorialStream));
       assert.equal(
-        (dom.container.querySelector('#room-next-reason')?.textContent ?? '').includes('正在读取房间成员'),
+        (dom.container.querySelector('#room-next-reason')?.textContent ?? '').includes(
+          '正在读取房间成员',
+        ),
         false,
         '空花名册但 initialDataLoaded=true 时不得卡在读取成员态',
       );
@@ -532,13 +557,20 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
         });
         await flushMicrotasks();
       });
-      assert.equal((dom.container.querySelector('#room-req-create') as HTMLButtonElement).disabled, false);
+      assert.equal(
+        (dom.container.querySelector('#room-req-create') as HTMLButtonElement).disabled,
+        false,
+      );
 
       // Open pick bar -> unavailable member disabled -> pick Main Planner -> switch to Architect -> Esc closes
       await dom.click(dom.container.querySelector('#room-pick-open')!);
-      const pickOffBtn = dom.container.querySelector('#room-pick-bar button[data-pick-agent="ag_off"]') as HTMLButtonElement;
+      const pickOffBtn = dom.container.querySelector(
+        '#room-pick-bar button[data-pick-agent="ag_off"]',
+      ) as HTMLButtonElement;
       assert.equal(pickOffBtn.disabled, true);
-      await dom.click(dom.container.querySelector('#room-pick-bar button[data-pick-agent="ag_mp"]')!);
+      await dom.click(
+        dom.container.querySelector('#room-pick-bar button[data-pick-agent="ag_mp"]')!,
+      );
       assert.equal(useChatStore.getState().draftByChannelId[roomChannel.id], '@"Main Planner" ');
 
       // Incoming arbitrary message does NOT wipe pickedAgentId while mention stays in draft
@@ -562,7 +594,10 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
         }));
         await flushMicrotasks();
       });
-      assert.match(dom.container.querySelector('#room-next-who')?.textContent ?? '', /Main Planner/);
+      assert.match(
+        dom.container.querySelector('#room-next-who')?.textContent ?? '',
+        /Main Planner/,
+      );
 
       // Switch pick replaces ONLY auto token, preserving user draft text
       await act(async () => {
@@ -570,8 +605,13 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
         await flushMicrotasks();
       });
       await dom.click(dom.container.querySelector('#room-pick-open')!);
-      await dom.click(dom.container.querySelector('#room-pick-bar button[data-pick-agent="ag_ar"]')!);
-      assert.equal(useChatStore.getState().draftByChannelId[roomChannel.id], '@Architect 请顺便检查超时');
+      await dom.click(
+        dom.container.querySelector('#room-pick-bar button[data-pick-agent="ag_ar"]')!,
+      );
+      assert.equal(
+        useChatStore.getState().draftByChannelId[roomChannel.id],
+        '@Architect 请顺便检查超时',
+      );
 
       // Re-open pick bar and close via Escape (M14-031)
       await dom.click(dom.container.querySelector('#room-pick-open')!);
@@ -706,7 +746,13 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
           const report: DoctorReport = {
             ok: true,
             scannedAt: '2026-12-19T00:00:00.000Z',
-            host: { platform: 'win32', arch: 'x64', release: '10', nodeVersion: 'v22.19.0', isWsl: false },
+            host: {
+              platform: 'win32',
+              arch: 'x64',
+              release: '10',
+              nodeVersion: 'v22.19.0',
+              isWsl: false,
+            },
             supervisorBackend: 'process_group',
             sqliteWal: true,
             stateDir: '/state',
@@ -734,7 +780,9 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
         }
         if (url.endsWith('/api/roster-agents') && init?.method === 'POST') {
           createdBody = JSON.parse(String(init.body ?? '{}'));
-          return makeJsonResponse(201, { agent: makeAgent('ag_new', '默认智能体 (Codex)', 'codex', true) });
+          return makeJsonResponse(201, {
+            agent: makeAgent('ag_new', '默认智能体 (Codex)', 'codex', true),
+          });
         }
         // Sparse {} responses for defensive Array.isArray checks
         return makeJsonResponse(200, {});
@@ -863,7 +911,11 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       assert.equal(modalEl.style.getPropertyValue('--modal-max-width'), '680px');
 
       // M16-029: SettingsView tablist aria-controls + tabpanel + ArrowRight/Left
-      useAppStore.setState({ authStatus: 'authenticated', activeView: 'settings', settingsSection: 'engines' });
+      useAppStore.setState({
+        authStatus: 'authenticated',
+        activeView: 'settings',
+        settingsSection: 'engines',
+      });
       await dom.render(createElement(SettingsView));
       const tabEngines = dom.container.querySelector('#settings-tab-engines') as HTMLButtonElement;
       assert.equal(tabEngines.getAttribute('aria-controls'), 'settings-panel-engines');
@@ -876,7 +928,9 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       useAppStore.setState({ themePreference: 'system', health: null, loading: false });
       await dom.render(createElement(GeneralView));
       assert.equal((dom.container.textContent ?? '').includes('/api/health'), false);
-      const sysRadio = dom.container.querySelector('[data-theme-option="system"]') as HTMLButtonElement;
+      const sysRadio = dom.container.querySelector(
+        '[data-theme-option="system"]',
+      ) as HTMLButtonElement;
       await dom.key(sysRadio, 'ArrowRight');
       assert.equal(useAppStore.getState().themePreference, 'light');
 
@@ -884,7 +938,14 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       useAppStore.setState({ rosterAgents: [makeAgent('ag_mp', 'Main Planner', 'codex', true)] });
       useChatStore.setState({
         channelMembers: {
-          ch_rm: [{ channelId: 'ch_rm', rosterAgentId: 'ag_mp', roleInRoom: null, addedAt: '2026-12-19T00:00:00.000Z' }],
+          ch_rm: [
+            {
+              channelId: 'ch_rm',
+              rosterAgentId: 'ag_mp',
+              roleInRoom: null,
+              addedAt: '2026-12-19T00:00:00.000Z',
+            },
+          ],
         },
       });
       await dom.render(
@@ -1032,7 +1093,8 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
           getToken: () => 'tok_wc',
           fetchImpl: async (url) => {
             if (url.includes('/diff')) return makeJsonResponse(200, emptyDiff);
-            if (url.includes('/worktrees')) return makeJsonResponse(200, { worktrees: [], snapshots: [] });
+            if (url.includes('/worktrees'))
+              return makeJsonResponse(200, { worktrees: [], snapshots: [] });
             return makeJsonResponse(200, {});
           },
         }),
@@ -1047,7 +1109,9 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
         selectedChannelId: chPlanner.id,
       });
       await dom.render(createElement(RightWorkbench));
-      const changesTab = dom.container.querySelector('[data-ev-tab="changes"]') as HTMLButtonElement;
+      const changesTab = dom.container.querySelector(
+        '[data-ev-tab="changes"]',
+      ) as HTMLButtonElement;
       await dom.key(changesTab, 'ArrowRight');
       assert.equal(
         dom.container.querySelector('[data-ev-tab="files"]')?.getAttribute('aria-selected'),
@@ -1109,8 +1173,18 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       baseRef: 'HEAD',
       headRef: 'integration/plan_narrow_1',
       dirtySnapshotCommit: null,
-      files: [{ filePath: 'src/a.ts', status: 'modified', oldPath: null, additions: 1, deletions: 0, hunks: [] }],
-      unifiedDiff: 'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,1 +1,2 @@\n const a = 1;\n+const b = 2;\n',
+      files: [
+        {
+          filePath: 'src/a.ts',
+          status: 'modified',
+          oldPath: null,
+          additions: 1,
+          deletions: 0,
+          hunks: [],
+        },
+      ],
+      unifiedDiff:
+        'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,1 +1,2 @@\n const a = 1;\n+const b = 2;\n',
       truncated: false,
     };
 
@@ -1144,7 +1218,13 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
           return makeJsonResponse(200, {
             ok: true,
             scannedAt: '2026-12-19T00:00:00.000Z',
-            host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.0.0', isWsl: false },
+            host: {
+              platform: 'win32',
+              arch: 'x64',
+              release: '10.0',
+              nodeVersion: 'v22.0.0',
+              isWsl: false,
+            },
             supervisorBackend: 'process_group',
             sqliteWal: true,
             stateDir: 'C:/state',
@@ -1467,9 +1547,15 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
           onConfirm: () => {},
         }),
       );
-      const confirmBtn = domFolder.container.querySelector('#btn-merge-confirm') as HTMLButtonElement | null;
+      const confirmBtn = domFolder.container.querySelector(
+        '#btn-merge-confirm',
+      ) as HTMLButtonElement | null;
       assert.ok(confirmBtn);
-      assert.equal(confirmBtn.disabled, false, 'Folder plan must not be deadlocked by git conflict readiness');
+      assert.equal(
+        confirmBtn.disabled,
+        false,
+        'Folder plan must not be deadlocked by git conflict readiness',
+      );
     } finally {
       await domFolder.cleanup();
     }
@@ -1495,9 +1581,15 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
           onConfirm: () => {},
         }),
       );
-      const confirmBtn = domBulk.container.querySelector('#btn-merge-confirm') as HTMLButtonElement | null;
+      const confirmBtn = domBulk.container.querySelector(
+        '#btn-merge-confirm',
+      ) as HTMLButtonElement | null;
       assert.ok(confirmBtn);
-      assert.equal(confirmBtn.disabled, true, 'Missing bulkAck must keep confirm disabled when bulkAccepted=true');
+      assert.equal(
+        confirmBtn.disabled,
+        true,
+        'Missing bulkAck must keep confirm disabled when bulkAccepted=true',
+      );
     } finally {
       await domBulk.cleanup();
     }
@@ -1529,14 +1621,16 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
             });
           }
           if (url.includes('/api/plans/plan_open_b/diff')) {
-            if (planDiffNull) return makeJsonResponse(404, { code: 'NOT_FOUND', message: 'missing' });
+            if (planDiffNull)
+              return makeJsonResponse(404, { code: 'NOT_FOUND', message: 'missing' });
             return makeJsonResponse(200, {
               planId: 'plan_open_b',
               baseRef: 'HEAD',
               headRef: 'integration/plan_open_b',
               dirtySnapshotCommit: null,
               files: [],
-              unifiedDiff: 'diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1,1 +1,2 @@\n const b = 1;\n+const c = 2;\n',
+              unifiedDiff:
+                'diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1,1 +1,2 @@\n const b = 1;\n+const c = 2;\n',
               truncated: false,
             });
           }
@@ -1545,7 +1639,12 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
               planId: 'plan_open_b',
               decisions: [],
               bulkAccepted: false,
-              mergeReadiness: { mainAhead: 0, conflictFiles: [], conflictCheckSupported: true, checkedAt: now },
+              mergeReadiness: {
+                mainAhead: 0,
+                conflictFiles: [],
+                conflictCheckSupported: true,
+                checkedAt: now,
+              },
             });
           }
           if (url.includes('/merge') && init?.method === 'POST') {
@@ -1602,7 +1701,11 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       decisions: {},
     });
     await useReviewStore.getState().prepare('plan_other_a', 'ws_r', 'ch_a');
-    assert.equal(useReviewStore.getState().planId, 'plan_open_b', 'Background prepare() must not hijack open review');
+    assert.equal(
+      useReviewStore.getState().planId,
+      'plan_open_b',
+      'Background prepare() must not hijack open review',
+    );
 
     // C1: confirmMerge must fail closed when loadPlanDiff returns null
     planDiffNull = true;
@@ -1772,15 +1875,28 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
           baseUrl: 'http://127.0.0.1:4123',
           getToken: () => 'tok_m',
           fetchImpl: async (url, init) => {
-            if (url.endsWith('/api/workspaces/ws_mem/memory') && (!init?.method || init.method === 'GET')) {
+            if (
+              url.endsWith('/api/workspaces/ws_mem/memory') &&
+              (!init?.method || init.method === 'GET')
+            ) {
               await staleMemGetGate;
               return makeJsonResponse(200, {
-                memory: { workspaceId: 'ws_mem', contentMarkdown: 'STALE', filePath: '/m.md', updatedAt: now },
+                memory: {
+                  workspaceId: 'ws_mem',
+                  contentMarkdown: 'STALE',
+                  filePath: '/m.md',
+                  updatedAt: now,
+                },
               });
             }
             if (url.endsWith('/api/workspaces/ws_mem/memory') && init?.method === 'PUT') {
               return makeJsonResponse(200, {
-                memory: { workspaceId: 'ws_mem', contentMarkdown: 'FRESH', filePath: '/m.md', updatedAt: now },
+                memory: {
+                  workspaceId: 'ws_mem',
+                  contentMarkdown: 'FRESH',
+                  filePath: '/m.md',
+                  updatedAt: now,
+                },
               });
             }
             return makeJsonResponse(200, {});
@@ -1819,7 +1935,12 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
           }
           if (url.endsWith('/api/roster-agents/ag_created_1/memo')) {
             return makeJsonResponse(200, {
-              memo: { rosterAgentId: 'ag_created_1', contentMarkdown: '', filePath: '/memo.md', updatedAt: now },
+              memo: {
+                rosterAgentId: 'ag_created_1',
+                contentMarkdown: '',
+                filePath: '/memo.md',
+                updatedAt: now,
+              },
             });
           }
           return makeJsonResponse(200, {});
@@ -1852,24 +1973,40 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       );
       assert.ok(newBtn, 'RosterView must show 新建角色 button');
       await domRoster.click(newBtn);
-      const nameInput = domRoster.container.querySelector('#roster-name-input') as HTMLInputElement | null;
+      const nameInput = domRoster.container.querySelector(
+        '#roster-name-input',
+      ) as HTMLInputElement | null;
       assert.ok(nameInput);
       await act(async () => {
-        const setter = Object.getOwnPropertyDescriptor(domRoster.window.HTMLInputElement.prototype, 'value')!.set!;
+        const setter = Object.getOwnPropertyDescriptor(
+          domRoster.window.HTMLInputElement.prototype,
+          'value',
+        )!.set!;
         setter.call(nameInput, 'New Guard');
-        nameInput.dispatchEvent(new domRoster.window.Event('input', { bubbles: true }) as unknown as Event);
+        nameInput.dispatchEvent(
+          new domRoster.window.Event('input', { bubbles: true }) as unknown as Event,
+        );
         await flushMicrotasks(2);
       });
-      const memoInput = domRoster.container.querySelector('#roster-memo-input') as HTMLTextAreaElement | null;
+      const memoInput = domRoster.container.querySelector(
+        '#roster-memo-input',
+      ) as HTMLTextAreaElement | null;
       if (memoInput !== null) {
         await act(async () => {
-          const setter = Object.getOwnPropertyDescriptor(domRoster.window.HTMLTextAreaElement.prototype, 'value')!.set!;
+          const setter = Object.getOwnPropertyDescriptor(
+            domRoster.window.HTMLTextAreaElement.prototype,
+            'value',
+          )!.set!;
           setter.call(memoInput, 'Remember boundary rules');
-          memoInput.dispatchEvent(new domRoster.window.Event('input', { bubbles: true }) as unknown as Event);
+          memoInput.dispatchEvent(
+            new domRoster.window.Event('input', { bubbles: true }) as unknown as Event,
+          );
           await flushMicrotasks(2);
         });
       }
-      const saveBtn = domRoster.container.querySelector('#btn-roster-save') as HTMLButtonElement | null;
+      const saveBtn = domRoster.container.querySelector(
+        '#btn-roster-save',
+      ) as HTMLButtonElement | null;
       assert.ok(saveBtn, '#btn-roster-save must exist');
       await domRoster.click(saveBtn);
       await flushMicrotasks(12);
@@ -1920,8 +2057,18 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
                       newLines: 2,
                       header: '@@ -1,1 +1,2 @@',
                       lines: [
-                        { kind: 'context', oldLineNo: 1, newLineNo: 1, content: 'export const x = 1;' },
-                        { kind: 'add', oldLineNo: null, newLineNo: 2, content: 'export const y = 2;' },
+                        {
+                          kind: 'context',
+                          oldLineNo: 1,
+                          newLineNo: 1,
+                          content: 'export const x = 1;',
+                        },
+                        {
+                          kind: 'add',
+                          oldLineNo: null,
+                          newLineNo: 2,
+                          content: 'export const y = 2;',
+                        },
                       ],
                       decision: null,
                     },
@@ -2018,7 +2165,11 @@ describe('Wave C Serial Integration, C1 CSS Cleanup & C2 A11y/Copy Regressions',
       );
       await flushMicrotasks(4);
       const cardText = domCard.container.textContent ?? '';
-      assert.equal(cardText.includes('+99'), false, 'PlanDeliveryCard must not display another plan diff totals');
+      assert.equal(
+        cardText.includes('+99'),
+        false,
+        'PlanDeliveryCard must not display another plan diff totals',
+      );
       assert.equal(cardText.includes('证据读取中'), true);
     } finally {
       await domCard.cleanup();

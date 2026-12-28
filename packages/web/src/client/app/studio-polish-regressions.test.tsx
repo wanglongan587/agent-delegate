@@ -15,7 +15,10 @@ import { CenterStream } from './CenterStream.js';
 import { RightWorkbench } from './RightWorkbench.js';
 import { StageHeader } from './StageHeader.js';
 import { ApiClient } from '../shared/api/api-client.js';
-import { adaptPlanDiffToScopedDiff, clearInFlightDiffRequests } from '../shared/lib/diff-adapter.js';
+import {
+  adaptPlanDiffToScopedDiff,
+  clearInFlightDiffRequests,
+} from '../shared/lib/diff-adapter.js';
 import {
   getSharedWsClient,
   makeScopedDiffKey,
@@ -148,7 +151,9 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     },
     async keyDown(el, key) {
       await act(async () => {
-        el.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        el.dispatchEvent(
+          new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        );
         await flushMicrotasks();
       });
     },
@@ -403,7 +408,11 @@ describe('Track 1 Polish (F1–F5) regressions', () => {
         `Tab label must follow decision-adjusted totals (+3 -1), got: ${tabBtn.textContent}`,
       );
       const tabTitle = tabBtn.getAttribute('title') ?? '';
-      assert.match(tabTitle, /已排除 1 处拒绝/, `Tab tooltip must note rejected exclusion: ${tabTitle}`);
+      assert.match(
+        tabTitle,
+        /已排除 1 处拒绝/,
+        `Tab tooltip must note rejected exclusion: ${tabTitle}`,
+      );
       assert.match(tabTitle, /\+4 -2/, `Tab tooltip must preserve raw totals (+4 -2): ${tabTitle}`);
 
       const totalsEl = dom.container.querySelector('#review-totals') as HTMLElement | null;
@@ -471,8 +480,13 @@ describe('Track 1 Polish (F1–F5) regressions', () => {
       );
       assert.match(tabText, /子任务变更.*加载异常/);
 
-      const explorerOverview = dom.container.querySelector('.fe-overview-row') as HTMLButtonElement | null;
-      assert.ok(explorerOverview, 'FileExplorerSidebar overview row must render when explorerOpen=true');
+      const explorerOverview = dom.container.querySelector(
+        '.fe-overview-row',
+      ) as HTMLButtonElement | null;
+      assert.ok(
+        explorerOverview,
+        'FileExplorerSidebar overview row must render when explorerOpen=true',
+      );
       assert.match(
         explorerOverview.textContent ?? '',
         /子任务变更/,

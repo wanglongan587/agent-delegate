@@ -186,11 +186,7 @@ export interface AppStoreActions {
     decision: PermissionDecision,
     reason?: string,
   ): Promise<void>;
-  pushNotification(
-    level: ClientNotification['level'],
-    title: string,
-    message: string,
-  ): void;
+  pushNotification(level: ClientNotification['level'], title: string, message: string): void;
   dismissNotification(id: string): void;
   tickClock(nowMs?: number): void;
   handleDomainEvent(event: EventEnvelope): void;

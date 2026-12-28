@@ -135,7 +135,9 @@
   .plan-cancel-trigger {
     opacity: 0.72;
     color: var(--text-muted);
-    transition: opacity 150ms var(--ease-studio), color 150ms var(--ease-studio);
+    transition:
+      opacity 150ms var(--ease-studio),
+      color 150ms var(--ease-studio);
   }
 
   .plan-cancel-trigger:hover,
@@ -151,21 +153,29 @@
     border: 1px solid var(--border-hairline);
     border-radius: var(--r-xl);
     padding: 16px;
-    box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-raised);
+    box-shadow:
+      inset 3px 0 0 0 var(--sig-attend),
+      var(--shadow-raised);
   }
 
   .center-stream .perm-surface.perm-surface--resolved {
-    box-shadow: inset 3px 0 0 0 var(--sig-add), var(--shadow-raised);
+    box-shadow:
+      inset 3px 0 0 0 var(--sig-add),
+      var(--shadow-raised);
   }
 
   .center-stream .perm-surface.perm-surface--denied {
-    box-shadow: inset 3px 0 0 0 var(--sig-del), var(--shadow-raised);
+    box-shadow:
+      inset 3px 0 0 0 var(--sig-del),
+      var(--shadow-raised);
   }
 
   .center-stream .perm-surface.is-targeted {
     outline: 2px solid var(--border-focus);
     outline-offset: 2px;
-    box-shadow: inset 3px 0 0 0 var(--sig-attend), 0 0 0 3px var(--sig-attend-soft);
+    box-shadow:
+      inset 3px 0 0 0 var(--sig-attend),
+      0 0 0 3px var(--sig-attend-soft);
   }
 
   .center-stream .perm-surface .why {
@@ -246,7 +256,9 @@
     align-items: center;
     justify-content: center;
     transform: scale(1);
-    transition: transform 220ms var(--ease-studio), opacity 220ms var(--ease-studio);
+    transition:
+      transform 220ms var(--ease-studio),
+      opacity 220ms var(--ease-studio);
   }
 
   @starting-style {
@@ -260,7 +272,9 @@
   .delivery-foot {
     opacity: 1;
     transform: translateY(0);
-    transition: opacity 220ms var(--ease-studio), transform 220ms var(--ease-studio);
+    transition:
+      opacity 220ms var(--ease-studio),
+      transform 220ms var(--ease-studio);
   }
 
   @starting-style {

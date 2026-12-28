@@ -70,7 +70,9 @@ export class SessionProcessPool<T extends PooledSessionProcess> {
 
   constructor(options?: { readonly idleTtlMs?: number }) {
     this.idleTtlMs =
-      options?.idleTtlMs !== undefined && Number.isFinite(options.idleTtlMs) && options.idleTtlMs >= 0
+      options?.idleTtlMs !== undefined &&
+      Number.isFinite(options.idleTtlMs) &&
+      options.idleTtlMs >= 0
         ? Math.trunc(options.idleTtlMs)
         : DEFAULT_SESSION_POOL_IDLE_TTL_MS;
   }
