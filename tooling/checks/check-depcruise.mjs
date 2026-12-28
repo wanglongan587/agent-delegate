@@ -25,7 +25,15 @@ function fixGuidanceForRule(ruleName, v) {
     case 'no-prod-to-test-or-testkit':
       return `Move shared production utilities out of "${v.to}" into a non-test module, or move test-only code out of "${v.from}".`;
     case 'contracts-isomorphic-isolation':
-      return `Keep packages/contracts (contracts) 100% pure Zod schemas; move Node/platform or upper-package logic out of "${v.from}".`;
+    case 'contracts-no-upper-packages':
+    case 'contracts-no-node-builtins':
+      return `Keep packages/contracts 100% pure Zod schemas; move Node/platform or upper-package logic out of "${v.from}".`;
+    case 'daemon-domain-no-node-io':
+      return `Remove Node I/O import "${v.to}" from pure domain module "${v.from}"; move I/O behind a ports/ interface implemented in adapters/.`;
+    case 'daemon-composition-no-cli':
+      return `Move shared utility "${v.to}" out of cli/ into config/ or ports/ so composition/ never depends on cli/.`;
+    case 'daemon-cli-direction':
+      return `Keep cli/ decoupled from "${v.to}"; use HTTP client endpoints, config/, or ports/ instead.`;
     case 'no-cross-package-deep-import':
       return `Replace deep cross-package relative import "${v.to}" in "${v.from}" with the target package's public workspace specifier (@agent-delegate/<pkg>).`;
     case 'daemon-no-reverse-into-server-or-transport':

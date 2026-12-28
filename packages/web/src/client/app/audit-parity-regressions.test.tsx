@@ -3,9 +3,7 @@ import { describe, it } from 'node:test';
 import type {
   Channel,
   DiffFileEntry,
-  ExecutionPlan,
   Message,
-  PlanDetailResponse,
   RosterAgent,
   ScopedDiffResponse,
   Workspace,
@@ -17,11 +15,11 @@ import { InboxEmptyState } from './inbox/InboxQueueList.js';
 import { InboxView } from './inbox/InboxView.js';
 import { RightWorkbench } from './RightWorkbench.js';
 import { CenterEditorialStream } from '../features/thread-stream/index.js';
-import { EmptyThreadStarter } from '../features/thread-stream/index.js';
-import { TurnToolGroup } from '../features/thread-stream/index.js';
+import { EmptyThreadStarter } from '../features/thread-stream/components/EmptyThreadStarter.js';
+import { TurnToolGroup } from '../features/thread-stream/components/TurnToolGroup.js';
 import { EvidenceArtifactsTab, EvidenceTerminalTab } from '../features/file-workbench/index.js';
 import { FileWorkbenchViewer } from '../features/file-workbench/index.js';
-import { ApiClient, ApiClientError } from '../shared/api/api-client.js';
+import { ApiClient } from '../shared/api/api-client.js';
 import { getVocab, resolveWorkspaceHead } from '../shared/lib/vocab.js';
 import { setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';

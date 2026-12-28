@@ -4,9 +4,9 @@ import type { DoctorReport, DriversModelsResponse, RosterAgent } from '@agent-de
 import { Window } from 'happy-dom';
 import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { LiveTurnExecutionSpine } from './index.js';
-import { TurnThinkingHeader } from './index.js';
-import { TurnToolGroup } from './index.js';
+import { LiveTurnExecutionSpine } from './components/LiveTurnExecutionSpine.js';
+import { TurnThinkingHeader } from './components/TurnThinkingHeader.js';
+import { TurnToolGroup } from './components/TurnToolGroup.js';
 import { SettingsView } from '../settings-doctor/index.js';
 import { presentExecutionFailure } from '../../shared/lib/engine-availability.js';
 import { createAppStore, useAppStore } from '../../shared/state/app-store.js';

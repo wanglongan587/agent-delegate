@@ -52,7 +52,6 @@ import {
   DIFF_FILE_STATUSES,
   DiffDecisionRequestSchema,
   DiffDecisionResponseSchema,
-  DiffFileStatSchema,
   DiffFileStatusSchema,
   DiffRevertRequestSchema,
   DiffRevertResponseSchema,

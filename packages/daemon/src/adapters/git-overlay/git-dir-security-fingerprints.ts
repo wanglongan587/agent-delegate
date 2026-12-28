@@ -2,20 +2,11 @@ import crypto from 'node:crypto';
 import { getErrnoCode } from '../../config/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { scanAlternatesForBlockingEntries } from './git-alternates-and-symref-guard.js';
-import { scanGitConfigReferencedPaths } from './git-config-guard.js';
 import { fingerprintWorktreePath, hashRegularFileNoFollow } from './git-exec-and-fingerprints.js';
 import {
-  classifyDirentKind,
   GIT_MODULES_SKIP_SUBDIRS,
   isDaemonManagedDelegateRef,
-  MUTATING_PSEUDOREFS,
-  NON_REGULAR_HEAD_SENTINEL,
-  ROOT_DOT_GIT_META_KEY,
-  detectBlockingSpecialEntry,
   readGitHeadRefRaw,
-  readSmallRegularFileTrimmed,
-  resolveDotGitTargetDir,
   safeReadlink,
 } from './git-fs-primitives.js';
 

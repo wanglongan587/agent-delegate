@@ -23,9 +23,7 @@ import {
 import {
   ByteOffsetLineFramer,
   DEFAULT_MAX_LINE_BYTES,
-  type OversizedLineInfo,
   prepareRunLogFiles,
-  type StdoutLineFrame,
 } from './byte-offset-streamer.js';
 import { createManagedStdinControls } from './managed-stdin-io.js';
 import {

@@ -12,7 +12,8 @@ import type {
   TaskRoutingReceipt,
   Workspace,
 } from '@agent-delegate/contracts';
-import { MemoryRulesView, RoutingGroupEditor, TaskRoutingReceiptBar } from './index.js';
+import { RoutingGroupEditor } from './RoutingGroupEditor.js';
+import { MemoryRulesView, TaskRoutingReceiptBar } from './index.js';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog.js';
 import { UnifiedComposer } from '../composer/index.js';
 import { ApiClient } from '../../shared/api/api-client.js';

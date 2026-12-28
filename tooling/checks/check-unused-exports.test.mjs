@@ -86,6 +86,80 @@ describe('tooling/checks/check-unused-exports', () => {
     }
   });
 
+  it('blocks dead export* barrels, dead TSX components, and feature interface exports with 0 cross-feature prod consumers', () => {
+    const { root, baselinePath } = makeTempWorkspace();
+    try {
+      // Dead export* barrel imported only by a test
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/sub'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'packages/daemon/src/sub/real.ts'), 'export const realFn = () => 1;\n');
+      fs.writeFileSync(path.join(root, 'packages/daemon/src/sub/index.ts'), "export * from './real.js';\n");
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/sub/real.test.ts'),
+        "import { realFn } from './index.js';\nconsole.log(realFn);\n",
+      );
+
+      // Web feature barrel & dead TSX component
+      const featDir = path.join(root, 'packages/web/src/client/features/demo');
+      fs.mkdirSync(featDir, { recursive: true });
+      fs.writeFileSync(path.join(root, 'packages/web/package.json'), JSON.stringify({ name: '@agent-delegate/web' }));
+      fs.writeFileSync(
+        path.join(featDir, 'DeadPanel.tsx'),
+        'export function DeadPanel() { return null; }\n',
+      );
+      fs.writeFileSync(
+        path.join(featDir, 'DemoView.tsx'),
+        'export function DemoView() { return null; }\n',
+      );
+      fs.writeFileSync(
+        path.join(featDir, 'index.ts'),
+        "export { DeadPanel } from './DeadPanel.js';\nexport { DemoView } from './DemoView.js';\n",
+      );
+      fs.writeFileSync(
+        path.join(featDir, 'interface.json'),
+        JSON.stringify({
+          owner: '@agent-delegate/web',
+          modules: {
+            './index.ts': {
+              exports: ['DeadPanel', 'DemoView'],
+              purpose: 'Demo feature public view used by app shell.',
+            },
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(featDir, 'demo.test.tsx'),
+        "import { DeadPanel, DemoView } from './index.js';\nconsole.log(DeadPanel, DemoView);\n",
+      );
+      fs.mkdirSync(path.join(root, 'packages/web/src/client/app'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/web/src/client/app/App.tsx'),
+        "import { DemoView } from '../features/demo/index.js';\nexport const App = () => DemoView;\n",
+      );
+
+      const res = checkUnusedExports({ repoRoot: root, baselinePath });
+      assert.equal(res.ok, false);
+      const rules = res.violations.map((v) => `${v.rule}:${v.path}#${v.symbol}`);
+      assert.ok(
+        rules.some((r) => r.startsWith('dead-reexport-barrel:packages/daemon/src/sub/index.ts#')),
+        `Expected dead-reexport-barrel, got ${rules.join(', ')}`,
+      );
+      assert.ok(
+        rules.some((r) => r.includes('unused-tsx-component-export') && r.includes('DeadPanel')),
+        `Expected unused-tsx-component-export DeadPanel, got ${rules.join(', ')}`,
+      );
+      assert.ok(
+        rules.some((r) => r.includes('unused-feature-export') && r.includes('DeadPanel')),
+        `Expected unused-feature-export DeadPanel, got ${rules.join(', ')}`,
+      );
+      assert.ok(
+        !rules.some((r) => r.includes('DemoView')),
+        `DemoView IS consumed by app/App.tsx and must pass, got ${rules.join(', ')}`,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('extracts scoped and unscoped npm package names while ignoring relative, node:, and subpath specifiers', () => {
     assert.equal(extractBarePackageName('zod'), 'zod');
     assert.equal(extractBarePackageName('zod/v4'), 'zod');

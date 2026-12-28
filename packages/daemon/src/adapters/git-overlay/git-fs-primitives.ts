@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { getErrnoCode } from '../../config/index.js';
 
@@ -33,16 +32,6 @@ export const HEAD_SYMREF_MAX_HOPS = 8;
 export const GIT_ALTERNATES_MAX_LINES = 64;
 export const GIT_ALTERNATES_MAX_DEPTH = 5;
 export const GIT_ALTERNATES_DIR_SCAN_MAX_ENTRIES = 512;
-
-export const GIT_ENV_VARS_TO_UNSET = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
-  'GIT_COMMON_DIR',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_NAMESPACE',
-] as const;
 
 export function safeReadlink(absPath: string): string {
   try {

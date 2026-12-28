@@ -5,8 +5,8 @@ import { Window } from 'happy-dom';
 import { act, createElement, StrictMode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CenterEditorialStream } from './index.js';
-import { TurnThinkingHeader } from './index.js';
-import { TurnToolGroup } from './index.js';
+import { TurnThinkingHeader } from './components/TurnThinkingHeader.js';
+import { TurnToolGroup } from './components/TurnToolGroup.js';
 import {
   codexMarkdownUrlTransform,
   MarkdownView,

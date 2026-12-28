@@ -26,9 +26,7 @@ import {
   pathExistsNoFollow,
   resolveDotGitTargetDir,
   resolveOptionalGitCommonDir,
-  safeReadlink,
   safeRealpathOrSelf,
-  WORKSPACE_GIT_CONTROL_FILES,
   type WorkspaceBlockingHit,
 } from './git-fs-primitives.js';
 

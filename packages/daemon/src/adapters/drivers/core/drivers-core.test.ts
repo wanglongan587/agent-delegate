@@ -22,7 +22,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { resolveStatePaths } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { captureWorkspaceBaseline, SessionOverlay, verifyAllowPaths } from '../../git-overlay/index.js';
+import { captureWorkspaceBaseline } from '../../git-overlay/baseline-scanner.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
+import { verifyAllowPaths } from '../../git-overlay/workspace-allow-paths-verifier.js';
 import { evaluatePostTurnAllowPaths } from '../../../application/runs/post-turn-verifier.js';
 import { checkPathsAgainstAllowPaths } from '../../../domain/allow-paths/path-policy.js';
 import {

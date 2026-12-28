@@ -6,7 +6,7 @@ import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type { Channel, RosterAgent, Workspace } from '@agent-delegate/contracts';
 import { WorkspaceCommandPalette as CommandPalette } from './WorkspaceCommandPalette.js';
-import { SystemLogDock } from '../features/thread-stream/index.js';
+import { SystemLogDock } from '../features/thread-stream/components/SystemLogDock.js';
 import { SettingsView } from '../features/settings-doctor/index.js';
 import { formatModShortcut, isMacPlatform } from '../shared/lib/platform.js';
 import { useAppStore } from '../shared/state/app-store.js';

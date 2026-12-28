@@ -141,25 +141,6 @@ async function createDomCtx(): Promise<DomCtx> {
   };
 }
 
-type Rgba = { r: number; g: number; b: number; a: number };
-
-function blend(fg: Rgba, bg: Rgba): Rgba {
-  return {
-    r: Math.round(fg.r * fg.a + bg.r * (1 - fg.a)),
-    g: Math.round(fg.g * fg.a + bg.g * (1 - fg.a)),
-    b: Math.round(fg.b * fg.a + bg.b * (1 - fg.a)),
-    a: 1,
-  };
-}
-
-function resolveVar(vars: Record<string, string>, name: string, depth = 0): string {
-  assert.ok(depth < 8, `Circular CSS variable reference: ${name}`);
-  const raw = vars[name];
-  assert.ok(raw, `Missing CSS variable ${name}`);
-  const ref = /^var\((--[a-z0-9-]+)\)$/i.exec(raw);
-  return ref ? resolveVar(vars, ref[1]!, depth + 1) : raw;
-}
-
 const sampleWs: Workspace = {
   id: 'ws_t2',
   name: 'track2-design-repo',

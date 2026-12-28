@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import { getErrnoCode } from '../../config/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execGitRaw } from './git-exec-and-fingerprints.js';
 import {
   isDaemonManagedDelegateRef,
   MUTATING_PSEUDOREFS,

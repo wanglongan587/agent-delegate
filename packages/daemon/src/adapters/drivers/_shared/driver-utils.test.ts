@@ -24,7 +24,8 @@ import { awaitAbortedProbes, probeCliVersion, runProbeCommand, withProbeAbortSig
 import { buildToolDescription, looksLikeAuthFile, normalizeToolResultContent, parseJsonlFrame, safeNonNegativeInt, safeNonNegativeNumber, type StdoutLineFrame, StderrTail, toRawLogPointer } from './driver-utils.js';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { SessionOverlay, type SessionOverlayOptions } from '../../git-overlay/index.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
+import { type SessionOverlayOptions } from '../../git-overlay/types.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 import { McpPermissionServer } from '../core/mcp-permission-server.js';
@@ -306,7 +307,15 @@ describe('drivers/_shared/driver-utils (pure helpers)', () => {
         }),
       );
 
-      await waitForCondition(() => fs.existsSync(parentPidFile) && fs.existsSync(childPidFile), 5000);
+      const hasPositivePid = (pidFile: string): boolean => {
+        try {
+          const parsed = Number(fs.readFileSync(pidFile, 'utf8').trim());
+          return Number.isInteger(parsed) && parsed > 0;
+        } catch {
+          return false;
+        }
+      };
+      await waitForCondition(() => hasPositivePid(parentPidFile) && hasPositivePid(childPidFile), 5000);
       const parentPid = Number(fs.readFileSync(parentPidFile, 'utf8').trim());
       const gcPid = Number(fs.readFileSync(childPidFile, 'utf8').trim());
       cleanupPids.push(parentPid, gcPid);

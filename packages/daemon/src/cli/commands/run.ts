@@ -8,7 +8,7 @@ import {
   type TrustMode,
 } from '@agent-delegate/contracts';
 import { CliUsageError } from '../args.js';
-import { DaemonHttpError, requestDaemonJson } from '../http-client.js';
+import { DaemonHttpError, requestDaemonJson } from '../../config/daemon-http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
 import { type DaemonTarget, describeDaemonHttpError, resolveDaemonTarget, sleepMs } from './command-helpers.js';

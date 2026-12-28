@@ -8,7 +8,6 @@ import {
   type AdapterId,
   type CanonicalAgentEvent,
   DEFAULT_DRIVER_CAPABILITIES,
-  type GroupRoom,
   PlanDetailResponseSchema,
   type PlannerChannel,
   SubtaskLogsResponseSchema,

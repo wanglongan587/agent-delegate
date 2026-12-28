@@ -20,7 +20,7 @@ import type { DaemonRouteDefinition, DaemonServerAddress } from '../transport/ht
 import { isDeadProcState, isPidAlive, readProcStat } from '../config/proc-identity.js';
 import { ProcessSupervisor } from '../adapters/supervisor/process-supervisor.js';
 import type { ReconciledRunSummary } from '../adapters/supervisor/reconciler.js';
-import { probeDaemonHealth } from '../cli/http-client.js';
+import { probeDaemonHealth } from '../config/daemon-http-client.js';
 
 export interface DaemonServeConfigureContext {
   readonly server: DaemonServer;

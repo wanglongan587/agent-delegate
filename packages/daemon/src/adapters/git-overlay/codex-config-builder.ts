@@ -1,4 +1,5 @@
 import { resolveCodexSandboxPolicy } from '../../ports/workspace-vcs.js';
+export { resolveCodexSandboxPolicy };
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,7 +41,6 @@ function tomlMultilineBasicString(value: string, label: string): string {
   return JSON.stringify(value);
 }
 
-export { resolveCodexSandboxPolicy };
 
 function stripTomlCommentOutsideQuotes(line: string): string {
   let inDouble = false;

@@ -873,6 +873,73 @@ describe('tooling/checks/check-docs', () => {
     }
   });
 
+  it('enforces module README boundary card rules and ARCHITECTURE.md <-> .depcruise.cjs consistency', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-arch-'));
+    try {
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/domain/plan'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/adapters/bus'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/web/src/client/shared'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/web/src/client/features/plan-dag'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/test-kit/src'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/domain/plan/mod.ts'),
+        'export const planReady = true;\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/README.md'),
+        [
+          '# daemon',
+          '<!-- @symbols: ./src/domain/plan/mod.ts#planReady -->',
+          '## 职责',
+          '- Core daemon.',
+          '## 非职责',
+          '- No UI.',
+          '## 核心不变量',
+          '- Pure domain.',
+          '',
+        ].join('\n'),
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/test-kit/README.md'),
+        '# test-kit\n## 职责\n- Helpers.\n## 非职责\n- No prod.\n## 核心不变量\n- devOnly.\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'ARCHITECTURE.md'),
+        'Layers: `domain/`, `adapters/`, `bus/`, `shared/`, `features/`, `plan-dag`.\n',
+      );
+      fs.writeFileSync(
+        path.join(root, '.depcruise.cjs'),
+        `module.exports = { forbidden: [{ from: { path: 'domain|adapters|shared|features' }, to: { path: 'domain' } }] };\n`,
+      );
+
+      const okRes = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(okRes.ok, true, formatDocsReport(okRes));
+
+      // Trigger oversized README, missing sections, missing @symbols, and ARCHITECTURE/.depcruise drift
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/README.md'),
+        `${Array.from({ length: 62 }, (_, i) => `line ${i + 1}`).join('\n')}\n`,
+      );
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/mystery'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/web/src/client/features/unlisted-slice'), {
+        recursive: true,
+      });
+
+      const failRes = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(failRes.ok, false);
+      const rules = new Set(failRes.violations.map((v) => v.rule));
+      assert.equal(rules.has('module-readme-line-budget'), true);
+      assert.equal(rules.has('module-readme-missing-sections'), true);
+      assert.equal(rules.has('module-readme-missing-live-symbols'), true);
+      assert.equal(rules.has('architecture-depcruise-drift'), true);
+      assert.match(formatDocsReport(failRes), /mystery/);
+      assert.match(formatDocsReport(failRes), /unlisted-slice/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies the live repository passes checkDocs with zero violations', () => {
     const res = checkDocs();
     assert.equal(res.ok, true, formatDocsReport(res));

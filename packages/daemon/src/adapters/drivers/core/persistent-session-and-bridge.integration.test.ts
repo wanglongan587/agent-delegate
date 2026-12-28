@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { describe, it } from 'node:test';
@@ -40,7 +39,8 @@ import { PiDriver } from '../pi/pi-driver.js';
 import type { PlannerMcpToolHandlers } from './mcp-permission-server.js';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { SessionOverlay, type SessionOverlayOptions } from '../../git-overlay/index.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
+import { type SessionOverlayOptions } from '../../git-overlay/types.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from './permission-broker.js';
 import { McpPermissionServer } from './mcp-permission-server.js';

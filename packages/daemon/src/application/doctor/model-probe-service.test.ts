@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   DriversModelsResponseSchema,
   type AdapterId,
@@ -17,14 +16,12 @@ import { OpenCodeDriver } from '../../adapters/drivers/opencode/opencode-driver.
 import { PiDriver } from '../../adapters/drivers/pi/pi-driver.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/index.js';
-import { SessionOverlay } from '../../adapters/git-overlay/index.js';
+import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/index.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
 import { DoctorService } from './doctor-service.js';
 import { stripJsoncCommentsAndTrailingCommas } from '../../config/jsonc.js';
 import { ModelProbeService } from './model-probe-service.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_CLAUDE = path.join(HARNESS_DIR, 'fake-claude');
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');

@@ -1,6 +1,6 @@
 import type { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { DAEMON_VERSION } from '../transport/http/metadata.js';
+import { DAEMON_VERSION } from '../ports/runtime.js';
 import {
   CliRuntimeError,
   CliUsageError,

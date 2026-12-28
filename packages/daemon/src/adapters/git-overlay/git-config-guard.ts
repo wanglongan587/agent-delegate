@@ -8,7 +8,6 @@ import {
   GIT_CONFIG_MAX_INCLUDE_DEPTH,
   GIT_CONFIG_MAX_INCLUDE_VISITS,
   readRegularFileSafeFollow,
-  safeRealpathOrSelf,
 } from './git-fs-primitives.js';
 
 interface ParsedGitConfigPaths {

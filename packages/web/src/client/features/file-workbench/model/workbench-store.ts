@@ -20,7 +20,7 @@ import {
 
 let refreshDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function createWorkbenchStore() {
+function createWorkbenchStore() {
   return create<WorkbenchStore>()((set, get) => ({
     ...toInitialWorkbenchSnapshot(),
 

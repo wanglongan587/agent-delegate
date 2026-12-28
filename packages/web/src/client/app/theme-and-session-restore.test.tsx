@@ -763,7 +763,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
     let roomCards: readonly RequirementCard[] = [];
     let handoffDone = false;
 
-    const api = createRecordedApi(recorded, (url, init, method) => {
+    const api = createRecordedApi(recorded, (url, _init, method) => {
       if (url.endsWith('/api/roster-agents')) {
         return makeJsonResponse(200, { agents: [proAgent, conAgent] });
       }

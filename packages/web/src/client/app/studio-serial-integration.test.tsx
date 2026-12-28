@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type {
   Channel,
@@ -21,9 +20,10 @@ import { MemoryRulesView, RosterView } from '../features/roster-library/index.js
 import { DiffFileBlock } from '../features/diff-review/index.js';
 import { RightWorkbench } from './RightWorkbench.js';
 import { RoomMembersModal, useRoomCardsStore } from '../features/rfc-room/index.js';
-import { DropDeliveryDialog } from '../features/diff-review/index.js';
-import { MergeReceiptDialog } from '../features/diff-review/index.js';
-import { GeneralView, SettingsView } from '../features/settings-doctor/index.js';
+import { DropDeliveryDialog } from '../features/diff-review/components/DropDeliveryDialog.js';
+import { MergeReceiptDialog } from '../features/diff-review/components/MergeReceiptDialog.js';
+import { GeneralView } from '../features/settings-doctor/GeneralView.js';
+import { SettingsView } from '../features/settings-doctor/index.js';
 import { CenterEditorialStream } from '../features/thread-stream/index.js';
 import { PlanDeliveryCard } from '../features/plan-dag/index.js';
 import { Modal } from '../shared/ui/Modal.js';

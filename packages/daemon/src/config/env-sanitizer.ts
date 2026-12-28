@@ -11,6 +11,75 @@ const FORBIDDEN_TOKEN_ENV_KEYS_LOWER: ReadonlySet<string> = new Set(
   FORBIDDEN_TOKEN_ENV_KEYS.map((key) => key.toLowerCase()),
 );
 
+const GIT_OVERRIDE_ENV_KEYS_UPPER: ReadonlySet<string> = new Set<string>([
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_NAMESPACE',
+  'GIT_QUARANTINE_PATH',
+  'GIT_PREFIX',
+  'GIT_SUPER_PREFIX',
+]);
+
+const SCRUBBED_SENSITIVE_ENV_KEYS_UPPER: ReadonlySet<string> = new Set<string>([
+  'DAEMON_TOKEN',
+  'SESSION_MCP_TOKEN',
+]);
+
+const MSYS_SHELL_ENV_KEYS_UPPER: ReadonlySet<string> = new Set<string>(['MSYSTEM']);
+
+/**
+ * Builds a scrubbed subprocess environment suitable for `git` / `gh` and diagnostic probes:
+ * - Drops empty, `=`, and NUL-containing keys/values.
+ * - Case-insensitively strips `MSYSTEM` (prevents Git Bash `0xC0000005` crashes on Windows),
+ *   all repo-binding `GIT_*` override variables, `DAEMON_TOKEN`, `SESSION_MCP_TOKEN`, and all
+ *   `AGENT_DELEGATE_*` variables.
+ * - Forces `GIT_TERMINAL_PROMPT=0` so headless calls never hang waiting for interactive input.
+ * - Applies `explicitOverrides` without mutating `baseEnv`.
+ */
+export function buildScrubbedEnv(
+  explicitOverrides?: Readonly<Record<string, string | undefined>>,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const cleanEnv: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (!isValidEnvEntry(key, value)) {
+      continue;
+    }
+    const upperKey = key.toUpperCase();
+    if (upperKey.startsWith('AGENT_DELEGATE_')) {
+      continue;
+    }
+    if (SCRUBBED_SENSITIVE_ENV_KEYS_UPPER.has(upperKey)) {
+      continue;
+    }
+    if (GIT_OVERRIDE_ENV_KEYS_UPPER.has(upperKey)) {
+      continue;
+    }
+    if (MSYS_SHELL_ENV_KEYS_UPPER.has(upperKey)) {
+      continue;
+    }
+    cleanEnv[key] = value;
+  }
+
+  cleanEnv['GIT_TERMINAL_PROMPT'] = '0';
+
+  if (explicitOverrides !== undefined) {
+    for (const [key, value] of Object.entries(explicitOverrides)) {
+      if (value === undefined) {
+        delete cleanEnv[key];
+      } else if (isValidEnvEntry(key, value)) {
+        cleanEnv[key] = value;
+      }
+    }
+  }
+
+  return cleanEnv;
+}
+
 interface SanitizeChildEnvOptions {
   readonly adapterId?: AdapterId;
   readonly claudeConfigDir?: string | null;

@@ -10,6 +10,7 @@ import {
   getEngineAvailability,
 } from '@agent-delegate/contracts';
 import type { ProbingDriverRegistryPort as DriverRegistry } from '../../ports/agent-driver.js';
+import { buildScrubbedEnv } from '../../config/env-sanitizer.js';
 import { awaitAbortedProbes, runProbeCommand, withProbeAbortSignal } from '../../config/probe-runner.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 
@@ -344,7 +345,7 @@ export class DoctorService {
     const res = await runProbeCommand({
       binary: this.gitBinary,
       args: ['--version'],
-      env: this.env ?? process.env,
+      env: buildScrubbedEnv(undefined, this.env ?? process.env),
       cwd: this.probeCwd,
       timeoutMs,
       signal,

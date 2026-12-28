@@ -9,7 +9,6 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import {
   type RawLogPointer,
 } from '@agent-delegate/contracts';
-import { initializeStateRoot } from '../../config/index.js';
 import { toRawLogPointer } from '../../adapters/drivers/_shared/driver-utils.js';
 import { ClaudeStreamParser } from '../../adapters/drivers/claude-code/claude-stream-parser.js';
 import { createCodexExecState, parseCodexExecLine } from '../../adapters/drivers/codex/codex-exec-parser.js';

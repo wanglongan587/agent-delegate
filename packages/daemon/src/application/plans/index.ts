@@ -38,7 +38,6 @@ export {
   type VerifySubtaskAllowPathsResult,
   type WorktreeManagerOptions,
 } from './worktree-types.js';
-export { buildScrubbedEnv } from './worktree-git-parsers.js';
 export { runSilentGitInit } from './worktree-git-runner.js';
 export * from './worktree-manager.js';
 export * from './worktree-snapshot-service.js';

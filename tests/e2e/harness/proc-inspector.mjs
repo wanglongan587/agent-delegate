@@ -153,7 +153,7 @@ export function collectDescendantPids(rootPid) {
     set.add(cpid);
   };
 
-  let procEntries = [];
+  let procEntries;
   try {
     procEntries = fs.readdirSync('/proc');
   } catch {

@@ -345,8 +345,3 @@ export function parseCodexExecLine(
 
   return events.length > 0 ? { kind: 'events', events, state: next } : { kind: 'ignored', state: next };
 }
-
-/** Conforms the exec `usage` shape to `DriverTurnUsage`. */
-function toDriverUsage(state: CodexExecState): CodexExecState['usage'] {
-  return state.usage;
-}

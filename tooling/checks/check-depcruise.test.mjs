@@ -72,4 +72,43 @@ describe('tooling/checks/check-depcruise', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('blocks contracts Node built-ins, domain Node I/O, composition -> cli, and cli -> transport imports', async () => {
+    const { root, baselinePath } = makeTempDepRepo();
+    try {
+      fs.mkdirSync(path.join(root, 'packages/contracts/src'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/composition'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/cli'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/contracts/src/bad.ts'),
+        "import fs from 'node:fs';\nexport const x = fs.existsSync;\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/domain/io.ts'),
+        "import cp from 'node:child_process';\nexport const y = cp.spawn;\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/composition/comp.ts'),
+        "import { cliFn } from '../cli/entry.js';\nexport const z = cliFn;\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/cli/entry.ts'),
+        "import { t } from '../transport/http.js';\nexport const cliFn = () => t;\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/transport/http.ts'),
+        'export const t = 1;\n',
+      );
+
+      const res = await checkDepcruise({ repoRoot: root, baselinePath });
+      assert.equal(res.ok, false);
+      const rules = new Set(res.violations.map((v) => v.rule));
+      assert.ok(rules.has('contracts-no-node-builtins'), `rules=${[...rules].join(',')}`);
+      assert.ok(rules.has('daemon-domain-no-node-io'), `rules=${[...rules].join(',')}`);
+      assert.ok(rules.has('daemon-composition-no-cli'), `rules=${[...rules].join(',')}`);
+      assert.ok(rules.has('daemon-cli-direction'), `rules=${[...rules].join(',')}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
