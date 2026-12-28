@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -392,6 +393,7 @@ async function makeFixture(driver?: StubDriver): Promise<Fixture> {
   }
   const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const service = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker: broker,
@@ -727,6 +729,7 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       let n = 0;
       const { paths, daemonToken } = initializeStateRoot(fx.tmp);
       const svc = new DriverRunService({
+        localFs: nodeLocalFs,
         registry: fx.registry,
         mounter: new SessionOverlay({ statePaths: paths, daemonToken }),
         permissionBroker: fx.broker,

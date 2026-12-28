@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../adapters/local-fs/node-local-fs.js';
 import { workspaceGitProbeAdapter } from '../adapters/git-overlay/workspace-git-probe.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -112,6 +114,8 @@ export function createWorkspaceServiceWithHooks(params: {
 
   return new WorkspaceService({
     gitProbe: workspaceGitProbeAdapter,
+    localFs: nodeLocalFs,
+    memoryFiles: memoryFilesAdapter,
     statePaths: ctx.paths,
     workspacesRepo: ctx.store.repos.workspaces,
     eventBus: ctx.eventBus,

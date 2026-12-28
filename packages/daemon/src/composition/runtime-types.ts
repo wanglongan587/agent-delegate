@@ -17,12 +17,12 @@ import type { PrCommandRunner } from '../ports/worktree.js';
 import type { DagOrchestrator, PlanService } from '../application/plans/index.js';
 import type { SilentGitInitInput, SilentGitInitResult } from '../ports/workspace-vcs.js';
 import type { RoutingGroupService, TaskTriageRouter } from '../application/routing/index.js';
+import type { SkillService } from '../adapters/local-fs/skill-service.js';
+import type { WorkspaceFileService } from '../adapters/local-fs/workspace-file-service.js';
 import type {
   ChannelQueueService,
   PresetInitializer,
   RosterService,
-  SkillService,
-  WorkspaceFileService,
   WorkspaceService,
 } from '../application/workspaces/index.js';
 

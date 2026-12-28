@@ -15,7 +15,7 @@ import {
   writePrivateFileAtomic,
 } from '../../config/index.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
-import { readMarkdownMemory, writeMarkdownMemory } from './memory-files.js';
+import type { MemoryFilesPort } from '../../ports/local-fs.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { WorkspaceGitProbePort } from '../../ports/worktree.js';
 
@@ -24,6 +24,7 @@ export interface WorkspaceMemorySyncDeps {
   readonly workspacesRepo: WorkspacesRepository;
   readonly eventBus: EventBus;
   readonly gitProbe: WorkspaceGitProbePort;
+  readonly memoryFiles: MemoryFilesPort;
   readonly now: () => string;
 }
 
@@ -32,7 +33,7 @@ export function readWorkspaceMemoryRecord(
   ws: Workspace,
 ): WorkspaceMemory {
   const filePath = ws.memoryPath ?? resolveWorkspaceMemoryPath(deps.statePaths, ws.id);
-  const { contentMarkdown, updatedAt } = readMarkdownMemory(filePath);
+  const { contentMarkdown, updatedAt } = deps.memoryFiles.readMarkdownMemory(filePath);
 
   return WorkspaceMemorySchema.parse({
     workspaceId: ws.id,
@@ -75,7 +76,7 @@ export function updateWorkspaceMemoryRecord(
 
   deps.gitProbe.ensureWorkspaceMemoryDirectoryHierarchy(deps.statePaths);
   const filePath = ws.memoryPath ?? resolveWorkspaceMemoryPath(deps.statePaths, ws.id);
-  const writtenAt = writeMarkdownMemory(filePath, input.contentMarkdown);
+  const writtenAt = deps.memoryFiles.writeMarkdownMemory(filePath, input.contentMarkdown);
 
   let syncedRepoDocPath: string | null = ws.linkedRepoDocPaths[0] ?? null;
   if (input.syncedRepoDocPath !== undefined) {
@@ -149,7 +150,7 @@ export function syncWorkspaceMemoryWithRepoDoc(
     );
     let readResult;
     try {
-      readResult = readMarkdownMemory(targetRepoDoc);
+      readResult = deps.memoryFiles.readMarkdownMemory(targetRepoDoc);
     } catch (err) {
       if (err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED') {
         throw new DaemonServiceError(400, 'SYMLINK_REJECTED', err.message, { cause: err });
@@ -164,9 +165,9 @@ export function syncWorkspaceMemoryWithRepoDoc(
       );
     }
     contentMarkdown = readResult.contentMarkdown;
-    updatedAt = writeMarkdownMemory(memoryFilePath, contentMarkdown);
+    updatedAt = deps.memoryFiles.writeMarkdownMemory(memoryFilePath, contentMarkdown);
   } else {
-    const currentMem = readMarkdownMemory(memoryFilePath);
+    const currentMem = deps.memoryFiles.readMarkdownMemory(memoryFilePath);
     contentMarkdown = currentMem.contentMarkdown;
     const targetRepoDoc = deps.gitProbe.resolveContainedRepoDocPath(
       realRepoRoot,

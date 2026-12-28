@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -37,7 +38,7 @@ import {
 } from './dag-orchestrator-types.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { reconcileInterruptedChannelRunsOnStartup } from '../../composition/startup-run-reconciler.js';
-import { SkillService } from '../workspaces/skill-service.js';
+import { SkillService } from '../../adapters/local-fs/skill-service.js';
 import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
 import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
@@ -320,6 +321,7 @@ describe('W2-M5 DagOrchestrator', () => {
     registry.register(claude.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -336,6 +338,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -358,6 +361,7 @@ describe('W2-M5 DagOrchestrator', () => {
       wakeupDebounceMs: 10,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -604,6 +608,7 @@ describe('W2-M5 DagOrchestrator', () => {
     registry.register(pi.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -620,6 +625,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -653,6 +659,7 @@ describe('W2-M5 DagOrchestrator', () => {
       orchestrator,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -995,6 +1002,7 @@ describe('W2-M5 DagOrchestrator', () => {
     };
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1010,6 +1018,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1197,6 +1206,7 @@ describe('W2-M5 DagOrchestrator', () => {
     registry.register(driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1212,6 +1222,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1231,6 +1242,7 @@ describe('W2-M5 DagOrchestrator', () => {
       wakeupDebounceMs: 10,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1452,6 +1464,7 @@ describe('W2-M5 DagOrchestrator', () => {
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1468,6 +1481,7 @@ describe('W2-M5 DagOrchestrator', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1610,6 +1624,7 @@ describe('W2-M5 DagOrchestrator', () => {
     registry.register(driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1625,6 +1640,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1658,6 +1674,7 @@ describe('W2-M5 DagOrchestrator', () => {
       orchestrator,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1971,6 +1988,7 @@ describe('W2-M5 DagOrchestrator', () => {
     registry.register(claudeDriver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1986,6 +2004,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -2144,6 +2163,7 @@ describe('W2-M5 DagOrchestrator', () => {
       },
     });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -2472,6 +2492,7 @@ describe('W2-M5 DagOrchestrator', () => {
     }) as typeof store.repos.messages.listAfterId;
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -2487,6 +2508,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -2638,6 +2660,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const registry = new DriverRegistry();
     registry.register(claude.driver);
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -2654,6 +2677,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -2841,6 +2865,7 @@ describe('W2-M5 DagOrchestrator', () => {
     const registry = new DriverRegistry();
     registry.register(claude.driver);
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -2857,6 +2882,7 @@ describe('W2-M5 DagOrchestrator', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,

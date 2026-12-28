@@ -16,7 +16,7 @@ import {
   sanitizeChildEnv,
   StateRootSecurityError,
 } from '../../config/index.js';
-import { evaluatePostTurnAllowPaths } from '../../application/runs/post-turn-verifier.js';
+import { evaluatePostTurnAllowPaths } from '../local-fs/post-turn-verifier.js';
 import {
   isGitMetadataPath,
   isPathAllowedByAllowPaths,

@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -167,6 +168,7 @@ async function makeServiceRig(
   }
 
   service = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker: broker,

@@ -43,6 +43,7 @@ import type {
   CodexQuotaClientPort as CodexQuotaClient,
   StopWin32ProcessTreePort,
 } from '../../ports/host-probe.js';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { SessionOverlayFullPort as SessionOverlay } from '../../ports/session-overlay.js';
 import type { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
@@ -83,6 +84,7 @@ export interface DagOrchestratorOptions {
   readonly doctorService?: DoctorService;
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
   readonly statePaths: StatePaths;
+  readonly localFs?: LocalFsPort;
   readonly globalMaxParallel?: number;
   readonly wakeupDebounceMs?: number;
   readonly quotaCacheTtlMs?: number;
@@ -214,6 +216,7 @@ export interface DagOrchestratorContext {
   readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
   readonly channelAttachments: Pick<ChannelAttachmentService, 'getAttachment'> | undefined;
   readonly statePaths: StatePaths;
+  readonly localFs: LocalFsPort;
   readonly activeSubtasks: Map<string, ActiveSubtaskExecution>;
   readonly cancellingPlans: Set<string>;
   readonly isDisposed: () => boolean;

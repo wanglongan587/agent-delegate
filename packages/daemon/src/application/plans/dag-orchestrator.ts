@@ -25,6 +25,7 @@ import {
   type StopWin32ProcessTreePort,
   unavailableAntigravityCompanionHandoff,
 } from '../../ports/host-probe.js';
+import { requireLocalFs } from '../../ports/local-fs.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   type ActiveSubtaskExecution,
@@ -119,6 +120,7 @@ export class DagOrchestrator {
       worktreeSnapshotService: options.worktreeSnapshotService,
       channelAttachments: options.channelAttachments,
       statePaths: options.statePaths,
+      localFs: requireLocalFs(options.localFs, 'DagOrchestrator'),
       activeSubtasks: this.activeSubtasks,
       cancellingPlans: this.cancellingPlans,
       isDisposed: () => this.disposed,

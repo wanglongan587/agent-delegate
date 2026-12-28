@@ -65,7 +65,7 @@ export function ensureSkillsDirectoryHierarchy(statePaths: StatePaths): void {
   ensurePrivateDirectory(statePaths.skillsDir);
 }
 
-export function isStrictlyContained(parentDir: string, childPath: string): boolean {
+function isStrictlyContained(parentDir: string, childPath: string): boolean {
   const resolvedParent = path.resolve(parentDir);
   const resolvedChild = path.resolve(childPath);
   const rel = path.relative(resolvedParent, resolvedChild);

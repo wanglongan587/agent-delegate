@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { IncomingMessage, ServerResponse } from 'node:http';
@@ -181,6 +182,7 @@ function makeCwdFixture(): CwdFixture {
   registry.register(driver);
   const idCalls = { count: 0 };
   const service = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker: broker,

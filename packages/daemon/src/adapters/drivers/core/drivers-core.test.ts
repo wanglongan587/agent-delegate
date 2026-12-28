@@ -25,7 +25,7 @@ import { SqliteStore } from '../../sqlite/index.js';
 import { captureWorkspaceBaseline } from '../../git-overlay/baseline-scanner.js';
 import { SessionOverlay } from '../../git-overlay/session-overlay.js';
 import { verifyAllowPaths } from '../../git-overlay/workspace-allow-paths-verifier.js';
-import { evaluatePostTurnAllowPaths } from '../../../application/runs/post-turn-verifier.js';
+import { evaluatePostTurnAllowPaths } from '../../local-fs/post-turn-verifier.js';
 import { checkPathsAgainstAllowPaths } from '../../../domain/allow-paths/path-policy.js';
 import {
   type AgentDriver,

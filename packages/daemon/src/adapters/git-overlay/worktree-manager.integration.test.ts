@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../local-fs/node-local-fs.js';
 import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -1780,6 +1781,7 @@ describe('WorktreeManager', () => {
       const statePaths = createState(root);
       const calls: Array<{ pid: number | undefined; graceMs: number }> = [];
       const orchestrator = new DagOrchestrator({
+        localFs: nodeLocalFs,
         verifyCommandRunner: defaultVerifyCommandRunner,
         statePaths,
         verifyTimeoutMs: 300,
@@ -1829,6 +1831,7 @@ describe('WorktreeManager', () => {
 
         // 2. AbortSignal path kills grandchild tree (use a generous timeout so abort does not race verifyTimeoutMs)
         const abortOrchestrator = new DagOrchestrator({
+          localFs: nodeLocalFs,
           verifyCommandRunner: defaultVerifyCommandRunner,
           statePaths,
           verifyTimeoutMs: 10_000,

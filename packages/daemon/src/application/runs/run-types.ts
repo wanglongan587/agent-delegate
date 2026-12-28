@@ -26,6 +26,7 @@ import type {
   SkillsIndexRepositoryPort,
   WorkspacesRepositoryPort,
 } from '../../ports/repositories.js';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { EventBusPort, McpSessionServerPort } from '../../ports/runtime.js';
 import type { SessionOverlayPort } from '../../ports/workspace-vcs.js';
 
@@ -150,6 +151,7 @@ export interface DriverRunServiceOptions {
   readonly processRunsRepo?: ProcessRunsRepositoryPort;
   readonly eventsLogRepo?: EventsLogRepositoryPort;
   readonly statePaths?: StatePaths;
+  readonly localFs?: LocalFsPort;
   readonly defaultCwd?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly userHomeDir?: string;

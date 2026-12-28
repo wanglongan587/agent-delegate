@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { workspaceGitProbeAdapter } from '../../adapters/git-overlay/workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -27,7 +29,7 @@ import {
   readMarkdownMemory,
   removeMemoryFileIfPresent,
   writeMarkdownMemory,
-} from './memory-files.js';
+} from '../../adapters/local-fs/memory-files.js';
 import { RosterService } from './roster-service.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import { WorkspaceService } from './workspace-service.js';
@@ -231,6 +233,8 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
     beforeEach(() => {
       wsIdSeq = 0;
       service = new WorkspaceService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         gitProbe: workspaceGitProbeAdapter,
         statePaths,
         workspacesRepo: store.repos.workspaces,
@@ -775,6 +779,8 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       const worktreeManager = new WorktreeManager({ statePaths });
       let hookCalled = 0;
       const guardedService = new WorkspaceService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         gitProbe: workspaceGitProbeAdapter,
         statePaths,
         workspacesRepo: store.repos.workspaces,
@@ -905,6 +911,8 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
     beforeEach(() => {
       agentIdSeq = 0;
       rosterService = new RosterService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         statePaths,
         rosterRepo: store.repos.rosterAgents,
         skillsRepo: store.repos.skillsIndex,

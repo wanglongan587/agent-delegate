@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
@@ -537,6 +538,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
 
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -552,6 +554,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
 
     const runner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService,
@@ -714,6 +717,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: piAgent.id });
 
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -729,6 +733,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
 
     const runner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService,
@@ -954,6 +959,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       }),
     );
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1009,6 +1015,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
     try {
       const router = new GroupRouter({
+        localFs: nodeLocalFs,
         driverRunService,
         doctorService: doctorWithClaude,
         l2Config: {
@@ -1133,6 +1140,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       const emptyDoctor = makeFakeDoctor([]);
       await emptyDoctor.scan();
       const noCliRouter = new GroupRouter({
+        localFs: nodeLocalFs,
         driverRunService,
         doctorService: emptyDoctor,
       });
@@ -1304,6 +1312,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: agent.id });
 
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1318,6 +1327,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       env: {},
     });
     const runner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService,
@@ -1520,6 +1530,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: agent.id });
 
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1534,6 +1545,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       env: {},
     });
     const runner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService,
@@ -1625,6 +1637,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       new PiDriver({ supervisor, mounter, broker, userHomeDir: tmp, env: baseEnv }),
     );
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1655,6 +1668,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       assert.equal(fs.existsSync(sb.piSessionPath), true);
 
       const router = new GroupRouter({
+        localFs: nodeLocalFs,
         driverRunService,
         doctorService: doctorWithPi,
         l1AdapterId: 'pi',
@@ -1764,6 +1778,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: peer.id });
 
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1779,6 +1794,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     });
 
     const runner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService,

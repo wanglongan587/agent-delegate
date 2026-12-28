@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
@@ -30,7 +32,7 @@ import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { PresetInitializer } from '../workspaces/preset-initializer.js';
 import { RosterService } from '../workspaces/roster-service.js';
-import { SkillService } from '../workspaces/skill-service.js';
+import { SkillService } from '../../adapters/local-fs/skill-service.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/process-supervisor.js';
 import { buildGroupSessionId } from '../../domain/room/room-turn-prompt.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
@@ -212,6 +214,7 @@ describe(
       );
 
       const driverRunService = new DriverRunService({
+        localFs: nodeLocalFs,
         registry,
         mounter,
         permissionBroker: broker,
@@ -254,6 +257,7 @@ describe(
 
         // Lazy on boot: 0 spawns upon construction
         const router = new GroupRouter({
+          localFs: nodeLocalFs,
           driverRunService,
           doctorService,
           statePaths: paths,
@@ -419,6 +423,7 @@ describe(
       );
 
       const driverRunService = new DriverRunService({
+        localFs: nodeLocalFs,
         registry,
         mounter,
         permissionBroker: broker,
@@ -454,6 +459,7 @@ describe(
       await doctorService.scan();
 
       const envelopeRunner = new DeltaEnvelopeRunner({
+        localFs: nodeLocalFs,
         roomAgentSessionsRepo: store.repos.roomAgentSessions,
         messagesRepo: store.repos.messages,
         driverRunService,
@@ -461,6 +467,7 @@ describe(
         isStoreOpen: () => store.isOpen,
       });
       const router = new GroupRouter({
+        localFs: nodeLocalFs,
         driverRunService,
         doctorService,
         statePaths: paths,
@@ -598,12 +605,15 @@ describe(
           userHomeDir: tmp,
         });
         const rosterService = new RosterService({
+          localFs: nodeLocalFs,
+          memoryFiles: memoryFilesAdapter,
           statePaths: paths,
           rosterRepo: store.repos.rosterAgents,
           skillsRepo: store.repos.skillsIndex,
           eventBus,
         });
         const presets = new PresetInitializer({
+          localFs: nodeLocalFs,
           statePaths: paths,
           skillsRepo: store.repos.skillsIndex,
           rosterRepo: store.repos.rosterAgents,
@@ -698,12 +708,15 @@ describe(
             userHomeDir: tmpLive,
           });
           const liveRoster = new RosterService({
+            localFs: nodeLocalFs,
+            memoryFiles: memoryFilesAdapter,
             statePaths: livePaths,
             rosterRepo: liveStore.repos.rosterAgents,
             skillsRepo: liveStore.repos.skillsIndex,
             eventBus: liveBus,
           });
           const livePresets = new PresetInitializer({
+            localFs: nodeLocalFs,
             statePaths: livePaths,
             skillsRepo: liveStore.repos.skillsIndex,
             rosterRepo: liveStore.repos.rosterAgents,
@@ -808,6 +821,7 @@ describe(
         } as unknown as DriverRunService;
 
         const runner = new DeltaEnvelopeRunner({
+          localFs: nodeLocalFs,
           statePaths: paths,
           messagesRepo: store.repos.messages,
           roomAgentSessionsRepo: store.repos.roomAgentSessions,
@@ -931,6 +945,7 @@ describe(
         } as unknown as DriverRunService;
 
         const runner = new DeltaEnvelopeRunner({
+          localFs: nodeLocalFs,
           statePaths: paths,
           messagesRepo: store.repos.messages,
           roomAgentSessionsRepo: store.repos.roomAgentSessions,

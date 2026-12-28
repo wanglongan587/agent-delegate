@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { workspaceGitProbeAdapter } from '../../adapters/git-overlay/workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -54,6 +56,8 @@ describe('WorkspaceService live Git HEAD freshness', () => {
       isStoreOpen: () => store.isOpen,
     });
     service = new WorkspaceService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       gitProbe: workspaceGitProbeAdapter,
       statePaths,
       workspacesRepo: store.repos.workspaces,

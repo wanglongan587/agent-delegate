@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import type { CreateDriverRunRequest, RosterAgent } from '@agent-delegate/contracts';
 import {
@@ -7,6 +6,7 @@ import {
   type StatePaths,
   StateRootSecurityError,
 } from '../../domain/paths/state-paths-policy.js';
+import type { LocalFsEntryStat, LocalFsPort } from '../../ports/local-fs.js';
 import type { SkillsIndexRepositoryPort } from '../../ports/repositories.js';
 import { DriverRunServiceError } from './run-types.js';
 
@@ -31,11 +31,11 @@ export function raceWithDeadline(promise: Promise<unknown>, ms: number): Promise
   });
 }
 
-function canonicalizeSkillDirPath(rawPath: string): string {
+function canonicalizeSkillDirPath(rawPath: string, localFs: LocalFsPort): string {
   const resolved = path.resolve(rawPath);
   const dir = path.basename(resolved) === 'SKILL.md' ? path.dirname(resolved) : resolved;
   try {
-    return fs.realpathSync(dir);
+    return localFs.realpath(dir);
   } catch {
     return dir;
   }
@@ -54,6 +54,7 @@ function getErrorTargetOrPath(err: object): string | undefined {
 export function isSkillIdMountFault(
   err: unknown,
   resolvedSkillIdDirs: ReadonlySet<string>,
+  localFs: LocalFsPort,
 ): err is Error {
   if (resolvedSkillIdDirs.size === 0 || !(err instanceof Error)) {
     return false;
@@ -62,7 +63,7 @@ export function isSkillIdMountFault(
     return false;
   }
   const target = getErrorTargetOrPath(err);
-  if (target === undefined || !resolvedSkillIdDirs.has(canonicalizeSkillDirPath(target))) {
+  if (target === undefined || !resolvedSkillIdDirs.has(canonicalizeSkillDirPath(target, localFs))) {
     return false;
   }
   const code = getErrnoCode(err);
@@ -78,14 +79,14 @@ export function isSkillIdMountFault(
   return code === 'ENOTDIR' || code === 'ENAMETOOLONG' || code === 'ENOENT';
 }
 
-export function assertRunCwdUsable(cwd: string): void {
+export function assertRunCwdUsable(cwd: string, localFs: LocalFsPort): void {
   if (cwd.includes('\0')) {
     throw new DriverRunServiceError('INVALID_CWD', 'Workspace cwd is not a valid path.');
   }
   const resolved = path.resolve(cwd);
-  let stat: fs.Stats;
+  let stat: LocalFsEntryStat;
   try {
-    stat = fs.statSync(resolved);
+    stat = localFs.stat(resolved);
   } catch (err) {
     const code = getErrnoCode(err);
     if (code === 'EACCES' || code === 'EPERM') {
@@ -111,11 +112,11 @@ export function assertRunCwdUsable(cwd: string): void {
     }
     throw err;
   }
-  if (!stat.isDirectory()) {
+  if (!stat.isDirectory) {
     throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not a directory: ${resolved}`);
   }
   try {
-    fs.accessSync(resolved, fs.constants.R_OK | fs.constants.X_OK);
+    localFs.accessReadExecute(resolved);
   } catch (err) {
     const code = getErrnoCode(err);
     if (code === 'EACCES' || code === 'EPERM' || code === 'ENOENT' || code === 'ENOTDIR') {
@@ -133,6 +134,7 @@ export function resolveMergedSkillPaths(params: {
   readonly agent: RosterAgent | null;
   readonly skillsIndexRepo: SkillsIndexRepositoryPort | undefined;
   readonly statePaths: StatePaths | undefined;
+  readonly localFs: LocalFsPort;
 }): {
   readonly combinedSkillPaths: readonly string[];
   readonly resolvedSkillIdCanonicalSet: ReadonlySet<string>;
@@ -178,21 +180,28 @@ export function resolveMergedSkillPaths(params: {
   }
 
   const explicitSkillPaths = params.req.skillPaths ?? [];
-  const canonicalExplicitSkillPaths = new Set(explicitSkillPaths.map(canonicalizeSkillDirPath));
+  const canonicalExplicitSkillPaths = new Set(
+    explicitSkillPaths.map((p) => canonicalizeSkillDirPath(p, params.localFs)),
+  );
   const dedupedSkillIdDirs = resolvedSkillIdDirs.filter(
-    (dir) => !canonicalExplicitSkillPaths.has(canonicalizeSkillDirPath(dir)),
+    (dir) => !canonicalExplicitSkillPaths.has(canonicalizeSkillDirPath(dir, params.localFs)),
   );
   return {
     combinedSkillPaths: [...dedupedSkillIdDirs, ...explicitSkillPaths],
-    resolvedSkillIdCanonicalSet: new Set(dedupedSkillIdDirs.map(canonicalizeSkillDirPath)),
+    resolvedSkillIdCanonicalSet: new Set(
+      dedupedSkillIdDirs.map((p) => canonicalizeSkillDirPath(p, params.localFs)),
+    ),
   };
 }
 
-export function canonicalizeFilesystemPathForMatch(targetPath: string): string {
+export function canonicalizeFilesystemPathForMatch(
+  targetPath: string,
+  localFs: LocalFsPort,
+): string {
   const resolved = path.resolve(targetPath);
   let real = resolved;
   try {
-    real = fs.realpathSync.native(resolved);
+    real = localFs.realpathNative(resolved);
   } catch {
     // Path may already be deleted or unmounted; compare resolved path.
   }

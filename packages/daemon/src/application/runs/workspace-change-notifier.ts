@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { EntityIdSchema, isTerminalDriverRunStatus } from '@agent-delegate/contracts';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { EventBusPort } from '../../ports/runtime.js';
 import { type RunRecord, WORKSPACE_FILES_CHANGED_DEBOUNCE_MS } from './run-types.js';
 
@@ -19,6 +19,7 @@ export class WorkspaceChangeNotifier {
     private readonly eventBus: EventBusPort,
     private readonly getRuns: () => Iterable<RunRecord>,
     private readonly isDisposed: () => boolean,
+    private readonly localFs: LocalFsPort,
   ) {}
 
   scheduleFilesChanged(
@@ -144,7 +145,7 @@ export class WorkspaceChangeNotifier {
           : trimmed;
       record.referencedPaths.add(candidate);
       try {
-        record.referencedPaths.add(fs.realpathSync.native(candidate));
+        record.referencedPaths.add(this.localFs.realpathNative(candidate));
       } catch {
         // File might not exist yet or be deleted; keep resolved path.
       }

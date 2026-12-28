@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -937,6 +938,7 @@ rl.on('close', () => { process.exit(0); });
     registry.register(fakePi);
 
     const driverRunService = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -965,8 +967,13 @@ rl.on('close', () => { process.exit(0); });
       enabled: true,
     });
     const channelQueue = new ChannelQueueService({ eventBus });
-    const router = new GroupRouter({ driverRunService, statePaths: paths });
+    const router = new GroupRouter({
+      localFs: nodeLocalFs,
+      driverRunService,
+      statePaths: paths,
+    });
     const envelopeRunner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService,

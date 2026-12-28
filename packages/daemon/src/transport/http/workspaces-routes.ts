@@ -21,10 +21,10 @@ import {
 import { StateRootSecurityError } from '../../config/index.js';
 import type { DoctorService } from '../../application/doctor/doctor-service.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
+import type { SkillServicePort as SkillService } from '../../ports/local-fs.js';
 import {
   type PresetInitializer,
   type RosterService,
-  type SkillService,
   type WorkspaceService,
 } from '../../application/workspaces/index.js';
 import { HttpRequestError } from './http-utils.js';

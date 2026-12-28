@@ -403,7 +403,7 @@ export async function executePlannerWakeupImpl(
   const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
   const hadPriorSession =
     Boolean(existingSession?.cliSessionId) ||
-    hasPiSessionFile(knownSandboxPath, ctx.statePaths.sessionsDir);
+    hasPiSessionFile(knownSandboxPath, ctx.statePaths.sessionsDir, ctx.localFs);
 
   const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
   const unseenMessages = loadMessagesAfter(ctx.messagesRepo, rawChannel.id, lastSeenMsgId);
@@ -509,9 +509,9 @@ export async function executePlannerWakeupImpl(
     });
     await ctx.driverRunService.disposeSession(sessionId);
     if (existingSession?.sandboxPath) {
-      safeUnlinkPiSessionFile(existingSession.sandboxPath, ctx.statePaths.sessionsDir);
+      safeUnlinkPiSessionFile(existingSession.sandboxPath, ctx.statePaths.sessionsDir, ctx.localFs);
     }
-    safeUnlinkPiSessionFile(defaultSandboxPath, ctx.statePaths.sessionsDir);
+    safeUnlinkPiSessionFile(defaultSandboxPath, ctx.statePaths.sessionsDir, ctx.localFs);
 
     if (isCancelled()) {
       return;

@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import {
   CreatePlanPrRequestSchema,
   type CreatePlanPrResponse,
@@ -182,7 +181,7 @@ export async function getPlanReviewStateImpl(
     plan.integrationBranch !== null &&
     plan.targetBranch !== null &&
     plan.integrationWorktreePath !== null &&
-    fs.existsSync(plan.integrationWorktreePath);
+    ctx.localFs.exists(plan.integrationWorktreePath);
   let mergeReadiness: PlanReviewStateResponse['mergeReadiness'] = null;
   if (isGitPlan) {
     try {

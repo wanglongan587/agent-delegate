@@ -54,7 +54,7 @@ export interface WorkspaceFileResolverDeps {
   readonly userHomeDir?: string;
 }
 
-export interface ResolvedWorkspaceTargetFile {
+interface ResolvedWorkspaceTargetFile {
   readonly effectiveRoot: string | null;
   readonly resolvedPath: string;
   readonly relativePath: string | null;

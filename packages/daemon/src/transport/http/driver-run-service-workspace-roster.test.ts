@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { workspaceGitProbeAdapter } from '../../adapters/git-overlay/workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,7 +26,7 @@ import {
 import { PiDriver } from '../../adapters/drivers/pi/pi-driver.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { RosterService } from '../../application/workspaces/roster-service.js';
-import { SkillService } from '../../application/workspaces/skill-service.js';
+import { SkillService } from '../../adapters/local-fs/skill-service.js';
 import { WorkspaceService } from '../../application/workspaces/workspace-service.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/process-supervisor.js';
 import { DriverRunService, DriverRunServiceError } from '../../application/runs/index.js';
@@ -177,6 +179,8 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     registry.register(piSpy);
 
     const workspaceService = new WorkspaceService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       gitProbe: workspaceGitProbeAdapter,
       statePaths: paths,
       workspacesRepo: store.repos.workspaces,
@@ -191,6 +195,8 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       userHomeDir: tmp,
     });
     const rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths: paths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
@@ -198,6 +204,7 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     });
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -424,12 +431,15 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     registry.register(piDriver);
 
     const rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths: paths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
       eventBus,
     });
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -642,6 +652,7 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     registry.register(stubDriver);
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker,

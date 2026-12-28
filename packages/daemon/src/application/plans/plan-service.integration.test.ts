@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
@@ -302,6 +303,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     });
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -317,6 +319,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -351,6 +354,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       orchestrator,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -622,6 +626,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     registry.register(claude.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -637,6 +642,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -656,6 +662,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       wakeupDebounceMs: 10,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -689,12 +696,18 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       eventBus,
       driverRunService: runs,
       envelopeRunner: new DeltaEnvelopeRunner({
+        localFs: nodeLocalFs,
         roomAgentSessionsRepo: store.repos.roomAgentSessions,
         messagesRepo: store.repos.messages,
         driverRunService: runs,
         statePaths: paths,
       }),
-      router: new GroupRouter({ driverRunService: runs, doctorService: doctor, statePaths: paths }),
+      router: new GroupRouter({
+        localFs: nodeLocalFs,
+        driverRunService: runs,
+        doctorService: doctor,
+        statePaths: paths,
+      }),
       onPlannerMessage: (input) => planService.handlePlannerMessage(input),
       onBeforeDeletePlannerChannel: (ch) => planService.handleBeforeDeletePlannerChannel(ch),
     });
@@ -766,6 +779,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -780,6 +794,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -799,6 +814,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       wakeupDebounceMs: 10,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -986,6 +1002,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1000,6 +1017,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1019,6 +1037,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       wakeupDebounceMs: 10,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1154,6 +1173,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
 
       const worktreeManager = new WorktreeManager({ statePaths: paths });
       const runs = new DriverRunService({
+        localFs: nodeLocalFs,
         registry,
         mounter,
         permissionBroker: broker,
@@ -1168,6 +1188,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         userHomeDir: root,
       });
       const orchestrator = new DagOrchestrator({
+        localFs: nodeLocalFs,
         verifyCommandRunner: defaultVerifyCommandRunner,
         store,
         workspacesRepo: store.repos.workspaces,
@@ -1187,6 +1208,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         wakeupDebounceMs: 10,
       });
       const planService = new PlanService({
+        localFs: nodeLocalFs,
         store,
         workspacesRepo: store.repos.workspaces,
         rosterAgentsRepo: store.repos.rosterAgents,
@@ -1401,6 +1423,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
     });
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1416,6 +1439,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1449,6 +1473,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       orchestrator,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1613,6 +1638,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
     registry.register(claude.driver);
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1628,6 +1654,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1648,6 +1675,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       wakeupDebounceMs: 10,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

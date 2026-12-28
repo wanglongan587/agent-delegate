@@ -28,6 +28,7 @@ import type {
   SkillsIndexRepositoryPort,
   WorkspacesRepositoryPort,
 } from '../../ports/repositories.js';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { McpSessionServerPort } from '../../ports/runtime.js';
 import type { MountedOverlayPortResult, SessionOverlayPort } from '../../ports/workspace-vcs.js';
 import {
@@ -75,6 +76,7 @@ export function validateAndPrepareRunSetup(params: {
   readonly workspacesRepo: WorkspacesRepositoryPort | undefined;
   readonly rosterAgentsRepo: RosterAgentsRepositoryPort | undefined;
   readonly statePaths: StatePaths | undefined;
+  readonly localFs: LocalFsPort;
   readonly defaultCwd: string | undefined;
   readonly idGenerator: () => string;
 }): ValidatedRunSetup {
@@ -144,7 +146,7 @@ export function validateAndPrepareRunSetup(params: {
   const workspaceBound =
     req.workspaceBound ?? (workspace !== null ? workspace.repoPath !== null : true);
   if (workspaceBound && effectiveCwd !== undefined) {
-    assertRunCwdUsable(effectiveCwd);
+    assertRunCwdUsable(effectiveCwd, params.localFs);
   }
 
   const runId = params.idGenerator();
@@ -230,6 +232,7 @@ export async function mountAndBuildRunRecord(params: {
   readonly mcpServer: McpSessionServerPort;
   readonly skillsIndexRepo: SkillsIndexRepositoryPort | undefined;
   readonly statePaths: StatePaths | undefined;
+  readonly localFs: LocalFsPort;
   readonly sessionTokens: Map<string, string>;
   readonly keepCompletedSessions: boolean;
   readonly getBaseUrl: () => string;
@@ -273,6 +276,7 @@ export async function mountAndBuildRunRecord(params: {
     agent: setup.agent,
     skillsIndexRepo: params.skillsIndexRepo,
     statePaths: params.statePaths,
+    localFs: params.localFs,
   });
 
   const shouldInjectFileCitation = setup.workspace !== null && setup.workspace.kind !== 'virtual';
@@ -321,7 +325,7 @@ export async function mountAndBuildRunRecord(params: {
       ...(params.userHomeDir !== undefined ? { userHomeDir: params.userHomeDir } : {}),
     });
   } catch (err) {
-    if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
+    if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet, params.localFs)) {
       throw new DriverRunServiceError('INVALID_REQUEST', err.message);
     }
     throw err;

@@ -11,7 +11,7 @@ import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { GroupService } from '../../application/rooms/group-service.js';
 import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 import { WorktreeSnapshotService } from '../../adapters/git-overlay/worktree-snapshot-service.js';
-import { SkillService } from '../../application/workspaces/skill-service.js';
+import { SkillService } from '../../adapters/local-fs/skill-service.js';
 
 describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)', () => {
   it('AD-07: live-PID guard blocks duplicate serve & preserves daemon.json while recovering from stale, corrupt, and reused-PID-dead-port daemon.json', async () => {

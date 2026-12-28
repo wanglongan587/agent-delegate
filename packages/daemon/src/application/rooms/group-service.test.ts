@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -270,6 +271,7 @@ function setupHarness(
   });
 
   const driverRunService = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker,
@@ -286,6 +288,7 @@ function setupHarness(
   });
 
   const envelopeRunner = new DeltaEnvelopeRunner({
+    localFs: nodeLocalFs,
     roomAgentSessionsRepo: store.repos.roomAgentSessions,
     messagesRepo: store.repos.messages,
     driverRunService,
@@ -293,6 +296,7 @@ function setupHarness(
     isStoreOpen: () => store.isOpen,
   });
   const router = new GroupRouter({
+    localFs: nodeLocalFs,
     driverRunService,
     doctorService: doctor,
   });
@@ -1166,6 +1170,7 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     registry.register(toolOnlyDriver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker,
@@ -1187,6 +1192,7 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     }) as typeof store.repos.messages.listAfterId;
 
     const runner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService: runs,
@@ -1943,6 +1949,7 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       undefined,
       ({ statePaths, store: harnessStore }) => {
         attachments = new ChannelAttachmentService({
+          localFs: nodeLocalFs,
           statePaths,
           channelsRepo: harnessStore.repos.channels,
         });

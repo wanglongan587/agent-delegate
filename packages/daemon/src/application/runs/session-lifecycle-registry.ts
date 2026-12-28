@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { type AdapterId, isTerminalDriverRunStatus } from '@agent-delegate/contracts';
 import { buildProcessRunCandidateIds } from '../../domain/runs/run-policy.js';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { DriverProcessSpawnInfo } from '../../ports/agent-driver.js';
 import { canonicalizeFilesystemPathForMatch, raceWithDeadline } from './run-cwd-and-skills.js';
 import type { RunRecord } from './run-types.js';
@@ -17,7 +18,10 @@ export class SessionLifecycleRegistry {
   private readonly exhaustedCleanupPromises = new WeakSet<Promise<void>>();
   private readonly sessionSpawnQueues = new Map<string, Promise<void>>();
 
-  constructor(private readonly runs: Map<string, RunRecord>) {}
+  constructor(
+    private readonly runs: Map<string, RunRecord>,
+    private readonly localFs: LocalFsPort,
+  ) {}
 
   get liveProcessRegistrationCount(): number {
     return this.liveProcessRuns.size;
@@ -142,10 +146,10 @@ export class SessionLifecycleRegistry {
   }
 
   findMatchingSessionsUnderPath(targetPath: string): readonly string[] {
-    const normTarget = canonicalizeFilesystemPathForMatch(targetPath);
+    const normTarget = canonicalizeFilesystemPathForMatch(targetPath, this.localFs);
     const matchingSessionIds: string[] = [];
     for (const [sessionId, cwd] of this.sessionCwds.entries()) {
-      const normCwd = canonicalizeFilesystemPathForMatch(cwd);
+      const normCwd = canonicalizeFilesystemPathForMatch(cwd, this.localFs);
       if (normCwd === normTarget || normCwd.startsWith(`${normTarget}${path.sep}`)) {
         matchingSessionIds.push(sessionId);
       }

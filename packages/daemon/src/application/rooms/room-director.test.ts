@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 // M5 ⑤ 契约测试（红→绿）：导演指令写侧（07 §7「导演指令：POST messages 接受 senderType:'director'」）。
 // 断言：
@@ -167,6 +168,7 @@ function setupHarness() {
   });
 
   const driverRunService = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker,
@@ -183,13 +185,18 @@ function setupHarness() {
   });
 
   const envelopeRunner = new DeltaEnvelopeRunner({
+    localFs: nodeLocalFs,
     roomAgentSessionsRepo: store.repos.roomAgentSessions,
     messagesRepo: store.repos.messages,
     driverRunService,
     statePaths,
     isStoreOpen: () => store.isOpen,
   });
-  const router = new GroupRouter({ driverRunService, doctorService: doctor });
+  const router = new GroupRouter({
+    localFs: nodeLocalFs,
+    driverRunService,
+    doctorService: doctor,
+  });
   const plannerWakeups: string[] = [];
   const groupService = new GroupService({
     withTransaction: store.withTransaction.bind(store),

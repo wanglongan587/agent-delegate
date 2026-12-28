@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
@@ -328,6 +329,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     await doctorService.scan();
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -345,6 +347,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -385,6 +388,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     mcpServer.setPlannerToolHandlers(handlers);
 
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -719,6 +723,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     registry.register(claude.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -735,6 +740,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -770,6 +776,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     });
 
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -962,6 +969,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     registry.register(claude.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -978,6 +986,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1013,6 +1022,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     mcpServer.setPlannerToolHandlers(handlers);
 
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1292,6 +1302,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     registry.register(claude.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1316,6 +1327,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       },
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1349,6 +1361,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       orchestrator,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

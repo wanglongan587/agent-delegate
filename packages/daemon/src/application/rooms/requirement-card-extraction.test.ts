@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { FAKE_CLAUDE } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
@@ -173,6 +174,7 @@ function setupRoomHarness(options?: {
   );
 
   const driverRunService = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker,
@@ -190,13 +192,18 @@ function setupRoomHarness(options?: {
   });
 
   const envelopeRunner = new DeltaEnvelopeRunner({
+    localFs: nodeLocalFs,
     roomAgentSessionsRepo: store.repos.roomAgentSessions,
     messagesRepo: store.repos.messages,
     driverRunService,
     statePaths,
     isStoreOpen: () => store.isOpen,
   });
-  const router = new GroupRouter({ driverRunService, doctorService: doctor });
+  const router = new GroupRouter({
+    localFs: nodeLocalFs,
+    driverRunService,
+    doctorService: doctor,
+  });
   const groupService = new GroupService({
     withTransaction: store.withTransaction.bind(store),
     workspacesRepo: store.repos.workspaces,

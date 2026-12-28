@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -169,6 +170,7 @@ function setupHarness(replyText: () => string = () => 'ok') {
   });
 
   const driverRunService = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker,
@@ -185,13 +187,18 @@ function setupHarness(replyText: () => string = () => 'ok') {
   });
 
   const envelopeRunner = new DeltaEnvelopeRunner({
+    localFs: nodeLocalFs,
     roomAgentSessionsRepo: store.repos.roomAgentSessions,
     messagesRepo: store.repos.messages,
     driverRunService,
     statePaths,
     isStoreOpen: () => store.isOpen,
   });
-  const router = new GroupRouter({ driverRunService, doctorService: doctor });
+  const router = new GroupRouter({
+    localFs: nodeLocalFs,
+    driverRunService,
+    doctorService: doctor,
+  });
   const groupService = new GroupService({
     withTransaction: store.withTransaction.bind(store),
     workspacesRepo: store.repos.workspaces,

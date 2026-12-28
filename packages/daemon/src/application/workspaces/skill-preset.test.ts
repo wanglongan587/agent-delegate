@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,16 +30,18 @@ import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   BUILTIN_ROSTER_PRESETS,
   BUILTIN_SKILL_SPECS,
-  getDefaultSkillScanRoots,
   PRESETS_INITIALIZED_MARKER_FILENAME,
   PRESETS_V4_INITIALIZED_MARKER_FILENAME,
   PresetInitializer,
   RosterService,
-  SkillService,
-  formatSkillMarkdown,
-  parseSkillFrontmatter,
   resolvePresetAdapterBinding,
 } from './index.js';
+import { getDefaultSkillScanRoots } from '../../adapters/local-fs/skill-fs-helpers.js';
+import { SkillService } from '../../adapters/local-fs/skill-service.js';
+import {
+  formatSkillMarkdown,
+  parseSkillFrontmatter,
+} from '../../domain/workspaces/skill-frontmatter.js';
 
 const DIR_SYMLINK_TYPE: 'dir' | 'junction' = isPosixPlatform() ? 'dir' : 'junction';
 
@@ -237,6 +241,8 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         now: fixedNow,
       });
       rosterService = new RosterService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         statePaths,
         rosterRepo: store.repos.rosterAgents,
         skillsRepo: store.repos.skillsIndex,
@@ -685,6 +691,8 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         now: fixedNow,
       });
       rosterService = new RosterService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         statePaths,
         rosterRepo: store.repos.rosterAgents,
         skillsRepo: store.repos.skillsIndex,
@@ -692,6 +700,7 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         now: fixedNow,
       });
       initializer = new PresetInitializer({
+        localFs: nodeLocalFs,
         statePaths,
         skillsRepo: store.repos.skillsIndex,
         rosterRepo: store.repos.rosterAgents,
