@@ -20,6 +20,7 @@ interface LayoutMetrics {
   readonly scrollH: number;
   readonly visibleH: number;
   readonly lanesBottom: number;
+  readonly topRailY: number;
   readonly visibleLanes: readonly { readonly name: string; readonly rect: RelRect }[];
   readonly laneGutters: Readonly<
     Record<
@@ -130,11 +131,22 @@ export function measureLayoutMetrics(
         : Math.max(24, scrollW - cur.rect.right),
     };
   });
+  const topbar = vp.querySelector<HTMLElement>('.df-canvas-topbar');
+  const firstHead =
+    visibleLanes
+      .map((l) => grid.querySelector<HTMLElement>(`.df-lane[data-lane="${l.name}"] .df-lane__head`))
+      .find((el) => el && el.offsetParent !== null) ?? null;
+  const topbarBottom =
+    topbar && topbar.offsetParent !== null ? toRelRect(topbar, sr, sx, sy).bottom : 42;
+  const headTop = firstHead ? toRelRect(firstHead, sr, sx, sy).top : topbarBottom + 44;
+  const topRailY =
+    headTop - topbarBottom >= 28 ? (topbarBottom + headTop) / 2 : Math.max(58, headTop - 18);
   return {
     scrollW,
     scrollH,
     visibleH: Math.min(vp.clientHeight || scrollH, scrollH),
     lanesBottom: grid.getBoundingClientRect().bottom - sr.top + sy,
+    topRailY,
     visibleLanes,
     laneGutters,
     col3GapLeft: laneGutters['roles']?.leftGap ?? 28,
@@ -227,7 +239,11 @@ export function computeEdgeGeometry(
         labelT: 0.5,
       };
     }
-    const [railY, rG, lG] = [60, getGutter(edge.from, 'right', m), getGutter(edge.from, 'left', m)];
+    const [railY, rG, lG] = [
+      m.topRailY,
+      getGutter(edge.from, 'right', m),
+      getGutter(edge.from, 'left', m),
+    ];
     return {
       d: roundedOrthPath(
         [
@@ -301,7 +317,7 @@ export function computeEdgeGeometry(
       ];
       return { d: roundedOrthPath(pts, 8), labelT: 0.5 };
     }
-    const railY = 62 + (edge.railOffset ?? 0) * 18;
+    const railY = m.topRailY + (edge.railOffset ?? 0) * 18;
     const railStartX = isTop(edge.from)
       ? a.cx
       : getGutter(
@@ -476,9 +492,29 @@ export function computeEdgeGeometry(
       labelT: 0.5,
     };
   }
-  const dx = Math.max(20, Math.abs(b.left - a.right) * 0.46);
+  const gap = b.left - a.right;
+  if (gap <= 2) {
+    const dx = Math.max(12, Math.abs(gap) * 0.4);
+    return {
+      d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} C ${(a.right + dx).toFixed(1)} ${a.cy.toFixed(1)}, ${(b.left - dx).toFixed(1)} ${b.cy.toFixed(1)}, ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`,
+      labelT: edge.labelT ?? 0.5,
+    };
+  }
+  if (Math.abs(b.cy - a.cy) < 1) {
+    return {
+      d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} L ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`,
+      labelT: edge.labelT ?? 0.5,
+    };
+  }
+  // Reserve explicit horizontal lead-out/lead-in segments so end markers sit strictly flat (0 deg)
+  // and clamp Bezier handles inside [x1, x2] so control points never fold backward.
+  const leadOut = Math.min(12, gap * 0.22);
+  const leadIn = Math.min(18, gap * 0.34);
+  const x1 = a.right + leadOut;
+  const x2 = b.left - leadIn;
+  const ctrl = Math.max(0, x2 - x1) * 0.5;
   return {
-    d: `M ${a.right} ${a.cy} C ${a.right + dx} ${a.cy}, ${b.left - dx} ${b.cy}, ${b.left} ${b.cy}`,
+    d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} L ${x1.toFixed(1)} ${a.cy.toFixed(1)} C ${(x1 + ctrl).toFixed(1)} ${a.cy.toFixed(1)}, ${(x2 - ctrl).toFixed(1)} ${b.cy.toFixed(1)}, ${x2.toFixed(1)} ${b.cy.toFixed(1)} L ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`,
     labelT: edge.labelT ?? 0.5,
   };
 }

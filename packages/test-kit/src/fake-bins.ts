@@ -134,47 +134,100 @@ export function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
+const GIT_ENV_VARS_TO_UNSET = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_NAMESPACE',
+  'MSYSTEM',
+] as const;
+
+const TRANSIENT_WIN_GIT_LOCK_RE =
+  /permission denied|unable to create|index\.lock|config\.lock|resource busy|sharing violation|access is denied|ebusy|eacces|eperm|unable to write/i;
+
+function buildCleanGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  for (const key of GIT_ENV_VARS_TO_UNSET) {
+    delete env[key];
+  }
+  return env;
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function runTempGitStep(args: readonly string[], cwd?: string): void {
+  const env = buildCleanGitEnv();
+  const maxAttempts = process.platform === 'win32' ? 5 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      execFileSync('git', [...args], {
+        ...(cwd !== undefined ? { cwd } : {}),
+        env,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      return;
+    } catch (err) {
+      const e = err as Error & { code?: string; stderr?: string | Buffer };
+      const stderrText =
+        typeof e.stderr === 'string'
+          ? e.stderr.trim()
+          : Buffer.isBuffer(e.stderr)
+            ? e.stderr.toString('utf8').trim()
+            : '';
+      const isTransientWinLock =
+        process.platform === 'win32' &&
+        (TRANSIENT_WIN_GIT_LOCK_RE.test(stderrText) ||
+          TRANSIENT_WIN_GIT_LOCK_RE.test(e.code ?? '') ||
+          stderrText.length === 0);
+      if (isTransientWinLock && attempt < maxAttempts) {
+        sleepSync(50 * 2 ** (attempt - 1));
+        continue;
+      }
+      if (stderrText.length > 0 && !e.message.includes(stderrText)) {
+        e.message = `${e.message}\nstderr: ${stderrText}`;
+      }
+      throw e;
+    }
+  }
+}
+
 export function initGitRepo(repoDir: string): void {
   fs.mkdirSync(repoDir, { recursive: true });
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
-  delete env['GIT_DIR'];
-  delete env['GIT_WORK_TREE'];
-  delete env['GIT_INDEX_FILE'];
-  execFileSync('git', ['-C', repoDir, 'init', '-b', 'main'], { env, stdio: 'ignore' });
-  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test Kit Driver'], {
-    env,
-    stdio: 'ignore',
-  });
-  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test-kit@test.local'], {
-    env,
-    stdio: 'ignore',
-  });
+  runTempGitStep(['-C', repoDir, '-c', 'core.fsmonitor=false', 'init', '-b', 'main']);
+  runTempGitStep(['-C', repoDir, 'config', 'core.fsmonitor', 'false']);
+  runTempGitStep(['-C', repoDir, 'config', 'user.name', 'Test Kit Driver']);
+  runTempGitStep(['-C', repoDir, 'config', 'user.email', 'test-kit@test.local']);
   fs.writeFileSync(path.join(repoDir, 'README.md'), '# Clean Repo\n', 'utf8');
-  execFileSync('git', ['-C', repoDir, 'add', '.'], { env, stdio: 'ignore' });
-  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env, stdio: 'ignore' });
+  runTempGitStep(['-C', repoDir, 'add', '--', 'README.md']);
+  runTempGitStep(['-C', repoDir, 'commit', '-m', 'init']);
 }
 
 export function createTempGitRepo(parentDir: string, name: string, branch = 'main'): string {
   const repoDir = path.join(parentDir, name);
   fs.mkdirSync(repoDir, { recursive: true });
-  execFileSync('git', ['init', '-b', branch], { cwd: repoDir, stdio: 'ignore' });
-  execFileSync('git', ['config', 'user.email', 'test@example.com'], {
-    cwd: repoDir,
-    stdio: 'ignore',
-  });
-  execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repoDir, stdio: 'ignore' });
+  runTempGitStep(['-c', 'core.fsmonitor=false', 'init', '-b', branch], repoDir);
+  runTempGitStep(['config', 'core.fsmonitor', 'false'], repoDir);
+  runTempGitStep(['config', 'user.email', 'test@example.com'], repoDir);
+  runTempGitStep(['config', 'user.name', 'Test User'], repoDir);
   fs.writeFileSync(path.join(repoDir, 'README.md'), `# ${name}\n`, 'utf8');
-  execFileSync('git', ['add', 'README.md'], { cwd: repoDir, stdio: 'ignore' });
-  execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir, stdio: 'ignore' });
+  runTempGitStep(['add', '--', 'README.md'], repoDir);
+  runTempGitStep(['commit', '-m', 'init'], repoDir);
   return repoDir;
 }
 
 export async function checkGitClean(cwd: string): Promise<boolean> {
   return new Promise<boolean>((resolve, reject) => {
-    const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
-    delete env['GIT_DIR'];
-    delete env['GIT_WORK_TREE'];
-    delete env['GIT_INDEX_FILE'];
+    const env = buildCleanGitEnv();
     execFile(
       'git',
       ['-C', cwd, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'],

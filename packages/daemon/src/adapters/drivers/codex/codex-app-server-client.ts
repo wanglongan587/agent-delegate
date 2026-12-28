@@ -136,6 +136,7 @@ export class CodexAppServerClient {
   private handle: ManagedProcessHandle | null = null;
   private stderrBuffer = '';
   private disposed = false;
+  private teardownPromise: Promise<void> | null = null;
   private exitResult: ManagedExitResult | null = null;
   /** Resolves once the spawned process exited and the correlator was closed (never rejects). */
   private exitWatch: Promise<void> | null = null;
@@ -505,6 +506,9 @@ export class CodexAppServerClient {
    * Idempotent. Always leaves the process tree reaped.
    */
   async close(graceMs = 1500): Promise<void> {
+    if (this.teardownPromise !== null) {
+      return this.teardownPromise;
+    }
     if (this.disposed) {
       return;
     }
@@ -514,67 +518,83 @@ export class CodexAppServerClient {
     if (handle === null) {
       return;
     }
-    try {
-      await handle.closeStdin();
-    } catch {
-      // stdin may already be closed; fall through to stop().
-    }
-    // Wait for the REAL exit (the exit watch rejects pending requests when the
-    // process dies). The grace period only bounds how long we wait before
-    // escalating to stop(); the losing wait() stays observed by the watch, so
-    // no unhandled rejection can escape after close() returns.
-    let graceTimer: ReturnType<typeof setTimeout> | undefined;
-    const exited = await Promise.race([
-      this.exitWatch !== null
-        ? this.exitWatch.then(() => true)
-        : handle.wait().then((r) => {
-            this.exitResult = r;
-            return true;
-          }),
-      new Promise<false>((resolve) => {
-        // Ref'd: the grace bound must fire even if the loop would otherwise drain.
-        graceTimer = setTimeout(() => resolve(false), graceMs);
-      }),
-    ]);
-    if (graceTimer !== undefined) {
-      // The race has settled, so the timer can no longer influence the result (its
-      // only effect is resolve(false) on an already-settled promise). It stays ref'd
-      // while pending, so without this clear a real exit that wins the race leaves
-      // the timer holding the event loop open for the rest of `graceMs` — after every
-      // completed codex turn and doctor quota probe, delaying `daemon serve` SIGTERM
-      // shutdown by up to STOP_GRACE_MS.
-      clearTimeout(graceTimer);
-    }
-    if (!exited) {
-      await handle.stop(2000);
-      await this.exitWatch;
-    }
-    if (this.exitResult === null) {
-      this.exitResult = await handle.wait();
-    }
+    const run = (async (): Promise<void> => {
+      try {
+        await handle.closeStdin();
+      } catch {
+        // stdin may already be closed; fall through to stop().
+      }
+      // Wait for the REAL exit (the exit watch rejects pending requests when the
+      // process dies). The grace period only bounds how long we wait before
+      // escalating to stop(); the losing wait() stays observed by the watch, so
+      // no unhandled rejection can escape after close() returns.
+      let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      const exited = await Promise.race([
+        this.exitWatch !== null
+          ? this.exitWatch.then(() => true)
+          : handle.wait().then((r) => {
+              this.exitResult = r;
+              return true;
+            }),
+        new Promise<false>((resolve) => {
+          // Ref'd: the grace bound must fire even if the loop would otherwise drain.
+          graceTimer = setTimeout(() => resolve(false), graceMs);
+        }),
+      ]);
+      if (graceTimer !== undefined) {
+        // The race has settled, so the timer can no longer influence the result (its
+        // only effect is resolve(false) on an already-settled promise). It stays ref'd
+        // while pending, so without this clear a real exit that wins the race leaves
+        // the timer holding the event loop open for the rest of `graceMs` — after every
+        // completed codex turn and doctor quota probe, delaying `daemon serve` SIGTERM
+        // shutdown by up to STOP_GRACE_MS.
+        clearTimeout(graceTimer);
+      }
+      if (!exited) {
+        await handle.stop(2000);
+        await this.exitWatch;
+      }
+      if (this.exitResult === null) {
+        this.exitResult = await handle.wait();
+      }
+    })();
+    this.teardownPromise = run;
+    return run;
   }
 
   /** Forces termination without the stdin-EOF grace (timeout / crash path). Idempotent. */
   async kill(graceMs = 2000): Promise<void> {
+    if (this.teardownPromise !== null) {
+      if (this.handle !== null && this.exitResult === null) {
+        await this.handle.stop(graceMs).catch(() => {});
+      }
+      await this.teardownPromise;
+      return;
+    }
     if (this.disposed) {
       return;
     }
     this.disposed = true;
-    if (this.handle === null) {
+    const handle = this.handle;
+    if (handle === null) {
       return;
     }
     this.client.close();
-    await this.handle.stop(graceMs);
-    // Await the exit FIRST so exitResult is recorded even when the exit watch's
-    // callbacks are still queued (EPIPE can reject a request before wait() settles).
-    const exit = await this.handle.wait().catch(() => null);
-    if (exit !== null && this.exitResult === null) {
-      this.exitResult = exit;
-    }
-    await this.exitWatch;
-    if (this.exitResult === null) {
-      this.exitResult = await this.handle.wait();
-    }
+    const run = (async (): Promise<void> => {
+      await handle.stop(graceMs);
+      // Await the exit FIRST so exitResult is recorded even when the exit watch's
+      // callbacks are still queued (EPIPE can reject a request before wait() settles).
+      const exit = await handle.wait().catch(() => null);
+      if (exit !== null && this.exitResult === null) {
+        this.exitResult = exit;
+      }
+      await this.exitWatch;
+      if (this.exitResult === null) {
+        this.exitResult = await handle.wait();
+      }
+    })();
+    this.teardownPromise = run;
+    return run;
   }
 }
 
