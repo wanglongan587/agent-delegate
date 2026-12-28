@@ -163,6 +163,11 @@ export function DelegationFlowPanel(props: DelegationFlowPanelProps): ReactEleme
     startedAt,
   ]);
 
+  const handleSelectTarget = useCallback((t: InspectorTarget) => {
+    setSelectedTarget(t);
+    setInspectorOpen(true);
+  }, []);
+  const handleCloseInspector = useCallback(() => setInspectorOpen(false), []);
   const triggerDryRun = (promptText?: string) => {
     const p = (promptText ?? dryRunPrompt).trim() || FLOW_DRY_RUN_SAMPLES[1].prompt;
     onChangeDryRunPrompt?.(p);
@@ -280,11 +285,8 @@ export function DelegationFlowPanel(props: DelegationFlowPanelProps): ReactEleme
         selectedTarget={selectedTarget}
         hideCanvasModeToggle={hideCanvasModeToggle}
         onToggleCanvasMode={() => setCanvasMode(canvasMode === 'focus' ? 'overview' : 'focus', true)}
-        onSelectTarget={(t) => {
-          setSelectedTarget(t);
-          setInspectorOpen(true);
-        }}
-        onCloseInspector={() => setInspectorOpen(false)}
+        onSelectTarget={handleSelectTarget}
+        onCloseInspector={handleCloseInspector}
       />
     </section>
   );

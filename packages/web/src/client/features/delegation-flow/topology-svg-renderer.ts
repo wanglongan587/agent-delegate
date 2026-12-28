@@ -115,11 +115,11 @@ export function renderTopologySvg(params: RenderTopologySvgParams): ActivePathAn
     (vp.clientWidth > 0 ? vp.clientWidth : typeof globalThis.window !== 'undefined' ? globalThis.window.innerWidth : 1200) <= 860;
   if (canvasMode === 'focus' && !isVert && visibleLaneIds.length > 0) {
     const wMap: Record<string, [number, number]> = {
-      entry: nodeView === 'merged' ? [150, 0.9] : [144, 0.88],
-      triage: [184, 1.18],
-      roles: nodeView === 'merged' ? [220, 1.32] : [156, 0.96],
-      engines: [176, 1.08],
-      delivery: [168, 1.04],
+      entry: nodeView === 'merged' ? [142, 0.92] : [138, 0.96],
+      triage: [148, 1.02],
+      roles: nodeView === 'merged' ? [204, 1.3] : [152, 1.02],
+      engines: [152, 1.04],
+      delivery: [146, 1.0],
     };
     const cap = visibleLaneIds.length <= 2 ? 232 : visibleLaneIds.length === 3 ? 218 : visibleLaneIds.length === 4 ? 214 : 0;
     grid.style.gridTemplateColumns = visibleLaneIds

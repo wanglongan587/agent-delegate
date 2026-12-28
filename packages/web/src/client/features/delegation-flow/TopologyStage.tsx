@@ -71,15 +71,37 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
     useRef<ActivePathAnim[]>([]), useRef(0), useRef(4), useRef(0),
   ];
   const applyBeatRef = useRef<(beat: number, resetPhase?: boolean) => void>(() => {});
+  const onSelectTargetRef = useRef(onSelectTarget);
+  onSelectTargetRef.current = onSelectTarget;
+  const lastSizeRef = useRef<{ vw: number; vh: number; gw: number; gh: number }>({ vw: -1, vh: -1, gw: -1, gh: -1 });
   const [hoverFocus, setHoverFocus] = useState<HoverFocus | null>(null);
   const [resizeTick, setResizeTick] = useState(0);
+
+  const resolvedNodesMap = useMemo(() => {
+    if (!frame.roleOverrides) return nodesMap;
+    const next: Record<string, FlowNodeSpec> = { ...nodesMap };
+    for (const [slot, ov] of Object.entries(frame.roleOverrides)) {
+      const base = next[slot];
+      if (!base) continue;
+      next[slot] = {
+        ...base,
+        roleId: ov.roleId ?? base.roleId,
+        monogram: ov.monogram ?? base.monogram,
+        name: ov.name,
+        sub: ov.sub ?? base.sub,
+        adapterId: ov.adapterId ?? base.adapterId,
+        permissionMode: ov.permissionMode ?? base.permissionMode,
+      };
+    }
+    return next;
+  }, [nodesMap, frame.roleOverrides]);
 
   const effectiveNodes = useMemo(() => getEffectiveNodeStates(frame, canvasMode, nodeView), [frame, canvasMode, nodeView]);
   const focusSet = useMemo(() => (canvasMode === 'focus' ? computeFocusNodeSet(frame, nodeView) : null), [canvasMode, frame, nodeView]);
   const isBeatFlow = Boolean(frame.nodeBeats);
   const visibleLaneIds = useMemo(
-    () => FLOW_LANES.filter((l) => !(nodeView === 'merged' && l.id === 'engines') && (canvasMode !== 'focus' || focusSet === null || Object.values(nodesMap).some((n) => n.lane === l.id && focusSet.has(n.id)))).map((l) => l.id),
-    [nodeView, canvasMode, focusSet, nodesMap],
+    () => FLOW_LANES.filter((l) => !(nodeView === 'merged' && l.id === 'engines') && (canvasMode !== 'focus' || focusSet === null || Object.values(resolvedNodesMap).some((n) => n.lane === l.id && focusSet.has(n.id)))).map((l) => l.id),
+    [nodeView, canvasMode, focusSet, resolvedNodesMap],
   );
   const showInbox = !focusSet || focusSet.has('inbox') || Boolean(frame.inboxState);
 
@@ -128,10 +150,10 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
       vp, grid, svg, gridSvg: gridSvgRef.current, defs, baseG, activeG, partG, labelG,
       frame, effectiveNodes, visibleLaneIds, canvasMode, nodeView, reducedMotion, theme, svgPrefix,
       onHover: setHoverFocus,
-      onSelectEdge: (edge) => onSelectTarget({ type: 'edge', id: edge.id, data: edge }),
+      onSelectEdge: (edge) => onSelectTargetRef.current({ type: 'edge', id: edge.id, data: edge }),
     });
     updateFlowStep(0);
-  }, [frame, canvasMode, nodeView, reducedMotion, theme, visibleLaneIds, effectiveNodes, inspectorOpen, resizeTick, svgPrefix, onSelectTarget, updateFlowStep]);
+  }, [frame, canvasMode, nodeView, reducedMotion, theme, visibleLaneIds, effectiveNodes, inspectorOpen, resizeTick, svgPrefix, updateFlowStep]);
 
   const applyBeat = useCallback((beat: number, resetPhase = false) => {
     beatRef.current = beat;
@@ -189,7 +211,16 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
     let raf = 0;
     const sched = () => {
       if (raf) globalThis.cancelAnimationFrame(raf);
-      raf = globalThis.requestAnimationFrame(() => setResizeTick((t) => t + 1));
+      raf = globalThis.requestAnimationFrame(() => {
+        const vp = viewportRef.current;
+        const grid = lanesGridRef.current;
+        if (!vp || !grid) return;
+        const next = { vw: Math.round(vp.clientWidth), vh: Math.round(vp.clientHeight), gw: Math.round(grid.offsetWidth), gh: Math.round(grid.offsetHeight) };
+        const prev = lastSizeRef.current;
+        if (Math.abs(next.vw - prev.vw) < 1 && Math.abs(next.vh - prev.vh) < 1 && Math.abs(next.gw - prev.gw) < 1 && Math.abs(next.gh - prev.gh) < 1) return;
+        lastSizeRef.current = next;
+        setResizeTick((t) => t + 1);
+      });
     };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sched) : null;
     ro?.observe(viewportRef.current);
@@ -199,10 +230,10 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
   }, []);
 
   const narrationMeta =
-    hoverFocus?.type === 'node' && nodesMap[hoverFocus.id]
-      ? `节点：${nodesMap[hoverFocus.id]!.name}（点击查看详情）`
+    hoverFocus?.type === 'node' && resolvedNodesMap[hoverFocus.id]
+      ? `节点：${resolvedNodesMap[hoverFocus.id]!.name}（点击查看详情）`
       : hoverFocus?.type === 'edge'
-        ? `步骤：${nodesMap[hoverFocus.from ?? '']?.name ?? hoverFocus.from ?? ''} → ${nodesMap[hoverFocus.to ?? '']?.name ?? hoverFocus.to ?? ''}${hoverFocus.label ? ` · ${hoverFocus.label}` : ''}`
+        ? `步骤：${resolvedNodesMap[hoverFocus.from ?? '']?.name ?? hoverFocus.from ?? ''} → ${resolvedNodesMap[hoverFocus.to ?? '']?.name ?? hoverFocus.to ?? ''}${hoverFocus.label ? ` · ${hoverFocus.label}` : ''}`
         : frame.meta || '点击任意节点或连线可查看详情';
 
   return (
@@ -241,7 +272,7 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
               <filter id={`${svgPrefix}-beamGlow`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
               <filter id={`${svgPrefix}-orbGlow`} x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
               {MARKERS.map(([k, f]) => (
-                <marker key={k} id={`${svgPrefix}-arrow-${k}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth={k === 'review' || k === 'blocked' ? '6' : '6.5'} markerHeight={k === 'review' || k === 'blocked' ? '6' : '6.5'} orient="auto-start-reverse">
+                <marker key={k} id={`${svgPrefix}-arrow-${k}`} viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth={k === 'review' || k === 'blocked' ? '5.2' : '5.5'} markerHeight={k === 'review' || k === 'blocked' ? '5.2' : '5.5'} orient="auto-start-reverse">
                   <path d="M1 1.5 8.5 5 1 8.5Z" fill={f} />
                 </marker>
               ))}
@@ -250,7 +281,7 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
           </svg>
           <div ref={lanesGridRef} className="df-lanes-grid">
             {FLOW_LANES.map((lane) => {
-              const laneNodes = Object.values(nodesMap).filter((n) => n.lane === lane.id);
+              const laneNodes = Object.values(resolvedNodesMap).filter((n) => n.lane === lane.id);
               const isEmpty = canvasMode === 'focus' && focusSet !== null && !laneNodes.some((n) => focusSet.has(n.id));
               return (
                 <div key={lane.id} className={`df-lane${isEmpty ? ' is-lane-empty' : ''}`} data-lane={lane.id}>
@@ -299,8 +330,8 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
                 className={`df-inbox${frame.inboxState ? ` is-${frame.inboxState.tone}` : ' is-idle-dim'}${selectedTarget?.type === 'node' && selectedTarget.id === 'inbox' ? ' is-selected' : ''}${lineage?.lineageNodes.has('inbox') ? ' is-focused' : ''}`}
                 onMouseEnter={() => setHoverFocus({ type: 'node', id: 'inbox' })} onMouseLeave={() => setHoverFocus(null)}
                 onFocus={() => setHoverFocus({ type: 'node', id: 'inbox' })} onBlur={() => setHoverFocus(null)}
-                onClick={(ev) => { if (!(ev.target as HTMLElement).closest('button')) onSelectTarget({ type: 'node', id: 'inbox', data: nodesMap['inbox']! }); }}
-                onKeyDown={(ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && !(ev.target as HTMLElement).closest('button')) { ev.preventDefault(); onSelectTarget({ type: 'node', id: 'inbox', data: nodesMap['inbox']! }); } }}
+                onClick={(ev) => { if (!(ev.target as HTMLElement).closest('button')) onSelectTarget({ type: 'node', id: 'inbox', data: resolvedNodesMap['inbox']! }); }}
+                onKeyDown={(ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && !(ev.target as HTMLElement).closest('button')) { ev.preventDefault(); onSelectTarget({ type: 'node', id: 'inbox', data: resolvedNodesMap['inbox']! }); } }}
               >
                 <div className="df-inbox__info">
                   <span className="df-inbox__badge" aria-hidden="true"><Inbox size={17} strokeWidth={1.6} /></span>
@@ -319,14 +350,14 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
             </div>
           ) : null}
         </div>
-        {inspectorOpen ? <DelegationInspector frame={frame} nodesMap={nodesMap} selectedTarget={selectedTarget} onClose={onCloseInspector} /> : null}
+        {inspectorOpen ? <DelegationInspector frame={frame} nodesMap={resolvedNodesMap} selectedTarget={selectedTarget} onClose={onCloseInspector} /> : null}
       </div>
       <div className="df-narration" aria-live="polite">
         <div className="df-narration__main">
           <span className={`df-narration__badge is-${frame.tone}`}>{frame.badge}</span>
           <span className="df-narration__text">{frame.narration}</span>
         </div>
-        <div className="df-narration__meta">{narrationMeta}</div>
+        <div className="df-narration__meta" title={narrationMeta}>{narrationMeta}</div>
       </div>
     </>
   );

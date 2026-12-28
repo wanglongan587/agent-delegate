@@ -20,9 +20,12 @@ import {
   type FlowEdgeSpec,
   type FlowNodeView,
   matchRoleSlot,
+  matchRoleSlotByName,
   MONO_TO_NODE,
   type NodeVisualTone,
+  PRESET_ID_TO_NODE,
   ROLE_TO_ENG,
+  type RoleNodeOverride,
   type TraceBuildContext,
   type TurnTraceStatus,
 } from './trace-types.js';
@@ -68,18 +71,37 @@ const simBlock = (engId: string, f?: FaultSimulationFlags) =>
 function resolveRoleNode(
   roleId: string | null | undefined,
   mono: string | null | undefined,
+  roleName: string | null | undefined,
   aid: string | null | undefined,
   ctx: TraceBuildContext,
 ): string {
+  if (roleId && ctx.group?.mainPlannerRoleId === roleId) return 'mp';
+  if (roleId && PRESET_ID_TO_NODE[roleId]) return PRESET_ID_TO_NODE[roleId]!;
   const m = roleId ? (ctx.rosterAgents ?? []).find((a) => a.id === roleId) : undefined;
   const s = m ? matchRoleSlot(m, ctx.group?.mainPlannerRoleId) : null;
-  return (
-    s ??
-    (roleId && ctx.group?.mainPlannerRoleId === roleId
-      ? 'mp'
-      : (mono && MONO_TO_NODE[mono.toUpperCase()]) ||
-        (aid === 'antigravity' ? 'fe' : aid === 'pi' ? 'qk' : aid === 'codex' ? 'cr' : 'be'))
-  );
+  if (s) return s;
+  if (mono && MONO_TO_NODE[mono.toUpperCase()]) return MONO_TO_NODE[mono.toUpperCase()]!;
+  const byName = matchRoleSlotByName(roleName, false);
+  if (byName) return byName;
+  return aid === 'antigravity' ? 'fe' : aid === 'pi' ? 'qk' : aid === 'codex' ? 'cr' : 'be';
+}
+
+function buildRoleOverride(
+  slot: string,
+  roleId: string | null | undefined,
+  name: string,
+  mono: string | null | undefined,
+  agent: RosterAgent | undefined,
+  extra?: Partial<RoleNodeOverride>,
+): RoleNodeOverride {
+  const base = BASE_FLOW_NODES[slot];
+  return {
+    roleId: roleId ?? agent?.id ?? base?.roleId ?? null,
+    monogram: (mono || agent?.monogram || base?.monogram || name.slice(0, 2) || 'AG').slice(0, 3).toUpperCase(),
+    name,
+    sub: agent?.specialtySummary?.trim() || base?.sub || name,
+    ...extra,
+  };
 }
 
 export function buildIdleGroupOverviewFrame(
@@ -96,7 +118,7 @@ export function buildIdleGroupOverviewFrame(
     const targetId = rule.executionMode === 'planner_dag' ? (group?.mainPlannerRoleId ?? rule.targetRoleIds[0]) : rule.targetRoleIds[0];
     if (!targetId) continue;
     const agent = rosterAgents.find((a) => a.id === targetId);
-    const slot = resolveRoleNode(targetId, agent?.monogram, agent?.adapterId, { group, rosterAgents });
+    const slot = resolveRoleNode(targetId, agent?.monogram, agent?.displayName, agent?.adapterId, { group, rosterAgents });
     if (seenRole.has(slot)) continue;
     seenRole.add(slot);
     nodes[slot] = 'pending';
@@ -149,6 +171,7 @@ export function buildDelegationTraceFrameFromReceipt(
     const execTone: NodeVisualTone = turnStatus === 'failed' ? 'del' : turnStatus === 'completed' ? 'add' : 'review';
     const deliveryTone: NodeVisualTone = turnStatus === 'completed' ? 'add' : turnStatus === 'failed' ? 'blocked' : 'pending';
     const verEng = ADAPTER_TO_ENG[receipt.selectedAdapterId] ?? 'eng_cx';
+    const verAgent = (ctx.rosterAgents ?? []).find((a) => a.id === receipt.selectedRoleId);
     return {
       source: isConversation ? 'live_ws' : 'dryrun',
       turnStatus,
@@ -159,6 +182,12 @@ export function buildDelegationTraceFrameFromReceipt(
       meta: `${pattern.label} · ${receipt.tier} · ${receipt.latencyMs}ms`,
       nodes: { int: 'add', cr: execTone, [verEng]: execTone, diff: deliveryTone },
       globalFaultNodes,
+      roleOverrides: {
+        cr: buildRoleOverride('cr', receipt.selectedRoleId, receipt.selectedRoleName, receipt.selectedRoleMonogram, verAgent, {
+          adapterId: receipt.selectedAdapterId,
+          permissionMode: 'readonly_review',
+        }),
+      },
       engineOverrides: {
         [verEng]: {
           model: receipt.selectedModel,
@@ -185,7 +214,7 @@ export function buildDelegationTraceFrameFromReceipt(
     };
   }
 
-  let selNode = resolveRoleNode(receipt.selectedRoleId, receipt.selectedRoleMonogram, receipt.selectedAdapterId, ctx);
+  let selNode = resolveRoleNode(receipt.selectedRoleId, receipt.selectedRoleMonogram, receipt.selectedRoleName, receipt.selectedAdapterId, ctx);
   const matchedA = (ctx.rosterAgents ?? []).find((a) => a.id === receipt.selectedRoleId);
   const isIde =
     matchedA?.executionTarget === 'antigravity_ide' &&
@@ -194,6 +223,7 @@ export function buildDelegationTraceFrameFromReceipt(
     receipt.manualOverride !== true;
   let selEng = isIde ? 'eng_ag_ide' : (ADAPTER_TO_ENG[receipt.selectedAdapterId] ?? ROLE_TO_ENG[selNode] ?? 'eng_cl');
   let selAdapter: AdapterId = receipt.selectedAdapterId;
+  let selRoleAgent: RosterAgent | undefined = matchedA;
   let [usedFrom, usedReason] = [receipt.usedFallbackFromRoleId, receipt.usedFallbackReason];
   const blocked: { from: string; to: string; reason: string; shortReason: string }[] = [];
   let [roleFb, engFb] = [false, Boolean(receipt.usedFallbackReason)];
@@ -206,7 +236,7 @@ export function buildDelegationTraceFrameFromReceipt(
     for (const altId of rule?.targetRoleIds ?? []) {
       if (altId === receipt.selectedRoleId) continue;
       const altA = (ctx.rosterAgents ?? []).find((a) => a.id === altId && a.enabled);
-      const altN = resolveRoleNode(altId, altA?.monogram, altA?.adapterId, ctx);
+      const altN = resolveRoleNode(altId, altA?.monogram, altA?.displayName, altA?.adapterId, ctx);
       const altE = ADAPTER_TO_ENG[altA?.adapterId ?? ''] ?? ROLE_TO_ENG[altN] ?? 'eng_oc';
       if (!simBlock(altE, faults)) {
         usedFrom = receipt.selectedRoleId;
@@ -214,6 +244,7 @@ export function buildDelegationTraceFrameFromReceipt(
         selNode = altN;
         selEng = altE;
         selAdapter = altA?.adapterId ?? 'opencode';
+        selRoleAgent = altA;
         roleFb = true;
         resolved = true;
         break;
@@ -363,6 +394,25 @@ export function buildDelegationTraceFrameFromReceipt(
     : receipt.matchedRuleIndex !== null ? `试算命中 #${receipt.matchedRuleIndex}` : '试算派工路径';
   const frameTone: DelegationTraceFrame['tone'] = turnStatus === 'failed' ? 'del' : turnStatus === 'completed' ? 'add' : 'verify';
 
+  const revAgent = receipt.verifyReviewerRoleId ? (ctx.rosterAgents ?? []).find((a) => a.id === receipt.verifyReviewerRoleId) : undefined;
+  const roleOverrides: Record<string, RoleNodeOverride> = {
+    [selNode]: buildRoleOverride(
+      selNode,
+      roleFb ? selRoleAgent?.id : receipt.selectedRoleId,
+      roleFb ? (selRoleAgent?.displayName ?? receipt.selectedRoleName) : receipt.selectedRoleName,
+      roleFb ? selRoleAgent?.monogram : receipt.selectedRoleMonogram,
+      selRoleAgent,
+      { adapterId: isIde ? 'antigravity_ide' : selAdapter, permissionMode: receipt.readOnly ? 'readonly_review' : (selRoleAgent?.permissionMode ?? 'workspace_write') },
+    ),
+    ...(hasVerify && receipt.verifyReviewerRoleName
+      ? {
+          cr: buildRoleOverride('cr', receipt.verifyReviewerRoleId, receipt.verifyReviewerRoleName, revAgent?.monogram, revAgent, {
+            permissionMode: 'readonly_review',
+          }),
+        }
+      : {}),
+  };
+
   return {
     source: isConversation ? 'live_ws' : 'dryrun',
     turnStatus,
@@ -373,6 +423,7 @@ export function buildDelegationTraceFrameFromReceipt(
     meta: `${pattern.label} · ${statusLabel} · ${previewReceipt.tier} · ${previewReceipt.latencyMs}ms`,
     nodes: activeNodes,
     globalFaultNodes,
+    roleOverrides,
     engineOverrides: {
       [selEng]: { model: previewReceipt.selectedModel, effort: previewReceipt.selectedEffort, manualOverride: previewReceipt.manualOverride === true, statusLabel },
     },

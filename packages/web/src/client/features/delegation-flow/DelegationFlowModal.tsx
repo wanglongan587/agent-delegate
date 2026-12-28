@@ -132,7 +132,7 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
       onClose={onClose}
       title={modalTitle}
       subtitle={modalSubtitle}
-      maxWidth={1360}
+      maxWidth={1560}
       className="df-theater-modal"
       headerActions={
         <div className="df-modal-controls">

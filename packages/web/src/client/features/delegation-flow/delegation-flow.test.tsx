@@ -356,4 +356,120 @@ describe('delegation-flow trace model & geometry', () => {
     await dom.click(dom.container.querySelector('[data-act="df-sidebar-close"]')!);
     assert.equal(dom.container.querySelector('[data-testid="delegation-live-sidebar"]'), null);
   });
+
+  it('maps Backend (BA) and Frontend (FR/claude-code) consistently across canvas, overrides, and steps', async () => {
+    const legacyRoster: readonly RosterAgent[] = [
+      mkAgent('preset_main_planner', 'Main Planner', 'MP', 'codex', 'gpt-5.4', { canDelegate: true }),
+      mkAgent('preset_backend_executor', 'Backend Executor', 'BA', 'claude-code', 'claude-sonnet-4-6', { specialtySummary: 'Server, database, API' }),
+      mkAgent('preset_frontend_executor', 'Frontend Executor', 'FR', 'claude-code', 'claude-sonnet-4-6', { specialtySummary: 'UI components, state stores' }),
+      mkAgent('preset_code_reviewer', 'Code Reviewer', 'CR', 'codex', 'gpt-5.4', { permissionMode: 'readonly_review' }),
+    ];
+    const nodes = hydrateFlowNodes(legacyRoster, GROUP, null, null);
+    assert.equal(nodes['be']?.name, 'Backend Executor');
+    assert.equal(nodes['fe']?.name, 'Frontend Executor');
+    const feReceipt: TaskRoutingReceipt = {
+      ...RECEIPT_MANUAL_OVERRIDE,
+      selectedRoleId: 'preset_frontend_executor',
+      selectedRoleName: 'Frontend Executor',
+      selectedRoleMonogram: 'FR',
+      selectedAdapterId: 'antigravity',
+      selectedModel: 'gemini-4-neon-xhigh',
+      verifyReviewerRoleId: 'preset_code_reviewer',
+      verifyReviewerRoleName: 'Code Reviewer',
+    };
+    const frame = buildDelegationTraceFrameFromReceipt(feReceipt, { group: GROUP, rosterAgents: legacyRoster, entryNodeId: 'e_chat', turnStatus: 'running' });
+    assert.equal(frame.nodes['fe'], 'active');
+    assert.equal(frame.nodes['be'], undefined);
+    assert.equal(frame.roleOverrides?.['fe']?.name, 'Frontend Executor');
+
+    const customRoster: readonly RosterAgent[] = [
+      mkAgent('custom_be', 'Backend Executor', 'BA', 'claude-code', 'claude-sonnet-4-6'),
+      mkAgent('custom_fe', 'Frontend Executor', 'FR', 'claude-code', 'claude-sonnet-4-6'),
+      mkAgent('custom_atlas', 'Atlas Worker', 'AW', 'claude-code', 'claude-sonnet-4-6'),
+    ];
+    const customNodes = hydrateFlowNodes(customRoster, null, null, null);
+    assert.equal(customNodes['be']?.name, 'Backend Executor');
+    assert.equal(customNodes['fe']?.name, 'Frontend Executor');
+    const atlasFrame = buildDelegationTraceFrameFromReceipt(
+      { ...feReceipt, selectedRoleId: 'custom_atlas', selectedRoleName: 'Atlas Worker', selectedRoleMonogram: 'AW' },
+      { rosterAgents: customRoster, entryNodeId: 'e_chat', turnStatus: 'running' },
+    );
+    assert.equal(atlasFrame.roleOverrides?.['be']?.name, 'Atlas Worker');
+
+    const dom = await mountDom();
+    await act(async () => { useAppStore.setState({ rosterAgents: [...legacyRoster], theme: 'light' }); });
+    await dom.render(createElement(DelegationFlowPanel, {
+      mode: 'conversation', variant: 'theater', group: GROUP, rosterAgents: legacyRoster,
+      doctorReport: null, driversModels: null, initialReceipt: feReceipt, turnStatus: 'running', defaultInspectorOpen: true,
+    }));
+    const activeRole = dom.container.querySelector('.df-lane[data-lane="roles"] .df-node.is-active .df-node__name');
+    assert.equal(activeRole?.textContent, 'Frontend Executor');
+    assert.ok(dom.container.querySelector('.df-inspector')?.textContent?.includes('Frontend Executor'));
+    assert.equal(dom.container.querySelector('.df-lane[data-lane="roles"] .df-node[data-node-id="be"]')?.classList.contains('is-active'), false);
+  });
+
+  it('routes forward curves with horizontal entry/exit lead segments and monotonic control handles', async () => {
+    const prevHtmlEl = Object.getOwnPropertyDescriptor(globalThis, 'HTMLElement');
+    const win = new Window({ url: 'http://localhost:4310/' });
+    Object.defineProperty(globalThis, 'HTMLElement', { configurable: true, value: win.HTMLElement });
+    try {
+      const vp = win.document.createElement('div') as unknown as HTMLElement;
+      const grid = win.document.createElement('div') as unknown as HTMLElement;
+      const svg = win.document.createElementNS('http://www.w3.org/2000/svg', 'svg') as unknown as SVGSVGElement;
+      const nodeA = win.document.createElement('div') as unknown as HTMLElement;
+      nodeA.className = 'df-node'; nodeA.dataset['nodeId'] = 'router';
+      const nodeB = win.document.createElement('div') as unknown as HTMLElement;
+      nodeB.className = 'df-node'; nodeB.dataset['nodeId'] = 'fe';
+      Object.defineProperty(nodeA, 'offsetParent', { value: vp });
+      Object.defineProperty(nodeB, 'offsetParent', { value: vp });
+      vp.appendChild(grid); grid.appendChild(nodeA); grid.appendChild(nodeB);
+      const metrics = measureLayoutMetrics(vp, grid, svg, null);
+
+      for (const gap of [28, 44, 68]) {
+        nodeA.getBoundingClientRect = () => ({ left: 20, right: 160, top: 80, bottom: 130, width: 140, height: 50, x: 20, y: 80, toJSON() {} }) as DOMRect;
+        nodeB.getBoundingClientRect = () => ({ left: 160 + gap, right: 300 + gap, top: 140, bottom: 190, width: 140, height: 50, x: 160 + gap, y: 140, toJSON() {} }) as DOMRect;
+        const g = computeEdgeGeometry({ id: 'dr-2', from: 'router', to: 'fe', route: 'forward', tone: 'add' }, vp, grid, metrics, 'focus', false)!;
+        const m = g.d.match(/^M ([\d.-]+) ([\d.-]+) L ([\d.-]+) ([\d.-]+) C ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+) L ([\d.-]+) ([\d.-]+)$/);
+        assert.ok(m, `Expected flat-lead cubic path for gap=${gap}, got: ${g.d}`);
+        const [, x0, y0, x1, y1, cx1, cy1, cx2, cy2, x2, y2, x3, y3] = m.map(Number);
+        assert.equal(y0, y1);
+        assert.equal(y0, cy1);
+        assert.equal(y2, y3);
+        assert.equal(cy2, y3);
+        assert.ok(x1! > x0! && cx1! >= x1! && cx2! >= cx1! && x2! >= cx2! && x3! > x2!, `Non-monotonic x for gap=${gap}: ${g.d}`);
+      }
+      nodeB.getBoundingClientRect = () => ({ left: 220, right: 360, top: 80, bottom: 130, width: 140, height: 50, x: 220, y: 80, toJSON() {} }) as DOMRect;
+      const flat = computeEdgeGeometry({ id: 'dr-1', from: 'router', to: 'fe', route: 'forward', tone: 'add' }, vp, grid, metrics, 'focus', false)!;
+      assert.match(flat.d, /^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
+    } finally {
+      await win.happyDOM.close();
+      if (prevHtmlEl) Object.defineProperty(globalThis, 'HTMLElement', prevHtmlEl);
+      else Reflect.deleteProperty(globalThis, 'HTMLElement');
+    }
+  });
+
+  it('keeps hovered edge chip DOM intact without rebuilding SVG and widens theater modal', async () => {
+    const dom = await mountDom();
+    await act(async () => {
+      useAppStore.setState({
+        rosterAgents: [...ROSTER], theme: 'light',
+        activeRoutingGroupByScope: { __global__: { persisted: true, inheritedFromGlobal: false, group: GROUP } },
+      });
+    });
+    await dom.render(createElement(TaskRoutingReceiptBar, {
+      receipt: RECEIPT_MANUAL_OVERRIDE, turnStatus: 'running', isolationMode: 'local',
+      startedAt: NOW, channelId: PLANNER_CHANNEL.id, messageId: 99,
+    }));
+    await dom.click(dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-open-topology"]')!);
+    const modal = globalThis.document.querySelector<HTMLElement>('.df-theater-modal')!;
+    assert.equal(modal.style.getPropertyValue('--modal-max-width'), '1560px');
+    const chip = modal.querySelector<SVGGElement>('.df-edge-chip[data-edge-id="dr-2"]')!;
+    assert.ok(chip);
+    await act(async () => { chip.dispatchEvent(new globalThis.MouseEvent('mouseenter', { bubbles: false })); });
+    assert.equal(modal.querySelector('.df-edge-chip[data-edge-id="dr-2"]'), chip);
+    const meta = modal.querySelector('.df-narration__meta')!;
+    assert.ok(meta.getAttribute('title')?.includes('命中规则'));
+    await act(async () => { chip.dispatchEvent(new globalThis.MouseEvent('mouseleave', { bubbles: false })); });
+    assert.equal(modal.querySelector('.df-edge-chip[data-edge-id="dr-2"]'), chip);
+  });
 });

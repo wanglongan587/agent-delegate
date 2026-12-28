@@ -2,7 +2,7 @@ import { BASE_FLOW_NODES, type EdgeTone, type FlowCanvasMode, type FlowEdgeSpec 
 
 interface RelRect { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number; readonly cx: number; readonly cy: number; readonly w: number; readonly h: number; }
 interface LayoutMetrics {
-  readonly scrollW: number; readonly scrollH: number; readonly visibleH: number; readonly lanesBottom: number;
+  readonly scrollW: number; readonly scrollH: number; readonly visibleH: number; readonly lanesBottom: number; readonly topRailY: number;
   readonly visibleLanes: readonly { readonly name: string; readonly rect: RelRect }[];
   readonly laneGutters: Readonly<Record<string, { readonly leftGutter: number; readonly rightGutter: number; readonly leftGap: number; readonly rightGap: number }>>;
   readonly col3GapLeft: number; readonly col3GapRight: number;
@@ -35,7 +35,12 @@ export function measureLayoutMetrics(vp: HTMLElement, grid: HTMLElement, svg: SV
       rightGap: next ? Math.max(18, next.rect.left - cur.rect.right) : Math.max(24, scrollW - cur.rect.right),
     };
   });
-  return { scrollW, scrollH, visibleH: Math.min(vp.clientHeight || scrollH, scrollH), lanesBottom: grid.getBoundingClientRect().bottom - sr.top + sy, visibleLanes, laneGutters, col3GapLeft: laneGutters['roles']?.leftGap ?? 28, col3GapRight: laneGutters['roles']?.rightGap ?? 28 };
+  const topbar = vp.querySelector<HTMLElement>('.df-canvas-topbar');
+  const firstHead = visibleLanes.map((l) => grid.querySelector<HTMLElement>(`.df-lane[data-lane="${l.name}"] .df-lane__head`)).find((el) => el && el.offsetParent !== null) ?? null;
+  const topbarBottom = topbar && topbar.offsetParent !== null ? toRelRect(topbar, sr, sx, sy).bottom : 42;
+  const headTop = firstHead ? toRelRect(firstHead, sr, sx, sy).top : topbarBottom + 44;
+  const topRailY = headTop - topbarBottom >= 28 ? (topbarBottom + headTop) / 2 : Math.max(58, headTop - 18);
+  return { scrollW, scrollH, visibleH: Math.min(vp.clientHeight || scrollH, scrollH), lanesBottom: grid.getBoundingClientRect().bottom - sr.top + sy, topRailY, visibleLanes, laneGutters, col3GapLeft: laneGutters['roles']?.leftGap ?? 28, col3GapRight: laneGutters['roles']?.rightGap ?? 28 };
 }
 
 function roundedOrthPath(pts: readonly { readonly x: number; readonly y: number }[], radius: number): string {
@@ -79,7 +84,7 @@ export function computeEdgeGeometry(edge: FlowEdgeSpec, vp: HTMLElement, grid: H
 
   if (edge.route === 'top-self') {
     if (isVert || isTop(edge.from)) { const topY = Math.max(48, a.top - 46); return { d: `M ${a.cx + 26} ${a.top} C ${a.cx + 52} ${topY}, ${a.cx - 52} ${topY}, ${a.cx - 26} ${a.top}`, labelT: 0.5 }; }
-    const [railY, rG, lG] = [60, getGutter(edge.from, 'right', m), getGutter(edge.from, 'left', m)];
+    const [railY, rG, lG] = [m.topRailY, getGutter(edge.from, 'right', m), getGutter(edge.from, 'left', m)];
     return { d: roundedOrthPath([{ x: a.right, y: a.cy - 6 }, { x: rG, y: a.cy - 6 }, { x: rG, y: railY }, { x: lG, y: railY }, { x: lG, y: a.cy - 6 }, { x: a.left, y: a.cy - 6 }], 14), labelT: 0.5, preferTopRail: true, railY, railStartX: rG, railEndX: lG, railMidX: (rG + lG) / 2 };
   }
   if (edge.route === 'self-side') {
@@ -98,7 +103,7 @@ export function computeEdgeGeometry(edge: FlowEdgeSpec, vp: HTMLElement, grid: H
       const pts = [...(a.left > 36 ? [{ x: a.cx, y: a.top }, { x: a.cx, y: iA.gapAboveY }, { x: 10, y: iA.gapAboveY }] : [{ x: a.left, y: a.cy }, { x: 10, y: a.cy }]), ...(b.left > 36 ? [{ x: 10, y: iB.gapAboveY }, { x: b.cx, y: iB.gapAboveY }, { x: b.cx, y: b.top }] : [{ x: 10, y: b.cy }, { x: b.left, y: b.cy }])];
       return { d: roundedOrthPath(pts, 8), labelT: 0.5 };
     }
-    const railY = 62 + (edge.railOffset ?? 0) * 18;
+    const railY = m.topRailY + (edge.railOffset ?? 0) * 18;
     const railStartX = isTop(edge.from) ? a.cx : getGutter(edge.from, Math.abs(a.cx - b.cx) < 40 ? 'right' : (b.cx < a.cx ? 'left' : 'right'), m);
     const railEndX = isTop(edge.to) ? b.cx : getGutter(edge.to, BASE_FLOW_NODES[edge.to]?.lane === 'roles' ? 'left' : (a.cx > b.cx ? 'right' : 'left'), m);
     const pts = [
@@ -154,8 +159,25 @@ export function computeEdgeGeometry(edge: FlowEdgeSpec, vp: HTMLElement, grid: H
     const dy = Math.max(22, Math.abs(b.top - a.bottom) * 0.48);
     return { d: `M ${a.cx} ${a.bottom} C ${a.cx} ${a.bottom + dy}, ${b.cx} ${b.top - dy}, ${b.cx} ${b.top}`, labelT: 0.5 };
   }
-  const dx = Math.max(20, Math.abs(b.left - a.right) * 0.46);
-  return { d: `M ${a.right} ${a.cy} C ${a.right + dx} ${a.cy}, ${b.left - dx} ${b.cy}, ${b.left} ${b.cy}`, labelT: edge.labelT ?? 0.5 };
+  const gap = b.left - a.right;
+  if (gap <= 2) {
+    const dx = Math.max(12, Math.abs(gap) * 0.4);
+    return { d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} C ${(a.right + dx).toFixed(1)} ${a.cy.toFixed(1)}, ${(b.left - dx).toFixed(1)} ${b.cy.toFixed(1)}, ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`, labelT: edge.labelT ?? 0.5 };
+  }
+  if (Math.abs(b.cy - a.cy) < 1) {
+    return { d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} L ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`, labelT: edge.labelT ?? 0.5 };
+  }
+  // Reserve explicit horizontal lead-out/lead-in segments so end markers sit strictly flat (0 deg)
+  // and clamp Bezier handles inside [x1, x2] so control points never fold backward.
+  const leadOut = Math.min(12, gap * 0.22);
+  const leadIn = Math.min(18, gap * 0.34);
+  const x1 = a.right + leadOut;
+  const x2 = b.left - leadIn;
+  const ctrl = Math.max(0, x2 - x1) * 0.5;
+  return {
+    d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} L ${x1.toFixed(1)} ${a.cy.toFixed(1)} C ${(x1 + ctrl).toFixed(1)} ${a.cy.toFixed(1)}, ${(x2 - ctrl).toFixed(1)} ${b.cy.toFixed(1)}, ${x2.toFixed(1)} ${b.cy.toFixed(1)} L ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`,
+    labelT: edge.labelT ?? 0.5,
+  };
 }
 
 export function collectObstacleRects(vp: HTMLElement, activeIds: ReadonlySet<string>): ObstacleRect[] {
