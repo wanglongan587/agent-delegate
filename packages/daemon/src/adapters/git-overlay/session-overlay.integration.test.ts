@@ -169,7 +169,7 @@ describe('F13 SessionOverlay, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const script = `
           ${isPosixPlatform() ? `process.umask(${mask});` : ''}
           const { resolveStatePaths } = await import(${JSON.stringify(new URL('../../config/index.js', import.meta.url).href)});
-          const { SessionOverlay } = await import(${JSON.stringify(new URL('./index.js', import.meta.url).href)});
+          const { SessionOverlay } = await import(${JSON.stringify(new URL('./session-overlay.js', import.meta.url).href)});
           const paths = resolveStatePaths(${JSON.stringify(stateDir)});
           const mounter = new SessionOverlay({ statePaths: paths, daemonToken: 'a'.repeat(64) });
           const mounted = await mounter.mountOverlay({
