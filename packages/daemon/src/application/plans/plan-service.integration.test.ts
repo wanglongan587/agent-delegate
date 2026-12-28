@@ -32,7 +32,7 @@ import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
 import { WorktreeManager } from './worktree-manager.js';
 import type { PrCommandInvocation } from './worktree-types.js';

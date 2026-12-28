@@ -31,7 +31,7 @@ import { DagOrchestrator } from './dag-orchestrator.js';
 import { DiffRevertService } from './diff-revert-service.js';
 import { FolderSnapshotService } from './folder-snapshot-service.js';
 import { PlanService } from './plan-service.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { TurnSnapshotService } from './turn-snapshot-service.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { WorktreeManager } from './worktree-manager.js';

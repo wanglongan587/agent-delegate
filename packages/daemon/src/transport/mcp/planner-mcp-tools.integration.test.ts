@@ -24,8 +24,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot, resolveRunLogPaths } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
-import { DoctorService } from '../doctor/doctor-service.js';
+import { CodexQuotaClient } from '../../application/doctor/codex-quota-client.js';
+import { DoctorService } from '../../application/doctor/doctor-service.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import {
@@ -40,11 +40,11 @@ import type {
   DriverTurnResult,
 } from '../../adapters/drivers/core/types.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
-import { DriverRunService } from '../runs/index.js';
-import { DagOrchestrator } from './dag-orchestrator.js';
+import { DriverRunService } from '../../application/runs/index.js';
+import { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
-import { PlanService } from './plan-service.js';
-import { WorktreeManager } from './worktree-manager.js';
+import { PlanService } from '../../application/plans/plan-service.js';
+import { WorktreeManager } from '../../application/plans/worktree-manager.js';
 
 const tempRoots: string[] = [];
 

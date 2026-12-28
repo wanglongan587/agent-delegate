@@ -35,7 +35,7 @@ import { RosterService } from '../workspaces/roster-service.js';
 import { buildPlannerSessionId } from './dag-orchestrator-types.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { PlanService } from './plan-service.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { TaskTriageRouter } from '../routing/task-triage-router.js';
 import { WorktreeManager } from './worktree-manager.js';
 

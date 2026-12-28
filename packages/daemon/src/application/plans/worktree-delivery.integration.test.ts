@@ -21,7 +21,7 @@ import { DriverRunService } from '../runs/index.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/process-supervisor.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import { PlanService } from './plan-service.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { WorktreeManager } from './worktree-manager.js';
 

@@ -32,7 +32,7 @@ import { DaemonServiceError } from '../workspaces/service-errors.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { buildDirectSpecialistSessionId, buildPlannerSessionId } from './dag-orchestrator-types.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
 import { WorktreeManager } from './worktree-manager.js';
 
