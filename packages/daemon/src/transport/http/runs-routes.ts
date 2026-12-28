@@ -19,7 +19,7 @@ import type { EventsLogRepositoryPort as EventsLogRepository } from '../../ports
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
 import type { CodexQuotaClientPort as CodexQuotaClient } from '../../ports/host-probe.js';
 import type { DoctorService } from '../../application/doctor/doctor-service.js';
-import type { McpHttpServerPort as McpPermissionServer } from '../../ports/runtime.js';
+import type { McpHttpServerPort as McpPermissionServer } from './types.js';
 import { SandboxError, type SandboxErrorCode } from '../../ports/workspace-vcs.js';
 import { createDoctorRoutes } from './doctor-routes.js';
 import { HttpRequestError } from './http-utils.js';

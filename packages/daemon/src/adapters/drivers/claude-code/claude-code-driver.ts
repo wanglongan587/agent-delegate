@@ -15,9 +15,9 @@ import {
   resolveAdapterBinary,
   SessionProcessPool,
 } from '../core/index.js';
+import { CLAUDE_CODE_KNOWN_MODELS } from '../../../domain/drivers/model-descriptors.js';
 import {
   CLAUDE_CODE_DRIVER_CAPABILITIES,
-  CLAUDE_CODE_KNOWN_MODELS,
   probeClaudeAuth,
   readConfiguredClaudeModels,
 } from './claude-config-injector.js';

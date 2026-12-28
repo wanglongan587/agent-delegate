@@ -9,9 +9,11 @@ import type {
   ReasoningEffort,
 } from '@agent-delegate/contracts';
 import { runProbeCommand } from '../../config/probe-runner.js';
-import { CLAUDE_CODE_KNOWN_MODELS } from '../../ports/agent-driver.js';
+import {
+  CLAUDE_CODE_KNOWN_MODELS,
+  splitOpenCodeModelVariant,
+} from '../../domain/drivers/model-descriptors.js';
 import { resolveAdapterBinary } from '../../ports/agent-driver.js';
-import { splitOpenCodeModelVariant } from '../../ports/agent-driver.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 import {
   addModelVariant,

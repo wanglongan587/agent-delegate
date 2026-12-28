@@ -1,4 +1,3 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   AdapterId,
   DelegateSubtaskInput,
@@ -230,10 +229,4 @@ export interface PlannerMcpToolHandlersPort {
     input: DelegateSubtaskInput,
     session: ActiveMcpSessionPort,
   ) => Promise<DelegateSubtaskOutput>;
-}
-
-export interface McpHttpServerPort extends McpSessionServerPort {
-  listActiveSessionTokens(): readonly string[];
-  handleNodeRequest(req: IncomingMessage, res: ServerResponse, parsedBody?: unknown): Promise<void>;
-  close(reason?: string): void;
 }

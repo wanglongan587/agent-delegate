@@ -1,4 +1,4 @@
-import { splitOpenCodeModelVariant } from '../../../ports/agent-driver.js';
+import { splitOpenCodeModelVariant } from '../../../domain/drivers/model-descriptors.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { DriverImageAttachment } from '../core/types.js';

@@ -27,10 +27,10 @@
    - 严禁 import `node:fs`、`node:child_process`、`node:http`、`node:sqlite` 或 `ws`。
    - 承载 `ExecutionPlan` / `Subtask` 纯状态机与 DAG 拓扑就绪判定（`isSubtaskReadyByDeps` 与统一终态投递判定）、`allow-paths` 路径规范化纯策略、群聊/RFC 路由决策规则及纯字符串/URL 日志脱敏。
 2. **`ports/`（第 2 层：领域端口接口）**：
-   - 仅依赖 `domain/` 与契约包。
-   - 定义仓储接口（`Repositories`）、统一驱动端口与注册表（`AgentDriver`）、工作树与快照端口（`WorktreePort`）及运行时时钟/事件发布端口。
+   - 仅依赖 `domain/` 与契约包（由 `.depcruise.cjs` 强制禁止 `node:fs` / `node:child_process` / `node:http(s)` / `node:net` / `node:sqlite` 等 I/O 与传输模块）。
+   - 定义仓储接口（`Repositories`）、统一驱动端口与注册表（`AgentDriver`）、工作树与快照端口（`WorktreePort`）、本机文件系统端口（`LocalFsPort` / `MemoryFilesPort`）、宿主探测端口（`CommandProbeRunnerPort` / `CodexQuotaClientPort`）及运行时时钟/事件发布端口。
 3. **`application/`（第 3 层：应用编排用例层）**：
-   - 仅依赖 `domain/`、`ports/` 与契约包（**严禁直接 import `adapters/` 或 `transport/`**）。
+   - 仅依赖 `domain/`、`ports/` 与契约包（由 `.depcruise.cjs` 机械锁死：**严禁直接 import `adapters/`、`transport/`、`node:fs`、`node:fs/promises`、`node:child_process`、`node:http(s)`、`node:net`、`node:sqlite`、`node:tls`、`node:dgram` 或 `config/{probe-runner,process-tree-stopper,win32-spawn}`**，违规数恒为 0）。
    - 承载 `runs/`（运行生命周期与重启终态懒重建）、`plans/`（并发准入与 DAG 副作用调度）、`rooms/`、`workspaces/` 与 `doctor/`。
 4. **`adapters/`（第 4 层：基础设施适配器层，横向彼此隔离）**：
    - 实现 `ports/`，子目录 `sqlite/`、`git-overlay/`（Worktree + `<stateDir>/sessions/` 配置叠加，相关平台雷区见 [`packages/daemon/src/adapters/git-overlay/AGENTS.md`](./packages/daemon/src/adapters/git-overlay/AGENTS.md)）、`drivers/`（五类 CLI 标准内部四件套：`protocol-client` / 纯函数 `event-mapper` / `config-injector` / 薄驱动门面，见 [`packages/daemon/src/adapters/drivers/AGENTS.md`](./packages/daemon/src/adapters/drivers/AGENTS.md)）、`host-probe/`（额度/模型探测、伴生窗口移交与探针进程树回收）、`local-fs/`（受控本机 FS、记忆文件、技能库、工作区文件读取与回合后路径探针）、`supervisor/` 与 `bus/` 之间**严禁横向互相依赖**。

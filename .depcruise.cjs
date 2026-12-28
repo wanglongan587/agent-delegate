@@ -107,6 +107,20 @@ module.exports = {
       },
     },
     {
+      name: 'daemon-ports-no-node-io',
+      severity: 'error',
+      comment:
+        'daemon/src/ports/ must stay free of Node I/O and HTTP transport built-ins (fs, fs/promises, child_process, http, https, net, sqlite, tls, dgram).',
+      from: {
+        path: '^packages/daemon/src/ports/',
+        pathNot: '\\.(test|spec)\\.ts$',
+      },
+      to: {
+        dependencyTypes: ['core'],
+        path: '^(?:node:)?(?:fs|fs/promises|child_process|http|https|net|sqlite|tls|dgram)(?:/|$)',
+      },
+    },
+    {
       name: 'daemon-application-direction',
       severity: 'error',
       comment:
@@ -117,6 +131,33 @@ module.exports = {
       },
       to: {
         path: '^packages/daemon/src/(adapters|transport|composition|cli)/',
+      },
+    },
+    {
+      name: 'daemon-application-no-node-io',
+      severity: 'error',
+      comment:
+        'daemon/src/application/ must never import Node I/O built-ins (fs, fs/promises, child_process, http, https, net, sqlite, tls, dgram). Inject ports/local-fs, ports/host-probe, or ports/worktree instead.',
+      from: {
+        path: '^packages/daemon/src/application/',
+        pathNot: '\\.(test|spec)\\.ts$',
+      },
+      to: {
+        dependencyTypes: ['core'],
+        path: '^(?:node:)?(?:fs|fs/promises|child_process|http|https|net|sqlite|tls|dgram)(?:/|$)',
+      },
+    },
+    {
+      name: 'daemon-application-no-process-config',
+      severity: 'error',
+      comment:
+        'daemon/src/application/ must never import subprocess-spawning config helpers (probe-runner, process-tree-stopper, win32-spawn). Inject ports/host-probe instead.',
+      from: {
+        path: '^packages/daemon/src/application/',
+        pathNot: '\\.(test|spec)\\.ts$',
+      },
+      to: {
+        path: '^packages/daemon/src/config/(?:probe-runner|process-tree-stopper|win32-spawn)(?:\\.|$)',
       },
     },
     {
