@@ -14,7 +14,7 @@ import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/r
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
-import type { ModelProbeService } from '../../application/doctor/model-probe-service.js';
+import type { ModelProbeServicePort as ModelProbeService } from '../../ports/host-probe.js';
 import type { GroupService } from '../../application/rooms/index.js';
 import type { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';

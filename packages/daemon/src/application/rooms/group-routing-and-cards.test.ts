@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ import {
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
 import { ClaudeCodeDriver } from '../../adapters/drivers/claude-code/claude-code-driver.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
@@ -233,6 +234,7 @@ describe(
         }),
       );
       const doctorService = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry: doctorRegistry,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -442,6 +444,7 @@ describe(
         }),
       );
       const doctorService = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry: doctorRegistry,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -573,6 +576,7 @@ describe(
           }
         }
         const doctor = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry: oneReadyRegistry,
           quotaClient: new CodexQuotaClient({ env: {} }),
           stateDir: tmp,

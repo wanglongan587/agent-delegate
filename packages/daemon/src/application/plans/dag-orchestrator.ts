@@ -21,9 +21,11 @@ import {
   computeReadySubtaskIds,
   selectSchedulableSubtasks,
 } from '../../domain/plan/dag-reducer.js';
-import { handoffToAntigravityCompanion } from '../routing/antigravity-companion.js';
+import {
+  type StopWin32ProcessTreePort,
+  unavailableAntigravityCompanionHandoff,
+} from '../../ports/host-probe.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
-import { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
 import {
   type ActiveSubtaskExecution,
   buildSubtaskSessionId,
@@ -56,7 +58,7 @@ export class DagOrchestrator {
   private readonly verifyTimeoutMs: number;
   private readonly isStoreOpen: () => boolean;
   private readonly now: () => string;
-  private readonly stopWin32ProcessTreeFn: typeof stopWin32ProcessTree;
+  private readonly stopWin32ProcessTreeFn: StopWin32ProcessTreePort | undefined;
   private readonly rateLimitCooldownMs: number;
   private getLastTurnChangedFiles:
     | ((input: {
@@ -91,9 +93,9 @@ export class DagOrchestrator {
     this.isStoreOpen = options.isStoreOpen ?? (() => options.store.isOpen);
     this.now = options.now ?? (() => new Date().toISOString());
     const idGenerator = options.idGenerator ?? (() => crypto.randomUUID());
-    this.stopWin32ProcessTreeFn = options.stopWin32ProcessTreeFn ?? stopWin32ProcessTree;
+    this.stopWin32ProcessTreeFn = options.stopWin32ProcessTreeFn;
     const antigravityCompanionHandoff =
-      options.antigravityCompanionHandoff ?? handoffToAntigravityCompanion;
+      options.antigravityCompanionHandoff ?? unavailableAntigravityCompanionHandoff;
     this.rateLimitCooldownMs = Math.max(1000, options.rateLimitCooldownMs ?? 5 * 60_000);
     this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
 
@@ -571,24 +573,25 @@ export class DagOrchestrator {
     return null;
   }
 
+  private requireVerifyRunner() {
+    if (this.opts.verifyCommandRunner === undefined) {
+      throw new DaemonServiceError(500, 'VERIFY_RUNNER_MISSING', 'verifyCommandRunner missing.');
+    }
+    return this.opts.verifyCommandRunner;
+  }
+
   async runVerifyCommand(
     command: string,
     cwd: string,
     signal?: AbortSignal,
   ): Promise<{ readonly exitCode: number; readonly outputTail: string }> {
-    const runner = this.opts.verifyCommandRunner;
-    if (runner === undefined) {
-      throw new DaemonServiceError(
-        500,
-        'VERIFY_RUNNER_MISSING',
-        'DagOrchestrator verifyCommandRunner port is not configured.',
-      );
-    }
-    return runner.runVerifyCommandProcess({
+    return this.requireVerifyRunner().runVerifyCommandProcess({
       command,
       cwd,
       timeoutMs: this.verifyTimeoutMs,
-      stopWin32ProcessTreeFn: this.stopWin32ProcessTreeFn,
+      ...(this.stopWin32ProcessTreeFn !== undefined
+        ? { stopWin32ProcessTreeFn: this.stopWin32ProcessTreeFn }
+        : {}),
       ...(signal !== undefined ? { signal } : {}),
     });
   }
@@ -733,15 +736,7 @@ export class DagOrchestrator {
   }
 
   readSubtaskRunLogEntries(run: SubtaskRun, tailLines: number): SubtaskLogEntry[] {
-    const runner = this.opts.verifyCommandRunner;
-    if (runner === undefined) {
-      throw new DaemonServiceError(
-        500,
-        'VERIFY_RUNNER_MISSING',
-        'DagOrchestrator verifyCommandRunner port is not configured.',
-      );
-    }
-    return runner.readSubtaskRunLogEntriesFromDisk({
+    return this.requireVerifyRunner().readSubtaskRunLogEntriesFromDisk({
       statePaths: this.opts.statePaths,
       processRunsRepo: this.opts.processRunsRepo,
       run,

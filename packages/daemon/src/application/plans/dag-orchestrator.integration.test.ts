@@ -15,7 +15,7 @@ import {
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot, resolveSessionOverlayDir } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import type { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';

@@ -1,4 +1,5 @@
 export * from './agent-driver.js';
+export * from './host-probe.js';
 export * from './live-secret-registry.js';
 export * from './mcp-bridge-paths.js';
 export * from './process-supervisor.js';

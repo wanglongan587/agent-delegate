@@ -1,3 +1,6 @@
+import { handoffToAntigravityCompanion } from '../adapters/host-probe/antigravity-companion.js';
+import { defaultStopWin32ProcessTree } from '../adapters/host-probe/command-probe-runner.js';
+import { defaultCommandProbeRunner } from '../adapters/host-probe/command-probe-runner.js';
 import { defaultVerifyCommandRunner } from '../adapters/git-overlay/verify-command-runner.js';
 import path from 'node:path';
 import type { MessageChangedFileRef } from '@agent-delegate/contracts';
@@ -6,7 +9,9 @@ import type {
   DaemonServeConfigureContext,
   DaemonServeConfigureResult,
 } from './daemon-serve-runtime.js';
-import { CodexQuotaClient, DoctorService, ModelProbeService } from '../application/doctor/index.js';
+import { CodexQuotaClient } from '../adapters/host-probe/codex-quota-client.js';
+import { ModelProbeService } from '../adapters/host-probe/model-probe-service.js';
+import { DoctorService } from '../application/doctor/index.js';
 import { processLiveSecrets } from '../ports/live-secret-registry.js';
 import { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../adapters/drivers/core/permission-broker.js';
@@ -94,6 +99,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     ...homeOpt,
   });
   const doctor = new DoctorService({
+    probeRunner: defaultCommandProbeRunner,
     registry,
     quotaClient,
     stateDir: ctx.paths.stateDir,
@@ -266,6 +272,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     channelsRepo: ctx.store.repos.channels,
   });
   const orchestrator = new DagOrchestrator({
+    stopWin32ProcessTreeFn: defaultStopWin32ProcessTree,
+    antigravityCompanionHandoff: handoffToAntigravityCompanion,
     verifyCommandRunner: defaultVerifyCommandRunner,
     store: ctx.store,
     workspacesRepo: ctx.store.repos.workspaces,

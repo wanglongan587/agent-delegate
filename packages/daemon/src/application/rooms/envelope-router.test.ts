@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -22,7 +23,7 @@ import {
   resolveSessionOverlayDir,
 } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
 import { ClaudeCodeDriver } from '../../adapters/drivers/claude-code/claude-code-driver.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
@@ -156,6 +157,7 @@ function makeFakeDoctor(
   const quotaClient = new CodexQuotaClient();
 
   const doctor = new DoctorService({
+    probeRunner: defaultCommandProbeRunner,
     registry,
     quotaClient,
     stateDir: os.tmpdir(),
