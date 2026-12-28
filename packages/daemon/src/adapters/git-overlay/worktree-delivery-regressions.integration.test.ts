@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,29 +10,29 @@ import {
   type CanonicalAgentEvent,
   DEFAULT_DRIVER_CAPABILITIES,
 } from '@agent-delegate/contracts';
-import { EventBus } from '../../adapters/bus/event-bus.js';
+import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
-import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
-import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
-import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
+import { SqliteStore } from '../sqlite/sqlite-store.js';
+import { DriverRegistry } from '../drivers/core/driver-registry.js';
+import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
+import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type {
   AgentDriver,
   DriverTurnHandle,
   DriverTurnRequest,
   DriverTurnResult,
-} from '../../adapters/drivers/core/types.js';
-import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
-import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
-import { DriverRunService } from '../runs/index.js';
-import { ChannelQueueService } from '../workspaces/channel-queue-service.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+} from '../drivers/core/types.js';
+import { createCanonicalEvent } from '../drivers/core/event-stream.js';
+import { SessionOverlay } from './session-overlay.js';
+import { DriverRunService } from '../../application/runs/index.js';
+import { ChannelQueueService } from '../../application/workspaces/channel-queue-service.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { MAX_AUTO_VERIFY_FAILURES } from '../../domain/plan/dag-reducer.js';
-import { DagOrchestrator } from './dag-orchestrator.js';
+import { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import { DiffRevertService } from './diff-revert-service.js';
 import { FolderSnapshotService } from './folder-snapshot-service.js';
-import { PlanService } from './plan-service.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { PlanService } from '../../application/plans/plan-service.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { TurnSnapshotService } from './turn-snapshot-service.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { WorktreeManager } from './worktree-manager.js';
@@ -961,6 +962,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         isStoreOpen: () => store.isOpen,
       });
       const orchestrator = new DagOrchestrator({
+        verifyCommandRunner: defaultVerifyCommandRunner,
         store,
         workspacesRepo: store.repos.workspaces,
         rosterAgentsRepo: store.repos.rosterAgents,

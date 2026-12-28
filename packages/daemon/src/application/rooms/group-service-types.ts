@@ -18,8 +18,8 @@ import type {
   WorkspacesRepositoryPort as WorkspacesRepository,
 } from '../../ports/repositories.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
-import type { WorktreeManager } from '../plans/worktree-manager.js';
-import type { WorktreeSnapshotService } from '../plans/worktree-snapshot-service.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
+import type { WorktreeSnapshotServicePort as WorktreeSnapshotService } from '../../ports/worktree.js';
 import type { DriverRunService } from '../runs/index.js';
 import type { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
 import type { DeltaEnvelopeRunner } from './delta-envelope.js';

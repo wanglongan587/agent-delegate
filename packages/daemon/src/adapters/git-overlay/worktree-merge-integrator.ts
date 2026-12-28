@@ -18,11 +18,10 @@ import { cleanupSubtaskWorktreeUnlocked } from './worktree-snapshot-gc.js';
 import {
   type AcceptAndMergeSubtaskInput,
   type AcceptAndMergeSubtaskResult,
-  FALLBACK_GIT_IDENTITY_ARGS,
   type SyncSubtaskWorktreeWithIntegrationInput,
   type SyncSubtaskWorktreeWithIntegrationResult,
-  type WorktreeRuntimeContext,
-} from './worktree-types.js';
+} from '../../ports/worktree.js';
+import { FALLBACK_GIT_IDENTITY_ARGS, type WorktreeRuntimeContext } from './worktree-types.js';
 import {
   loadSubtaskUntrackedBaseline,
   partitionUntrackedBaselineStatus,

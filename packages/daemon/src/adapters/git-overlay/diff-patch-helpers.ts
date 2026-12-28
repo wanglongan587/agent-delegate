@@ -13,7 +13,7 @@ import { assertPathContained, getErrnoCode } from '../../config/index.js';
 import type { DiffReviewMarksRepositoryPort as DiffReviewMarksRepository } from '../../ports/repositories.js';
 import { isGitMetadataPath } from '../../domain/allow-paths/path-policy.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   FILE_LEVEL_HUNK_KEY,
   type HunkUndoPayload,

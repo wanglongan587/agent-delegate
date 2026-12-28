@@ -20,7 +20,7 @@ import {
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
-import { resolveChannelRequirementCardId } from './dag-orchestrator-types.js';
+import { resolveChannelRequirementCardId } from '../../application/plans/dag-orchestrator-types.js';
 import {
   formatPlanProposalMessage,
   isNonBlockingDeliveredPrPlan,

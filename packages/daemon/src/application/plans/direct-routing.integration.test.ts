@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,13 +29,13 @@ import {
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { ChannelQueueService } from '../workspaces/channel-queue-service.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { buildDirectSpecialistSessionId, buildPlannerSessionId } from './dag-orchestrator-types.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
-import { WorktreeManager } from './worktree-manager.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 
 const tempRoots: string[] = [];
 
@@ -459,6 +460,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     let queueService!: ChannelQueueService;
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -686,6 +688,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     });
 
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -917,6 +920,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1115,6 +1119,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1362,6 +1367,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

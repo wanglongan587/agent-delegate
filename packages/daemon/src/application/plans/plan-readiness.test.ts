@@ -9,8 +9,8 @@ import {
   type RosterAgent,
 } from '@agent-delegate/contracts';
 import type { ActiveMcpSession } from '../../adapters/drivers/core/mcp-permission-server.js';
-import type { PlannerMcpToolsDeps } from './planner-mcp-shared.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import type { PlannerMcpToolsDeps } from '../../transport/mcp/planner-mcp-shared.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 
 const NOW = '2026-12-12T00:00:00.000Z';
 

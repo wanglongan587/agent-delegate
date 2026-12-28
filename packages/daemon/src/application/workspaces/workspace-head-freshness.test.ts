@@ -1,3 +1,4 @@
+import { workspaceGitProbeAdapter } from '../../adapters/git-overlay/workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -53,6 +54,7 @@ describe('WorkspaceService live Git HEAD freshness', () => {
       isStoreOpen: () => store.isOpen,
     });
     service = new WorkspaceService({
+      gitProbe: workspaceGitProbeAdapter,
       statePaths,
       workspacesRepo: store.repos.workspaces,
       eventBus,

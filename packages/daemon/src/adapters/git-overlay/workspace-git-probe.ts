@@ -13,20 +13,20 @@ import {
   buildScrubbedEnv,
   ensurePrivateDirectory,
   getErrnoCode,
-  type StatePaths,
 } from '../../config/index.js';
 import { redactSecrets } from '../../domain/security/log-redaction.js';
 import { writeStderrLine } from '../../ports/runtime.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
+import type { WorkspaceGitProbePort, WorktreeStatePathsPort } from '../../ports/worktree.js';
 
-export const REPO_DOC_FILE_MODE = 0o644;
+const REPO_DOC_FILE_MODE = 0o644;
 const REPO_DOC_DIR_MODE = 0o755;
 const WORKTREE_INCLUDE_MAX_BYTES = 64 * 1024;
 const AUTO_DISCOVERED_REPO_DOCS = ['AGENTS.md', 'CLAUDE.md'] as const;
 const WORKTREE_INCLUDE_CONTROL_CHAR_REGEX = /[\x00-\x1f\x7f-\x9f]/;
 const LIVE_GIT_PROBE_TIMEOUT_MS = 1500;
 
-export function ensureWorkspaceMemoryDirectoryHierarchy(statePaths: StatePaths): void {
+function ensureWorkspaceMemoryDirectoryHierarchy(statePaths: WorktreeStatePathsPort): void {
   const stateParent = path.dirname(statePaths.stateDir);
   if (stateParent !== statePaths.stateDir) {
     fs.mkdirSync(stateParent, { recursive: true });
@@ -36,7 +36,7 @@ export function ensureWorkspaceMemoryDirectoryHierarchy(statePaths: StatePaths):
   ensurePrivateDirectory(statePaths.workspaceMemoriesDir);
 }
 
-export function isSameOrContainedDir(parentDir: string, candidatePath: string): boolean {
+function isSameOrContainedDir(parentDir: string, candidatePath: string): boolean {
   const resolvedParent = path.resolve(parentDir);
   const resolvedCandidate = path.resolve(candidatePath);
   if (resolvedParent === resolvedCandidate) {
@@ -52,7 +52,7 @@ export function isSameOrContainedDir(parentDir: string, candidatePath: string): 
   );
 }
 
-export function formatRedactedPathLabel(targetPath: string): string {
+function formatRedactedPathLabel(targetPath: string): string {
   const trimmed = targetPath.trim().replace(/[\\/]+$/, '');
   if (trimmed.length === 0) {
     return '<redacted>';
@@ -65,7 +65,7 @@ export function formatRedactedPathLabel(targetPath: string): string {
   return base;
 }
 
-export function createRedactedRepoPathError(
+function createRedactedRepoPathError(
   code: 'INVALID_REPO' | 'NOT_A_GIT_REPO',
   reason: string,
   targetPath: string,
@@ -90,7 +90,7 @@ export function createRedactedRepoPathError(
   });
 }
 
-export function validateAndCanonicalizeDirectory(rawDirPath: string): string {
+function validateAndCanonicalizeDirectory(rawDirPath: string): string {
   if (rawDirPath.includes('\0') || rawDirPath.trim().length === 0) {
     throw new DaemonServiceError(
       400,
@@ -153,7 +153,7 @@ export function validateAndCanonicalizeDirectory(rawDirPath: string): string {
   return realDirPath;
 }
 
-export function isInsideGitWorkTree(realDirPath: string): boolean {
+function isInsideGitWorkTree(realDirPath: string): boolean {
   try {
     const out = execFileSync('git', ['-C', realDirPath, 'rev-parse', '--is-inside-work-tree'], {
       env: buildScrubbedEnv(),
@@ -166,7 +166,7 @@ export function isInsideGitWorkTree(realDirPath: string): boolean {
   }
 }
 
-export function validateAndCanonicalizeGitRepo(rawRepoPath: string): string {
+function validateAndCanonicalizeGitRepo(rawRepoPath: string): string {
   const realRepoPath = validateAndCanonicalizeDirectory(rawRepoPath);
   if (!isInsideGitWorkTree(realRepoPath)) {
     const label = formatRedactedPathLabel(realRepoPath);
@@ -180,7 +180,7 @@ export function validateAndCanonicalizeGitRepo(rawRepoPath: string): string {
   return realRepoPath;
 }
 
-export function validateWorktreeIncludeEntry(entry: string, sourceLabel: string): string {
+function validateWorktreeIncludeEntry(entry: string, sourceLabel: string): string {
   const trimmed = entry.trim();
   if (
     trimmed.length === 0 ||
@@ -200,7 +200,7 @@ export function validateWorktreeIncludeEntry(entry: string, sourceLabel: string)
   return trimmed;
 }
 
-export function parseWorktreeIncludeFile(realRepoRoot: string): string[] {
+function parseWorktreeIncludeFile(realRepoRoot: string): string[] {
   const includePath = path.join(realRepoRoot, '.worktreeinclude');
   let lst: fs.Stats;
   try {
@@ -227,7 +227,7 @@ export function parseWorktreeIncludeFile(realRepoRoot: string): string[] {
   return entries;
 }
 
-export function scanRootDocs(realDirPath: string): string[] {
+function scanRootDocs(realDirPath: string): string[] {
   const docs: string[] = [];
   for (const docName of AUTO_DISCOVERED_REPO_DOCS) {
     const docPath = path.join(realDirPath, docName);
@@ -245,7 +245,7 @@ export function scanRootDocs(realDirPath: string): string[] {
   return docs;
 }
 
-export function mergeUniqueStrings(...lists: readonly (readonly string[])[]): string[] {
+function mergeUniqueStrings(...lists: readonly (readonly string[])[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const list of lists) {
@@ -259,7 +259,7 @@ export function mergeUniqueStrings(...lists: readonly (readonly string[])[]): st
   return out;
 }
 
-export interface LiveGitHeadProbe {
+interface LiveGitHeadProbe {
   readonly gitHeadState: 'branch' | 'detached' | 'unborn' | 'not_git' | 'error';
   readonly currentBranch: string | null;
   readonly gitHeadSha: string | null;
@@ -364,7 +364,7 @@ function probeLiveGitHead(repoPath: string): LiveGitHeadProbe {
   }
 }
 
-export function enrichWorkspaceWithLiveHead(ws: Workspace): Workspace {
+function enrichWorkspaceWithLiveHead(ws: Workspace): Workspace {
   if (ws.kind !== 'git' || ws.repoPath === null) {
     return {
       ...ws,
@@ -382,7 +382,7 @@ export function enrichWorkspaceWithLiveHead(ws: Workspace): Workspace {
   };
 }
 
-export function detectGitDefaultBranch(realRepoPath: string): string {
+function detectGitDefaultBranch(realRepoPath: string): string {
   try {
     const branch = execFileSync('git', ['-C', realRepoPath, 'symbolic-ref', '--short', 'HEAD'], {
       env: buildScrubbedEnv(),
@@ -398,7 +398,7 @@ export function detectGitDefaultBranch(realRepoPath: string): string {
   return 'main';
 }
 
-export function resolveContainedRepoDocPath(
+function resolveContainedRepoDocPath(
   realRepoRoot: string,
   repoDocPath: string,
   mode: 'read' | 'write',
@@ -508,7 +508,7 @@ export function resolveContainedRepoDocPath(
   return targetPath;
 }
 
-export function extractOversizedMemoryError(rawInput: unknown): DaemonServiceError | null {
+function extractOversizedMemoryError(rawInput: unknown): DaemonServiceError | null {
   if (typeof rawInput !== 'object' || rawInput === null || Array.isArray(rawInput)) {
     return null;
   }
@@ -527,3 +527,22 @@ export function extractOversizedMemoryError(rawInput: unknown): DaemonServiceErr
   }
   return null;
 }
+
+export const workspaceGitProbeAdapter: WorkspaceGitProbePort = {
+  repoDocFileMode: REPO_DOC_FILE_MODE,
+  ensureWorkspaceMemoryDirectoryHierarchy,
+  isSameOrContainedDir,
+  formatRedactedPathLabel,
+  createRedactedRepoPathError,
+  validateAndCanonicalizeDirectory,
+  isInsideGitWorkTree,
+  validateAndCanonicalizeGitRepo,
+  validateWorktreeIncludeEntry,
+  parseWorktreeIncludeFile,
+  scanRootDocs,
+  mergeUniqueStrings,
+  enrichWorkspaceWithLiveHead,
+  detectGitDefaultBranch,
+  resolveContainedRepoDocPath,
+  extractOversizedMemoryError,
+};

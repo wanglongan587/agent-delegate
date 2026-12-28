@@ -9,8 +9,8 @@ import { configureM5Server } from '../../composition/create-daemon-runtime.js';
 import { initializeStateRoot, resolveStatePaths } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { GroupService } from '../../application/rooms/group-service.js';
-import { WorktreeManager } from '../../application/plans/worktree-manager.js';
-import { WorktreeSnapshotService } from '../../application/plans/worktree-snapshot-service.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
+import { WorktreeSnapshotService } from '../../adapters/git-overlay/worktree-snapshot-service.js';
 import { SkillService } from '../../application/workspaces/skill-service.js';
 
 describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)', () => {

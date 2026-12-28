@@ -19,12 +19,12 @@ import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../..
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { SqliteTransactionStorePort as SqliteStoreLike } from '../../ports/repositories.js';
-import type { DoctorService } from '../doctor/doctor-service.js';
+import type { DoctorService } from '../../application/doctor/doctor-service.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
-import type { DagOrchestrator } from './dag-orchestrator.js';
-import type { WorktreeManager } from './worktree-manager.js';
+import type { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
 
 export class AllowPathOverlapError extends Error {
   readonly code = 'ALLOW_PATHS_OVERLAP';

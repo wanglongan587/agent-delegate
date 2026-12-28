@@ -14,10 +14,10 @@ import {
 } from '../../config/index.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
 import type { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
+import type { VerifyCommandRunnerPort, WorktreeStatePathsPort } from '../../ports/worktree.js';
 
 const MAX_VERIFY_CAPTURE_BYTES = 64 * 1024;
 const VERIFY_OUTPUT_TAIL_CHARS = 8192;
-const MAX_SUBTASK_SUMMARY_CHARS = 2000;
 
 const SENSITIVE_VERIFY_ENV_KEYS = new Set<string>(['DAEMON_TOKEN', 'SESSION_MCP_TOKEN']);
 
@@ -60,14 +60,6 @@ function formatVerifyTail(chunks: readonly Buffer[]): string {
   return full.slice(-VERIFY_OUTPUT_TAIL_CHARS);
 }
 
-export function summarizeCompletionText(text: string): string {
-  const trimmed = text.trim();
-  if (trimmed.length <= MAX_SUBTASK_SUMMARY_CHARS) {
-    return trimmed;
-  }
-  return `${trimmed.slice(0, MAX_SUBTASK_SUMMARY_CHARS - 3)}...`;
-}
-
 function isRegularNonSymlinkFile(filePath: string): boolean {
   try {
     const st = fs.lstatSync(filePath);
@@ -77,7 +69,7 @@ function isRegularNonSymlinkFile(filePath: string): boolean {
   }
 }
 
-export async function runVerifyCommandProcess(input: {
+async function runVerifyCommandProcess(input: {
   readonly command: string;
   readonly cwd: string;
   readonly timeoutMs: number;
@@ -237,8 +229,8 @@ function readLogLinesSafe(logsDir: string, filePath: string): string[] {
   }
 }
 
-export function readSubtaskRunLogEntriesFromDisk(input: {
-  readonly statePaths: StatePaths;
+function readSubtaskRunLogEntriesFromDisk(input: {
+  readonly statePaths: WorktreeStatePathsPort;
   readonly processRunsRepo: ProcessRunsRepository | undefined;
   readonly run: SubtaskRun;
   readonly tailLines: number;
@@ -248,7 +240,7 @@ export function readSubtaskRunLogEntriesFromDisk(input: {
 
   if (input.run.processRunId !== null) {
     const processRun = input.processRunsRepo?.findById(input.run.processRunId) ?? null;
-    const defaultPaths = resolveRunLogPaths(input.statePaths, input.run.processRunId);
+    const defaultPaths = resolveRunLogPaths(input.statePaths as StatePaths, input.run.processRunId);
     const agentJsonlPath = processRun?.logPath ?? defaultPaths.agentJsonlPath;
     const stderrLogPath = processRun?.stderrPath ?? defaultPaths.stderrLogPath;
 
@@ -309,3 +301,16 @@ export function readSubtaskRunLogEntriesFromDisk(input: {
     ...(entry.event !== undefined ? { event: entry.event } : {}),
   }));
 }
+
+export const defaultVerifyCommandRunner: VerifyCommandRunnerPort = {
+  runVerifyCommandProcess: (input) =>
+    runVerifyCommandProcess({
+      command: input.command,
+      cwd: input.cwd,
+      timeoutMs: input.timeoutMs,
+      stopWin32ProcessTreeFn: (input.stopWin32ProcessTreeFn ??
+        (async () => undefined)) as typeof stopWin32ProcessTree,
+      ...(input.signal !== undefined ? { signal: input.signal } : {}),
+    }),
+  readSubtaskRunLogEntriesFromDisk,
+};

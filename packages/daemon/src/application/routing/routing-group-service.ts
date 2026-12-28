@@ -31,7 +31,7 @@ import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../p
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { TaskTriageL2Config, TaskTriageRouter } from './task-triage-router.js';
 import type { RosterService } from '../workspaces/roster-service.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { resolveOpenAiChatCompletionsUrl } from '../../domain/routing/magpie-endpoint.js';
 import { compileNaturalLanguageRouting } from './nl-rule-compiler.js';
 import {

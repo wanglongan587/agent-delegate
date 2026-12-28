@@ -17,7 +17,7 @@ import {
   type SetHunkDecisionResponse,
   SetHunkDecisionResponseSchema,
 } from '@agent-delegate/contracts';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   assertPlanWorktreesAvailable,
   parsePlanEntityId,
@@ -27,8 +27,8 @@ import {
   requireWorkspace,
   rethrowWorktreeError,
 } from './plan-service-helpers.js';
-import type { WorktreeManager } from './worktree-manager.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
+import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 export async function getPlanDiffImpl(
   ctx: PlanServiceContext,

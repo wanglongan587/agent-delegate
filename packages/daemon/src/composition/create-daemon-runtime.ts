@@ -1,3 +1,4 @@
+import { defaultVerifyCommandRunner } from '../adapters/git-overlay/verify-command-runner.js';
 import path from 'node:path';
 import type { MessageChangedFileRef } from '@agent-delegate/contracts';
 import { DriverRunService } from '../application/runs/index.js';
@@ -12,23 +13,23 @@ import { PermissionBroker } from '../adapters/drivers/core/permission-broker.js'
 import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../application/rooms/index.js';
 import type { RunningMobileServer } from '../transport/mobile/mobile-server.js';
 import { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
+import { createPlannerMcpToolHandlers } from '../transport/mcp/planner-mcp-tools.js';
+import { DiffRevertService } from '../adapters/git-overlay/diff-revert-service.js';
+import { FolderSnapshotService } from '../adapters/git-overlay/folder-snapshot-service.js';
+import { TurnSnapshotService } from '../adapters/git-overlay/turn-snapshot-service.js';
+import { WorktreeManager } from '../adapters/git-overlay/worktree-manager.js';
+import { WorktreeSnapshotService } from '../adapters/git-overlay/worktree-snapshot-service.js';
 import {
   buildChannelSessionIds,
-  createPlannerMcpToolHandlers,
   DagOrchestrator,
-  DiffRevertService,
-  FolderSnapshotService,
   PlanService,
-  TurnSnapshotService,
-  WorktreeManager,
-  WorktreeSnapshotService,
 } from '../application/plans/index.js';
 import { RoutingGroupService, TaskTriageRouter } from '../application/routing/index.js';
 import { resolveConfiguredAgentAvailability } from '../application/workspaces/agent-availability.js';
+import { DaemonServiceError } from '../ports/service-errors.js';
 import {
   ChannelAttachmentService,
   ChannelQueueService,
-  DaemonServiceError,
   PresetInitializer,
   RosterService,
   SkillService,
@@ -265,6 +266,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     channelsRepo: ctx.store.repos.channels,
   });
   const orchestrator = new DagOrchestrator({
+    verifyCommandRunner: defaultVerifyCommandRunner,
     store: ctx.store,
     workspacesRepo: ctx.store.repos.workspaces,
     rosterAgentsRepo: ctx.store.repos.rosterAgents,

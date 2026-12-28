@@ -20,8 +20,8 @@ import {
 } from '@agent-delegate/contracts';
 import { StateRootSecurityError } from '../../config/index.js';
 import type { DoctorService } from '../../application/doctor/doctor-service.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
-  DaemonServiceError,
   type PresetInitializer,
   type RosterService,
   type SkillService,

@@ -22,12 +22,11 @@ import { cleanupPlanWorktreesUnlocked } from './worktree-snapshot-gc.js';
 import {
   type CreatePullRequestInput,
   type CreatePullRequestResult,
-  FALLBACK_GIT_IDENTITY_ARGS,
   type MergeIntegrationToTargetInput,
   type MergeIntegrationToTargetResult,
   type PrCommandResult,
-  type WorktreeRuntimeContext,
-} from './worktree-types.js';
+} from '../../ports/worktree.js';
+import { FALLBACK_GIT_IDENTITY_ARGS, type WorktreeRuntimeContext } from './worktree-types.js';
 
 function pathsOverlap(a: string, b: string): boolean {
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);

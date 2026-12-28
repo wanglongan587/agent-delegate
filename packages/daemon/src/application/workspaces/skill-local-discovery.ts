@@ -24,7 +24,7 @@ import {
   StateRootSecurityError,
 } from '../../config/index.js';
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
-import { DaemonServiceError, isSqliteUniqueError } from './service-errors.js';
+import { DaemonServiceError, isSqliteUniqueError } from '../../ports/service-errors.js';
 import { parseSkillFrontmatter } from './skill-frontmatter.js';
 import {
   copyRegularFilePrivate,

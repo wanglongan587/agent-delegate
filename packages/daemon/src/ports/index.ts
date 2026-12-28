@@ -5,4 +5,6 @@ export * from './process-supervisor.js';
 export * from './repositories.js';
 export * from './runtime.js';
 export * from './session-overlay.js';
+export * from './service-errors.js';
 export * from './workspace-vcs.js';
+export * from './worktree.js';

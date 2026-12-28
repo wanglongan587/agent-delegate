@@ -1,3 +1,4 @@
+import { workspaceGitProbeAdapter } from '../../adapters/git-overlay/workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -176,6 +177,7 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     registry.register(piSpy);
 
     const workspaceService = new WorkspaceService({
+      gitProbe: workspaceGitProbeAdapter,
       statePaths: paths,
       workspacesRepo: store.repos.workspaces,
       eventBus,

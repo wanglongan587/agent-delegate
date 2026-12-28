@@ -3,7 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-03-01
 <!-- @symbols: ../../packages/daemon/src/application/plans/dag-orchestrator.ts#DagOrchestrator -->
-<!-- @symbols: ../../packages/daemon/src/application/plans/planner-mcp-tools.ts#createPlannerMcpToolHandlers -->
+<!-- @symbols: ../../packages/daemon/src/transport/mcp/planner-mcp-tools.ts#createPlannerMcpToolHandlers -->
 
 规划者（Planner）不由自研后台直连商业云端 LLM API 驱动，也不在单次长连接工具调用中同步阻塞等待子任务完成；而是直接复用用户本机已登录的强模型 CLI（如 `Claude Code` 或 `Codex`），由 Daemon 向其注入本地鉴权的 **Streamable HTTP MCP 编排工具集**，并采用**「提交即释放轮次 + 确定性 DAG 状态机调度 + 事件驱动自动唤醒（Reactive Turn）」**的异步协作架构。
 
