@@ -111,4 +111,34 @@ describe('tooling/checks/check-depcruise', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('blocks Node I/O in ports/ and application/ as well as subprocess config helpers in application/', async () => {
+    const { root, baselinePath } = makeTempDepRepo();
+    try {
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/ports'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/application'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/daemon/src/config'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/ports/http-port.ts'),
+        "import type { IncomingMessage } from 'node:http';\nexport type Req = IncomingMessage;\n",
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/config/probe-runner.ts'),
+        'export const runProbe = () => 0;\n',
+      );
+      fs.writeFileSync(
+        path.join(root, 'packages/daemon/src/application/bad-io.ts'),
+        "import fs from 'node:fs';\nimport { runProbe } from '../config/probe-runner.js';\nexport const bad = () => [fs.existsSync('x'), runProbe()];\n",
+      );
+
+      const res = await checkDepcruise({ repoRoot: root, baselinePath });
+      assert.equal(res.ok, false);
+      const rules = new Set(res.violations.map((v) => v.rule));
+      assert.ok(rules.has('daemon-ports-no-node-io'), `rules=${[...rules].join(',')}`);
+      assert.ok(rules.has('daemon-application-no-node-io'), `rules=${[...rules].join(',')}`);
+      assert.ok(rules.has('daemon-application-no-process-config'), `rules=${[...rules].join(',')}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

@@ -83,6 +83,10 @@ export interface DaemonServerAddress {
   readonly daemonInfo: DaemonInfo;
 }
 
+export interface McpHttpServerPort {
+  handleNodeRequest(req: IncomingMessage, res: ServerResponse, parsedBody?: unknown): Promise<void>;
+}
+
 export interface DaemonServerOptions {
   readonly daemonToken: string;
   readonly eventBus: DaemonEventBusLike;

@@ -1,4 +1,3 @@
-import { CLAUDE_CODE_KNOWN_MODELS } from '../../../ports/agent-driver.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,8 +18,6 @@ import {
 
 export const CLAUDE_CODE_DRIVER_CAPABILITIES: Readonly<DriverCapabilities> =
   DEFAULT_DRIVER_CAPABILITIES['claude-code'];
-
-export { CLAUDE_CODE_KNOWN_MODELS };
 
 export const CLAUDE_MCP_SERVER_NAME = 'agent-delegate';
 export const CLAUDE_PERMISSION_PROMPT_TOOL = 'approve_tool';

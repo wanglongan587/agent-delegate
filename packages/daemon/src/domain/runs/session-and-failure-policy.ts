@@ -116,22 +116,18 @@ export function assertSafeCliFlagValue(
   return value;
 }
 
+const RESUME_ARG_BUILDERS: Readonly<Record<AdapterId, (safeId: string) => string[]>> = {
+  'claude-code': (safeId) => ['--resume', safeId],
+  codex: (safeId) => ['exec', 'resume', safeId],
+  opencode: (safeId) => ['--session', safeId],
+  pi: () => [],
+  antigravity: (safeId) => ['--conversation', safeId],
+};
+
 export function buildSafeResumeArgs(adapterId: AdapterId, nativeSessionId: string): string[] {
   const validAdapter = AdapterIdSchema.parse(adapterId);
   const safeId = assertSafeNativeSessionId(nativeSessionId);
-
-  switch (validAdapter) {
-    case 'claude-code':
-      return ['--resume', safeId];
-    case 'codex':
-      return ['exec', 'resume', safeId];
-    case 'opencode':
-      return ['--session', safeId];
-    case 'pi':
-      return [];
-    case 'antigravity':
-      return ['--conversation', safeId];
-  }
+  return RESUME_ARG_BUILDERS[validAdapter](safeId);
 }
 
 const ABORT_STOP_REASON_REGEX = /^(?:aborted|cancelled|canceled|interrupted|user_aborted)$/i;
