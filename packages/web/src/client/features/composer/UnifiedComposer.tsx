@@ -37,7 +37,7 @@ import { ComposerShell } from '../../shared/ui/index.js';
 import { type ChannelQueueKnowledge, useChatStore } from '../thread-stream/model.js';
 import { QuickRoleDrawer } from '../roster-library/index.js';
 import { ComposerAgentModelPopover } from './ComposerAgentModelPopover.js';
-import { ComposerBannerStack } from './ComposerBannerStack.js';
+import { ComposerBannerStack, hasComposerBannerContent } from './ComposerBannerStack.js';
 import { buildComposerFooterAndOverflowActions } from './ComposerFooterControls.js';
 import {
   ComposerAutocompleteListbox,
@@ -603,6 +603,16 @@ export function UnifiedComposer({
   const stopConfirmProgressCopy = stopConfirmOpen
     ? formatStopProgressCopy(collectChannelStopProgress(channel.id, channel.workspaceId), 'confirm')
     : '';
+  const showComposerBanner = hasComposerBannerContent({
+    composerError,
+    imageErrors,
+    steerGuidanceError,
+    composerNotice,
+    postStopFeedback,
+    engineUnavailable,
+    activeEngineProbe,
+    allEnginesUnavailable,
+  });
 
   return (
     <div id="composer-mount" className="composer-wrap">
@@ -631,21 +641,23 @@ export function UnifiedComposer({
         />
         <ComposerShell
           banner={
-            <ComposerBannerStack
-              composerError={composerError}
-              imageErrors={imageErrors}
-              steerGuidanceError={steerGuidanceError}
-              composerNotice={composerNotice}
-              postStopFeedback={postStopFeedback}
-              engineUnavailable={engineUnavailable}
-              activeEngineProbe={activeEngineProbe}
-              allEnginesUnavailable={allEnginesUnavailable}
-              recoveryEngine={recoveryEngine}
-              configurationSaving={configurationSaving}
-              onDismissPostStopFeedback={() => setPostStopFeedback(null)}
-              onUpdateConfiguration={updateConfiguration}
-              onOpenSettings={onOpenSettings}
-            />
+            showComposerBanner ? (
+              <ComposerBannerStack
+                composerError={composerError}
+                imageErrors={imageErrors}
+                steerGuidanceError={steerGuidanceError}
+                composerNotice={composerNotice}
+                postStopFeedback={postStopFeedback}
+                engineUnavailable={engineUnavailable}
+                activeEngineProbe={activeEngineProbe}
+                allEnginesUnavailable={allEnginesUnavailable}
+                recoveryEngine={recoveryEngine}
+                configurationSaving={configurationSaving}
+                onDismissPostStopFeedback={() => setPostStopFeedback(null)}
+                onUpdateConfiguration={updateConfiguration}
+                onOpenSettings={onOpenSettings}
+              />
+            ) : undefined
           }
           autocomplete={autocompleteOverlay ?? roleMenuOverlay ?? undefined}
           actions={footerActions}

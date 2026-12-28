@@ -175,13 +175,44 @@ export function useCenterStreamActions(params: {
       }
       const uploadedAttachmentIds = await uploadPendingImages(targetChannelId, images);
       const attachmentIds = [...(options?.existingAttachmentIds ?? []), ...uploadedAttachmentIds];
+      const latestCh =
+        useChatStore
+          .getState()
+          .channelsByWorkspace[targetChannel.workspaceId]?.find((c) => c.id === targetChannelId) ??
+        targetChannel;
+      const isAutoRoutingThread =
+        routingEntry?.persisted === true &&
+        latestCh.type === 'planner' &&
+        latestCh.defaultRoleId === null;
+      const hasAutoManualOverride =
+        isAutoRoutingThread &&
+        mentionedAgentIds.length === 0 &&
+        (latestCh.sessionAdapterOverride !== null ||
+          latestCh.sessionModelOverride !== null ||
+          latestCh.sessionEffortOverride !== null);
       await sendMessage(targetChannelId, {
         content,
         senderType: 'user',
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+        ...(hasAutoManualOverride && latestCh.sessionAdapterOverride !== null
+          ? { adapterOverride: latestCh.sessionAdapterOverride }
+          : {}),
+        ...(hasAutoManualOverride && latestCh.sessionModelOverride !== null
+          ? { modelOverride: latestCh.sessionModelOverride }
+          : {}),
+        ...(hasAutoManualOverride && latestCh.sessionEffortOverride !== null
+          ? { effortOverride: latestCh.sessionEffortOverride }
+          : {}),
       });
+      if (hasAutoManualOverride) {
+        void updateChannel(targetChannelId, {
+          sessionAdapterOverride: null,
+          sessionModelOverride: null,
+          sessionEffortOverride: null,
+        }).catch(() => {});
+      }
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
         clearDraftOnSuccess: options?.clearDraftOnSuccess ?? true,
@@ -214,26 +245,48 @@ export function useCenterStreamActions(params: {
         activeRoutingGroupByScope[targetChannel.workspaceId] ??
         activeRoutingGroupByScope['__global__'] ??
         null;
+      const latestCh =
+        useChatStore
+          .getState()
+          .channelsByWorkspace[targetChannel.workspaceId]?.find((c) => c.id === targetChannelId) ??
+        targetChannel;
       const isAutoRoutingThread =
         routingEntry?.persisted === true &&
-        targetChannel.type === 'planner' &&
-        targetChannel.defaultRoleId === null;
+        latestCh.type === 'planner' &&
+        latestCh.defaultRoleId === null;
       const shouldPassDefaultRoleId =
         mentionedAgentIds.length === 0 && !isAutoRoutingThread && activeRole !== undefined;
-      const shouldPassChannelModelEffort = mentionedAgentIds.length === 0 && !isAutoRoutingThread;
+      const hasAutoManualOverride =
+        isAutoRoutingThread &&
+        mentionedAgentIds.length === 0 &&
+        (latestCh.sessionAdapterOverride !== null ||
+          latestCh.sessionModelOverride !== null ||
+          latestCh.sessionEffortOverride !== null);
+      const shouldPassChannelModelEffort =
+        mentionedAgentIds.length === 0 && (!isAutoRoutingThread || hasAutoManualOverride);
       await queueChannelMessage(targetChannelId, {
         content,
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         ...(shouldPassDefaultRoleId ? { roleId: activeRole.id } : {}),
-        ...(shouldPassChannelModelEffort && targetChannel.sessionModelOverride !== null
-          ? { modelOverride: targetChannel.sessionModelOverride }
+        ...(hasAutoManualOverride && latestCh.sessionAdapterOverride !== null
+          ? { adapterOverride: latestCh.sessionAdapterOverride }
           : {}),
-        ...(shouldPassChannelModelEffort && targetChannel.sessionEffortOverride !== null
-          ? { effortOverride: targetChannel.sessionEffortOverride }
+        ...(shouldPassChannelModelEffort && latestCh.sessionModelOverride !== null
+          ? { modelOverride: latestCh.sessionModelOverride }
+          : {}),
+        ...(shouldPassChannelModelEffort && latestCh.sessionEffortOverride !== null
+          ? { effortOverride: latestCh.sessionEffortOverride }
           : {}),
       });
+      if (hasAutoManualOverride) {
+        void updateChannel(targetChannelId, {
+          sessionAdapterOverride: null,
+          sessionModelOverride: null,
+          sessionEffortOverride: null,
+        }).catch(() => {});
+      }
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
       });
@@ -283,6 +336,7 @@ export function useCenterStreamActions(params: {
     if (!beginChannelAbort(targetChannelId)) return false;
     try {
       const res = await abortChannel(targetChannelId);
+      clearChannelRoutingReceipt(targetChannelId);
       finishChannelAbort(targetChannelId);
       if (
         useChatStore.getState().selectedChannelId !== targetChannelId ||
@@ -309,11 +363,23 @@ export function useCenterStreamActions(params: {
     if (submission === null) return;
     try {
       const engine = driversModels?.engines.find((entry) => entry.adapterId === adapterId);
-      await updateChannel(targetChannelId, {
-        sessionAdapterOverride: adapterId,
-        sessionModelOverride: defaultModelForEngine(engine),
-        sessionEffortOverride: engine?.defaultEffort ?? null,
-      });
+      const retryModel = defaultModelForEngine(engine);
+      const retryEffort = engine?.defaultEffort ?? null;
+      const routingEntry =
+        activeRoutingGroupByScope[activeChannel.workspaceId] ??
+        activeRoutingGroupByScope['__global__'] ??
+        null;
+      const isAutoRoutingThread =
+        routingEntry?.persisted === true &&
+        activeChannel.type === 'planner' &&
+        activeChannel.defaultRoleId === null;
+      if (!isAutoRoutingThread) {
+        await updateChannel(targetChannelId, {
+          sessionAdapterOverride: adapterId,
+          sessionModelOverride: retryModel,
+          sessionEffortOverride: retryEffort,
+        });
+      }
       const retryAttachmentIds = (message.metadata.attachments ?? []).map((att) => att.id);
       await sendMessage(targetChannelId, {
         content: message.content,
@@ -325,6 +391,9 @@ export function useCenterStreamActions(params: {
           ? { mentionedSkillIds: [...message.metadata.mentionedSkillIds] }
           : {}),
         ...(retryAttachmentIds.length > 0 ? { attachmentIds: retryAttachmentIds } : {}),
+        adapterOverride: adapterId,
+        ...(retryModel !== null ? { modelOverride: retryModel } : {}),
+        ...(retryEffort !== null ? { effortOverride: retryEffort } : {}),
       });
       completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
@@ -352,7 +421,11 @@ export function useCenterStreamActions(params: {
         driversModels !== null && defaultAgent !== undefined
           ? selectAvailableEngine(driversModels.engines, defaultAgent.adapterId)
           : null;
+      const hasActiveRoutingGroup =
+        (activeRoutingGroupByScope[channelWorkspace.id] ??
+          activeRoutingGroupByScope['__global__'])?.persisted === true;
       const defaultAdapterOverride =
+        !hasActiveRoutingGroup &&
         recoveryEngine !== null &&
         defaultAgent !== undefined &&
         recoveryEngine.adapterId !== defaultAgent.adapterId

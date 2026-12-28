@@ -13,6 +13,8 @@ import type { QueuedMessageItem, RunStreamBuffer } from '../../../shared/state/t
 import { handleAgentStreamEvent } from './chat-agent-event-handler.js';
 import {
   clearPendingPersistTimer,
+  closeRunningToolCalls,
+  createEmptyStreamBuffer,
   isObjectRecord,
   selectAdjacentSiblingChannel,
   upsertChannel,
@@ -161,12 +163,20 @@ export function handleChatDomainEvent(
             }
           }
 
+          let nextActiveRunsUpdate: ChatStore['activeRunIdsByChannel'] | undefined;
           if (msgRunId !== null) {
             runAdapterIdByRunId.delete(msgRunId);
             const sourceMap = nextStreams ?? state.liveStreamsByRunId;
             if (msgRunId in sourceMap) {
               nextStreams ??= { ...state.liveStreamsByRunId };
               delete nextStreams[msgRunId];
+            }
+            const curRuns = state.activeRunIdsByChannel[message.channelId] ?? [];
+            if (curRuns.includes(msgRunId)) {
+              nextActiveRunsUpdate = {
+                ...state.activeRunIdsByChannel,
+                [message.channelId]: curRuns.filter((id) => id !== msgRunId),
+              };
             }
           }
 
@@ -176,6 +186,9 @@ export function handleChatDomainEvent(
               [message.channelId]: nextMessages,
             },
             ...(nextStreams !== undefined ? { liveStreamsByRunId: nextStreams } : {}),
+            ...(nextActiveRunsUpdate !== undefined
+              ? { activeRunIdsByChannel: nextActiveRunsUpdate }
+              : {}),
           };
         });
         if (message.senderType === 'user') get().pruneTerminalStreams(message.channelId);
@@ -335,10 +348,18 @@ export function handleChatDomainEvent(
           typeof payload['adapterId'] === 'string' && payload['adapterId'].length > 0
             ? payload['adapterId']
             : undefined;
+        const channelId =
+          typeof event.channel_id === 'string' && event.channel_id.length > 0
+            ? event.channel_id
+            : null;
+        const isSubtaskSession = sessionId.startsWith('sub_');
         if (typeof runId === 'string' && runId.length > 0 && adapterId !== undefined) {
           recordRunAdapterId(runId, adapterId);
         }
-        if (sessionId.length > 0 || (typeof runId === 'string' && adapterId !== undefined)) {
+        if (
+          sessionId.length > 0 ||
+          (typeof runId === 'string' && (adapterId !== undefined || channelId !== null))
+        ) {
           set((state) => {
             let changed = false;
             const nextStreams: Record<string, RunStreamBuffer> = {};
@@ -361,13 +382,56 @@ export function handleChatDomainEvent(
                 nextStreams[rId] = buf;
               }
             }
-            return changed ? { liveStreamsByRunId: nextStreams } : {};
+            const isKnownSubtask =
+              isSubtaskSession ||
+              (typeof runId === 'string' && state.subtaskDriverRunMetaByRunId[runId] !== undefined);
+            if (
+              typeof runId === 'string' &&
+              runId.length > 0 &&
+              channelId !== null &&
+              !isKnownSubtask &&
+              nextStreams[runId] === undefined
+            ) {
+              const seeded = createEmptyStreamBuffer(runId, sessionId, event);
+              nextStreams[runId] =
+                adapterId !== undefined ? { ...seeded, adapterId } : seeded;
+              changed = true;
+            }
+
+            let nextActiveRunsUpdate: ChatStore['activeRunIdsByChannel'] | undefined;
+            if (
+              typeof runId === 'string' &&
+              runId.length > 0 &&
+              channelId !== null &&
+              !isKnownSubtask
+            ) {
+              const curRuns = state.activeRunIdsByChannel[channelId] ?? [];
+              if (!curRuns.includes(runId)) {
+                nextActiveRunsUpdate = {
+                  ...state.activeRunIdsByChannel,
+                  [channelId]: [...curRuns, runId],
+                };
+              }
+            }
+
+            if (!changed && nextActiveRunsUpdate === undefined) {
+              return {};
+            }
+            return {
+              ...(changed ? { liveStreamsByRunId: nextStreams } : {}),
+              ...(nextActiveRunsUpdate !== undefined
+                ? { activeRunIdsByChannel: nextActiveRunsUpdate }
+                : {}),
+            };
           });
         }
       }
       break;
     }
-    case 'run.failed': {
+    case 'run.failed':
+    case 'run.aborted':
+    case 'run.timed_out':
+    case 'run.completed': {
       if (isObjectRecord(payload)) {
         const runId =
           typeof payload['runId'] === 'string' && payload['runId'].length > 0
@@ -377,16 +441,97 @@ export function handleChatDomainEvent(
           typeof payload['adapterId'] === 'string' && payload['adapterId'].length > 0
             ? payload['adapterId']
             : undefined;
-        if (typeof runId === 'string' && runId.length > 0 && adapterId !== undefined) {
-          recordRunAdapterId(runId, adapterId);
+        const errorText =
+          typeof payload['error'] === 'string' && payload['error'].trim().length > 0
+            ? payload['error']
+            : null;
+        if (typeof runId === 'string' && runId.length > 0) {
+          if (adapterId !== undefined) {
+            recordRunAdapterId(runId, adapterId);
+          }
           set((state) => {
             const existing = state.liveStreamsByRunId[runId];
-            if (existing === undefined || existing.adapterId !== undefined) return {};
+            const channelId = existing?.channelId ?? event.channel_id;
+            let nextStreams: Record<string, RunStreamBuffer> | undefined;
+            if (existing !== undefined) {
+              if (event.event_type === 'run.completed') {
+                const alreadyPersisted =
+                  channelId !== null &&
+                  (state.messagesByChannel[channelId] ?? []).some(
+                    (m) => m.metadata?.runId === runId,
+                  );
+                if (alreadyPersisted) {
+                  nextStreams = { ...state.liveStreamsByRunId };
+                  delete nextStreams[runId];
+                } else if (existing.status === 'running') {
+                  nextStreams = {
+                    ...state.liveStreamsByRunId,
+                    [runId]: {
+                      ...existing,
+                      ...(adapterId !== undefined && existing.adapterId === undefined
+                        ? { adapterId }
+                        : {}),
+                      toolCalls: closeRunningToolCalls(existing.toolCalls),
+                      status: 'completed_pending_persist',
+                      finishedAt: event.created_at,
+                    },
+                  };
+                }
+              } else if (existing.status === 'running') {
+                const reason =
+                  event.event_type === 'run.aborted'
+                    ? 'aborted'
+                    : event.event_type === 'run.timed_out'
+                      ? 'timed_out'
+                      : 'error';
+                nextStreams = {
+                  ...state.liveStreamsByRunId,
+                  [runId]: {
+                    ...existing,
+                    ...(adapterId !== undefined && existing.adapterId === undefined
+                      ? { adapterId }
+                      : {}),
+                    toolCalls: closeRunningToolCalls(existing.toolCalls),
+                    status: 'failed',
+                    failureReason: existing.failureReason ?? reason,
+                    errorMessage:
+                      existing.errorMessage ??
+                      errorText ??
+                      (reason === 'aborted'
+                        ? '本轮已停止。'
+                        : reason === 'timed_out'
+                          ? '本轮执行超时。'
+                          : '对话轮次执行失败'),
+                    finishedAt: event.created_at,
+                  },
+                };
+              } else if (adapterId !== undefined && existing.adapterId === undefined) {
+                nextStreams = {
+                  ...state.liveStreamsByRunId,
+                  [runId]: { ...existing, adapterId },
+                };
+              }
+            }
+
+            let nextActiveRunsUpdate: ChatStore['activeRunIdsByChannel'] | undefined;
+            if (channelId !== null) {
+              const curRuns = state.activeRunIdsByChannel[channelId] ?? [];
+              if (curRuns.includes(runId)) {
+                nextActiveRunsUpdate = {
+                  ...state.activeRunIdsByChannel,
+                  [channelId]: curRuns.filter((id) => id !== runId),
+                };
+              }
+            }
+
+            if (nextStreams === undefined && nextActiveRunsUpdate === undefined) {
+              return {};
+            }
             return {
-              liveStreamsByRunId: {
-                ...state.liveStreamsByRunId,
-                [runId]: { ...existing, adapterId },
-              },
+              ...(nextStreams !== undefined ? { liveStreamsByRunId: nextStreams } : {}),
+              ...(nextActiveRunsUpdate !== undefined
+                ? { activeRunIdsByChannel: nextActiveRunsUpdate }
+                : {}),
             };
           });
         }
