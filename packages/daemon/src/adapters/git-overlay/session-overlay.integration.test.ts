@@ -21,18 +21,16 @@ import {
   isGitMetadataPath,
   isPathAllowedByAllowPaths,
 } from '../../domain/allow-paths/path-policy.js';
+import { captureWorkspaceBaseline, checkGitClean } from './baseline-scanner.js';
+import { buildCodexConfigToml, resolveCodexSandboxPolicy } from './codex-config-builder.js';
 import {
-  buildCodexConfigToml,
   buildOpenCodeConfig,
-  captureWorkspaceBaseline,
-  checkGitClean,
-  resolveCodexSandboxPolicy,
   resolveOpenCodePermissionConfig,
-  SandboxError,
-  SessionOverlay,
   SESSION_MCP_TOKEN_REGEX,
-  verifyAllowPaths,
-} from './index.js';
+} from './mcp-config.js';
+import { SessionOverlay } from './session-overlay.js';
+import { SandboxError } from './types.js';
+import { verifyAllowPaths } from './workspace-allow-paths-verifier.js';
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));

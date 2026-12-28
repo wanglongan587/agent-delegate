@@ -6,6 +6,7 @@ export * from './jsonc.js';
 export * from './state-paths.js';
 export * from './daemon-token.js';
 export * from './daemon-info.js';
+export * from './daemon-http-client.js';
 export * from './proc-identity.js';
 export * from './win32-spawn.js';
 export * from './process-tree-stopper.js';

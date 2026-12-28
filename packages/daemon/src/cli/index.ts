@@ -1,7 +1,6 @@
 export * from './args.js';
 export * from './registry.js';
 export * from './io.js';
-export * from './http-client.js';
 export * from './commands/health.js';
 export * from './commands/events.js';
 export * from './commands/daemon.js';

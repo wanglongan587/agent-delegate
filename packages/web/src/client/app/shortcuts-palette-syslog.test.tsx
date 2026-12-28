@@ -6,7 +6,7 @@ import { act, createElement } from 'react';
 import { App } from './App.js';
 import { WorkspaceCommandPalette } from './WorkspaceCommandPalette.js';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog.js';
-import { SystemLogDock } from '../features/thread-stream/index.js';
+import { SystemLogDock } from '../features/thread-stream/components/SystemLogDock.js';
 import { ApiClient } from '../shared/api/api-client.js';
 import { dispatchDomainEvent, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';

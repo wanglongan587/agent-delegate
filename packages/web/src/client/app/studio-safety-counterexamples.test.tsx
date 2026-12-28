@@ -25,7 +25,7 @@ import { App } from './App.js';
 import { WorkspaceCommandPalette } from './WorkspaceCommandPalette.js';
 import { AwayLandingBanner } from './inbox/AwayLandingBanner.js';
 import { RightWorkbench } from './RightWorkbench.js';
-import { MergeReceiptDialog } from '../features/diff-review/index.js';
+import { MergeReceiptDialog } from '../features/diff-review/components/MergeReceiptDialog.js';
 import { ReviewDialogs } from '../features/diff-review/index.js';
 import { CenterEditorialStream } from '../features/thread-stream/index.js';
 import { PlanDeliveryCard } from '../features/plan-dag/index.js';

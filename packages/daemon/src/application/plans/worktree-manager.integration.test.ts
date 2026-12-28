@@ -9,7 +9,7 @@ import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
 import type { DagOrchestratorOptions } from './dag-orchestrator-types.js';
-import { buildScrubbedEnv } from './worktree-git-parsers.js';
+import { buildScrubbedEnv } from '../../config/index.js';
 import { WorktreeManager } from './worktree-manager.js';
 import type { PrCommandInvocation, PrCommandRunner } from './worktree-types.js';
 

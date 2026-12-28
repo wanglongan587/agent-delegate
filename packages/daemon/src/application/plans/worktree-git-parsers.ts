@@ -16,63 +16,6 @@ const WORKTREE_INCLUDE_CONTROL_CHAR_REGEX = /[\x00-\x1f\x7f-\x9f]/;
 const PR_ERROR_OUTPUT_MAX_CHARS = 4096;
 const WINDOWS_NTSTATUS_MIN = 0xc0000000;
 
-const GIT_OVERRIDE_ENV_KEYS = new Set<string>([
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
-  'GIT_COMMON_DIR',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_NAMESPACE',
-  'GIT_QUARANTINE_PATH',
-]);
-
-const SENSITIVE_TOKEN_ENV_KEYS = new Set<string>(['DAEMON_TOKEN', 'SESSION_MCP_TOKEN']);
-
-const MSYS_SHELL_ENV_KEYS = new Set<string>(['MSYSTEM']);
-
-export function buildScrubbedEnv(
-  explicitOverrides?: Readonly<Record<string, string | undefined>>,
-): NodeJS.ProcessEnv {
-  const cleanEnv: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (typeof value !== 'string') {
-      continue;
-    }
-    if (key.length === 0 || key.includes('=') || key.includes('\0') || value.includes('\0')) {
-      continue;
-    }
-    const upperKey = key.toUpperCase();
-    if (upperKey.startsWith('AGENT_DELEGATE_')) {
-      continue;
-    }
-    if (SENSITIVE_TOKEN_ENV_KEYS.has(upperKey)) {
-      continue;
-    }
-    if (GIT_OVERRIDE_ENV_KEYS.has(upperKey)) {
-      continue;
-    }
-    if (MSYS_SHELL_ENV_KEYS.has(upperKey)) {
-      continue;
-    }
-    cleanEnv[key] = value;
-  }
-
-  cleanEnv['GIT_TERMINAL_PROMPT'] = '0';
-
-  if (explicitOverrides !== undefined) {
-    for (const [key, value] of Object.entries(explicitOverrides)) {
-      if (value === undefined) {
-        delete cleanEnv[key];
-      } else if (!key.includes('=') && !key.includes('\0') && !value.includes('\0')) {
-        cleanEnv[key] = value;
-      }
-    }
-  }
-
-  return cleanEnv;
-}
-
 function redactUrlUserinfo(text: string): string {
   return text.replace(
     /\b([a-z][a-z0-9+.-]*:\/\/)([^\s"'/]+)@/gi,

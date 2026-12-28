@@ -19,6 +19,7 @@ export function resolveTestFiles({
   platform = 'auto',
   suite = 'all',
   e2eRoot = E2E_ROOT,
+  hostPlatform = process.platform,
 } = {}) {
   if (!VALID_PLATFORMS.has(platform)) {
     throw new Error(
@@ -29,18 +30,18 @@ export function resolveTestFiles({
     throw new Error(`Invalid --suite "${suite}". Expected one of: all, journeys, browser.`);
   }
 
-  const effectivePlatform =
-    platform === 'auto' ? (process.platform === 'win32' ? 'cross' : 'all') : platform;
-
   const dirs = [];
   if (suite === 'all' || suite === 'journeys') {
-    if (effectivePlatform === 'cross' || effectivePlatform === 'all') {
+    if (platform === 'auto') {
       dirs.push('journeys');
-    }
-    if (effectivePlatform === 'posix' || effectivePlatform === 'all') {
+      dirs.push(hostPlatform === 'win32' ? 'platform-windows' : 'platform-posix');
+    } else if (platform === 'all') {
+      dirs.push('journeys', 'platform-posix', 'platform-windows');
+    } else if (platform === 'cross') {
+      dirs.push('journeys');
+    } else if (platform === 'posix') {
       dirs.push('platform-posix');
-    }
-    if (effectivePlatform === 'windows' || effectivePlatform === 'all') {
+    } else if (platform === 'windows') {
       dirs.push('platform-windows');
     }
   }

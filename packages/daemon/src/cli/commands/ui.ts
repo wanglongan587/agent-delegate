@@ -5,7 +5,7 @@ import { readDaemonInfo } from '../../config/daemon-info.js';
 import { readDaemonToken } from '../../config/daemon-token.js';
 import { resolveStatePaths } from '../../config/state-paths.js';
 import { formatHostForUrl, resolveListenConfig } from '../../security/loopback.js';
-import { probeDaemonHealth } from '../http-client.js';
+import { probeDaemonHealth } from '../../config/daemon-http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
 

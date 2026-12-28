@@ -17,11 +17,12 @@ import type {
 import { CenterStream } from '../../app/CenterStream.js';
 import { LeftSidebar } from '../../app/LeftSidebar.js';
 import { RightWorkbench } from '../../app/RightWorkbench.js';
-import { EnginesView, SettingsView } from './index.js';
+import { EnginesView } from './EnginesView.js';
+import { SettingsView } from './index.js';
 import { RosterView } from '../roster-library/index.js';
-import { EmptyThreadStarter } from '../thread-stream/index.js';
-import { TurnThinkingHeader } from '../thread-stream/index.js';
-import { TurnToolGroup } from '../thread-stream/index.js';
+import { EmptyThreadStarter } from '../thread-stream/components/EmptyThreadStarter.js';
+import { TurnThinkingHeader } from '../thread-stream/components/TurnThinkingHeader.js';
+import { TurnToolGroup } from '../thread-stream/components/TurnToolGroup.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
 import { useChatStore } from '../thread-stream/model.js';

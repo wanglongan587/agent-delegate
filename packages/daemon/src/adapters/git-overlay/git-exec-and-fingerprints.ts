@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { getErrnoCode } from '../../config/index.js';
+import { buildScrubbedEnv, getErrnoCode } from '../../config/index.js';
 import { isGitMetadataSegmentFast } from '../../domain/allow-paths/path-policy.js';
 import {
   BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD,
@@ -12,7 +12,6 @@ import {
   detectBlockingSpecialEntry,
   DIRECTORY_SNAPSHOT_IGNORED_DIRS,
   FILE_HASH_CHUNK_BYTES,
-  GIT_ENV_VARS_TO_UNSET,
   GIT_EXEC_TIMEOUT_MS,
   GIT_MAX_BUFFER_BYTES,
   LARGE_FILE_STAT_FINGERPRINT_BYTES,
@@ -28,14 +27,6 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-function buildCleanGitEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
-  for (const key of GIT_ENV_VARS_TO_UNSET) {
-    delete env[key];
-  }
-  return env;
-}
-
 interface ExecGitResult {
   readonly ok: boolean;
   readonly stdout: string;
@@ -49,7 +40,7 @@ export async function execGitRaw(cwd: string, args: readonly string[]): Promise<
       'git',
       ['--no-optional-locks', '-c', 'core.quotepath=false', '-C', cwd, ...args],
       {
-        env: buildCleanGitEnv(),
+        env: buildScrubbedEnv(),
         maxBuffer: GIT_MAX_BUFFER_BYTES,
         encoding: 'utf8',
         timeout: GIT_EXEC_TIMEOUT_MS,
@@ -80,7 +71,7 @@ export async function execGitRawWithStdin(
       'git',
       ['--no-optional-locks', '-c', 'core.quotepath=false', '-C', cwd, ...args],
       {
-        env: buildCleanGitEnv(),
+        env: buildScrubbedEnv(),
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       },

@@ -78,7 +78,7 @@ jobs:
       - name: Run real-CLI smoke script self-test
         run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
       - name: Run unified E2E suites (journeys + POSIX platform)
-        run: env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform all --suite journeys
+        run: env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform auto --suite journeys
       - name: Install isolated Playwright Chromium and run browser smoke + execution resilience
         run: |
           npm install --prefix "$RUNNER_TEMP/pw-smoke" --no-save playwright
@@ -126,8 +126,8 @@ jobs:
         run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test
         run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
-      - name: Run cross-platform E2E journey suites on Windows
-        run: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform cross --suite journeys
+      - name: Run Windows E2E suites (journeys + Windows platform)
+        run: node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --platform auto --suite journeys
       - name: Install isolated playwright-core and run Windows host Edge browser resilience regressions
         shell: pwsh
         run: |

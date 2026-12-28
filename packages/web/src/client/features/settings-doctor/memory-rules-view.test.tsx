@@ -14,7 +14,9 @@ import {
 } from '@agent-delegate/contracts';
 import { App } from '../../app/App.js';
 import { MemoryRulesView, RosterView } from '../roster-library/index.js';
-import { EnginesView, GeneralView, SettingsView } from './index.js';
+import { EnginesView } from './EnginesView.js';
+import { GeneralView } from './GeneralView.js';
+import { SettingsView } from './index.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from '../../shared/api/auth.js';
 import {
