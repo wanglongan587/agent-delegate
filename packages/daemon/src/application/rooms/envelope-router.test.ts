@@ -6,7 +6,6 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   type AdapterId,
   type CanonicalAgentEvent,
@@ -26,7 +25,7 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../../adapters/drivers/core/types.js';
+import type { DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../../adapters/drivers/core/types.js';
 import { PiDriver } from '../../adapters/drivers/pi/pi-driver.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
@@ -45,8 +44,6 @@ import { extractInspectedFiles } from '../../domain/runs/turn-event-projection.j
 import { buildL1RouterSessionId } from '../../domain/room/openmaus-routing-policy.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_CLAUDE_BIN = path.join(HARNESS_DIR, 'fake-claude');
 const FAKE_PI_BIN = path.join(HARNESS_DIR, 'fake-pi');

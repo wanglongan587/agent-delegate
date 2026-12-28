@@ -58,7 +58,7 @@ export interface CreateSkillInput {
   readonly templates?: readonly SkillTemplateFile[];
 }
 
-export interface ImportLocalSkillItemInput {
+interface ImportLocalSkillItemInput {
   readonly sourcePath: string;
   readonly name?: string;
   readonly overwrite?: boolean;

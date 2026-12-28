@@ -1,11 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EntityIdSchema, type MergeStrategy, type Workspace } from '@agent-delegate/contracts';
-import { assertPathContained, getErrnoCode, type StatePaths } from '../../config/index.js';
+import {
+  assertPathContained,
+  buildScrubbedEnv,
+  getErrnoCode,
+  type StatePaths,
+} from '../../config/index.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import {
   assertExistingDirectory,
-  buildScrubbedEnv,
   formatPrExitCode,
   ntStatusHex,
   parseWorktreeListPorcelain,

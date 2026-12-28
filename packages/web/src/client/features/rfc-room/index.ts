@@ -1,6 +1,5 @@
-export { formatHandoffChannelTitle, useRoomCardsStore } from './room-store.js';
+export { useRoomCardsStore } from './room-store.js';
 export { RoomMembersModal } from './RoomMembersModal.js';
-export { RoomProductsPanel } from './RoomProductsPanel.js';
 export {
   RoomCardErrorBanner,
   RoomHandoffCardStatus,

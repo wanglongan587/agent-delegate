@@ -86,11 +86,6 @@ export function subtaskRunStatusWord(status: SubtaskRunStatus): string {
   return SUBTASK_RUN_STATUS_WORDS[status] ?? '未知状态';
 }
 
-/** 返回某状态的下一步引导说明（STATUS_DICT.todo，唯一来源）。 */
-function statusNextStep(key: string): string {
-  return STATUS_DICT[key]?.todo ?? '';
-}
-
 /** 权限分类中文标签（P5 去英文化与去生硬术语：不渲染 `MCP 工具` 或裸枚举）。 */
 export function permissionCategoryLabel(category: string): string {
   switch (category) {

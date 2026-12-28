@@ -10,7 +10,6 @@ import type {
   ScopedDiffResponse,
   Subtask,
   Workspace,
-  WorktreeSnapshot,
 } from '@agent-delegate/contracts';
 import { WorkspaceCommandPalette } from '../../app/WorkspaceCommandPalette.js';
 import { CenterStream } from '../../app/CenterStream.js';

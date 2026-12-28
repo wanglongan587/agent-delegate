@@ -35,19 +35,7 @@ import {
   m3Api,
   makeIsolatedEnv,
   rawM3HttpRequest,
-  type IsolatedEnv,
 } from '@agent-delegate/test-kit';
-import type { RunningDaemonHandle } from '../../composition/daemon-serve-runtime.js';
-
-function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
-  return startDaemonRuntime({
-    stateDir: path.join(iso.tmp, 'state'),
-    host: '127.0.0.1',
-    port: 0,
-    env: iso.env,
-    configureServer: m5ConfigureServer({ env: iso.env, userHomeDir: iso.home }),
-  });
-}
 
 interface ApiErrorBody {
   code: string;
@@ -534,7 +522,7 @@ describe(
             })
           ).body,
         ).channel;
-        const groupRoom = ChannelResponseSchema.parse(
+        ChannelResponseSchema.parse(
           (
             await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
               type: 'group',
@@ -542,7 +530,7 @@ describe(
               members: [{ rosterAgentId: agExec.id }],
             })
           ).body,
-        ).channel;
+        );
 
         // 1. Test rate_limited preservation + subtask continue + pause/resume/reassign + cancel
         const planRate = handle.store.repos.executionPlans.create({

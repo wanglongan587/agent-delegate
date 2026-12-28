@@ -21,18 +21,16 @@ import {
   isGitMetadataPath,
   isPathAllowedByAllowPaths,
 } from '../../domain/allow-paths/path-policy.js';
+import { captureWorkspaceBaseline, checkGitClean } from './baseline-scanner.js';
+import { buildCodexConfigToml, resolveCodexSandboxPolicy } from './codex-config-builder.js';
 import {
-  buildCodexConfigToml,
   buildOpenCodeConfig,
-  captureWorkspaceBaseline,
-  checkGitClean,
-  resolveCodexSandboxPolicy,
   resolveOpenCodePermissionConfig,
-  SandboxError,
-  SessionOverlay,
   SESSION_MCP_TOKEN_REGEX,
-  verifyAllowPaths,
-} from './index.js';
+} from './mcp-config.js';
+import { SessionOverlay } from './session-overlay.js';
+import { SandboxError } from './types.js';
+import { verifyAllowPaths } from './workspace-allow-paths-verifier.js';
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -171,7 +169,7 @@ describe('F13 SessionOverlay, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const script = `
           ${isPosixPlatform() ? `process.umask(${mask});` : ''}
           const { resolveStatePaths } = await import(${JSON.stringify(new URL('../../config/index.js', import.meta.url).href)});
-          const { SessionOverlay } = await import(${JSON.stringify(new URL('./index.js', import.meta.url).href)});
+          const { SessionOverlay } = await import(${JSON.stringify(new URL('./session-overlay.js', import.meta.url).href)});
           const paths = resolveStatePaths(${JSON.stringify(stateDir)});
           const mounter = new SessionOverlay({ statePaths: paths, daemonToken: 'a'.repeat(64) });
           const mounted = await mounter.mountOverlay({

@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
-import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../git-overlay/index.js';
+import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../git-overlay/types.js';
 import { buildSystemdUnitName, inspectSystemdUnit, type ManagedProcessHandle, type ManagedSpawnSpec } from '../../supervisor/index.js';
 import type { DriverTurnRequest, DriverTurnResult } from '../core/index.js';
 import { collect, isPidAlive, TEST_TIMEOUT_MS, types, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
@@ -22,7 +22,7 @@ import { ClaudeCodeDriver, type DriverMounter, type DriverSupervisor } from './i
 import type { ClaudeCodeDriverOptions } from './claude-turn-runner.js';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { SessionOverlay, type SessionOverlayOptions } from '../../git-overlay/index.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 import { McpPermissionServer } from '../core/mcp-permission-server.js';
@@ -157,7 +157,7 @@ function assertAborted(result: DriverTurnResult, events: readonly CanonicalAgent
  * active. On backends without systemd units the unit name simply never exists, so the same
  * assertion holds everywhere.
  */
-async function assertNothingLeaked(h: Harness, runId: string, handle: ManagedProcessHandle | undefined): Promise<void> {
+async function assertNothingLeaked(_h: Harness, runId: string, handle: ManagedProcessHandle | undefined): Promise<void> {
   if (handle !== undefined) {
     const exit = await bounded(handle.wait(), ABORT_BUDGET_MS, 'managed child exit');
     assert.equal(exit.stopRequested, true, 'the spawned CLI must be stopped through the grace path');

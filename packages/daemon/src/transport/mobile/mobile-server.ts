@@ -12,9 +12,6 @@ import type { AddressInfo } from 'node:net';
 import {
   MobileTokenStore,
   PairingCodeStore,
-  DEFAULT_MAX_PAIR_ATTEMPTS,
-  DEFAULT_PAIRING_TTL_MS,
-  DEFAULT_TOKEN_TTL_MS,
 } from './pairing.js';
 import { generateSelfSignedCert, type SelfSignedCert } from './self-signed-cert.js';
 

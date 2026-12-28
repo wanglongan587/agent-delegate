@@ -302,10 +302,6 @@ export function registerOverlayLayer(
   };
 }
 
-function hasRegisteredOverlayLayer(doc: Document): boolean {
-  return pruneDisconnectedLayers(doc).length > 0;
-}
-
 const FALLBACK_DOCUMENT_FOCUS_SELECTOR = [
   '#center-pane textarea',
   '#center-header #btn-toggle-sidebar',

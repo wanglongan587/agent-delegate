@@ -258,7 +258,7 @@ export async function waitForCreatedChannelReady(page, triggerAction, options = 
   page.on('response', onResponse);
   page.on('requestfailed', onRequestFailed);
 
-  let createdId = '';
+  let createdId;
   try {
     await triggerAction();
     createdId = await withTimeout(

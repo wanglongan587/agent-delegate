@@ -26,7 +26,7 @@ import { PiDriver } from './pi-driver.js';
 import { PI_MISSING_SESSION_ID_MESSAGE } from './pi-stream-parser.js';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { SessionOverlay, type SessionOverlayOptions } from '../../git-overlay/index.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 import { McpPermissionServer } from '../core/mcp-permission-server.js';

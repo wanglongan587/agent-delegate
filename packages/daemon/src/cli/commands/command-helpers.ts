@@ -1,7 +1,7 @@
 import { readDaemonInfo } from '../../config/daemon-info.js';
 import { readDaemonToken } from '../../config/daemon-token.js';
 import { resolveStatePaths, type StatePaths } from '../../config/state-paths.js';
-import type { DaemonHttpError } from '../http-client.js';
+import type { DaemonHttpError } from '../../config/daemon-http-client.js';
 import { writeErrorLine } from '../io.js';
 import type { CliExecutionContext } from '../registry.js';
 

@@ -87,7 +87,6 @@ export function connectWs({
     }
 
     if (hostHeader !== undefined) {
-      hasExplicitHost = true;
       deleteHeaderCaseInsensitive(outHeaders, 'host');
       if (hostHeader !== null) {
         outHeaders.Host = String(hostHeader);
@@ -277,7 +276,7 @@ export function connectWs({
         const item = { raw, json: safeJsonParse(raw), receivedAtMs: Date.now() };
         for (let i = 0; i < frameWaiters.length; i += 1) {
           const waiter = frameWaiters[i];
-          let matched = false;
+          let matched;
           try {
             matched = waiter.predicate ? Boolean(waiter.predicate(item.json, item)) : true;
           } catch (err) {
@@ -507,7 +506,6 @@ export function connectWs({
           const events = [];
           let authenticatedFrame = null;
           let truncatedFrame = null;
-          let replayCompleteFrame = null;
 
           while (Date.now() < deadline) {
             const remaining = Math.max(50, deadline - Date.now());
@@ -522,7 +520,7 @@ export function connectWs({
             } else if (msg.type === 'event' && msg.event) {
               events.push(msg.event);
             } else if (msg.type === 'replay_complete') {
-              replayCompleteFrame = msg;
+              const replayCompleteFrame = msg;
               return {
                 authenticatedFrame,
                 truncatedFrame,

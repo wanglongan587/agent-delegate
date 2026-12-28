@@ -11,7 +11,6 @@ import {
   GIT_ALTERNATES_MAX_LINES,
   HEAD_SYMREF_MAX_HOPS,
   readRegularFileSafeFollow,
-  readSmallRegularFileTrimmed,
   safeRealpathOrSelf,
 } from './git-fs-primitives.js';
 

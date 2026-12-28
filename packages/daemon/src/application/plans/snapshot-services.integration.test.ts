@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { EventBus } from '../../adapters/bus/event-bus.js';
-import { initializeStateRoot, type StatePaths } from '../../config/index.js';
+import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { computeLineDiffHunks, MAX_FOLDER_FILE_BYTES } from './folder-line-diff.js';
 import { FolderSnapshotService } from './folder-snapshot-service.js';

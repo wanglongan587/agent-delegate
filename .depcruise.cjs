@@ -28,16 +28,28 @@ module.exports = {
       },
     },
     {
-      name: 'contracts-isomorphic-isolation',
+      name: 'contracts-no-upper-packages',
       severity: 'error',
       comment:
-        'Isomorphic contract package (packages/contracts) must not depend on daemon, web, desktop, test-kit, or Node built-in modules.',
+        'Isomorphic contract package (packages/contracts) must not depend on daemon, web, desktop, test-kit, drivers, or workspace-git.',
       from: {
         path: '^packages/contracts/src/',
         pathNot: '\\.(test|spec)\\.[cm]?[jt]sx?$',
       },
       to: {
         path: '^packages/(daemon|web|desktop|test-kit|drivers|workspace-git)/',
+      },
+    },
+    {
+      name: 'contracts-no-node-builtins',
+      severity: 'error',
+      comment:
+        'Isomorphic contract package (packages/contracts) must not depend on Node.js built-in modules.',
+      from: {
+        path: '^packages/contracts/src/',
+        pathNot: '\\.(test|spec)\\.[cm]?[jt]sx?$',
+      },
+      to: {
         dependencyTypes: ['core'],
       },
     },
@@ -65,6 +77,20 @@ module.exports = {
       },
       to: {
         path: '^packages/daemon/src/(ports|application|adapters|transport|composition|cli|config|security)/',
+      },
+    },
+    {
+      name: 'daemon-domain-no-node-io',
+      severity: 'error',
+      comment:
+        'daemon/src/domain/ must never import Node I/O built-ins (fs, fs/promises, child_process, http, https, net, sqlite, tls, dgram).',
+      from: {
+        path: '^packages/daemon/src/domain/',
+        pathNot: '\\.(test|spec)\\.ts$',
+      },
+      to: {
+        dependencyTypes: ['core'],
+        path: '^(?:node:)?(?:fs|fs/promises|child_process|http|https|net|sqlite|tls|dgram)(?:/|$)',
       },
     },
     {
@@ -117,6 +143,32 @@ module.exports = {
       },
       to: {
         path: '^packages/daemon/src/(adapters|composition|cli)/',
+      },
+    },
+    {
+      name: 'daemon-composition-no-cli',
+      severity: 'error',
+      comment:
+        'daemon/src/composition/ must never reverse-import daemon/src/cli/. Move shared client utilities into config/ or ports/.',
+      from: {
+        path: '^packages/daemon/src/composition/',
+        pathNot: '\\.(test|spec)\\.ts$',
+      },
+      to: {
+        path: '^packages/daemon/src/cli/',
+      },
+    },
+    {
+      name: 'daemon-cli-direction',
+      severity: 'error',
+      comment:
+        'daemon/src/cli/ must stay a thin contract client (only daemon serve invokes composition/); never import adapters/, transport/, or application/ directly.',
+      from: {
+        path: '^packages/daemon/src/cli/',
+        pathNot: '\\.(test|spec)\\.ts$',
+      },
+      to: {
+        path: '^packages/daemon/src/(adapters|transport|application)/',
       },
     },
     {

@@ -2,15 +2,7 @@
   "owner": "@agent-delegate/web",
   "modules": {
     "./index.ts": {
-      "exports": [
-        "DelegationFlowPanel",
-        "describeTopologyPattern",
-        "buildDelegationTraceFrameFromReceipt",
-        "buildDelegationTraceFrameFromRule",
-        "applyDomainEventToTraceFrame",
-        "DelegationTraceFrame",
-        "TurnTraceStatus"
-      ],
+      "exports": ["DelegationFlowPanel"],
       "purpose": "Interactive delegation topology canvas, inspector, and Settings routing studio."
     }
   }

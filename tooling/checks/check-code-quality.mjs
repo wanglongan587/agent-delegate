@@ -12,7 +12,7 @@ const DEFAULT_BASELINE_PATH = path.join(SCRIPT_DIR, 'quality-baseline.json');
 
 function collectTestFiles(repoRoot) {
   const results = [];
-  for (const top of ['packages']) {
+  for (const top of ['packages', 'tests']) {
     const base = path.join(repoRoot, top);
     if (!fs.existsSync(base)) continue;
     function walk(dir) {
@@ -35,7 +35,7 @@ function collectTestFiles(repoRoot) {
 }
 
 const TEMP_DIR_CALL_RE =
-  /^(?:mkdtempSync|mkdtemp|tmpdir|createTempRepo|createTempGitRepo|initializeStateRoot|createTempDir|createHarness|makeTemp\w*)$/;
+  /^(?:mkdtempSync|mkdtemp|tmpdir|createTempRepo|createTempGitRepo|createGitRepo|initializeStateRoot|createTempDir|createHarness|makeTemp\w*)$/;
 const TEMP_PATH_IDENT_RE =
   /^(?:repoDir|repoPath|tmp|tmpDir|tmpRoot|tmpDesktop|tmpIcons|stateDir|sandboxDir|sbDir|folderDir|folderPath|worktreePath|integrationPath|integrationWorktreePath|subtaskWorktreePath|logPath|stderrPath|stdoutPath|sessionPath|mcpConfigPath|codexConfigPath|piSessionPath|gitConfigPath|evidenceFile|dir|wt|wt2|wtFs|integ|restored|p1)$/;
 const SOURCE_EXT_RE = /\.(?:css|tsx|ts|rs)$/;
@@ -173,7 +173,9 @@ export function detectSourceTextReadInTest(relPath, content) {
           (expr.name.text === 'readFileSync' || expr.name.text === 'readFile'));
       if (isReadCall) {
         const arg0 = node.arguments[0];
-        if (!referencesTempRoot(arg0) && referencesSourceLiteral(arg0)) {
+        const isTempReceiver =
+          ts.isPropertyAccessExpression(expr) && referencesTempRoot(expr.expression);
+        if (!isTempReceiver && !referencesTempRoot(arg0) && referencesSourceLiteral(arg0)) {
           detected = true;
           return;
         }
@@ -191,6 +193,7 @@ export async function checkCodeQuality(options = {}) {
   const baselinePath = options.baselinePath ?? DEFAULT_BASELINE_PATH;
   const eslintPatterns = options.eslintPatterns ?? [
     'packages/**/*.{ts,tsx,mjs}',
+    'tests/**/*.{ts,tsx,mjs}',
     'tooling/**/*.mjs',
     'scripts/**/*.mjs',
   ];

@@ -23,7 +23,6 @@ import {
   SearchResultsList,
 } from './FileExplorerTreeRenderers.js';
 
-export type { FileExplorerSidebarProps };
 
 export function FileExplorerSidebar({
   workspaceId,

@@ -14,7 +14,8 @@ import { CodexDriver } from './codex-driver.js';
 import { buildIsolatedEnv, checkGitClean, collectEvents, FAKE_CODEX, initGitRepo, isPidAlive, createVerifyResultMounter, waitForCondition, writeFallbackWrapper, createLiveHarnessWith, type HarnessOptions as LiveHarnessOptions } from '@agent-delegate/test-kit';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { SessionOverlay, type SessionOverlayOptions } from '../../git-overlay/index.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
+import { type SessionOverlayOptions } from '../../git-overlay/types.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 

@@ -124,6 +124,59 @@ export default tseslint.config(
               ],
             },
             {
+              from: { element: { type: 'daemon-adapters' } },
+              disallow: [
+                {
+                  to: {
+                    element: {
+                      type: [
+                        'daemon-application',
+                        'daemon-transport',
+                        'daemon-composition',
+                        'daemon-cli',
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              from: { element: { type: 'daemon-transport' } },
+              disallow: [
+                {
+                  to: {
+                    element: {
+                      type: ['daemon-adapters', 'daemon-composition', 'daemon-cli'],
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              from: { element: { type: 'daemon-composition' } },
+              disallow: [
+                {
+                  to: {
+                    element: {
+                      type: ['daemon-cli'],
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              from: { element: { type: 'daemon-cli' } },
+              disallow: [
+                {
+                  to: {
+                    element: {
+                      type: ['daemon-adapters', 'daemon-transport', 'daemon-application'],
+                    },
+                  },
+                },
+              ],
+            },
+            {
               from: { element: { type: 'web-shared' } },
               disallow: [{ to: { element: { type: ['web-features', 'web-app'] } } }],
             },
@@ -152,15 +205,21 @@ export default tseslint.config(
         'error',
         {
           selector:
-            "CallExpression[callee.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|rs)$/]",
+            "CallExpression[callee.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|ts|rs)$/]",
           message:
-            'Do not read .css/.tsx/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
+            'Do not read .css/.tsx/.ts/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
         },
         {
           selector:
-            "CallExpression[callee.property.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|rs)$/]",
+            "CallExpression[callee.object.name=/^(?:fs|fsPromises|promises)$/][callee.property.name=/^(?:readFileSync|readFile)$/] > Literal.arguments:first-child[value=/\\.(?:css|tsx|ts|rs)$/]",
           message:
-            'Do not read .css/.tsx/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
+            'Do not read .css/.tsx/.ts/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
+        },
+        {
+          selector:
+            "CallExpression[callee.object.property.name='promises'][callee.property.name='readFile'] > Literal.arguments:first-child[value=/\\.(?:css|tsx|ts|rs)$/]",
+          message:
+            'Do not read .css/.tsx/.ts/.rs source text inside tests. Assert real behavior or move static checks into tooling/checks/.',
         },
       ],
     },

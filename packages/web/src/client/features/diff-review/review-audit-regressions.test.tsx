@@ -16,7 +16,7 @@ import type { Root } from 'react-dom/client';
 import { WorkspaceCommandPalette } from '../../app/WorkspaceCommandPalette.js';
 import { LeftSidebar } from '../../app/LeftSidebar.js';
 import { RightWorkbench } from '../../app/RightWorkbench.js';
-import { MergeReceiptDialog } from './index.js';
+import { MergeReceiptDialog } from './components/MergeReceiptDialog.js';
 import { ReviewDialogs } from './index.js';
 import { CenterEditorialStream } from '../thread-stream/index.js';
 import { ApiClient } from '../../shared/api/api-client.js';

@@ -10,6 +10,7 @@ import {
 } from '@agent-delegate/contracts';
 import {
   assertPathContained,
+  buildScrubbedEnv,
   ensurePrivateDirectory,
   getErrnoCode,
   type StatePaths,
@@ -155,6 +156,7 @@ export function validateAndCanonicalizeDirectory(rawDirPath: string): string {
 export function isInsideGitWorkTree(realDirPath: string): boolean {
   try {
     const out = execFileSync('git', ['-C', realDirPath, 'rev-parse', '--is-inside-work-tree'], {
+      env: buildScrubbedEnv(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
@@ -276,6 +278,7 @@ function probeLiveGitHead(repoPath: string): LiveGitHeadProbe {
 
   try {
     const inside = execFileSync('git', ['-C', repoPath, 'rev-parse', '--is-inside-work-tree'], {
+      env: buildScrubbedEnv(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
@@ -298,6 +301,7 @@ function probeLiveGitHead(repoPath: string): LiveGitHeadProbe {
   let hasCommit = false;
   try {
     const sha = execFileSync('git', ['-C', repoPath, 'rev-parse', '--short', 'HEAD'], {
+      env: buildScrubbedEnv(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
@@ -315,6 +319,7 @@ function probeLiveGitHead(repoPath: string): LiveGitHeadProbe {
       'git',
       ['-C', repoPath, 'symbolic-ref', '--quiet', '--short', 'HEAD'],
       {
+        env: buildScrubbedEnv(),
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
@@ -341,6 +346,7 @@ function probeLiveGitHead(repoPath: string): LiveGitHeadProbe {
 
   try {
     execFileSync('git', ['-C', repoPath, 'rev-parse', '--verify', 'HEAD'], {
+      env: buildScrubbedEnv(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: LIVE_GIT_PROBE_TIMEOUT_MS,
@@ -379,6 +385,7 @@ export function enrichWorkspaceWithLiveHead(ws: Workspace): Workspace {
 export function detectGitDefaultBranch(realRepoPath: string): string {
   try {
     const branch = execFileSync('git', ['-C', realRepoPath, 'symbolic-ref', '--short', 'HEAD'], {
+      env: buildScrubbedEnv(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();

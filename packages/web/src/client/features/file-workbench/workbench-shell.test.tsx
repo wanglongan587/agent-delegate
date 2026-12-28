@@ -1387,7 +1387,6 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
   });
 
   it('F2/N1: explicit scope choice is restored when switching back to a channel', async () => {
-    const plan2: ExecutionPlan = { ...samplePlan, id: 'plan_2', plannerChannelId: 'ch_b' };
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_m0b',

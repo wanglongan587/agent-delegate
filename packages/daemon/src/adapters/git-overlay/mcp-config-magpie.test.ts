@@ -11,7 +11,7 @@ import { ModelProbeService } from '../../application/doctor/model-probe-service.
 import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-config-injector.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { buildPiRpcArgs, buildPiTurnPlan } from '../drivers/pi/pi-config-injector.js';
-import { SessionOverlay } from './index.js';
+import { SessionOverlay } from './session-overlay.js';
 import { RosterService } from '../../application/workspaces/roster-service.js';
 import { buildCodexConfigToml } from './codex-config-builder.js';
 

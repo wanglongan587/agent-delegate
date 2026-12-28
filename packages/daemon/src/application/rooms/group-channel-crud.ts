@@ -23,12 +23,10 @@ import {
 import {
   DaemonServiceError,
   isSqliteForeignKeyError,
-  isSqliteUniqueError,
 } from '../workspaces/service-errors.js';
 import {
   type GroupServiceContext,
   loadEnabledGroupParticipants,
-  parseGroupEntityId,
   requireEnabledGroupRosterAgent,
   requireGroupChannel,
   requireGroupRoomRecord,

@@ -4,15 +4,7 @@ import type { EventEnvelope, RosterAgent, TaskRoutingGroup, TaskRoutingReceipt }
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { useAppStore } from '../../shared/state/app-store.js';
-import {
-  applyDomainEventToTraceFrame,
-  buildDelegationTraceFrameFromReceipt,
-  buildDelegationTraceFrameFromRule,
-  DelegationFlowPanel,
-  describeTopologyPattern,
-  type DelegationTraceFrame,
-  type TurnTraceStatus,
-} from './index.js';
+import { DelegationFlowPanel } from './index.js';
 import {
   collectObstacleRects,
   computeEdgeGeometry,
@@ -22,23 +14,29 @@ import {
   toneColorVar,
 } from './topology-geometry.js';
 import {
+  applyDomainEventToTraceFrame,
   BASE_FLOW_EDGES,
   BASE_FLOW_NODES,
+  buildDelegationTraceFrameFromReceipt,
+  buildDelegationTraceFrameFromRule,
   buildIdleGroupOverviewFrame,
   computeFocusNodeSet,
   computeLineage,
+  type DelegationStepItem,
+  type DelegationTraceFrame,
+  describeTopologyPattern,
+  type EdgeTone,
   FLOW_DRY_RUN_SAMPLES,
   FLOW_LANES,
-  getEffectiveNodeStates,
-  hydrateFlowNodes,
-  remapEdgesForView,
-  type DelegationStepItem,
-  type EdgeTone,
   type FlowCanvasMode,
   type FlowEdgeSpec,
   type FlowNodeSpec,
   type FlowNodeView,
+  getEffectiveNodeStates,
+  hydrateFlowNodes,
   type NodeVisualTone,
+  remapEdgesForView,
+  type TurnTraceStatus,
 } from './trace-model.js';
 
 const NOW = '2026-12-26T00:00:00.000Z';

@@ -178,10 +178,6 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                 isStreamFailure &&
                 (stream.failureReason === 'not_persisted' || stream.text.length > 0) &&
                 Boolean(stream.errorMessage);
-              const finishedMs =
-                stream.finishedAt !== null
-                  ? Math.max(0, Date.parse(stream.finishedAt) - Date.parse(stream.startedAt))
-                  : undefined;
 
               let latestUserMsg: Message | null = null;
               if (isStreamFailure || isStreamStopped) {

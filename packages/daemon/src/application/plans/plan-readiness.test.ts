@@ -92,7 +92,7 @@ function makeHandlers(
     executionPlansRepo: {
       findById: (id: string) => (id === plan.id ? plan : null),
       listByChannel: () => [plan],
-      update: (id: string, patch: Record<string, unknown>) => ({ ...plan, ...patch }),
+      update: (_id: string, patch: Record<string, unknown>) => ({ ...plan, ...patch }),
     },
     subtasksRepo: {
       listByPlan: () => [{ id: 'st_a', optional: false, status: 'merged' }],

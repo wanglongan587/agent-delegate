@@ -12,12 +12,10 @@ import {
   StateRootSecurityError,
 } from '../../config/index.js';
 import { evaluatePostTurnAllowPaths } from '../../application/runs/post-turn-verifier.js';
-import {
-  buildClaudeConfigOverlay,
-  safeRemoveOverlayDir,
-  SessionOverlay,
-  verifyAllowPaths,
-} from './index.js';
+import { buildClaudeConfigOverlay } from './claude-config-overlay.js';
+import { SessionOverlay } from './session-overlay.js';
+import { safeRemoveOverlayDir } from './skill-mounter.js';
+import { verifyAllowPaths } from './workspace-allow-paths-verifier.js';
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));

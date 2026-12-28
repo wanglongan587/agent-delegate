@@ -21,8 +21,16 @@ function isPublicEntrypoint(relPath) {
   if (/^packages\/[^/]+\/src\/index\.tsx?$/.test(relPath)) return true;
   if (relPath === 'packages/daemon/src/cli/main.ts') return true;
   if (relPath === 'packages/web/src/client/main.tsx') return true;
-  if (/^packages\/web\/src\/client\/features\/[^/]+\/index\.tsx?$/.test(relPath)) return true;
   return false;
+}
+
+function getFeatureName(relPath) {
+  const m = /^packages\/web\/src\/client\/features\/([^/]+)\//.exec(relPath);
+  return m ? m[1] : null;
+}
+
+function isFeatureBarrelFile(relPath) {
+  return /^packages\/web\/src\/client\/features\/[^/]+\/index\.tsx?$/.test(relPath);
 }
 
 function isTestOrFixtureFile(relPath) {
@@ -375,17 +383,36 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
   const declaredExports = new Map(); // relPath -> Set<exportName>
   const reExportAll = new Map(); // relPath -> Set<targetRelPath>
   const namedReExports = new Map(); // relPath -> Array<{ target, imported, exported }>
-  const consumed = new Map(); // targetRelPath -> Set<importedName | '*'>
+  const isPureBarrel = new Map(); // relPath -> boolean (only export declarations)
+  const consumed = new Map(); // targetRelPath -> Set<importedName | '*'> (all consumers)
+  const prodConsumed = new Map(); // targetRelPath -> Set<importedName | '*'> (non-test consumers)
+  const crossFeatureProdConsumed = new Map(); // targetRelPath -> Set<importedName | '*'>
   const usedProdPackagesByPkgDir = new Map(); // pkgDir -> Set<npmPackageName>
 
-  const markConsumed = (target, symbol) => {
+  const markMap = (map, target, symbol) => {
     if (!target) return;
-    let set = consumed.get(target);
+    let set = map.get(target);
     if (!set) {
       set = new Set();
-      consumed.set(target, set);
+      map.set(target, set);
     }
     set.add(symbol);
+  };
+
+  const makeMarkConsumed = (fromRelPath) => {
+    const fromIsTest = isTestOrFixtureFile(fromRelPath);
+    const fromFeature = getFeatureName(fromRelPath);
+    return (target, symbol) => {
+      if (!target) return;
+      markMap(consumed, target, symbol);
+      if (!fromIsTest) {
+        markMap(prodConsumed, target, symbol);
+        const targetFeature = getFeatureName(target);
+        if (targetFeature && fromFeature !== targetFeature) {
+          markMap(crossFeatureProdConsumed, target, symbol);
+        }
+      }
+    };
   };
 
   const markProdPackageUsed = (pkgDir, specifier) => {
@@ -401,6 +428,7 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
   };
 
   for (const relPath of files) {
+    const markConsumed = makeMarkConsumed(relPath);
     const abs = path.join(repoRoot, relPath);
     const content = fs.readFileSync(abs, 'utf8');
     const scriptKind = relPath.endsWith('.tsx')
@@ -416,6 +444,8 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     const ownExports = new Set();
     const starTargets = new Set();
     const reExports = [];
+    let hasReExportDecl = false;
+    let hasNonReExportStmt = false;
 
     for (const stmt of sf.statements) {
       if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
@@ -461,6 +491,7 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
             ? stmt.moduleSpecifier.text
             : null;
         if (spec) {
+          hasReExportDecl = true;
           markProdPackageUsed(prodPkgDir, spec);
         }
         const target = spec ? resolveImportTarget(relPath, spec, fileSet, pkgEntryMap) : null;
@@ -483,6 +514,8 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         }
         continue;
       }
+
+      hasNonReExportStmt = true;
 
       if (ts.isExportAssignment(stmt)) {
         ownExports.add('default');
@@ -647,50 +680,208 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     declaredExports.set(relPath, ownExports);
     reExportAll.set(relPath, starTargets);
     namedReExports.set(relPath, reExports);
+    isPureBarrel.set(relPath, hasReExportDecl && !hasNonReExportStmt);
   }
 
-  // Propagate wildcard consumption (`*`) and public entrypoint reachability transitively through `export *`
-  const wildcardModules = new Set();
-  for (const relPath of files) {
-    if (isPublicEntrypoint(relPath)) {
-      wildcardModules.add(relPath);
-    }
-  }
-  for (const [target, syms] of consumed.entries()) {
-    if (syms.has('*')) wildcardModules.add(target);
-  }
-
-  const queue = [...wildcardModules];
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    markConsumed(cur, '*');
-    for (const starTarget of reExportAll.get(cur) ?? []) {
-      if (!wildcardModules.has(starTarget)) {
-        wildcardModules.add(starTarget);
-        queue.push(starTarget);
+  // Note: Track production-only consumption separately so a test importing a re-export barrel
+  // or dead TSX component never masks 0-production-consumer code.
+  const propagateStar = (targetMap, includeEntrypoints) => {
+    const wild = new Set();
+    if (includeEntrypoints) {
+      for (const relPath of files) {
+        if (isPublicEntrypoint(relPath)) {
+          wild.add(relPath);
+        }
       }
     }
-  }
-
-  // Propagate named imports that hit a barrel using `export * from './child.js'`
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [mod, syms] of [...consumed.entries()]) {
-      if (syms.has('*')) continue;
-      for (const sym of syms) {
-        for (const starTarget of reExportAll.get(mod) ?? []) {
-          const childSet = consumed.get(starTarget);
-          if (!childSet || (!childSet.has('*') && !childSet.has(sym))) {
-            markConsumed(starTarget, sym);
-            changed = true;
+    for (const [target, syms] of targetMap.entries()) {
+      if (syms.has('*')) wild.add(target);
+    }
+    const queue = [...wild];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      markMap(targetMap, cur, '*');
+      for (const starTarget of reExportAll.get(cur) ?? []) {
+        if (!wild.has(starTarget)) {
+          wild.add(starTarget);
+          queue.push(starTarget);
+        }
+      }
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [mod, syms] of [...targetMap.entries()]) {
+        if (syms.has('*')) continue;
+        for (const sym of syms) {
+          for (const starTarget of reExportAll.get(mod) ?? []) {
+            const childSet = targetMap.get(starTarget);
+            if (!childSet || (!childSet.has('*') && !childSet.has(sym))) {
+              markMap(targetMap, starTarget, sym);
+              changed = true;
+            }
           }
         }
       }
     }
-  }
+  };
 
-  return { declaredExports, consumed, usedProdPackagesByPkgDir };
+  propagateStar(consumed, true);
+  propagateStar(prodConsumed, true);
+  propagateStar(crossFeatureProdConsumed, false);
+
+  // Re-evaluate barrel pass-through for prodConsumed: symbols re-exported by a barrel only count
+  // as prod-consumed on the barrel's target if the barrel itself is prod-consumed for that symbol!
+  // (We already marked target when parsing namedReExports above for direct callers; compute
+  // direct-only prod consumption graph excluding pure dead barrels to detect dead export* barrels
+  // and unused TSX components accurately.)
+  const directProdConsumed = new Map();
+  const directCrossFeatureProdConsumed = new Map();
+  const nonBarrelProdReExportSources = new Map(); // barrelRel -> Array<{ target, imported, exported }>
+  for (const relPath of files) {
+    if (isTestOrFixtureFile(relPath)) continue;
+    const fromFeature = getFeatureName(relPath);
+    const abs = path.join(repoRoot, relPath);
+    const content = fs.readFileSync(abs, 'utf8');
+    const scriptKind = relPath.endsWith('.tsx')
+      ? ts.ScriptKind.TSX
+      : relPath.endsWith('.jsx')
+        ? ts.ScriptKind.JSX
+        : /\.(?:mjs|cjs|js)$/.test(relPath)
+          ? ts.ScriptKind.JS
+          : ts.ScriptKind.TS;
+    const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, false, scriptKind);
+    const markDirect = (target, sym) => {
+      if (!target) return;
+      markMap(directProdConsumed, target, sym);
+      const targetFeature = getFeatureName(target);
+      if (targetFeature && fromFeature !== targetFeature) {
+        markMap(directCrossFeatureProdConsumed, target, sym);
+      }
+    };
+    const isBarrel = isPureBarrel.get(relPath) === true;
+    const reExpList = [];
+    for (const stmt of sf.statements) {
+      if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+        const target = resolveImportTarget(relPath, stmt.moduleSpecifier.text, fileSet, pkgEntryMap);
+        if (!target) continue;
+        const clause = stmt.importClause;
+        if (!clause) markDirect(target, '*');
+        else {
+          if (clause.name) markDirect(target, 'default');
+          if (clause.namedBindings) {
+            if (ts.isNamespaceImport(clause.namedBindings)) markDirect(target, '*');
+            else if (ts.isNamedImports(clause.namedBindings)) {
+              for (const el of clause.namedBindings.elements) {
+                markDirect(target, (el.propertyName ?? el.name).text);
+              }
+            }
+          }
+        }
+      } else if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
+        const target = resolveImportTarget(relPath, stmt.moduleSpecifier.text, fileSet, pkgEntryMap);
+        if (!target) continue;
+        if (isBarrel && !isPublicEntrypoint(relPath)) {
+          if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+            for (const el of stmt.exportClause.elements) {
+              reExpList.push({
+                target,
+                imported: (el.propertyName ?? el.name).text,
+                exported: el.name.text,
+              });
+            }
+          }
+        } else {
+          if (!stmt.exportClause || ts.isNamespaceExport(stmt.exportClause)) markDirect(target, '*');
+          else if (ts.isNamedExports(stmt.exportClause)) {
+            for (const el of stmt.exportClause.elements) {
+              markDirect(target, (el.propertyName ?? el.name).text);
+            }
+          }
+        }
+      }
+    }
+    const visitDyn = (node) => {
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length >= 1 &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        const target = resolveImportTarget(relPath, node.arguments[0].text, fileSet, pkgEntryMap);
+        markDirect(target, '*');
+      } else if (
+        ts.isImportTypeNode(node) &&
+        ts.isLiteralTypeNode(node.argument) &&
+        ts.isStringLiteralLike(node.argument.literal)
+      ) {
+        const target = resolveImportTarget(relPath, node.argument.literal.text, fileSet, pkgEntryMap);
+        markDirect(target, '*');
+      }
+      ts.forEachChild(node, visitDyn);
+    };
+    ts.forEachChild(sf, visitDyn);
+    if (reExpList.length > 0) nonBarrelProdReExportSources.set(relPath, reExpList);
+  }
+  // Propagate through non-entrypoint pure barrels ONLY for symbols actually imported from the barrel
+  const propagateBarrelEdges = (targetMap, includeEntrypoints) => {
+    if (includeEntrypoints) {
+      for (const relPath of files) {
+        if (isPublicEntrypoint(relPath)) markMap(targetMap, relPath, '*');
+      }
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [mod, syms] of [...targetMap.entries()]) {
+        if (syms.has('*')) {
+          for (const starTarget of reExportAll.get(mod) ?? []) {
+            if (!targetMap.get(starTarget)?.has('*')) {
+              markMap(targetMap, starTarget, '*');
+              changed = true;
+            }
+          }
+          for (const reExp of nonBarrelProdReExportSources.get(mod) ?? []) {
+            const cs = targetMap.get(reExp.target);
+            if (!cs || (!cs.has('*') && !cs.has(reExp.imported))) {
+              markMap(targetMap, reExp.target, reExp.imported);
+              changed = true;
+            }
+          }
+        } else {
+          for (const sym of syms) {
+            for (const starTarget of reExportAll.get(mod) ?? []) {
+              const cs = targetMap.get(starTarget);
+              if (!cs || (!cs.has('*') && !cs.has(sym))) {
+                markMap(targetMap, starTarget, sym);
+                changed = true;
+              }
+            }
+            for (const reExp of nonBarrelProdReExportSources.get(mod) ?? []) {
+              if (reExp.exported !== sym) continue;
+              const cs = targetMap.get(reExp.target);
+              if (!cs || (!cs.has('*') && !cs.has(reExp.imported))) {
+                markMap(targetMap, reExp.target, reExp.imported);
+                changed = true;
+              }
+            }
+          }
+        }
+      }
+    }
+  };
+  propagateBarrelEdges(directProdConsumed, true);
+  propagateBarrelEdges(directCrossFeatureProdConsumed, false);
+
+  return {
+    declaredExports,
+    reExportAll,
+    isPureBarrel,
+    consumed,
+    prodConsumed: directProdConsumed,
+    crossFeatureProdConsumed: directCrossFeatureProdConsumed,
+    usedProdPackagesByPkgDir,
+  };
 }
 
 function normalizePathKey(p) {
@@ -760,39 +951,144 @@ export function checkUnusedExports(options = {}) {
 
   const files = collectSourceFiles(repoRoot);
   const pkgEntryMap = buildWorkspacePackageEntryMap(repoRoot);
-  const { declaredExports, consumed, usedProdPackagesByPkgDir } = parseModuleGraph(
-    repoRoot,
-    files,
-    pkgEntryMap,
-  );
+  const {
+    declaredExports,
+    reExportAll,
+    isPureBarrel,
+    consumed,
+    prodConsumed,
+    crossFeatureProdConsumed,
+    usedProdPackagesByPkgDir,
+  } = parseModuleGraph(repoRoot, files, pkgEntryMap);
 
   const violations = [];
   const detectedUnused = [];
+  let testOnlyExportsCount = 0;
+  const reportedKeys = new Set();
+
+  const recordViolation = (rule, relPath, symbol, message, fix) => {
+    const key = `${relPath}#${symbol}`;
+    if (reportedKeys.has(key)) return;
+    reportedKeys.add(key);
+    detectedUnused.push(key);
+    if (baselineSet.has(key)) {
+      usedBaseline.add(key);
+    } else {
+      violations.push({ rule, path: relPath, symbol, message, fix });
+    }
+  };
 
   for (const relPath of files) {
     if (!relPath.startsWith('packages/')) continue;
     if (!/\.(?:ts|tsx)$/.test(relPath)) continue;
     if (isPublicEntrypoint(relPath) || isTestOrFixtureFile(relPath)) continue;
 
+    const starTargets = reExportAll.get(relPath);
+    const isBarrel = isPureBarrel.get(relPath) === true;
+    const prodOfFile = prodConsumed.get(relPath);
+    const consumedOfFile = consumed.get(relPath);
+
+    // 1. Flag dead `export *` / pure re-export barrels with 0 production consumers (even if tests import them).
+    if (isBarrel && (starTargets?.size ?? 0) > 0 && (!prodOfFile || prodOfFile.size === 0)) {
+      recordViolation(
+        'dead-reexport-barrel',
+        relPath,
+        '*',
+        `Pure re-export barrel "${relPath}" has 0 production consumers`,
+        `Delete "${relPath}" and update any test imports to target the concrete module directly (zero forwarding barrels).`,
+      );
+      continue;
+    }
+
+    // 2. For Web feature public index barrels, enforce that every re-exported symbol has at least one cross-feature production consumer.
+    if (isFeatureBarrelFile(relPath)) {
+      const exportsOfFile = declaredExports.get(relPath) ?? new Set();
+      const crossProd = crossFeatureProdConsumed.get(relPath);
+      if (!crossProd?.has('*')) {
+        for (const sym of [...exportsOfFile].sort()) {
+          if (!crossProd?.has(sym)) {
+            recordViolation(
+              'unused-feature-export',
+              relPath,
+              sym,
+              `Feature barrel "${relPath}" exports "${sym}" with 0 cross-feature production consumers`,
+              `Remove "${sym}" from "${relPath}" and the sibling interface.json (keep it private inside the feature slice).`,
+            );
+          }
+        }
+      }
+      continue;
+    }
+
     const exportsOfFile = declaredExports.get(relPath);
     if (!exportsOfFile || exportsOfFile.size === 0) continue;
-    const consumedOfFile = consumed.get(relPath);
-    if (consumedOfFile?.has('*')) continue;
 
     for (const sym of [...exportsOfFile].sort()) {
-      if (!consumedOfFile?.has(sym)) {
-        const key = `${relPath}#${sym}`;
-        detectedUnused.push(key);
-        if (baselineSet.has(key)) {
-          usedBaseline.add(key);
+      const isProdUsed = Boolean(prodOfFile?.has('*') || prodOfFile?.has(sym));
+      const isAnyUsed = Boolean(consumedOfFile?.has('*') || consumedOfFile?.has(sym));
+      if (!isAnyUsed) {
+        recordViolation(
+          'unused-export',
+          relPath,
+          sym,
+          `Exported symbol "${sym}" in "${relPath}" is never imported outside this module`,
+          `Remove the "export" keyword from "${sym}" in "${relPath}" (keep it module-private), or delete it if unused locally.`,
+        );
+      } else if (!isProdUsed) {
+        // Distinguish dead PascalCase React components in .tsx files from helper functions/types
+        // imported directly by unit tests (and allow KitchenSinkPreview standalone design-system harness).
+        const isPascalComponentExport =
+          relPath.endsWith('.tsx') &&
+          /^[A-Z][A-Za-z0-9]*$/.test(sym) &&
+          !sym.endsWith('Props') &&
+          relPath !== 'packages/web/src/client/shared/ui/KitchenSinkPreview.tsx';
+        if (isPascalComponentExport) {
+          recordViolation(
+            'unused-tsx-component-export',
+            relPath,
+            sym,
+            `TSX component export "${sym}" in "${relPath}" has 0 production consumers (referenced only by tests)`,
+            `Delete dead component "${sym}" from "${relPath}" (and its test) or wire it into production rendering.`,
+          );
         } else {
-          violations.push({
-            rule: 'unused-export',
-            path: relPath,
-            symbol: sym,
-            message: `Exported symbol "${sym}" in "${relPath}" is never imported outside this module`,
-            fix: `Remove the "export" keyword from "${sym}" in "${relPath}" (keep it module-private), or delete it if unused locally.`,
-          });
+          testOnlyExportsCount += 1;
+        }
+      }
+    }
+  }
+
+  // 3. Enforce every symbol listed in Web features/*/interface.json has a cross-feature production consumer.
+  // Note: A feature exporting `./model.ts` symbols directly does NOT need to re-export them from `./index.ts` as well,
+  // and `interface.json` itself must only declare symbols imported outside this feature by production code.
+  const featuresDir = path.join(repoRoot, 'packages/web/src/client/features');
+  if (fs.existsSync(featuresDir)) {
+    for (const ent of fs.readdirSync(featuresDir, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      const manifestAbs = path.join(featuresDir, ent.name, 'interface.json');
+      if (!fs.existsSync(manifestAbs)) continue;
+      const manifestRel = path.relative(repoRoot, manifestAbs).replace(/\\/g, '/');
+      let parsed;
+      try {
+        parsed = JSON.parse(fs.readFileSync(manifestAbs, 'utf8'));
+      } catch {
+        continue;
+      }
+      for (const [spec, entry] of Object.entries(parsed?.modules ?? {})) {
+        const targetRel = path.posix
+          .normalize(path.posix.join(path.posix.dirname(manifestRel), spec))
+          .replace(/\\/g, '/');
+        const crossProd = crossFeatureProdConsumed.get(targetRel);
+        if (crossProd?.has('*')) continue;
+        for (const sym of Array.isArray(entry?.exports) ? entry.exports : []) {
+          if (!crossProd?.has(sym)) {
+            recordViolation(
+              'unused-feature-export',
+              manifestRel,
+              `${spec}#${sym}`,
+              `interface.json "${manifestRel}" exposes "${sym}" from "${spec}" with 0 cross-feature production consumers`,
+              `Remove "${sym}" from "${manifestRel}" (and re-export barrel if applicable) so only real cross-feature contracts stay public.`,
+            );
+          }
         }
       }
     }
@@ -848,6 +1144,7 @@ export function checkUnusedExports(options = {}) {
     ok: violations.length === 0,
     checkedFiles: files.length,
     checkedProdDeps,
+    testOnlyExportsCount,
     baselinedCount: baselineEntries.length,
     detectedUnused,
     violations,
@@ -856,7 +1153,7 @@ export function checkUnusedExports(options = {}) {
 
 export function formatUnusedExportsReport(result) {
   if (result.ok) {
-    return `[check-unused-exports] OK: Scanned ${result.checkedFiles} modules and ${result.checkedProdDeps ?? 0} production dep(s) (${result.baselinedCount} ratcheted legacy unused exports).\n`;
+    return `[check-unused-exports] OK: Scanned ${result.checkedFiles} modules and ${result.checkedProdDeps ?? 0} production dep(s) (${result.testOnlyExportsCount ?? 0} test-only helper export(s), ${result.baselinedCount} ratcheted legacy unused exports).\n`;
   }
   const lines = [
     `[check-unused-exports] FAILED with ${result.violations.length} violation(s):`,

@@ -4,15 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { QuotaSnapshotSchema } from '@agent-delegate/contracts';
 import {
   normalizeQuotaResetsAt,
   resolveCodexAuthJsonPath,
 } from '../../domain/runs/codex-quota-policy.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
 

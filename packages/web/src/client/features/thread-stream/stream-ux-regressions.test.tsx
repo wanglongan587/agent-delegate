@@ -7,7 +7,6 @@ import type {
   RosterAgent,
   ScopedDiffResponse,
   Skill,
-  SkillDetail,
   Workspace,
   WorkspaceWorktreesResponse,
 } from '@agent-delegate/contracts';
@@ -16,7 +15,7 @@ import { act, createElement } from 'react';
 import { App } from '../../app/App.js';
 import { RightWorkbench } from '../../app/RightWorkbench.js';
 import { CenterEditorialStream } from './index.js';
-import { TurnToolGroup } from './index.js';
+import { TurnToolGroup } from './components/TurnToolGroup.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { bootstrapTokenFromLocation } from '../../shared/api/auth.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
@@ -754,14 +753,6 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
     };
-    const skillRow = {
-      skillId: 'sk_tdd',
-      name: 'tdd-workflow',
-      description: 'Test-driven workflow',
-      sourceSha256: 'abc',
-      frontmatterFields: [],
-      cells: [],
-    };
     const worktreesPayload: WorkspaceWorktreesResponse = {
       workspaceId: 'ws_m4_ux',
       maxSlots: 15,
@@ -772,29 +763,6 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       snapshots: [],
     };
     const existingPlanner = makeChannel('ch_existing_plan', 'Existing Plan Channel');
-    const sessionItem = {
-      id: 'ns_1',
-      source: 'codex' as const,
-      nativeSessionId: 'cx_1',
-      title: 'Session 1',
-      cwd: '/repo/ux',
-      projectName: 'ux',
-      branch: 'main',
-      model: 'gpt-5.3-codex',
-      turnCount: 2,
-      endReason: 'completed',
-      supportsNativeResume: true,
-      resumeDisabledReason: null,
-      transcriptExcerpt: 'Done',
-      filePath: '/tmp/cx.jsonl',
-      fileMtimeMs: 1000,
-      indexedAt: '2026-12-06T00:00:00.000Z',
-      storageKind: 'jsonl_zst',
-      resumeCommandHint: null,
-      hasEncryptedReasoning: false,
-      compactionFilteredCount: 0,
-      hasBranching: false,
-    };
 
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',

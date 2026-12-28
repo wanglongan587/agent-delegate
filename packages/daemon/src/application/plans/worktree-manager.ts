@@ -34,6 +34,8 @@ import {
 } from './worktree-snapshot-gc.js';
 import {
   buildDeliveryCommitWithSkippedHunksImpl,
+} from './worktree-delivery-commit.js';
+import {
   createPullRequestImpl,
   getMergeReadinessImpl,
   mergeIntegrationToTargetImpl,

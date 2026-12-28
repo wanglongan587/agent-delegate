@@ -12,13 +12,13 @@ import type {
 } from '../../../shared/lib/merge-gate.js';
 import { usePlanStore } from '../../plan-dag/model.js';
 
-export interface ReviewPendingNavTarget {
+interface ReviewPendingNavTarget {
   readonly workspaceId: string;
   readonly channelId: string | null;
   readonly maximize: boolean;
 }
 
-export type ReviewLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
+type ReviewLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
 export interface ReviewStore {
   readonly open: boolean;
