@@ -166,6 +166,32 @@ export async function handleReviewSubtask(
   const timestamp = now();
 
   if (input.verdict === 'accept_and_merge') {
+    const runs = deps.subtaskRunsRepo.listBySubtask(subtask.id);
+    const latestRun = runs[runs.length - 1] ?? null;
+    const hasVerifyCommand =
+      subtask.verifyCommand !== null && subtask.verifyCommand.trim().length > 0;
+    if (hasVerifyCommand) {
+      if (latestRun === null) {
+        throw new Error(
+          `Cannot accept_and_merge subtask "${subtask.id}": configured verifyCommand has not run yet.`,
+        );
+      }
+      if (latestRun.verifyExitCode !== 0) {
+        throw new Error(
+          `Cannot accept_and_merge subtask "${subtask.id}": latest verification failed (verifyExitCode=${String(latestRun.verifyExitCode)}). Use verdict="request_changes" or "reassign" instead.`,
+        );
+      }
+    }
+    if (
+      latestRun !== null &&
+      (latestRun.status === 'failed' ||
+        (latestRun.verifyExitCode !== null && latestRun.verifyExitCode !== 0))
+    ) {
+      throw new Error(
+        `Cannot accept_and_merge subtask "${subtask.id}": latest run failed or returned non-zero verifyExitCode (${String(latestRun.verifyExitCode)}).`,
+      );
+    }
+
     if (!isWorktreePlan) {
       const feedback = input.feedback?.trim() ? input.feedback.trim() : null;
       const mergedSubtask =
