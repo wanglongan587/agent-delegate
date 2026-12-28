@@ -12,9 +12,9 @@ import { PermissionBroker } from '../adapters/drivers/core/permission-broker.js'
 import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../application/rooms/index.js';
 import type { RunningMobileServer } from '../transport/mobile/mobile-server.js';
 import { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
+import { createPlannerMcpToolHandlers } from '../transport/mcp/planner-mcp-tools.js';
 import {
   buildChannelSessionIds,
-  createPlannerMcpToolHandlers,
   DagOrchestrator,
   DiffRevertService,
   FolderSnapshotService,

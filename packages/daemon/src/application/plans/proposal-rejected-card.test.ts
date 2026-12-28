@@ -16,8 +16,11 @@ import {
   type RosterAgent,
 } from '@agent-delegate/contracts';
 import type { ActiveMcpSession } from '../../adapters/drivers/core/mcp-permission-server.js';
-import { AllowPathOverlapError, type PlannerMcpToolsDeps } from './planner-mcp-shared.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import {
+  AllowPathOverlapError,
+  type PlannerMcpToolsDeps,
+} from '../../transport/mcp/planner-mcp-shared.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 
 const channel = {
   id: 'ch_plan',
