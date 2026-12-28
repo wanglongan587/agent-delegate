@@ -22,7 +22,7 @@ interface DelegationInspectorProps {
   readonly onClose: () => void;
 }
 
-function StepStatusIcon({
+export function StepStatusIcon({
   status,
 }: {
   readonly status: DelegationStepItem['status'];

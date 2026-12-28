@@ -2,8 +2,14 @@
   "owner": "@agent-delegate/web",
   "modules": {
     "./index.ts": {
-      "exports": ["DelegationFlowPanel"],
-      "purpose": "Interactive delegation topology canvas, inspector, and Settings routing studio."
+      "exports": [
+        "DelegationFlowPanel",
+        "DelegationFlowModal",
+        "DelegationLiveSidebar",
+        "describeTopologyPattern",
+        "TurnTraceStatus"
+      ],
+      "purpose": "Interactive delegation topology canvas, conversation modal, pinned right live sidebar, and trace frame adapters."
     }
   }
 }

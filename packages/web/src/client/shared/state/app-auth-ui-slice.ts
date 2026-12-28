@@ -39,6 +39,9 @@ type AppAuthUiSliceKeys =
   | 'setSplitActivePane'
   | 'setDiffPaneCollapsed'
   | 'setDiffPaneWidth'
+  | 'openTopologySidebar'
+  | 'closeTopologySidebar'
+  | 'clearPinnedTopologySelection'
   | 'setComposerDraft'
   | 'setFocusedDiffFilePath'
   | 'setWorkspaceImportOpen'
@@ -334,11 +337,31 @@ export function buildAppAuthUiSlice(
         diffPaneCollapsed,
         rightPanelOpen: !diffPaneCollapsed,
         diffPaneExplicitlyCollapsed: diffPaneCollapsed ? (options?.explicit ?? true) : false,
+        ...(!diffPaneCollapsed ? { topologySidebarOpen: false } : {}),
       });
     },
 
     setDiffPaneWidth(width) {
       set({ diffPaneWidth: clampDiffPaneWidth(width) });
+    },
+
+    openTopologySidebar(selection) {
+      set((state) => ({
+        topologySidebarOpen: true,
+        diffPaneCollapsed: true,
+        rightPanelOpen: false,
+        ...(selection !== undefined
+          ? { pinnedTopologySelection: selection }
+          : { pinnedTopologySelection: state.pinnedTopologySelection }),
+      }));
+    },
+
+    closeTopologySidebar() {
+      set({ topologySidebarOpen: false });
+    },
+
+    clearPinnedTopologySelection() {
+      set({ pinnedTopologySelection: null });
     },
 
     setComposerDraft(composerDraft) {

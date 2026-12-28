@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type {
+  Channel,
   EventEnvelope,
+  Message,
   RosterAgent,
   TaskRoutingGroup,
   TaskRoutingReceipt,
@@ -9,7 +11,8 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { useAppStore } from '../../shared/state/app-store.js';
-import { DelegationFlowPanel } from './index.js';
+import { TaskRoutingReceiptBar } from '../roster-library/index.js';
+import { DelegationFlowPanel, DelegationLiveSidebar } from './index.js';
 import {
   applyDomainEventToTraceFrame,
   buildDelegationTraceFrameFromReceipt,
@@ -163,6 +166,24 @@ const RECEIPT_MANUAL_OVERRIDE: TaskRoutingReceipt = {
   reason: '命中前端规则；已按本轮手选覆盖为 Codex (gpt-6.3-astra)',
 };
 
+const PLANNER_CHANNEL: Channel = {
+  id: 'ch_planner_1',
+  workspaceId: 'ws_1',
+  type: 'planner',
+  title: '修复对话流',
+  pinned: false,
+  plannerAgentId: null,
+  activePlanId: null,
+  defaultRoleId: null,
+  sessionAdapterOverride: null,
+  sessionModelOverride: null,
+  sessionEffortOverride: null,
+  isolationMode: 'local',
+  autoApprovePlans: false,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+
 const DOM_KEYS = [
   'window',
   'document',
@@ -231,6 +252,11 @@ async function mountDom() {
       if (d) Object.defineProperty(globalThis, k, d);
       else Reflect.deleteProperty(globalThis, k);
     }
+    useAppStore.setState({
+      topologySidebarOpen: false,
+      pinnedTopologySelection: null,
+      latestRoutingReceiptByChannelId: {},
+    });
   };
   return {
     container,
@@ -838,5 +864,194 @@ describe('delegation-flow trace model & geometry', () => {
       if (prevHtmlEl) Object.defineProperty(globalThis, 'HTMLElement', prevHtmlEl);
       else Reflect.deleteProperty(globalThis, 'HTMLElement');
     }
+  });
+
+  it('supports conversation modal simplification, real selectedModel/manual override display, Esc focus return, and pinned right live sidebar', async () => {
+    const dom = await mountDom();
+    await act(async () => {
+      useAppStore.setState({
+        rosterAgents: [...ROSTER],
+        theme: 'light',
+        activeRoutingGroupByScope: {
+          __global__: { persisted: true, inheritedFromGlobal: false, group: GROUP },
+        },
+        latestRoutingReceiptByChannelId: {},
+      });
+    });
+    const persistedMsg: Message = {
+      id: 42,
+      channelId: PLANNER_CHANNEL.id,
+      senderType: 'agent',
+      senderAgentId: 'preset_frontend_executor',
+      content: '已完成页面改造',
+      metadata: { routingReceipt: RECEIPT_MANUAL_OVERRIDE },
+      createdAt: NOW,
+    };
+    await dom.render(
+      createElement(
+        'div',
+        null,
+        createElement(TaskRoutingReceiptBar, {
+          receipt: RECEIPT_MANUAL_OVERRIDE,
+          turnStatus: 'completed',
+          isolationMode: 'local',
+          startedAt: NOW,
+          channelId: PLANNER_CHANNEL.id,
+          messageId: persistedMsg.id,
+        }),
+        createElement(DelegationLiveSidebar, {
+          activeChannel: PLANNER_CHANNEL,
+          messages: [persistedMsg],
+          channelLiveStreams: [],
+        }),
+      ),
+    );
+    assert.ok(dom.container.textContent?.includes('直派 + 复核'));
+    assert.ok(dom.container.textContent?.includes('本轮手选'));
+
+    const openBtn = dom.container.querySelector<HTMLButtonElement>(
+      '[data-act="receipt-open-topology"]',
+    )!;
+    openBtn.focus();
+    await dom.click(openBtn);
+    const modal = globalThis.document.querySelector('.df-theater-modal');
+    assert.ok(modal?.textContent?.includes('本轮委派拓扑 · 专职直派 + 自动复核'));
+    assert.ok(modal!.textContent?.includes('gpt-6.3-astra'));
+    assert.equal(modal!.querySelector('[data-act="df-modal-theme-toggle"]'), null);
+    assert.equal(modal!.querySelector('[data-act="df-modal-reduced-motion"]'), null);
+    assert.equal(modal!.querySelector('.df-dryrun-bar'), null);
+    assert.equal(modal!.querySelector('.df-scenario-pill'), null);
+    assert.equal(modal!.querySelector<HTMLDetailsElement>('.df-inspector__details')?.open, false);
+
+    await act(async () => {
+      globalThis.document.dispatchEvent(
+        new globalThis.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.equal(globalThis.document.querySelector('.df-theater-modal'), null);
+    assert.equal(globalThis.document.activeElement, openBtn);
+
+    await dom.click(
+      dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-pin-topology"]')!,
+    );
+    const sidebar = dom.container.querySelector('[data-testid="delegation-live-sidebar"]');
+    assert.ok(
+      sidebar?.textContent?.includes('专职直派 + 自动复核') &&
+        sidebar.textContent.includes('gpt-6.3-astra'),
+    );
+    assert.ok(sidebar!.querySelector('[data-testid="df-sidebar-mini-topo"]'));
+
+    await act(async () => {
+      useAppStore.setState({
+        latestRoutingReceiptByChannelId: {
+          [PLANNER_CHANNEL.id]: {
+            ...RECEIPT_FE,
+            executionMode: 'planner_dag',
+            selectedRoleName: 'MP 主规划器',
+            selectedAdapterId: 'claude-code',
+            selectedModel: 'claude-sonnet-4-6',
+            verifyReviewerRoleId: null,
+            verifyReviewerRoleName: null,
+          },
+        },
+      });
+    });
+    await dom.click(
+      dom.container.querySelector<HTMLButtonElement>('[data-act="df-sidebar-follow-latest"]')!,
+    );
+    await dom.render(
+      createElement(DelegationLiveSidebar, {
+        activeChannel: PLANNER_CHANNEL,
+        messages: [persistedMsg],
+        channelLiveStreams: [],
+        activePlanSubtasks: [
+          {
+            id: 'sub_1',
+            planId: 'plan_1',
+            title: '前端改造',
+            prompt: 'fe',
+            status: 'merged',
+            dependsOn: [],
+            allowPaths: [],
+            optional: false,
+            assigneeRosterId: 'preset_frontend_executor',
+            ephemeralSpec: null,
+            verifyCommand: null,
+            orderIndex: 0,
+            createdAt: NOW,
+            updatedAt: NOW,
+          } as never,
+          {
+            id: 'sub_2',
+            planId: 'plan_1',
+            title: '后端修复',
+            prompt: 'be',
+            status: 'running',
+            dependsOn: [],
+            allowPaths: [],
+            optional: false,
+            assigneeRosterId: 'preset_backend_executor',
+            ephemeralSpec: null,
+            verifyCommand: null,
+            orderIndex: 1,
+            createdAt: NOW,
+            updatedAt: NOW,
+          } as never,
+        ],
+        pendingPermissionCount: 1,
+      }),
+    );
+    const liveSidebar = dom.container.querySelector('[data-testid="delegation-live-sidebar"]');
+    assert.ok(
+      liveSidebar?.textContent?.includes('MP 主规划器') &&
+        liveSidebar.textContent.includes('1/2 完成'),
+    );
+    assert.ok(liveSidebar?.querySelector('[data-testid="df-sidebar-permission-alert"]'));
+
+    await dom.click(
+      dom.container.querySelector<HTMLButtonElement>('[data-act="df-sidebar-close"]')!,
+    );
+    assert.equal(dom.container.querySelector('[data-testid="delegation-live-sidebar"]'), null);
+  });
+
+  it('keeps hovered edge chip DOM intact without rebuilding SVG and widens theater modal', async () => {
+    const dom = await mountDom();
+    await act(async () => {
+      useAppStore.setState({
+        rosterAgents: [...ROSTER],
+        theme: 'light',
+        activeRoutingGroupByScope: {
+          __global__: { persisted: true, inheritedFromGlobal: false, group: GROUP },
+        },
+      });
+    });
+    await dom.render(
+      createElement(TaskRoutingReceiptBar, {
+        receipt: RECEIPT_MANUAL_OVERRIDE,
+        turnStatus: 'running',
+        isolationMode: 'local',
+        startedAt: NOW,
+        channelId: PLANNER_CHANNEL.id,
+        messageId: 99,
+      }),
+    );
+    await dom.click(
+      dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-open-topology"]')!,
+    );
+    const modal = globalThis.document.querySelector<HTMLElement>('.df-theater-modal')!;
+    assert.equal(modal.style.getPropertyValue('--modal-max-width'), '1560px');
+    const chip = modal.querySelector<SVGGElement>('.df-edge-chip[data-edge-id="dr-2"]')!;
+    assert.ok(chip);
+    await act(async () => {
+      chip.dispatchEvent(new globalThis.MouseEvent('mouseenter', { bubbles: false }));
+    });
+    assert.equal(modal.querySelector('.df-edge-chip[data-edge-id="dr-2"]'), chip);
+    const meta = modal.querySelector('.df-narration__meta')!;
+    assert.ok(meta.getAttribute('title')?.includes('命中规则'));
+    await act(async () => {
+      chip.dispatchEvent(new globalThis.MouseEvent('mouseleave', { bubbles: false }));
+    });
+    assert.equal(modal.querySelector('.df-edge-chip[data-edge-id="dr-2"]'), chip);
   });
 });

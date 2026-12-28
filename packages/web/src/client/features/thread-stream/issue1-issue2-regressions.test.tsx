@@ -268,6 +268,8 @@ afterEach(async () => {
   }
   useAppStore.setState({
     latestRoutingReceiptByChannelId: {},
+    topologySidebarOpen: false,
+    pinnedTopologySelection: null,
   });
   useChatStore.setState({
     liveStreamsByRunId: {},

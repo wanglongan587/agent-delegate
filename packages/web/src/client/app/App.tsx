@@ -7,6 +7,7 @@ import { restoreFocusToVisibleTarget } from '../shared/lib/viewport-focus.js';
 import { getSharedWsClient, useAppStore } from '../shared/state/app-store.js';
 import { Button } from '../shared/ui/index.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
+import { AppTopologySidebar } from './AppTopologySidebar.js';
 import { CenterStream } from './CenterStream.js';
 import { FirstRunView } from './FirstRunView.js';
 import { AwayLandingBanner } from './inbox/AwayLandingBanner.js';
@@ -193,6 +194,7 @@ export function App(): ReactElement {
                 inert={effectiveView !== 'workspaces' ? true : undefined}
               >
                 <CenterStream />
+                <AppTopologySidebar />
                 <RightWorkbench />
               </section>
 
