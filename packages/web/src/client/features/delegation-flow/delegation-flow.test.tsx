@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import type {
   EventEnvelope,
   RosterAgent,
@@ -7,6 +7,9 @@ import type {
   TaskRoutingReceipt,
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
+import { act, createElement } from 'react';
+import { useAppStore } from '../../shared/state/app-store.js';
+import { DelegationFlowPanel } from './index.js';
 import {
   applyDomainEventToTraceFrame,
   buildDelegationTraceFrameFromReceipt,
@@ -159,6 +162,90 @@ const RECEIPT_MANUAL_OVERRIDE: TaskRoutingReceipt = {
   manualOverride: true,
   reason: '命中前端规则；已按本轮手选覆盖为 Codex (gpt-6.3-astra)',
 };
+
+const DOM_KEYS = [
+  'window',
+  'document',
+  'location',
+  'HTMLElement',
+  'Element',
+  'Node',
+  'HTMLInputElement',
+  'Event',
+  'KeyboardEvent',
+  'MouseEvent',
+  'ResizeObserver',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'IS_REACT_ACT_ENVIRONMENT',
+] as const;
+let activeCleanup: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  if (activeCleanup) {
+    await activeCleanup();
+    activeCleanup = null;
+  }
+});
+
+async function mountDom() {
+  const win = new Window({ url: 'http://127.0.0.1:4123/', width: 1440, height: 900 });
+  const prev = new Map<string, PropertyDescriptor | undefined>(
+    DOM_KEYS.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]),
+  );
+  const vals: Record<(typeof DOM_KEYS)[number], unknown> = {
+    window: win,
+    document: win.document,
+    location: win.location,
+    HTMLElement: win.HTMLElement,
+    Element: win.Element,
+    Node: win.Node,
+    HTMLInputElement: win.HTMLInputElement,
+    Event: win.Event,
+    KeyboardEvent: win.KeyboardEvent,
+    MouseEvent: win.MouseEvent,
+    ResizeObserver: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+    requestAnimationFrame: (cb: (t: number) => void) => setTimeout(() => cb(Date.now()), 0),
+    cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  for (const k of DOM_KEYS)
+    Object.defineProperty(globalThis, k, { value: vals[k], configurable: true, writable: true });
+  const { createRoot } = await import('react-dom/client');
+  const container = globalThis.document.createElement('div');
+  globalThis.document.body.appendChild(container);
+  const root = createRoot(container);
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  activeCleanup = async () => {
+    await act(async () => {
+      root.unmount();
+      await tick();
+    });
+    container.remove();
+    await win.happyDOM.close();
+    for (const k of DOM_KEYS) {
+      const d = prev.get(k);
+      if (d) Object.defineProperty(globalThis, k, d);
+      else Reflect.deleteProperty(globalThis, k);
+    }
+  };
+  return {
+    container,
+    render: (el: ReturnType<typeof createElement>) =>
+      act(async () => {
+        root.render(el);
+        await tick();
+      }),
+    click: (el: Element) =>
+      act(async () => {
+        el.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }));
+        await tick();
+      }),
+  };
+}
 
 describe('delegation-flow trace model & geometry', () => {
   it('classifies topology patterns and builds honest running/completed/failed conversation frames', () => {
@@ -386,7 +473,7 @@ describe('delegation-flow trace model & geometry', () => {
     }
   });
 
-  it('maps Backend (BA) and Frontend (FR/claude-code) consistently in trace model and role overrides', () => {
+  it('maps Backend (BA) and Frontend (FR/claude-code) consistently in trace model and role overrides', async () => {
     const legacyRoster: readonly RosterAgent[] = [
       mkAgent('preset_main_planner', 'Main Planner', 'MP', 'codex', 'gpt-5.4', {
         canDelegate: true,
@@ -456,6 +543,97 @@ describe('delegation-flow trace model & geometry', () => {
       { rosterAgents: customRoster, entryNodeId: 'e_chat', turnStatus: 'running' },
     );
     assert.equal(atlasFrame.roleOverrides?.['be']?.name, 'Atlas Worker');
+
+    const dom = await mountDom();
+    await act(async () => {
+      useAppStore.setState({ rosterAgents: [...legacyRoster], theme: 'light' });
+    });
+    await dom.render(
+      createElement(DelegationFlowPanel, {
+        mode: 'conversation',
+        variant: 'theater',
+        group: GROUP,
+        rosterAgents: legacyRoster,
+        doctorReport: null,
+        driversModels: null,
+        initialReceipt: feReceipt,
+        turnStatus: 'running',
+        defaultInspectorOpen: true,
+      }),
+    );
+    const activeRole = dom.container.querySelector(
+      '.df-lane[data-lane="roles"] .df-node.is-active .df-node__name',
+    );
+    assert.equal(activeRole?.textContent, 'Frontend Executor');
+    assert.ok(
+      dom.container.querySelector('.df-inspector')?.textContent?.includes('Frontend Executor'),
+    );
+    assert.equal(
+      dom.container
+        .querySelector('.df-lane[data-lane="roles"] .df-node[data-node-id="be"]')
+        ?.classList.contains('is-active'),
+      false,
+    );
+  });
+
+  it('studio panel removes demo scenarios & playback controls while keeping real dry-run and overview toggle', async () => {
+    const dom = await mountDom();
+    await act(async () => {
+      useAppStore.setState({ rosterAgents: [...ROSTER], theme: 'light' });
+    });
+    let lastPrompt = '';
+    const renderPanel = (receipt: TaskRoutingReceipt | null, seq: number) =>
+      dom.render(
+        createElement(DelegationFlowPanel, {
+          mode: 'studio',
+          group: GROUP,
+          rosterAgents: ROSTER,
+          doctorReport: null,
+          driversModels: null,
+          dryRunPrompt: lastPrompt,
+          onChangeDryRunPrompt: (p) => {
+            lastPrompt = p;
+          },
+          dryRunning: false,
+          dryRunReceipt: receipt,
+          dryRunSeq: seq,
+          onDryRun: (p) => {
+            lastPrompt = p;
+          },
+        }),
+      );
+    await renderPanel(null, 0);
+    const canvas = dom.container.querySelector('[data-testid="delegation-flow-canvas"]')!;
+    assert.equal(canvas.getAttribute('data-canvas-mode'), 'overview');
+    assert.equal(dom.container.querySelector('.df-scenario-pill'), null);
+    assert.equal(dom.container.querySelector('.df-frame-dot'), null);
+    assert.equal(dom.container.querySelector('.df-fault-btn'), null);
+    assert.ok(
+      !dom.container
+        .querySelector<HTMLInputElement>('.df-dryrun-input')!
+        .placeholder.includes('/api/routing-groups/dry-run'),
+    );
+    await dom.click(dom.container.querySelector('[data-act="df-dry-run-submit"]')!);
+    await renderPanel(RECEIPT_FE, 1);
+    assert.equal(canvas.getAttribute('data-canvas-mode'), 'focus');
+    assert.equal(dom.container.querySelector('[data-act="df-toggle-canvas-mode"]'), null);
+    const overviewTab = Array.from(dom.container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '完整拓扑',
+    )!;
+    await dom.click(overviewTab);
+    assert.equal(canvas.getAttribute('data-canvas-mode'), 'overview');
+    const frameWithTime = buildDelegationTraceFrameFromReceipt(RECEIPT_MANUAL_OVERRIDE, {
+      group: GROUP,
+      rosterAgents: ROSTER,
+      entryNodeId: 'e_chat',
+      turnStatus: 'completed',
+      startedAt: NOW,
+    });
+    const d = new Date(NOW);
+    assert.equal(
+      frameWithTime.steps[0]?.meta,
+      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`,
+    );
   });
 
   it('routes forward curves with horizontal entry/exit lead segments and monotonic control handles', async () => {
