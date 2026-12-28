@@ -551,17 +551,20 @@ export async function expectDaemonStartupFailure(options = {}) {
     }
     if (err?.timedOut) {
       throw new Error(
-        `Expected daemon startup to fail fast with non-zero exit, but it timed out:\n${err.message}`
+        `Expected daemon startup to fail fast with non-zero exit, but it timed out:\n${err.message}`,
+        { cause: err },
       );
     }
     if (!Number.isInteger(err?.exitCode) || err.exitCode === 0) {
       throw new Error(
-        `Expected daemon startup failure with non-zero integer exitCode, got exitCode=${String(err?.exitCode)}, signal=${String(err?.signal)}: ${err?.message || err}`
+        `Expected daemon startup failure with non-zero integer exitCode, got exitCode=${String(err?.exitCode)}, signal=${String(err?.signal)}: ${err?.message || err}`,
+        { cause: err },
       );
     }
     if (FATAL_LOAD_ERROR_RE.test(err.stderr || '') || FATAL_LOAD_ERROR_RE.test(err.message || '')) {
       throw new Error(
-        `Daemon failed due to module/syntax load error instead of startup validation (exitCode=${err.exitCode}):\n${err.stderr || err.message}`
+        `Daemon failed due to module/syntax load error instead of startup validation (exitCode=${err.exitCode}):\n${err.stderr || err.message}`,
+        { cause: err },
       );
     }
     return {

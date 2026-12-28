@@ -22,7 +22,6 @@ import {
 import {
   anchorSuppliedRootRaw,
   formatGitBlockingHitMessage,
-  NON_REGULAR_HEAD_SENTINEL,
   ROOT_DOT_GIT_META_KEY,
   BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD,
   DEFAULT_MAX_NESTED_GIT_SCAN_DEPTH,

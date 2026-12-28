@@ -4,7 +4,6 @@ import {
   type AdapterId,
   type DelegateSubtaskInput,
   EntityIdSchema,
-  type ExecutionPlan,
   type Message,
   type MessageChangedFileRef,
   type PlannerChannel,

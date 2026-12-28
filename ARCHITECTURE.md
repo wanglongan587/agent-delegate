@@ -41,6 +41,10 @@
 7. **`cli/`（第 7 层：薄 CLI 入口）**：
    - 除 `daemon serve` 启动装配根外，其余命令一律作为纯 HTTP/WS 契约客户端运行。
 
+横切基础支撑目录（不属于业务分层，严禁反向依赖上层）：
+- **`config/`**：环境净化（`buildScrubbedEnv`）、状态目录路径、进程身份与 daemon HTTP 客户端工具。
+- **`security/`**：鉴权中间件、Loopback Origin 校验、安全响应头与 WebSocket 握手鉴权。
+
 ---
 
 ## 3. `packages/web` Feature-Sliced 单向架构与 CSS `@layer`
@@ -72,4 +76,4 @@
 7. **文档鲜活度与符号存活**（[`checkDocs`](./tooling/checks/check-docs.mjs)）：站内相对链接与锚点、`docs/README.md` 100% 索引覆盖、MADR 状态演进规则、显式代码符号 AST 存活与 `GLOSSARY.md` 禁用词扫描。
 8. **契约快照与路由覆盖**（[`checkContracts`](./tooling/checks/check-contracts.mjs)）：Zod 派生确定性 `openapi.snapshot.json` 零漂移与 HTTP `(method, path)` 路由 `2xx`/`4xx` 契约 100% 覆盖。
 9. **洁净标准错误运行器**（[`compileCleanDistTest`](./scripts/run-tests.mjs) + [`runWithCleanStderr`](./tooling/checks/run-with-clean-stderr.mjs)）：运行前强制清空 `dist-test/`，任何子 worker 或主进程异常 `stderr` 告警直接阻断。
-10. **增量覆盖率与变异猎杀**（`c8` + StrykerJS `tap-runner` `--test-isolation=none` + [`evaluatePrNumstat`](./tooling/checks/check-pr-size.mjs)）：保障纯领域与编排逻辑的测试真实有效性及 Small CL 合入粒度。
+10. **增量覆盖率与变异猎杀**（[`checkCoverage`](./tooling/checks/check-coverage.mjs) `c8` >= 85% + StrykerJS `tap-runner` `--test-isolation=none` + [`evaluatePrNumstat`](./tooling/checks/check-pr-size.mjs)）：保障纯领域与编排逻辑的测试真实有效性及 Small CL 合入粒度。

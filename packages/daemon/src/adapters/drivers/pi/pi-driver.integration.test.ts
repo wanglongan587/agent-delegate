@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { isPosixPlatform, resolveSpawnTarget } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
-import { checkGitClean } from '../../git-overlay/index.js';
+import { checkGitClean } from '../../git-overlay/baseline-scanner.js';
 import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
 import type { DriverTurnRequest } from '../core/index.js';
 import { assertStaysAlive, collect, DETERMINISTIC_REAP_BACKEND, FAKE_PI, isPidAlive, killOrphans, mounterWithEditAfterBaseline, outOfScopeMounterStub, REAP_WAIT_MS, TEST_TIMEOUT_MS, types, type ToolFinished, type ToolStarted, type TurnFailed, waitForCondition, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
@@ -17,7 +17,7 @@ import {
 import { PiDriver } from './pi-driver.js';
 import { PI_MISSING_SESSION_ID_MESSAGE } from './pi-stream-parser.js';
 import { initializeStateRoot } from '../../../config/index.js';
-import { SessionOverlay, type SessionOverlayOptions } from '../../git-overlay/index.js';
+import { SessionOverlay } from '../../git-overlay/session-overlay.js';
 import { ProcessSupervisor } from '../../supervisor/index.js';
 import { McpPermissionServer } from '../core/mcp-permission-server.js';
 

@@ -7,10 +7,6 @@
         "DelegationFlowModal",
         "DelegationLiveSidebar",
         "describeTopologyPattern",
-        "buildDelegationTraceFrameFromReceipt",
-        "buildDelegationTraceFrameFromRule",
-        "applyDomainEventToTraceFrame",
-        "DelegationTraceFrame",
         "TurnTraceStatus"
       ],
       "purpose": "Interactive delegation topology canvas, conversation modal, pinned right live sidebar, and trace frame adapters."

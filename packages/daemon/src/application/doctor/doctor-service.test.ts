@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   type AdapterDoctorStatus,
   type AdapterId,
@@ -15,8 +14,6 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import type { AgentDriver, DriverProbeOptions } from '../../adapters/drivers/core/types.js';
 import { CodexQuotaClient } from './codex-quota-client.js';
 import { computeDoctorOk, detectWsl, DoctorService } from './doctor-service.js';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
 

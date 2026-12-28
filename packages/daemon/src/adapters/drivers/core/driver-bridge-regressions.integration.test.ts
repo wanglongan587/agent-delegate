@@ -6,7 +6,6 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, it } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -21,7 +20,6 @@ import { SqliteStore } from '../../sqlite/index.js';
 import { DeltaEnvelopeRunner } from '../../../application/rooms/delta-envelope.js';
 import { GroupRouter } from '../../../application/rooms/group-router.js';
 import { GroupService } from '../../../application/rooms/group-service.js';
-import { WorktreeManager } from '../../../application/plans/worktree-manager.js';
 import { SessionOverlay } from '../../git-overlay/session-overlay.js';
 import { DriverRunService } from '../../../application/runs/index.js';
 import type { DaemonRequestContext } from '../../../transport/http/types.js';
@@ -47,10 +45,6 @@ function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
-
-function sha256File(filePath: string): string {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
 function writeCrossPlatformCliShim(dir: string, baseName: string, mjsBody: string): string {

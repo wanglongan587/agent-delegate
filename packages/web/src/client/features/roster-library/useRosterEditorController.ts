@@ -14,13 +14,13 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { selectAvailableEngine } from '../../shared/lib/engine-availability.js';
 import { useIsNarrowViewport } from '../../shared/lib/viewport-focus.js';
 import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import { computeRosterDraftDirty } from './roster-editor-helpers.js';
 import {
   CUSTOM_MODEL_OPTION,
   defaultSupportedEfforts,
   deriveSpecialtySummary,
   plannerIncompatibleMessage,
   type RosterErrorState,
-  sameStringList,
   TRUST_MODE_SPECS,
 } from './roster-specs.js';
 
@@ -347,61 +347,47 @@ export function useRosterEditorController() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creatingRoster, selectedAgentId, selectedAgentMemoRev]);
 
-  const isDirty = useMemo(() => {
-    if (creatingRoster) {
-      return (
-        rosterName.trim().length > 0 ||
-        rosterSpecialty.trim().length > 0 ||
-        rosterPermissionMode !== 'workspace_write' ||
-        rosterExecutionTarget !== 'headless_cli' ||
-        rosterModel.trim().length > 0 ||
-        rosterPrompt.trim().length > 0 ||
-        rosterMemo.trim().length > 0 ||
-        rosterSkillIds.length > 0 ||
-        rosterTrustMode !== 'sandbox_smart' ||
-        rosterAdapter !== 'claude-code' ||
-        rosterStance !== DEFAULT_AGENT_STANCE ||
-        effectiveRosterEffort !== 'medium' ||
-        !rosterEnabled ||
-        rosterCanDelegate !== false
-      );
-    }
-    if (selectedAgent === null) return false;
-    return (
-      rosterName !== selectedAgent.displayName ||
-      rosterSpecialty !== (selectedAgent.specialtySummary ?? '') ||
-      rosterPermissionMode !== (selectedAgent.permissionMode ?? 'workspace_write') ||
-      rosterExecutionTarget !== (selectedAgent.executionTarget ?? 'headless_cli') ||
-      rosterAdapter !== selectedAgent.adapterId ||
-      rosterCanDelegate !== selectedAgent.canDelegate ||
-      rosterModel.trim() !== (selectedAgent.model ?? '') ||
-      effectiveRosterEffort !== (selectedAgent.reasoningEffort ?? 'medium') ||
-      rosterPrompt !== selectedAgent.personaPrompt ||
-      rosterTrustMode !== selectedAgent.defaultTrustMode ||
-      rosterStance !== (selectedAgent.defaultStance ?? DEFAULT_AGENT_STANCE) ||
-      rosterEnabled !== selectedAgent.enabled ||
-      !sameStringList(rosterSkillIds, selectedAgent.skillIds) ||
-      rosterMemo !== memoOriginal
-    );
-  }, [
-    creatingRoster,
-    selectedAgent,
-    rosterName,
-    rosterSpecialty,
-    rosterPermissionMode,
-    rosterExecutionTarget,
-    rosterAdapter,
-    rosterCanDelegate,
-    rosterModel,
-    effectiveRosterEffort,
-    rosterPrompt,
-    rosterTrustMode,
-    rosterStance,
-    rosterEnabled,
-    rosterSkillIds,
-    rosterMemo,
-    memoOriginal,
-  ]);
+  const isDirty = useMemo(
+    () =>
+      computeRosterDraftDirty({
+        creatingRoster,
+        selectedAgent,
+        rosterName,
+        rosterSpecialty,
+        rosterPermissionMode,
+        rosterExecutionTarget,
+        rosterAdapter,
+        rosterCanDelegate,
+        rosterModel,
+        effectiveRosterEffort,
+        rosterPrompt,
+        rosterTrustMode,
+        rosterStance,
+        rosterEnabled,
+        rosterSkillIds,
+        rosterMemo,
+        memoOriginal,
+      }),
+    [
+      creatingRoster,
+      selectedAgent,
+      rosterName,
+      rosterSpecialty,
+      rosterPermissionMode,
+      rosterExecutionTarget,
+      rosterAdapter,
+      rosterCanDelegate,
+      rosterModel,
+      effectiveRosterEffort,
+      rosterPrompt,
+      rosterTrustMode,
+      rosterStance,
+      rosterEnabled,
+      rosterSkillIds,
+      rosterMemo,
+      memoOriginal,
+    ],
+  );
 
   useEffect(() => {
     setUnsavedDraftSource(isDirty ? 'roster' : null);

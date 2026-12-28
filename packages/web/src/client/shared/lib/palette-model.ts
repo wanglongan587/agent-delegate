@@ -14,7 +14,6 @@ type PaletteGroup =
   | '圆桌'
   | '文件'
   | '角色';
-type PaletteItemGroup = Exclude<PaletteGroup, '最近'>;
 
 type PaletteAction =
   | 'new-thread'

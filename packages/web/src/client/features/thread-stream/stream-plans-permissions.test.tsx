@@ -16,13 +16,13 @@ import type {
   Workspace,
 } from '@agent-delegate/contracts';
 import { CenterEditorialStream } from './index.js';
-import { ChangedFilesStrip } from './index.js';
+import { ChangedFilesStrip } from './components/ChangedFilesStrip.js';
 import { DelegationList } from '../plan-dag/index.js';
 import { PlanApprovalCard } from '../plan-dag/index.js';
 import { PlanDeliveryCard } from '../plan-dag/index.js';
 import { SubtaskDetailDrawer } from '../plan-dag/index.js';
-import { TurnThinkingHeader } from './index.js';
-import { TurnToolGroup } from './index.js';
+import { TurnThinkingHeader } from './components/TurnThinkingHeader.js';
+import { TurnToolGroup } from './components/TurnToolGroup.js';
 import { MarkdownView } from '../../shared/ui/MarkdownView.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { classifyInternalText } from '../../shared/lib/internal-text.js';

@@ -74,7 +74,12 @@ function collectWebSourceFiles(webSrcDir) {
       if (entry.isDirectory()) {
         if (['node_modules', 'dist', 'dist-test', '.git'].includes(entry.name)) continue;
         walk(full);
-      } else if (entry.isFile() && /\.[cm]?tsx?$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+      } else if (
+        entry.isFile() &&
+        /\.[cm]?tsx?$/.test(entry.name) &&
+        !entry.name.endsWith('.d.ts') &&
+        !/\.(?:test|spec)\.[cm]?tsx?$/.test(entry.name)
+      ) {
         files.push(full);
       }
     }

@@ -41,5 +41,3 @@ export function getStudioShortcuts(preferMac?: boolean): readonly StudioShortcut
     { id: 'steer', keys: mod('Enter'), label: '输入框：运行中插话' },
   ];
 }
-
-const STUDIO_SHORTCUTS: readonly StudioShortcutEntry[] = getStudioShortcuts(true);

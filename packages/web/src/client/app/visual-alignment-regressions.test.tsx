@@ -15,13 +15,14 @@ import { act, createElement, type ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { App } from './App.js';
 import { FirstRunView } from './FirstRunView.js';
+import { formatHandoffChannelTitle } from '../features/rfc-room/room-store.js';
 import {
-  formatHandoffChannelTitle,
   RoomRequirementCard,
   RoomRoutingSpine,
   useRoomCardsStore,
 } from '../features/rfc-room/index.js';
-import { EnginesView, SettingsView } from '../features/settings-doctor/index.js';
+import { EnginesView } from '../features/settings-doctor/EnginesView.js';
+import { SettingsView } from '../features/settings-doctor/index.js';
 import { CenterEditorialStream } from '../features/thread-stream/index.js';
 import { UnifiedComposer } from '../features/composer/index.js';
 import { ApiClient } from '../shared/api/api-client.js';

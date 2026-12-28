@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -22,6 +23,32 @@ const EXCLUDED_DIRS = new Set([
 
 const ROOT_AGENTS_MAX_LINES = 75;
 const MODULE_AGENTS_MAX_LINES = 30;
+const MODULE_README_MAX_LINES = 60;
+const MODULE_README_REQUIRED_SECTIONS = ['职责', '非职责', '核心不变量'];
+
+function listSubdirs(absDir) {
+  if (!fs.existsSync(absDir)) return [];
+  return fs
+    .readdirSync(absDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !EXCLUDED_DIRS.has(e.name))
+    .map((e) => e.name)
+    .sort();
+}
+
+function collectDepcruiseRulePatterns(depcruisePath) {
+  const require = createRequire(import.meta.url);
+  const resolved = path.resolve(depcruisePath);
+  delete require.cache[resolved];
+  const cfg = require(resolved);
+  const patterns = [];
+  for (const rule of [...(cfg?.forbidden ?? []), ...(cfg?.allowed ?? [])]) {
+    for (const side of [rule?.from, rule?.to]) {
+      if (typeof side?.path === 'string') patterns.push(side.path);
+      if (typeof side?.pathNot === 'string') patterns.push(side.pathNot);
+    }
+  }
+  return patterns.join('\n');
+}
 
 function splitBlockquotePrefix(line) {
   let idx = 0;
@@ -1458,6 +1485,109 @@ export function checkDocs(options = {}) {
       }
 
       walkContracts(absSrc);
+    }
+  }
+
+  // 6. Module README.md boundary cards (<= 60 lines, required sections, live production @symbols)
+  for (const rel of mdFiles) {
+    if (!rel.startsWith('packages/') || path.basename(rel) !== 'README.md') continue;
+    const raw = fs.readFileSync(path.join(repoRoot, rel), 'utf8').replace(/\r\n/g, '\n');
+    const lineCount = raw.trimEnd().split('\n').length;
+    if (lineCount > MODULE_README_MAX_LINES) {
+      violations.push({
+        rule: 'module-readme-line-budget',
+        path: rel,
+        message: `Module boundary card ${rel} is ${lineCount} lines (hard limit <= ${MODULE_README_MAX_LINES})`,
+        fix: `Trim ${rel} to <= ${MODULE_README_MAX_LINES} lines keeping only 职责 / 非职责 / 核心不变量 and @symbols.`,
+      });
+    }
+    const missingSections = MODULE_README_REQUIRED_SECTIONS.filter(
+      (sec) => !new RegExp(`^##\\s+.*${sec}`, 'm').test(raw),
+    );
+    if (missingSections.length > 0) {
+      violations.push({
+        rule: 'module-readme-missing-sections',
+        path: rel,
+        message: `Module boundary card ${rel} is missing required section(s): ${missingSections.join(', ')}`,
+        fix: `Add "## 职责", "## 非职责", and "## 核心不变量" sections to ${rel}.`,
+      });
+    }
+    if (rel !== 'packages/test-kit/README.md' && (liveProdSymbolsByFile.get(rel) ?? 0) < 1) {
+      violations.push({
+        rule: 'module-readme-missing-live-symbols',
+        path: rel,
+        message: `Production module boundary card ${rel} must assert at least one live production exported symbol via <!-- @symbols: ... -->`,
+        fix: `Add a standalone "<!-- @symbols: ./path/to/module.ts#ExportedSymbol -->" directive to ${rel}.`,
+      });
+    }
+  }
+
+  // 7. ARCHITECTURE.md <-> .depcruise.cjs automated layer consistency check
+  const archPath = path.join(repoRoot, 'ARCHITECTURE.md');
+  const depcruisePath = path.join(repoRoot, '.depcruise.cjs');
+  if (fs.existsSync(archPath) && fs.existsSync(depcruisePath)) {
+    const archText = fs.readFileSync(archPath, 'utf8');
+    const depPatterns = collectDepcruiseRulePatterns(depcruisePath);
+    const hasLayerInDepcruise = (name) => new RegExp(`\\b${name}\\b`).test(depPatterns);
+
+    for (const dir of listSubdirs(path.join(repoRoot, 'packages/daemon/src'))) {
+      if (!archText.includes(`\`${dir}/\``)) {
+        violations.push({
+          rule: 'architecture-depcruise-drift',
+          path: 'ARCHITECTURE.md',
+          message: `Daemon directory "packages/daemon/src/${dir}/" is not documented in ARCHITECTURE.md`,
+          fix: `Document "\`${dir}/\`" in ARCHITECTURE.md §2 so top-level docs stay synchronized with the codebase.`,
+        });
+      }
+      if (!hasLayerInDepcruise(dir)) {
+        violations.push({
+          rule: 'architecture-depcruise-drift',
+          path: '.depcruise.cjs',
+          message: `Daemon directory "packages/daemon/src/${dir}/" is not referenced in any .depcruise.cjs rule`,
+          fix: `Add explicit dependency rules covering "${dir}" in .depcruise.cjs.`,
+        });
+      }
+    }
+
+    for (const sub of listSubdirs(path.join(repoRoot, 'packages/daemon/src/adapters'))) {
+      if (!archText.includes(`\`${sub}/\``)) {
+        violations.push({
+          rule: 'architecture-depcruise-drift',
+          path: 'ARCHITECTURE.md',
+          message: `Daemon adapter directory "packages/daemon/src/adapters/${sub}/" is not documented in ARCHITECTURE.md`,
+          fix: `List "\`${sub}/\`" under adapters/ in ARCHITECTURE.md §2.`,
+        });
+      }
+    }
+
+    for (const layer of listSubdirs(path.join(repoRoot, 'packages/web/src/client'))) {
+      if (!archText.includes(`\`${layer}/\``)) {
+        violations.push({
+          rule: 'architecture-depcruise-drift',
+          path: 'ARCHITECTURE.md',
+          message: `Web client layer "packages/web/src/client/${layer}/" is not documented in ARCHITECTURE.md`,
+          fix: `Document "\`${layer}/\`" in ARCHITECTURE.md §3.`,
+        });
+      }
+      if (!hasLayerInDepcruise(layer)) {
+        violations.push({
+          rule: 'architecture-depcruise-drift',
+          path: '.depcruise.cjs',
+          message: `Web client layer "packages/web/src/client/${layer}/" is not referenced in any .depcruise.cjs rule`,
+          fix: `Add explicit dependency rules covering "${layer}" in .depcruise.cjs.`,
+        });
+      }
+    }
+
+    for (const slice of listSubdirs(path.join(repoRoot, 'packages/web/src/client/features'))) {
+      if (!archText.includes(`\`${slice}\``)) {
+        violations.push({
+          rule: 'architecture-depcruise-drift',
+          path: 'ARCHITECTURE.md',
+          message: `Web feature slice "packages/web/src/client/features/${slice}" is not documented in ARCHITECTURE.md`,
+          fix: `Add "\`${slice}\`" to the feature slice list in ARCHITECTURE.md §3.`,
+        });
+      }
     }
   }
 

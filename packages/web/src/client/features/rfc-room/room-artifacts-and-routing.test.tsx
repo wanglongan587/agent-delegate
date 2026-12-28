@@ -15,7 +15,6 @@ import {
   RoomCardErrorBanner,
   RoomHandoffCardStatus,
   RoomMembersModal,
-  RoomProductsPanel,
   RoomRequirementCard,
   RoomRoutingSpine,
   useRoomCardsStore,
@@ -340,97 +339,7 @@ afterEach(() => {
   resetStores();
 });
 
-describe('Wave B6 · 圆桌产物面板、需求卡、路由条与成员弹窗修复', () => {
-  it('M14-005 / M14-012: RoomProductsPanel 严格区分 loading / error(可重试) / empty(含收敛提炼入口) / ready(已转交跳转)', async () => {
-    resetStores();
-    let resolveLoad!: (res: Response) => void;
-    let loadMode: 'hang' | 'fail' | 'empty' = 'hang';
-    let listCalls = 0;
-    let createCalls = 0;
-    const openedTargets: string[] = [];
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_b6',
-      fetchImpl: async (url, init) => {
-        if (url.includes('/api/channels/ch_room_b6/requirement-cards') && (!init?.method || init.method === 'GET')) {
-          listCalls += 1;
-          if (loadMode === 'hang') {
-            return new Promise<Response>((resolve) => {
-              resolveLoad = resolve;
-            });
-          }
-          if (loadMode === 'fail') {
-            return makeJsonResponse(500, { message: '需求卡服务不可用' });
-          }
-          return makeJsonResponse(200, { cards: [] });
-        }
-        if (url.endsWith('/api/channels/ch_room_b6/requirement-cards') && init?.method === 'POST') {
-          createCalls += 1;
-          return makeJsonResponse(201, { card: makeCard({ id: 'card_created_1' }) });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-
-    const dom = await createDomCtx();
-    try {
-      // 1. Loading state: must show 正在读取需求卡… and NEVER 需求卡（未生成）
-      await dom.render(
-        createElement(RoomProductsPanel, {
-          channelId: 'ch_room_b6',
-          onOpenTargetChannel: (id) => openedTargets.push(id),
-        }),
-      );
-      assert.ok(dom.container.querySelector('#room-products-loading'), '加载态应渲染 #room-products-loading');
-      assert.match(dom.container.textContent ?? '', /正在读取需求卡/);
-      assert.equal(dom.container.querySelector('#room-products-empty'), null, '加载态不得渲染需求卡（未生成）');
-
-      // 2. Error state: must show error + retry button, and NEVER 需求卡（未生成）
-      loadMode = 'fail';
-      await act(async () => {
-        resolveLoad(makeJsonResponse(500, { message: '读取需求卡失败' }));
-        await flushMicrotasks(12);
-      });
-      assert.ok(dom.container.querySelector('#room-products-error'), '失败态应渲染 #room-products-error');
-      assert.equal(dom.container.querySelector('#room-products-empty'), null, '失败态不得渲染需求卡（未生成）');
-      const retryBtn = dom.container.querySelector('#room-products-retry') as HTMLButtonElement | null;
-      assert.ok(retryBtn, '失败态必须提供重试按钮');
-
-      // 3. Retry recovers into true empty state with discoverable 收敛提炼 trigger
-      loadMode = 'empty';
-      await dom.click(retryBtn);
-      assert.equal(listCalls, 2);
-      assert.ok(dom.container.querySelector('#room-products-empty'), '确认空态应渲染 #room-products-empty');
-      assert.match(dom.container.textContent ?? '', /需求卡（未生成）/);
-      const createBtn = dom.container.querySelector('#room-products-create') as HTMLButtonElement | null;
-      assert.ok(createBtn, '空态应提供可发现的「收敛提炼」入口');
-
-      // 4. Click 收敛提炼 creates card and displays it
-      await dom.click(createBtn);
-      assert.equal(createCalls, 1);
-      assert.ok(dom.container.querySelector('#room-products-card'));
-      assert.match(dom.container.textContent ?? '', /需求卡：认证链路收敛/);
-
-      // 5. Handed-off card exposes target channel navigation
-      await act(async () => {
-        useRoomCardsStore.setState({
-          cardsByChannelId: {
-            ch_room_b6: [makeCard({ status: 'handed_off', targetPlannerChannelId: 'ch_planner_b6' })],
-          },
-        });
-        await flushMicrotasks();
-      });
-      const openTargetBtn = dom.container.querySelector('#room-products-open-target') as HTMLButtonElement | null;
-      assert.ok(openTargetBtn);
-      await dom.click(openTargetBtn);
-      assert.deepEqual(openedTargets, ['ch_planner_b6']);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
+describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
   it('M14-003 / M14-007 / M14-020 / M14-024 / M14-027 / A12: 需求卡错误横幅、交接兜底态、双击锁、空决策诚实留空与双向回链', async () => {
     resetStores();
     let handoffCalls = 0;

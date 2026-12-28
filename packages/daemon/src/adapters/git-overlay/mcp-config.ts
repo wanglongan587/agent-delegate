@@ -8,7 +8,6 @@ import {
   EntityIdSchema,
   type McpServerRef,
   McpServerRefSchema,
-  PERMISSION_MCP_TOOL_NAME,
   type TrustMode,
 } from '@agent-delegate/contracts';
 import { PRIVATE_FILE_MODE, writePrivateFileAtomic } from '../../config/index.js';

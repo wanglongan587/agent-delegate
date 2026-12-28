@@ -3,14 +3,13 @@
   "modules": {
     "./index.ts": {
       "exports": [
-        "RosterView",
         "MemoryRulesView",
-        "RoutingGroupEditor",
         "QuickRoleDrawer",
+        "RosterView",
         "TaskRoutingReceiptBar",
         "TeamQuickSetupCard"
       ],
-      "purpose": "Agent roster workshop, workspace memory & memo rules editor, and dynamic task routing studio."
+      "purpose": "Workspace roster library, memory and routing rules view, quick setup card, role drawer, and routing receipt bar."
     }
   }
 }

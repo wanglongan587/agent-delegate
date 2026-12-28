@@ -18,17 +18,13 @@ import {
   resolveOptionalGitCommonDir,
   DEFAULT_MAX_DEFERRED_GIT_SCAN_DIRS,
   DEFAULT_MAX_DEFERRED_GIT_SCAN_ENTRIES,
-  DEFAULT_MAX_NESTED_GIT_SCAN_DEPTH,
-  DEFAULT_MAX_NESTED_GIT_SCAN_DIRS,
-  DEFAULT_MAX_NESTED_GIT_SCAN_ENTRIES,
   detectBlockingSpecialEntry,
-  pathExistsNoFollow,
   safeReadlink,
   WORKSPACE_DEFERRED_BULKY_DIRS,
   WORKSPACE_GIT_CONTROL_FILES,
   type WorkspaceBlockingHit,
 } from './git-fs-primitives.js';
-import { SandboxError, type SandboxErrorCode } from './types.js';
+import { SandboxError } from './types.js';
 
 export interface NestedGitScanResult {
   readonly rootDir: string;

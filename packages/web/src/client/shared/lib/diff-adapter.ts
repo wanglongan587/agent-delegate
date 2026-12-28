@@ -9,7 +9,7 @@ import {
 
 export type FileTabMode = 'rendered' | 'source' | 'diff' | 'image';
 
-export interface AllChangesWorkbenchTab {
+interface AllChangesWorkbenchTab {
   readonly id: 'all_changes';
   readonly kind: 'all_changes';
   readonly pinned: true;
@@ -189,18 +189,6 @@ export function dedupeInFlightDiffRequest<T>(
 
 export function clearInFlightDiffRequests(): void {
   inFlightDiffRequests.clear();
-}
-
-function sanitizeScopedDiffMap(
-  map: Readonly<Record<string, ScopedDiffResponse>>,
-): Record<string, ScopedDiffResponse> {
-  const cleaned: Record<string, ScopedDiffResponse> = {};
-  for (const [k, v] of Object.entries(map)) {
-    if (isValidScopedDiffPayload(v)) {
-      cleaned[k] = v;
-    }
-  }
-  return cleaned;
 }
 
 export function formatScopeTabTitle(params: {
