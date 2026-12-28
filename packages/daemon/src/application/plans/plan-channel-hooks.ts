@@ -9,9 +9,9 @@ import type {
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { PlanServiceContext } from './plan-service-helpers.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from './worktree-snapshot-service.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 export async function handlePlannerMessageImpl(
   ctx: PlanServiceContext,

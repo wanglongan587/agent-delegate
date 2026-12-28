@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import {
 } from '@agent-delegate/contracts';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import type { AgentDriver, DriverProbeOptions } from '../../adapters/drivers/core/types.js';
-import { CodexQuotaClient } from './codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { computeDoctorOk, detectWsl, DoctorService } from './doctor-service.js';
 
 const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
@@ -96,6 +97,7 @@ describe('F20 DoctorService', () => {
       }
       const nowCalls: string[] = [];
       const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -165,6 +167,7 @@ describe('F20 DoctorService', () => {
       registry.register(makeStubDriver('pi', { installed: true }));
       registry.register(makeStubDriver('antigravity', { installed: true }));
       const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -189,6 +192,7 @@ describe('F20 DoctorService', () => {
         noneInstalled.register(makeStubDriver(id, { installed: false, error: `${id}: ENOENT` }));
       }
       const noneService = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry: noneInstalled,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -209,6 +213,7 @@ describe('F20 DoctorService', () => {
         allOk.register(makeStubDriver(id, { installed: true }));
       }
       const noGit = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry: allOk,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -258,6 +263,7 @@ describe('F20 DoctorService', () => {
       };
 
       const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -307,6 +313,7 @@ describe('F20 DoctorService', () => {
         AGENT_DELEGATE_CODEX_BIN: FAKE_CODEX,
       };
       const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env }),
         stateDir: tmp,
@@ -361,6 +368,7 @@ describe('F20 DoctorService', () => {
         AGENT_DELEGATE_CODEX_BIN: FAKE_CODEX,
       };
       const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env, userHomeDir: home }),
         stateDir: tmp,
@@ -410,6 +418,7 @@ describe('F20 DoctorService', () => {
         AGENT_DELEGATE_CODEX_BIN: FAKE_CODEX,
       };
       const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env, userHomeDir: home }),
         stateDir: tmp,
@@ -539,6 +548,7 @@ describe('F20 DoctorService', () => {
       }
 
       const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,

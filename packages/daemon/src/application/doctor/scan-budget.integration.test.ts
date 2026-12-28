@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,7 +8,7 @@ import { type AdapterId, ADAPTER_IDS, DoctorReportSchema } from '@agent-delegate
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import type { AgentDriver, DriverProbeOptions } from '../../adapters/drivers/core/types.js';
 import { probeCliVersion } from '../../config/probe-runner.js';
-import { CodexQuotaClient } from './codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from './doctor-service.js';
 import { api, cleanupDir, makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 import {
@@ -192,6 +193,7 @@ describe(
           registry.register(id === 'pi' ? hung : makeInstalledStub(id));
         }
         const service = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry,
           quotaClient: new CodexQuotaClient({ env: {} }),
           stateDir: tmp,
@@ -321,6 +323,7 @@ describe(
           registry.register(stub);
         }
         const service = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry,
           quotaClient: new CodexQuotaClient({ env: {} }),
           stateDir: tmp,
@@ -360,6 +363,7 @@ describe(
           registry.register(id === 'pi' ? hung : makeInstalledStub(id));
         }
         const service = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry,
           quotaClient: new CodexQuotaClient({ env: {} }),
           stateDir: tmp,

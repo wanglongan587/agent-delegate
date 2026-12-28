@@ -48,7 +48,7 @@ import { TaskTriageRouter } from '../../application/routing/task-triage-router.j
 import { RoutingGroupService } from '../../application/routing/routing-group-service.js';
 import { ChannelAttachmentService } from '../../application/workspaces/channel-attachment-service.js';
 import { RosterService } from '../../application/workspaces/roster-service.js';
-import { DaemonServiceError } from '../../application/workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { DaemonServer } from './daemon-server.js';
 import { createM4Routes, type M4RouteDeps } from './rooms-routes.js';
 import { createRunsRoutes } from './runs-routes.js';

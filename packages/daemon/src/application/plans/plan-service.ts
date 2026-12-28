@@ -20,7 +20,7 @@ import {
   type SubtaskMutationResponse,
 } from '@agent-delegate/contracts';
 import type { PlanHunkDecisionsRepositoryPort as PlanHunkDecisionsRepository } from '../../ports/repositories.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   ensureDirectChannelWorktreeForChannelImpl,
   handleBeforeDeletePlannerChannelImpl,

@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 // M5 ⑤ 契约测试（红→绿）：导演指令写侧（07 §7「导演指令：POST messages 接受 senderType:'director'」）。
 // 断言：
 //   1) 接受 senderType:'director' → 落库 senderType='director'、信封标场外（metadata.offstage）；
@@ -18,7 +19,7 @@ import {
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
@@ -156,6 +157,7 @@ function setupHarness() {
   registry.register(makeInstantDriver('claude-code', prompts));
 
   const doctor = new DoctorService({
+    probeRunner: defaultCommandProbeRunner,
     registry,
     quotaClient: new CodexQuotaClient({ userHomeDir: tmp }),
     stateDir: statePaths.stateDir,

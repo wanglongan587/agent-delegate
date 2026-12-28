@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +16,7 @@ import {
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot, type StatePaths } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
@@ -30,7 +31,7 @@ import type {
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { buildDeltaTranscript, buildGroupSessionId } from '../../domain/room/room-turn-prompt.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
@@ -259,6 +260,7 @@ function setupHarness(
   registry.register(driver);
 
   const doctor = new DoctorService({
+    probeRunner: defaultCommandProbeRunner,
     registry,
     quotaClient: new CodexQuotaClient({ userHomeDir: tmp }),
     stateDir: statePaths.stateDir,

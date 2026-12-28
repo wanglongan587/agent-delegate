@@ -20,7 +20,7 @@ import {
 import { DriverRunServiceError } from '../runs/index.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import { buildAllGroupSessionIds, parseSkillMentions } from '../../domain/room/room-turn-prompt.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   createGroupOrPlannerChannel,
   deleteGroupOrPlannerChannel,

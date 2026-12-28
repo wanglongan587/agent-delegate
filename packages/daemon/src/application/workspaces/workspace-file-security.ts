@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getErrnoCode, type StatePaths } from '../../config/index.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 
 export const MAX_FULL_READ_BYTES = 1024 * 1024; // 1 MiB
 export const TRUNCATED_TEXT_BYTES = 256 * 1024; // 256 KiB

@@ -17,7 +17,7 @@ import { StateRootSecurityError } from '../../config/index.js';
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 import type { EventsLogRepositoryPort as EventsLogRepository } from '../../ports/repositories.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
-import type { CodexQuotaClient } from '../../application/doctor/codex-quota-client.js';
+import type { CodexQuotaClientPort as CodexQuotaClient } from '../../ports/host-probe.js';
 import type { DoctorService } from '../../application/doctor/doctor-service.js';
 import type { McpHttpServerPort as McpPermissionServer } from '../../ports/runtime.js';
 import { SandboxError, type SandboxErrorCode } from '../../ports/workspace-vcs.js';

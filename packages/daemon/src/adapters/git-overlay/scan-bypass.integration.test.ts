@@ -1,3 +1,5 @@
+import { defaultCommandProbeRunner } from '../host-probe/command-probe-runner.js';
+import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import { FAKE_CLAUDE as FAKE_CLAUDE_BIN, FAKE_PI as FAKE_PI_BIN } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +10,7 @@ import { describe, it } from 'node:test';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../../application/doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../host-probe/codex-quota-client.js';
 import { DoctorService } from '../../application/doctor/doctor-service.js';
 import { ClaudeCodeDriver } from '../drivers/claude-code/claude-code-driver.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
@@ -22,7 +24,7 @@ import { captureWorkspaceBaseline } from './baseline-scanner.js';
 import { verifyAllowPaths } from './workspace-allow-paths-verifier.js';
 import { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import { PlanService } from '../../application/plans/plan-service.js';
-import { WorktreeManager } from '../../application/plans/worktree-manager.js';
+import { WorktreeManager } from './worktree-manager.js';
 import { SessionOverlay } from './session-overlay.js';
 import { DriverRunService } from '../../application/runs/index.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
@@ -209,6 +211,7 @@ describe(
           }),
         );
         const doctor = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry,
           quotaClient: new CodexQuotaClient({ userHomeDir: tmp }),
           stateDir,
@@ -236,6 +239,7 @@ describe(
 
         const worktreeManager = new WorktreeManager({ statePaths: paths });
         const orchestrator = new DagOrchestrator({
+          verifyCommandRunner: defaultVerifyCommandRunner,
           store,
           workspacesRepo: store.repos.workspaces,
           rosterAgentsRepo: store.repos.rosterAgents,

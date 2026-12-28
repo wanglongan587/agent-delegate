@@ -1,3 +1,5 @@
+import { defaultCommandProbeRunner } from '../../adapters/host-probe/command-probe-runner.js';
+import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +17,7 @@ import {
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { initializeStateRoot, resolveRunLogPaths } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../../adapters/host-probe/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
 import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
@@ -30,12 +32,12 @@ import type {
 import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../rooms/index.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
-import { DaemonServiceError } from '../workspaces/service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { DagOrchestrator } from './dag-orchestrator.js';
-import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
+import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
-import { WorktreeManager } from './worktree-manager.js';
-import type { PrCommandInvocation } from './worktree-types.js';
+import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
+import type { PrCommandInvocation } from '../../ports/worktree.js';
 
 const tempRoots: string[] = [];
 
@@ -315,6 +317,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -634,6 +637,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -666,6 +670,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
     });
 
     const doctor = new DoctorService({
+      probeRunner: defaultCommandProbeRunner,
       registry,
       quotaClient: new CodexQuotaClient(),
       stateDir: paths.stateDir,
@@ -775,6 +780,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -994,6 +1000,7 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1161,6 +1168,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         userHomeDir: root,
       });
       const orchestrator = new DagOrchestrator({
+        verifyCommandRunner: defaultVerifyCommandRunner,
         store,
         workspacesRepo: store.repos.workspaces,
         rosterAgentsRepo: store.repos.rosterAgents,
@@ -1408,6 +1416,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1619,6 +1628,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       keepCompletedSessions: true,
     });
     const orchestrator = new DagOrchestrator({
+      verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

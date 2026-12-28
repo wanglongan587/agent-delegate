@@ -1,25 +1,20 @@
 import type { DriverRunService } from '../application/runs/index.js';
 import type { DaemonServeConfigureContext } from './daemon-serve-runtime.js';
-import type {
-  CodexQuotaClient,
-  DoctorService,
-  ModelProbeService,
-} from '../application/doctor/index.js';
+import type { CodexQuotaClient } from '../adapters/host-probe/codex-quota-client.js';
+import type { ModelProbeService } from '../adapters/host-probe/model-probe-service.js';
+import type { DoctorService } from '../application/doctor/index.js';
 import type { DriverRegistry } from '../adapters/drivers/core/driver-registry.js';
 import type { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
 import type { PermissionBroker } from '../adapters/drivers/core/permission-broker.js';
 import type { GroupRouterL2Config, GroupService } from '../application/rooms/index.js';
 import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
-import type {
-  DagOrchestrator,
-  DiffRevertService,
-  FolderSnapshotService,
-  PlanService,
-  PrCommandRunner,
-  TurnSnapshotService,
-  WorktreeManager,
-  WorktreeSnapshotService,
-} from '../application/plans/index.js';
+import type { DiffRevertService } from '../adapters/git-overlay/diff-revert-service.js';
+import type { FolderSnapshotService } from '../adapters/git-overlay/folder-snapshot-service.js';
+import type { TurnSnapshotService } from '../adapters/git-overlay/turn-snapshot-service.js';
+import type { WorktreeManager } from '../adapters/git-overlay/worktree-manager.js';
+import type { WorktreeSnapshotService } from '../adapters/git-overlay/worktree-snapshot-service.js';
+import type { PrCommandRunner } from '../ports/worktree.js';
+import type { DagOrchestrator, PlanService } from '../application/plans/index.js';
 import type { SilentGitInitInput, SilentGitInitResult } from '../ports/workspace-vcs.js';
 import type { RoutingGroupService, TaskTriageRouter } from '../application/routing/index.js';
 import type {

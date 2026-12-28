@@ -8,7 +8,7 @@ import { EventBus } from '../../adapters/bus/event-bus.js';
 import { ensureStateDirectories, resolveStatePaths, type StatePaths } from '../../config/index.js';
 import { SqliteStore } from '../../adapters/sqlite/index.js';
 import { RosterService } from './roster-service.js';
-import { DaemonServiceError } from './service-errors.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 
 function makeTempDir(prefix: string): string {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));

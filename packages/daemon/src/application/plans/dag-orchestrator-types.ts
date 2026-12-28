@@ -36,17 +36,21 @@ import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../..
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { SqliteTransactionStorePort as SqliteStoreLike } from '../../ports/repositories.js';
-import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
-import type { DoctorService } from '../doctor/doctor-service.js';
-import type { SessionOverlayFullPort as SessionOverlay } from '../../ports/session-overlay.js';
 import type {
   AntigravityCompanionHandoffInput,
+  AntigravityCompanionHandoffPort,
   AntigravityCompanionHandoffResult,
-} from '../routing/antigravity-companion.js';
+  CodexQuotaClientPort as CodexQuotaClient,
+  StopWin32ProcessTreePort,
+} from '../../ports/host-probe.js';
+import type { DoctorService } from '../doctor/doctor-service.js';
+import type { SessionOverlayFullPort as SessionOverlay } from '../../ports/session-overlay.js';
 import type { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
-import type { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
-import type { WorktreeManager } from './worktree-manager.js';
-import type { WorktreeSnapshotService } from './worktree-snapshot-service.js';
+import type {
+  VerifyCommandRunnerPort,
+  WorktreeManagerPort as WorktreeManager,
+  WorktreeSnapshotServicePort as WorktreeSnapshotService,
+} from '../../ports/worktree.js';
 
 export const DEFAULT_GLOBAL_MAX_PARALLEL = 4;
 export const DEFAULT_WAKEUP_DEBOUNCE_MS = 200;
@@ -74,6 +78,7 @@ export interface DagOrchestratorOptions {
   readonly mounter: SessionOverlay;
   readonly worktreeManager: WorktreeManager;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
+  readonly verifyCommandRunner?: VerifyCommandRunnerPort;
   readonly channelAttachments?: Pick<ChannelAttachmentService, 'getAttachment'>;
   readonly doctorService?: DoctorService;
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
@@ -85,10 +90,8 @@ export interface DagOrchestratorOptions {
   readonly isStoreOpen?: () => boolean;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
-  readonly stopWin32ProcessTreeFn?: typeof stopWin32ProcessTree;
-  readonly antigravityCompanionHandoff?: (
-    input: AntigravityCompanionHandoffInput,
-  ) => Promise<AntigravityCompanionHandoffResult>;
+  readonly stopWin32ProcessTreeFn?: StopWin32ProcessTreePort;
+  readonly antigravityCompanionHandoff?: AntigravityCompanionHandoffPort;
   readonly rateLimitCooldownMs?: number;
   readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;
   readonly getLastTurnChangedFiles?: (input: {
