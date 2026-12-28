@@ -109,7 +109,9 @@ function parseArgs(argv) {
     } else if (arg === '--adapter' || arg.startsWith('--adapter=')) {
       const raw = arg === '--adapter' ? argv[++i] : arg.slice('--adapter='.length);
       if (!raw || raw.startsWith('-')) {
-        throw new Error('Missing value for --adapter (expected claude-code|codex|opencode|pi|antigravity).');
+        throw new Error(
+          'Missing value for --adapter (expected claude-code|codex|opencode|pi|antigravity).',
+        );
       }
       for (const part of raw.split(',')) {
         const trimmed = part.trim();
@@ -127,7 +129,9 @@ function parseArgs(argv) {
       const raw = arg === '--timeout-ms' ? argv[++i] : arg.slice('--timeout-ms='.length);
       const parsed = Number(raw);
       if (!Number.isSafeInteger(parsed) || parsed < 1000 || parsed > 600_000) {
-        throw new Error(`Invalid --timeout-ms "${raw}" (must be an integer between 1000 and 600000).`);
+        throw new Error(
+          `Invalid --timeout-ms "${raw}" (must be an integer between 1000 and 600000).`,
+        );
       }
       timeoutMs = parsed;
     } else {
@@ -161,7 +165,10 @@ function isPidAlive(pid) {
   }
 }
 
-async function waitUntil(predicate, { timeoutMs = 25_000, intervalMs = 60, message = 'Timed out' } = {}) {
+async function waitUntil(
+  predicate,
+  { timeoutMs = 25_000, intervalMs = 60, message = 'Timed out' } = {},
+) {
   const deadline = Date.now() + timeoutMs;
   let lastError = null;
   while (Date.now() < deadline) {
@@ -212,7 +219,8 @@ function execGit(cwd, args) {
     cwd,
     encoding: 'utf8',
     env: {
-      PATH: process.env.PATH || (process.platform === 'win32' ? '' : '/usr/local/bin:/usr/bin:/bin'),
+      PATH:
+        process.env.PATH || (process.platform === 'win32' ? '' : '/usr/local/bin:/usr/bin:/bin'),
       HOME: process.env.HOME || os.homedir(),
       ...(process.platform === 'win32'
         ? {
@@ -231,7 +239,9 @@ function execGit(cwd, args) {
     },
   });
   if (res.status !== 0) {
-    throw new Error(`git ${args.join(' ')} failed (${res.status}): ${(res.stderr || res.stdout || '').trim()}`);
+    throw new Error(
+      `git ${args.join(' ')} failed (${res.status}): ${(res.stderr || res.stdout || '').trim()}`,
+    );
   }
   return res.stdout;
 }
@@ -249,7 +259,11 @@ function createTempGitRepo(parentDir, label) {
 
   fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(repoDir, 'README.md'), '# Smoke Verification Repo\n', 'utf8');
-  fs.writeFileSync(path.join(repoDir, 'src', 'index.ts'), 'export const baseline = true;\n', 'utf8');
+  fs.writeFileSync(
+    path.join(repoDir, 'src', 'index.ts'),
+    'export const baseline = true;\n',
+    'utf8',
+  );
   execGit(repoDir, ['add', '-A']);
   execGit(repoDir, ['commit', '-m', 'chore: smoke baseline']);
   return repoDir;
@@ -437,9 +451,12 @@ function startPiLocalMockProvider() {
           break;
         }
       }
-      const lastUserText = lastUserIdx >= 0 ? extractMessageText(messages[lastUserIdx].content) : '';
+      const lastUserText =
+        lastUserIdx >= 0 ? extractMessageText(messages[lastUserIdx].content) : '';
       const toolMsgsAfterUser =
-        lastUserIdx >= 0 ? messages.slice(lastUserIdx + 1).filter((m) => m?.role === 'tool').length : 0;
+        lastUserIdx >= 0
+          ? messages.slice(lastUserIdx + 1).filter((m) => m?.role === 'tool').length
+          : 0;
       const hasToolAfterLastUser = toolMsgsAfterUser > 0;
       const toolNames = Array.isArray(body.tools)
         ? body.tools.map((t) => t?.function?.name ?? t?.name).filter((n) => typeof n === 'string')
@@ -482,8 +499,10 @@ function startPiLocalMockProvider() {
         }
         if (toolMsgsAfterUser === 1) {
           const stId = /- id:\s*"([^"]+)"/.exec(lastUserText)?.[1] ?? 'st_smoke_pi';
-          const assigneeRosterId = /- assigneeRosterId:\s*"([^"]+)"/.exec(lastUserText)?.[1] ?? 'ag_smoke';
-          const allowRaw = /- allowPaths:\s*(\[[^\]]+\])/.exec(lastUserText)?.[1] ?? '["src/smoke-output.ts"]';
+          const assigneeRosterId =
+            /- assigneeRosterId:\s*"([^"]+)"/.exec(lastUserText)?.[1] ?? 'ag_smoke';
+          const allowRaw =
+            /- allowPaths:\s*(\[[^\]]+\])/.exec(lastUserText)?.[1] ?? '["src/smoke-output.ts"]';
           let allowPaths;
           try {
             allowPaths = JSON.parse(allowRaw);
@@ -510,7 +529,8 @@ function startPiLocalMockProvider() {
                           assigneeRosterId,
                           allowPaths,
                           verifyCommand: 'node -e "process.exit(0)"',
-                          prompt: 'Create src/smoke-output.ts containing: export const smoke = true;\n',
+                          prompt:
+                            'Create src/smoke-output.ts containing: export const smoke = true;\n',
                         },
                       ],
                     }),
@@ -530,7 +550,9 @@ function startPiLocalMockProvider() {
       }
 
       // Check 5 Phase 2: subtask worktree edit
-      if (lastUserText.includes('Create src/smoke-output.ts containing: export const smoke = true;')) {
+      if (
+        lastUserText.includes('Create src/smoke-output.ts containing: export const smoke = true;')
+      ) {
         if (!hasToolAfterLastUser) {
           sendSse(res, [
             makeChunk({
@@ -828,7 +850,9 @@ function createApiClient(baseUrl, daemonToken) {
 }
 
 function isTerminalRunStatus(status) {
-  return status === 'completed' || status === 'failed' || status === 'aborted' || status === 'timed_out';
+  return (
+    status === 'completed' || status === 'failed' || status === 'aborted' || status === 'timed_out'
+  );
 }
 
 async function waitForDriverRun(api, runId, timeoutMs) {
@@ -857,7 +881,9 @@ function makeResult(name, status, durationMs, detail, extra = {}) {
 async function runCheck1Doctor(adapterId, doctorReport) {
   const start = performance.now();
   const status = doctorReport.adapters.find((a) => a.adapterId === adapterId);
-  const ready = doctorReport.readyAdapterCount ?? doctorReport.adapters.filter((a) => a.installed && a.authStatus === 'authenticated').length;
+  const ready =
+    doctorReport.readyAdapterCount ??
+    doctorReport.adapters.filter((a) => a.installed && a.authStatus === 'authenticated').length;
   const total = doctorReport.totalAdapterCount ?? doctorReport.adapters.length;
 
   if (!status) {
@@ -1228,7 +1254,9 @@ async function runPiRpcPermissionCase(ctx, permDir, opts) {
       prompt: opts.prompt,
     });
     if (created.status !== 202) {
-      throw new Error(`POST /api/driver-runs (${opts.label}) failed (HTTP ${created.status}): ${JSON.stringify(created.json)}`);
+      throw new Error(
+        `POST /api/driver-runs (${opts.label}) failed (HTTP ${created.status}): ${JSON.stringify(created.json)}`,
+      );
     }
     const { runId } = created.json;
     const resolved = [];
@@ -1255,7 +1283,12 @@ async function runPiRpcPermissionCase(ctx, permDir, opts) {
                 `Failed to resolve permission ${req.requestId} (HTTP ${res.status}): ${JSON.stringify(res.json)}`,
               );
             }
-            resolved.push({ requestId: req.requestId, toolName: req.toolName, category: req.category, decision });
+            resolved.push({
+              requestId: req.requestId,
+              toolName: req.toolName,
+              category: req.category,
+              decision,
+            });
           }
         }
         const runRes = await ctx.api('GET', `/api/driver-runs/${encodeURIComponent(runId)}`);
@@ -1350,7 +1383,11 @@ async function runCheck4SandboxPermission(ctx, adapterId, adapterStatus) {
       });
       logPath = allowCase.detail.logPath ?? logPath;
       stderrPath = allowCase.detail.stderrPath ?? stderrPath;
-      if (allowCase.resolved.length !== 1 || allowCase.detail.status !== 'completed' || !fs.existsSync(allowAbs)) {
+      if (
+        allowCase.resolved.length !== 1 ||
+        allowCase.detail.status !== 'completed' ||
+        !fs.existsSync(allowAbs)
+      ) {
         return makeResult(
           CHECK_NAMES[3],
           'FAIL',
@@ -1396,9 +1433,22 @@ async function runCheck4SandboxPermission(ctx, adapterId, adapterStatus) {
         {
           executionMode: 'rpc-hook',
           cases: {
-            deny: { status: denyCase.detail.status, resolved: denyCase.resolved.length, fileExists: false },
-            allow: { status: allowCase.detail.status, resolved: allowCase.resolved.length, fileExists: true },
-            mixedSequential: { status: mixedCase.detail.status, resolved: mixedCase.resolved.length, blockedExists: false, siblingExists: true },
+            deny: {
+              status: denyCase.detail.status,
+              resolved: denyCase.resolved.length,
+              fileExists: false,
+            },
+            allow: {
+              status: allowCase.detail.status,
+              resolved: allowCase.resolved.length,
+              fileExists: true,
+            },
+            mixedSequential: {
+              status: mixedCase.detail.status,
+              resolved: mixedCase.resolved.length,
+              blockedExists: false,
+              siblingExists: true,
+            },
           },
           logPath,
           stderrPath,
@@ -1573,7 +1623,9 @@ async function runCheck5PlannerAndWorktree(ctx, adapterId, adapterStatus) {
       systemPrompt: 'You are a concise engineering agent executing a smoke test.',
     });
     if (agentRes.status !== 201) {
-      throw new Error(`Create roster agent failed (${agentRes.status}): ${JSON.stringify(agentRes.json)}`);
+      throw new Error(
+        `Create roster agent failed (${agentRes.status}): ${JSON.stringify(agentRes.json)}`,
+      );
     }
     agentId = agentRes.json.agent.id;
 
@@ -1583,7 +1635,9 @@ async function runCheck5PlannerAndWorktree(ctx, adapterId, adapterStatus) {
       plannerAgentId: agentId,
     });
     if (chRes.status !== 201) {
-      throw new Error(`Create planner channel failed (${chRes.status}): ${JSON.stringify(chRes.json)}`);
+      throw new Error(
+        `Create planner channel failed (${chRes.status}): ${JSON.stringify(chRes.json)}`,
+      );
     }
     const plannerChannelId = chRes.json.channel.id;
 
@@ -1629,7 +1683,9 @@ async function runCheck5PlannerAndWorktree(ctx, adapterId, adapterStatus) {
       content: plannerPrompt,
     });
     if (postRes.status !== 201) {
-      throw new Error(`Post planner message failed (${postRes.status}): ${JSON.stringify(postRes.json)}`);
+      throw new Error(
+        `Post planner message failed (${postRes.status}): ${JSON.stringify(postRes.json)}`,
+      );
     }
 
     const proposedPlan = await waitUntil(
@@ -1651,7 +1707,9 @@ async function runCheck5PlannerAndWorktree(ctx, adapterId, adapterStatus) {
       baselineMode: 'clean_head',
     });
     if (!approveRes.ok) {
-      throw new Error(`Approve plan failed (${approveRes.status}): ${JSON.stringify(approveRes.json)}`);
+      throw new Error(
+        `Approve plan failed (${approveRes.status}): ${JSON.stringify(approveRes.json)}`,
+      );
     }
     const integrationWorktreePath = approveRes.json?.integrationWorktree?.worktreePath ?? null;
     if (!integrationWorktreePath || !fs.existsSync(integrationWorktreePath)) {
@@ -1718,7 +1776,9 @@ async function runCheck5PlannerAndWorktree(ctx, adapterId, adapterStatus) {
     const mergeMs = Math.round(performance.now() - tMergeStart);
 
     if (fs.existsSync(integrationWorktreePath)) {
-      throw new Error(`Integration worktree was not cleaned up after merge: ${integrationWorktreePath}`);
+      throw new Error(
+        `Integration worktree was not cleaned up after merge: ${integrationWorktreePath}`,
+      );
     }
 
     return makeResult(
@@ -1811,7 +1871,9 @@ function renderHumanReport(report) {
   if (report.statePreserved) {
     lines.push(`Preserved stateDir & logs: ${report.tempRoot}`);
   } else if (report.totals.fail > 0) {
-    lines.push('Tip: re-run with --keep-state to preserve temporary stateDir and raw CLI logs on disk.');
+    lines.push(
+      'Tip: re-run with --keep-state to preserve temporary stateDir and raw CLI logs on disk.',
+    );
   }
   lines.push('');
   return lines.join('\n');
@@ -1842,7 +1904,9 @@ async function main() {
   const daemonMod = await import(pathToFileURL(DAEMON_DIST_INDEX).href);
   const { startDaemonRuntime, m5ConfigureServer } = daemonMod;
   if (typeof startDaemonRuntime !== 'function' || typeof m5ConfigureServer !== 'function') {
-    throw new Error('Compiled @agent-delegate/daemon does not export startDaemonRuntime/m5ConfigureServer.');
+    throw new Error(
+      'Compiled @agent-delegate/daemon does not export startDaemonRuntime/m5ConfigureServer.',
+    );
   }
 
   const overallStart = performance.now();
@@ -1975,7 +2039,10 @@ async function main() {
         ).length,
       0,
     );
-    const expectedReady = options.adapters.length === ALL_ADAPTERS.length ? ALL_ADAPTERS.length : options.adapters.length;
+    const expectedReady =
+      options.adapters.length === ALL_ADAPTERS.length
+        ? ALL_ADAPTERS.length
+        : options.adapters.length;
     const selfTestPassed =
       !options.selfTest || (readyAdapterCount >= expectedReady && unexpectedSkipCount === 0);
 

@@ -184,7 +184,9 @@ export function WorkspaceImportDialog(): ReactElement | null {
             type="submit"
             form="workspace-import-form"
             variant="primary"
-            data-act={createdWorkspace !== null ? 'workspace-import-retry-load' : 'workspace-import-submit'}
+            data-act={
+              createdWorkspace !== null ? 'workspace-import-retry-load' : 'workspace-import-submit'
+            }
             loading={busy}
             onClick={(e) => {
               e.preventDefault();
@@ -213,9 +215,7 @@ export function WorkspaceImportDialog(): ReactElement | null {
             role="alert"
             className="form-error"
             data-testid={
-              phase === 'load_failed'
-                ? 'workspace-import-partial-error'
-                : 'workspace-import-error'
+              phase === 'load_failed' ? 'workspace-import-partial-error' : 'workspace-import-error'
             }
           >
             {error}

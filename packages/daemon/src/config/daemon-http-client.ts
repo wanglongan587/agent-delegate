@@ -10,11 +10,7 @@ export const DEFAULT_HTTP_TIMEOUT_MS = 5000;
 export const MAX_CLIENT_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MiB
 
 export type DaemonHttpErrorKind =
-  | 'network'
-  | 'timeout'
-  | 'http_status'
-  | 'invalid_json'
-  | 'response_too_large';
+  'network' | 'timeout' | 'http_status' | 'invalid_json' | 'response_too_large';
 
 export class DaemonHttpError extends Error {
   readonly kind: DaemonHttpErrorKind;
@@ -82,8 +78,7 @@ export function requestDaemonJson<T = unknown>(
 ): Promise<DaemonJsonResponse<T>> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
   const serializedBody = options.body !== undefined ? JSON.stringify(options.body) : undefined;
-  const bodyBuffer =
-    serializedBody !== undefined ? Buffer.from(serializedBody, 'utf8') : undefined;
+  const bodyBuffer = serializedBody !== undefined ? Buffer.from(serializedBody, 'utf8') : undefined;
 
   const headers: Record<string, string | number> = {
     Host: formatHostHeader(options.host, options.port),
@@ -153,7 +148,8 @@ export function requestDaemonJson<T = unknown>(
             return;
           }
           const statusCode = res.statusCode ?? 0;
-          const rawText = totalBytes === 0 ? '' : Buffer.concat(chunks, totalBytes).toString('utf8');
+          const rawText =
+            totalBytes === 0 ? '' : Buffer.concat(chunks, totalBytes).toString('utf8');
 
           let parsedBody: unknown;
           if (rawText.trim().length === 0) {
@@ -164,10 +160,14 @@ export function requestDaemonJson<T = unknown>(
             } catch (err) {
               if (statusCode >= 200 && statusCode < 300) {
                 finishReject(
-                  new DaemonHttpError('invalid_json', `Daemon returned invalid JSON (HTTP ${statusCode}).`, {
-                    statusCode,
-                    cause: err,
-                  }),
+                  new DaemonHttpError(
+                    'invalid_json',
+                    `Daemon returned invalid JSON (HTTP ${statusCode}).`,
+                    {
+                      statusCode,
+                      cause: err,
+                    },
+                  ),
                 );
                 return;
               }

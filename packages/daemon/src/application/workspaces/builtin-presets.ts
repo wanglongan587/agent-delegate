@@ -336,7 +336,9 @@ export function resolvePresetAdapterBinding(
     };
   }
 
-  const anyUsableAdapter = doctorReport.adapters.some((entry) => getEngineAvailability(entry).usable);
+  const anyUsableAdapter = doctorReport.adapters.some(
+    (entry) => getEngineAvailability(entry).usable,
+  );
   if (!requiresPlannerMcp && !anyUsableAdapter) {
     const installedCandidates = preferredAdapters.filter((preferredId) => {
       const status = byId.get(preferredId);

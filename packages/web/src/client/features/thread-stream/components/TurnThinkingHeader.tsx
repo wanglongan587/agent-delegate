@@ -37,7 +37,10 @@ export function TurnThinkingHeader({
 }: TurnThinkingHeaderProps): ReactElement | null {
   const [open, setOpen] = useState(defaultOpen);
   const [bodyMounted, setBodyMounted] = useState(defaultOpen);
-  const fallbackStartTsRef = useRef<{ readonly key: string | number | undefined; readonly ts: number }>({
+  const fallbackStartTsRef = useRef<{
+    readonly key: string | number | undefined;
+    readonly ts: number;
+  }>({
     key: turnKey,
     ts: parseExplicitTimestamp(startedAt) ?? Date.now(),
   });
@@ -50,7 +53,10 @@ export function TurnThinkingHeader({
   const [elapsedMs, setElapsedMs] = useState<number>(() =>
     durationMs !== undefined
       ? durationMs
-      : Math.max(0, Date.now() - (parseExplicitTimestamp(startedAt) ?? fallbackStartTsRef.current.ts)),
+      : Math.max(
+          0,
+          Date.now() - (parseExplicitTimestamp(startedAt) ?? fallbackStartTsRef.current.ts),
+        ),
   );
 
   useEffect(() => {

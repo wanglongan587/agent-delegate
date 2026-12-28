@@ -112,7 +112,8 @@ export function QuickRoleDrawer({
       const firstInstalled =
         (Array.isArray(driversModels?.engines)
           ? driversModels.engines.find((e) => e.installed && e.authStatus === 'authenticated')
-          : undefined)?.adapterId ?? 'pi';
+          : undefined
+        )?.adapterId ?? 'pi';
       setAdapterId(firstInstalled);
       setModel(engineByAdapter.get(firstInstalled)?.defaultModel ?? '');
       setCustomModel(false);
@@ -219,7 +220,11 @@ export function QuickRoleDrawer({
           ...(memoTouched && memoMarkdown.trim().length > 0 ? { memoMarkdown } : {}),
           enabled: true,
         });
-        pushNotification('success', '已快速创建角色', `已将「${saved.displayName}」加入团队角色池。`);
+        pushNotification(
+          'success',
+          '已快速创建角色',
+          `已将「${saved.displayName}」加入团队角色池。`,
+        );
       }
       onSaved?.(saved);
       onClose();
@@ -234,7 +239,9 @@ export function QuickRoleDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      title={editingAgent !== null ? `快速编辑角色 · ${editingAgent.displayName}` : '快速新增专职角色'}
+      title={
+        editingAgent !== null ? `快速编辑角色 · ${editingAgent.displayName}` : '快速新增专职角色'
+      }
       subtitle="只需确认名称与适用任务、执行模型和权限边界；系统提示词将自动生成。"
       width={560}
       footer={
@@ -400,7 +407,8 @@ export function QuickRoleDrawer({
             <div className="routing-hint-bar">
               <Info size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>
-                当前选择了 Magpie 路由组（{model}）；建议为专职角色绑定具体底层模型，由 Agent-Delegate 任务路由组统一派工，避免双重路由叠加。
+                当前选择了 Magpie 路由组（{model}）；建议为专职角色绑定具体底层模型，由
+                Agent-Delegate 任务路由组统一派工，避免双重路由叠加。
               </span>
             </div>
           ) : null}

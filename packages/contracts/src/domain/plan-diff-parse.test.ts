@@ -92,7 +92,10 @@ describe('parsePlanDiffToScopedDiff (M1 shared hunk identity)', () => {
 
   it('falls back to stat-only files when unifiedDiff is empty', () => {
     const pd = makePlanDiff();
-    const scoped = parsePlanDiffToScopedDiff('ws_1', 'git', 'all_plan', { ...pd, unifiedDiff: null });
+    const scoped = parsePlanDiffToScopedDiff('ws_1', 'git', 'all_plan', {
+      ...pd,
+      unifiedDiff: null,
+    });
     assert.equal(scoped.files.length, 2);
     assert.equal(scoped.files[0].hunks.length, 0);
     assert.equal(scoped.totalAdditions, 4);

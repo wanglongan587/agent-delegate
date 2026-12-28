@@ -25,7 +25,10 @@ import {
   withFreshDaemon,
 } from '../harness/index.mjs';
 
-async function launchDriverRun(daemon, { adapterId = 'pi', prompt, cwd, trustMode = 'full_trust' }) {
+async function launchDriverRun(
+  daemon,
+  { adapterId = 'pi', prompt, cwd, trustMode = 'full_trust' },
+) {
   const body = { adapterId, prompt, cwd, trustMode };
   let res = await daemon.http.startDriverRun(body);
   if (res.status === 400 && /adapter\b/i.test(res.text) && !/adapterId/i.test(res.text)) {
@@ -37,17 +40,25 @@ async function launchDriverRun(daemon, { adapterId = 'pi', prompt, cwd, trustMod
 describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Supervisor (F4-F6)', () => {
   describe('[T2][F4] Permissive Umask, Mode Hardening, Collisions & Token Secret Hygiene', () => {
     it('[T2][F4] F4-T2-01: enforces 0700 dirs and 0600 secret files even when spawned under permissive umask 0000', async () => {
-      await withFreshDaemon(
-        { label: 'f4-umask-0000', umask: '0000' },
-        async (daemon) => {
-          assertMode(daemon.stateDir, 0o700, 'stateDir under umask 0000');
-          for (const sub of REQUIRED_STATE_SUBDIRS) {
-            assertNoGroupOrWorldBits(path.join(daemon.stateDir, sub), `subdir ${sub} under umask 0000`);
-          }
-          assertMode(path.join(daemon.stateDir, 'daemon_token'), 0o600, 'daemon_token under umask 0000');
-          assertMode(path.join(daemon.stateDir, 'daemon.json'), 0o600, 'daemon.json under umask 0000');
+      await withFreshDaemon({ label: 'f4-umask-0000', umask: '0000' }, async (daemon) => {
+        assertMode(daemon.stateDir, 0o700, 'stateDir under umask 0000');
+        for (const sub of REQUIRED_STATE_SUBDIRS) {
+          assertNoGroupOrWorldBits(
+            path.join(daemon.stateDir, sub),
+            `subdir ${sub} under umask 0000`,
+          );
         }
-      );
+        assertMode(
+          path.join(daemon.stateDir, 'daemon_token'),
+          0o600,
+          'daemon_token under umask 0000',
+        );
+        assertMode(
+          path.join(daemon.stateDir, 'daemon.json'),
+          0o600,
+          'daemon.json under umask 0000',
+        );
+      });
     });
 
     it('[T2][F4] F4-T2-02: remediates or rejects pre-existing world-readable 0755 stateDir and 0644 daemon_token', async () => {
@@ -72,24 +83,27 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
           assert.equal(
             Boolean(err?.isMissingEntrypoint),
             false,
-            `Daemon entrypoint missing: ${err?.message}`
+            `Daemon entrypoint missing: ${err?.message}`,
           );
           assert.equal(
             Boolean(err?.timedOut),
             false,
-            `Daemon timed out instead of rejecting loose permissions: ${err?.message}`
+            `Daemon timed out instead of rejecting loose permissions: ${err?.message}`,
           );
           assert.equal(
             Number.isInteger(err?.exitCode) && err.exitCode !== 0,
             true,
-            `Refusing startup on loose permissions must exit with non-zero integer code, got ${String(err?.exitCode)}`
+            `Refusing startup on loose permissions must exit with non-zero integer code, got ${String(err?.exitCode)}`,
           );
           assert.doesNotMatch(
             String(err?.stderr || ''),
             /Cannot find module|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|SyntaxError/,
-            `Unexpected module/syntax load error: ${err?.stderr}`
+            `Unexpected module/syntax load error: ${err?.stderr}`,
           );
-          assert.ok((err.stderr || '').length > 0, 'Expected descriptive permission error on stderr');
+          assert.ok(
+            (err.stderr || '').length > 0,
+            'Expected descriptive permission error on stderr',
+          );
           return;
         }
 
@@ -117,7 +131,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         assert.equal(
           fs.existsSync(path.join(world.fakeHome, '.local/state/agent-delegate-v2')),
           false,
-          'Daemon must not silently fall back to default stateDir on explicit stateDir failure'
+          'Daemon must not silently fall back to default stateDir on explicit stateDir failure',
         );
 
         if (typeof process.getuid === 'function' && process.getuid() !== 0) {
@@ -157,22 +171,22 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
             assert.equal(
               Boolean(err?.isMissingEntrypoint),
               false,
-              `Daemon entrypoint missing: ${err?.message}`
+              `Daemon entrypoint missing: ${err?.message}`,
             );
             assert.equal(
               Boolean(err?.timedOut),
               false,
-              `Daemon timed out instead of rejecting invalid token: ${err?.message}`
+              `Daemon timed out instead of rejecting invalid token: ${err?.message}`,
             );
             assert.equal(
               Number.isInteger(err?.exitCode) && err.exitCode !== 0,
               true,
-              `Expected non-zero integer exitCode on invalid token, got ${String(err?.exitCode)}`
+              `Expected non-zero integer exitCode on invalid token, got ${String(err?.exitCode)}`,
             );
             assert.doesNotMatch(
               String(err?.stderr || ''),
               /Cannot find module|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|SyntaxError/,
-              `Unexpected module/syntax load error: ${err?.stderr}`
+              `Unexpected module/syntax load error: ${err?.stderr}`,
             );
             continue;
           }
@@ -226,8 +240,16 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         const doctor = await daemon.http.getDoctor();
         const rawDaemonJson = fs.readFileSync(path.join(daemon.stateDir, 'daemon.json'), 'utf8');
 
-        assert.equal(daemon.getStdout().includes(secret), false, 'daemon_token leaked in daemon stdout');
-        assert.equal(daemon.getStderr().includes(secret), false, 'daemon_token leaked in daemon stderr');
+        assert.equal(
+          daemon.getStdout().includes(secret),
+          false,
+          'daemon_token leaked in daemon stdout',
+        );
+        assert.equal(
+          daemon.getStderr().includes(secret),
+          false,
+          'daemon_token leaked in daemon stderr',
+        );
         assert.equal(rawDaemonJson.includes(secret), false, 'daemon_token leaked in daemon.json');
         assert.equal(health.text.includes(secret), false, 'daemon_token leaked in /api/health');
         assert.equal(doctor.text.includes(secret), false, 'daemon_token leaked in /api/doctor');
@@ -241,7 +263,11 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         const dbRo = daemon1.openDb({ readOnly: true });
         const ddl = getTableDdl(dbRo, 'events_log') || '';
         dbRo.close();
-        assert.match(ddl, /INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT/i, 'events_log must declare AUTOINCREMENT');
+        assert.match(
+          ddl,
+          /INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT/i,
+          'events_log must declare AUTOINCREMENT',
+        );
 
         const repo = world.createGitRepo();
         const runRes = await launchDriverRun(daemon1, {
@@ -263,7 +289,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         // Delete all rows including tail row in events_log to simulate compaction/pruning
         const rwDb = daemon1.openDb({ readOnly: false });
         const seqRows = normalizeRows(
-          rwDb.prepare("SELECT name, seq FROM sqlite_sequence WHERE name = 'events_log'").all()
+          rwDb.prepare("SELECT name, seq FROM sqlite_sequence WHERE name = 'events_log'").all(),
         );
         assert.equal(seqRows.length, 1, 'sqlite_sequence must track events_log');
         rwDb.prepare('DELETE FROM events_log').run();
@@ -292,7 +318,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
           const firstNewSeq = eventsRes.json.events[0].seq_id;
           assert.ok(
             firstNewSeq >= maxSeqBefore + 1,
-            `Expected post-delete seq_id >= ${maxSeqBefore + 1}, got ${firstNewSeq} (reused deleted seq_id!)`
+            `Expected post-delete seq_id >= ${maxSeqBefore + 1}, got ${firstNewSeq} (reused deleted seq_id!)`,
           );
         } finally {
           await daemon2.stop();
@@ -305,7 +331,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         const copyDb = copyStateDbForIsolatedMutation(
           daemon.stateDir,
           path.join(world.rootDir, 'fk-copy'),
-          world.tracker
+          world.tracker,
         );
         const boolColRe = /^(?:is_|has_|stop_requested|optional|enabled|disabled)/i;
 
@@ -336,7 +362,11 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
                 row[name] = 0.0;
               } else if (name.endsWith('_at') || name.includes('timestamp')) {
                 row[name] = nowIso;
-              } else if (name === 'metadata' || name === 'metadata_json' || name.includes('metadata')) {
+              } else if (
+                name === 'metadata' ||
+                name === 'metadata_json' ||
+                name.includes('metadata')
+              ) {
                 row[name] = '{}';
               } else if (
                 name.endsWith('_json') ||
@@ -365,7 +395,9 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
             }
             const keys = Object.keys(row);
             copyDb
-              .prepare(`INSERT INTO ${tableName} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+              .prepare(
+                `INSERT INTO ${tableName} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
+              )
               .run(...keys.map((k) => row[k]));
           };
 
@@ -382,7 +414,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
                 auto_turns_remaining: 5,
                 is_paused_for_user: 0,
               }),
-            /FOREIGN KEY constraint failed/i
+            /FOREIGN KEY constraint failed/i,
           );
           assert.throws(
             () =>
@@ -391,7 +423,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
                 subtask_id: 'nonexistent-subtask',
                 process_run_id: 'nonexistent-pr',
               }),
-            /FOREIGN KEY constraint failed/i
+            /FOREIGN KEY constraint failed/i,
           );
         } finally {
           copyDb.close();
@@ -404,7 +436,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         const copyDb = copyStateDbForIsolatedMutation(
           daemon.stateDir,
           path.join(world.rootDir, 'unique-copy'),
-          world.tracker
+          world.tracker,
         );
         const boolColRe = /^(?:is_|has_|stop_requested|optional|enabled|disabled)/i;
 
@@ -438,7 +470,11 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
                 r[name] = nowIso;
               } else if (name === 'source') {
                 r[name] = 'user';
-              } else if (name === 'metadata' || name === 'metadata_json' || name.includes('metadata')) {
+              } else if (
+                name === 'metadata' ||
+                name === 'metadata_json' ||
+                name.includes('metadata')
+              ) {
                 r[name] = '{}';
               } else if (name.endsWith('_json')) {
                 r[name] = '[]';
@@ -455,7 +491,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
           const s2 = buildSkillRow('sk-2', 'duplicate-skill');
           const keys = Object.keys(s1);
           const stmt = copyDb.prepare(
-            `INSERT INTO skills_index (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`
+            `INSERT INTO skills_index (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
           );
           stmt.run(...keys.map((k) => s1[k]));
           assert.throws(() => stmt.run(...keys.map((k) => s2[k])), /UNIQUE constraint failed/i);
@@ -463,7 +499,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
           assert.throws(() => {
             copyDb
               .prepare(
-                'INSERT INTO events_log (event_type, payload_json, created_at) VALUES (NULL, ?, ?)'
+                'INSERT INTO events_log (event_type, payload_json, created_at) VALUES (NULL, ?, ?)',
               )
               .run('{}', new Date().toISOString());
           }, /NOT NULL constraint failed/i);
@@ -471,7 +507,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
           assert.throws(() => {
             copyDb
               .prepare(
-                'INSERT INTO events_log (event_type, payload_json, created_at) VALUES (?, NULL, ?)'
+                'INSERT INTO events_log (event_type, payload_json, created_at) VALUES (?, NULL, ?)',
               )
               .run('test.evt', new Date().toISOString());
           }, /NOT NULL constraint failed/i);
@@ -495,8 +531,8 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
               adapterId: idx % 2 === 0 ? 'claude-code' : 'pi',
               prompt: `[scenario:happy-tools] concurrent wal run ${idx}`,
               cwd: r.repoDir,
-            })
-          )
+            }),
+          ),
         );
         const runIds = runs.map((r) => r.json?.runId ?? r.json?.id);
 
@@ -522,25 +558,36 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
             console.log(JSON.stringify({ ok: true, finalCount: prevCount }));
             `,
           ],
-          { stdio: ['ignore', 'pipe', 'pipe'] }
+          { stdio: ['ignore', 'pipe', 'pipe'] },
         );
         world.tracker.trackProcess(externalReader);
 
         const readerExit = await new Promise((resolve) => {
           let out = '';
           let err = '';
-          externalReader.stdout.on('data', (c) => { out += c.toString('utf8'); });
-          externalReader.stderr.on('data', (c) => { err += c.toString('utf8'); });
+          externalReader.stdout.on('data', (c) => {
+            out += c.toString('utf8');
+          });
+          externalReader.stderr.on('data', (c) => {
+            err += c.toString('utf8');
+          });
           externalReader.on('close', (code) => resolve({ code, out, err }));
         });
-        assert.equal(readerExit.code, 0, `External WAL reader failed with SQLITE_BUSY/error: ${readerExit.err}`);
+        assert.equal(
+          readerExit.code,
+          0,
+          `External WAL reader failed with SQLITE_BUSY/error: ${readerExit.err}`,
+        );
 
         await eventually(
           async () => {
             const statuses = await Promise.all(runIds.map((id) => daemon.http.getDriverRun(id)));
             return statuses.every((s) => s.status === 200 && s.json?.status === 'completed');
           },
-          { timeoutMs: 15_000, message: 'Expected all 3 concurrent runs to complete without SQLITE_BUSY' }
+          {
+            timeoutMs: 15_000,
+            message: 'Expected all 3 concurrent runs to complete without SQLITE_BUSY',
+          },
         );
 
         assert.equal(daemon.getStderr().includes('SQLITE_BUSY'), false);
@@ -554,7 +601,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         fs.writeFileSync(
           corruptDbPath,
           Buffer.from('CORRUPTED_NOT_A_VALID_SQLITE_3_HEADER_00000000000000000000000000', 'utf8'),
-          { mode: 0o600 }
+          { mode: 0o600 },
         );
 
         const fail = await expectDaemonStartupFailure({
@@ -565,7 +612,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         assert.notEqual(fail.exitCode, 0);
         assert.ok(
           fail.stderr.length > 0 || fail.stdout.length > 0,
-          'Expected descriptive SQLite corruption error output'
+          'Expected descriptive SQLite corruption error output',
         );
       } finally {
         await world.cleanup();
@@ -620,7 +667,7 @@ const grandchild = spawn(
 grandchild.unref();
 fs.writeFileSync(${JSON.stringify(gcInfoPath)}, JSON.stringify({ parentPid: process.pid, grandchildPid: grandchild.pid }));
 setInterval(() => {}, 1000);
-`
+`,
       );
 
       let daemon = null;
@@ -639,7 +686,10 @@ setInterval(() => {}, 1000);
           prompt: '[scenario:orphan-grandchild] spawn setsid sleeper and hang',
           cwd: repo.repoDir,
         });
-        assert.ok([200, 201, 202].includes(startRes.status), `startDriverRun failed: ${startRes.text}`);
+        assert.ok(
+          [200, 201, 202].includes(startRes.status),
+          `startDriverRun failed: ${startRes.text}`,
+        );
         const runId = startRes.json?.runId ?? startRes.json?.id;
 
         await eventually(() => fs.existsSync(gcInfoPath), {
@@ -653,9 +703,17 @@ setInterval(() => {}, 1000);
         if (process.platform === 'linux') {
           const gcStat = readProcStat(grandchildPid);
           assert.ok(gcStat, 'Grandchild must be alive before abort');
-          assert.equal(gcStat.sid, grandchildPid, 'Grandchild must be a detached setsid() session leader');
+          assert.equal(
+            gcStat.sid,
+            grandchildPid,
+            'Grandchild must be a detached setsid() session leader',
+          );
         } else {
-          assert.equal(isProcessAlive(grandchildPid), true, 'Grandchild must be alive before abort');
+          assert.equal(
+            isProcessAlive(grandchildPid),
+            true,
+            'Grandchild must be alive before abort',
+          );
         }
 
         const abortRes = await daemon.http.abortDriverRun(runId);
@@ -666,7 +724,7 @@ setInterval(() => {}, 1000);
           {
             timeoutMs: 8_000,
             message: `supervisor failed to SIGKILL & reap grandchild ${grandchildPid}`,
-          }
+          },
         );
 
         assert.deepEqual(findZombieDescendants(daemon.pid), []);
@@ -732,7 +790,7 @@ process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'done' } }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'agent_end', messages: [{ role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: 'done' }] }] }) + '\\n');
 process.exit(0);
-`
+`,
       );
 
       let daemon = null;
@@ -754,7 +812,7 @@ process.exit(0);
         assert.equal(
           [200, 201, 202].includes(startRes.status),
           true,
-          `startDriverRun failed: ${startRes.text}`
+          `startDriverRun failed: ${startRes.text}`,
         );
         const runId = startRes.json?.runId ?? startRes.json?.id;
         assert.equal(typeof runId, 'string');
@@ -764,7 +822,7 @@ process.exit(0);
             const r = await daemon.http.getDriverRun(runId);
             return r.status === 200 && r.json?.status === 'completed';
           },
-          { timeoutMs: 10_000, message: 'Parent exit-0 run hung or failed to complete' }
+          { timeoutMs: 10_000, message: 'Parent exit-0 run hung or failed to complete' },
         );
 
         const { grandchildPid } = JSON.parse(fs.readFileSync(gcInfoPath, 'utf8'));
@@ -816,22 +874,22 @@ process.exit(0);
           assert.equal(
             Boolean(err?.isMissingEntrypoint),
             false,
-            `Daemon entrypoint missing: ${err?.message}`
+            `Daemon entrypoint missing: ${err?.message}`,
           );
           assert.equal(
             Boolean(err?.timedOut),
             false,
-            `Daemon timed out instead of rejecting forced systemd: ${err?.message}`
+            `Daemon timed out instead of rejecting forced systemd: ${err?.message}`,
           );
           assert.equal(
             Number.isInteger(err?.exitCode) && err.exitCode !== 0,
             true,
-            `Expected non-zero integer exitCode on forced systemd, got ${String(err?.exitCode)}`
+            `Expected non-zero integer exitCode on forced systemd, got ${String(err?.exitCode)}`,
           );
           assert.doesNotMatch(
             String(err?.stderr || ''),
             /Cannot find module|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|SyntaxError/,
-            `Unexpected module/syntax load error: ${err?.stderr}`
+            `Unexpected module/syntax load error: ${err?.stderr}`,
           );
           assert.match(`${err.stderr}\n${err.stdout}`, /systemd/i);
           return;
@@ -846,10 +904,13 @@ process.exit(0);
         });
         if ([200, 201, 202].includes(runRes.status)) {
           const runId = runRes.json?.runId ?? runRes.json?.id;
-          await eventually(async () => {
-            const r = await daemon.http.getDriverRun(runId);
-            return r.json?.status === 'failed';
-          }, { timeoutMs: 8_000, message: 'Forced systemd must fail when user bus is unavailable' });
+          await eventually(
+            async () => {
+              const r = await daemon.http.getDriverRun(runId);
+              return r.json?.status === 'failed';
+            },
+            { timeoutMs: 8_000, message: 'Forced systemd must fail when user bus is unavailable' },
+          );
         } else {
           assert.ok(runRes.status >= 400);
         }
@@ -864,7 +925,7 @@ process.exit(0);
       const nonExecScript = world.writeCliStub(
         'non-executable-pi',
         '#!/usr/bin/env node\nconsole.log("should not run");\n',
-        { mode: 0o644 }
+        { mode: 0o644 },
       );
 
       for (const badBin of ['/nonexistent/ad-e2e-missing-pi-binary', nonExecScript]) {
@@ -891,7 +952,10 @@ process.exit(0);
                 const r = await daemon.http.getDriverRun(runId);
                 return r.status === 200 && r.json?.status === 'failed';
               },
-              { timeoutMs: 8_000, message: `Run with bad binary ${badBin} stuck in non-terminal state` }
+              {
+                timeoutMs: 8_000,
+                message: `Run with bad binary ${badBin} stuck in non-terminal state`,
+              },
             );
           } else {
             assert.ok(res.status >= 400 && res.status < 600);
@@ -925,14 +989,17 @@ process.exit(0);
             const r = await daemon.http.getDriverRun(runId);
             return r.status === 200 && r.json?.status === 'failed';
           },
-          { timeoutMs: 10_000, message: '[scenario:crash] did not reach failed status' }
+          { timeoutMs: 10_000, message: '[scenario:crash] did not reach failed status' },
         );
 
         const db = daemon.openDb({ readOnly: true });
         try {
           const row = queryProcessRuns(db)[0];
           assert.equal(row.status, 'failed');
-          assert.ok(row.exit_code !== 0 || row.signal !== null, 'Expected non-zero exit_code or signal');
+          assert.ok(
+            row.exit_code !== 0 || row.signal !== null,
+            'Expected non-zero exit_code or signal',
+          );
         } finally {
           db.close();
         }
@@ -948,7 +1015,7 @@ process.exit(0);
         assert.deepEqual(
           findZombieDescendants(daemon.pid),
           [],
-          'Expected zero zombie ("Z") descendants under daemon after child crash'
+          'Expected zero zombie ("Z") descendants under daemon after child crash',
         );
       });
     });

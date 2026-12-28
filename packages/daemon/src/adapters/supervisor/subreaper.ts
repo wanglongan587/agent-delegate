@@ -156,9 +156,7 @@ export async function stopSubreaperTree(
 ): Promise<StopSubreaperResult> {
   const validGraceMs = assertFiniteNumber(graceMs, 'graceMs');
   const rawFailsafeMs =
-    options.failsafeMs !== undefined
-      ? assertFiniteNumber(options.failsafeMs, 'failsafeMs')
-      : 1500;
+    options.failsafeMs !== undefined ? assertFiniteNumber(options.failsafeMs, 'failsafeMs') : 1500;
 
   if (!Number.isSafeInteger(wrapperPid) || wrapperPid <= 1) {
     return { signaled: false, escalatedToSigusr1: false, escalatedToFailsafeKill: false };

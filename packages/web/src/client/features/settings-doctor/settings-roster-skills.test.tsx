@@ -118,7 +118,11 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const key of keys) {
-    Object.defineProperty(globalThis, key, { value: vals[key], configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value: vals[key],
+      configurable: true,
+      writable: true,
+    });
   }
 
   const { createRoot } = await import('react-dom/client');
@@ -144,7 +148,9 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     },
     async setInputValue(el, value) {
       const proto =
-        el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+        el.tagName === 'TEXTAREA'
+          ? win.HTMLTextAreaElement.prototype
+          : win.HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, 'value');
       await act(async () => {
         if (desc?.set !== undefined) desc.set.call(el, value);
@@ -166,7 +172,12 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     async key(key, init = {}) {
       await act(async () => {
         globalThis.window.dispatchEvent(
-          new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+          new globalThis.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+            ...init,
+          }),
         );
         await flush();
       });
@@ -343,8 +354,18 @@ const chGroup: Channel = {
 };
 
 const sampleGroupMembers: readonly ChannelMember[] = [
-  { channelId: 'ch_group_2c2', rosterAgentId: 'ag_first', roleInRoom: '主持人', addedAt: '2026-12-14T00:00:00.000Z' },
-  { channelId: 'ch_group_2c2', rosterAgentId: 'ag_second', roleInRoom: '后端实现', addedAt: '2026-12-14T00:00:00.000Z' },
+  {
+    channelId: 'ch_group_2c2',
+    rosterAgentId: 'ag_first',
+    roleInRoom: '主持人',
+    addedAt: '2026-12-14T00:00:00.000Z',
+  },
+  {
+    channelId: 'ch_group_2c2',
+    rosterAgentId: 'ag_second',
+    roleInRoom: '后端实现',
+    addedAt: '2026-12-14T00:00:00.000Z',
+  },
 ];
 
 const sampleDriversModels: DriversModelsResponse = {
@@ -434,10 +455,7 @@ afterEach(() => {
   resetStores();
 });
 
-function baseFetchResponse(
-  url: string,
-  roles: readonly RosterAgent[] = sampleRoles,
-): Response {
+function baseFetchResponse(url: string, roles: readonly RosterAgent[] = sampleRoles): Response {
   if (url.endsWith('/api/health')) {
     return makeJsonResponse(200, {
       ok: true,
@@ -465,7 +483,13 @@ function baseFetchResponse(
     return makeJsonResponse(200, {
       ok: true,
       scannedAt: '2026-12-14T00:00:00.000Z',
-      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.0.0', isWsl: false },
+      host: {
+        platform: 'win32',
+        arch: 'x64',
+        release: '10.0',
+        nodeVersion: 'v22.0.0',
+        isWsl: false,
+      },
       supervisorBackend: 'process_group',
       sqliteWal: true,
       stateDir: '/tmp/state',
@@ -616,7 +640,11 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
 
       // Must be in settings with NO duplicate left settings sidebar, top-row categories present, and ag_second selected!
       assert.equal(useAppStore.getState().activeView, 'settings');
-      assert.equal(dom.container.querySelector('#left-sidebar'), null, 'Settings must not render a second left sidebar');
+      assert.equal(
+        dom.container.querySelector('#left-sidebar'),
+        null,
+        'Settings must not render a second left sidebar',
+      );
       assert.ok(dom.container.querySelector('.settings-category-bar'));
       assert.equal(
         (dom.container.querySelector('#roster-name-input') as HTMLInputElement).value,
@@ -624,7 +652,9 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
         'Must select exact non-first role ag_second, NOT first role',
       );
       assert.equal(
-        dom.container.querySelector('button[data-agent-id="ag_second"]')?.getAttribute('aria-current'),
+        dom.container
+          .querySelector('button[data-agent-id="ag_second"]')
+          ?.getAttribute('aria-current'),
         'true',
       );
 
@@ -636,15 +666,21 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.ok(dom.container.querySelector('[data-bound-skill-id="sk_diff"]'));
       assert.equal(bindDiffBtn.getAttribute('aria-pressed'), 'true');
 
-      const unbindParserBtn = dom.container.querySelector('button[data-unbind-skill-id="sk_parser"]')!;
+      const unbindParserBtn = dom.container.querySelector(
+        'button[data-unbind-skill-id="sk_parser"]',
+      )!;
       await dom.click(unbindParserBtn);
       assert.equal(dom.container.querySelector('[data-bound-skill-id="sk_parser"]'), null);
       assert.equal(
-        dom.container.querySelector('button[data-skill-id="sk_parser"]')?.getAttribute('aria-pressed'),
+        dom.container
+          .querySelector('button[data-skill-id="sk_parser"]')
+          ?.getAttribute('aria-pressed'),
         'false',
       );
       assert.equal(
-        dom.container.querySelector('[data-roster-save-status]')?.getAttribute('data-roster-save-status'),
+        dom.container
+          .querySelector('[data-roster-save-status]')
+          ?.getAttribute('data-roster-save-status'),
         'dirty',
       );
 
@@ -662,10 +698,15 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       await flush(8);
       assert.equal(patchPayloads.length, 2);
       assert.equal(
-        dom.container.querySelector('[data-roster-save-status]')?.getAttribute('data-roster-save-status'),
+        dom.container
+          .querySelector('[data-roster-save-status]')
+          ?.getAttribute('data-roster-save-status'),
         'saved',
       );
-      assert.match(dom.container.querySelector('[data-roster-save-status]')?.textContent ?? '', /已绑定 1 项技能/);
+      assert.match(
+        dom.container.querySelector('[data-roster-save-status]')?.textContent ?? '',
+        /已绑定 1 项技能/,
+      );
 
       // Return to original session via Esc -> restores ch_direct_2c2
       await dom.key('Escape');
@@ -686,7 +727,10 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
 
   it('blocks saving a delegating roster role on an engine without Planner MCP tools until delegation is turned off', async () => {
     const patchPayloads: Array<Record<string, unknown>> = [];
-    const persistedRoles: RosterAgent[] = sampleRoles.map((r) => ({ ...r, skillIds: [...r.skillIds] }));
+    const persistedRoles: RosterAgent[] = sampleRoles.map((r) => ({
+      ...r,
+      skillIds: [...r.skillIds],
+    }));
 
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
@@ -726,9 +770,13 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       await dom.render(createElement(App));
       await flush(10);
 
-      const adapterSelect = dom.container.querySelector('#roster-adapter-select') as HTMLSelectElement;
+      const adapterSelect = dom.container.querySelector(
+        '#roster-adapter-select',
+      ) as HTMLSelectElement;
       assert.ok(adapterSelect, 'adapter select must render');
-      const delegateToggle = dom.container.querySelector('#roster-can-delegate') as HTMLInputElement;
+      const delegateToggle = dom.container.querySelector(
+        '#roster-can-delegate',
+      ) as HTMLInputElement;
       assert.ok(delegateToggle, 'can-delegate toggle must render');
       assert.equal(delegateToggle.checked, true, 'ag_first is a delegating role');
 
@@ -768,12 +816,21 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
 
   it('allows saving a delegating pi role when doctorReport reports Pi built-in MCP support', async () => {
     const patchPayloads: Array<Record<string, unknown>> = [];
-    const persistedRoles: RosterAgent[] = sampleRoles.map((r) => ({ ...r, skillIds: [...r.skillIds] }));
+    const persistedRoles: RosterAgent[] = sampleRoles.map((r) => ({
+      ...r,
+      skillIds: [...r.skillIds],
+    }));
 
     const piMcpDoctorReport = {
       ok: true,
       scannedAt: '2026-12-24T00:00:00.000Z',
-      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: '22.19.0', isWsl: false },
+      host: {
+        platform: 'win32',
+        arch: 'x64',
+        release: '10.0',
+        nodeVersion: '22.19.0',
+        isWsl: false,
+      },
       supervisorBackend: 'process_group' as const,
       sqliteWal: true,
       stateDir: '/tmp/ad-state',
@@ -838,14 +895,21 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       await dom.render(createElement(App));
       await flush(10);
 
-      const adapterSelect = dom.container.querySelector('#roster-adapter-select') as HTMLSelectElement;
-      const delegateToggle = dom.container.querySelector('#roster-can-delegate') as HTMLInputElement;
+      const adapterSelect = dom.container.querySelector(
+        '#roster-adapter-select',
+      ) as HTMLSelectElement;
+      const delegateToggle = dom.container.querySelector(
+        '#roster-can-delegate',
+      ) as HTMLInputElement;
       assert.equal(delegateToggle.checked, true);
 
       await dom.setSelectValue(adapterSelect, 'pi');
       await flush(6);
       assert.equal(dom.container.querySelector('#roster-planner-incompat-warning') === null, true);
-      assert.equal((dom.container.querySelector('#btn-roster-save') as HTMLButtonElement).disabled, false);
+      assert.equal(
+        (dom.container.querySelector('#btn-roster-save') as HTMLButtonElement).disabled,
+        false,
+      );
 
       await dom.click(dom.container.querySelector('#btn-roster-save')!);
       await flush(10);
@@ -887,10 +951,15 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       await dom.render(createElement(App));
 
       // Make an unsaved edit (switch trust mode to full_trust)
-      const fullTrustRadio = dom.container.querySelector('input[name="roster-trust"][value="full_trust"]')!;
+      const fullTrustRadio = dom.container.querySelector(
+        'input[name="roster-trust"][value="full_trust"]',
+      )!;
       await dom.click(fullTrustRadio);
       assert.equal(useAppStore.getState().unsavedDraftSource, 'roster');
-      assert.match(dom.container.querySelector('#roster-editor-subtitle')?.textContent ?? '', /草稿未保存/);
+      assert.match(
+        dom.container.querySelector('#roster-editor-subtitle')?.textContent ?? '',
+        /草稿未保存/,
+      );
 
       // Pressing Esc must NOT silently exit Settings — must open unsaved guard dialog
       await dom.key('Escape');
@@ -902,7 +971,11 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(dom.container.querySelector('#unsaved-changes-dialog'), null);
       assert.equal(useAppStore.getState().activeView, 'settings');
       assert.equal(
-        (dom.container.querySelector('input[name="roster-trust"][value="full_trust"]') as HTMLInputElement).checked,
+        (
+          dom.container.querySelector(
+            'input[name="roster-trust"][value="full_trust"]',
+          ) as HTMLInputElement
+        ).checked,
         true,
       );
 
@@ -950,8 +1023,14 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       const thirdRow = dom.container.querySelector('button[data-agent-id="ag_third"]')!;
       await dom.click(thirdRow);
       await flush(6);
-      assert.ok(dom.container.querySelector('#btn-roster-back-list'), 'Must enter detail view on narrow');
-      assert.equal((dom.container.querySelector('#roster-name-input') as HTMLInputElement).value, '安全合规审阅');
+      assert.ok(
+        dom.container.querySelector('#btn-roster-back-list'),
+        'Must enter detail view on narrow',
+      );
+      assert.equal(
+        (dom.container.querySelector('#roster-name-input') as HTMLInputElement).value,
+        '安全合规审阅',
+      );
 
       // Return to list -> restores scrollTop and aria-current on ag_third
       await dom.click(dom.container.querySelector('#btn-roster-back-list')!);
@@ -960,7 +1039,9 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.ok(restoredScroller);
       assert.equal(restoredScroller.scrollTop, 128);
       assert.equal(
-        dom.container.querySelector('button[data-agent-id="ag_third"]')?.getAttribute('aria-current'),
+        dom.container
+          .querySelector('button[data-agent-id="ag_third"]')
+          ?.getAttribute('aria-current'),
         'true',
       );
     } finally {
@@ -999,7 +1080,10 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
 
       // Composer shows engine unavailable recovery banner with direct "检查引擎" button even when fallback exists
       const openEnginesBtn = dom.container.querySelector('#btn-composer-open-engines')!;
-      assert.ok(openEnginesBtn, 'Composer must offer direct link to engine settings when unavailable');
+      assert.ok(
+        openEnginesBtn,
+        'Composer must offer direct link to engine settings when unavailable',
+      );
       await dom.click(openEnginesBtn);
       await flush(6);
 
@@ -1102,7 +1186,11 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
         await flush(6);
       });
       const freshInput = dom.container.querySelector('#roster-name-input') as HTMLInputElement;
-      assert.equal(freshInput.value, '主控架构师', 'Re-entering Settings after discard must hydrate persisted role, not zombie draft');
+      assert.equal(
+        freshInput.value,
+        '主控架构师',
+        'Re-entering Settings after discard must hydrate persisted role, not zombie draft',
+      );
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
 
       // Switch to MemoryRulesView (assets) via Ctrl+3 shortcut -> edit doc 1 -> guard LeftSidebar channel click AND doc 2 edit click
@@ -1113,7 +1201,9 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       const wsEditBtn = dom.container.querySelector('button[data-edit-key="ws:ws_2c2"]');
       assert.ok(wsEditBtn, 'Workspace memory edit button should render');
       await dom.click(wsEditBtn);
-      const wsEditor = dom.container.querySelector('#assets-editor-ws-ws_2c2') as HTMLTextAreaElement;
+      const wsEditor = dom.container.querySelector(
+        '#assets-editor-ws-ws_2c2',
+      ) as HTMLTextAreaElement;
       assert.ok(wsEditor);
       await dom.setInputValue(wsEditor, '# Unsaved memory draft\n');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'assets');
@@ -1299,7 +1389,10 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       // Stay preserves dirty edit
       await dom.click(dom.container.querySelector('#btn-unsaved-stay')!);
       assert.equal(useAppStore.getState().activeView, 'settings');
-      assert.equal((dom.container.querySelector('#roster-name-input') as HTMLInputElement).value, '待办跳转前未保存角色');
+      assert.equal(
+        (dom.container.querySelector('#roster-name-input') as HTMLInputElement).value,
+        '待办跳转前未保存角色',
+      );
 
       // Retry TodoDrawer jump and confirm discard -> navigates to target thread cleanly
       await dom.click(dom.container.querySelector('[data-testid="header-attend-pill"]')!);
@@ -1314,7 +1407,9 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(useAppStore.getState().activeView, 'assets');
 
       await dom.click(dom.container.querySelector('button[data-edit-key="ws:ws_2c2"]')!);
-      const wsEditor = dom.container.querySelector('#assets-editor-ws-ws_2c2') as HTMLTextAreaElement;
+      const wsEditor = dom.container.querySelector(
+        '#assets-editor-ws-ws_2c2',
+      ) as HTMLTextAreaElement;
       await dom.setInputValue(wsEditor, '# Discarded Workspace A draft\n');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'assets');
 

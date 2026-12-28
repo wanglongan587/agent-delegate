@@ -29,7 +29,10 @@ interface DomCtx {
   readonly container: HTMLElement;
   readonly render: (el: ReactElement) => Promise<void>;
   readonly click: (el: Element) => Promise<void>;
-  readonly setInputValue: (el: HTMLInputElement | HTMLTextAreaElement, value: string) => Promise<void>;
+  readonly setInputValue: (
+    el: HTMLInputElement | HTMLTextAreaElement,
+    value: string,
+  ) => Promise<void>;
   readonly key: (
     el: { dispatchEvent(ev: unknown): boolean },
     key: string,
@@ -91,7 +94,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>).PointerEvent ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -444,16 +448,35 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
 
           if (ch.type === 'planner') {
             const pill = left.querySelector('.composer-agent-pill')!;
-            assert.ok(pill, 'Planner context/role trigger must render in left anchors matching prototype');
-            assert.equal(left.firstElementChild, pill, 'Context/role trigger must sit flush first on left');
-            assert.match(pill.querySelector('.composer-context-branch')?.textContent ?? '', /feat\/composer-picker/);
+            assert.ok(
+              pill,
+              'Planner context/role trigger must render in left anchors matching prototype',
+            );
+            assert.equal(
+              left.firstElementChild,
+              pill,
+              'Context/role trigger must sit flush first on left',
+            );
+            assert.match(
+              pill.querySelector('.composer-context-branch')?.textContent ?? '',
+              /feat\/composer-picker/,
+            );
             assert.match(pill.querySelector('.composer-env-worktree')?.textContent ?? '', /工作树/);
-            assert.match(pill.querySelector('.capsule-role-label')?.textContent ?? '', /Main Planner/);
+            assert.match(
+              pill.querySelector('.capsule-role-label')?.textContent ?? '',
+              /Main Planner/,
+            );
             if (!running) {
-              assert.match(right.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 发送/);
+              assert.match(
+                right.querySelector('.composer-key-hint')?.textContent ?? '',
+                /Enter 发送/,
+              );
             } else {
               assert.ok(left.querySelector('#btn-composer-run-actions'));
-              assert.match(right.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 排队/);
+              assert.match(
+                right.querySelector('.composer-key-hint')?.textContent ?? '',
+                /Enter 排队/,
+              );
             }
           } else {
             assert.ok(
@@ -526,8 +549,16 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
       assert.equal(menu.getAttribute('data-align'), 'start');
       assert.equal(menu.getAttribute('data-picker-view'), 'main');
       assert.equal(menu.querySelector('select'), null, 'Native <select> must be replaced');
-      assert.equal(menu.querySelector('.composer-role-chip'), null, 'Chip cloud must be removed from main view');
-      assert.equal(menu.querySelector('.composer-role-row'), null, 'Role rows belong in roles sub-view');
+      assert.equal(
+        menu.querySelector('.composer-role-chip'),
+        null,
+        'Chip cloud must be removed from main view',
+      );
+      assert.equal(
+        menu.querySelector('.composer-role-row'),
+        null,
+        'Role rows belong in roles sub-view',
+      );
       assert.ok(menu.querySelector('[data-testid="composer-role-view-trigger"]'));
       assert.equal(
         menu.querySelectorAll('.composer-engine-tab [data-engine-icon]').length,
@@ -545,7 +576,9 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
       assert.equal(menu.querySelector('.composer-model-search'), null);
 
       // Unavailable Pi tab is disabled and keeps honest status accessible
-      const piTab = menu.querySelector('button.engine-choice[data-adapter-id="pi"]') as HTMLButtonElement;
+      const piTab = menu.querySelector(
+        'button.engine-choice[data-adapter-id="pi"]',
+      ) as HTMLButtonElement;
       assert.equal(piTab.disabled, true);
       assert.match(piTab.textContent ?? '', /未登录/);
 
@@ -570,7 +603,10 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
       )!;
       assert.ok(reviewerRow);
       await dom.click(reviewerRow);
-      assert.ok(dom.container.querySelector('.composer-role-menu'), 'Role row click keeps popover open');
+      assert.ok(
+        dom.container.querySelector('.composer-role-menu'),
+        'Role row click keeps popover open',
+      );
       assert.equal(menu.getAttribute('data-picker-view'), 'main');
       assert.match(
         dom.container.querySelector('.composer-context-summary')?.textContent ?? '',
@@ -590,17 +626,30 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         '[aria-label="本会话推理强度覆盖"] button[data-effort="xhigh"]',
       ) as HTMLButtonElement;
       assert.equal(xhighBtn.textContent?.trim(), '极高');
-      assert.equal(xhighBtn.getAttribute('aria-label'), null, 'Effort button relies on exact visible text label');
+      assert.equal(
+        xhighBtn.getAttribute('aria-label'),
+        null,
+        'Effort button relies on exact visible text label',
+      );
       await dom.click(xhighBtn);
-      assert.ok(dom.container.querySelector('.composer-role-menu'), 'Effort click keeps popover open');
+      assert.ok(
+        dom.container.querySelector('.composer-role-menu'),
+        'Effort click keeps popover open',
+      );
       assert.equal(currentChannel.sessionEffortOverride, 'xhigh');
 
       // Custom model ID when supportsManualModel is true -> saves & CLOSES popover & restores focus
       await dom.setInputValue(searchInput, 'MiniMax-M4');
-      const customBtn = dom.container.querySelector('[data-custom-model="MiniMax-M4"]') as HTMLButtonElement;
+      const customBtn = dom.container.querySelector(
+        '[data-custom-model="MiniMax-M4"]',
+      ) as HTMLButtonElement;
       assert.ok(customBtn);
       await dom.click(customBtn);
-      assert.equal(dom.container.querySelector('.composer-role-menu'), null, 'Model click closes popover');
+      assert.equal(
+        dom.container.querySelector('.composer-role-menu'),
+        null,
+        'Model click closes popover',
+      );
       assert.equal(currentChannel.sessionModelOverride, 'MiniMax-M4');
       assert.equal(globalThis.document.activeElement, trigger);
 
@@ -610,10 +659,14 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         'button.engine-choice[data-adapter-id="opencode"]',
       ) as HTMLButtonElement;
       await dom.click(ocTab);
-      assert.ok(dom.container.querySelector('.composer-role-menu'), 'Engine tab click keeps popover open');
+      assert.ok(
+        dom.container.querySelector('.composer-role-menu'),
+        'Engine tab click keeps popover open',
+      );
       assert.match(dom.container.textContent ?? '', /临时覆盖/);
       assert.match(
-        dom.container.querySelector('.composer-agent-pill .capsule-engine-override-label')?.textContent ?? '',
+        dom.container.querySelector('.composer-agent-pill .capsule-engine-override-label')
+          ?.textContent ?? '',
         /OpenCode/,
       );
       assert.match(
@@ -633,7 +686,10 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
           ?.getAttribute('data-engine-icon'),
         'codex',
       );
-      assert.equal(dom.container.querySelector('[data-testid="composer-reset-adapter-override"]'), null);
+      assert.equal(
+        dom.container.querySelector('[data-testid="composer-reset-adapter-override"]'),
+        null,
+      );
 
       // Switch back to OpenCode to verify empty filter guidance when supportsManualModel is false
       await dom.click(
@@ -649,7 +705,9 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
 
       // Roles sub-view footer link opens roster settings
       await dom.click(dom.container.querySelector('[data-testid="composer-role-view-trigger"]')!);
-      const manageBtn = dom.container.querySelector('.composer-picker-manage-link') as HTMLButtonElement;
+      const manageBtn = dom.container.querySelector(
+        '.composer-picker-manage-link',
+      ) as HTMLButtonElement;
       await dom.click(manageBtn);
       assert.equal(openedSettings, 'roster');
       assert.ok(patches.length >= 5);
@@ -745,7 +803,10 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
         autoRow.querySelector('.composer-model-item__name')?.textContent?.trim(),
         'deepseek-v4.1-flash-1214',
       );
-      assert.equal(autoRow.querySelector('.composer-model-item__meta')?.textContent?.trim(), '默认 · auto');
+      assert.equal(
+        autoRow.querySelector('.composer-model-item__meta')?.textContent?.trim(),
+        '默认 · auto',
+      );
 
       const volcRow = menu.querySelector(
         `[data-model-id="${magpieModels[3]}"]`,
@@ -788,7 +849,9 @@ describe('Composer Agent/Model Picker (Ora Desktop–inspired redesign)', () => 
 
       // Reopen -> Search Enter applies custom model ID when no probed model matches
       await dom.click(trigger);
-      const searchInput2 = dom.container.querySelector('.composer-model-search') as HTMLInputElement;
+      const searchInput2 = dom.container.querySelector(
+        '.composer-model-search',
+      ) as HTMLInputElement;
       await dom.setInputValue(searchInput2, 'custom-pi-model');
       await dom.key(searchInput2, 'Enter');
       assert.equal(dom.container.querySelector('.composer-role-menu'), null);

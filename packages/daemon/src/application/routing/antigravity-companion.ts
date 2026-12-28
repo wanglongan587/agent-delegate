@@ -47,8 +47,7 @@ export function detectAntigravityCompanion(opts?: {
   const env = opts?.env ?? process.env;
   const home = opts?.userHomeDir ?? os.homedir();
   const platform = opts?.platform ?? process.platform;
-  const localAppData =
-    env['LOCALAPPDATA']?.trim() || path.join(home, 'AppData', 'Local');
+  const localAppData = env['LOCALAPPDATA']?.trim() || path.join(home, 'AppData', 'Local');
 
   const explicitAgentApi = env['AGENT_DELEGATE_ANTIGRAVITY_AGENTAPI_BIN']?.trim();
   const defaultAgentApi =
@@ -63,12 +62,7 @@ export function detectAntigravityCompanion(opts?: {
         : null;
 
   const explicitIde = env['AGENT_DELEGATE_AGY_BIN']?.trim();
-  const defaultWinIde = path.join(
-    localAppData,
-    'Programs',
-    'antigravity',
-    'Antigravity.exe',
-  );
+  const defaultWinIde = path.join(localAppData, 'Programs', 'antigravity', 'Antigravity.exe');
   const ideExecutablePath =
     explicitIde && isExistingFile(explicitIde)
       ? explicitIde
@@ -227,11 +221,7 @@ export async function handoffToAntigravityCompanion(
       // Usage: agentapi new-conversation [--model=...] [--title=<title>] [--profile=...] <prompt>
       await launcher(
         detected.agentApiPath,
-        [
-          'new-conversation',
-          ...(safeTitle.length > 0 ? [`--title=${safeTitle}`] : []),
-          cliPrompt,
-        ],
+        ['new-conversation', ...(safeTitle.length > 0 ? [`--title=${safeTitle}`] : []), cliPrompt],
         input.cwd,
       );
       return {

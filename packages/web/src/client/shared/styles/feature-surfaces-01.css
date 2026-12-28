@@ -66,7 +66,9 @@
     border-radius: var(--r-xs) var(--r-xs) 0 0;
     white-space: nowrap;
     flex: none;
-    transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      color 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .v6-ev-tab:hover {
@@ -97,7 +99,9 @@
   /* Keep maximize button quiet at rest in compact sidebar (visible on header hover/focus) */
   .v6-ev-head .v6-ev-max-quiet {
     opacity: 0;
-    transition: opacity 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      opacity 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .v6-ev-head:hover .v6-ev-max-quiet,
@@ -383,7 +387,9 @@
     color: var(--text-secondary);
     font-size: var(--fs-code);
     text-align: left;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .v6-outline-item:hover,

@@ -45,7 +45,11 @@ export function createCodexExecState(): CodexExecState {
 }
 
 type CodexExecParsed =
-  | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[]; readonly state: CodexExecState }
+  | {
+      readonly kind: 'events';
+      readonly events: readonly CanonicalAgentEvent[];
+      readonly state: CodexExecState;
+    }
   | { readonly kind: 'ignored'; readonly state: CodexExecState };
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -61,7 +65,11 @@ function num(v: unknown): number | undefined {
 }
 
 /** Returns a copy of `state` with the terminal fields updated. */
-function withTerminal(state: CodexExecState, terminal: CodexExecTerminalStatus, errorMessage: string | null): CodexExecState {
+function withTerminal(
+  state: CodexExecState,
+  terminal: CodexExecTerminalStatus,
+  errorMessage: string | null,
+): CodexExecState {
   return { ...state, terminal, errorMessage };
 }
 
@@ -121,7 +129,14 @@ function extractOutputText(value: unknown): string {
   }
   if (isRecord(value)) {
     const parts: string[] = [];
-    for (const key of ['message', 'reason', 'error', 'aggregatedOutput', 'stderr', 'output'] as const) {
+    for (const key of [
+      'message',
+      'reason',
+      'error',
+      'aggregatedOutput',
+      'stderr',
+      'output',
+    ] as const) {
       const candidate = value[key];
       if (typeof candidate === 'string' && candidate.trim().length > 0) {
         parts.push(candidate.trim());
@@ -253,7 +268,8 @@ export function parseCodexExecLine(
         const category: ToolCategory = categorizeTool(toolName);
         const exitCode = num(item['exit_code']) ?? null;
         const status = str(item['status']);
-        const isError = (exitCode !== null && exitCode !== 0) || (status.length > 0 && status !== 'completed');
+        const isError =
+          (exitCode !== null && exitCode !== 0) || (status.length > 0 && status !== 'completed');
         const output: Record<string, unknown> = { exitCode, status: status || null };
         if (typeof item['aggregated_output'] === 'string') {
           output['aggregatedOutput'] = item['aggregated_output'];
@@ -277,7 +293,13 @@ export function parseCodexExecLine(
         finished.add(itemId);
         let permissionDeniedError = next.permissionDeniedError;
         if (isError && permissionDeniedError === null) {
-          permissionDeniedError = classifyCodexExecPermissionDenial(toolName, category, status, exitCode, output);
+          permissionDeniedError = classifyCodexExecPermissionDenial(
+            toolName,
+            category,
+            status,
+            exitCode,
+            output,
+          );
         }
         next = { ...next, finishedTools: finished, permissionDeniedError };
         events.push(
@@ -304,7 +326,14 @@ export function parseCodexExecLine(
         const outputTokens = num(usageRec['output_tokens']);
         if (inputTokens !== undefined && outputTokens !== undefined) {
           const cachedInputTokens = num(usageRec['cached_input_tokens']);
-          next = { ...next, usage: { inputTokens, outputTokens, ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}) } };
+          next = {
+            ...next,
+            usage: {
+              inputTokens,
+              outputTokens,
+              ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+            },
+          };
           events.push(
             createCanonicalEvent({
               type: 'usage_updated',
@@ -325,7 +354,11 @@ export function parseCodexExecLine(
       // Keep a previously observed `error` line terminal (e.g. rate-limit emits
       // `error` then `turn.failed` then exits 1); the first terminal is authoritative.
       if (next.terminal === null) {
-        next = withTerminal(next, 'failed', str(error['message']) || 'codex exec reported turn.failed');
+        next = withTerminal(
+          next,
+          'failed',
+          str(error['message']) || 'codex exec reported turn.failed',
+        );
       }
       break;
     }
@@ -343,5 +376,7 @@ export function parseCodexExecLine(
       break;
   }
 
-  return events.length > 0 ? { kind: 'events', events, state: next } : { kind: 'ignored', state: next };
+  return events.length > 0
+    ? { kind: 'events', events, state: next }
+    : { kind: 'ignored', state: next };
 }

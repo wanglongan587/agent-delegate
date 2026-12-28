@@ -8,10 +8,8 @@ interface ModalProps {
   readonly onClose: () => void;
   readonly title: string;
   readonly subtitle?: string;
-  readonly headerActions?: ReactNode;
   readonly footer?: ReactNode;
   readonly maxWidth?: number;
-  readonly className?: string;
   readonly closeOnBackdrop?: boolean;
   readonly children?: ReactNode;
 }
@@ -21,10 +19,8 @@ export function Modal({
   onClose,
   title,
   subtitle,
-  headerActions,
   footer,
   maxWidth = 680,
-  className,
   closeOnBackdrop = true,
   children,
 }: ModalProps): ReactElement | null {
@@ -65,7 +61,7 @@ export function Modal({
     >
       <div
         ref={dialogRef}
-        className={`modal-dialog ui-surface ui-surface--overlay${className ? ` ${className}` : ''}`}
+        className="modal-dialog ui-surface ui-surface--overlay"
         data-elevation="overlay"
         role="dialog"
         aria-modal="true"
@@ -80,7 +76,6 @@ export function Modal({
             </h2>
             {subtitle ? <span className="modal-subtitle">{subtitle}</span> : null}
           </div>
-          {headerActions}
           <Button
             variant="ghost"
             size="sm"

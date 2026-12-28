@@ -9,7 +9,6 @@ import { categorizeTool, extractToolTargets } from '../../../domain/tools/tool-c
 import { projectToolInputForEvent } from '../../../domain/tools/tool-input-projector.js';
 import type { StdoutLineFrame } from '../../../ports/process-supervisor.js';
 
-
 export interface ClaudeParserEmitContext {
   readonly runId: string;
   readonly sessionId: string;
@@ -54,7 +53,9 @@ interface ClaudeParserSnapshot {
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
 }
 
 function asString(v: unknown): string | null {
@@ -74,7 +75,11 @@ function normalizeUsage(raw: unknown): ClaudeResultFrame['usage'] {
   const output = rec['output_tokens'];
   const cached = rec['cache_read_input_tokens'];
   const toInt = (v: unknown): number | undefined =>
-    typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : typeof v === 'bigint' && v >= 0n ? Number(v) : undefined;
+    typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+      ? v
+      : typeof v === 'bigint' && v >= 0n
+        ? Number(v)
+        : undefined;
   return {
     inputTokens: toInt(input),
     outputTokens: toInt(output),
@@ -110,7 +115,9 @@ export function usageFromClaudeResult(result: ClaudeResultFrame): {
   return {
     inputTokens: usage?.inputTokens ?? 0,
     outputTokens: usage?.outputTokens ?? 0,
-    ...(usage?.cachedInputTokens !== undefined ? { cachedInputTokens: usage.cachedInputTokens } : {}),
+    ...(usage?.cachedInputTokens !== undefined
+      ? { cachedInputTokens: usage.cachedInputTokens }
+      : {}),
     ...(result.totalCostUsd !== undefined ? { costUsd: result.totalCostUsd } : {}),
   };
 }
@@ -217,7 +224,11 @@ export class ClaudeStreamParser {
   }
 
   /** Feeds an already-parsed JSON object (unit-test seam; `ingest` is the runtime path). */
-  ingestValue(value: Record<string, unknown>, rawPointer: ReturnType<typeof toRawLogPointer>, ctx: ClaudeParserEmitContext): ClaudeParserEvent[] {
+  ingestValue(
+    value: Record<string, unknown>,
+    rawPointer: ReturnType<typeof toRawLogPointer>,
+    ctx: ClaudeParserEmitContext,
+  ): ClaudeParserEvent[] {
     const type = asString(value['type']);
     if (type === 'system') {
       const sid = asString(value['session_id']);

@@ -34,7 +34,9 @@
     color: var(--text-primary);
     box-shadow: var(--shadow-overlay);
     font-size: var(--fs-ui);
-    transition: opacity 160ms var(--ease-studio), transform 160ms var(--ease-studio);
+    transition:
+      opacity 160ms var(--ease-studio),
+      transform 160ms var(--ease-studio);
   }
 
   .v6-toast .mark {
@@ -58,7 +60,9 @@
 
   .toast[data-level='attend'],
   .toast.v6-toast[data-level='attend'] {
-    box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-overlay);
+    box-shadow:
+      inset 3px 0 0 0 var(--sig-attend),
+      var(--shadow-overlay);
   }
 
   @starting-style {

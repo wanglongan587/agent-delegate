@@ -15,10 +15,7 @@ import {
   routingReasonWord,
   toRoomMembers,
 } from './room-model.js';
-import {
-  engineConsequenceChips,
-  engineConsequenceDetailLines,
-} from './engine-consequences.js';
+import { engineConsequenceChips, engineConsequenceDetailLines } from './engine-consequences.js';
 
 function makeMember(id: string, displayName: string, enabled = true): RosterAgent {
   return {
@@ -68,14 +65,26 @@ function makeMessage(
   };
 }
 
-const MEMBERS = [makeMember('ag_mp', 'Main Planner'), makeMember('ag_ar', 'Architect'), makeMember('ag_sr', 'Security Reviewer')];
+const MEMBERS = [
+  makeMember('ag_mp', 'Main Planner'),
+  makeMember('ag_ar', 'Architect'),
+  makeMember('ag_sr', 'Security Reviewer'),
+];
 
 describe('M3 C1-A · 未回应推导（真实点名信号）', () => {
   it('用户点名且此后未发言 → 未回应；已发言 → 不算', () => {
     const messages = [
-      makeMessage(1, { senderType: 'user', content: '@Architect 你怎么看', mentionedAgentIds: ['ag_ar'] }),
+      makeMessage(1, {
+        senderType: 'user',
+        content: '@Architect 你怎么看',
+        mentionedAgentIds: ['ag_ar'],
+      }),
       makeMessage(2, { senderType: 'agent', senderAgentId: 'ag_mp', content: '我先说' }),
-      makeMessage(3, { senderType: 'user', content: '@Security Reviewer 呢', mentionedAgentIds: ['ag_sr'] }),
+      makeMessage(3, {
+        senderType: 'user',
+        content: '@Security Reviewer 呢',
+        mentionedAgentIds: ['ag_sr'],
+      }),
     ];
     const unanswered = deriveUnansweredMentions(MEMBERS, messages);
     assert.equal(unanswered.length, 2);
@@ -89,7 +98,11 @@ describe('M3 C1-A · 未回应推导（真实点名信号）', () => {
 
   it('被点名者此后发言 → 不再是未回应（真的推导，不是静态标记）', () => {
     const messages = [
-      makeMessage(1, { senderType: 'user', content: '@Architect 你怎么看', mentionedAgentIds: ['ag_ar'] }),
+      makeMessage(1, {
+        senderType: 'user',
+        content: '@Architect 你怎么看',
+        mentionedAgentIds: ['ag_ar'],
+      }),
       makeMessage(2, { senderType: 'agent', senderAgentId: 'ag_ar', content: '我回应了' }),
     ];
     assert.deepEqual(deriveUnansweredMentions(MEMBERS, messages), []);
@@ -97,8 +110,16 @@ describe('M3 C1-A · 未回应推导（真实点名信号）', () => {
 
   it('agent 发言里点名（与 daemon 同算法）也能推导，且不把自己的点名算进去', () => {
     const messages = [
-      makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_sr', content: '@Architect 这条你接' }),
-      makeMessage(2, { senderType: 'agent', senderAgentId: 'ag_mp', content: '@Main Planner 我自己' }),
+      makeMessage(1, {
+        senderType: 'agent',
+        senderAgentId: 'ag_sr',
+        content: '@Architect 这条你接',
+      }),
+      makeMessage(2, {
+        senderType: 'agent',
+        senderAgentId: 'ag_mp',
+        content: '@Main Planner 我自己',
+      }),
     ];
     const unanswered = deriveUnansweredMentions(MEMBERS, messages);
     assert.equal(unanswered.length, 1);
@@ -120,7 +141,11 @@ describe('M3 C1-A · 未回应推导（真实点名信号）', () => {
 
   it('未决区块文案由未回应推导生成；没有未回应时不写未决', () => {
     const messages = [
-      makeMessage(1, { senderType: 'user', content: '@Architect 你怎么看', mentionedAgentIds: ['ag_ar'] }),
+      makeMessage(1, {
+        senderType: 'user',
+        content: '@Architect 你怎么看',
+        mentionedAgentIds: ['ag_ar'],
+      }),
     ];
     const lines = deriveUnresolvedLines(deriveUnansweredMentions(MEMBERS, messages));
     assert.equal(lines.length, 1);
@@ -132,7 +157,11 @@ describe('M3 C1-A · 未回应推导（真实点名信号）', () => {
 describe('M3 C1-A · 下一位 + 理由', () => {
   it('下一位 ≠ 最后发言者；优先未回应的人', () => {
     const messages = [
-      makeMessage(1, { senderType: 'user', content: '@Security Reviewer 你怎么看', mentionedAgentIds: ['ag_sr'] }),
+      makeMessage(1, {
+        senderType: 'user',
+        content: '@Security Reviewer 你怎么看',
+        mentionedAgentIds: ['ag_sr'],
+      }),
       makeMessage(2, { senderType: 'agent', senderAgentId: 'ag_mp', content: '我先说' }),
     ];
     const next = deriveNextSpeaker({ members: MEMBERS, messages });
@@ -146,9 +175,17 @@ describe('M3 C1-A · 下一位 + 理由', () => {
 
   it('刚说完的人即使被点名未回应也不会被选回自己（排除最后发言者）', () => {
     const messages = [
-      makeMessage(1, { senderType: 'user', content: '@Main Planner 你怎么看', mentionedAgentIds: ['ag_mp'] }),
+      makeMessage(1, {
+        senderType: 'user',
+        content: '@Main Planner 你怎么看',
+        mentionedAgentIds: ['ag_mp'],
+      }),
       makeMessage(2, { senderType: 'agent', senderAgentId: 'ag_mp', content: '我说完了' }),
-      makeMessage(3, { senderType: 'user', content: '@Main Planner 再说一句', mentionedAgentIds: ['ag_mp'] }),
+      makeMessage(3, {
+        senderType: 'user',
+        content: '@Main Planner 再说一句',
+        mentionedAgentIds: ['ag_mp'],
+      }),
     ];
     const next = deriveNextSpeaker({ members: MEMBERS, messages });
     assert.ok(next !== null);
@@ -175,7 +212,9 @@ describe('M3 C1-A · 下一位 + 理由', () => {
 
     const solo = deriveNextSpeaker({
       members: [makeMember('ag_mp', 'Main Planner')],
-      messages: [makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_mp', content: '只有我' })],
+      messages: [
+        makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_mp', content: '只有我' }),
+      ],
     });
     assert.equal(solo, null);
   });
@@ -183,7 +222,9 @@ describe('M3 C1-A · 下一位 + 理由', () => {
   it('点名（C3-A）= 选人 + 诚实理由，且只在发出消息后才生效', () => {
     const next = deriveNextSpeaker({
       members: MEMBERS,
-      messages: [makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_mp', content: '我说完了' })],
+      messages: [
+        makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_mp', content: '我说完了' }),
+      ],
       pickedAgentId: 'ag_ar',
     });
     assert.ok(next !== null);
@@ -202,7 +243,10 @@ describe('M3 C2-A · 路由理由中文词典', () => {
     }
     assert.equal(routingReasonWord('agent_mention'), '你点名了这位成员');
     assert.equal(routingReasonWord('relay_mention'), '被上一位的发言点名接力');
-    assert.equal(routingReasonWord('default_responder_unavailable'), '指定的默认回复者不可用，回退给房间第一位成员');
+    assert.equal(
+      routingReasonWord('default_responder_unavailable'),
+      '指定的默认回复者不可用，回退给房间第一位成员',
+    );
     assert.equal(routingReasonWord(undefined), '路由理由未记录');
   });
 });
@@ -250,12 +294,22 @@ describe('M3 C6-A · 引擎两条后果 chip（按事实）', () => {
 describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步与默认成员排序', () => {
   it('M14-017: 引擎不可用的成员（available=false）不进入 deriveNextSpeaker 与未回应候选', () => {
     const members = [
-      { id: 'ag_mp', displayName: 'Main Planner', enabled: true, available: false, unavailableLabel: '额度耗尽' },
+      {
+        id: 'ag_mp',
+        displayName: 'Main Planner',
+        enabled: true,
+        available: false,
+        unavailableLabel: '额度耗尽',
+      },
       { id: 'ag_ar', displayName: 'Architect', enabled: true, available: true },
       { id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true },
     ];
     const messages = [
-      makeMessage(1, { senderType: 'user', content: '@Main Planner 先看下', mentionedAgentIds: ['ag_mp'] }),
+      makeMessage(1, {
+        senderType: 'user',
+        content: '@Main Planner 先看下',
+        mentionedAgentIds: ['ag_mp'],
+      }),
       makeMessage(2, { senderType: 'agent', senderAgentId: 'ag_ar', content: '我先补充' }),
     ];
     assert.deepEqual(deriveUnansweredMentions(members, messages), []);
@@ -268,7 +322,9 @@ describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步�
   it('M14-039: 中英文混排文案补齐空格（如「轮到 Main Planner 补充」）', () => {
     const next = deriveNextSpeaker({
       members: MEMBERS,
-      messages: [makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_ar', content: '我先说' })],
+      messages: [
+        makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_ar', content: '我先说' }),
+      ],
     });
     assert.ok(next !== null);
     assert.equal(next!.agentName, 'Main Planner');
@@ -276,7 +332,11 @@ describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步�
 
     const lines = deriveUnresolvedLines(
       deriveUnansweredMentions(MEMBERS, [
-        makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_sr', content: '@Architect 怎么看' }),
+        makeMessage(1, {
+          senderType: 'agent',
+          senderAgentId: 'ag_sr',
+          content: '@Architect 怎么看',
+        }),
       ]),
     );
     assert.equal(lines[0], 'Security Reviewer 点名了 Architect，Architect 此后还没有发言');
@@ -286,7 +346,11 @@ describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步�
     assert.equal(formatRoomMentionToken('Main Planner'), '@"Main Planner"');
     assert.equal(formatRoomMentionToken('Architect'), '@Architect');
 
-    const members = MEMBERS.map((m) => ({ id: m.id, displayName: m.displayName, enabled: m.enabled }));
+    const members = MEMBERS.map((m) => ({
+      id: m.id,
+      displayName: m.displayName,
+      enabled: m.enabled,
+    }));
     assert.equal(derivePickedAgentFromDraft('@"Main Planner" 看下接口', members), 'ag_mp');
     assert.equal(derivePickedAgentFromDraft('@Main Planner 看下接口', members), 'ag_mp');
     assert.equal(derivePickedAgentFromDraft('普通提问', members), null);
@@ -307,11 +371,7 @@ describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步�
     assert.equal(cancelled.replaced, true);
     assert.equal(cancelled.nextDraft, '前面背景 后面补充');
 
-    const userEdited = replaceOrRemoveAutoMentionToken(
-      '用户已手动改写的句子',
-      '@Architect',
-      null,
-    );
+    const userEdited = replaceOrRemoveAutoMentionToken('用户已手动改写的句子', '@Architect', null);
     assert.equal(userEdited.replaced, false);
     assert.equal(userEdited.nextDraft, '用户已手动改写的句子');
   });
@@ -366,8 +426,17 @@ describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步�
     };
     const agents: RosterAgent[] = [
       { ...makeMember('ag_ar', 'Architect'), adapterId: 'codex', canDelegate: false },
-      { ...makeMember('ag_unavail', 'Claude Reviewer'), adapterId: 'claude-code', canDelegate: false },
-      { ...makeMember('ag_mp', 'Main Planner'), adapterId: 'codex', canDelegate: true, isBuiltinPreset: true },
+      {
+        ...makeMember('ag_unavail', 'Claude Reviewer'),
+        adapterId: 'claude-code',
+        canDelegate: false,
+      },
+      {
+        ...makeMember('ag_mp', 'Main Planner'),
+        adapterId: 'codex',
+        canDelegate: true,
+        isBuiltinPreset: true,
+      },
       { ...makeMember('ag_qa', 'QA Specialist'), adapterId: 'codex', canDelegate: false },
     ];
 
@@ -383,8 +452,18 @@ describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步�
 
     const mapped = toRoomMembers(
       [
-        { channelId: 'ch_1', rosterAgentId: 'ag_unavail', roleInRoom: null, addedAt: '2026-12-19T00:00:00.000Z' },
-        { channelId: 'ch_1', rosterAgentId: 'ag_mp', roleInRoom: null, addedAt: '2026-12-19T00:00:00.000Z' },
+        {
+          channelId: 'ch_1',
+          rosterAgentId: 'ag_unavail',
+          roleInRoom: null,
+          addedAt: '2026-12-19T00:00:00.000Z',
+        },
+        {
+          channelId: 'ch_1',
+          rosterAgentId: 'ag_mp',
+          roleInRoom: null,
+          addedAt: '2026-12-19T00:00:00.000Z',
+        },
       ],
       agents,
       drivers,

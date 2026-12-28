@@ -1,6 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DaemonInfo, EventsPageResponse, ProcessBackend } from '@agent-delegate/contracts';
-import type { AttachSubscriberPortOptions as AttachSubscriberOptions, BusSubscriberTransportPort as BusSubscriberTransport, EventBusSubscriberSessionPort as EventBusSubscriberSession } from '../../ports/runtime.js';
+import type {
+  AttachSubscriberPortOptions as AttachSubscriberOptions,
+  BusSubscriberTransportPort as BusSubscriberTransport,
+  EventBusSubscriberSessionPort as EventBusSubscriberSession,
+} from '../../ports/runtime.js';
 import type { StatePaths } from '../../config/state-paths.js';
 import type { ListEventsAfterSeqOptionsPort as ListEventsAfterSeqOptions } from '../../ports/repositories.js';
 import type { LoopbackSecurityPolicy } from '../../security/headers.js';

@@ -105,10 +105,7 @@ export async function startTier1DelegationImpl(
   let updatedChannel: PlannerChannel | null;
 
   try {
-    const requirementCardId = resolveChannelRequirementCardId(
-      ctx.requirementCardsRepo,
-      channel.id,
-    );
+    const requirementCardId = resolveChannelRequirementCardId(ctx.requirementCardsRepo, channel.id);
     const tx = ctx.store.withTransaction(() => {
       const plan = ctx.executionPlansRepo.create({
         id: planId,

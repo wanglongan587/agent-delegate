@@ -57,9 +57,7 @@ function tryFsyncDirectory(dirPath: string): void {
   let dirFd: number | undefined;
   try {
     const flags =
-      fs.constants.O_RDONLY |
-      (fs.constants.O_DIRECTORY ?? 0) |
-      (fs.constants.O_NOFOLLOW ?? 0);
+      fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0) | (fs.constants.O_NOFOLLOW ?? 0);
     dirFd = fs.openSync(dirPath, flags);
     fs.fsyncSync(dirFd);
   } catch {
@@ -124,9 +122,7 @@ export function ensurePrivateDirectory(dirPath: string): void {
   }
 
   const openFlags =
-    fs.constants.O_RDONLY |
-    (fs.constants.O_DIRECTORY ?? 0) |
-    (fs.constants.O_NOFOLLOW ?? 0);
+    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0) | (fs.constants.O_NOFOLLOW ?? 0);
 
   let fd: number;
   try {
@@ -246,9 +242,7 @@ export function openExistingRegularFileNoFollow(
   }
 
   const openFlags =
-    fs.constants.O_RDONLY |
-    (fs.constants.O_NOFOLLOW ?? 0) |
-    (fs.constants.O_NONBLOCK ?? 0);
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
 
   let fd: number;
   try {

@@ -115,7 +115,9 @@ export function RightWorkbenchNonViewerTab({
       channelId={effectiveChannelId}
       cards={effectiveChannelId !== null ? (roomCardsByChannelId[effectiveChannelId] ?? []) : []}
       cardsLoading={
-        effectiveChannelId !== null ? (roomCardsLoadingByChannelId[effectiveChannelId] ?? false) : false
+        effectiveChannelId !== null
+          ? (roomCardsLoadingByChannelId[effectiveChannelId] ?? false)
+          : false
       }
       cardsError={
         effectiveChannelId !== null ? (roomCardsErrorByChannelId[effectiveChannelId] ?? null) : null

@@ -149,10 +149,7 @@ export async function executeInboxSteer(
   await deps.refresh();
 }
 
-export async function executeInboxStop(
-  deps: InboxDelegatorDeps,
-  channelId: string,
-): Promise<void> {
+export async function executeInboxStop(deps: InboxDelegatorDeps, channelId: string): Promise<void> {
   const res = await useChatStore.getState().abortChannel(channelId);
   const clearedMsg =
     typeof res?.clearedQueueCount === 'number' && res.clearedQueueCount > 0
@@ -200,7 +197,10 @@ export function executeInboxOpenSubtask(subtaskId: string | null, planId?: strin
     const app = useAppStore.getState();
     if (app.activeView !== 'workspaces') app.setActiveView('workspaces');
     if (planId && usePlanStore.getState().planDetailsById[planId] === undefined) {
-      void usePlanStore.getState().loadPlanDetail(planId).catch(() => {});
+      void usePlanStore
+        .getState()
+        .loadPlanDetail(planId)
+        .catch(() => {});
     }
   }
   useChatStore.getState().openSubtaskDrawer(subtaskId);

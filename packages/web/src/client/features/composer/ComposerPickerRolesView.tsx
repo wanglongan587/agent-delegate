@@ -135,9 +135,7 @@ export function ComposerPickerRolesView({
             const selected = routingGroupPersisted
               ? !isAutoRoutingActive && activeRole?.id === agent.id
               : activeRole?.id === agent.id;
-            const agentEngine = driversModels?.engines.find(
-              (e) => e.adapterId === agent.adapterId,
-            );
+            const agentEngine = driversModels?.engines.find((e) => e.adapterId === agent.adapterId);
             const agentAvailability =
               agentEngine !== undefined ? getEngineAvailability(agentEngine) : null;
             const agentUnavailable = agentAvailability !== null && !agentAvailability.usable;
@@ -191,10 +189,7 @@ export function ComposerPickerRolesView({
                     {shortEngineTabLabel(agent.adapterId)}
                   </span>
                   {agentUnavailable ? (
-                    <span
-                      className="composer-role-chip__alert-dot"
-                      aria-label="默认引擎不可用"
-                    />
+                    <span className="composer-role-chip__alert-dot" aria-label="默认引擎不可用" />
                   ) : null}
                   <span className="composer-picker-check-slot" aria-hidden="true">
                     {selected ? <Check size={14} strokeWidth={1.9} /> : null}

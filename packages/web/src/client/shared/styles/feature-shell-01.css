@@ -19,9 +19,15 @@
     --sidebar-w: 260px;
     --sig-attend-dot: #c2610c;
     /* Unified cross-platform authoritative typography stack (synced across docs, prototype & app) */
-    --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-    --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-    --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
+    --font-sans:
+      'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Text',
+      'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+    --font-display:
+      'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', -apple-system,
+      BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+    --font-mono:
+      'Cascadia Mono', 'SF Mono', 'Consolas', 'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei UI',
+      ui-monospace, monospace;
   }
 
   @media (max-width: 1319px) {
@@ -61,14 +67,14 @@
     --accent-ink-invert-fg: #ffffff;
     --accent-ink-invert-hover: #48505d;
     --scrollbar-thumb: rgba(100, 116, 139, 0.35);
-    --sig-attend: #9A4A06;
-    --sig-attend-ink: #9A4A06;
+    --sig-attend: #9a4a06;
+    --sig-attend-ink: #9a4a06;
     --sig-attend-dot: #c2610c;
     --sig-attend-soft: #fff0d7;
     --sig-verify: #2f6bff;
-    --sig-verify-solid: #2B63F2;
-    --sig-verify-solid-fg: #FFFFFF;
-    --sig-verify-solid-hover: #2152D4;
+    --sig-verify-solid: #2b63f2;
+    --sig-verify-solid-fg: #ffffff;
+    --sig-verify-solid-hover: #2152d4;
     --sig-verify-soft: rgba(47, 107, 255, 0.1);
     --sig-add: #15803d;
     --sig-add-soft: rgba(21, 128, 61, 0.1);
@@ -103,16 +109,16 @@
     --tok-fn: var(--text-secondary);
     --tok-attr: var(--text-secondary);
 
-    --engine-claude-bg: #D97757;
-    --engine-claude-fg: #FFFFFF;
-    --engine-codex-bg: #262B35;
-    --engine-codex-fg: #F9FAFB;
+    --engine-claude-bg: #d97757;
+    --engine-claude-fg: #ffffff;
+    --engine-codex-bg: #262b35;
+    --engine-codex-fg: #f9fafb;
     --engine-opencode-bg: #465675;
-    --engine-opencode-fg: #FFFFFF;
-    --engine-pi-bg: #6E5A8A;
-    --engine-pi-fg: #FFFFFF;
-    --engine-antigravity-bg: #3B6FD8;
-    --engine-antigravity-fg: #FFFFFF;
+    --engine-opencode-fg: #ffffff;
+    --engine-pi-bg: #6e5a8a;
+    --engine-pi-fg: #ffffff;
+    --engine-antigravity-bg: #3b6fd8;
+    --engine-antigravity-fg: #ffffff;
   }
 
   :root[data-theme='dark'] {
@@ -145,9 +151,9 @@
     --accent-ink-invert-hover: #a6aebc;
     --scrollbar-thumb: rgba(148, 163, 184, 0.3);
     --sig-verify: #6e9bff;
-    --sig-verify-solid: #2B63F2;
-    --sig-verify-solid-fg: #FFFFFF;
-    --sig-verify-solid-hover: #2152D4;
+    --sig-verify-solid: #2b63f2;
+    --sig-verify-solid-fg: #ffffff;
+    --sig-verify-solid-hover: #2152d4;
     --sig-verify-soft: rgba(110, 155, 255, 0.16);
     --sig-attend: #f0a34b;
     --sig-attend-ink: #f0a34b;
@@ -186,16 +192,16 @@
     --tok-fn: var(--text-secondary);
     --tok-attr: var(--text-secondary);
 
-    --engine-claude-bg: #C96A4B;
-    --engine-claude-fg: #FFFFFF;
-    --engine-codex-bg: #363D4A;
-    --engine-codex-fg: #F3F5F8;
+    --engine-claude-bg: #c96a4b;
+    --engine-claude-fg: #ffffff;
+    --engine-codex-bg: #363d4a;
+    --engine-codex-fg: #f3f5f8;
     --engine-opencode-bg: #526487;
-    --engine-opencode-fg: #FFFFFF;
-    --engine-pi-bg: #7C679B;
-    --engine-pi-fg: #FFFFFF;
-    --engine-antigravity-bg: #4A7DE0;
-    --engine-antigravity-fg: #FFFFFF;
+    --engine-opencode-fg: #ffffff;
+    --engine-pi-bg: #7c679b;
+    --engine-pi-fg: #ffffff;
+    --engine-antigravity-bg: #4a7de0;
+    --engine-antigravity-fg: #ffffff;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -229,9 +235,9 @@
       --accent-ink-invert-hover: #a6aebc;
       --scrollbar-thumb: rgba(148, 163, 184, 0.3);
       --sig-verify: #6e9bff;
-      --sig-verify-solid: #2B63F2;
-      --sig-verify-solid-fg: #FFFFFF;
-      --sig-verify-solid-hover: #2152D4;
+      --sig-verify-solid: #2b63f2;
+      --sig-verify-solid-fg: #ffffff;
+      --sig-verify-solid-hover: #2152d4;
       --sig-verify-soft: rgba(110, 155, 255, 0.16);
       --sig-attend: #f0a34b;
       --sig-attend-ink: #f0a34b;
@@ -268,16 +274,16 @@
       --tok-fn: var(--text-secondary);
       --tok-attr: var(--text-secondary);
 
-      --engine-claude-bg: #C96A4B;
-      --engine-claude-fg: #FFFFFF;
-      --engine-codex-bg: #363D4A;
-      --engine-codex-fg: #F3F5F8;
+      --engine-claude-bg: #c96a4b;
+      --engine-claude-fg: #ffffff;
+      --engine-codex-bg: #363d4a;
+      --engine-codex-fg: #f3f5f8;
       --engine-opencode-bg: #526487;
-      --engine-opencode-fg: #FFFFFF;
-      --engine-pi-bg: #7C679B;
-      --engine-pi-fg: #FFFFFF;
-      --engine-antigravity-bg: #4A7DE0;
-      --engine-antigravity-fg: #FFFFFF;
+      --engine-opencode-fg: #ffffff;
+      --engine-pi-bg: #7c679b;
+      --engine-pi-fg: #ffffff;
+      --engine-antigravity-bg: #4a7de0;
+      --engine-antigravity-fg: #ffffff;
     }
   }
 

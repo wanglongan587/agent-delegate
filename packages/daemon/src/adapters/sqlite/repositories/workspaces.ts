@@ -148,9 +148,7 @@ export class WorkspacesRepository {
         ...(patch.worktreeInitHook !== undefined
           ? { worktreeInitHook: patch.worktreeInitHook }
           : {}),
-        ...(patch.worktreeInclude !== undefined
-          ? { worktreeInclude: patch.worktreeInclude }
-          : {}),
+        ...(patch.worktreeInclude !== undefined ? { worktreeInclude: patch.worktreeInclude } : {}),
         ...(patch.memoryPath !== undefined ? { memoryPath: patch.memoryPath } : {}),
         ...(patch.linkedRepoDocPaths !== undefined
           ? { linkedRepoDocPaths: patch.linkedRepoDocPaths }

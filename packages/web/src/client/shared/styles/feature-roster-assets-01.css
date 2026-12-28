@@ -206,7 +206,10 @@
     color: var(--text-secondary);
     cursor: pointer;
     white-space: nowrap;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio);
   }
 
   .assets-doc__copy-path:hover {

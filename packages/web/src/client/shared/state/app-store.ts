@@ -21,11 +21,7 @@ import {
 } from './app-store-types.js';
 import { buildAppWorkspaceDiffSlice } from './app-workspace-diff-slice.js';
 
-export {
-  applyThemePreferenceToDocument,
-  type DaemonReconnectedInfo,
-  makeScopedDiffKey,
-};
+export { applyThemePreferenceToDocument, type DaemonReconnectedInfo, makeScopedDiffKey };
 
 export function createAppStore(deps: AppStoreDeps) {
   const autoDismissMs = deps.notificationAutoDismissMs ?? 4000;
@@ -147,9 +143,7 @@ export function registerReplayTruncatedListener(listener: ReplayTruncatedListene
 type DaemonReconnectedListener = (info: DaemonReconnectedInfo) => void | Promise<void>;
 const daemonReconnectedListeners = new Set<DaemonReconnectedListener>();
 
-export function registerDaemonReconnectedListener(
-  listener: DaemonReconnectedListener,
-): () => void {
+export function registerDaemonReconnectedListener(listener: DaemonReconnectedListener): () => void {
   daemonReconnectedListeners.add(listener);
   return () => {
     daemonReconnectedListeners.delete(listener);
@@ -201,7 +195,10 @@ export function getSharedWsClient(): DaemonWsClient {
         useAppStore.getState().setWsStatus(status, latestSeqId);
       },
       onReplayTruncated: () => {
-        void useAppStore.getState().handleReplayTruncated().catch(() => {});
+        void useAppStore
+          .getState()
+          .handleReplayTruncated()
+          .catch(() => {});
       },
       onUnauthorized: (reason) => {
         useAppStore.getState().logout(reason);

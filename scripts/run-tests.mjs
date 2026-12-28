@@ -108,7 +108,9 @@ const hasConcurrencyFlag = passthroughArgs.some(
 );
 
 const normalizedExtraArgs = passthroughArgs.map((arg) =>
-  arg.startsWith('--concurrency=') ? `--test-concurrency=${arg.slice('--concurrency='.length)}` : arg,
+  arg.startsWith('--concurrency=')
+    ? `--test-concurrency=${arg.slice('--concurrency='.length)}`
+    : arg,
 );
 
 const hasReporterFlag = normalizedExtraArgs.some(

@@ -89,9 +89,14 @@ export function readJsonRequestBody<T = unknown>(
     const declaredLength = Number(contentLengthRaw.trim());
     if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
       return Promise.reject(
-        new HttpRequestError(413, 'PAYLOAD_TOO_LARGE', 'Request body exceeds maximum allowed size.', {
-          extraHeaders: { Connection: 'close' },
-        }),
+        new HttpRequestError(
+          413,
+          'PAYLOAD_TOO_LARGE',
+          'Request body exceeds maximum allowed size.',
+          {
+            extraHeaders: { Connection: 'close' },
+          },
+        ),
       );
     }
   }

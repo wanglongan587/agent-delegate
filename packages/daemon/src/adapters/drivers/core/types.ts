@@ -15,7 +15,21 @@ import {
   SteerFallbackError,
 } from '../../../ports/agent-driver.js';
 
-export {type AgentDriver, type DriverExecutionMode, type DriverImageAttachment, DriverNotFoundError, type DriverProbeOptions, DriverRegistryError, type DriverTurnHandle, type DriverTurnRequest, type DriverTurnResult, type DriverTurnTerminalStatus, type DriverTurnUsage, InvalidSessionIdError, resolveAdapterBinary, SteerFallbackError
+export {
+  type AgentDriver,
+  type DriverExecutionMode,
+  type DriverImageAttachment,
+  DriverNotFoundError,
+  type DriverProbeOptions,
+  DriverRegistryError,
+  type DriverTurnHandle,
+  type DriverTurnRequest,
+  type DriverTurnResult,
+  type DriverTurnTerminalStatus,
+  type DriverTurnUsage,
+  InvalidSessionIdError,
+  resolveAdapterBinary,
+  SteerFallbackError,
 };
 
 type McpAuthConfigErrorCode =

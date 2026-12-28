@@ -199,7 +199,7 @@ export function validateIncomingImageFiles(
       continue;
     }
     remainingSlots -= 1;
-    const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1] ?? 'png';
+    const ext = mimeType === 'image/jpeg' ? 'jpg' : (mimeType.split('/')[1] ?? 'png');
     const fallbackName = `image-${Date.now()}-${accepted.length + 1}.${ext}`;
     accepted.push({
       id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

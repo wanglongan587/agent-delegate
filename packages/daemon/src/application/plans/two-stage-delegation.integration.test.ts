@@ -1035,9 +1035,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
       assert.equal(manualReq.model, 'gpt-6.3-astra');
       assert.equal(manualReq.reasoningEffort, 'xhigh');
       const chMsgsAfterManual = store.repos.messages.listByChannel(ch.id);
-      const manualAgentMsg = [...chMsgsAfterManual]
-        .reverse()
-        .find((m) => m.senderType === 'agent');
+      const manualAgentMsg = [...chMsgsAfterManual].reverse().find((m) => m.senderType === 'agent');
       assert.equal(manualAgentMsg?.metadata.routingReceipt?.manualOverride, true);
       assert.equal(manualAgentMsg?.metadata.routingReceipt?.selectedAdapterId, 'codex');
       assert.equal(manualAgentMsg?.metadata.routingReceipt?.selectedModel, 'gpt-6.3-astra');
@@ -1058,9 +1056,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
           !orchestrator.isChannelBusy(ch.id),
       );
       const chMsgsAfterFail = store.repos.messages.listByChannel(ch.id);
-      const failSysMsg = [...chMsgsAfterFail]
-        .reverse()
-        .find((m) => m.senderType === 'system');
+      const failSysMsg = [...chMsgsAfterFail].reverse().find((m) => m.senderType === 'system');
       assert.ok(failSysMsg, 'Failed specialist turn must persist a system failure message');
       assert.equal(failSysMsg?.metadata.routingReceipt?.selectedAdapterId, 'codex');
       assert.equal(failSysMsg?.metadata.routingReceipt?.selectedModel, 'gpt-6.3-astra');

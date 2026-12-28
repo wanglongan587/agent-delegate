@@ -1,4 +1,9 @@
-import type { Channel, ExecutionPlan, GroupRoutingReasonCode, Workspace } from '@agent-delegate/contracts';
+import type {
+  Channel,
+  ExecutionPlan,
+  GroupRoutingReasonCode,
+  Workspace,
+} from '@agent-delegate/contracts';
 import {
   ArrowRight,
   CheckCircle2,
@@ -6,7 +11,6 @@ import {
   ExternalLink,
   FileCode2,
   FileText,
-  GitBranch,
   MoreHorizontal,
   PanelRight,
   SquareTerminal,
@@ -157,13 +161,6 @@ export function StreamHeaderBar(props: StreamHeaderBarProps): ReactElement {
     pushNotification,
   } = props;
 
-  const topologySidebarOpen = useAppStore((s) => s.topologySidebarOpen);
-  const hasLiveTopologyReceipt = useAppStore(
-    (s) => s.latestRoutingReceiptByChannelId[activeChannel.id] !== undefined,
-  );
-  const openTopologySidebar = useAppStore((s) => s.openTopologySidebar);
-  const closeTopologySidebar = useAppStore((s) => s.closeTopologySidebar);
-
   const showReadyToMergeBanner =
     activeChannel.type === 'planner' &&
     activePlannerPlan !== null &&
@@ -306,37 +303,17 @@ export function StreamHeaderBar(props: StreamHeaderBarProps): ReactElement {
               </div>
             </>
           ) : (
-            <>
-              <button
-                id="btn-toggle-topology"
-                type="button"
-                className={`btn btn--sm btn--ghost${topologySidebarOpen ? ' is-active' : ''}`}
-                aria-label={topologySidebarOpen ? '收起委派拓扑边栏' : '打开委派拓扑边栏'}
-                aria-pressed={topologySidebarOpen}
-                title="右侧实时委派拓扑边栏"
-                onClick={() => {
-                  if (topologySidebarOpen) closeTopologySidebar();
-                  else openTopologySidebar(null);
-                }}
-              >
-                <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
-                <span>拓扑</span>
-                {hasLiveTopologyReceipt && channelPresence === 'run' ? (
-                  <span className="status-dot status-dot--run status-dot--pulse" aria-hidden="true" />
-                ) : null}
-              </button>
-              <button
-                id="btn-toggle-syslog"
-                type="button"
-                className={`btn btn--sm btn--icon btn--ghost${dockOpen ? ' is-active' : ''}`}
-                aria-label="系统日志"
-                aria-pressed={dockOpen}
-                title="系统日志（内部事件，不进对话流）"
-                onClick={toggleSystemLogDock}
-              >
-                <SquareTerminal size={14} strokeWidth={1.6} aria-hidden="true" />
-              </button>
-            </>
+            <button
+              id="btn-toggle-syslog"
+              type="button"
+              className={`btn btn--sm btn--icon btn--ghost${dockOpen ? ' is-active' : ''}`}
+              aria-label="系统日志"
+              aria-pressed={dockOpen}
+              title="系统日志（内部事件，不进对话流）"
+              onClick={toggleSystemLogDock}
+            >
+              <SquareTerminal size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
           )}
           {activeChannel.type !== 'group' && changedFileCount > 0 ? (
             <button

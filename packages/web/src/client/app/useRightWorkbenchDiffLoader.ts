@@ -294,10 +294,10 @@ export function useRightWorkbenchDiffLoader({
       ? subtaskDiffState.subtaskId === activeSubtaskDiffId
         ? (subtaskDiffState.diff ?? undefined)
         : undefined
-      : currentScopedDiff ??
+      : (currentScopedDiff ??
         (effectiveScope === 'all_plan' && reviewBindsCurrentPlan && reviewDiff !== null
           ? reviewDiff
-          : undefined);
+          : undefined));
   const effectiveLoadingDiff =
     activeSubtaskDiffId !== null
       ? subtaskDiffState.subtaskId === activeSubtaskDiffId
@@ -362,7 +362,8 @@ export function useRightWorkbenchDiffLoader({
             planDiff,
             {
               scopeLabel: '计划总计',
-              targetPath: activePlan?.integrationWorktreePath ?? selectedWorkspace?.repoPath ?? null,
+              targetPath:
+                activePlan?.integrationWorktreePath ?? selectedWorkspace?.repoPath ?? null,
               targetBranch: activePlan?.targetBranch ?? selectedWorkspace?.defaultBranch ?? 'main',
             },
           );

@@ -30,8 +30,7 @@ function useCompactSettingsHeader(): boolean {
 
   useEffect(() => {
     const mql =
-      typeof globalThis.window !== 'undefined' &&
-      typeof globalThis.window.matchMedia === 'function'
+      typeof globalThis.window !== 'undefined' && typeof globalThis.window.matchMedia === 'function'
         ? globalThis.window.matchMedia(COMPACT_SETTINGS_HEADER_QUERY)
         : null;
     const sync = (): void => setCompact(read());
@@ -116,7 +115,11 @@ function NarrowSplitSwitch({
  * Single 44px stage header used for Settings / Inbox / Assets views and narrow-viewport Diff pane.
  * Never stacked on top of #center-header in the live workspace stream view.
  */
-export function StageHeader({ mode = 'auto' }: { readonly mode?: 'auto' | 'standalone' }): ReactElement {
+export function StageHeader({
+  mode = 'auto',
+}: {
+  readonly mode?: 'auto' | 'standalone';
+}): ReactElement {
   const activeView = useAppStore((s) => s.activeView);
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const settingsSection = useAppStore((s) => s.settingsSection);
@@ -177,17 +180,20 @@ export function StageHeader({ mode = 'auto' }: { readonly mode?: 'auto' | 'stand
     });
   }
 
-  const utilities = activeView === 'settings' || sidebarCollapsed || narrowViewport ? (
-    <div className="stage-header__utilities">
-      <HeaderSearchCompactButton
-        forceVisible={activeView === 'settings'}
-        labeled={activeView === 'settings'}
-      />
-      <HeaderAttendPill
-        forceVisible={activeView === 'settings' ? true : mode === 'standalone' ? false : undefined}
-      />
-    </div>
-  ) : null;
+  const utilities =
+    activeView === 'settings' || sidebarCollapsed || narrowViewport ? (
+      <div className="stage-header__utilities">
+        <HeaderSearchCompactButton
+          forceVisible={activeView === 'settings'}
+          labeled={activeView === 'settings'}
+        />
+        <HeaderAttendPill
+          forceVisible={
+            activeView === 'settings' ? true : mode === 'standalone' ? false : undefined
+          }
+        />
+      </div>
+    ) : null;
 
   const crumb = (
     <div id="topbar-breadcrumb" className="stage-header__crumb">
@@ -201,7 +207,9 @@ export function StageHeader({ mode = 'auto' }: { readonly mode?: 'auto' | 'stand
       ) : activeView === 'settings' ? (
         <>
           <span className="muted">设置</span>
-          <span className="muted" aria-hidden="true">/</span>
+          <span className="muted" aria-hidden="true">
+            /
+          </span>
           <strong>{SETTINGS_LABELS[settingsSection]}</strong>
         </>
       ) : selectedWorkspace !== null ? (

@@ -10,8 +10,14 @@ import {
 } from '@agent-delegate/contracts';
 import type { DriverRunService } from '../runs/index.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
-import type { ChannelMembersRepositoryPort as ChannelMembersRepository, ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
-import type { MessagesRepositoryPort as MessagesRepository, RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository } from '../../ports/repositories.js';
+import type {
+  ChannelMembersRepositoryPort as ChannelMembersRepository,
+  ChannelsRepositoryPort as ChannelsRepository,
+} from '../../ports/repositories.js';
+import type {
+  MessagesRepositoryPort as MessagesRepository,
+  RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository,
+} from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';

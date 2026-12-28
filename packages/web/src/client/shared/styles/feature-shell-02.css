@@ -50,7 +50,9 @@
     transform: translateY(-50%);
     background: var(--bg-sidebar);
     opacity: 0;
-    transition: opacity 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      opacity 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .v6-brand:hover .sidebar-collapse-btn,
@@ -135,7 +137,10 @@
     color: var(--text-secondary);
     font-size: var(--fs-ui);
     font-weight: 500;
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio), box-shadow 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio),
+      box-shadow 130ms var(--ease-studio);
   }
 
   .v6-surface-btn svg {
@@ -152,7 +157,9 @@
     background: var(--bg-surface);
     color: var(--text-primary);
     font-weight: 600;
-    box-shadow: var(--v6-paper-shadow), inset 0 0 0 1px var(--border-hairline);
+    box-shadow:
+      var(--v6-paper-shadow),
+      inset 0 0 0 1px var(--border-hairline);
   }
 
   .v6-surface-btn .attend-count {
@@ -198,7 +205,9 @@
     min-width: 0;
     flex: 1;
     border-radius: var(--r-sm);
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio);
   }
 
   .left-sidebar .ws-header-row:hover .ws-header,
@@ -292,7 +301,10 @@
     min-height: 38px;
     padding: 4px 10px 4px 17px;
     border-radius: var(--r-sm);
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio), box-shadow 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio),
+      box-shadow 130ms var(--ease-studio);
   }
 
   .left-sidebar .thread-row:not(.is-active):hover .thread-item,
@@ -338,7 +350,9 @@
   }
 
   /* Keep active row crisp like Prototype: show row actions only on hover/keyboard-focus and hide right tag so they never collide */
-  .left-sidebar .thread-row.is-active:not(:hover):not(:has(:focus-visible)):not(.is-actions-open) .thread-row-actions {
+  .left-sidebar
+    .thread-row.is-active:not(:hover):not(:has(:focus-visible)):not(.is-actions-open)
+    .thread-row-actions {
     opacity: 0;
     pointer-events: none;
   }
@@ -352,11 +366,15 @@
   /* 悬停/聚焦/展开操作簇时为它预留宽度：标题靠自身的 ellipsis 截断，而不是被绝对定位的操作簇盖住。
      操作簇 = 3×24px 按钮 + 2×2px 间距 + 6px 左内边距 + 8px 右偏移 = 90px；
      减去 .thread-item 自身的 10px 右内边距后需 80px，再加 2px 间隔留 82px。 */
-  .left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open):not(.thread-row--pinned) .thread-item-left {
+  .left-sidebar
+    .thread-row:is(:hover, :has(:focus-visible), .is-actions-open):not(.thread-row--pinned)
+    .thread-item-left {
     padding-right: 82px;
   }
 
-  .left-sidebar .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
+  .left-sidebar
+    .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open)
+    .thread-item-left {
     padding-right: 30px;
   }
 
@@ -403,7 +421,9 @@
     font-size: var(--fs-code);
     color: var(--text-secondary);
     white-space: nowrap;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .v6-engine-pill:hover {

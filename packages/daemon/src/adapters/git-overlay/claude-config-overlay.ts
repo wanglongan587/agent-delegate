@@ -15,18 +15,10 @@ import {
   StateRootSecurityError,
 } from '../../config/index.js';
 import { syncSkillDirectoryMirrors } from './skill-mounter.js';
-import {
-  type ClaudeConfigOverlayResult,
-  type MountedSkill,
-  SandboxError,
-} from './types.js';
+import { type ClaudeConfigOverlayResult, type MountedSkill, SandboxError } from './types.js';
 
 const CLAUDE_CONFIG_DIR_NAME = 'claude-config';
-const CLAUDE_AUTH_FILE_NAMES = [
-  '.credentials.json',
-  'credentials.json',
-  'settings.json',
-] as const;
+const CLAUDE_AUTH_FILE_NAMES = ['.credentials.json', 'credentials.json', 'settings.json'] as const;
 
 interface BuildClaudeConfigOverlayOptions {
   readonly overlayDir: string;
@@ -127,12 +119,7 @@ function hydrateClaudeFile(sourcePath: string, destPath: string): void {
         hydrated = true;
       } catch (symErr) {
         const code = getErrnoCode(symErr);
-        if (
-          code !== 'EPERM' &&
-          code !== 'EXDEV' &&
-          code !== 'ENOTSUP' &&
-          code !== 'ENOSYS'
-        ) {
+        if (code !== 'EPERM' && code !== 'EXDEV' && code !== 'ENOTSUP' && code !== 'ENOSYS') {
           throw symErr;
         }
       }

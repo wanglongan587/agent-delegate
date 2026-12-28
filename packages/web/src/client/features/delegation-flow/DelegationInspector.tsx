@@ -8,7 +8,7 @@ import type {
   DelegationTraceFrame,
   FlowEdgeSpec,
   FlowNodeSpec,
-} from './trace-model.js';
+} from './trace-types.js';
 
 export type InspectorTarget =
   | { readonly type: 'node'; readonly id: string; readonly data: FlowNodeSpec }
@@ -22,16 +22,43 @@ interface DelegationInspectorProps {
   readonly onClose: () => void;
 }
 
-export function StepStatusIcon({ status }: { readonly status: DelegationStepItem['status'] }): ReactElement {
+function StepStatusIcon({
+  status,
+}: {
+  readonly status: DelegationStepItem['status'];
+}): ReactElement {
   switch (status) {
     case 'done':
-      return <CheckCircle2 size={14} strokeWidth={1.7} className="df-step-icon is-done" aria-hidden="true" />;
+      return (
+        <CheckCircle2
+          size={14}
+          strokeWidth={1.7}
+          className="df-step-icon is-done"
+          aria-hidden="true"
+        />
+      );
     case 'active':
-      return <Clock size={14} strokeWidth={1.7} className="df-step-icon is-active" aria-hidden="true" />;
+      return (
+        <Clock size={14} strokeWidth={1.7} className="df-step-icon is-active" aria-hidden="true" />
+      );
     case 'failed':
-      return <AlertCircle size={14} strokeWidth={1.7} className="df-step-icon is-failed" aria-hidden="true" />;
+      return (
+        <AlertCircle
+          size={14}
+          strokeWidth={1.7}
+          className="df-step-icon is-failed"
+          aria-hidden="true"
+        />
+      );
     default:
-      return <Circle size={13} strokeWidth={1.5} className="df-step-icon is-pending" aria-hidden="true" />;
+      return (
+        <Circle
+          size={13}
+          strokeWidth={1.5}
+          className="df-step-icon is-pending"
+          aria-hidden="true"
+        />
+      );
   }
 }
 
@@ -66,7 +93,13 @@ export function DelegationInspector({
               ]
             : []),
           ...(frame.engineOverrides?.[selectedTarget.id]?.model
-            ? [['实际模型', frame.engineOverrides[selectedTarget.id]!.model!, true] as [string, string, boolean]]
+            ? [
+                ['实际模型', frame.engineOverrides[selectedTarget.id]!.model!, true] as [
+                  string,
+                  string,
+                  boolean,
+                ],
+              ]
             : selectedTarget.data.model
               ? [['默认模型', selectedTarget.data.model, true] as [string, string, boolean]]
               : []),
@@ -74,7 +107,9 @@ export function DelegationInspector({
             ? [
                 [
                   '权限边界',
-                  selectedTarget.data.permissionMode === 'readonly_review' ? '强制只读' : '工作区可写',
+                  selectedTarget.data.permissionMode === 'readonly_review'
+                    ? '强制只读'
+                    : '工作区可写',
                   false,
                 ] as [string, string, boolean],
               ]
@@ -90,7 +125,11 @@ export function DelegationInspector({
       ? [
           ['起点', nodesMap[selectedTarget.data.from]?.name ?? selectedTarget.data.from, false],
           ['终点', nodesMap[selectedTarget.data.to]?.name ?? selectedTarget.data.to, false],
-          ['说明', selectedTarget.data.detail ?? selectedTarget.data.label ?? '标准委派流向', false],
+          [
+            '说明',
+            selectedTarget.data.detail ?? selectedTarget.data.label ?? '标准委派流向',
+            false,
+          ],
         ]
       : [];
 

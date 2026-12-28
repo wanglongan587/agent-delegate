@@ -129,15 +129,6 @@ export interface QueuedMessageItem {
   readonly preview?: string;
 }
 
-export interface PinnedTopologySelection {
-  readonly channelId: string;
-  readonly receipt: TaskRoutingReceipt;
-  readonly turnStatus: 'running' | 'completed' | 'failed';
-  readonly isolationMode?: 'local' | 'worktree';
-  readonly startedAt?: string | null;
-  readonly messageId?: number | null;
-}
-
 export interface AppStoreSnapshot {
   readonly token: string | null;
   readonly authStatus: AuthStatus;
@@ -169,8 +160,6 @@ export interface AppStoreSnapshot {
   readonly diffPaneCollapsed: boolean;
   readonly diffPaneExplicitlyCollapsed: boolean;
   readonly diffPaneWidth: number;
-  readonly topologySidebarOpen: boolean;
-  readonly pinnedTopologySelection: PinnedTopologySelection | null;
   readonly scopedDiffsByKey: Readonly<Record<string, ScopedDiffResponse>>;
   readonly scopedDiffStatsByKey: Readonly<Record<string, ScopedDiffResponse>>;
   readonly scopedDiffFullByKey: Readonly<Record<string, ScopedDiffResponse>>;
@@ -245,7 +234,9 @@ export interface PlanStoreSnapshot {
   readonly subtaskLogsById: Readonly<Record<string, SubtaskLogsResponse>>;
   readonly liveSubtaskEventsByRunId: Readonly<Record<string, readonly CanonicalAgentEvent[]>>;
   readonly dirtyTreeConflictPlanId: string | null;
-  readonly mergeConflictsByPlanId: Readonly<Record<string, readonly WorktreeMergeConflictPayload[]>>;
+  readonly mergeConflictsByPlanId: Readonly<
+    Record<string, readonly WorktreeMergeConflictPayload[]>
+  >;
   readonly loadingPlans: boolean;
   readonly loadingPlanDetail: boolean;
   readonly mutatingPlan: boolean;

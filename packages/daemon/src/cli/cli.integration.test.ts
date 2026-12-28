@@ -22,10 +22,7 @@ import {
 } from '../config/index.js';
 import { SqliteStore } from '../adapters/sqlite/sqlite-store.js';
 import { runDaemonServe, startDaemonRuntime } from '../composition/daemon-serve-runtime.js';
-import {
-  createDefaultCliRegistry,
-  runCli,
-} from './main.js';
+import { createDefaultCliRegistry, runCli } from './main.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BIN_PATH = path.resolve(THIS_DIR, '../../bin/agent-delegate.js');
@@ -49,7 +46,12 @@ function runBinSync(
 function runBinAsync(
   args: readonly string[],
   options?: { cwd?: string; env?: NodeJS.ProcessEnv },
-): Promise<{ status: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }> {
+): Promise<{
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: string;
+  stderr: string;
+}> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [BIN_PATH, ...args], {
       cwd: options?.cwd,
@@ -73,7 +75,10 @@ function runBinAsync(
 
 async function runCliInMemory(
   argv: readonly string[],
-  options?: { extraCommands?: Parameters<typeof createDefaultCliRegistry>[0]; env?: NodeJS.ProcessEnv },
+  options?: {
+    extraCommands?: Parameters<typeof createDefaultCliRegistry>[0];
+    env?: NodeJS.ProcessEnv;
+  },
 ) {
   const stdoutStream = new PassThrough();
   const stderrStream = new PassThrough();
@@ -202,7 +207,11 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         ['daemon', 'serve', '--port', '70000'],
       ]) {
         const res = await runCliInMemory(badArgv);
-        assert.equal(res.code, 2, `Expected exit 2 for ${JSON.stringify(badArgv)}, got ${res.code}`);
+        assert.equal(
+          res.code,
+          2,
+          `Expected exit 2 for ${JSON.stringify(badArgv)}, got ${res.code}`,
+        );
       }
 
       // M5 extensibility proof: register mock `run` (`string[]` repeatable + prompt/resume/session-id)
@@ -247,7 +256,10 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
               description: 'Decision',
             },
           ],
-          handler: (ctx: { positionals: readonly string[]; options: Readonly<Record<string, unknown>> }) => {
+          handler: (ctx: {
+            positionals: readonly string[];
+            options: Readonly<Record<string, unknown>>;
+          }) => {
             capturedApprove = { pos: ctx.positionals, decision: ctx.options['decision'] };
             return 0;
           },
@@ -255,7 +267,15 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
       ];
 
       const runRes = await runCliInMemory(
-        ['run', '--adapter', 'codex', '--allow-path', 'packages/shared', '--allow-path', 'packages/daemon'],
+        [
+          'run',
+          '--adapter',
+          'codex',
+          '--allow-path',
+          'packages/shared',
+          '--allow-path',
+          'packages/daemon',
+        ],
         { extraCommands: m5Extras },
       );
       assert.equal(runRes.code, 0);
@@ -431,7 +451,9 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
           .trim()
           .split('\n')
           .map((l) => EventEnvelopeSchema.parse(JSON.parse(l)));
-        assert.ok(events.some((e) => e.event_type === 'process.reconciled' && e.run_id === 'orphan_run_1'));
+        assert.ok(
+          events.some((e) => e.event_type === 'process.reconciled' && e.run_id === 'orphan_run_1'),
+        );
 
         if (isPosixPlatform()) {
           // Send SIGTERM -> clean exit 0 & daemon.json removed!
@@ -468,7 +490,15 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
   it('executes full subprocess daemon start -> health -> status -> stop lifecycle with 0 stderr bytes and CWD independence', () => {
     const tmpDir = createTempDir();
     try {
-      const startRes = runBinSync(['daemon', 'start', '--state-dir', tmpDir, '--port', '0', '--json']);
+      const startRes = runBinSync([
+        'daemon',
+        'start',
+        '--state-dir',
+        tmpDir,
+        '--port',
+        '0',
+        '--json',
+      ]);
       assert.equal(startRes.status, 0, startRes.stderr);
       assert.equal(Buffer.byteLength(startRes.stderr, 'utf8'), 0);
       const started = JSON.parse(startRes.stdout) as {
@@ -656,7 +686,15 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
 
       // 3. Re-plant stale daemon.json -> daemon start recovers and starts healthy daemon with ZERO signals to bystander!
       writeDaemonInfo(paths, staleInfo);
-      const startRes = runBinSync(['daemon', 'start', '--state-dir', tmpDir, '--port', '0', '--json']);
+      const startRes = runBinSync([
+        'daemon',
+        'start',
+        '--state-dir',
+        tmpDir,
+        '--port',
+        '0',
+        '--json',
+      ]);
       assert.equal(startRes.status, 0, startRes.stderr);
       assert.equal(Buffer.byteLength(startRes.stderr, 'utf8'), 0);
       runBinSync(['daemon', 'stop', '--state-dir', tmpDir]);
@@ -691,7 +729,11 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
           ['daemon', 'stop', '--state-dir', tmpDir],
         ]) {
           const res = runBinSync(cmd);
-          assert.equal(res.status, 1, `Expected exit 1 for symlinked daemon.json on ${cmd.join(' ')}`);
+          assert.equal(
+            res.status,
+            1,
+            `Expected exit 1 for symlinked daemon.json on ${cmd.join(' ')}`,
+          );
         }
         assert.equal(fs.lstatSync(path.join(tmpDir, 'daemon.json')).isSymbolicLink(), true);
         assert.equal(fs.readFileSync(victim, 'utf8'), '{"keep":true}');
@@ -740,7 +782,10 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         .trim()
         .split('\n')
         .map((line) => EventEnvelopeSchema.parse(JSON.parse(line)));
-      assert.deepEqual(parsed5.map((e) => e.seq_id), [1, 2, 3, 4, 5]);
+      assert.deepEqual(
+        parsed5.map((e) => e.seq_id),
+        [1, 2, 3, 4, 5],
+      );
 
       // 3. Exact --limit 2 cutoff when 5 events exist -> exact 2 lines (never 3), 0 stderr bytes.
       const limit2 = await runBinAsync([
@@ -760,7 +805,10 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         .trim()
         .split('\n')
         .map((line) => EventEnvelopeSchema.parse(JSON.parse(line)));
-      assert.deepEqual(parsed2.map((e) => e.seq_id), [1, 2]);
+      assert.deepEqual(
+        parsed2.map((e) => e.seq_id),
+        [1, 2],
+      );
 
       // 4. Live tail mode (--limit 2 without --after-seq) waits for post-connect events 6 and 7.
       const livePromise = runBinAsync([
@@ -788,7 +836,10 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         .trim()
         .split('\n')
         .map((l) => EventEnvelopeSchema.parse(JSON.parse(l)));
-      assert.deepEqual(liveEvents.map((e) => e.seq_id), [6, 7]);
+      assert.deepEqual(
+        liveEvents.map((e) => e.seq_id),
+        [6, 7],
+      );
 
       // 5. Prune 1..4 -> replay_truncated notice on stderr + surviving 5..8 as valid NDJSON on stdout, exit 0!
       handle.store.repos.eventsLog.pruneBeforeSeq(5);
@@ -808,7 +859,10 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         .trim()
         .split('\n')
         .map((l) => EventEnvelopeSchema.parse(JSON.parse(l)));
-      assert.deepEqual(truncEvents.map((e) => e.seq_id), [5, 6, 7, 8]);
+      assert.deepEqual(
+        truncEvents.map((e) => e.seq_id),
+        [5, 6, 7, 8],
+      );
 
       // 6. Live watch interrupted with SIGINT exits 0 cleanly!
       const watchChild = spawn(
@@ -821,14 +875,18 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         while (handle.eventBus.subscriberCount < 1 && Date.now() < deadline) {
           await new Promise((r) => setTimeout(r, 15));
         }
-        const sigResult = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
-          watchChild.once('exit', (code, signal) => resolve({ code, signal }));
-          watchChild.kill('SIGINT');
-        });
+        const sigResult = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+          (resolve) => {
+            watchChild.once('exit', (code, signal) => resolve({ code, signal }));
+            watchChild.kill('SIGINT');
+          },
+        );
         if (isPosixPlatform()) {
           assert.equal(sigResult.code, 0);
         } else {
-          assert.ok(sigResult.code === 0 || (sigResult.code === null && sigResult.signal === 'SIGINT'));
+          assert.ok(
+            sigResult.code === 0 || (sigResult.code === null && sigResult.signal === 'SIGINT'),
+          );
         }
       } finally {
         if (watchChild.exitCode === null) {
@@ -918,36 +976,38 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
       }
 
       const runPipedHeadTrial = (cliArgs: readonly string[]) =>
-        new Promise<{ code: number | null; stderr: string; linesRead: number }>((resolve, reject) => {
-          const child = spawn(process.execPath, [BIN_PATH, ...cliArgs], {
-            stdio: ['ignore', 'pipe', 'pipe'],
-          });
-          let stderr = '';
-          let stdoutBuf = '';
-          let linesRead = 0;
-          let pipeClosed = false;
+        new Promise<{ code: number | null; stderr: string; linesRead: number }>(
+          (resolve, reject) => {
+            const child = spawn(process.execPath, [BIN_PATH, ...cliArgs], {
+              stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            let stderr = '';
+            let stdoutBuf = '';
+            let linesRead = 0;
+            let pipeClosed = false;
 
-          child.stderr.on('data', (c: Buffer) => {
-            stderr += c.toString('utf8');
-          });
-          child.stdout.on('data', (c: Buffer) => {
-            if (pipeClosed) {
-              return;
-            }
-            stdoutBuf += c.toString('utf8');
-            const lines = stdoutBuf.split('\n');
-            if (lines.length - 1 >= 2) {
-              linesRead = 2;
-              pipeClosed = true;
-              // Simulate `| head -n 2` closing the read end of the pipe immediately!
-              child.stdout.destroy();
-            }
-          });
-          child.on('error', reject);
-          child.on('close', (code) => {
-            resolve({ code, stderr, linesRead });
-          });
-        });
+            child.stderr.on('data', (c: Buffer) => {
+              stderr += c.toString('utf8');
+            });
+            child.stdout.on('data', (c: Buffer) => {
+              if (pipeClosed) {
+                return;
+              }
+              stdoutBuf += c.toString('utf8');
+              const lines = stdoutBuf.split('\n');
+              if (lines.length - 1 >= 2) {
+                linesRead = 2;
+                pipeClosed = true;
+                // Simulate `| head -n 2` closing the read end of the pipe immediately!
+                child.stdout.destroy();
+              }
+            });
+            child.on('error', reject);
+            child.on('close', (code) => {
+              resolve({ code, stderr, linesRead });
+            });
+          },
+        );
 
       for (let trial = 1; trial <= 15; trial += 1) {
         const res = await runPipedHeadTrial([
@@ -999,7 +1059,16 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
       const baseCloseListeners = reusedOut.listenerCount('close');
       for (let i = 0; i < 3; i += 1) {
         const code = await runCli(
-          ['events', 'watch', '--state-dir', tmpDir, '--after-seq', '115', '--replay-only', '--json'],
+          [
+            'events',
+            'watch',
+            '--state-dir',
+            tmpDir,
+            '--after-seq',
+            '115',
+            '--replay-only',
+            '--json',
+          ],
           { stdout: reusedOut, stderr: errOut, binPath: BIN_PATH },
         );
         assert.equal(code, 0);
@@ -1034,7 +1103,11 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
       });
       try {
         assert.equal(hookSawListening, false, 'configureServer must run BEFORE server.start()');
-        assert.equal(hookSawDaemonInfo, null, 'daemon.json must not exist yet inside configureServer');
+        assert.equal(
+          hookSawDaemonInfo,
+          null,
+          'daemon.json must not exist yet inside configureServer',
+        );
 
         const res = await fetch(`${handle.address.baseUrl}/api/m5-prebound`, {
           headers: { Authorization: `Bearer ${handle.daemonToken}` },

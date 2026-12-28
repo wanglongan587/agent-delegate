@@ -241,7 +241,10 @@ export function validateSymlinkTarget(params: {
     };
   }
 
-  if (!params.allowWholeWorkspace && !isPathAllowedByAllowPaths(targetRel, params.normalizedAllowPaths)) {
+  if (
+    !params.allowWholeWorkspace &&
+    !isPathAllowedByAllowPaths(targetRel, params.normalizedAllowPaths)
+  ) {
     return {
       path: params.normalizedRelPath,
       reason: 'symlink_escape',

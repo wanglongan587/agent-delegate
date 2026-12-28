@@ -1,14 +1,5 @@
 import type { Skill, Workspace, WorkspaceMemory } from '@agent-delegate/contracts';
-import {
-  AlertTriangle,
-  BookOpen,
-  Check,
-  Copy,
-  FileText,
-  Pencil,
-  Save,
-  Undo2,
-} from 'lucide-react';
+import { AlertTriangle, BookOpen, Check, Copy, FileText, Pencil, Save, Undo2 } from 'lucide-react';
 import type { ReactElement, RefObject } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
 import {
@@ -127,7 +118,8 @@ export function MemoryDocCard({
               <div className="row-xs">
                 <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
                 <span>
-                  外部已更新此文档（{formatRelativeTime(conflictHere.latestUpdatedAt)}），你的草稿已保留。
+                  外部已更新此文档（{formatRelativeTime(conflictHere.latestUpdatedAt)}
+                  ），你的草稿已保留。
                 </span>
               </div>
               <div className="row-xs">

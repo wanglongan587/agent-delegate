@@ -36,7 +36,11 @@ export function getStudioShortcuts(preferMac?: boolean): readonly StudioShortcut
     { id: 'sidebar', keys: mod('B'), label: '侧栏' },
     { id: 'surfaces', keys: mod('1–3'), label: '切换视图：收件箱 / 圆桌 / 记忆与规则' },
     { id: 'new-thread', keys: mod('N'), label: '新对话' },
-    { id: 'escape', keys: 'Esc', label: '逐层关闭（菜单/命令面板 → 快速打开 → 系统日志 → 全宽审阅 → 抽屉/弹窗）' },
+    {
+      id: 'escape',
+      keys: 'Esc',
+      label: '逐层关闭（菜单/命令面板 → 快速打开 → 系统日志 → 全宽审阅 → 抽屉/弹窗）',
+    },
     { id: 'enter', keys: 'Enter', label: '输入框：空闲时发送；运行中排队' },
     { id: 'steer', keys: mod('Enter'), label: '输入框：运行中插话' },
   ];

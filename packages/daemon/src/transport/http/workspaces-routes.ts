@@ -28,11 +28,7 @@ import {
   type WorkspaceService,
 } from '../../application/workspaces/index.js';
 import { HttpRequestError } from './http-utils.js';
-import type {
-  DaemonRequestContext,
-  DaemonRouteDefinition,
-  DaemonRouteHandler,
-} from './types.js';
+import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 export interface M3RouteDeps {
   readonly workspaces: Pick<
@@ -155,8 +151,7 @@ async function ensureDoctorReadyForPlannerBinding(
     return;
   }
   const rawAdapterId = body['adapterId'];
-  const candidateAdapter =
-    rawAdapterId !== undefined ? rawAdapterId : existing?.adapterId;
+  const candidateAdapter = rawAdapterId !== undefined ? rawAdapterId : existing?.adapterId;
   const parsedAdapter = AdapterIdSchema.safeParse(candidateAdapter);
   if (!parsedAdapter.success || supportsPlannerMcp(parsedAdapter.data, null)) {
     return;
@@ -371,7 +366,10 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       path: '/api/skills/scan',
       auth: 'daemon_bearer',
       handler: wrapHandler(async (ctx) => {
-        const body = await ctx.readJsonBody<unknown>({ allowEmpty: true, maxBytes: defaultMaxBytes });
+        const body = await ctx.readJsonBody<unknown>({
+          allowEmpty: true,
+          maxBytes: defaultMaxBytes,
+        });
         const result = deps.skills.scanLocalSkills(body);
         ctx.sendJson(200, ScanLocalSkillsResponseSchema.parse(result));
       }),

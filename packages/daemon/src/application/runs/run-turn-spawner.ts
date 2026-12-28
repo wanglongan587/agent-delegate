@@ -238,8 +238,7 @@ export async function mountAndBuildRunRecord(params: {
   readonly userHomeDir: string | undefined;
   readonly now: () => string;
   readonly onBeforeWritableTurn:
-    | ((context: BeforeWritableTurnContext) => Promise<void> | void)
-    | undefined;
+    ((context: BeforeWritableTurnContext) => Promise<void> | void) | undefined;
 }): Promise<MountedTurnContext> {
   const { setup, internalOpts } = params;
   const { req, sessionId, adapterId, runId, workspaceId, channelId, effectiveCwd, workspaceBound } =
@@ -410,8 +409,7 @@ export async function mountAndBuildRunRecord(params: {
           runId,
           roleCode: internalOpts?.roleCode ?? setup.agent?.monogram ?? null,
           targetDir: effectiveCwd,
-          worktreeSnapshotId:
-            internalOpts?.worktreeSnapshotId ?? internalOpts?.snapshotId ?? null,
+          worktreeSnapshotId: internalOpts?.worktreeSnapshotId ?? internalOpts?.snapshotId ?? null,
           planId: internalOpts?.planId ?? null,
           subtaskId: setup.effectiveSubtaskId,
         }
@@ -519,8 +517,7 @@ export function invokeDriverStartTurn(params: {
   readonly keepCompletedSessions: boolean;
   readonly mounter: SessionOverlayPort;
   readonly onBeforeWritableTurn:
-    | ((context: BeforeWritableTurnContext) => Promise<void> | void)
-    | undefined;
+    ((context: BeforeWritableTurnContext) => Promise<void> | void) | undefined;
   readonly abortController: AbortController;
 }): DriverTurnHandle {
   const { setup, mounted, internalOpts } = params;

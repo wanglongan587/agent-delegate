@@ -176,7 +176,9 @@
     place-items: center;
     color: var(--desk-terminal-icon);
     flex-shrink: 0;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .desk-shell-copy:hover {
@@ -421,6 +423,8 @@
     display: grid;
     place-items: center;
     color: var(--text-muted);
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 }

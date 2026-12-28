@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
+import prettier from 'prettier';
 import stylelint from 'stylelint';
 import ts from 'typescript';
 
@@ -188,6 +189,37 @@ export function detectSourceTextReadInTest(relPath, content) {
   return detected;
 }
 
+const PRETTIER_EXT_RE = /\.(?:ts|tsx|mts|mjs|js|jsx|cjs|css|json|md|yml|yaml)$/i;
+const PRETTIER_SKIP_DIRS = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'dist-test',
+  'coverage',
+  '.cache',
+  'target',
+  'staging',
+]);
+
+function collectPrettierCandidateFiles(repoRoot) {
+  const results = [];
+  function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.isSymbolicLink()) continue;
+      const full = path.join(dir, ent.name);
+      const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
+      if (ent.isDirectory()) {
+        if (PRETTIER_SKIP_DIRS.has(ent.name) || rel === 'tooling/prototype') continue;
+        walk(full);
+      } else if (ent.isFile() && PRETTIER_EXT_RE.test(ent.name)) {
+        results.push({ abs: full, rel });
+      }
+    }
+  }
+  walk(repoRoot);
+  return results.sort((a, b) => a.rel.localeCompare(b.rel));
+}
+
 export async function checkCodeQuality(options = {}) {
   const repoRoot = path.resolve(options.repoRoot ?? DEFAULT_REPO_ROOT);
   const baselinePath = options.baselinePath ?? DEFAULT_BASELINE_PATH;
@@ -295,12 +327,20 @@ export async function checkCodeQuality(options = {}) {
     // 2b. CSS @layer & Design-System static invariants across packages/web/**/*.css
     const layersEntry = path.join(repoRoot, 'packages/web/src/client/shared/styles/layers.css');
     if (fs.existsSync(layersEntry)) {
-      const layersRaw = fs.readFileSync(layersEntry, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim();
-      if (!/@layer\s+reset\s*,\s*tokens\s*,\s*base\s*,\s*ui\s*,\s*features\s*,\s*utilities\s*;/.test(layersRaw)) {
+      const layersRaw = fs
+        .readFileSync(layersEntry, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .trim();
+      if (
+        !/@layer\s+reset\s*,\s*tokens\s*,\s*base\s*,\s*ui\s*,\s*features\s*,\s*utilities\s*;/.test(
+          layersRaw,
+        )
+      ) {
         violations.push({
           rule: 'css-layer-order',
           path: 'packages/web/src/client/shared/styles/layers.css',
-          message: 'layers.css must declare canonical "@layer reset, tokens, base, ui, features, utilities;"',
+          message:
+            'layers.css must declare canonical "@layer reset, tokens, base, ui, features, utilities;"',
           fix: 'Restore "@layer reset, tokens, base, ui, features, utilities;" at the top of packages/web/src/client/shared/styles/layers.css.',
         });
       }
@@ -422,9 +462,59 @@ export async function checkCodeQuality(options = {}) {
     }
   }
 
+  // 4. Prettier formatting check (active when prettier config is provided or exists in repoRoot)
+  const resolvedPrettierConfigPath =
+    options.prettierConfigPath ??
+    (fs.existsSync(path.join(repoRoot, '.prettierrc.json'))
+      ? path.join(repoRoot, '.prettierrc.json')
+      : null);
+  let prettierFileCount = 0;
+  if (resolvedPrettierConfigPath) {
+    const prettierConfig =
+      (await prettier.resolveConfig(repoRoot, {
+        config: resolvedPrettierConfigPath,
+        editorconfig: true,
+      })) ?? {};
+    const ignorePath =
+      options.prettierIgnorePath ??
+      (fs.existsSync(path.join(repoRoot, '.prettierignore'))
+        ? path.join(repoRoot, '.prettierignore')
+        : undefined);
+    const candidates = collectPrettierCandidateFiles(repoRoot);
+    const BATCH_SIZE = 24;
+    for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
+      const batch = candidates.slice(i, i + BATCH_SIZE);
+      await Promise.all(
+        batch.map(async ({ abs, rel }) => {
+          const info = await prettier.getFileInfo(abs, {
+            ignorePath,
+            resolveConfig: false,
+          });
+          if (info.ignored || !info.inferredParser) return;
+          prettierFileCount += 1;
+          const raw = fs.readFileSync(abs, 'utf8');
+          const ok = await prettier.check(raw, {
+            ...prettierConfig,
+            filepath: abs,
+            parser: info.inferredParser,
+          });
+          if (!ok) {
+            violations.push({
+              rule: 'prettier',
+              path: rel,
+              message: `File "${rel}" is not formatted according to .prettierrc.json`,
+              fix: `Run \`pnpm exec prettier --write "${rel}"\` (or \`pnpm exec prettier --write .\`).`,
+            });
+          }
+        }),
+      );
+    }
+  }
+
   return {
     ok: violations.length === 0,
     eslintFileCount: eslintResults.length,
+    prettierFileCount,
     actualEslintCounts: Object.fromEntries([...actualEslintCounts.entries()].sort()),
     actualStyleCounts: Object.fromEntries([...actualStyleCounts.entries()].sort()),
     detectedSourceTextTests,
@@ -434,12 +524,11 @@ export async function checkCodeQuality(options = {}) {
 
 export function formatCodeQualityReport(result) {
   if (result.ok) {
-    return `[check-code-quality] OK: ESLint (${result.eslintFileCount} files), Stylelint (!important gate), and no-source-text-test AST checks passed.\n`;
+    const prettierPart =
+      result.prettierFileCount > 0 ? `, Prettier (${result.prettierFileCount} files)` : '';
+    return `[check-code-quality] OK: ESLint (${result.eslintFileCount} files), Stylelint (!important gate)${prettierPart}, and no-source-text-test AST checks passed.\n`;
   }
-  const lines = [
-    `[check-code-quality] FAILED with ${result.violations.length} violation(s):`,
-    '',
-  ];
+  const lines = [`[check-code-quality] FAILED with ${result.violations.length} violation(s):`, ''];
   for (const [idx, v] of result.violations.entries()) {
     lines.push(`  ${idx + 1}. [${v.rule}] ${v.path}`);
     lines.push(`     Problem: ${v.message}`);

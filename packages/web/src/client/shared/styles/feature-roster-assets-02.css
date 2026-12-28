@@ -17,7 +17,9 @@
     color: var(--text-secondary);
     white-space: nowrap;
     flex-shrink: 0;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .settings-category-tab:hover {
@@ -78,7 +80,9 @@
     padding: 9px 10px;
     border-radius: var(--r-xs);
     border-left: 2px solid transparent;
-    transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio);
   }
 
   .roster-role-row.is-active {

@@ -262,8 +262,7 @@ export function useComposerSubmissionAndStop({
           ),
           hasTextOutput: preStopProgress.hasTextOutput || postProgress.hasTextOutput,
         };
-        const clearedQueueCount =
-          typeof result === 'object' ? result.clearedQueueCount : undefined;
+        const clearedQueueCount = typeof result === 'object' ? result.clearedQueueCount : undefined;
         const queueSummary =
           clearedQueueCount !== undefined
             ? clearedQueueCount > 0

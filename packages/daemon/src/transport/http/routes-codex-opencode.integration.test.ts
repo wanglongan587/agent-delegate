@@ -3,8 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DriverRunDetailResponseSchema } from '@agent-delegate/contracts';
-import { api, cleanupDir, getRun, isTerminal, listEvents, makeIsolatedEnv, type IsolatedEnv, waitForRunStatus } from '@agent-delegate/test-kit';
-import { startDaemonRuntime, type RunningDaemonHandle } from '../../composition/daemon-serve-runtime.js';
+import {
+  api,
+  cleanupDir,
+  getRun,
+  isTerminal,
+  listEvents,
+  makeIsolatedEnv,
+  type IsolatedEnv,
+  waitForRunStatus,
+} from '@agent-delegate/test-kit';
+import {
+  startDaemonRuntime,
+  type RunningDaemonHandle,
+} from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
@@ -28,17 +40,25 @@ describe('F20 M5 HTTP routes (codex & opencode via real fake CLIs)', { timeout: 
     const handle = await startM5Daemon(iso);
     try {
       for (const adapterId of ['codex', 'opencode'] as const) {
-        const created = await api<{ runId: string; sessionId: string; adapterId: string; status: string }>(
-          handle,
-          'POST',
-          '/api/driver-runs',
-          { adapterId, prompt: `[scenario:happy-chat] hello from ${adapterId}` },
-        );
+        const created = await api<{
+          runId: string;
+          sessionId: string;
+          adapterId: string;
+          status: string;
+        }>(handle, 'POST', '/api/driver-runs', {
+          adapterId,
+          prompt: `[scenario:happy-chat] hello from ${adapterId}`,
+        });
         assert.equal(created.status, 202, JSON.stringify(created.body));
         assert.equal(created.body.adapterId, adapterId);
         assert.equal(created.body.status, 'starting');
 
-        const detail = await waitForRunStatus(handle, created.body.runId, (s) => isTerminal(s), 90_000);
+        const detail = await waitForRunStatus(
+          handle,
+          created.body.runId,
+          (s) => isTerminal(s),
+          90_000,
+        );
         assert.equal(detail.status, 'completed', detail.error ?? '');
         assert.equal(detail.adapterId, adapterId);
         assert.ok(detail.nativeSessionId !== null, `${adapterId} must report a native session id`);
@@ -70,8 +90,15 @@ describe('F20 M5 HTTP routes (codex & opencode via real fake CLIs)', { timeout: 
           adapterId === 'codex'
             ? path.join(sandboxDir, 'codex-home', 'config.toml')
             : path.join(sandboxDir, 'opencode-config', 'opencode.json');
-        assert.equal(fs.existsSync(adapterConfigPath), true, `${adapterId} adapter config must be mounted`);
-        assert.equal(fs.readFileSync(adapterConfigPath, 'utf8').includes(handle.daemonToken), false);
+        assert.equal(
+          fs.existsSync(adapterConfigPath),
+          true,
+          `${adapterId} adapter config must be mounted`,
+        );
+        assert.equal(
+          fs.readFileSync(adapterConfigPath, 'utf8').includes(handle.daemonToken),
+          false,
+        );
       }
     } finally {
       await handle.shutdown();
@@ -97,7 +124,11 @@ describe('F20 M5 HTTP routes (codex & opencode via real fake CLIs)', { timeout: 
           `/api/driver-runs/${created.body.runId}/abort`,
         );
         assert.equal(first.status, 200);
-        assert.deepEqual(first.body, { runId: created.body.runId, aborted: true, status: 'aborted' });
+        assert.deepEqual(first.body, {
+          runId: created.body.runId,
+          aborted: true,
+          status: 'aborted',
+        });
 
         const second = await api<{ runId: string; aborted: boolean; status: string }>(
           handle,
@@ -105,9 +136,15 @@ describe('F20 M5 HTTP routes (codex & opencode via real fake CLIs)', { timeout: 
           `/api/driver-runs/${created.body.runId}/abort`,
         );
         assert.equal(second.status, 200);
-        assert.deepEqual(second.body, { runId: created.body.runId, aborted: false, status: 'aborted' });
+        assert.deepEqual(second.body, {
+          runId: created.body.runId,
+          aborted: false,
+          status: 'aborted',
+        });
 
-        const detail = DriverRunDetailResponseSchema.parse(await getRun(handle, created.body.runId));
+        const detail = DriverRunDetailResponseSchema.parse(
+          await getRun(handle, created.body.runId),
+        );
         assert.equal(detail.status, 'aborted');
         assert.ok(
           (await listEvents(handle)).some(

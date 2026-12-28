@@ -108,7 +108,11 @@ async function createDomCtx(): Promise<DomCtx> {
   };
 
   for (const key of keys) {
-    Object.defineProperty(globalThis, key, { value: values[key], configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value: values[key],
+      configurable: true,
+      writable: true,
+    });
   }
 
   const { createRoot } = await import('react-dom/client');
@@ -151,7 +155,12 @@ async function createDomCtx(): Promise<DomCtx> {
     async key(el, key, init = {}) {
       await act(async () => {
         el.dispatchEvent(
-          new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+          new globalThis.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+            ...init,
+          }),
         );
         await flushMicrotasks();
       });
@@ -182,7 +191,12 @@ const workspace: Workspace = {
   updatedAt: '2026-12-01T00:00:00.000Z',
 } as Workspace;
 
-function makeChannel(id: string, title: string, type: 'planner' | 'group', activePlanId: string | null): Channel {
+function makeChannel(
+  id: string,
+  title: string,
+  type: 'planner' | 'group',
+  activePlanId: string | null,
+): Channel {
   return {
     id,
     workspaceId: 'ws_1',
@@ -246,7 +260,9 @@ describe('M4 命令面板 · 组件', () => {
       assert.ok(dialog);
       assert.equal(dialog.getAttribute('role'), 'dialog');
       assert.equal(dialog.getAttribute('aria-modal'), 'true');
-      const groups = [...dom.container.querySelectorAll('.palette-group')].map((g) => g.textContent?.trim());
+      const groups = [...dom.container.querySelectorAll('.palette-group')].map((g) =>
+        g.textContent?.trim(),
+      );
       assert.ok(groups.includes('动作'));
       assert.ok(groups.includes('线程'));
       assert.ok(groups.includes('圆桌'));
@@ -254,7 +270,9 @@ describe('M4 命令面板 · 组件', () => {
       assert.equal(groups.includes('文件'), false);
 
       const items = [...dom.container.querySelectorAll('.palette-item')];
-      const review = items.find((el) => el.querySelector('.palette-item__label')?.textContent === '全宽审阅');
+      const review = items.find(
+        (el) => el.querySelector('.palette-item__label')?.textContent === '全宽审阅',
+      );
       assert.ok(review);
       assert.equal(review.getAttribute('aria-disabled'), 'true');
       assert.match(review.getAttribute('title') ?? '', /还没有计划/);
@@ -276,7 +294,8 @@ describe('M4 命令面板 · 组件', () => {
       assert.ok(input);
 
       const activeLabel = (): string =>
-        dom.container.querySelector('.palette-item[data-active="true"] .palette-item__label')?.textContent ?? '';
+        dom.container.querySelector('.palette-item[data-active="true"] .palette-item__label')
+          ?.textContent ?? '';
       const first = activeLabel();
       await dom.key(input, 'ArrowDown');
       const second = activeLabel();
@@ -291,7 +310,9 @@ describe('M4 命令面板 · 组件', () => {
 
       // 走到 disabled 的「全宽审阅」并回车：面板仍开、理由可见
       const items = [...dom.container.querySelectorAll('.palette-item')];
-      const idx = items.findIndex((el) => el.querySelector('.palette-item__label')?.textContent === '全宽审阅');
+      const idx = items.findIndex(
+        (el) => el.querySelector('.palette-item__label')?.textContent === '全宽审阅',
+      );
       assert.ok(idx >= 0);
       for (let i = 0; i < idx; i += 1) {
         await dom.key(input, 'ArrowDown');
@@ -328,9 +349,13 @@ describe('M4 命令面板 · 组件', () => {
         usePaletteStore.getState().openPalette();
       });
       await dom.render(createElement(CommandPalette));
-      const groups = [...dom.container.querySelectorAll('.palette-group')].map((g) => g.textContent?.trim());
+      const groups = [...dom.container.querySelectorAll('.palette-group')].map((g) =>
+        g.textContent?.trim(),
+      );
       assert.equal(groups[0], '最近');
-      const firstRecent = dom.container.querySelector('.palette-item .palette-item__label')?.textContent;
+      const firstRecent = dom.container.querySelector(
+        '.palette-item .palette-item__label',
+      )?.textContent;
       assert.equal(firstRecent, '切换主题');
 
       const input2 = dom.container.querySelector('#cmd-palette-input');
@@ -386,7 +411,9 @@ describe('M4 设置 · 通用', () => {
       await dom.click(dom.container.querySelector('[data-theme-option="dark"]') as Element);
       assert.equal(useAppStore.getState().themePreference, 'dark');
 
-      const shortcuts = [...dom.container.querySelectorAll('[data-shortcut]')].map((el) => el.textContent ?? '');
+      const shortcuts = [...dom.container.querySelectorAll('[data-shortcut]')].map(
+        (el) => el.textContent ?? '',
+      );
       const expectedShortcuts = [
         formatModShortcut('K'),
         formatModShortcut('\\'),
@@ -396,7 +423,10 @@ describe('M4 设置 · 通用', () => {
         'Esc',
       ];
       for (const key of expectedShortcuts) {
-        assert.ok(shortcuts.some((t) => t.includes(key)), `快捷键清单缺少 ${key}`);
+        assert.ok(
+          shortcuts.some((t) => t.includes(key)),
+          `快捷键清单缺少 ${key}`,
+        );
       }
       assert.equal(dom.container.querySelector('[data-version]')?.textContent, '0.1.0');
     } finally {
@@ -413,22 +443,46 @@ describe('M4 系统日志停靠面板', () => {
       useSystemLogStore.setState({
         entriesByChannel: {
           ch_1: [
-            { id: 'e1', channelId: 'ch_1', kind: 'plan_receipt', text: 'Planner MCP 回执 A', createdAt: '2026-12-01T00:00:00.000Z' },
-            { id: 'e2', channelId: 'ch_1', kind: 'mcp_receipt', text: '工具回执 B', createdAt: '2026-12-01T00:00:01.000Z' },
+            {
+              id: 'e1',
+              channelId: 'ch_1',
+              kind: 'plan_receipt',
+              text: 'Planner MCP 回执 A',
+              createdAt: '2026-12-01T00:00:00.000Z',
+            },
+            {
+              id: 'e2',
+              channelId: 'ch_1',
+              kind: 'mcp_receipt',
+              text: '工具回执 B',
+              createdAt: '2026-12-01T00:00:01.000Z',
+            },
           ],
         },
         dockOpen: true,
       });
       await dom.render(createElement(SystemLogDock, { channelId: 'ch_1' }));
       assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /共 2 条/);
-      assert.match(dom.container.querySelector('#btn-system-log-copy')?.textContent ?? '', /复制全部/);
+      assert.match(
+        dom.container.querySelector('#btn-system-log-copy')?.textContent ?? '',
+        /复制全部/,
+      );
 
       const search = dom.container.querySelector('.system-log-search') as HTMLInputElement;
       await dom.setInputValue(search, '计划回执');
-      assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /显示 1 \/ 共 2 条/);
+      assert.match(
+        dom.container.querySelector('#system-log-count')?.textContent ?? '',
+        /显示 1 \/ 共 2 条/,
+      );
       await dom.setInputValue(search, '回执 B');
-      assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /显示 1 \/ 共 2 条/);
-      assert.match(dom.container.querySelector('#btn-system-log-copy')?.textContent ?? '', /复制当前 1 条/);
+      assert.match(
+        dom.container.querySelector('#system-log-count')?.textContent ?? '',
+        /显示 1 \/ 共 2 条/,
+      );
+      assert.match(
+        dom.container.querySelector('#btn-system-log-copy')?.textContent ?? '',
+        /复制当前 1 条/,
+      );
       assert.equal(
         (dom.container.querySelector('#btn-system-log-copy') as HTMLButtonElement).disabled,
         false,
@@ -443,7 +497,9 @@ describe('M4 系统日志停靠面板', () => {
       const empty = dom.container.querySelector('.system-log-empty');
       assert.ok(empty);
       assert.match(empty.textContent ?? '', /会出现/);
-      const clearBtn = [...empty.querySelectorAll('button')].find((b) => b.textContent?.includes('清除筛选'));
+      const clearBtn = [...empty.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('清除筛选'),
+      );
       assert.ok(clearBtn);
       await dom.click(clearBtn);
       assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /共 2 条/);

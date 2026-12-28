@@ -85,7 +85,10 @@ export function buildAppWorkspaceDiffSlice(
               const nextFull = { ...state.scopedDiffFullByKey };
               const nextStats = { ...state.scopedDiffStatsByKey };
               let changed = false;
-              if (requestedKey in nextDiffs && !isValidScopedDiffResponse(nextDiffs[requestedKey])) {
+              if (
+                requestedKey in nextDiffs &&
+                !isValidScopedDiffResponse(nextDiffs[requestedKey])
+              ) {
                 delete nextDiffs[requestedKey];
                 changed = true;
               }
@@ -121,7 +124,12 @@ export function buildAppWorkspaceDiffSlice(
           return resolvedDiff;
         }
 
-        const responseKey = makeScopedDiffKey(workspaceId, resolvedDiff.scope, channelKey, keyExtra);
+        const responseKey = makeScopedDiffKey(
+          workspaceId,
+          resolvedDiff.scope,
+          channelKey,
+          keyExtra,
+        );
         const allowSnapshotActivation =
           opts?.snapshotId !== undefined &&
           snapReqToken === ctx.activeSnapshotRequestSeq &&
@@ -260,7 +268,9 @@ export function buildAppWorkspaceDiffSlice(
       }));
       deps.onWorkspaceApplied?.(res, req);
       if (res.cleanedWorktreePaths.length > 0 || res.snapshotId !== undefined) {
-        void get().loadWorkspaceWorktrees(workspaceId).catch(() => {});
+        void get()
+          .loadWorkspaceWorktrees(workspaceId)
+          .catch(() => {});
       }
       return res;
     },
@@ -298,8 +308,12 @@ export function buildAppWorkspaceDiffSlice(
             : {}),
         },
       }));
-      void get().loadWorkspaceWorktrees(wsId).catch(() => {});
-      void get().refreshWorkspaces().catch(() => {});
+      void get()
+        .loadWorkspaceWorktrees(wsId)
+        .catch(() => {});
+      void get()
+        .refreshWorkspaces()
+        .catch(() => {});
       return res;
     },
 
@@ -332,7 +346,9 @@ export function buildAppWorkspaceDiffSlice(
         const exists = existing.snapshots.some((s) => s.id === res.snapshot.id);
         const updatedSnapshots = exists
           ? existing.snapshots.map((s) =>
-              s.id === res.snapshot.id ? { ...s, ...res.snapshot, worktreePath: res.worktreePath } : s,
+              s.id === res.snapshot.id
+                ? { ...s, ...res.snapshot, worktreePath: res.worktreePath }
+                : s,
             )
           : [
               {
@@ -431,7 +447,9 @@ export function buildAppWorkspaceDiffSlice(
         const currentSelected = get().selectedWorkspaceId;
         const selectedStillExists =
           currentSelected !== null && safeWorkspaces.some((w) => w.id === currentSelected);
-        const nextSelected = selectedStillExists ? currentSelected : (safeWorkspaces[0]?.id ?? null);
+        const nextSelected = selectedStillExists
+          ? currentSelected
+          : (safeWorkspaces[0]?.id ?? null);
 
         const daemonRestarted = ctx.recordHealthAndDetectRestart(health);
         set((state) => ({
@@ -520,7 +538,9 @@ export function buildAppWorkspaceDiffSlice(
       set((state) => {
         const workspaces = removeById(state.workspaces, id);
         const selectedWorkspaceId =
-          state.selectedWorkspaceId === id ? (workspaces[0]?.id ?? null) : state.selectedWorkspaceId;
+          state.selectedWorkspaceId === id
+            ? (workspaces[0]?.id ?? null)
+            : state.selectedWorkspaceId;
         return { workspaces, selectedWorkspaceId };
       });
     },

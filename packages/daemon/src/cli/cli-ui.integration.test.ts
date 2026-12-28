@@ -12,7 +12,10 @@ import { makeIsolatedEnv, type IsolatedEnv } from '@agent-delegate/test-kit';
 import { M5_CLI_COMMANDS } from './commands/client-commands.js';
 import { resolveBrowserLaunchCommand, resolveDesktopExecutablePath } from './commands/ui.js';
 import { runCli } from './main.js';
-import { startDaemonRuntime, type RunningDaemonHandle } from '../composition/daemon-serve-runtime.js';
+import {
+  startDaemonRuntime,
+  type RunningDaemonHandle,
+} from '../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../composition/create-daemon-runtime.js';
 
 function startM5Daemon(iso: IsolatedEnv): Promise<RunningDaemonHandle> {
@@ -153,10 +156,7 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
       assert.equal(matchRes.stdout.trim(), expectedUrl);
 
       // 4. Real binary invocation emits 0 bytes on stderr (async spawn so in-process server stays responsive)
-      const binRes = await runBinAsync(
-        ['ui', '--state-dir', handle.paths.stateDir],
-        iso.env,
-      );
+      const binRes = await runBinAsync(['ui', '--state-dir', handle.paths.stateDir], iso.env);
       assert.equal(binRes.status, 0, binRes.stderr);
       assert.equal(Buffer.byteLength(binRes.stderr, 'utf8'), 0);
       assert.equal(binRes.stdout.trim(), expectedUrl);
@@ -231,14 +231,20 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
       command: 'xdg-open',
       args: [sampleUrl],
     });
-    assert.deepEqual(resolveBrowserLaunchCommand(sampleUrl, 'linux', { WAYLAND_DISPLAY: 'wayland-0' }), {
-      command: 'xdg-open',
-      args: [sampleUrl],
-    });
-    assert.deepEqual(resolveBrowserLaunchCommand(sampleUrl, 'linux', { WSL_DISTRO_NAME: 'Ubuntu' }), {
-      command: 'cmd.exe',
-      args: ['/c', 'start', '', sampleUrl],
-    });
+    assert.deepEqual(
+      resolveBrowserLaunchCommand(sampleUrl, 'linux', { WAYLAND_DISPLAY: 'wayland-0' }),
+      {
+        command: 'xdg-open',
+        args: [sampleUrl],
+      },
+    );
+    assert.deepEqual(
+      resolveBrowserLaunchCommand(sampleUrl, 'linux', { WSL_DISTRO_NAME: 'Ubuntu' }),
+      {
+        command: 'cmd.exe',
+        args: ['/c', 'start', '', sampleUrl],
+      },
+    );
     assert.equal(resolveBrowserLaunchCommand(sampleUrl, 'linux', {}), null);
     assert.equal(
       resolveBrowserLaunchCommand(sampleUrl, 'linux', { DISPLAY: ':99' }, { isInteractive: false }),
@@ -326,7 +332,11 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
           }
           await new Promise((r) => setTimeout(r, 25));
         }
-        assert.equal(fs.existsSync(captureFile), true, 'Expected default ui command to launch BROWSER');
+        assert.equal(
+          fs.existsSync(captureFile),
+          true,
+          'Expected default ui command to launch BROWSER',
+        );
         assert.equal(captured, expectedUrl);
       }
 
@@ -390,10 +400,7 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
           winExePath,
         );
       }
-      assert.equal(
-        resolveDesktopExecutablePath('linux', { LOCALAPPDATA: fakeLocalAppData }),
-        null,
-      );
+      assert.equal(resolveDesktopExecutablePath('linux', { LOCALAPPDATA: fakeLocalAppData }), null);
     } finally {
       await handle.shutdown();
       fs.rmSync(iso.tmp, { recursive: true, force: true });

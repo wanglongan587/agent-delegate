@@ -19,7 +19,10 @@ import {
   resolveWorkspaceMemoryPath,
   type StatePaths,
 } from '../../config/index.js';
-import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type {
+  ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  SubtasksRepositoryPort as SubtasksRepository,
+} from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import {

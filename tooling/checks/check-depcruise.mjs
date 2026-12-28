@@ -12,9 +12,10 @@ const DEFAULT_CONFIG_PATH = path.join(DEFAULT_REPO_ROOT, '.depcruise.cjs');
 const DEFAULT_BASELINE_PATH = path.join(DEFAULT_REPO_ROOT, '.depcruise-baseline.json');
 
 function violationFingerprint(v) {
-  const cycle = Array.isArray(v.cycle) && v.cycle.length > 0
-    ? v.cycle.map((c) => (typeof c === 'string' ? c : c.name)).join(' -> ')
-    : '';
+  const cycle =
+    Array.isArray(v.cycle) && v.cycle.length > 0
+      ? v.cycle.map((c) => (typeof c === 'string' ? c : c.name)).join(' -> ')
+      : '';
   return `${v.rule?.name ?? 'unknown'}::${v.from}::${v.to}${cycle ? `::[${cycle}]` : ''}`;
 }
 
@@ -131,10 +132,7 @@ export function formatDepcruiseReport(result) {
   if (result.ok) {
     return `[check-depcruise] OK: Cruised ${result.cruisedModules} modules (${result.baselinedCount} ratcheted legacy dependency violations).\n`;
   }
-  const lines = [
-    `[check-depcruise] FAILED with ${result.violations.length} violation(s):`,
-    '',
-  ];
+  const lines = [`[check-depcruise] FAILED with ${result.violations.length} violation(s):`, ''];
   for (const [idx, v] of result.violations.entries()) {
     lines.push(`  ${idx + 1}. [${v.rule}] ${v.path}`);
     lines.push(`     Problem: ${v.message}`);

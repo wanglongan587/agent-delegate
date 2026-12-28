@@ -53,10 +53,7 @@ function isFocusableVisible(el: HTMLElement | null): el is HTMLElement {
   if (!isElementFocusable(el)) {
     return false;
   }
-  if (
-    typeof el.closest === 'function' &&
-    el.closest('.is-collapsed, .is-inactive') !== null
-  ) {
+  if (typeof el.closest === 'function' && el.closest('.is-collapsed, .is-inactive') !== null) {
     return false;
   }
   return true;

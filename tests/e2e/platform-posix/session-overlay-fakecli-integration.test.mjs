@@ -174,7 +174,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           assert.equal(detail.status, 'completed');
 
           const spawns = readTraceRecords(tracePath).filter(
-            (r) => r.kind === 'spawn' && !r.argv.includes('--version')
+            (r) => r.kind === 'spawn' && !r.argv.includes('--version'),
           );
           assert.ok(spawns.length >= 1);
           const childEnv = spawns[spawns.length - 1].env;
@@ -184,12 +184,12 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
             assert.equal(
               String(v).includes(masterToken),
               false,
-              `Child env key ${k} leaked master daemon_token`
+              `Child env key ${k} leaked master daemon_token`,
             );
             assert.equal(
               String(v).includes('leaked-env-daemon-token-999'),
               false,
-              `Child env key ${k} leaked DAEMON_TOKEN value`
+              `Child env key ${k} leaked DAEMON_TOKEN value`,
             );
           }
 
@@ -197,9 +197,9 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           assert.equal(
             sbFiles.combinedText.includes(masterToken),
             false,
-            'Sandbox regular files must never contain master daemon_token'
+            'Sandbox regular files must never contain master daemon_token',
           );
-        }
+        },
       );
     });
 
@@ -229,10 +229,10 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
             assert.deepEqual(
               walked.brokenSymlinks,
               [],
-              `${t.adapterId} sandbox created broken symlinks: ${JSON.stringify(walked.brokenSymlinks)}`
+              `${t.adapterId} sandbox created broken symlinks: ${JSON.stringify(walked.brokenSymlinks)}`,
             );
           }
-        }
+        },
       );
     });
 
@@ -247,11 +247,19 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         skillPaths: [missingSkill],
         cwd: repo.repoDir,
       });
-      assert.notEqual(startRes.status, 500, `Expected graceful 400 or failed run, not 500: ${startRes.text}`);
+      assert.notEqual(
+        startRes.status,
+        500,
+        `Expected graceful 400 or failed run, not 500: ${startRes.text}`,
+      );
 
       if (startRes.status === 202) {
         const detail = await waitForRunTerminal(daemon, startRes.json.runId);
-        assert.equal(detail.status, 'failed', `Expected run to fail cleanly for missing skillPath, got ${detail.status}`);
+        assert.equal(
+          detail.status,
+          'failed',
+          `Expected run to fail cleanly for missing skillPath, got ${detail.status}`,
+        );
       } else {
         assert.equal(startRes.status, 400);
       }
@@ -280,14 +288,18 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           });
           assert.equal(detail.status, 'completed');
 
-          assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'sandbox dir under umask 0000');
+          assertMode(
+            path.join(daemon.stateDir, 'sessions', sessionId),
+            0o700,
+            'sandbox dir under umask 0000',
+          );
           const walked = walkSandboxEntries(daemon.stateDir, sessionId);
           for (const f of walked.files) {
             assertNoGroupOrWorldBits(f.path, `sandbox file ${f.relPath} under umask 0000`);
           }
           const mcpCfg = findSandboxMcpConfig(daemon.stateDir, sessionId, { verifyMode: true });
           assertMode(mcpCfg.configPath, 0o600, 'MCP config under umask 0000');
-        }
+        },
       );
     });
 
@@ -315,12 +327,20 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         await waitForRunStatus(daemon, run2.runId, ['running', 'starting']);
 
         const mcp1 = await eventually(
-          () => findSandboxMcpConfig(daemon.stateDir, 'sess-iso-1', { verifyMode: true, allowMissing: true }),
-          { timeoutMs: 6000, message: 'Missing MCP config for sess-iso-1' }
+          () =>
+            findSandboxMcpConfig(daemon.stateDir, 'sess-iso-1', {
+              verifyMode: true,
+              allowMissing: true,
+            }),
+          { timeoutMs: 6000, message: 'Missing MCP config for sess-iso-1' },
         );
         const mcp2 = await eventually(
-          () => findSandboxMcpConfig(daemon.stateDir, 'sess-iso-2', { verifyMode: true, allowMissing: true }),
-          { timeoutMs: 6000, message: 'Missing MCP config for sess-iso-2' }
+          () =>
+            findSandboxMcpConfig(daemon.stateDir, 'sess-iso-2', {
+              verifyMode: true,
+              allowMissing: true,
+            }),
+          { timeoutMs: 6000, message: 'Missing MCP config for sess-iso-2' },
         );
 
         assert.notEqual(mcp1.sessionMcpToken, mcp2.sessionMcpToken);
@@ -334,7 +354,11 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           method: 'tools/list',
           initFirst: true,
         });
-        assert.equal(activeCheck.res.status, 200, 'Active session 2 token must remain valid on /mcp');
+        assert.equal(
+          activeCheck.res.status,
+          200,
+          'Active session 2 token must remain valid on /mcp',
+        );
 
         const revokedCheck = await callMcpJsonRpc(daemon, mcp1.sessionMcpToken, {
           method: 'tools/list',
@@ -343,7 +367,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         assert.equal(
           [200, 401, 403].includes(revokedCheck.res.status),
           true,
-          `Aborted session 1 token on /mcp returned unexpected status ${revokedCheck.res.status}`
+          `Aborted session 1 token on /mcp returned unexpected status ${revokedCheck.res.status}`,
         );
         if (revokedCheck.res.status === 200) {
           const crossCall = await callMcpJsonRpc(daemon, mcp1.sessionMcpToken, {
@@ -360,12 +384,15 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
             initFirst: !revokedCheck.mcpSessionId,
             timeoutMs: 3000,
           });
-          const perms2 = await daemon.http.listPermissions({ sessionId: 'sess-iso-2', status: 'pending' });
+          const perms2 = await daemon.http.listPermissions({
+            sessionId: 'sess-iso-2',
+            status: 'pending',
+          });
           assert.equal(perms2.status, 200);
           assert.equal(
             perms2.json.requests.length,
             0,
-            'Aborted sess-iso-1 token must NEVER create pending permissions under sess-iso-2'
+            'Aborted sess-iso-1 token must NEVER create pending permissions under sess-iso-2',
           );
           const crossText = JSON.stringify(crossCall.json || crossCall.res.text || '');
           const rejectedOrDenied =
@@ -376,7 +403,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           assert.equal(
             rejectedOrDenied,
             true,
-            `Expected sess-iso-1 approve_tool with no active run to error/deny, got status=${crossCall.res.status} body=${crossText}`
+            `Expected sess-iso-1 approve_tool with no active run to error/deny, got status=${crossCall.res.status} body=${crossText}`,
           );
         }
       } finally {
@@ -398,7 +425,11 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           prompt: '[scenario:happy-chat] bad session id',
           cwd: repo.repoDir,
         });
-        assert.equal(res.status, 400, `Expected 400 for path-traversal sessionId "${badId}", got ${res.status}: ${res.text}`);
+        assert.equal(
+          res.status,
+          400,
+          `Expected 400 for path-traversal sessionId "${badId}", got ${res.status}: ${res.text}`,
+        );
       }
 
       assert.equal(fs.existsSync(path.join(daemon.stateDir, 'escape-sandbox')), false);
@@ -414,12 +445,26 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const badPayloads = [
         { adapterId: 'claude-code', prompt: 'hi', sessionId: '-foo', cwd: repo.repoDir },
         { adapterId: 'claude-code', prompt: 'hi', sessionId: '--evil', cwd: repo.repoDir },
-        { adapterId: 'claude-code', prompt: 'hi', resumeNativeSessionId: '-foo', cwd: repo.repoDir },
-        { adapterId: 'claude-code', prompt: 'hi', resumeNativeSessionId: '--dangerously-skip-permissions', cwd: repo.repoDir },
+        {
+          adapterId: 'claude-code',
+          prompt: 'hi',
+          resumeNativeSessionId: '-foo',
+          cwd: repo.repoDir,
+        },
+        {
+          adapterId: 'claude-code',
+          prompt: 'hi',
+          resumeNativeSessionId: '--dangerously-skip-permissions',
+          cwd: repo.repoDir,
+        },
       ];
       for (const payload of badPayloads) {
         const res = await daemon.http.startDriverRun(payload);
-        assert.equal(res.status, 400, `Expected 400 for ${JSON.stringify(payload)}, got ${res.status}`);
+        assert.equal(
+          res.status,
+          400,
+          `Expected 400 for ${JSON.stringify(payload)}, got ${res.status}`,
+        );
       }
       const afterRuns = withOpenDb(daemon, (db) => queryProcessRuns(db).length);
       assert.equal(afterRuns, beforeRuns, 'Rejected HTTP requests must spawn 0 process_runs');
@@ -463,10 +508,10 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           assert.equal(detail.nativeSessionId, null);
           assert.ok(
             getCanonicalEventsFromDetail(detail).some(
-              (e) => e.type === 'turn_failed' && e.reason === 'error'
-            )
+              (e) => e.type === 'turn_failed' && e.reason === 'error',
+            ),
           );
-        }
+        },
       );
     });
 
@@ -486,7 +531,11 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const failedEv = getCanonicalEventsFromDetail(detail).find((e) => e.type === 'turn_failed');
       assert.ok(failedEv, `Expected turn_failed event: ${JSON.stringify(detail.events)}`);
       assert.equal(failedEv.reason, 'rate_limited');
-      assertMode(path.join(daemon.stateDir, 'sessions', sessionId), 0o700, 'preserved sandbox after rate limit');
+      assertMode(
+        path.join(daemon.stateDir, 'sessions', sessionId),
+        0o700,
+        'preserved sandbox after rate limit',
+      );
     });
 
     it('[T2][F14] F14-T2-03: fails run via post-run Git diff allow_paths guard on out-of-scope file escape and rejects invalid allowPaths', async () => {
@@ -500,7 +549,11 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           allowPaths: badPaths,
           cwd: repo.repoDir,
         });
-        assert.equal(res.status, 400, `Expected 400 for allowPaths=${JSON.stringify(badPaths)}, got ${res.status}`);
+        assert.equal(
+          res.status,
+          400,
+          `Expected 400 for allowPaths=${JSON.stringify(badPaths)}, got ${res.status}`,
+        );
       }
 
       await withPreparedDaemon(
@@ -523,7 +576,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           assert.ok(failEv);
           assert.equal(failEv.reason, 'error');
           assert.match(failEv.message, /allow_paths|other\/(escape|protected)/i);
-        }
+        },
       );
     });
 
@@ -544,8 +597,12 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       try {
         await waitForRunStatus(daemon, runId, ['running', 'starting']);
         const mcpCfg = await eventually(
-          () => findSandboxMcpConfig(daemon.stateDir, sessionId, { verifyMode: true, allowMissing: true }),
-          { timeoutMs: 6000, message: 'Missing MCP config for sess-mcp-sec' }
+          () =>
+            findSandboxMcpConfig(daemon.stateDir, sessionId, {
+              verifyMode: true,
+              allowMissing: true,
+            }),
+          { timeoutMs: 6000, message: 'Missing MCP config for sess-mcp-sec' },
         );
 
         const listOk = await callMcpJsonRpc(daemon, mcpCfg.sessionMcpToken, {
@@ -562,21 +619,25 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         const withMaster = await daemon.http.mcpRequest(
           'POST',
           { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-          { sessionToken: masterToken }
+          { sessionToken: masterToken },
         );
-        assert.equal([401, 403].includes(withMaster.status), true, `Expected 401/403 for master token on /mcp, got ${withMaster.status}`);
+        assert.equal(
+          [401, 403].includes(withMaster.status),
+          true,
+          `Expected 401/403 for master token on /mcp, got ${withMaster.status}`,
+        );
 
         const noAuth = await daemon.http.mcpRequest(
           'POST',
           { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-          { omitAuth: true }
+          { omitAuth: true },
         );
         assert.equal(noAuth.status, 401);
 
         const evilOrigin = await daemon.http.mcpRequest(
           'POST',
           { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-          { sessionToken: mcpCfg.sessionMcpToken, originHeader: 'https://evil.example' }
+          { sessionToken: mcpCfg.sessionMcpToken, originHeader: 'https://evil.example' },
         );
         assert.equal(evilOrigin.status, 403);
 
@@ -628,8 +689,8 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const detail = await waitForRunTerminal(daemon, runId);
       assert.ok(
         getCanonicalEventsFromDetail(detail).some(
-          (e) => e.type === 'permission_resolved' && e.decision === 'deny'
-        )
+          (e) => e.type === 'permission_resolved' && e.decision === 'deny',
+        ),
       );
       assert.equal(fs.existsSync(path.join(repo.repoDir, 'other/escape.txt')), false);
     });
@@ -687,10 +748,13 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           input:
             JSON.stringify({
               type: 'user',
-              message: { role: 'user', content: [{ type: 'text', text: '[scenario:exit0-error] fail' }] },
+              message: {
+                role: 'user',
+                content: [{ type: 'text', text: '[scenario:exit0-error] fail' }],
+              },
             }) + '\n',
           tracker: world.tracker,
-        }
+        },
       );
       assert.equal(cOut.exitCode, 0);
       assert.ok(cOut.jsonLines.some((m) => m.type === 'result' && m.is_error === true));
@@ -698,7 +762,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const xOut = await spawnStandaloneFakeCli(
         FAKE_BINS.codex,
         ['exec', '--json', '[scenario:exit0-error] fail'],
-        { tracker: world.tracker }
+        { tracker: world.tracker },
       );
       assert.equal(xOut.exitCode, 0);
       assert.ok(xOut.jsonLines.some((m) => m.type === 'turn.failed'));
@@ -706,7 +770,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const oOut = await spawnStandaloneFakeCli(
         FAKE_BINS.opencode,
         ['run', '--format', 'json', '[scenario:exit0-error] fail'],
-        { tracker: world.tracker }
+        { tracker: world.tracker },
       );
       assert.equal(oOut.exitCode, 0);
       assert.ok(oOut.jsonLines.some((m) => m.type === 'error'));
@@ -715,7 +779,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const pOut = await spawnStandaloneFakeCli(
         FAKE_BINS.pi,
         ['--mode', 'json', '--session', pSess, '[scenario:exit0-error] fail'],
-        { tracker: world.tracker }
+        { tracker: world.tracker },
       );
       assert.equal(pOut.exitCode, 0);
       assert.ok(
@@ -723,8 +787,8 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           (m) =>
             m.type === 'agent_end' &&
             Array.isArray(m.messages) &&
-            m.messages[m.messages.length - 1]?.stopReason === 'error'
-        )
+            m.messages[m.messages.length - 1]?.stopReason === 'error',
+        ),
       );
 
       // End-to-end via Daemon
@@ -743,13 +807,19 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         const standalone = await spawnStandaloneFakeCli(
           FAKE_BINS.opencode,
           ['run', '--format', 'json', '[scenario:opencode-no-step-finish] hi'],
-          { tracker: world.tracker }
+          { tracker: world.tracker },
         );
         assert.equal(standalone.exitCode, 0);
         assert.ok(standalone.jsonLines.some((m) => m.type === 'step_start'));
         assert.ok(standalone.jsonLines.some((m) => m.type === 'text'));
-        assert.equal(standalone.jsonLines.some((m) => m.type === 'step_finish'), false);
-        assert.equal(standalone.jsonLines.some((m) => m.type === 'error'), false);
+        assert.equal(
+          standalone.jsonLines.some((m) => m.type === 'step_finish'),
+          false,
+        );
+        assert.equal(
+          standalone.jsonLines.some((m) => m.type === 'error'),
+          false,
+        );
       } finally {
         await world.cleanup();
       }
@@ -775,7 +845,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           });
           assert.equal(detail.status, 'completed');
           assert.ok(getCanonicalEventsFromDetail(detail).some((e) => e.type === 'turn_completed'));
-        }
+        },
       );
     });
 
@@ -788,7 +858,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         // `scenarioConfig.quota.primary.usedPercent`); a top-level `usedPercent` is not part of
         // that contract, so the stub correctly falls back to 100 for [scenario:rate-limit].
         { scenario: 'rate-limit', quota: { primary: { usedPercent: 97 } } },
-        'codex-rl-97.json'
+        'codex-rl-97.json',
       );
 
       // Standalone fake-codex app-server account/rateLimits/read check
@@ -811,17 +881,27 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         while ((idx = buf.indexOf('\n')) >= 0) {
           const line = buf.slice(0, idx).trim();
           buf = buf.slice(idx + 1);
-          try { rpcMsgs.push(JSON.parse(line)); } catch {}
+          try {
+            rpcMsgs.push(JSON.parse(line));
+          } catch {}
         }
       });
       try {
         rpcChild.stdin.write(
-          JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'e2e', version: '1.0' } } }) + '\n'
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: { clientInfo: { name: 'e2e', version: '1.0' } },
+          }) + '\n',
         );
         await eventually(() => rpcMsgs.some((m) => m.id === 1), { timeoutMs: 5000 });
-        rpcChild.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} }) + '\n');
         rpcChild.stdin.write(
-          JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read', params: {} }) + '\n'
+          JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} }) + '\n',
+        );
+        rpcChild.stdin.write(
+          JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read', params: {} }) +
+            '\n',
         );
         const quotaResp = await eventually(() => rpcMsgs.find((m) => m.id === 2 && m.result), {
           timeoutMs: 5000,
@@ -873,14 +953,19 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
               const fromProc = discoverGrandchildPids(daemon.pid, supervisedPid, world.tracker);
               const fromLog = parseGrandchildPidsFromLog(res.json.logPath);
               for (const p of fromLog) world.tracker.trackPid(p, p, 'log-grandchild');
-              const combined = [...new Set([...fromProc, ...fromLog])].filter((p) => isProcessAlive(p));
+              const combined = [...new Set([...fromProc, ...fromLog])].filter((p) =>
+                isProcessAlive(p),
+              );
               if (combined.length > 0) {
                 grandchildPids = combined;
                 return true;
               }
               return false;
             },
-            { timeoutMs: 8000, message: 'Expected live setsid grandchild process under [scenario:orphan-grandchild]' }
+            {
+              timeoutMs: 8000,
+              message: 'Expected live setsid grandchild process under [scenario:orphan-grandchild]',
+            },
           );
 
           assert.ok(grandchildPids.length >= 1);
@@ -895,7 +980,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
             });
           }
           assert.deepEqual(findZombieDescendants(daemon.pid), []);
-        }
+        },
       );
     });
 
@@ -926,10 +1011,13 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           input:
             JSON.stringify({
               type: 'user',
-              message: { role: 'user', content: [{ type: 'text', text: '[scenario:crash] explode' }] },
+              message: {
+                role: 'user',
+                content: [{ type: 'text', text: '[scenario:crash] explode' }],
+              },
             }) + '\n',
           tracker: world.tracker,
-        }
+        },
       );
       assert.notEqual(standaloneCrash.exitCode, 0);
       assert.ok(standaloneCrash.stderr.trim().length > 0);
@@ -942,8 +1030,8 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       assert.equal(crashRun.detail.status, 'failed');
       assert.ok(
         getCanonicalEventsFromDetail(crashRun.detail).some(
-          (e) => e.type === 'turn_failed' && e.reason === 'error'
-        )
+          (e) => e.type === 'turn_failed' && e.reason === 'error',
+        ),
       );
       assert.ok(crashRun.detail.stderrPath && fs.existsSync(crashRun.detail.stderrPath));
       assert.ok(fs.readFileSync(crashRun.detail.stderrPath, 'utf8').trim().length > 0);
@@ -960,10 +1048,13 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           input:
             JSON.stringify({
               type: 'user',
-              message: { role: 'user', content: [{ type: 'text', text: '[scenario:malformed-jsonl] noisy stream' }] },
+              message: {
+                role: 'user',
+                content: [{ type: 'text', text: '[scenario:malformed-jsonl] noisy stream' }],
+              },
             }) + '\n',
           tracker: world.tracker,
-        }
+        },
       );
       assert.equal(standalone.exitCode, 0);
       const invalidCount = standalone.lines.filter((line) => {
@@ -974,7 +1065,10 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           return true;
         }
       }).length;
-      assert.ok(invalidCount >= 1, 'Expected >= 1 malformed/non-JSON line in [scenario:malformed-jsonl]');
+      assert.ok(
+        invalidCount >= 1,
+        'Expected >= 1 malformed/non-JSON line in [scenario:malformed-jsonl]',
+      );
       assert.ok(standalone.jsonLines.length >= 2);
 
       const { detail } = await startAndWaitForDriverRun(daemon, {
@@ -985,7 +1079,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       });
       assert.equal(detail.status, 'completed');
       const toolEvents = getCanonicalEventsFromDetail(detail).filter(
-        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished'
+        (e) => e.type === 'tool_call_started' || e.type === 'tool_call_finished',
       );
       assert.ok(toolEvents.length >= 1, 'Expected valid tool events after malformed JSONL lines');
       for (const ev of toolEvents) {

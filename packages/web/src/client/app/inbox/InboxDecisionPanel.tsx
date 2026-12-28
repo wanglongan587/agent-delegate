@@ -58,7 +58,14 @@ interface InboxDecisionPanelProps {
 }
 
 export function InboxDecisionPanel(props: InboxDecisionPanelProps): ReactElement {
-  const { item, workspaceNameById, monogramByName, permissionLifecycleById, clockDate, detailError } = props;
+  const {
+    item,
+    workspaceNameById,
+    monogramByName,
+    permissionLifecycleById,
+    clockDate,
+    detailError,
+  } = props;
   const { card, outcome } = item;
   const wsName = card.workspaceId !== null ? workspaceNameById.get(card.workspaceId) : undefined;
   const threadLabel = card.threadTitle ?? (card.channelId === null ? '后台独立任务' : '所属线程');
@@ -103,7 +110,9 @@ export function InboxDecisionPanel(props: InboxDecisionPanelProps): ReactElement
       <div key={`top:${item.id}`} className="desk-decision-top">
         <div className="desk-decision-title">
           <div className="desk-eyebrow">
-            <span className={`chip${card.blocking && outcome === undefined ? ' chip--attend' : ''}`}>
+            <span
+              className={`chip${card.blocking && outcome === undefined ? ' chip--attend' : ''}`}
+            >
               <CardKindIcon kind={card.kind} />
               <span>{cardKindLabel(card.kind)}</span>
             </span>

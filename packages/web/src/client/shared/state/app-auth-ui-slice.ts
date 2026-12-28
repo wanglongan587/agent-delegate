@@ -1,12 +1,5 @@
-import {
-  bootstrapTokenFromLocation,
-  clearStoredToken,
-  setStoredToken,
-} from '../api/auth.js';
-import {
-  getTauriDaemonConnection,
-  listenDaemonReconnected,
-} from '../api/desktop-bridge.js';
+import { bootstrapTokenFromLocation, clearStoredToken, setStoredToken } from '../api/auth.js';
+import { getTauriDaemonConnection, listenDaemonReconnected } from '../api/desktop-bridge.js';
 import { clearInFlightDiffRequests } from '../lib/diff-adapter.js';
 import {
   type AppStoreActions,
@@ -46,9 +39,6 @@ type AppAuthUiSliceKeys =
   | 'setSplitActivePane'
   | 'setDiffPaneCollapsed'
   | 'setDiffPaneWidth'
-  | 'openTopologySidebar'
-  | 'closeTopologySidebar'
-  | 'clearPinnedTopologySelection'
   | 'setComposerDraft'
   | 'setFocusedDiffFilePath'
   | 'setWorkspaceImportOpen'
@@ -314,9 +304,7 @@ export function buildAppAuthUiSlice(
     exitSettings() {
       set((state) => ({
         activeView:
-          state.returnViewFromSettings === 'settings'
-            ? 'workspaces'
-            : state.returnViewFromSettings,
+          state.returnViewFromSettings === 'settings' ? 'workspaces' : state.returnViewFromSettings,
         pendingRosterAgentId: null,
         pendingEngineAdapterId: null,
         unsavedDraftSource: state.unsavedDraftSource === 'roster' ? null : state.unsavedDraftSource,
@@ -346,29 +334,11 @@ export function buildAppAuthUiSlice(
         diffPaneCollapsed,
         rightPanelOpen: !diffPaneCollapsed,
         diffPaneExplicitlyCollapsed: diffPaneCollapsed ? (options?.explicit ?? true) : false,
-        ...(!diffPaneCollapsed ? { topologySidebarOpen: false } : {}),
       });
     },
 
     setDiffPaneWidth(width) {
       set({ diffPaneWidth: clampDiffPaneWidth(width) });
-    },
-
-    openTopologySidebar(selection) {
-      set((state) => ({
-        topologySidebarOpen: true,
-        diffPaneCollapsed: true,
-        rightPanelOpen: false,
-        ...(selection !== undefined ? { pinnedTopologySelection: selection } : { pinnedTopologySelection: state.pinnedTopologySelection }),
-      }));
-    },
-
-    closeTopologySidebar() {
-      set({ topologySidebarOpen: false });
-    },
-
-    clearPinnedTopologySelection() {
-      set({ pinnedTopologySelection: null });
     },
 
     setComposerDraft(composerDraft) {

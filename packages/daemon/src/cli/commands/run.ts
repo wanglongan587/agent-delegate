@@ -11,7 +11,12 @@ import { CliUsageError } from '../args.js';
 import { DaemonHttpError, requestDaemonJson } from '../../config/daemon-http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
-import { type DaemonTarget, describeDaemonHttpError, resolveDaemonTarget, sleepMs } from './command-helpers.js';
+import {
+  type DaemonTarget,
+  describeDaemonHttpError,
+  resolveDaemonTarget,
+  sleepMs,
+} from './command-helpers.js';
 
 const DEFAULT_POLL_MS = 250;
 const HTTP_TIMEOUT_MS = 15_000;
@@ -27,7 +32,9 @@ export const ADAPTER_CHOICES: readonly AdapterId[] = [
 export const TRUST_MODE_CHOICES = ['strict', 'sandbox_smart', 'full_trust'] as const;
 
 /** Exit codes for `run --wait` terminal statuses (PROJECT.md §4). */
-export const RUN_WAIT_EXIT_CODES: Readonly<Record<'completed' | 'failed' | 'aborted' | 'timed_out', number>> = {
+export const RUN_WAIT_EXIT_CODES: Readonly<
+  Record<'completed' | 'failed' | 'aborted' | 'timed_out', number>
+> = {
   completed: 0,
   failed: 2,
   aborted: 3,
@@ -127,7 +134,10 @@ async function handleRunCommand(ctx: CliExecutionContext): Promise<number> {
     }
 
     const pollMsRaw = ctx.options['poll-ms'];
-    const pollMs = typeof pollMsRaw === 'number' && pollMsRaw >= 10 ? Math.min(pollMsRaw, MAX_POLL_MS) : DEFAULT_POLL_MS;
+    const pollMs =
+      typeof pollMsRaw === 'number' && pollMsRaw >= 10
+        ? Math.min(pollMsRaw, MAX_POLL_MS)
+        : DEFAULT_POLL_MS;
     let lastStatus = accepted.status;
     if (!ctx.global.json) {
       writeStreamSafe(ctx.stderr, `run ${accepted.runId}: ${lastStatus}\n`);
@@ -149,12 +159,19 @@ async function handleRunCommand(ctx: CliExecutionContext): Promise<number> {
         if (ctx.global.json) {
           writeJsonLine(ctx.stdout, detail);
         } else if (detail.error !== null) {
-          writeStreamSafe(ctx.stderr, `run ${accepted.runId}: ${detail.status} - ${detail.error}\n`);
+          writeStreamSafe(
+            ctx.stderr,
+            `run ${accepted.runId}: ${detail.status} - ${detail.error}\n`,
+          );
         }
         if (detail.status === 'completed') {
           return 0;
         }
-        if (detail.status === 'failed' || detail.status === 'aborted' || detail.status === 'timed_out') {
+        if (
+          detail.status === 'failed' ||
+          detail.status === 'aborted' ||
+          detail.status === 'timed_out'
+        ) {
           return RUN_WAIT_EXIT_CODES[detail.status];
         }
         // 'stopped' has no dedicated exit code in PROJECT.md; treat as aborted (3).
@@ -162,7 +179,11 @@ async function handleRunCommand(ctx: CliExecutionContext): Promise<number> {
       }
       await sleepMs(pollMs);
     }
-    writeErrorLine(ctx.stderr, `run --wait timed out waiting for run ${accepted.runId}.`, target.daemonToken);
+    writeErrorLine(
+      ctx.stderr,
+      `run --wait timed out waiting for run ${accepted.runId}.`,
+      target.daemonToken,
+    );
     return 1;
   } catch (err) {
     if (err instanceof DaemonHttpError) {
@@ -190,20 +211,40 @@ export const RUN_COMMAND_SPEC: CliCommandSpec = {
     },
     { name: 'prompt', type: 'string', required: true, description: 'Prompt text' },
     { name: 'cwd', type: 'string', description: 'Workspace directory to bind' },
-    { name: 'session-id', type: 'string', description: 'Daemon session id (generated when omitted)' },
+    {
+      name: 'session-id',
+      type: 'string',
+      description: 'Daemon session id (generated when omitted)',
+    },
     { name: 'resume', type: 'string', description: 'Native CLI session/thread id to resume' },
-    { name: 'trust-mode', type: 'string', choices: TRUST_MODE_CHOICES, description: 'Trust policy tier' },
+    {
+      name: 'trust-mode',
+      type: 'string',
+      choices: TRUST_MODE_CHOICES,
+      description: 'Trust policy tier',
+    },
     { name: 'read-only', type: 'boolean', description: 'Enforce read-only tool access' },
     { name: 'no-workspace', type: 'boolean', description: 'Repo-less run (workspaceBound=false)' },
-    { name: 'allow-path', type: 'string[]', description: 'Repo-relative write-allowed path (repeatable)' },
+    {
+      name: 'allow-path',
+      type: 'string[]',
+      description: 'Repo-relative write-allowed path (repeatable)',
+    },
     { name: 'model', type: 'string', description: 'Model identifier' },
     {
       name: 'wait',
       alias: 'w',
       type: 'boolean',
-      description: 'Poll until the run reaches a terminal status (exit 0 completed / 2 failed / 3 aborted / 4 timed_out)',
+      description:
+        'Poll until the run reaches a terminal status (exit 0 completed / 2 failed / 3 aborted / 4 timed_out)',
     },
-    { name: 'poll-ms', type: 'integer', min: 10, max: MAX_POLL_MS, description: `Poll interval ms (default ${DEFAULT_POLL_MS})` },
+    {
+      name: 'poll-ms',
+      type: 'integer',
+      min: 10,
+      max: MAX_POLL_MS,
+      description: `Poll interval ms (default ${DEFAULT_POLL_MS})`,
+    },
   ],
   minPositionals: 0,
   maxPositionals: 0,

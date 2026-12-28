@@ -424,15 +424,38 @@ describe('Presence v6 visual alignment regressions', () => {
       activeRunIdsByChannel: { [channel.id]: ['live'] },
       liveStreamsByRunId: {
         live: {
-          runId: 'live', sessionId: 'session', channelId: channel.id, workspaceId: sampleWs.id,
-          status: 'running', startedAt: new Date().toISOString(), finishedAt: null,
-          thinking: '核对行尾处理', text: '首段', inspectedFiles: [], usage: null,
-          errorMessage: null, failureReason: null,
+          runId: 'live',
+          sessionId: 'session',
+          channelId: channel.id,
+          workspaceId: sampleWs.id,
+          status: 'running',
+          startedAt: new Date().toISOString(),
+          finishedAt: null,
+          thinking: '核对行尾处理',
+          text: '首段',
+          inspectedFiles: [],
+          usage: null,
+          errorMessage: null,
+          failureReason: null,
           toolCalls: [
-            { toolCallId: 'a', toolName: 'Grep', category: 'search', input: { query: 'trimEnd' },
-              status: 'finished', outputDelta: '2 hits', isError: false },
-            { toolCallId: 'b', toolName: 'Read', category: 'read', input: { path: 'later.ts' },
-              status: 'running', outputDelta: '', isError: false },
+            {
+              toolCallId: 'a',
+              toolName: 'Grep',
+              category: 'search',
+              input: { query: 'trimEnd' },
+              status: 'finished',
+              outputDelta: '2 hits',
+              isError: false,
+            },
+            {
+              toolCallId: 'b',
+              toolName: 'Read',
+              category: 'read',
+              input: { path: 'later.ts' },
+              status: 'running',
+              outputDelta: '',
+              isError: false,
+            },
           ],
           markers: [
             { kind: 'tool', toolCallId: 'a', atTextOffset: 0 },
@@ -466,7 +489,11 @@ describe('Presence v6 visual alignment regressions', () => {
     setSharedApiClient(makeStubApiClient());
     useInboxStore.setState({ firstRunActive: false });
     useReviewStore.getState().reset();
-    useWorkbenchStore.setState({ channels: {}, workbenchMaximized: false, quickOpenPopoverOpen: false });
+    useWorkbenchStore.setState({
+      channels: {},
+      workbenchMaximized: false,
+      quickOpenPopoverOpen: false,
+    });
     useAppStore.setState({
       authStatus: 'authenticated',
       token: 'tok_v6_align',
@@ -518,7 +545,10 @@ describe('Presence v6 visual alignment regressions', () => {
       });
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
       assert.equal(useAppStore.getState().activeDiffScope, 'all_plan');
-      assert.equal(useWorkbenchStore.getState().channels[deliveryCh.id]?.activeTabId, 'all_changes');
+      assert.equal(
+        useWorkbenchStore.getState().channels[deliveryCh.id]?.activeTabId,
+        'all_changes',
+      );
 
       // While staying on the same channel, collapsing (e.g. Esc exit from full-width review)
       // must NOT immediately re-expand.
@@ -664,13 +694,22 @@ describe('Presence v6 visual alignment regressions', () => {
       assert.match(dom.container.querySelector('.queue-strip')?.textContent ?? '', /连接已恢复/);
 
       await renderWithQueue({ kind: 'unknown', reason: 'pending_queue', minCount: 1 });
-      assert.match(dom.container.querySelector('.queue-strip')?.textContent ?? '', /正在同步排队指令/);
+      assert.match(
+        dom.container.querySelector('.queue-strip')?.textContent ?? '',
+        /正在同步排队指令/,
+      );
 
       await renderWithQueue({ kind: 'known_count', count: 2 });
-      assert.match(dom.container.querySelector('.queue-strip')?.textContent ?? '', /已排队指令 \(2\)/);
+      assert.match(
+        dom.container.querySelector('.queue-strip')?.textContent ?? '',
+        /已排队指令 \(2\)/,
+      );
 
       await renderWithQueue({ kind: 'unknown', reason: 'missing', minCount: 1 });
-      assert.match(dom.container.querySelector('.queue-strip')?.textContent ?? '', /待发队列状态未确认/);
+      assert.match(
+        dom.container.querySelector('.queue-strip')?.textContent ?? '',
+        /待发队列状态未确认/,
+      );
     } finally {
       await dom.cleanup();
     }
@@ -844,7 +883,9 @@ describe('Presence v6 visual alignment regressions', () => {
             reasonCode: 'unanswered_mention',
             reasonText: '你点名了 Security Reviewer，Security Reviewer 此后还没有发言',
           },
-          members: [{ id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true }],
+          members: [
+            { id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true },
+          ],
           pickedAgentId: null,
           pickOpen: false,
           onTogglePick: () => {},
@@ -864,7 +905,10 @@ describe('Presence v6 visual alignment regressions', () => {
       await dom.click(reasonEl);
       assert.equal(reasonEl.getAttribute('data-expanded'), 'true');
       assert.equal(reasonEl.getAttribute('aria-expanded'), 'true');
-      assert.match(reasonEl.textContent ?? '', /你点名了 Security Reviewer，Security Reviewer 此后还没有发言/);
+      assert.match(
+        reasonEl.textContent ?? '',
+        /你点名了 Security Reviewer，Security Reviewer 此后还没有发言/,
+      );
 
       await dom.click(reasonEl);
       assert.equal(reasonEl.getAttribute('data-expanded'), 'false');
@@ -894,7 +938,9 @@ describe('Presence v6 visual alignment regressions', () => {
             reasonCode: 'unanswered_mention',
             reasonText: fullReason,
           },
-          members: [{ id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true }],
+          members: [
+            { id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true },
+          ],
           pickedAgentId: null,
           pickOpen: false,
           onTogglePick: () => {},
@@ -903,7 +949,10 @@ describe('Presence v6 visual alignment regressions', () => {
         }),
       );
       await dom.click(dom.container.querySelector('#room-next-reason')!);
-      assert.equal(dom.container.querySelector('#room-next-reason')!.getAttribute('data-expanded'), 'true');
+      assert.equal(
+        dom.container.querySelector('#room-next-reason')!.getAttribute('data-expanded'),
+        'true',
+      );
       await dom.render(
         createElement(RoomRoutingSpine, {
           channelId: 'ch_room_b',
@@ -914,7 +963,9 @@ describe('Presence v6 visual alignment regressions', () => {
             reasonCode: 'unanswered_mention',
             reasonText: fullReason,
           },
-          members: [{ id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true }],
+          members: [
+            { id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true },
+          ],
           pickedAgentId: null,
           pickOpen: false,
           onTogglePick: () => {},
@@ -933,7 +984,9 @@ describe('Presence v6 visual alignment regressions', () => {
           channelId: 'ch_room_empty',
           lastRealRouting: null,
           next: null,
-          members: [{ id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true }],
+          members: [
+            { id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true },
+          ],
           pickedAgentId: null,
           pickOpen: false,
           onTogglePick: () => {},
@@ -951,7 +1004,13 @@ describe('Presence v6 visual alignment regressions', () => {
       const doctorReport: DoctorReport = {
         ok: true,
         scannedAt: '2026-12-21T00:00:00.000Z',
-        host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.0.0', isWsl: false },
+        host: {
+          platform: 'win32',
+          arch: 'x64',
+          release: '10.0',
+          nodeVersion: 'v22.0.0',
+          isWsl: false,
+        },
         supervisorBackend: 'process_group',
         sqliteWal: true,
         stateDir: '/state',
@@ -1025,7 +1084,9 @@ describe('Presence v6 visual alignment regressions', () => {
         useAppStore.setState({ workspaces: [], selectedWorkspaceId: null, doctorReport: null });
       });
       await dom.render(createElement(FirstRunView));
-      const promiseDetails = dom.container.querySelector('details.firstrun-promise-details') as HTMLDetailsElement;
+      const promiseDetails = dom.container.querySelector(
+        'details.firstrun-promise-details',
+      ) as HTMLDetailsElement;
       assert.ok(promiseDetails);
       assert.equal(promiseDetails.open, false);
       const promiseKinds = Array.from(
@@ -1099,7 +1160,8 @@ describe('Presence v6 visual alignment regressions', () => {
           variant: 'room',
         }),
       );
-      const onlyExcludedMissing = dom.container.querySelector('#room-card-incomplete')?.textContent ?? '';
+      const onlyExcludedMissing =
+        dom.container.querySelector('#room-card-incomplete')?.textContent ?? '';
       assert.equal(onlyExcludedMissing.includes('「排除范围」'), true);
       assert.equal(onlyExcludedMissing.includes('「已敲定决策」'), false);
 
@@ -1109,7 +1171,8 @@ describe('Presence v6 visual alignment regressions', () => {
           variant: 'room',
         }),
       );
-      const onlyAgreedMissing = dom.container.querySelector('#room-card-incomplete')?.textContent ?? '';
+      const onlyAgreedMissing =
+        dom.container.querySelector('#room-card-incomplete')?.textContent ?? '';
       assert.equal(onlyAgreedMissing.includes('「已敲定决策」'), true);
       assert.equal(onlyAgreedMissing.includes('「排除范围」'), false);
 
@@ -1130,7 +1193,11 @@ describe('Presence v6 visual alignment regressions', () => {
           calls.push({ method, url, body });
           if (method === 'POST' && url.endsWith('/api/requirement-cards/card_align_1/handoff')) {
             return makeJsonResponse(200, {
-              card: { ...baseCard, status: 'handed_off', targetPlannerChannelId: createdChannel.id },
+              card: {
+                ...baseCard,
+                status: 'handed_off',
+                targetPlannerChannelId: createdChannel.id,
+              },
               channel: createdChannel,
             });
           }
@@ -1183,7 +1250,11 @@ describe('Presence v6 visual alignment regressions', () => {
       close(): void {}
     }
     if (prevLocation !== undefined) {
-      Object.defineProperty(globalThis, 'location', { value: undefined, configurable: true, writable: true });
+      Object.defineProperty(globalThis, 'location', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
     }
     Object.defineProperty(globalThis, 'WebSocket', {
       value: RecordingWebSocket,

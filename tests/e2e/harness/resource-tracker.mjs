@@ -223,7 +223,7 @@ export class ResourceTracker {
     const numericPid = Number(pid);
     if (!Number.isInteger(numericPid) || numericPid <= 0) return;
     const meta = this.processes.get(numericPid);
-    const effectivePgid = opts.pgid !== undefined ? opts.pgid : meta?.pgid ?? null;
+    const effectivePgid = opts.pgid !== undefined ? opts.pgid : (meta?.pgid ?? null);
     await killProcessTree(numericPid, { ...opts, pgid: effectivePgid });
     this.processes.delete(numericPid);
   }

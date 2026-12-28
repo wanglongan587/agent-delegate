@@ -89,7 +89,8 @@ export function DiffFileBlock({
   const anyWriteBusy = pendingKey !== null;
   const isBinaryFile = entry.isBinary || entry.skippedReason === 'binary';
   const isTruncatedSkip = entry.skippedReason === 'truncated';
-  const isTooLargeSkip = entry.skippedReason === 'too_large' || (entry.tooLarge && !isTruncatedSkip);
+  const isTooLargeSkip =
+    entry.skippedReason === 'too_large' || (entry.tooLarge && !isTruncatedSkip);
   const [collapsedHunks, setCollapsedHunks] = useState<Readonly<Record<string, boolean>>>({});
   const [collapsedContextHunks, setCollapsedContextHunks] = useState<
     Readonly<Record<string, boolean>>
@@ -132,7 +133,12 @@ export function DiffFileBlock({
   }
 
   async function submitPlanComment(): Promise<void> {
-    if (planReview === undefined || planReview.readOnly || planReview.canComment === false || commentSubmitting) {
+    if (
+      planReview === undefined ||
+      planReview.readOnly ||
+      planReview.canComment === false ||
+      commentSubmitting
+    ) {
       return;
     }
     const trimmed = commentDraft.trim();
@@ -226,266 +232,268 @@ export function DiffFileBlock({
 
       {compactSummaryOnly ? null : (
         <div className="diff-file-body">
-        {entry.hunks.length === 0 ? (
-          <div className="diff-skipped-notice">
-            {isTruncatedSkip
-              ? `变更总输出已超出预算上限，该文件正文已截断，可通过上方文件级「${vocab.revertLabel}」操作。`
-              : isTooLargeSkip
-                ? `文件超过 2 MiB，已跳过正文对比，可通过上方文件级「${vocab.revertLabel}」操作。`
+          {entry.hunks.length === 0 ? (
+            <div className="diff-skipped-notice">
+              {isTruncatedSkip
+                ? `变更总输出已超出预算上限，该文件正文已截断，可通过上方文件级「${vocab.revertLabel}」操作。`
+                : isTooLargeSkip
+                  ? `文件超过 2 MiB，已跳过正文对比，可通过上方文件级「${vocab.revertLabel}」操作。`
+                  : isBinaryFile
+                    ? planReview !== undefined
+                      ? '二进制文件不支持行级对比。'
+                      : `二进制文件不支持行级对比，可通过上方文件级「${vocab.revertLabel}」操作。`
+                    : entry.status === 'renamed'
+                      ? '文件重命名（内容无行级变更）。'
+                      : '无文本行级变更。'}
+            </div>
+          ) : (
+            entry.hunks.map((hunk, hunkIdx) => {
+              const rawKey = hunk.hunkKey;
+              const hasRealKey = isValidRealHunkKey(rawKey);
+              const renderKey = hasRealKey ? rawKey : `missing-key-${hunkIdx}`;
+              const isHunkReverted = hunk.decision === 'reverted';
+              const isHunkCollapsed = collapsedHunks[renderKey] === true;
+              const isContextCollapsed = collapsedContextHunks[renderKey] === true;
+              const contextLineCount = hunk.lines.filter((ln) => ln.kind === 'context').length;
+              const visibleLines = isContextCollapsed
+                ? hunk.lines.filter((ln) => ln.kind !== 'context')
+                : hunk.lines;
+
+              const hunkMutationKey = hasRealKey ? `${entry.filePath}:${rawKey}` : '';
+              const hunkBusy = hasRealKey && pendingKey === hunkMutationKey;
+              const wsHunkDisabled =
+                !hasRealKey ||
+                isBinaryFile ||
+                isTooLargeSkip ||
+                isTruncatedSkip ||
+                isFileReverted ||
+                !canWriteWorkspaceDiff ||
+                (anyWriteBusy && !hunkBusy);
+              const wsHunkDisabledReason = !hasRealKey
+                ? '缺少真实块键，已禁用块级回滚'
                 : isBinaryFile
-                  ? planReview !== undefined
-                    ? '二进制文件不支持行级对比。'
-                    : `二进制文件不支持行级对比，可通过上方文件级「${vocab.revertLabel}」操作。`
-                  : entry.status === 'renamed'
-                    ? '文件重命名（内容无行级变更）。'
-                    : '无文本行级变更。'}
-          </div>
-        ) : (
-          entry.hunks.map((hunk, hunkIdx) => {
-            const rawKey = hunk.hunkKey;
-            const hasRealKey = isValidRealHunkKey(rawKey);
-            const renderKey = hasRealKey ? rawKey : `missing-key-${hunkIdx}`;
-            const isHunkReverted = hunk.decision === 'reverted';
-            const isHunkCollapsed = collapsedHunks[renderKey] === true;
-            const isContextCollapsed = collapsedContextHunks[renderKey] === true;
-            const contextLineCount = hunk.lines.filter((ln) => ln.kind === 'context').length;
-            const visibleLines = isContextCollapsed
-              ? hunk.lines.filter((ln) => ln.kind !== 'context')
-              : hunk.lines;
+                  ? '二进制文件不支持块级回滚'
+                  : !canWriteWorkspaceDiff
+                    ? '当前作用域或目标不可写'
+                    : isFileReverted
+                      ? '整文件已还原'
+                      : undefined;
 
-            const hunkMutationKey = hasRealKey ? `${entry.filePath}:${rawKey}` : '';
-            const hunkBusy = hasRealKey && pendingKey === hunkMutationKey;
-            const wsHunkDisabled =
-              !hasRealKey ||
-              isBinaryFile ||
-              isTooLargeSkip ||
-              isTruncatedSkip ||
-              isFileReverted ||
-              !canWriteWorkspaceDiff ||
-              (anyWriteBusy && !hunkBusy);
-            const wsHunkDisabledReason = !hasRealKey
-              ? '缺少真实块键，已禁用块级回滚'
-              : isBinaryFile
-                ? '二进制文件不支持块级回滚'
-                : !canWriteWorkspaceDiff
-                  ? '当前作用域或目标不可写'
-                  : isFileReverted
-                    ? '整文件已还原'
-                    : undefined;
+              const planHunkState =
+                planReview !== undefined && hasRealKey
+                  ? hunkDecisionState(rawKey, planReview.decisions)
+                  : null;
+              const planHunkBusy =
+                planReview !== undefined &&
+                hasRealKey &&
+                planReview.pendingHunkKeys[rawKey] === true;
 
-            const planHunkState =
-              planReview !== undefined && hasRealKey
-                ? hunkDecisionState(rawKey, planReview.decisions)
-                : null;
-            const planHunkBusy =
-              planReview !== undefined && hasRealKey && planReview.pendingHunkKeys[rawKey] === true;
-
-            return (
-              <div
-                key={renderKey}
-                data-hunk-key={hasRealKey ? rawKey : undefined}
-                data-state={planHunkState ?? (isHunkReverted ? 'reverted' : undefined)}
-                className={`diff-hunk-block${planReview !== undefined ? ' review-hunk' : ''}${isHunkReverted && !isFileReverted ? ' is-reverted' : ''}`}
-              >
-                <div className="diff-hunk-bar">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm diff-hunk-toggle min-w-0"
-                    aria-expanded={!isHunkCollapsed}
-                    title={isHunkCollapsed ? '展开变更块' : '收起变更块'}
-                    onClick={() =>
-                      setCollapsedHunks((prev) => ({
-                        ...prev,
-                        [renderKey]: !isHunkCollapsed,
-                      }))
-                    }
-                  >
-                    {isHunkCollapsed ? (
-                      <ChevronRight size={14} strokeWidth={1.5} />
-                    ) : (
-                      <ChevronDown size={14} strokeWidth={1.5} />
-                    )}
-                    <span className="truncate">{hunk.header}</span>
-                  </button>
-
-                  <div className="row-xs shrink-0">
-                    {!isHunkCollapsed && contextLineCount > 0 ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-expanded={!isContextCollapsed}
-                        onClick={() =>
-                          setCollapsedContextHunks((prev) => ({
-                            ...prev,
-                            [renderKey]: !isContextCollapsed,
-                          }))
-                        }
-                      >
-                        <span>
-                          {isContextCollapsed ? `展开上下文 (${contextLineCount})` : '折叠上下文'}
-                        </span>
-                      </Button>
-                    ) : null}
-
-                    {planReview !== undefined && !planReview.readOnly ? (
-                      <span className="review-hunk-actions">
-                        <button
-                          type="button"
-                          className={`btn btn-sm${planHunkState === 'accepted' ? ' btn--verify' : ' btn-ghost'}`}
-                          data-decision="accepted"
-                          disabled={!hasRealKey || planHunkBusy}
-                          aria-pressed={planHunkState === 'accepted'}
-                          title={!hasRealKey ? '缺少真实块键' : undefined}
-                          onClick={() => {
-                            if (hasRealKey) handlePlanDecision(rawKey, 'accepted');
-                          }}
-                        >
-                          {planHunkState === 'accepted' ? '已接受' : '接受'}
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn btn-sm${planHunkState === 'rejected' ? ' btn-danger' : ' btn-ghost'}`}
-                          data-decision="rejected"
-                          disabled={!hasRealKey || planHunkBusy}
-                          aria-pressed={planHunkState === 'rejected'}
-                          title={!hasRealKey ? '缺少真实块键' : undefined}
-                          onClick={() => {
-                            if (hasRealKey) handlePlanDecision(rawKey, 'rejected');
-                          }}
-                        >
-                          {planHunkState === 'rejected' ? '已拒绝' : '拒绝'}
-                        </button>
-                      </span>
-                    ) : planReview !== undefined && planHunkState !== null ? (
-                      <span
-                        className={`chip${planHunkState === 'accepted' ? ' chip--add' : ' chip--del'}`}
-                      >
-                        {planHunkState === 'accepted' ? '已接受' : '已拒绝'}
-                      </span>
-                    ) : readOnlyActions ? null : onRevertHunk !== undefined && onUndoHunk !== undefined ? (
-                      isHunkReverted ? (
-                        <>
-                          <span className="muted mono text-xs">已还原</span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            data-act="undo-hunk"
-                            disabled={wsHunkDisabled}
-                            loading={hunkBusy}
-                            title={wsHunkDisabledReason ?? '撤销此块还原'}
-                            onClick={() => {
-                              if (!wsHunkDisabled && hasRealKey) {
-                                onUndoHunk(entry.filePath, rawKey);
-                              }
-                            }}
-                          >
-                            <Undo2 size={13} strokeWidth={1.5} />
-                            <span>撤销此块</span>
-                          </Button>
-                        </>
+              return (
+                <div
+                  key={renderKey}
+                  data-hunk-key={hasRealKey ? rawKey : undefined}
+                  data-state={planHunkState ?? (isHunkReverted ? 'reverted' : undefined)}
+                  className={`diff-hunk-block${planReview !== undefined ? ' review-hunk' : ''}${isHunkReverted && !isFileReverted ? ' is-reverted' : ''}`}
+                >
+                  <div className="diff-hunk-bar">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm diff-hunk-toggle min-w-0"
+                      aria-expanded={!isHunkCollapsed}
+                      title={isHunkCollapsed ? '展开变更块' : '收起变更块'}
+                      onClick={() =>
+                        setCollapsedHunks((prev) => ({
+                          ...prev,
+                          [renderKey]: !isHunkCollapsed,
+                        }))
+                      }
+                    >
+                      {isHunkCollapsed ? (
+                        <ChevronRight size={14} strokeWidth={1.5} />
                       ) : (
+                        <ChevronDown size={14} strokeWidth={1.5} />
+                      )}
+                      <span className="truncate">{hunk.header}</span>
+                    </button>
+
+                    <div className="row-xs shrink-0">
+                      {!isHunkCollapsed && contextLineCount > 0 ? (
                         <Button
                           size="sm"
                           variant="ghost"
-                          data-act="revert-hunk"
-                          disabled={wsHunkDisabled}
-                          loading={hunkBusy}
-                          title={wsHunkDisabledReason ?? '仅还原此变更块'}
-                          onClick={() => {
-                            if (!wsHunkDisabled && hasRealKey) {
-                              onRevertHunk(entry.filePath, rawKey);
-                            }
-                          }}
+                          aria-expanded={!isContextCollapsed}
+                          onClick={() =>
+                            setCollapsedContextHunks((prev) => ({
+                              ...prev,
+                              [renderKey]: !isContextCollapsed,
+                            }))
+                          }
                         >
-                          <RotateCcw size={13} strokeWidth={1.5} />
-                          <span>还原此块</span>
+                          <span>
+                            {isContextCollapsed ? `展开上下文 (${contextLineCount})` : '折叠上下文'}
+                          </span>
                         </Button>
-                      )
-                    ) : null}
+                      ) : null}
+
+                      {planReview !== undefined && !planReview.readOnly ? (
+                        <span className="review-hunk-actions">
+                          <button
+                            type="button"
+                            className={`btn btn-sm${planHunkState === 'accepted' ? ' btn--verify' : ' btn-ghost'}`}
+                            data-decision="accepted"
+                            disabled={!hasRealKey || planHunkBusy}
+                            aria-pressed={planHunkState === 'accepted'}
+                            title={!hasRealKey ? '缺少真实块键' : undefined}
+                            onClick={() => {
+                              if (hasRealKey) handlePlanDecision(rawKey, 'accepted');
+                            }}
+                          >
+                            {planHunkState === 'accepted' ? '已接受' : '接受'}
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn btn-sm${planHunkState === 'rejected' ? ' btn-danger' : ' btn-ghost'}`}
+                            data-decision="rejected"
+                            disabled={!hasRealKey || planHunkBusy}
+                            aria-pressed={planHunkState === 'rejected'}
+                            title={!hasRealKey ? '缺少真实块键' : undefined}
+                            onClick={() => {
+                              if (hasRealKey) handlePlanDecision(rawKey, 'rejected');
+                            }}
+                          >
+                            {planHunkState === 'rejected' ? '已拒绝' : '拒绝'}
+                          </button>
+                        </span>
+                      ) : planReview !== undefined && planHunkState !== null ? (
+                        <span
+                          className={`chip${planHunkState === 'accepted' ? ' chip--add' : ' chip--del'}`}
+                        >
+                          {planHunkState === 'accepted' ? '已接受' : '已拒绝'}
+                        </span>
+                      ) : readOnlyActions ? null : onRevertHunk !== undefined &&
+                        onUndoHunk !== undefined ? (
+                        isHunkReverted ? (
+                          <>
+                            <span className="muted mono text-xs">已还原</span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              data-act="undo-hunk"
+                              disabled={wsHunkDisabled}
+                              loading={hunkBusy}
+                              title={wsHunkDisabledReason ?? '撤销此块还原'}
+                              onClick={() => {
+                                if (!wsHunkDisabled && hasRealKey) {
+                                  onUndoHunk(entry.filePath, rawKey);
+                                }
+                              }}
+                            >
+                              <Undo2 size={13} strokeWidth={1.5} />
+                              <span>撤销此块</span>
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-act="revert-hunk"
+                            disabled={wsHunkDisabled}
+                            loading={hunkBusy}
+                            title={wsHunkDisabledReason ?? '仅还原此变更块'}
+                            onClick={() => {
+                              if (!wsHunkDisabled && hasRealKey) {
+                                onRevertHunk(entry.filePath, rawKey);
+                              }
+                            }}
+                          >
+                            <RotateCcw size={13} strokeWidth={1.5} />
+                            <span>还原此块</span>
+                          </Button>
+                        )
+                      ) : null}
+                    </div>
                   </div>
+
+                  {isHunkCollapsed ? null : viewMode === 'unified' ? (
+                    <UnifiedDiffTable
+                      lines={visibleLines}
+                      filePath={entry.filePath}
+                      totalDiffLines={effectiveHighlightTotalLines}
+                    />
+                  ) : (
+                    <SplitDiffGrid
+                      lines={visibleLines}
+                      filePath={entry.filePath}
+                      totalDiffLines={effectiveHighlightTotalLines}
+                    />
+                  )}
                 </div>
+              );
+            })
+          )}
 
-                {isHunkCollapsed ? null : viewMode === 'unified' ? (
-                  <UnifiedDiffTable
-                    lines={visibleLines}
-                    filePath={entry.filePath}
-                    totalDiffLines={effectiveHighlightTotalLines}
-                  />
-                ) : (
-                  <SplitDiffGrid
-                    lines={visibleLines}
-                    filePath={entry.filePath}
-                    totalDiffLines={effectiveHighlightTotalLines}
-                  />
-                )}
-              </div>
-            );
-          })
-        )}
-
-        {planReview !== undefined &&
-        (!planReview.readOnly || planReview.comments.length > 0) ? (
-          <div className="review-comment">
-            {planReview.comments.map((c, idx) => (
-              <div className="review-comment-item" key={idx}>
-                <MessageSquare size={13} strokeWidth={1.6} aria-hidden="true" />
-                <span>{c}</span>
-              </div>
-            ))}
-            {!planReview.readOnly ? (
-              <>
-                {commentError !== null ? (
-                  <div className="form-error text-xs" role="alert">
-                    {commentError}
-                  </div>
-                ) : null}
-                <div className="review-comment-row">
-                  <input
-                    className="review-comment-input"
-                    type="text"
-                    disabled={planReview.canComment === false || commentSubmitting}
-                    placeholder={
-                      planReview.canComment === false
-                        ? '当前审阅未绑定频道，无法发送审阅意见'
-                        : '对整个文件写一句意见（会作为下一轮 steer 的输入）…'
-                    }
-                    aria-label={`评论 ${entry.filePath}`}
-                    value={commentDraft}
-                    onChange={(ev) => {
-                      setCommentDraft(ev.target.value);
-                      if (commentError !== null) {
-                        setCommentError(null);
+          {planReview !== undefined && (!planReview.readOnly || planReview.comments.length > 0) ? (
+            <div className="review-comment">
+              {planReview.comments.map((c, idx) => (
+                <div className="review-comment-item" key={idx}>
+                  <MessageSquare size={13} strokeWidth={1.6} aria-hidden="true" />
+                  <span>{c}</span>
+                </div>
+              ))}
+              {!planReview.readOnly ? (
+                <>
+                  {commentError !== null ? (
+                    <div className="form-error text-xs" role="alert">
+                      {commentError}
+                    </div>
+                  ) : null}
+                  <div className="review-comment-row">
+                    <input
+                      className="review-comment-input"
+                      type="text"
+                      disabled={planReview.canComment === false || commentSubmitting}
+                      placeholder={
+                        planReview.canComment === false
+                          ? '当前审阅未绑定频道，无法发送审阅意见'
+                          : '对整个文件写一句意见（会作为下一轮 steer 的输入）…'
                       }
-                    }}
-                    onKeyDown={(ev) => {
-                      if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
-                        return;
+                      aria-label={`评论 ${entry.filePath}`}
+                      value={commentDraft}
+                      onChange={(ev) => {
+                        setCommentDraft(ev.target.value);
+                        if (commentError !== null) {
+                          setCommentError(null);
+                        }
+                      }}
+                      onKeyDown={(ev) => {
+                        if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
+                          return;
+                        }
+                        if (ev.key === 'Enter') {
+                          ev.preventDefault();
+                          void submitPlanComment();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={
+                        planReview.canComment === false ||
+                        commentSubmitting ||
+                        commentDraft.trim().length === 0
                       }
-                      if (ev.key === 'Enter') {
-                        ev.preventDefault();
+                      onClick={() => {
                         void submitPlanComment();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={
-                      planReview.canComment === false ||
-                      commentSubmitting ||
-                      commentDraft.trim().length === 0
-                    }
-                    onClick={() => {
-                      void submitPlanComment();
-                    }}
-                  >
-                    {commentSubmitting ? '发送中…' : '评论'}
-                  </button>
-                </div>
-              </>
-            ) : null}
-          </div>
-        ) : null}
+                      }}
+                    >
+                      {commentSubmitting ? '发送中…' : '评论'}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
     </div>

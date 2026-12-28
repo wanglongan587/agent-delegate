@@ -8,7 +8,11 @@ const clientOutDir = path.join(webRoot, 'dist', 'client');
 const assetsOutDir = path.join(clientOutDir, 'assets');
 
 function escapeHtmlAttr(value) {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
 }
 
 const BRAND_FAVICON_SVG = [

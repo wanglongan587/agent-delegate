@@ -14,7 +14,11 @@ function blockedScenario() {
     codex: {
       scenario: 'rate-limit',
       quota: {
-        primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: '2030-01-01T00:00:00.000Z' },
+        primary: {
+          usedPercent: 100,
+          windowDurationMins: 300,
+          resetsAt: '2030-01-01T00:00:00.000Z',
+        },
         secondary: null,
         ordinaryUsageAllowed: false,
         rateLimitReachedType: 'usage_limit',
@@ -24,11 +28,17 @@ function blockedScenario() {
 }
 
 async function waitForTurnIdle(page) {
-  await page.waitForFunction(() => {
-    const composer = document.querySelector('#composer-mount')?.textContent ?? '';
-    const stream = document.querySelector('#center-stream')?.textContent ?? '';
-    return !composer.includes('停止') && !stream.includes('生成中') && !stream.includes('正在保存');
-  }, null, { timeout: 30000 });
+  await page.waitForFunction(
+    () => {
+      const composer = document.querySelector('#composer-mount')?.textContent ?? '';
+      const stream = document.querySelector('#center-stream')?.textContent ?? '';
+      return (
+        !composer.includes('停止') && !stream.includes('生成中') && !stream.includes('正在保存')
+      );
+    },
+    null,
+    { timeout: 30000 },
+  );
 }
 
 async function waitForGlobalIdle(page) {
@@ -57,7 +67,11 @@ async function newChannel(page) {
 async function sendHello(page) {
   await page.locator('#composer-input').fill('你好');
   await page.locator('#composer-mount button', { hasText: '发送' }).click();
-  await page.waitForFunction(() => (document.querySelector('#center-stream')?.textContent ?? '').includes('你好'), null, { timeout: 10000 });
+  await page.waitForFunction(
+    () => (document.querySelector('#center-stream')?.textContent ?? '').includes('你好'),
+    null,
+    { timeout: 10000 },
+  );
   await waitForTurnIdle(page);
 }
 
@@ -199,14 +213,23 @@ try {
   report.checks.push('cold-start new-chat race blocked');
 
   await newChannel(page);
-  const firstCapsule = (await page.locator('#composer-mount button.capsule-btn').first().innerText()).trim();
+  const firstCapsule = (
+    await page.locator('#composer-mount button.capsule-btn').first().innerText()
+  ).trim();
   const debugRoster = await d.api('GET', '/api/roster-agents');
-  report.rosterAtFirstChannel = debugRoster.json.agents.map((a) => ({ id: a.id, adapterId: a.adapterId }));
+  report.rosterAtFirstChannel = debugRoster.json.agents.map((a) => ({
+    id: a.id,
+    adapterId: a.adapterId,
+  }));
   const debugWorkspaces = await d.api('GET', '/api/workspaces');
   const debugWsId = debugWorkspaces.json.workspaces[0]?.id;
   const debugChannels = await d.api('GET', `/api/workspaces/${debugWsId}/channels`);
   report.channelsAtFirstChannel = debugChannels.json.channels;
-  assert.match(firstCapsule, /Pi/i, `Blocked Codex must not be the new-chat default: ${firstCapsule}`);
+  assert.match(
+    firstCapsule,
+    /Pi/i,
+    `Blocked Codex must not be the new-chat default: ${firstCapsule}`,
+  );
   assert.ok(
     typeof report.channelsAtFirstChannel[0]?.sessionModelOverride === 'string' &&
       report.channelsAtFirstChannel[0].sessionModelOverride.length > 0,
@@ -225,7 +248,9 @@ try {
   await waitForGlobalIdle(page);
   assert.equal(await page.locator('#center-stream .turn-entry--system').count(), 0);
   assert.match(await page.locator('#center-stream').innerText(), /你好/);
-  const selectedChannel = await page.evaluate(() => document.querySelector('#center-header h1')?.textContent);
+  const selectedChannel = await page.evaluate(
+    () => document.querySelector('#center-header h1')?.textContent,
+  );
   assert.ok(selectedChannel);
   report.checks.push('new chat avoids blocked Codex and Pi completes 你好');
 
@@ -237,28 +262,41 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#left-sidebar .ws-header').first().waitFor({ state: 'visible' });
   await newChannel(page);
-  assert.doesNotMatch((await page.locator('#composer-mount button.capsule-btn').first().innerText()), /Pi/i);
+  assert.doesNotMatch(
+    await page.locator('#composer-mount button.capsule-btn').first().innerText(),
+    /Pi/i,
+  );
 
   // The provider discovers the hard block only during the real turn. The rate_limited event
   // must refresh the cached probe and expose a working Pi recovery action.
   d.setScenario(blockedScenario());
   await sendHello(page);
   const failure = page.locator('.execution-failure-card');
-  await failure.getByText('Codex 额度已用完或触发限流', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
+  await failure
+    .getByText('Codex 额度已用完或触发限流', { exact: true })
+    .waitFor({ state: 'visible', timeout: 30000 });
   const runtimeDuringFailure = await d.api('GET', '/api/runtime/status');
   report.runtimeDuringFailure = runtimeDuringFailure.json;
   report.uiHealthDuringFailure = await page.locator('button.v6-engine-pill').innerText();
   const eventsDuringFailure = await d.api('GET', '/api/events?after_seq=0&limit=500');
   report.runEventsDuringFailure = eventsDuringFailure.json.events
     .filter((event) => event.event_type.startsWith('run.'))
-    .map((event) => ({ seq: event.seq_id, type: event.event_type, runId: event.run_id, status: event.payload?.status }));
+    .map((event) => ({
+      seq: event.seq_id,
+      type: event.event_type,
+      runId: event.run_id,
+      status: event.payload?.status,
+    }));
   const alternativeRetry = page.getByRole('button', { name: /使用 (Pi|OpenCode) 重试/ });
   await alternativeRetry.waitFor({ state: 'visible', timeout: 20000 });
   await waitForGlobalIdle(page);
   const alternativeLabel = await alternativeRetry.innerText();
   const expectedAdapter = alternativeLabel.includes('OpenCode') ? 'opencode' : 'pi';
-  assert.equal(await page.getByRole('button', { name: '重试', exact: true }).count() > 0, true);
-  await page.screenshot({ path: path.join(OUT_DIR, '02-codex-failure-recovery.png'), fullPage: true });
+  assert.equal((await page.getByRole('button', { name: '重试', exact: true }).count()) > 0, true);
+  await page.screenshot({
+    path: path.join(OUT_DIR, '02-codex-failure-recovery.png'),
+    fullPage: true,
+  });
   report.checks.push('runtime rate-limit refreshes quota and renders actionable failure');
 
   d.setScenario({});
@@ -304,8 +342,13 @@ try {
   report.status = 'fail';
   report.error = error instanceof Error ? error.stack : String(error);
   if (page) {
-    report.bodyText = await page.locator('body').innerText().catch(() => '');
-    await page.screenshot({ path: path.join(OUT_DIR, 'failure.png'), fullPage: true }).catch(() => {});
+    report.bodyText = await page
+      .locator('body')
+      .innerText()
+      .catch(() => '');
+    await page
+      .screenshot({ path: path.join(OUT_DIR, 'failure.png'), fullPage: true })
+      .catch(() => {});
   }
   console.error(report.error);
   process.exitCode = 1;

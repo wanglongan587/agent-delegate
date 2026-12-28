@@ -135,9 +135,7 @@ function expandMcpToolVariants(toolName: string): readonly string[] {
 }
 
 const PLANNER_RESTRICTED_MCP_TOOL_SET: ReadonlySet<string> = new Set<string>(
-  PLANNER_MCP_TOOL_NAMES.flatMap((name) =>
-    expandMcpToolVariants(name).map((v) => v.toLowerCase()),
-  ),
+  PLANNER_MCP_TOOL_NAMES.flatMap((name) => expandMcpToolVariants(name).map((v) => v.toLowerCase())),
 );
 
 export function resolveAllowedMcpToolsForRole(

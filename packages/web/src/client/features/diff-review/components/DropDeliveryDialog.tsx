@@ -83,7 +83,11 @@ export function DropDeliveryDialog({
           </li>
           <li className="receipt-row" data-row="irrecoverable">
             <span>不可恢复</span>
-            <b>{hasActiveWorktree ? '工作树清理后改动无法找回，除非让 agent 重做' : '取消后需重新发起计划或让 agent 重做'}</b>
+            <b>
+              {hasActiveWorktree
+                ? '工作树清理后改动无法找回，除非让 agent 重做'
+                : '取消后需重新发起计划或让 agent 重做'}
+            </b>
           </li>
           <li className="receipt-row" data-row="main">
             <span>{isFolderTarget ? '本地目录' : branchLabel}</span>
@@ -96,8 +100,16 @@ export function DropDeliveryDialog({
           </div>
         ) : null}
         <div className="receipt-actions">
-          <button type="button" className="btn" onClick={onClose} disabled={applying}>取消</button>
-          <button type="button" id="btn-drop-confirm" className="btn btn-danger" onClick={onConfirm} disabled={applying}>
+          <button type="button" className="btn" onClick={onClose} disabled={applying}>
+            取消
+          </button>
+          <button
+            type="button"
+            id="btn-drop-confirm"
+            className="btn btn-danger"
+            onClick={onConfirm}
+            disabled={applying}
+          >
             {applying ? '放弃中…' : '放弃交付'}
           </button>
         </div>

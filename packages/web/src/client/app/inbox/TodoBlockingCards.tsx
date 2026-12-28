@@ -1,11 +1,5 @@
 import type { PermissionDecision } from '@agent-delegate/contracts';
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  Check,
-  RefreshCw,
-  ShieldAlert,
-} from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Check, RefreshCw, ShieldAlert } from 'lucide-react';
 import { type ReactElement, useRef, useState } from 'react';
 import { INBOX_KIND_SPECS, isInboxKind } from '../../shared/lib/inbox-kinds.js';
 import {
@@ -434,7 +428,12 @@ export function PlanTodoCard({
               >
                 使用当前改动快照基线
               </Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDirtyConflict(false)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setDirtyConflict(false)}
+              >
                 取消
               </Button>
             </div>
@@ -531,4 +530,3 @@ export function PlanTodoCard({
     </article>
   );
 }
-

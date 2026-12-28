@@ -27,7 +27,11 @@ import { MarkdownView } from '../../shared/ui/MarkdownView.js';
 import { ApiClient } from '../../shared/api/api-client.js';
 import { classifyInternalText } from '../../shared/lib/internal-text.js';
 import { deriveLiveTurnSpine } from '../../shared/lib/stream-model.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  getSharedWsClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from './model.js';
 import { useInboxStore } from '../../app/inbox/inbox-store.js';
 import { usePlanStore } from '../plan-dag/model.js';
@@ -91,7 +95,8 @@ async function createDomCtx(): Promise<DomCtx> {
     HTMLButtonElement: win.HTMLButtonElement,
     HTMLInputElement: win.HTMLInputElement,
     HTMLFormElement: win.HTMLFormElement,
-    HTMLDialogElement: (win as unknown as Record<string, unknown>)['HTMLDialogElement'] ?? win.HTMLElement,
+    HTMLDialogElement:
+      (win as unknown as Record<string, unknown>)['HTMLDialogElement'] ?? win.HTMLElement,
     Element: win.Element,
     Node: win.Node,
     localStorage: win.localStorage,
@@ -101,7 +106,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>)['PointerEvent'] ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -159,7 +165,10 @@ function resetStores(): void {
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_b3',
       fetchImpl: (async () =>
-        new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch,
+        new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })) as typeof fetch,
     }),
   );
   useAppStore.getState().reset();
@@ -189,7 +198,9 @@ function makeWorkspace(id = 'ws_1', kind: Workspace['kind'] = 'git'): Workspace 
   };
 }
 
-function makePlannerChannel(overrides: Partial<Extract<Channel, { type: 'planner' }>> = {}): Extract<Channel, { type: 'planner' }> {
+function makePlannerChannel(
+  overrides: Partial<Extract<Channel, { type: 'planner' }>> = {},
+): Extract<Channel, { type: 'planner' }> {
   return {
     id: 'ch_1',
     workspaceId: 'ws_1',
@@ -210,7 +221,9 @@ function makePlannerChannel(overrides: Partial<Extract<Channel, { type: 'planner
   };
 }
 
-function makeGroupChannel(overrides: Partial<Extract<Channel, { type: 'group' }>> = {}): Extract<Channel, { type: 'group' }> {
+function makeGroupChannel(
+  overrides: Partial<Extract<Channel, { type: 'group' }>> = {},
+): Extract<Channel, { type: 'group' }> {
   return {
     id: 'ch_group',
     workspaceId: 'ws_1',
@@ -394,13 +407,69 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
           createElement(TurnToolGroup, {
             isRunning: true,
             items: [
-              { toolCallId: 't1', toolName: 'bash', category: 'bash', summary: 'run', command: 'pnpm test', isError: false, status: 'running' },
-              { toolCallId: 't2', toolName: 'read_file', category: 'read', summary: 'read', targetPaths: ['src/a.ts'], isError: false, status: 'running' },
-              { toolCallId: 't3', toolName: 'read_file', category: 'read', summary: 'read', targetPaths: ['src\\a.ts'], isError: false, status: 'running' },
-              { toolCallId: 't4', toolName: 'write_file', category: 'edit', summary: 'edit', targetPaths: ['src/b.ts'], isError: false, status: 'running' },
-              { toolCallId: 't5', toolName: 'grep_search', category: 'search', summary: 'search', command: 'foo', isError: false, status: 'running' },
-              { toolCallId: 't6', toolName: 'web_fetch', category: 'other', summary: 'web', command: 'https://example.com', isError: false, status: 'running' },
-              { toolCallId: 't7', toolName: 'mcp_lookup', category: 'mcp', summary: 'mcp', command: 'q', isError: false, status: 'running' },
+              {
+                toolCallId: 't1',
+                toolName: 'bash',
+                category: 'bash',
+                summary: 'run',
+                command: 'pnpm test',
+                isError: false,
+                status: 'running',
+              },
+              {
+                toolCallId: 't2',
+                toolName: 'read_file',
+                category: 'read',
+                summary: 'read',
+                targetPaths: ['src/a.ts'],
+                isError: false,
+                status: 'running',
+              },
+              {
+                toolCallId: 't3',
+                toolName: 'read_file',
+                category: 'read',
+                summary: 'read',
+                targetPaths: ['src\\a.ts'],
+                isError: false,
+                status: 'running',
+              },
+              {
+                toolCallId: 't4',
+                toolName: 'write_file',
+                category: 'edit',
+                summary: 'edit',
+                targetPaths: ['src/b.ts'],
+                isError: false,
+                status: 'running',
+              },
+              {
+                toolCallId: 't5',
+                toolName: 'grep_search',
+                category: 'search',
+                summary: 'search',
+                command: 'foo',
+                isError: false,
+                status: 'running',
+              },
+              {
+                toolCallId: 't6',
+                toolName: 'web_fetch',
+                category: 'other',
+                summary: 'web',
+                command: 'https://example.com',
+                isError: false,
+                status: 'running',
+              },
+              {
+                toolCallId: 't7',
+                toolName: 'mcp_lookup',
+                category: 'mcp',
+                summary: 'mcp',
+                command: 'q',
+                isError: false,
+                status: 'running',
+              },
             ],
           }),
           createElement(TurnToolGroup, {
@@ -408,8 +477,24 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
             hasError: false,
             hasPendingPermission: false,
             items: [
-              { toolCallId: 'h1', toolName: 'read_file', category: 'read', summary: 'read', targetPaths: ['src/a.ts'], isError: false, status: 'finished' },
-              { toolCallId: 'h2', toolName: 'read_file', category: 'read', summary: 'read', targetPaths: ['src/a.ts'], isError: false, status: 'finished' },
+              {
+                toolCallId: 'h1',
+                toolName: 'read_file',
+                category: 'read',
+                summary: 'read',
+                targetPaths: ['src/a.ts'],
+                isError: false,
+                status: 'finished',
+              },
+              {
+                toolCallId: 'h2',
+                toolName: 'read_file',
+                category: 'read',
+                summary: 'read',
+                targetPaths: ['src/a.ts'],
+                isError: false,
+                status: 'finished',
+              },
             ],
           }),
         ),
@@ -427,7 +512,10 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
 
       const histText = groups[1]!.textContent ?? '';
       assert.match(histText, /已读取 1 个文件/);
-      assert.equal(groups[1]!.querySelector('.turn-tool-group-toggle')?.getAttribute('aria-expanded'), 'false');
+      assert.equal(
+        groups[1]!.querySelector('.turn-tool-group-toggle')?.getAttribute('aria-expanded'),
+        'false',
+      );
       assert.equal(groups[1]!.querySelector('.turn-tool-group-body'), null);
       assert.ok(!histText.includes('失败'));
     } finally {
@@ -570,12 +658,22 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
   it('M08-003 / M08-004 / M08-013 / M08-023 / M08-025 / M08-050 / M14-015 / M14-038 / M10-015 / M10-035: CenterEditorialStream covers stream fixes, header, roundtable unknown speaker, and layout-flow scroll banner', async () => {
     const dom = await createDomCtx();
     const prevBridge = (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
-    (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = { invoke: async () => null };
+    (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
+      invoke: async () => null,
+    };
     try {
       resetStores();
       const ws = makeWorkspace('ws_1', 'git');
       const ch = makeGroupChannel({ id: 'ch_group', title: '设计评审组' });
-      const roster = [makeRoster({ id: 'ros_1', displayName: '架构师', monogram: '架', adapterId: 'codex', model: 'gpt-5.4' })];
+      const roster = [
+        makeRoster({
+          id: 'ros_1',
+          displayName: '架构师',
+          monogram: '架',
+          adapterId: 'codex',
+          model: 'gpt-5.4',
+        }),
+      ];
       const msgUser: Message = {
         id: 1,
         channelId: 'ch_group',
@@ -668,12 +766,18 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
 
       // M08-013: friendly engine/model moved into timestamp title (DIFF-06), never raw adapterId
       const hoverBars = Array.from(dom.container.querySelectorAll('.turn-hover-toolbar'));
-      const hoverTimes = Array.from(dom.container.querySelectorAll('.turn-hover-toolbar time[title]'));
-      assert.ok(hoverTimes.some((t) => (t.getAttribute('title') ?? '').includes('Codex · gpt-5.4')));
+      const hoverTimes = Array.from(
+        dom.container.querySelectorAll('.turn-hover-toolbar time[title]'),
+      );
+      assert.ok(
+        hoverTimes.some((t) => (t.getAttribute('title') ?? '').includes('Codex · gpt-5.4')),
+      );
       assert.ok(!hoverBars.some((b) => (b.textContent ?? '').includes('claude-code')));
 
       // M14-015: unknown live roundtable speaker renders '待确认', friendly engine name, never raw adapterId
-      const liveArticle = articles.find((a) => a.getAttribute('aria-label')?.includes('run_unknown'));
+      const liveArticle = articles.find((a) =>
+        a.getAttribute('aria-label')?.includes('run_unknown'),
+      );
       assert.ok(liveArticle);
       assert.match(liveArticle.textContent ?? '', /待确认/);
       assert.match(liveArticle.textContent ?? '', /Claude Code/);
@@ -687,7 +791,11 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       assert.ok(scrollEl);
       Object.defineProperty(scrollEl, 'scrollHeight', { value: 1000, configurable: true });
       Object.defineProperty(scrollEl, 'clientHeight', { value: 400, configurable: true });
-      Object.defineProperty(scrollEl, 'scrollTop', { value: 100, writable: true, configurable: true });
+      Object.defineProperty(scrollEl, 'scrollTop', {
+        value: 100,
+        writable: true,
+        configurable: true,
+      });
       await act(async () => {
         scrollEl.dispatchEvent(new dom.window.Event('scroll') as unknown as Event);
         await flushMicrotasks();
@@ -732,7 +840,11 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
     try {
       resetStores();
       const ws = makeWorkspace('ws_1', 'git');
-      const ch = makePlannerChannel({ id: 'ch_1', autoApprovePlans: false, activePlanId: 'plan_wait' });
+      const ch = makePlannerChannel({
+        id: 'ch_1',
+        autoApprovePlans: false,
+        activePlanId: 'plan_wait',
+      });
       const awaitingPlan = makePlan({
         id: 'plan_wait',
         title: '待批计划',
@@ -747,7 +859,12 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
         approvedAt: ISO,
       });
       const subAwait = makeSubtask({ id: 'st_wait', planId: 'plan_wait', status: 'pending' });
-      const subReady = makeSubtask({ id: 'st_ready', planId: 'plan_ready', status: 'merged', title: '子任务A' });
+      const subReady = makeSubtask({
+        id: 'st_ready',
+        planId: 'plan_ready',
+        status: 'merged',
+        title: '子任务A',
+      });
 
       const detailWait: PlanDetailResponse = {
         plan: awaitingPlan,
@@ -759,7 +876,9 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       const detailReady: PlanDetailResponse = {
         plan: readyPlan,
         subtasks: [subReady],
-        runs: [makeRun({ id: 'r_ready', subtaskId: 'st_ready', status: 'completed', finishedAt: ISO })],
+        runs: [
+          makeRun({ id: 'r_ready', subtaskId: 'st_ready', status: 'completed', finishedAt: ISO }),
+        ],
         integrationWorktree: null,
         subtaskWorktrees: [],
       };
@@ -803,7 +922,11 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
         }),
       );
 
-      const chReady = makePlannerChannel({ id: 'ch_ready', autoApprovePlans: false, activePlanId: 'plan_ready' });
+      const chReady = makePlannerChannel({
+        id: 'ch_ready',
+        autoApprovePlans: false,
+        activePlanId: 'plan_ready',
+      });
       useAppStore.setState({
         workspaces: [ws],
         selectedWorkspaceId: 'ws_1',
@@ -842,10 +965,15 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       assert.ok(!snapBtn.classList.contains('ui-btn--primary'));
 
       // M09-044: autoApprove toggle failure rolls back and displays inline alert
-      const autoApproveCheckbox = dom.container.querySelector('.plan-approval-card input[type="checkbox"]') as HTMLInputElement;
+      const autoApproveCheckbox = dom.container.querySelector(
+        '.plan-approval-card input[type="checkbox"]',
+      ) as HTMLInputElement;
       assert.ok(autoApproveCheckbox);
       await dom.click(autoApproveCheckbox);
-      assert.equal(useChatStore.getState().channelsByWorkspace['ws_1']![0]!.autoApprovePlans, false);
+      assert.equal(
+        useChatStore.getState().channelsByWorkspace['ws_1']![0]!.autoApprovePlans,
+        false,
+      );
       assert.ok(dom.container.querySelector('.plan-approval-card [role="alert"]'));
 
       // Clear dirty tree conflict so cancel trigger is shown, then test M09-050 cancel confirm copy
@@ -988,7 +1116,10 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
           fetchImpl: (async (input: RequestInfo | URL) => {
             const url = String(input);
             if (url.includes('/api/plans/plan_20/diff')) {
-              return new Response(JSON.stringify(diffFixture), { status: 200, headers: { 'content-type': 'application/json' } });
+              return new Response(JSON.stringify(diffFixture), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+              });
             }
             if (url.includes('/api/plans/plan_20/review')) {
               return new Response(
@@ -996,12 +1127,20 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
                   planId: 'plan_20',
                   decisions: [],
                   bulkAccepted: false,
-                  mergeReadiness: { mainAhead: 0, conflictFiles: [], conflictCheckSupported: true, checkedAt: ISO },
+                  mergeReadiness: {
+                    mainAhead: 0,
+                    conflictFiles: [],
+                    conflictCheckSupported: true,
+                    checkedAt: ISO,
+                  },
                 }),
                 { status: 200, headers: { 'content-type': 'application/json' } },
               );
             }
-            return new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } });
+            return new Response(JSON.stringify({}), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            });
           }) as typeof fetch,
         }),
       );
@@ -1044,11 +1183,23 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       assert.equal(dom.container.querySelector('.delivery-card--ceremony'), null);
 
       // M09-018: dropped receipt includes <svg> X icon
-      const droppedPlan = makePlan({ id: 'plan_drop', status: 'cancelled', approvedAt: null, integrationBranch: null, integrationWorktreePath: null });
+      const droppedPlan = makePlan({
+        id: 'plan_drop',
+        status: 'cancelled',
+        approvedAt: null,
+        integrationBranch: null,
+        integrationWorktreePath: null,
+      });
       await dom.render(
         createElement(PlanDeliveryCard, {
           plan: droppedPlan,
-          detail: { plan: droppedPlan, subtasks: [], runs: [], integrationWorktree: null, subtaskWorktrees: [] },
+          detail: {
+            plan: droppedPlan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
           workspaceId: 'ws_1',
           channelId: 'ch_1',
           onOpenReview: () => {},
@@ -1068,7 +1219,12 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
     try {
       resetStores();
       const sub = makeSubtask({ id: 'st_1', status: 'failed' });
-      const run1 = makeRun({ id: 'r1', attemptNumber: 1, status: 'failed', errorMessage: '旧错误' });
+      const run1 = makeRun({
+        id: 'r1',
+        attemptNumber: 1,
+        status: 'failed',
+        errorMessage: '旧错误',
+      });
       const run2 = makeRun({ id: 'r2', attemptNumber: 2, status: 'completed', errorMessage: null });
 
       await dom.render(
@@ -1085,7 +1241,10 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
           onOpenSubtaskDrawer: () => {},
         }),
       );
-      assert.ok(!(dom.container.textContent ?? '').includes('旧错误'), '必须按 attemptNumber ASC 取最新 run2');
+      assert.ok(
+        !(dom.container.textContent ?? '').includes('旧错误'),
+        '必须按 attemptNumber ASC 取最新 run2',
+      );
 
       // SubtaskDetailDrawer stale response guard + M09-014 outOfScopePaths
       let resolveSt1!: () => void;
@@ -1098,13 +1257,27 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
             if (url.includes('/api/subtasks/st_1/logs')) {
               return new Promise<Response>((res) => {
                 resolveSt1 = () =>
-                  res(new Response(JSON.stringify({ run: run1, entries: [{ ts: 1, stream: 'stderr', text: 'STALE_ST1_LOG' }] }), { status: 200 }));
+                  res(
+                    new Response(
+                      JSON.stringify({
+                        run: run1,
+                        entries: [{ ts: 1, stream: 'stderr', text: 'STALE_ST1_LOG' }],
+                      }),
+                      { status: 200 },
+                    ),
+                  );
               });
             }
             if (url.includes('/api/subtasks/st_2/logs')) {
               return new Response(
                 JSON.stringify({
-                  run: makeRun({ id: 'r_st2', subtaskId: 'st_2', status: 'completed', adapterId: 'claude-code', outOfScopePaths: ['outside/leak.ts'] }),
+                  run: makeRun({
+                    id: 'r_st2',
+                    subtaskId: 'st_2',
+                    status: 'completed',
+                    adapterId: 'claude-code',
+                    outOfScopePaths: ['outside/leak.ts'],
+                  }),
                   entries: [{ ts: 2, stream: 'stdout', text: 'FRESH_ST2_LOG' }],
                 }),
                 { status: 200 },
@@ -1115,9 +1288,20 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
         }),
       );
 
-      const st2 = makeSubtask({ id: 'st_2', status: 'merged', allowPaths: ['src/in-scope.ts'], assigneeRosterId: 'ros_nonint' });
+      const st2 = makeSubtask({
+        id: 'st_2',
+        status: 'merged',
+        allowPaths: ['src/in-scope.ts'],
+        assigneeRosterId: 'ros_nonint',
+      });
       const plan1 = makePlan({ id: 'plan_1' });
-      const runSt2 = makeRun({ id: 'r_st2', subtaskId: 'st_2', status: 'completed', adapterId: 'claude-code', outOfScopePaths: ['outside/leak.ts'] });
+      const runSt2 = makeRun({
+        id: 'r_st2',
+        subtaskId: 'st_2',
+        status: 'completed',
+        adapterId: 'claude-code',
+        outOfScopePaths: ['outside/leak.ts'],
+      });
       usePlanStore.setState({
         plansByWorkspace: { ws_1: [plan1] },
         planDetailsById: {
@@ -1135,11 +1319,20 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       useAppStore.setState({
         workspaces: [makeWorkspace('ws_1', 'git')],
         selectedWorkspaceId: 'ws_1',
-        rosterAgents: [makeRoster(), makeRoster({ id: 'ros_nonint', displayName: '非交互执行者', adapterId: 'pi' })],
+        rosterAgents: [
+          makeRoster(),
+          makeRoster({ id: 'ros_nonint', displayName: '非交互执行者', adapterId: 'pi' }),
+        ],
         doctorReport: {
           ok: true,
           scannedAt: ISO,
-          host: { platform: 'win32', arch: 'x64', release: '10', nodeVersion: 'v22.19.0', isWsl: false },
+          host: {
+            platform: 'win32',
+            arch: 'x64',
+            release: '10',
+            nodeVersion: 'v22.19.0',
+            isWsl: false,
+          },
           supervisorBackend: 'process_group',
           sqliteWal: true,
           stateDir: '/state',
@@ -1152,7 +1345,12 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
               version: '0.1.0',
               authStatus: 'authenticated',
               availableModels: ['pi-default'],
-              capabilities: { interactiveApproval: false, mcpStreamableHttp: false, mcpStdio: false, persistentProcess: false },
+              capabilities: {
+                interactiveApproval: false,
+                mcpStreamableHttp: false,
+                mcpStdio: false,
+                persistentProcess: false,
+              },
             },
           ],
           readyAdapterCount: 1,
@@ -1201,7 +1399,11 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
           status,
           headers: { 'content-type': 'application/json' },
         });
-      const plan = makePlan({ id: 'plan_rr', status: 'ready_to_merge', title: '渲染管线归一化重构' });
+      const plan = makePlan({
+        id: 'plan_rr',
+        status: 'ready_to_merge',
+        title: '渲染管线归一化重构',
+      });
       const stFail = makeSubtask({
         id: 'st_fail',
         planId: 'plan_rr',
@@ -1304,7 +1506,11 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
         }
         if (livePlan.status !== 'ready_to_merge') {
           const runningCount = liveDetail.subtasks.filter((s) => s.status === 'running').length;
-          return createElement('div', { 'data-testid': 'running-state' }, `计划进行中: ${runningCount} 个执行中`);
+          return createElement(
+            'div',
+            { 'data-testid': 'running-state' },
+            `计划进行中: ${runningCount} 个执行中`,
+          );
         }
         return createElement(PlanDeliveryCard, {
           plan: livePlan,
@@ -1336,10 +1542,7 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       assert.ok(rerunBtn);
       await dom.click(rerunBtn);
       assert.equal(
-        calls.some(
-          (c) =>
-            c.method === 'POST' && c.url.endsWith('/api/subtasks/st_fail/continue'),
-        ),
+        calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/subtasks/st_fail/continue')),
         true,
         '重跑验证必须调用 continue API',
       );

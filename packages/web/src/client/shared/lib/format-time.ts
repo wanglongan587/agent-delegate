@@ -22,9 +22,7 @@ export function formatRelativeTime(isoString: string, now: Date = new Date()): s
   const hhmm = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
   const isSameYear = date.getFullYear() === now.getFullYear();
   const isSameDay =
-    isSameYear &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
+    isSameYear && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
 
   if (isSameDay) {
     return hhmm;

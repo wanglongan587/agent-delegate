@@ -38,7 +38,11 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
         rawInput: { file_path: 'd:\\project\\agent-delegate\\README.md' },
         context: { cwd: winCwd, trustMode },
       });
-      assert.equal(editCaseFold.decision, 'allow', `${trustMode} must allow case-folded Windows drive path`);
+      assert.equal(
+        editCaseFold.decision,
+        'allow',
+        `${trustMode} must allow case-folded Windows drive path`,
+      );
 
       const editRel = evaluatePermissionPolicy({
         toolName: 'Edit',
@@ -118,7 +122,13 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
       allowedMcpTools: mcpAllowed,
     });
     assert.equal(smartStartup.mode, 'writable');
-    assert.deepEqual(smartStartup.claudeAllowedTools, ['Read', 'Grep', 'Glob', 'LS', ...mcpAllowed]);
+    assert.deepEqual(smartStartup.claudeAllowedTools, [
+      'Read',
+      'Grep',
+      'Glob',
+      'LS',
+      ...mcpAllowed,
+    ]);
   });
 
   it('sandbox_smart allows shell commands (git push, pnpm test, etc.) without POSIX shell AST parsing', () => {
@@ -261,7 +271,11 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
         rawInput: { file_path: 'src/escape_link/new_file.ts' },
         context: { cwd, trustMode: 'sandbox_smart' },
       });
-      assert.equal(res.decision, 'ask', 'Symlink/junction escaping workspace must not auto-allow in sandbox_smart');
+      assert.equal(
+        res.decision,
+        'ask',
+        'Symlink/junction escaping workspace must not auto-allow in sandbox_smart',
+      );
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }

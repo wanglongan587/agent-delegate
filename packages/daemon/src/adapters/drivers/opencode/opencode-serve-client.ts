@@ -2,7 +2,11 @@ import { splitOpenCodeModelVariant } from '../../../ports/agent-driver.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { DriverImageAttachment } from '../core/types.js';
-import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
+import type {
+  ManagedExitResult,
+  ManagedProcessHandle,
+  ProcessSupervisorPort as ProcessSupervisor,
+} from '../../../ports/process-supervisor.js';
 import { SseFrameParser, type SseFrame } from './sse-parser.js';
 
 /**
@@ -22,7 +26,8 @@ import { SseFrameParser, type SseFrame } from './sse-parser.js';
  */
 
 export const OPENCODE_SERVER_USERNAME = 'opencode';
-export const OPENCODE_SERVE_READY_LINE_REGEX = /^opencode server listening on (http:\/\/127\.0\.0\.1:\d+)\s*$/;
+export const OPENCODE_SERVE_READY_LINE_REGEX =
+  /^opencode server listening on (http:\/\/127\.0\.0\.1:\d+)\s*$/;
 
 interface OpenCodeServeClientOptions {
   readonly supervisor: ProcessSupervisor;
@@ -56,7 +61,11 @@ export class OpenCodeServeError extends Error {
   readonly code: 'READY_TIMEOUT' | 'PROCESS_EXITED' | 'HTTP_ERROR' | 'NOT_READY' | 'ABORTED';
   readonly status: number | null;
 
-  constructor(code: 'READY_TIMEOUT' | 'PROCESS_EXITED' | 'HTTP_ERROR' | 'NOT_READY' | 'ABORTED', message: string, status: number | null = null) {
+  constructor(
+    code: 'READY_TIMEOUT' | 'PROCESS_EXITED' | 'HTTP_ERROR' | 'NOT_READY' | 'ABORTED',
+    message: string,
+    status: number | null = null,
+  ) {
     super(message);
     this.name = 'OpenCodeServeError';
     this.code = code;
@@ -75,7 +84,7 @@ interface OpenCodeModelRef {
   readonly modelID: string;
 }
 
-export {splitOpenCodeModelVariant };
+export { splitOpenCodeModelVariant };
 
 export function parseOpenCodeModelRef(model?: string): OpenCodeModelRef | undefined {
   if (typeof model !== 'string') {
@@ -163,7 +172,10 @@ export class OpenCodeServeClient {
     return this.handle?.stderrPath ?? null;
   }
 
-  rotateLogs(nextRunId: string): { readonly logPath: string | null; readonly stderrPath: string | null } {
+  rotateLogs(nextRunId: string): {
+    readonly logPath: string | null;
+    readonly stderrPath: string | null;
+  } {
     if (this.handle?.rotateLogs !== undefined) {
       return this.handle.rotateLogs(nextRunId);
     }
@@ -187,7 +199,9 @@ export class OpenCodeServeClient {
   }
 
   get isAlive(): boolean {
-    return !this.disposed && this.exitResult === null && this.handle !== null && this.baseUrl !== null;
+    return (
+      !this.disposed && this.exitResult === null && this.handle !== null && this.baseUrl !== null
+    );
   }
 
   /** Spawns `opencode serve` and waits for the listening line. */
@@ -218,19 +232,17 @@ export class OpenCodeServeClient {
     // Observe the exit for the whole lifetime of the client (never rejects):
     // records the exit result and notifies the driver so a mid-turn crash can
     // fail the turn even when no terminal SSE event ever arrives.
-    handle
-      .wait()
-      .then(
-        (exit) => {
-          if (this.exitResult === null) {
-            this.exitResult = exit;
-          }
-          this.handlers.onProcessExit?.(exit);
-        },
-        () => {
-          // wait() rejections are re-delivered by dispose(); nothing to observe here.
-        },
-      );
+    handle.wait().then(
+      (exit) => {
+        if (this.exitResult === null) {
+          this.exitResult = exit;
+        }
+        this.handlers.onProcessExit?.(exit);
+      },
+      () => {
+        // wait() rejections are re-delivered by dispose(); nothing to observe here.
+      },
+    );
 
     // Readiness is event-driven (resolved from onStdoutLine); the timeout timer
     // is ref'd while pending and ALWAYS cleared when the race settles so no
@@ -239,7 +251,10 @@ export class OpenCodeServeClient {
     const timeout = new Promise<{ kind: 'timeout' }>((resolve) => {
       readyTimer = setTimeout(() => resolve({ kind: 'timeout' }), this.options.readyTimeoutMs);
     });
-    let ready: { kind: 'ready'; url: string } | { kind: 'exited'; exit: ManagedExitResult } | { kind: 'timeout' };
+    let ready:
+      | { kind: 'ready'; url: string }
+      | { kind: 'exited'; exit: ManagedExitResult }
+      | { kind: 'timeout' };
     try {
       ready = await Promise.race([
         this.readySignal.then(() => ({ kind: 'ready' as const, url: this.readyUrl! })),
@@ -256,7 +271,10 @@ export class OpenCodeServeClient {
     }
 
     if (ready.kind === 'timeout') {
-      throw new OpenCodeServeError('READY_TIMEOUT', 'opencode serve did not report a listening port');
+      throw new OpenCodeServeError(
+        'READY_TIMEOUT',
+        'opencode serve did not report a listening port',
+      );
     }
     if (ready.kind === 'exited') {
       const exit = ready.exit;
@@ -277,7 +295,12 @@ export class OpenCodeServeClient {
     return this.baseUrl;
   }
 
-  private async request(method: string, route: string, body?: unknown, accept?: string): Promise<Response> {
+  private async request(
+    method: string,
+    route: string,
+    body?: unknown,
+    accept?: string,
+  ): Promise<Response> {
     const url = `${this.assertReady()}${route}`;
     return fetch(url, {
       method,
@@ -309,7 +332,11 @@ export class OpenCodeServeClient {
     const json = (await res.json()) as Record<string, unknown>;
     const id = typeof json['id'] === 'string' ? json['id'] : '';
     if (id.length === 0) {
-      throw new OpenCodeServeError('HTTP_ERROR', 'POST /session response is missing id', res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        'POST /session response is missing id',
+        res.status,
+      );
     }
     return {
       id,
@@ -325,12 +352,20 @@ export class OpenCodeServeClient {
       return null;
     }
     if (!res.ok) {
-      throw new OpenCodeServeError('HTTP_ERROR', `GET /session/${sessionId} -> ${res.status}`, res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        `GET /session/${sessionId} -> ${res.status}`,
+        res.status,
+      );
     }
     const json = (await res.json()) as Record<string, unknown>;
     const id = typeof json['id'] === 'string' ? json['id'] : '';
     if (id.length === 0) {
-      throw new OpenCodeServeError('HTTP_ERROR', `GET /session/${sessionId} response is missing id`, res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        `GET /session/${sessionId} response is missing id`,
+        res.status,
+      );
     }
     return {
       id,
@@ -343,12 +378,20 @@ export class OpenCodeServeClient {
   async forkSession(sessionId: string): Promise<OpenCodeSessionInfo> {
     const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/fork`, {});
     if (!res.ok) {
-      throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/fork -> ${res.status}`, res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        `POST /session/${sessionId}/fork -> ${res.status}`,
+        res.status,
+      );
     }
     const json = (await res.json()) as Record<string, unknown>;
     const id = typeof json['id'] === 'string' ? json['id'] : '';
     if (id.length === 0) {
-      throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/fork response is missing id`, res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        `POST /session/${sessionId}/fork response is missing id`,
+        res.status,
+      );
     }
     return {
       id,
@@ -381,13 +424,21 @@ export class OpenCodeServeClient {
       }
     }
     parts.push({ type: 'text', text: prompt });
-    const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/prompt_async`, {
-      parts,
-      ...(parsedModel !== undefined ? { model: parsedModel } : {}),
-      ...(effectiveVariant !== undefined ? { variant: effectiveVariant } : {}),
-    });
+    const res = await this.request(
+      'POST',
+      `/session/${encodeURIComponent(sessionId)}/prompt_async`,
+      {
+        parts,
+        ...(parsedModel !== undefined ? { model: parsedModel } : {}),
+        ...(effectiveVariant !== undefined ? { variant: effectiveVariant } : {}),
+      },
+    );
     if (!res.ok && res.status !== 204) {
-      throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/prompt_async -> ${res.status}`, res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        `POST /session/${sessionId}/prompt_async -> ${res.status}`,
+        res.status,
+      );
     }
   }
 
@@ -395,7 +446,11 @@ export class OpenCodeServeClient {
   async abort(sessionId: string): Promise<boolean> {
     const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/abort`, {});
     if (!res.ok) {
-      throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/abort -> ${res.status}`, res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        `POST /session/${sessionId}/abort -> ${res.status}`,
+        res.status,
+      );
     }
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return json['aborted'] === true;
@@ -407,13 +462,24 @@ export class OpenCodeServeClient {
   }
 
   /** `POST /permission/<id>/reply` — body `{reply}`; returns the server's echoed reply or `null` on 404/409. */
-  async replyPermission(permissionId: string, reply: 'once' | 'always' | 'reject'): Promise<string | null> {
-    const res = await this.request('POST', `/permission/${encodeURIComponent(permissionId)}/reply`, { reply });
+  async replyPermission(
+    permissionId: string,
+    reply: 'once' | 'always' | 'reject',
+  ): Promise<string | null> {
+    const res = await this.request(
+      'POST',
+      `/permission/${encodeURIComponent(permissionId)}/reply`,
+      { reply },
+    );
     if (res.status === 404 || res.status === 409) {
       return null;
     }
     if (!res.ok) {
-      throw new OpenCodeServeError('HTTP_ERROR', `POST /permission/${permissionId}/reply -> ${res.status}`, res.status);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        `POST /permission/${permissionId}/reply -> ${res.status}`,
+        res.status,
+      );
     }
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return typeof json['reply'] === 'string' ? json['reply'] : null;
@@ -469,7 +535,11 @@ export class OpenCodeServeClient {
     }
     const health = await this.health();
     if (!health.healthy) {
-      throw new OpenCodeServeError('HTTP_ERROR', 'opencode serve reported unhealthy on reuse.', 503);
+      throw new OpenCodeServeError(
+        'HTTP_ERROR',
+        'opencode serve reported unhealthy on reuse.',
+        503,
+      );
     }
     await this.stopSse();
     this.sseAbort = new AbortController();
@@ -481,7 +551,10 @@ export class OpenCodeServeClient {
     }
     if (this.sseReader === null || this.resolveSseReady !== null) {
       await this.stopSse();
-      throw new OpenCodeServeError('NOT_READY', 'opencode serve GET /event stream did not become ready.');
+      throw new OpenCodeServeError(
+        'NOT_READY',
+        'opencode serve GET /event stream did not become ready.',
+      );
     }
   }
 

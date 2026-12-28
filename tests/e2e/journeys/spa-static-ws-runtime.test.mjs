@@ -125,26 +125,38 @@ describe('Wave 2 M6: Built SPA Assets, Single-Port Static Hosting, Security Gate
       });
       assert.equal(hangRun.status, 202);
 
-      await d.waitUntil(async () => {
-        const rt = await d.api('GET', '/api/runtime/status');
-        return rt.json.activeRuns === 1 && rt.json.perAdapterActive['claude-code'] === 1;
-      }, { message: 'runtime status shows activeRuns=1' });
+      await d.waitUntil(
+        async () => {
+          const rt = await d.api('GET', '/api/runtime/status');
+          return rt.json.activeRuns === 1 && rt.json.perAdapterActive['claude-code'] === 1;
+        },
+        { message: 'runtime status shows activeRuns=1' },
+      );
 
       await d.api('POST', `/api/driver-runs/${encodeURIComponent(hangRun.json.runId)}/abort`, {});
-      await d.waitUntil(async () => {
-        const rt = await d.api('GET', '/api/runtime/status');
-        return rt.json.activeRuns === 0;
-      }, { message: 'runtime status returns activeRuns=0 after abort' });
+      await d.waitUntil(
+        async () => {
+          const rt = await d.api('GET', '/api/runtime/status');
+          return rt.json.activeRuns === 0;
+        },
+        { message: 'runtime status returns activeRuns=0 after abort' },
+      );
 
       const chatRun = await d.api('POST', '/api/driver-runs', {
         adapterId: 'claude-code',
         prompt: '[scenario:happy-chat] test completed usage',
       });
       assert.equal(chatRun.status, 202);
-      await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/driver-runs/${encodeURIComponent(chatRun.json.runId)}`);
-        return res.json.status === 'completed';
-      }, { message: 'happy-chat run completed' });
+      await d.waitUntil(
+        async () => {
+          const res = await d.api(
+            'GET',
+            `/api/driver-runs/${encodeURIComponent(chatRun.json.runId)}`,
+          );
+          return res.json.status === 'completed';
+        },
+        { message: 'happy-chat run completed' },
+      );
 
       const rtAfter = await d.api('GET', '/api/runtime/status');
       assert.equal(rtAfter.status, 200);
@@ -155,7 +167,10 @@ describe('Wave 2 M6: Built SPA Assets, Single-Port Static Hosting, Security Gate
 
       const rtQuota = await d.api('GET', '/api/runtime/status?refreshQuota=1');
       assert.equal(rtQuota.status, 200);
-      assert.ok(rtQuota.json.codexQuota !== null, 'Expected codexQuota populated on ?refreshQuota=1');
+      assert.ok(
+        rtQuota.json.codexQuota !== null,
+        'Expected codexQuota populated on ?refreshQuota=1',
+      );
       assert.equal(rtQuota.json.codexQuota.adapterId, 'codex');
 
       // 5. WS ?token= query rejected, bad first-frame token closed with 1008, and First-Frame after_seq replay
@@ -212,7 +227,10 @@ describe('Wave 2 M6: Built SPA Assets, Single-Port Static Hosting, Security Gate
       assert.equal(ws2.replayCompleteFrame?.type, 'replay_complete');
       assert.ok(ws2.replayedEvents.length >= 2);
       for (const ev of ws2.replayedEvents) {
-        assert.ok(ev.seq_id > midSeq, `Replayed event seq_id ${ev.seq_id} must be > midSeq ${midSeq}`);
+        assert.ok(
+          ev.seq_id > midSeq,
+          `Replayed event seq_id ${ev.seq_id} must be > midSeq ${midSeq}`,
+        );
       }
       assert.ok(
         ws2.replayedEvents.some((e) => e.event_type === 'workspace.memory_updated'),

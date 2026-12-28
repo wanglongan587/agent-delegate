@@ -45,7 +45,10 @@ export function ReviewDialogs(): ReactElement | null {
 
   const detail = planId !== null ? planDetailsById[planId] : undefined;
   const plan = detail?.plan;
-  const totals = useMemo(() => computeReviewTotals(diff?.files ?? [], decisions), [diff, decisions]);
+  const totals = useMemo(
+    () => computeReviewTotals(diff?.files ?? [], decisions),
+    [diff, decisions],
+  );
   const rawTotals = useMemo(
     () => (diff !== null ? computeRawDiffTotals(diff.files) : null),
     [diff],
@@ -64,13 +67,16 @@ export function ReviewDialogs(): ReactElement | null {
           ? useInboxBridgeStore
               .getState()
               .model.cards.find(
-                (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
+                (c) =>
+                  (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
               )
           : undefined;
       const res = await confirmMerge();
       const isFolder = res.targetBranch === 'local';
       const commitLabel =
-        typeof res.mergedCommit === 'string' && res.mergedCommit.length > 0 && res.mergedCommit !== 'local'
+        typeof res.mergedCommit === 'string' &&
+        res.mergedCommit.length > 0 &&
+        res.mergedCommit !== 'local'
           ? res.mergedCommit.slice(0, 7)
           : null;
       const summary = isFolder
@@ -99,12 +105,15 @@ export function ReviewDialogs(): ReactElement | null {
           ? useInboxBridgeStore
               .getState()
               .model.cards.find(
-                (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
+                (c) =>
+                  (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
               )
           : undefined;
       await confirmDrop();
       const receipt =
-        targetPlanId !== null ? usePlanStore.getState().deliveryReceiptsByPlanId[targetPlanId] : undefined;
+        targetPlanId !== null
+          ? usePlanStore.getState().deliveryReceiptsByPlanId[targetPlanId]
+          : undefined;
       const cleanedCount = receipt?.cleanedWorktreePaths?.length ?? 0;
       const targetLabel = receipt?.targetBranch ?? plan?.targetBranch ?? 'main';
       if (targetPlanId !== null) {
@@ -150,7 +159,9 @@ export function ReviewDialogs(): ReactElement | null {
         dirtySnapshotCommit={plan?.dirtySnapshotCommit ?? null}
         error={error}
         onClose={closeMergeDialog}
-        onConfirm={() => { void handleConfirmMerge(); }}
+        onConfirm={() => {
+          void handleConfirmMerge();
+        }}
       />
       <DropDeliveryDialog
         open={dropDialogOpen && !loading && loadStatus !== 'loading' && loadStatus !== 'error'}
@@ -166,7 +177,9 @@ export function ReviewDialogs(): ReactElement | null {
         }
         error={error}
         onClose={closeDropDialog}
-        onConfirm={() => { void handleConfirmDrop(); }}
+        onConfirm={() => {
+          void handleConfirmDrop();
+        }}
       />
     </>
   );

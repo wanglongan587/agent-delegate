@@ -71,8 +71,7 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
     ]) {
       assert.throws(
         () => validateBindHost(badHost),
-        (err: unknown) =>
-          err instanceof LoopbackSecurityError && err.code === 'INVALID_BIND_HOST',
+        (err: unknown) => err instanceof LoopbackSecurityError && err.code === 'INVALID_BIND_HOST',
         `Expected INVALID_BIND_HOST for ${JSON.stringify(badHost)}`,
       );
     }
@@ -88,7 +87,18 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
       assert.equal(parseListenPort(input), expected);
     }
 
-    for (const badPort of [-1, 65536, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '', ' 80 ', '+80', '0x50', '80abc']) {
+    for (const badPort of [
+      -1,
+      65536,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      '',
+      ' 80 ',
+      '+80',
+      '0x50',
+      '80abc',
+    ]) {
       assert.throws(
         () => parseListenPort(badPort),
         (err: unknown) =>
@@ -293,8 +303,7 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
     assert.equal(timingSafeTokenEqual('', SAMPLE_TOKEN), false);
     assert.equal(timingSafeTokenEqual(SAMPLE_TOKEN.slice(0, 10), SAMPLE_TOKEN), false);
     assert.equal(timingSafeTokenEqual(`${SAMPLE_TOKEN}a`, SAMPLE_TOKEN), false);
-    const flipped =
-      (SAMPLE_TOKEN[0] === 'a' ? 'b' : 'a') + SAMPLE_TOKEN.slice(1);
+    const flipped = (SAMPLE_TOKEN[0] === 'a' ? 'b' : 'a') + SAMPLE_TOKEN.slice(1);
     assert.equal(timingSafeTokenEqual(flipped, SAMPLE_TOKEN), false);
     assert.equal(timingSafeTokenEqual('🚀'.repeat(20), SAMPLE_TOKEN), false);
 
@@ -329,10 +338,7 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
     }
 
     assert.deepEqual(
-      extractAllHeaderValues(
-        { headers: {}, rawHeaders: ['X-Test', '1', 'x-test', '2'] },
-        'x-test',
-      ),
+      extractAllHeaderValues({ headers: {}, rawHeaders: ['X-Test', '1', 'x-test', '2'] }, 'x-test'),
       ['1', '2'],
     );
 
@@ -417,7 +423,16 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
 
     // 1. Bad Host -> 403
     const badHost = parseWsUpgradeRequest(
-      makeReq({ rawHeaders: ['Host', 'evil.com:4123', 'Upgrade', 'websocket', 'Sec-WebSocket-Version', '13'] }),
+      makeReq({
+        rawHeaders: [
+          'Host',
+          'evil.com:4123',
+          'Upgrade',
+          'websocket',
+          'Sec-WebSocket-Version',
+          '13',
+        ],
+      }),
       policy,
     );
     assert.equal(badHost.ok, false);
@@ -450,11 +465,17 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
     if (!legacyOrigin.ok) assert.equal(legacyOrigin.statusCode, 403);
 
     // 3. Wrong path -> 404, protocol-relative URL -> 400
-    const badPath = parseWsUpgradeRequest(makeReq({ url: '/ws/extra', rawHeaders: baseHeaders }), policy);
+    const badPath = parseWsUpgradeRequest(
+      makeReq({ url: '/ws/extra', rawHeaders: baseHeaders }),
+      policy,
+    );
     assert.equal(badPath.ok, false);
     if (!badPath.ok) assert.equal(badPath.statusCode, 404);
 
-    const protoRel = parseWsUpgradeRequest(makeReq({ url: '//evil.com/ws', rawHeaders: baseHeaders }), policy);
+    const protoRel = parseWsUpgradeRequest(
+      makeReq({ url: '//evil.com/ws', rawHeaders: baseHeaders }),
+      policy,
+    );
     assert.equal(protoRel.ok, false);
     if (!protoRel.ok) assert.equal(protoRel.statusCode, 400);
 
@@ -474,18 +495,33 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
       '/ws?after_seq=9007199254740992',
       '/ws?after_seq=1&after_seq=2',
     ]) {
-      const res = parseWsUpgradeRequest(makeReq({ url: badAfterSeqUrl, rawHeaders: baseHeaders }), policy);
+      const res = parseWsUpgradeRequest(
+        makeReq({ url: badAfterSeqUrl, rawHeaders: baseHeaders }),
+        policy,
+      );
       assert.equal(res.ok, false, `Expected 400 for ${badAfterSeqUrl}`);
       if (!res.ok) assert.equal(res.statusCode, 400);
     }
 
     // 5. Non-GET -> 405; legacy WS version 8 -> 400
-    const postUpgrade = parseWsUpgradeRequest(makeReq({ method: 'POST', rawHeaders: baseHeaders }), policy);
+    const postUpgrade = parseWsUpgradeRequest(
+      makeReq({ method: 'POST', rawHeaders: baseHeaders }),
+      policy,
+    );
     assert.equal(postUpgrade.ok, false);
     if (!postUpgrade.ok) assert.equal(postUpgrade.statusCode, 405);
 
     const oldWsVer = parseWsUpgradeRequest(
-      makeReq({ rawHeaders: ['Host', '127.0.0.1:4123', 'Upgrade', 'websocket', 'Sec-WebSocket-Version', '8'] }),
+      makeReq({
+        rawHeaders: [
+          'Host',
+          '127.0.0.1:4123',
+          'Upgrade',
+          'websocket',
+          'Sec-WebSocket-Version',
+          '8',
+        ],
+      }),
       policy,
     );
     assert.equal(oldWsVer.ok, false);
@@ -533,17 +569,52 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
     );
 
     const badFirstFrames: Array<[Buffer, boolean, string]> = [
-      [Buffer.from(JSON.stringify({ type: 'auth', token: 'wrong-candidate' }), 'utf8'), false, 'wrong token'],
-      [Buffer.from(JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN }), 'utf8'), true, 'binary frame'],
+      [
+        Buffer.from(JSON.stringify({ type: 'auth', token: 'wrong-candidate' }), 'utf8'),
+        false,
+        'wrong token',
+      ],
+      [
+        Buffer.from(JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN }), 'utf8'),
+        true,
+        'binary frame',
+      ],
       [Buffer.alloc(0), false, 'empty frame'],
-      [Buffer.from('x'.repeat(DEFAULT_WS_MAX_AUTH_FRAME_BYTES + 1), 'utf8'), false, 'oversized frame'],
+      [
+        Buffer.from('x'.repeat(DEFAULT_WS_MAX_AUTH_FRAME_BYTES + 1), 'utf8'),
+        false,
+        'oversized frame',
+      ],
       [Buffer.from('{not json', 'utf8'), false, 'invalid JSON'],
       [Buffer.from(JSON.stringify({ type: 'ping' }), 'utf8'), false, 'ping first frame'],
-      [Buffer.from(JSON.stringify({ type: 'subscribe', after_seq: 0 }), 'utf8'), false, 'subscribe first frame'],
-      [Buffer.from(JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN, after_seq: -1 }), 'utf8'), false, 'negative after_seq'],
-      [Buffer.from(JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN, after_seq: 1.5 }), 'utf8'), false, 'float after_seq'],
-      [Buffer.from(JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN, after_seq: 2 ** 53 }), 'utf8'), false, 'unsafe after_seq'],
-      [Buffer.from(JSON.stringify({ type: 'auth', token: '   ' }), 'utf8'), false, 'whitespace token'],
+      [
+        Buffer.from(JSON.stringify({ type: 'subscribe', after_seq: 0 }), 'utf8'),
+        false,
+        'subscribe first frame',
+      ],
+      [
+        Buffer.from(JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN, after_seq: -1 }), 'utf8'),
+        false,
+        'negative after_seq',
+      ],
+      [
+        Buffer.from(JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN, after_seq: 1.5 }), 'utf8'),
+        false,
+        'float after_seq',
+      ],
+      [
+        Buffer.from(
+          JSON.stringify({ type: 'auth', token: SAMPLE_TOKEN, after_seq: 2 ** 53 }),
+          'utf8',
+        ),
+        false,
+        'unsafe after_seq',
+      ],
+      [
+        Buffer.from(JSON.stringify({ type: 'auth', token: '   ' }), 'utf8'),
+        false,
+        'whitespace token',
+      ],
     ];
 
     for (const [payload, isBinary, label] of badFirstFrames) {

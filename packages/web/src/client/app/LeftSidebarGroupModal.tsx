@@ -65,11 +65,7 @@ export function LeftSidebarGroupModal({
         </>
       }
     >
-      <form
-        id="sidebar-create-group-form"
-        className="stack-md"
-        onSubmit={onSubmit}
-      >
+      <form id="sidebar-create-group-form" className="stack-md" onSubmit={onSubmit}>
         <div className="field">
           <label htmlFor="new-group-title-input">群聊名称</label>
           <input
@@ -100,7 +96,8 @@ export function LeftSidebarGroupModal({
               ) : null}
               {availableGroupAgents.length < 2 ? (
                 <div className="form-hint" role="status">
-                  当前可用角色不足 2 位（{availableGroupAgents.length}/2）。请先到「设置 → 引擎」检查登录状态或切换可用引擎。
+                  当前可用角色不足 2 位（{availableGroupAgents.length}/2）。请先到「设置 →
+                  引擎」检查登录状态或切换可用引擎。
                 </div>
               ) : null}
               <div className="stack-xs">

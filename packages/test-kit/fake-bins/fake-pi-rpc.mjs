@@ -36,7 +36,10 @@ function appendLine(file, text) {
 
 function transformSessionFile(file, mode) {
   if (mode === 'upperDrive') {
-    return file.replace(/^([A-Za-z]):/, (_m, d) => `${d === d.toUpperCase() ? d.toLowerCase() : d.toUpperCase()}:`);
+    return file.replace(
+      /^([A-Za-z]):/,
+      (_m, d) => `${d === d.toUpperCase() ? d.toLowerCase() : d.toUpperCase()}:`,
+    );
   }
   if (mode === 'forwardSlash') {
     return file.replace(/\\/g, '/');
@@ -51,7 +54,10 @@ function loadScript() {
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-    return { options: parsed.options ?? {}, turns: Array.isArray(parsed.turns) ? parsed.turns : [] };
+    return {
+      options: parsed.options ?? {},
+      turns: Array.isArray(parsed.turns) ? parsed.turns : [],
+    };
   } catch (err) {
     process.stderr.write(`[fake-pi] failed to load RPC script: ${err.message}\n`);
     return { options: {}, turns: [] };
@@ -97,11 +103,18 @@ function loadSessionMemory(sessionFilePath) {
       }
       if (entry && entry.type === 'session' && typeof entry.id === 'string') {
         headerId = entry.id;
-      } else if (entry && entry.type === 'custom' && entry.customType === 'resume_memory' && entry.enabled === true) {
+      } else if (
+        entry &&
+        entry.type === 'custom' &&
+        entry.customType === 'resume_memory' &&
+        entry.enabled === true
+      ) {
         resumeMemoryEnabled = true;
       } else if (entry && entry.type === 'message' && entry.message?.role === 'user') {
         const text = Array.isArray(entry.message.content)
-          ? entry.message.content.map((c) => (c?.type === 'text' && typeof c.text === 'string' ? c.text : '')).join('\n')
+          ? entry.message.content
+              .map((c) => (c?.type === 'text' && typeof c.text === 'string' ? c.text : ''))
+              .join('\n')
           : typeof entry.message.content === 'string'
             ? entry.message.content
             : '';
@@ -176,8 +189,16 @@ function defaultTurnForPrompt(promptText, sessionState) {
       ],
     };
   }
-  const resolved = resolveScenario({ adapterId: 'pi', prompt: promptText, turnIndex: sessionState.userPrompts.length, env: process.env });
-  const scenario = !resolved.hasExplicitScenario && sessionState.resumeMemoryEnabled ? 'resume-memory' : resolved.scenario;
+  const resolved = resolveScenario({
+    adapterId: 'pi',
+    prompt: promptText,
+    turnIndex: sessionState.userPrompts.length,
+    env: process.env,
+  });
+  const scenario =
+    !resolved.hasExplicitScenario && sessionState.resumeMemoryEnabled
+      ? 'resume-memory'
+      : resolved.scenario;
   if (scenario === 'resume-memory') {
     const cleaned = stripScenarioMarkers(promptText);
     const newFacts = extractMemoryFacts(cleaned);
@@ -237,7 +258,10 @@ function defaultTurnForPrompt(promptText, sessionState) {
       promptResponse: 'started',
       steps: [
         { type: 'thinking', text: 'Analyzing request...' },
-        { type: 'text', text: cleaned.length > 0 ? `Hello from fake-pi! Echo: ${cleaned}` : 'Hello from fake-pi!' },
+        {
+          type: 'text',
+          text: cleaned.length > 0 ? `Hello from fake-pi! Echo: ${cleaned}` : 'Hello from fake-pi!',
+        },
       ],
     };
   }
@@ -271,7 +295,9 @@ export async function runRpcMode(opts) {
   const script = loadScript();
   const options = script.options;
   const turnsCfg = script.turns;
-  const sessionPath = path.resolve(opts.session ?? path.join(process.cwd(), 'fake-pi-rpc-session.jsonl'));
+  const sessionPath = path.resolve(
+    opts.session ?? path.join(process.cwd(), 'fake-pi-rpc-session.jsonl'),
+  );
   const loadedMemory = loadSessionMemory(sessionPath);
   const sessionId = loadedMemory.headerId ?? generateSafeSessionId('pi_sess');
   const sessionMemory = {
@@ -280,7 +306,8 @@ export async function runRpcMode(opts) {
     facts: [...loadedMemory.facts],
     resumeMemoryEnabled: loadedMemory.resumeMemoryEnabled,
   };
-  const isSelftest = typeof opts.model === 'string' && opts.model.includes('agent-delegate-selftest');
+  const isSelftest =
+    typeof opts.model === 'string' && opts.model.includes('agent-delegate-selftest');
   const modelId = typeof opts.model === 'string' ? opts.model : 'fake/model';
   const slash = modelId.indexOf('/');
   const model = {
@@ -392,7 +419,9 @@ export async function runRpcMode(opts) {
           await mod.default(api);
         }
       } catch (err) {
-        process.stderr.write(`[fake-pi] warning: failed to load extension ${ext}: ${err?.message ?? err}\n`);
+        process.stderr.write(
+          `[fake-pi] warning: failed to load extension ${ext}: ${err?.message ?? err}\n`,
+        );
       }
     }
     if (builtinMcpEnabled && !opts.noMcp && typeof process.env.PI_CODING_AGENT_DIR === 'string') {
@@ -404,8 +433,17 @@ export async function runRpcMode(opts) {
           const entry = parsed?.mcpServers?.['agent-delegate'];
           const url = entry?.env?.AGENT_DELEGATE_MCP_URL;
           const token = entry?.env?.AGENT_DELEGATE_MCP_TOKEN;
-          if (typeof url === 'string' && url.length > 0 && typeof token === 'string' && token.length > 0) {
-            mcpServer = { name: 'agent-delegate', url, headers: { Authorization: `Bearer ${token}` } };
+          if (
+            typeof url === 'string' &&
+            url.length > 0 &&
+            typeof token === 'string' &&
+            token.length > 0
+          ) {
+            mcpServer = {
+              name: 'agent-delegate',
+              url,
+              headers: { Authorization: `Bearer ${token}` },
+            };
           }
         } catch {
           // ignore malformed mcp.json
@@ -425,17 +463,35 @@ export async function runRpcMode(opts) {
     ensurePrivateDirSync(path.dirname(sessionPath));
     const lines = [];
     if (!sessionHeaderWritten && !fs.existsSync(sessionPath)) {
-      lines.push(JSON.stringify({ type: 'session', version: 3, id: sessionId, timestamp: new Date().toISOString(), cwd: process.cwd() }));
+      lines.push(
+        JSON.stringify({
+          type: 'session',
+          version: 3,
+          id: sessionId,
+          timestamp: new Date().toISOString(),
+          cwd: process.cwd(),
+        }),
+      );
     }
     sessionHeaderWritten = true;
     if (markResumeMemory) {
-      lines.push(JSON.stringify({ type: 'custom', customType: 'resume_memory', enabled: true, timestamp: new Date().toISOString() }));
+      lines.push(
+        JSON.stringify({
+          type: 'custom',
+          customType: 'resume_memory',
+          enabled: true,
+          timestamp: new Date().toISOString(),
+        }),
+      );
     }
     lines.push(
       JSON.stringify({
         type: 'message',
         timestamp: new Date().toISOString(),
-        message: { role: 'user', content: [{ type: 'text', text: stripScenarioMarkers(promptText) }] },
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: stripScenarioMarkers(promptText) }],
+        },
       }),
     );
     fs.appendFileSync(sessionPath, `${lines.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
@@ -451,7 +507,10 @@ export async function runRpcMode(opts) {
     let blocked = null;
     if (step.skipHook !== true) {
       for (const fn of handlers.tool_call) {
-        const r = await fn({ type: 'tool_call', toolCallId, toolName, input: args }, ctxFor(ac.signal));
+        const r = await fn(
+          { type: 'tool_call', toolCallId, toolName, input: args },
+          ctxFor(ac.signal),
+        );
         if (r && r.block === true) {
           blocked = r;
           break;
@@ -476,7 +535,11 @@ export async function runRpcMode(opts) {
     if (step.effect?.writeFile) {
       try {
         fs.mkdirSync(path.dirname(step.effect.writeFile.path), { recursive: true });
-        fs.writeFileSync(step.effect.writeFile.path, step.effect.writeFile.content ?? 'ran', 'utf8');
+        fs.writeFileSync(
+          step.effect.writeFile.path,
+          step.effect.writeFile.content ?? 'ran',
+          'utf8',
+        );
       } catch (err) {
         process.stderr.write(`[fake-pi] effect failed: ${err?.message ?? err}\n`);
       }
@@ -503,7 +566,14 @@ export async function runRpcMode(opts) {
   }
 
   async function runTurn(turnCfg, promptText, ac) {
-    const usage = { input: 100, output: 36, cacheRead: 10, cacheWrite: 0, totalTokens: 146, cost: { total: 0.0014 } };
+    const usage = {
+      input: 100,
+      output: 36,
+      cacheRead: 10,
+      cacheWrite: 0,
+      totalTokens: 146,
+      cost: { total: 0.0014 },
+    };
     await out({ type: 'agent_start' });
     await out({ type: 'turn_start' });
     const bg = [];
@@ -517,7 +587,10 @@ export async function runRpcMode(opts) {
         await out({ type: 'tool_execution_start', toolCallId, toolName, args });
         let blocked = null;
         for (const fn of handlers.tool_call) {
-          const r = await fn({ type: 'tool_call', toolCallId, toolName, input: args }, ctxFor(ac.signal));
+          const r = await fn(
+            { type: 'tool_call', toolCallId, toolName, input: args },
+            ctxFor(ac.signal),
+          );
           if (r && r.block === true) {
             blocked = r;
             break;
@@ -540,13 +613,24 @@ export async function runRpcMode(opts) {
           type: 'tool_execution_end',
           toolCallId,
           toolName,
-          result: { content: [{ type: 'text', text: JSON.stringify(res.structuredContent ?? res.message ?? {}) }] },
+          result: {
+            content: [
+              { type: 'text', text: JSON.stringify(res.structuredContent ?? res.message ?? {}) },
+            ],
+          },
           isError: !res.ok,
           durationMs: 5,
         });
         return res;
       };
-      await out({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'Executing Planner MCP turn...' } });
+      await out({
+        type: 'message_update',
+        assistantMessageEvent: {
+          type: 'thinking_delta',
+          contentIndex: 0,
+          delta: 'Executing Planner MCP turn...',
+        },
+      });
       const res = await executePlannerMcpTurn({
         prompt: turnCfg.plannerMcp.promptText,
         scenarioCfg: turnCfg.plannerMcp.scenarioCfg,
@@ -556,7 +640,10 @@ export async function runRpcMode(opts) {
         signal: ac.signal,
       });
       text += res.replyText;
-      await out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: res.replyText } });
+      await out({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: res.replyText },
+      });
     }
     for (const step of turnCfg.steps ?? []) {
       if (ac.signal.aborted) {
@@ -573,11 +660,21 @@ export async function runRpcMode(opts) {
           break;
         }
         case 'thinking':
-          await out({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: step.text ?? '' } });
+          await out({
+            type: 'message_update',
+            assistantMessageEvent: {
+              type: 'thinking_delta',
+              contentIndex: 0,
+              delta: step.text ?? '',
+            },
+          });
           break;
         case 'text':
           text += step.text ?? '';
-          await out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: step.text ?? '' } });
+          await out({
+            type: 'message_update',
+            assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: step.text ?? '' },
+          });
           break;
         case 'emit':
           await out(step.record);
@@ -587,17 +684,33 @@ export async function runRpcMode(opts) {
           break;
         case 'bigline': {
           const bytes = Number(step.bytes ?? 5 * 1024 * 1024);
-          await outRaw(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'x'.repeat(bytes) } }));
+          await outRaw(
+            JSON.stringify({
+              type: 'message_update',
+              assistantMessageEvent: {
+                type: 'thinking_delta',
+                contentIndex: 0,
+                delta: 'x'.repeat(bytes),
+              },
+            }),
+          );
           break;
         }
         case 'flood': {
           for (let i = 0; i < Number(step.count ?? 10_000); i += 1) {
-            await out({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'f' } });
+            await out({
+              type: 'message_update',
+              assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'f' },
+            });
           }
           break;
         }
         case 'ui': {
-          const req = { type: 'extension_ui_request', id: crypto.randomUUID(), ...(step.request ?? {}) };
+          const req = {
+            type: 'extension_ui_request',
+            id: crypto.randomUUID(),
+            ...(step.request ?? {}),
+          };
           await out(req);
           break;
         }
@@ -625,7 +738,13 @@ export async function runRpcMode(opts) {
             type: 'agent_end',
             messages: [
               { role: 'user', content: [{ type: 'text', text: promptText }] },
-              { role: 'assistant', content: [], stopReason: step.stopReason ?? 'stop', ...(step.errorMessage ? { errorMessage: step.errorMessage } : {}), usage },
+              {
+                role: 'assistant',
+                content: [],
+                stopReason: step.stopReason ?? 'stop',
+                ...(step.errorMessage ? { errorMessage: step.errorMessage } : {}),
+                usage,
+              },
             ],
           });
           break;
@@ -654,9 +773,15 @@ export async function runRpcMode(opts) {
       if (turnCfg.extraTurnEnd === true) {
         await out({ type: 'turn_end', message: msg, toolResults: [] });
       }
-      await out({ type: 'agent_end', messages: [{ role: 'user', content: [{ type: 'text', text: promptText }] }, msg] });
+      await out({
+        type: 'agent_end',
+        messages: [{ role: 'user', content: [{ type: 'text', text: promptText }] }, msg],
+      });
       if (turnCfg.doubleAgentEnd === true) {
-        await out({ type: 'agent_end', messages: [{ role: 'user', content: [{ type: 'text', text: promptText }] }, msg] });
+        await out({
+          type: 'agent_end',
+          messages: [{ role: 'user', content: [{ type: 'text', text: promptText }] }, msg],
+        });
       }
       try {
         fs.appendFileSync(
@@ -676,7 +801,10 @@ export async function runRpcMode(opts) {
       if (turnCfg.doubleSettled === true) {
         await out({ type: 'agent_settled', aborted });
       }
-      if (typeof turnCfg.emitLateSettledAfterMs === 'number' && turnCfg.emitLateSettledAfterMs >= 0) {
+      if (
+        typeof turnCfg.emitLateSettledAfterMs === 'number' &&
+        turnCfg.emitLateSettledAfterMs >= 0
+      ) {
         setTimeout(() => {
           void out({ type: 'agent_settled', aborted: turnCfg.lateSettledAborted === true });
         }, turnCfg.emitLateSettledAfterMs).unref?.();
@@ -704,7 +832,11 @@ export async function runRpcMode(opts) {
 
   async function respond(id, command, success, data, error) {
     const base = { type: 'response', command, success, ...(id !== undefined ? { id } : {}) };
-    const rec = { ...base, ...(data !== undefined ? { data } : {}), ...(error !== undefined ? { error } : {}) };
+    const rec = {
+      ...base,
+      ...(data !== undefined ? { data } : {}),
+      ...(error !== undefined ? { error } : {}),
+    };
     await out(rec);
     if (options.duplicateResponses === true) {
       await out(rec);
@@ -738,7 +870,7 @@ export async function runRpcMode(opts) {
         await respond(cmd.id, 'get_state', true, {
           ...(options.omitModel === true ? {} : { model }),
           thinkingLevel: 'medium',
-          isStreaming: reuseOv?.isStreaming ?? (currentAbort !== null),
+          isStreaming: reuseOv?.isStreaming ?? currentAbort !== null,
           isCompacting: reuseOv?.isCompacting ?? false,
           steeringMode: 'all',
           followUpMode: 'one-at-a-time',
@@ -751,7 +883,9 @@ export async function runRpcMode(opts) {
       }
       case 'prompt': {
         const promptText = typeof cmd.message === 'string' ? cmd.message : '';
-        const cfg = isSelftest ? builtinSelftestTurn() : (turnsCfg[turnNo] ?? defaultTurnForPrompt(promptText, sessionMemory));
+        const cfg = isSelftest
+          ? builtinSelftestTurn()
+          : (turnsCfg[turnNo] ?? defaultTurnForPrompt(promptText, sessionMemory));
         turnNo += 1;
         const pr = cfg.promptResponse ?? 'started';
         if (pr === 'none') {
@@ -806,7 +940,13 @@ export async function runRpcMode(opts) {
         return;
       }
       default:
-        await respond(cmd.id, String(cmd.type ?? 'unknown'), false, undefined, `Unsupported command: ${String(cmd.type)}`);
+        await respond(
+          cmd.id,
+          String(cmd.type ?? 'unknown'),
+          false,
+          undefined,
+          `Unsupported command: ${String(cmd.type)}`,
+        );
     }
   }
 
@@ -821,11 +961,21 @@ export async function runRpcMode(opts) {
     try {
       cmd = JSON.parse(trimmed);
     } catch (err) {
-      void out({ type: 'response', command: 'parse', success: false, error: `Failed to parse command: ${err.message}` });
+      void out({
+        type: 'response',
+        command: 'parse',
+        success: false,
+        error: `Failed to parse command: ${err.message}`,
+      });
       return;
     }
     if (cmd === null || typeof cmd !== 'object') {
-      void out({ type: 'response', command: 'parse', success: false, error: 'Failed to parse command: not an object' });
+      void out({
+        type: 'response',
+        command: 'parse',
+        success: false,
+        error: 'Failed to parse command: not an object',
+      });
       return;
     }
     void handleCommand(cmd).catch((err) => {

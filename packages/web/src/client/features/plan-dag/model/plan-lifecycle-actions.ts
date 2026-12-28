@@ -199,7 +199,11 @@ export function createPlanLifecycleActions(
         });
         return { ok: true, dirtyWorkingTree: false };
       } catch (err) {
-        if (err instanceof ApiClientError && err.status === 409 && err.code === 'DIRTY_WORKING_TREE') {
+        if (
+          err instanceof ApiClientError &&
+          err.status === 409 &&
+          err.code === 'DIRTY_WORKING_TREE'
+        ) {
           set({
             dirtyTreeConflictPlanId: planId,
             mutatingPlan: false,
@@ -496,7 +500,11 @@ export function createPlanLifecycleActions(
         });
         return res;
       } catch (err) {
-        if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
+        if (
+          err instanceof ApiClientError &&
+          err.status === 409 &&
+          err.code === 'WORKTREE_CLEANED'
+        ) {
           set((s) => ({
             ...markPlanWorktreeCleaned(s, planId),
             mutatingPlan: false,
@@ -526,7 +534,8 @@ export function createPlanLifecycleActions(
             ? {
                 ...res.plan,
                 integrationWorktreePath: null,
-                integrationBranch: res.plan.integrationBranch ?? prev?.plan.integrationBranch ?? null,
+                integrationBranch:
+                  res.plan.integrationBranch ?? prev?.plan.integrationBranch ?? null,
               }
             : res.plan;
           const baseUpdate: PlanStoreExtendedSnapshot = {
@@ -558,7 +567,11 @@ export function createPlanLifecycleActions(
         });
         return res;
       } catch (err) {
-        if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
+        if (
+          err instanceof ApiClientError &&
+          err.status === 409 &&
+          err.code === 'WORKTREE_CLEANED'
+        ) {
           set((s) => ({
             ...markPlanWorktreeCleaned(s, planId),
             mutatingPlan: false,

@@ -166,12 +166,21 @@ describe('ChannelAttachmentService, unique channel titles & multimodal drivers',
       // 1. Claude Code stream-json multimodal blocks
       const claudeLine = buildClaudeUserMessageLine('Describe this image', images);
       const claudeParsed = JSON.parse(claudeLine) as {
-        message: { content: Array<{ type: string; source?: { media_type: string; data: string }; text?: string }> };
+        message: {
+          content: Array<{
+            type: string;
+            source?: { media_type: string; data: string };
+            text?: string;
+          }>;
+        };
       };
       assert.equal(claudeParsed.message.content.length, 2);
       assert.equal(claudeParsed.message.content[0]?.type, 'image');
       assert.equal(claudeParsed.message.content[0]?.source?.media_type, 'image/png');
-      assert.equal(claudeParsed.message.content[0]?.source?.data, TINY_PNG_BYTES.toString('base64'));
+      assert.equal(
+        claudeParsed.message.content[0]?.source?.data,
+        TINY_PNG_BYTES.toString('base64'),
+      );
       assert.equal(claudeParsed.message.content[1]?.text, 'Describe this image');
 
       // 2. Codex exec fallback `-i <path>`
@@ -189,9 +198,13 @@ describe('ChannelAttachmentService, unique channel titles & multimodal drivers',
 
       // 3. OpenCode run fallback `-f <path>`
       const opencodeDriver = new OpenCodeDriver({ supervisor, broker, mounter: {} as never });
-      const opencodeArgs = opencodeDriver.buildRunArgs(undefined, 'openai/gpt-5', undefined, false, [
-        imgPath,
-      ]);
+      const opencodeArgs = opencodeDriver.buildRunArgs(
+        undefined,
+        'openai/gpt-5',
+        undefined,
+        false,
+        [imgPath],
+      );
       assert.ok(opencodeArgs.includes('-f'));
       assert.ok(opencodeArgs.includes(imgPath));
 

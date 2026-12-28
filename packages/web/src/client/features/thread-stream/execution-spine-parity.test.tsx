@@ -85,9 +85,7 @@ async function createDomCtx(): Promise<DomCtx> {
           'value',
         )?.set;
         setter?.call(target, value);
-        target.dispatchEvent(
-          new win.Event('change', { bubbles: true }) as unknown as Event,
-        );
+        target.dispatchEvent(new win.Event('change', { bubbles: true }) as unknown as Event);
         await flushMicrotasks();
       });
     },
@@ -112,7 +110,6 @@ async function createDomCtx(): Promise<DomCtx> {
 }
 
 describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)', () => {
-
   it('renders SettingsView with strictly 3 text-only prototype tabs and prototype headings across Engines/Roster/General', async () => {
     const sampleDrivers: DriversModelsResponse = {
       probedAt: '2026-12-22T00:00:00.000Z',
@@ -204,27 +201,43 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
     try {
       await dom.render(createElement(SettingsView));
 
-      const navButtons = Array.from(dom.container.querySelectorAll('.settings-category-bar button'));
+      const navButtons = Array.from(
+        dom.container.querySelectorAll('.settings-category-bar button'),
+      );
       assert.equal(navButtons.length, 3, 'Settings must expose strictly 3 nav items');
       assert.deepEqual(
         navButtons.map((b) => b.textContent?.trim()),
         ['引擎', '角色工坊', '通用'],
       );
       for (const btn of navButtons) {
-        assert.equal(btn.querySelector('svg'), null, 'Prototype settings tabs must be text-only without icons');
+        assert.equal(
+          btn.querySelector('svg'),
+          null,
+          'Prototype settings tabs must be text-only without icons',
+        );
       }
       assert.equal(dom.container.querySelector('h2')?.textContent?.trim(), '本地引擎');
       assert.match(dom.container.textContent ?? '', /可接受新任务 · 已登录/);
       const readonlyDetails = dom.container.querySelector('details.v6-engines-readonly-details');
-      assert.ok(readonlyDetails, 'Readonly IDE integration probes must collapse cleanly under details');
+      assert.ok(
+        readonlyDetails,
+        'Readonly IDE integration probes must collapse cleanly under details',
+      );
       assert.equal(readonlyDetails.hasAttribute('open'), false);
 
       await dom.click(navButtons[1]!);
       assert.equal(dom.container.querySelector('h2')?.textContent?.trim(), '角色工坊');
       const roleMeta = dom.container.querySelector('.roster-role-row__meta');
       assert.ok(roleMeta);
-      assert.equal(roleMeta.classList.contains('mono'), false, 'Roster card subtitle must use sans font like prototype');
-      assert.ok(dom.container.querySelector('.roster-planner-field'), 'Planner checkbox must sit in full-width grid row');
+      assert.equal(
+        roleMeta.classList.contains('mono'),
+        false,
+        'Roster card subtitle must use sans font like prototype',
+      );
+      assert.ok(
+        dom.container.querySelector('.roster-planner-field'),
+        'Planner checkbox must sit in full-width grid row',
+      );
 
       // Effort uses prototype <select> to avoid overflowing half-width grid cells
       assert.ok(dom.container.querySelector('select#roster-effort-select'));
@@ -247,7 +260,10 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       let prevIdx = -1;
       for (const anchor of orderedAnchors) {
         const idx = formLabels.indexOf(anchor);
-        assert.ok(idx > prevIdx, `Expected label "${anchor}" after index ${prevIdx}, got ${idx} in ${JSON.stringify(formLabels)}`);
+        assert.ok(
+          idx > prevIdx,
+          `Expected label "${anchor}" after index ${prevIdx}, got ${idx} in ${JSON.stringify(formLabels)}`,
+        );
         prevIdx = idx;
       }
 
@@ -261,7 +277,9 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       assert.ok(skillChips[0]?.querySelector('svg'));
 
       // Advanced delegation/routing settings start collapsed with live summary
-      const advancedDetails = dom.container.querySelector('details.roster-advanced-details') as HTMLDetailsElement | null;
+      const advancedDetails = dom.container.querySelector(
+        'details.roster-advanced-details',
+      ) as HTMLDetailsElement | null;
       assert.ok(advancedDetails);
       assert.equal(advancedDetails.open, false);
       assert.match(advancedDetails.querySelector('summary')?.textContent ?? '', /委派与高级配置/);
@@ -340,8 +358,14 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       await dom.click(toolToggle);
       assert.equal(toolToggle.getAttribute('aria-expanded'), 'true');
       assert.equal(dom.container.querySelector('.turn-tool-row-name')?.textContent?.trim(), 'Read');
-      assert.equal(dom.container.querySelector('.turn-tool-row-file')?.textContent?.trim(), 'src/engine/parser.ts');
-      assert.equal(dom.container.querySelector('.turn-tool-row-state.is-ok')?.textContent?.trim(), 'ok');
+      assert.equal(
+        dom.container.querySelector('.turn-tool-row-file')?.textContent?.trim(),
+        'src/engine/parser.ts',
+      );
+      assert.equal(
+        dom.container.querySelector('.turn-tool-row-state.is-ok')?.textContent?.trim(),
+        'ok',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -383,7 +407,10 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       const detail = dom.container.querySelector('.live-turn-spine-detail');
       assert.ok(detail, 'clicking live execution spine must reveal .live-turn-spine-detail');
       const body = detail.querySelector(':scope > .turn-thinking-body');
-      assert.ok(body, 'thinking text must render as direct child .turn-thinking-body inside .live-turn-spine-detail');
+      assert.ok(
+        body,
+        'thinking text must render as direct child .turn-thinking-body inside .live-turn-spine-detail',
+      );
       assert.match(body.textContent ?? '', /Checking parser newline normalization/);
     } finally {
       await dom.cleanup();
@@ -429,16 +456,25 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
         }),
       );
 
-      const toggleText = dom.container.querySelector('button.turn-tool-group-toggle')?.textContent ?? '';
-      assert.match(toggleText, /正在读取 3 个文件…/, 'pending-arg Read call must be counted alongside resolved targetPaths');
+      const toggleText =
+        dom.container.querySelector('button.turn-tool-group-toggle')?.textContent ?? '';
+      assert.match(
+        toggleText,
+        /正在读取 3 个文件…/,
+        'pending-arg Read call must be counted alongside resolved targetPaths',
+      );
 
-      const fileButtons = Array.from(dom.container.querySelectorAll('.turn-tool-row-file')).map((el) =>
-        el.textContent?.trim(),
+      const fileButtons = Array.from(dom.container.querySelectorAll('.turn-tool-row-file')).map(
+        (el) => el.textContent?.trim(),
       );
       assert.deepEqual(fileButtons, ['src/parser.ts', 'src/render.ts']);
 
       const pendingArgs = dom.container.querySelector('.turn-tool-row-args')?.textContent?.trim();
-      assert.equal(pendingArgs, '参数不可用', 'pending tool call without args must render explicit unavailable hint instead of repeating toolName or bare ellipsis');
+      assert.equal(
+        pendingArgs,
+        '参数不可用',
+        'pending tool call without args must render explicit unavailable hint instead of repeating toolName or bare ellipsis',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -614,7 +650,8 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
 
   it('backfills adapterId from run.starting/run.failed and prunes orphan failed live stream on session retry', () => {
     const chatStore = createChatStore({
-      getApiClient: () => ({}) as unknown as ReturnType<Parameters<typeof createChatStore>[0]['getApiClient']>,
+      getApiClient: () =>
+        ({}) as unknown as ReturnType<Parameters<typeof createChatStore>[0]['getApiClient']>,
     });
 
     chatStore.getState().handleDomainEvent({
@@ -676,7 +713,8 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
 
   it('auto-dismisses no-roundtable toast on group channel.created and preserves table/evidence/delivery visual parity CSS', () => {
     const store = createAppStore({
-      getApiClient: () => ({}) as unknown as ReturnType<Parameters<typeof createAppStore>[0]['getApiClient']>,
+      getApiClient: () =>
+        ({}) as unknown as ReturnType<Parameters<typeof createAppStore>[0]['getApiClient']>,
     });
     store.getState().pushNotification('info', '这个工作区还没有圆桌', '测试提示');
     assert.equal(store.getState().notifications.length, 1);
@@ -688,7 +726,9 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       channel_id: 'ch_group_new',
       run_id: null,
       created_at: '2026-12-23T00:00:00.000Z',
-      payload: { channel: { id: 'ch_group_new', workspaceId: 'ws_1', type: 'group', title: '圆桌' } },
+      payload: {
+        channel: { id: 'ch_group_new', workspaceId: 'ws_1', type: 'group', title: '圆桌' },
+      },
     });
     assert.equal(
       store.getState().notifications.length,
@@ -720,9 +760,15 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
         'running TurnThinkingHeader without thinking content must not render an empty disclosure chevron',
       );
       const plainHeader = ctx.container.querySelector('div.turn-thinking-header');
-      assert.ok(plainHeader, 'running TurnThinkingHeader without thinking content must render a non-interactive status row');
+      assert.ok(
+        plainHeader,
+        'running TurnThinkingHeader without thinking content must render a non-interactive status row',
+      );
       assert.match(plainHeader.textContent ?? '', /执行中/);
-      assert.ok(plainHeader.querySelector('.mono.tabular-nums'), 'running timer must stay monospace tabular-nums');
+      assert.ok(
+        plainHeader.querySelector('.mono.tabular-nums'),
+        'running timer must stay monospace tabular-nums',
+      );
 
       // When thinking arrives on the same turn, it upgrades in place to an interactive disclosure button
       await ctx.render(
@@ -779,7 +825,10 @@ describe('Prototype v6 Parity (Settings, Hovers, Thinking, Composer, Typography)
       await ctx.click(spineBtn);
       assert.equal(spineFold.getAttribute('data-open'), 'false');
       assert.equal(spineFold.getAttribute('aria-hidden'), 'true');
-      assert.ok(spineFold.hasAttribute('inert'), 're-collapsed live spine fold must immediately become inert');
+      assert.ok(
+        spineFold.hasAttribute('inert'),
+        're-collapsed live spine fold must immediately become inert',
+      );
       assert.equal(
         ctx.container.querySelector('.live-turn-spine-detail'),
         null,

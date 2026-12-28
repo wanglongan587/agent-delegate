@@ -96,7 +96,10 @@ export function hunkDecisionState(hunkKey: string, decisions: HunkDecisions): Hu
   return decisions[hunkKey] ?? 'pending';
 }
 
-export function fileDecisionState(file: DiffFileEntry, decisions: HunkDecisions): FileDecisionState {
+export function fileDecisionState(
+  file: DiffFileEntry,
+  decisions: HunkDecisions,
+): FileDecisionState {
   if (file.hunks.length === 0) {
     return 'pending';
   }

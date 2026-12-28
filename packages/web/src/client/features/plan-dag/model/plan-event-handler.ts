@@ -371,7 +371,11 @@ export function handlePlanDomainEvent(event: EventEnvelope, set: SetPlan, get: G
                     ...prevDetail,
                     subtaskWorktrees: prevDetail.subtaskWorktrees.map((wt) =>
                       wt.worktreePath === cleanedPath
-                        ? { ...wt, status: 'cleaned' as const, cleanedAt: wt.cleanedAt ?? event.created_at }
+                        ? {
+                            ...wt,
+                            status: 'cleaned' as const,
+                            cleanedAt: wt.cleanedAt ?? event.created_at,
+                          }
                         : wt,
                     ),
                   },

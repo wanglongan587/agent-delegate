@@ -1,7 +1,4 @@
-import {
-  type ActiveRoutingGroupResponse,
-  getEngineAvailability,
-} from '@agent-delegate/contracts';
+import { type ActiveRoutingGroupResponse, getEngineAvailability } from '@agent-delegate/contracts';
 import { adapterDisplayName } from '../lib/engine-availability.js';
 import {
   type AppStoreActions,

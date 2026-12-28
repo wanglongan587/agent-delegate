@@ -162,11 +162,7 @@ export const PLANNER_WAKEUP_TRIGGERS = [
 export const PlannerWakeupTriggerSchema = z.enum(PLANNER_WAKEUP_TRIGGERS);
 export type PlannerWakeupTrigger = z.infer<typeof PlannerWakeupTriggerSchema>;
 
-export const REVIEW_SUBTASK_VERDICTS = [
-  'accept_and_merge',
-  'request_changes',
-  'reassign',
-] as const;
+export const REVIEW_SUBTASK_VERDICTS = ['accept_and_merge', 'request_changes', 'reassign'] as const;
 export const ReviewSubtaskVerdictSchema = z.enum(REVIEW_SUBTASK_VERDICTS);
 export type ReviewSubtaskVerdict = z.infer<typeof ReviewSubtaskVerdictSchema>;
 

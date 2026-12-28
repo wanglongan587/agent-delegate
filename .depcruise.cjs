@@ -188,8 +188,7 @@ module.exports = {
     {
       name: 'web-shared-no-upward-import',
       severity: 'error',
-      comment:
-        'packages/web/src/client/shared/ must never import from features/ or app/.',
+      comment: 'packages/web/src/client/shared/ must never import from features/ or app/.',
       from: {
         path: '^packages/web/src/client/shared/',
         pathNot: '\\.(test|spec)\\.[jt]sx?$',
@@ -201,8 +200,7 @@ module.exports = {
     {
       name: 'web-features-no-app-import',
       severity: 'error',
-      comment:
-        'packages/web/src/client/features/ must never import upward from client/app/.',
+      comment: 'packages/web/src/client/features/ must never import upward from client/app/.',
       from: {
         path: '^packages/web/src/client/features/',
         pathNot: '\\.(test|spec)\\.[jt]sx?$',

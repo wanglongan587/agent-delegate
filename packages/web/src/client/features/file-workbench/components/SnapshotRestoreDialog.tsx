@@ -70,7 +70,9 @@ export function SnapshotRestoreDialog({
             <span>工作区</span>
             <b>
               {workspace.name}
-              {workspace.repoPath ? <span className="mono muted"> ({workspace.repoPath})</span> : null}
+              {workspace.repoPath ? (
+                <span className="mono muted"> ({workspace.repoPath})</span>
+              ) : null}
             </b>
           </li>
           <li className="receipt-row" data-row="snapshot">

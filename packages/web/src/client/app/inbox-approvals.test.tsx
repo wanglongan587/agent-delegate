@@ -28,11 +28,7 @@ import {
   type BriefFact,
   type InboxModel,
 } from '../shared/lib/inbox-model.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
@@ -106,7 +102,13 @@ async function createDomCtx(): Promise<DomCtx> {
     ['Event', win.Event],
     ['localStorage', win.localStorage],
     ['sessionStorage', win.sessionStorage],
-    ['requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; }],
+    [
+      'requestAnimationFrame',
+      (cb: FrameRequestCallback) => {
+        cb(0);
+        return 1;
+      },
+    ],
     ['cancelAnimationFrame', () => {}],
   ];
   const prevDescriptors = new Map<string, PropertyDescriptor | undefined>();
@@ -138,7 +140,9 @@ async function createDomCtx(): Promise<DomCtx> {
         if (typeof (target as HTMLElement).click === 'function') {
           (target as HTMLElement).click();
         } else {
-          target.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+          target.dispatchEvent(
+            new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event,
+          );
         }
         await flushMicrotasks();
       });
@@ -590,7 +594,13 @@ function makeCommonApiHandler(overrides?: {
       return makeJsonResponse(200, {
         ok: true,
         scannedAt: '2026-12-01T00:00:00.000Z',
-        host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.0.0', isWsl: false },
+        host: {
+          platform: 'win32',
+          arch: 'x64',
+          release: '10.0',
+          nodeVersion: 'v22.0.0',
+          isWsl: false,
+        },
         supervisorBackend: 'process_group',
         sqliteWal: true,
         stateDir: 'C:/state',
@@ -684,7 +694,9 @@ function makeCommonApiHandler(overrides?: {
       return makeJsonResponse(200, { messages: [] });
     }
     if (url.includes('/api/permissions')) {
-      return makeJsonResponse(200, { requests: overrides?.permissions ? overrides.permissions() : [] });
+      return makeJsonResponse(200, {
+        requests: overrides?.permissions ? overrides.permissions() : [],
+      });
     }
     if (url.includes('/api/subtasks/') && url.includes('/logs')) {
       return makeJsonResponse(200, {
@@ -697,7 +709,13 @@ function makeCommonApiHandler(overrides?: {
     if (url.includes('/api/events')) {
       return makeJsonResponse(200, { events: [] });
     }
-    return makeJsonResponse(200, { files: [], worktrees: [], cards: [], templates: [], scenarios: [] });
+    return makeJsonResponse(200, {
+      files: [],
+      worktrees: [],
+      cards: [],
+      templates: [],
+      scenarios: [],
+    });
   };
 }
 
@@ -873,8 +891,15 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
 
       // 孤立权限 (channelId: null) 严禁借用当前会话 ch_a1 内联渲染
       const inlinePerms = [...dom.container.querySelectorAll('.perm-surface')];
-      assert.equal(inlinePerms.length, 2, '当前会话只应渲染属于 ch_a1 的 2 条权限请求，不得借用 channelId: null');
-      assert.equal(dom.container.querySelector('.perm-surface[data-request-id="perm_orphan"]'), null);
+      assert.equal(
+        inlinePerms.length,
+        2,
+        '当前会话只应渲染属于 ch_a1 的 2 条权限请求，不得借用 channelId: null',
+      );
+      assert.equal(
+        dom.container.querySelector('.perm-surface[data-request-id="perm_orphan"]'),
+        null,
+      );
       // 首条权限分开陈述实际请求、请求方、目标路径、路径检查与授权后果（绝不把路径差异标为「被拦原因」），且仅允许本次为唯一主强调按钮
       const perm1El = dom.container.querySelector('.perm-surface[data-request-id="perm_ch_1"]')!;
       assert.equal(perm1El.textContent?.includes('被拦原因'), false, '不得把路径比对标为被拦原因');
@@ -906,10 +931,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       const drawer = dom.container.querySelector('#todo-drawer-content')!;
       assert.ok(drawer);
       for (const kind of INBOX_KINDS) {
-        assert.ok(
-          drawer.querySelector(`[data-card-kind="${kind}"]`),
-          `待办抽屉应展示 ${kind} 卡`,
-        );
+        assert.ok(drawer.querySelector(`[data-card-kind="${kind}"]`), `待办抽屉应展示 ${kind} 卡`);
       }
 
       // 越界已放行明确陈述事后事实，不伪装成待授权
@@ -965,7 +987,10 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
             resolvePermCalls += 1;
             if (shouldFailExpired) {
               return makeJsonResponse(409, {
-                error: { code: 'PERMISSION_EXPIRED', message: 'Permission request already resolved or expired' },
+                error: {
+                  code: 'PERMISSION_EXPIRED',
+                  message: 'Permission request already resolved or expired',
+                },
               });
             }
             await new Promise<void>((r) => {
@@ -1046,7 +1071,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_a1', '绝不切换或借用当前会话');
       assert.ok(dom.container.querySelector('[data-testid="todo-no-channel-badge"]'));
 
-      const allowOnceBtn = dom.container.querySelector('[data-act="perm-allow-once"]') as HTMLButtonElement;
+      const allowOnceBtn = dom.container.querySelector(
+        '[data-act="perm-allow-once"]',
+      ) as HTMLButtonElement;
       await dom.click(allowOnceBtn);
       assert.equal(resolvePermCalls, 1);
       assert.equal(allowOnceBtn.disabled, true, '409 过期请求必须禁用重复裁决');
@@ -1067,11 +1094,17 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         useInboxStore.getState().openTodoDrawer('permission:perm_ch_2');
         await flushMicrotasks();
       });
-      const freshBtn = dom.container.querySelector('[data-act="perm-allow-once"]') as HTMLButtonElement;
+      const freshBtn = dom.container.querySelector(
+        '[data-act="perm-allow-once"]',
+      ) as HTMLButtonElement;
       const beforeDoubleClick = resolvePermCalls;
       await act(async () => {
-        freshBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event);
-        freshBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event);
+        freshBtn.dispatchEvent(
+          new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event,
+        );
+        freshBtn.dispatchEvent(
+          new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event,
+        );
         await flushMicrotasks(2);
       });
       assert.equal(resolvePermCalls, beforeDoubleClick + 1, '连续双击只应发出 1 次写请求');
@@ -1157,7 +1190,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
 
       // 先聚焦输入框模拟用户正在编辑
       await dom.render(createElement(App));
-      const composer = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement;
+      const composer = dom.container.querySelector(
+        'textarea[aria-label="消息输入框"]',
+      ) as HTMLTextAreaElement;
       assert.ok(composer);
       composer.focus();
       assert.equal(dom.window.document.activeElement, composer);
@@ -1233,7 +1268,8 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
     const dom = await createDomCtx();
     try {
       // 1) PlanApprovalCard: 自动批准、脏工作树基线、要求调整、取消确认
-      const approveCalls: Array<{ planId: string; baseline?: 'clean_head' | 'dirty_snapshot' }> = [];
+      const approveCalls: Array<{ planId: string; baseline?: 'clean_head' | 'dirty_snapshot' }> =
+        [];
       const autoApproveToggles: boolean[] = [];
       const adjustCalls: string[] = [];
       const cancelCalls: string[] = [];
@@ -1247,7 +1283,8 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
           isDirtyTreeConflict: dirty,
           mutating: false,
           onToggleAutoApprove: (enabled) => autoApproveToggles.push(enabled),
-          onApprove: (planId, baseline) => approveCalls.push({ planId, ...(baseline ? { baseline } : {}) }),
+          onApprove: (planId, baseline) =>
+            approveCalls.push({ planId, ...(baseline ? { baseline } : {}) }),
           onRequestAdjust: (p) => adjustCalls.push(p.id),
           onCancel: (p) => cancelCalls.push(p.id),
           onClearDirtyConflict: () => {},
@@ -1257,7 +1294,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       await dom.render(renderApproval(false));
       assert.equal(dom.container.querySelectorAll('.ui-btn--primary').length, 1);
 
-      const autoCheckbox = dom.container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      const autoCheckbox = dom.container.querySelector(
+        'input[type="checkbox"]',
+      ) as HTMLInputElement;
       await dom.click(autoCheckbox);
       assert.deepEqual(autoApproveToggles, [true]);
 
@@ -1411,7 +1450,10 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         onCustom: async (url) => {
           if (url.includes('/api/permissions/') && url.endsWith('/resolve')) {
             return makeJsonResponse(409, {
-              error: { code: 'PERMISSION_EXPIRED', message: 'Permission request already resolved or expired' },
+              error: {
+                code: 'PERMISSION_EXPIRED',
+                message: 'Permission request already resolved or expired',
+              },
             });
           }
           if (failPermissionsOnly && url.includes('/api/permissions')) {
@@ -1523,8 +1565,12 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       )!;
       assert.ok(approveBtn);
       await act(async () => {
-        approveBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event);
-        approveBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event);
+        approveBtn.dispatchEvent(
+          new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event,
+        );
+        approveBtn.dispatchEvent(
+          new dom.window.MouseEvent('click', { bubbles: true }) as unknown as Event,
+        );
         await flushMicrotasks(2);
       });
       assert.equal(approveCalls, 1, '连续双击批准执行计划只应发出 1 次写请求');
@@ -1540,7 +1586,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         useInboxStore.getState().openTodoDrawer('permission:perm_orphan');
         await flushMicrotasks();
       });
-      const orphanBtn = dom.container.querySelector('[data-act="perm-allow-once"]') as HTMLButtonElement;
+      const orphanBtn = dom.container.querySelector(
+        '[data-act="perm-allow-once"]',
+      ) as HTMLButtonElement;
       await dom.click(orphanBtn);
       assert.equal(orphanBtn.disabled, true);
 
@@ -1548,8 +1596,14 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         useInboxStore.getState().openTodoDrawer('permission:perm_ch_1');
         await flushMicrotasks();
       });
-      const validBtn = dom.container.querySelector('[data-act="perm-allow-once"]') as HTMLButtonElement;
-      assert.equal(validBtn.disabled, false, '切换到另一条未过期权限详情时不得继承上一条的失效禁用态');
+      const validBtn = dom.container.querySelector(
+        '[data-act="perm-allow-once"]',
+      ) as HTMLButtonElement;
+      assert.equal(
+        validBtn.disabled,
+        false,
+        '切换到另一条未过期权限详情时不得继承上一条的失效禁用态',
+      );
 
       // 4) 后台 SteerInline / StopInline 失败可恢复（不抛出未捕获拒绝，保留草稿/确认态，展示告警）+ 恢复后成功
       await act(async () => {
@@ -1562,7 +1616,10 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       await dom.setInput(steerInput, '失败后应保留的插话');
       await dom.click(runRow.querySelector('[data-act="steer-send"]')!);
       assert.equal(steerCalls, 1);
-      assert.ok(runRow.querySelector('[data-testid="steer-inline-error"]'), '插话失败必须显示行内告警');
+      assert.ok(
+        runRow.querySelector('[data-testid="steer-inline-error"]'),
+        '插话失败必须显示行内告警',
+      );
       assert.equal(steerInput.value, '失败后应保留的插话', '插话失败必须保留草稿供重试');
 
       failSteer = false;
@@ -1577,7 +1634,10 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       await dom.click(runRow2.querySelector('[data-act="stop-open"]')!);
       await dom.click(runRow2.querySelector('[data-act="stop-confirm"]')!);
       assert.equal(stopCalls, 1);
-      assert.ok(runRow2.querySelector('[data-testid="stop-inline-error"]'), '停止失败必须显示行内告警');
+      assert.ok(
+        runRow2.querySelector('[data-testid="stop-inline-error"]'),
+        '停止失败必须显示行内告警',
+      );
 
       // 5) 跨工作区点击「查看子任务」自动加载目标 plan 详情，不借用当前会话 ch_a1
       const beforePlanDetailFetches = planDetailFetches;
@@ -1585,7 +1645,10 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       await dom.click(escapeCard.querySelector('[data-act="open-subtask"]')!);
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_a1');
       assert.equal(useChatStore.getState().subtaskDrawerId, 'st_deliv_1');
-      assert.ok(planDetailFetches > beforePlanDetailFetches, '跨区打开子任务详情必须自动补拉目标 plan 详情');
+      assert.ok(
+        planDetailFetches > beforePlanDetailFetches,
+        '跨区打开子任务详情必须自动补拉目标 plan 详情',
+      );
       assert.ok(usePlanStore.getState().planDetailsById['plan_deliv'] !== undefined);
 
       // 6) 异步消息到达后恢复原会话 scrollTop
@@ -1861,12 +1924,21 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
 
       // 2) 已知 N=2 条排队 -> 明确说明清空 2 条并带确认按钮
       await act(async () => {
-        useChatStore.setState({ queuedCountByChannel: { ch_b1: 2 }, queuedItemsByChannel: { ch_b1: [] } });
+        useChatStore.setState({
+          queuedCountByChannel: { ch_b1: 2 },
+          queuedItemsByChannel: { ch_b1: [] },
+        });
         await flushMicrotasks();
       });
       await dom.click(stalledCard().querySelector('[data-act="stop-open"]')!);
-      assert.match(stalledCard().querySelector('.inbox-confirm')?.textContent ?? '', /清空当前会话的 2 条待发排队消息/);
-      assert.match(stalledCard().querySelector('[data-act="stop-confirm"]')?.textContent ?? '', /停止并清空 2 条待发消息/);
+      assert.match(
+        stalledCard().querySelector('.inbox-confirm')?.textContent ?? '',
+        /清空当前会话的 2 条待发排队消息/,
+      );
+      assert.match(
+        stalledCard().querySelector('[data-act="stop-confirm"]')?.textContent ?? '',
+        /停止并清空 2 条待发消息/,
+      );
       await dom.click(stalledCard().querySelector('[data-act="stop-abort"]')!);
       assert.equal(abortCalls.length, 0);
 
@@ -1892,20 +1964,32 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         await flushMicrotasks();
       });
       await dom.click(runRow().querySelector('[data-act="stop-open"]')!);
-      assert.match(runRow().querySelector('.inbox-confirm')?.textContent ?? '', /连接恢复后待发队列数量尚未重新同步/);
+      assert.match(
+        runRow().querySelector('.inbox-confirm')?.textContent ?? '',
+        /连接恢复后待发队列数量尚未重新同步/,
+      );
 
       // 5) 停止失败显示错误并可重试；重试成功
       failAbort = true;
       await dom.click(runRow().querySelector('[data-act="stop-confirm"]')!);
       assert.equal(abortCalls.length, 1);
-      assert.match(runRow().querySelector('[data-testid="stop-inline-error"]')?.textContent ?? '', /后台停止接口失败/);
+      assert.match(
+        runRow().querySelector('[data-testid="stop-inline-error"]')?.textContent ?? '',
+        /后台停止接口失败/,
+      );
 
       failAbort = false;
       await act(async () => {
-        useChatStore.setState({ queueUnknownAfterReconnectByChannelId: {}, queuedCountByChannel: { ch_b1: 0 } });
+        useChatStore.setState({
+          queueUnknownAfterReconnectByChannelId: {},
+          queuedCountByChannel: { ch_b1: 0 },
+        });
         await flushMicrotasks();
       });
-      assert.match(runRow().querySelector('.inbox-confirm')?.textContent ?? '', /当前无待发排队消息/);
+      assert.match(
+        runRow().querySelector('.inbox-confirm')?.textContent ?? '',
+        /当前无待发排队消息/,
+      );
       await dom.click(runRow().querySelector('[data-act="stop-confirm"]')!);
       assert.equal(abortCalls.length, 2);
     } finally {
@@ -1914,8 +1998,18 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
   });
 
   it('B-06 权限卡与批准提示诚实分开陈述实际请求、请求方、信任档位（严格/工作区）、路径检查与任务结束校验，缺请求方不臆造', async () => {
-    const strictAgent: RosterAgent = { ...agents[0]!, id: 'ag_strict', displayName: '严格执行者', defaultTrustMode: 'strict' };
-    const smartAgent: RosterAgent = { ...agents[0]!, id: 'ag_smart', displayName: '工作区执行者', defaultTrustMode: 'sandbox_smart' };
+    const strictAgent: RosterAgent = {
+      ...agents[0]!,
+      id: 'ag_strict',
+      displayName: '严格执行者',
+      defaultTrustMode: 'strict',
+    };
+    const smartAgent: RosterAgent = {
+      ...agents[0]!,
+      id: 'ag_smart',
+      displayName: '工作区执行者',
+      defaultTrustMode: 'sandbox_smart',
+    };
 
     const permStrict: PermissionRequestRecord = {
       requestId: 'perm_strict',
@@ -1969,7 +2063,10 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
             return makeJsonResponse(200, { agents: [strictAgent, smartAgent] });
           }
           if (url.endsWith('/api/plans/plan_await/approve')) {
-            return makeJsonResponse(200, { plan: { ...planAwait, status: 'running' }, subtasks: [] });
+            return makeJsonResponse(200, {
+              plan: { ...planAwait, status: 'running' },
+              subtasks: [],
+            });
           }
           return null;
         },
@@ -2014,7 +2111,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       assert.match(strictEl.textContent ?? '', /任务结束后仍会检查改动范围/);
 
       // 缺请求方且无子任务允许路径：明确标示请求方未提供，不编造路径检查或被拦原因
-      const noAgentEl = dom.container.querySelector('.perm-surface[data-request-id="perm_no_agent"]')!;
+      const noAgentEl = dom.container.querySelector(
+        '.perm-surface[data-request-id="perm_no_agent"]',
+      )!;
       assert.equal(noAgentEl.textContent?.includes('被拦原因'), false);
       assert.equal(noAgentEl.textContent?.includes('路径检查'), false);
       assert.match(noAgentEl.textContent ?? '', /未提供（工作区默认：工作区内放行/);
@@ -2024,7 +2123,10 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         await useInboxStore.getState().approvePlan('plan_await');
         await flushMicrotasks();
       });
-      const notifMsg = useAppStore.getState().notifications.map((n) => n.message).join(' ');
+      const notifMsg = useAppStore
+        .getState()
+        .notifications.map((n) => n.message)
+        .join(' ');
       assert.equal(notifMsg.includes('执行中若越界会来问你'), false);
       assert.match(notifMsg, /任务结束后会检查改动是否超出子任务允许路径/);
     } finally {
@@ -2112,7 +2214,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
 
       // 给两张权限卡挂 scrollIntoView 探针
       for (const reqId of ['perm_ch_1', 'perm_ch_2']) {
-        const cardEl = dom.container.querySelector(`.perm-surface[data-request-id="${reqId}"]`) as HTMLElement;
+        const cardEl = dom.container.querySelector(
+          `.perm-surface[data-request-id="${reqId}"]`,
+        ) as HTMLElement;
         assert.ok(cardEl);
         cardEl.scrollIntoView = () => {
           scrolledIds.push(reqId);
@@ -2126,7 +2230,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       )!;
       assert.ok(opt1);
       await dom.click(opt1);
-      const card1 = dom.container.querySelector('.perm-surface[data-request-id="perm_ch_1"]') as HTMLElement;
+      const card1 = dom.container.querySelector(
+        '.perm-surface[data-request-id="perm_ch_1"]',
+      ) as HTMLElement;
       assert.equal(card1.getAttribute('data-targeted'), 'true');
       assert.equal(dom.window.document.activeElement, card1, '焦点应精准落到第一条权限卡');
       assert.equal(scrolledIds.at(-1), 'perm_ch_1');
@@ -2137,7 +2243,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         el.textContent?.includes('执行第二条迁移脚本'),
       )!;
       await dom.click(opt2);
-      const card2 = dom.container.querySelector('.perm-surface[data-request-id="perm_ch_2"]') as HTMLElement;
+      const card2 = dom.container.querySelector(
+        '.perm-surface[data-request-id="perm_ch_2"]',
+      ) as HTMLElement;
       assert.equal(card2.getAttribute('data-targeted'), 'true');
       assert.equal(dom.window.document.activeElement, card2);
       assert.equal(scrolledIds.at(-1), 'perm_ch_2');
@@ -2149,7 +2257,9 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       )!;
       await dom.click(optCross);
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_b1');
-      const crossCard = dom.container.querySelector('.perm-surface[data-request-id="perm_cross_ws"]') as HTMLElement;
+      const crossCard = dom.container.querySelector(
+        '.perm-surface[data-request-id="perm_cross_ws"]',
+      ) as HTMLElement;
       assert.ok(crossCard, '跨区首次加载应补拉并渲染目标权限卡');
       assert.equal(crossCard.getAttribute('data-targeted'), 'true');
       assert.ok(dom.container.querySelector('#btn-return-origin-session'));
@@ -2162,7 +2272,11 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         el.textContent?.includes('已过期跨区权限'),
       )!;
       await dom.click(optExpired);
-      assert.equal(useInboxStore.getState().drawerOpen, true, '目标权限已过期消失时应兜底打开待办详情');
+      assert.equal(
+        useInboxStore.getState().drawerOpen,
+        true,
+        '目标权限已过期消失时应兜底打开待办详情',
+      );
       assert.equal(useInboxStore.getState().focusedCardId, 'permission:perm_expired_nav');
     } finally {
       await dom.cleanup();
@@ -2299,7 +2413,11 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         await useInboxStore.getState().refresh();
         await flushMicrotasks();
       });
-      assert.equal(useInboxStore.getState().brief, null, '同一次离开周期刷新后绝不得复活已关闭简报');
+      assert.equal(
+        useInboxStore.getState().brief,
+        null,
+        '同一次离开周期刷新后绝不得复活已关闭简报',
+      );
       assert.equal(dom.container.querySelector('[data-testid="todo-brief"]'), null);
 
       // 命令面板也不应再出现「返回简报」分组
@@ -2410,7 +2528,8 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         await flushMicrotasks(20);
       });
       assert.equal(
-        dom.container.querySelectorAll('.perm-surface[data-request-id="perm_stale_resurrect"]').length,
+        dom.container.querySelectorAll('.perm-surface[data-request-id="perm_stale_resurrect"]')
+          .length,
         0,
       );
       await act(async () => {
@@ -2418,7 +2537,8 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         await flushMicrotasks(20);
       });
       assert.equal(
-        dom.container.querySelectorAll('.perm-surface[data-request-id="perm_stale_resurrect"]').length,
+        dom.container.querySelectorAll('.perm-surface[data-request-id="perm_stale_resurrect"]')
+          .length,
         0,
         '陈旧 refreshPendingPermissions() 绝不得在中央流复活已处理权限卡',
       );

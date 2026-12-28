@@ -20,7 +20,10 @@ import {
   withFreshDaemon,
 } from '../harness/index.mjs';
 
-async function launchDriverRun(daemon, { adapterId = 'claude-code', prompt, cwd, trustMode = 'full_trust' }) {
+async function launchDriverRun(
+  daemon,
+  { adapterId = 'claude-code', prompt, cwd, trustMode = 'full_trust' },
+) {
   const body = { adapterId, prompt, cwd, trustMode };
   let res = await daemon.http.startDriverRun(body);
   if (res.status === 400 && /adapter\b/i.test(res.text) && !/adapterId/i.test(res.text)) {
@@ -36,7 +39,7 @@ async function waitForRunCompleted(daemon, runId, timeoutMs = 12_000) {
       const r = await daemon.http.getDriverRun(runId);
       return r.status === 200 && r.json?.status === 'completed';
     },
-    { timeoutMs, message: `Run ${runId} did not complete` }
+    { timeoutMs, message: `Run ${runId} did not complete` },
   );
 }
 
@@ -119,7 +122,11 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
         try {
           const token2 = daemon2.readToken();
           assert.equal(token2, token1);
-          assertMode(path.join(daemon2.stateDir, 'daemon_token'), 0o600, 'daemon_token after restart');
+          assertMode(
+            path.join(daemon2.stateDir, 'daemon_token'),
+            0o600,
+            'daemon_token after restart',
+          );
 
           const health = await daemon2.http.getHealth({ token: token1 });
           assert.equal(health.status, 200);
@@ -151,22 +158,22 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
             assert.equal(
               Boolean(err?.isMissingEntrypoint),
               false,
-              `Daemon entrypoint missing: ${err?.message}`
+              `Daemon entrypoint missing: ${err?.message}`,
             );
             assert.equal(
               Boolean(err?.timedOut),
               false,
-              `Daemon timed out instead of rejecting loose permissions: ${err?.message}`
+              `Daemon timed out instead of rejecting loose permissions: ${err?.message}`,
             );
             assert.equal(
               Number.isInteger(err?.exitCode) && err.exitCode !== 0,
               true,
-              `Expected non-zero integer exitCode on loose permissions, got ${String(err?.exitCode)}`
+              `Expected non-zero integer exitCode on loose permissions, got ${String(err?.exitCode)}`,
             );
             assert.doesNotMatch(
               String(err?.stderr || ''),
               /Cannot find module|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|SyntaxError/,
-              `Unexpected module/syntax load error: ${err?.stderr}`
+              `Unexpected module/syntax load error: ${err?.stderr}`,
             );
             return;
           }
@@ -195,7 +202,11 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
         assert.equal(typeof first.json?.latest_seq_id, 'number');
 
         await sleep(5250);
-        assert.equal(ws.isClosed(), false, 'Header-authenticated WS must NOT be closed by 5000ms first-frame timer');
+        assert.equal(
+          ws.isClosed(),
+          false,
+          'Header-authenticated WS must NOT be closed by 5000ms first-frame timer',
+        );
         ws.sendJson({ type: 'ping' });
         const pong = await ws.waitForFrame((m) => m?.type === 'pong', 2000);
         assert.equal(pong.json.type, 'pong');
@@ -218,7 +229,11 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
         assert.equal(typeof authFrame.json?.latest_seq_id, 'number');
 
         await sleep(5250);
-        assert.equal(ws.isClosed(), false, 'Browser WS must remain open beyond 5000ms after valid auth frame');
+        assert.equal(
+          ws.isClosed(),
+          false,
+          'Browser WS must remain open beyond 5000ms after valid auth frame',
+        );
       } finally {
         await ws.close();
       }
@@ -320,7 +335,7 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
         });
         const liveFrame = await ws.waitForFrame(
           (m) => m?.type === 'event' && m.event?.seq_id > replay.replayCompleteFrame.through_seq_id,
-          8000
+          8000,
         );
         assert.equal(liveFrame.json.event.seq_id, replay.replayCompleteFrame.through_seq_id + 1);
         await waitForRunCompleted(daemon, liveRun.runId);
@@ -353,7 +368,7 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
         assert.equal(
           wsQuarantined.frames.length,
           0,
-          `Unauthenticated WS leaked ${wsQuarantined.frames.length} frame(s) before auth!`
+          `Unauthenticated WS leaked ${wsQuarantined.frames.length} frame(s) before auth!`,
         );
 
         // Now send auth with after_seq and confirm missed events arrive via replay
@@ -385,7 +400,7 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
         assert.equal(page1.json.events.length, 2);
         assert.deepEqual(
           page1.json.events.map((e) => e.seq_id),
-          [1, 2]
+          [1, 2],
         );
         assert.equal(page1.json.latestSeqId, nSeq);
 
@@ -449,7 +464,7 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
           assert.equal(
             evRes.json.events[0].seq_id,
             kSeq + 1,
-            `Expected next seq_id === ${kSeq + 1} (never reusing deleted ${kSeq})`
+            `Expected next seq_id === ${kSeq + 1} (never reusing deleted ${kSeq})`,
           );
         } finally {
           await daemon2.stop();
@@ -478,7 +493,10 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
 
       await waitForRunCompleted(daemon, runId);
       const finalSeq = await daemon.latestSeqId();
-      assert.ok(finalSeq > seenSeqM, 'Expected additional events emitted while WS was disconnected');
+      assert.ok(
+        finalSeq > seenSeqM,
+        'Expected additional events emitted while WS was disconnected',
+      );
 
       const ws2 = await daemon.connectWs({ path: `/ws?after_seq=${seenSeqM}` });
       try {
@@ -494,7 +512,7 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
           .map((e) => e.seq_id);
         assert.deepEqual(
           replay.events.map((e) => e.seq_id),
-          expectedTailIds
+          expectedTailIds,
         );
         assert.ok(combinedIds.length >= 2);
       } finally {
@@ -532,7 +550,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's-burst', result: 'ok' }) + '\\n');
   process.exit(0);
 })();
-`
+`,
         );
 
         const daemon2 = await startDaemon({
@@ -568,7 +586,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
               receivedEvents.push(f.json.event);
             }
 
-            assert.equal(receivedEvents.length, targetLatest, 'Must receive exact total count with zero drops/dups');
+            assert.equal(
+              receivedEvents.length,
+              targetLatest,
+              'Must receive exact total count with zero drops/dups',
+            );
             assertMonotonicEnvelopes(receivedEvents, { expectedFirstSeq: 1 });
           } finally {
             await ws.close();
@@ -648,9 +670,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await waitForRunCompleted(daemon, runId);
         const endSeq = await daemon.latestSeqId();
 
-        const streamed = ws.frames
-          .filter((f) => f.json?.type === 'event')
-          .map((f) => f.json.event);
+        const streamed = ws.frames.filter((f) => f.json?.type === 'event').map((f) => f.json.event);
         while (streamed.length === 0 || streamed[streamed.length - 1].seq_id < endSeq) {
           const f = await ws.waitForFrame((m) => m?.type === 'event', 5000);
           streamed.push(f.json.event);
@@ -685,20 +705,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     it('[T1][F12] F12-T1-02: prints JSON listening readiness line in daemon serve and exits 0 cleanly on SIGTERM', async () => {
       const world = createTestWorld({ label: 'f12-serve-sigterm' });
       try {
-        const proc = spawnCli(
-          ['daemon', 'serve', '--port', '0', '--state-dir', world.stateDir],
-          {
-            omitStateDirFlag: true,
-            nodeArgs: ['--disable-warning=ExperimentalWarning'],
-            env: {
-              HOME: world.fakeHome,
-              ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
-            },
-            tracker: world.tracker,
-          }
-        );
+        const proc = spawnCli(['daemon', 'serve', '--port', '0', '--state-dir', world.stateDir], {
+          omitStateDirFlag: true,
+          nodeArgs: ['--disable-warning=ExperimentalWarning'],
+          env: {
+            HOME: world.fakeHome,
+            ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
+          },
+          tracker: world.tracker,
+        });
 
-        const readyLine = await proc.waitForLine((line) => line.trim().startsWith('{') && line.includes('"listening"'), 10_000);
+        const readyLine = await proc.waitForLine(
+          (line) => line.trim().startsWith('{') && line.includes('"listening"'),
+          10_000,
+        );
         const readyJson = JSON.parse(readyLine);
         assert.equal(readyJson.status, 'listening');
         assert.equal(readyJson.host, '127.0.0.1');
@@ -714,15 +734,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
               omitStateDirFlag: true,
               env: { HOME: world.fakeHome, USERPROFILE: world.fakeHome },
               tracker: world.tracker,
-            }
+            },
           );
           assertCleanCliResult(stopRes, { expectedExit: 0 });
           const exit = await proc.waitForExit(5000);
-          assert.equal(exit.exitCode, 0, `Expected exit 0 on daemon stop, got ${exit.exitCode}: ${exit.stderr}`);
+          assert.equal(
+            exit.exitCode,
+            0,
+            `Expected exit 0 on daemon stop, got ${exit.exitCode}: ${exit.stderr}`,
+          );
         } else {
           proc.kill('SIGTERM');
           const exit = await proc.waitForExit(5000);
-          assert.equal(exit.exitCode, 0, `Expected exit 0 on SIGTERM, got ${exit.exitCode}: ${exit.stderr}`);
+          assert.equal(
+            exit.exitCode,
+            0,
+            `Expected exit 0 on SIGTERM, got ${exit.exitCode}: ${exit.stderr}`,
+          );
         }
       } finally {
         await world.cleanup();
@@ -741,7 +769,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
               ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
             },
             tracker: world.tracker,
-          }
+          },
         );
         assertCleanCliResult(startRes, { expectedExit: 0 });
         assert.ok(Number(startRes.json?.pid) > 0);
@@ -749,11 +777,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const bgPid = Number(startRes.json.pid);
         world.tracker.trackPid(bgPid, null, 'bg-daemon-safety-net');
 
-        const statusUp = await runCli(['daemon', 'status', '--state-dir', world.stateDir, '--json'], {
-          omitStateDirFlag: true,
-          env: { HOME: world.fakeHome },
-          tracker: world.tracker,
-        });
+        const statusUp = await runCli(
+          ['daemon', 'status', '--state-dir', world.stateDir, '--json'],
+          {
+            omitStateDirFlag: true,
+            env: { HOME: world.fakeHome },
+            tracker: world.tracker,
+          },
+        );
         assertCleanCliResult(statusUp, { expectedExit: 0 });
         assert.equal(statusUp.json?.running, true);
         assert.equal(statusUp.json?.pid, bgPid);
@@ -771,11 +802,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           message: `Background daemon PID ${bgPid} did not exit after daemon stop`,
         });
 
-        const statusDown = await runCli(['daemon', 'status', '--state-dir', world.stateDir, '--json'], {
-          omitStateDirFlag: true,
-          env: { HOME: world.fakeHome },
-          tracker: world.tracker,
-        });
+        const statusDown = await runCli(
+          ['daemon', 'status', '--state-dir', world.stateDir, '--json'],
+          {
+            omitStateDirFlag: true,
+            env: { HOME: world.fakeHome },
+            tracker: world.tracker,
+          },
+        );
         assert.equal(statusDown.stderr.includes('ExperimentalWarning'), false);
         assert.equal(statusDown.json?.running, false);
       } finally {
@@ -836,7 +870,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       });
 
       const exit = await watcher.waitForExit(10_000);
-      assert.equal(exit.exitCode, 0, `events watch --limit 2 exited ${exit.exitCode}: ${exit.stderr}`);
+      assert.equal(
+        exit.exitCode,
+        0,
+        `events watch --limit 2 exited ${exit.exitCode}: ${exit.stderr}`,
+      );
       assert.equal(exit.stderr, '');
 
       const lines = exit.stdout
@@ -847,7 +885,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       assert.equal(lines.length, 2);
       assert.deepEqual(
         lines.map((e) => e.seq_id),
-        [latest + 1, latest + 2]
+        [latest + 1, latest + 2],
       );
 
       await waitForRunCompleted(daemon, runId);
@@ -908,7 +946,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           const pRes = await daemon.http.listPermissions();
           const list = pRes.json?.requests || [];
           const pending = list.find(
-            (r) => r.status === 'pending' || (!r.decision && !r.resolvedAt)
+            (r) => r.status === 'pending' || (!r.decision && !r.resolvedAt),
           );
           if (pending) {
             pendingReqId = pending.requestId ?? pending.id;
@@ -916,7 +954,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           }
           return false;
         },
-        { timeoutMs: 8_000, message: 'Expected pending permission request from [scenario:permission-hang]' }
+        {
+          timeoutMs: 8_000,
+          message: 'Expected pending permission request from [scenario:permission-hang]',
+        },
       );
 
       const approveRes = await daemon.runCli([

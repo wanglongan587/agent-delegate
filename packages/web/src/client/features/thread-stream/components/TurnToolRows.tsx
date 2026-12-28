@@ -48,19 +48,12 @@ export function ShellItemRow({
   }, [item.status, item.isError]);
 
   const commandText =
-    item.command !== undefined && item.command.trim().length > 0
-      ? item.command
-      : item.summary;
+    item.command !== undefined && item.command.trim().length > 0 ? item.command : item.summary;
   const displayOutput = fullOutput ?? item.outputPreview ?? '';
   const effectiveRunId = item.runId ?? fallbackRunId;
   const effectiveMessageId = item.messageId ?? fallbackMessageId;
   const badge = computeToolResultBadge(item);
-  const summaryInfo = toDisplayToolSummary(
-    commandText,
-    'Bash',
-    item.toolName,
-    effectiveRoot,
-  );
+  const summaryInfo = toDisplayToolSummary(commandText, 'Bash', item.toolName, effectiveRoot);
 
   async function handleCopyCmd(): Promise<void> {
     const ok = await copyText(commandText);
@@ -137,14 +130,18 @@ export function ShellItemRow({
           <div className="codex-shell-card-head">
             <div className="row-sm">
               <span>Shell</span>
-              {item.inputTruncated === true ? (
-                <span className="badge">参数过长已省略</span>
-              ) : null}
+              {item.inputTruncated === true ? <span className="badge">参数过长已省略</span> : null}
             </div>
             <button
               type="button"
               className="md-code-card-copy"
-              aria-label={copyState === 'copied' ? '已复制命令' : copyState === 'failed' ? '复制失败' : '复制命令'}
+              aria-label={
+                copyState === 'copied'
+                  ? '已复制命令'
+                  : copyState === 'failed'
+                    ? '复制失败'
+                    : '复制命令'
+              }
               onClick={() => {
                 void handleCopyCmd();
               }}
@@ -154,7 +151,9 @@ export function ShellItemRow({
               ) : (
                 <Copy size={14} strokeWidth={1.5} />
               )}
-              <span>{copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}</span>
+              <span>
+                {copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}
+              </span>
             </button>
           </div>
 
@@ -243,12 +242,7 @@ export function GenericToolItemRow({
 
   const badge = computeToolResultBadge(item);
   const paths = item.targetPaths ?? [];
-  const summaryInfo = toDisplayToolSummary(
-    item.summary,
-    toolLabel,
-    item.toolName,
-    effectiveRoot,
-  );
+  const summaryInfo = toDisplayToolSummary(item.summary, toolLabel, item.toolName, effectiveRoot);
   const effectiveRunId = item.runId ?? fallbackRunId;
   const effectiveMessageId = item.messageId ?? fallbackMessageId;
   const detailOutput = fullOutput ?? item.outputPreview ?? '';
@@ -348,9 +342,7 @@ export function GenericToolItemRow({
               {badge.label}
             </span>
           ) : (
-            <span
-              className={`turn-tool-row-state shrink-0${badge.tone === 'ok' ? ' is-ok' : ''}`}
-            >
+            <span className={`turn-tool-row-state shrink-0${badge.tone === 'ok' ? ' is-ok' : ''}`}>
               {badge.label}
             </span>
           )}
@@ -370,7 +362,9 @@ export function GenericToolItemRow({
             <span className="muted">参数：</span>
             {hasArgs ? (
               <span className="mono turn-tool-detail-args">
-                {item.inputPreview ?? item.command ?? (paths.length > 0 ? paths.join(', ') : summaryInfo.text)}
+                {item.inputPreview ??
+                  item.command ??
+                  (paths.length > 0 ? paths.join(', ') : summaryInfo.text)}
               </span>
             ) : (
               <span className="muted">未记录原始调用参数</span>
@@ -416,4 +410,3 @@ export function GenericToolItemRow({
     </div>
   );
 }
-

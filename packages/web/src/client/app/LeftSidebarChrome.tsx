@@ -17,11 +17,7 @@ import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../shared/lib/
 import { useAppStore } from '../shared/state/app-store.js';
 import { rememberNavigationOrigin } from '../shared/state/navigation-origin.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
-import {
-  isElementFocusable,
-  isNodeLike,
-  registerOverlayLayer,
-} from '../shared/ui/dialog-a11y.js';
+import { isElementFocusable, isNodeLike, registerOverlayLayer } from '../shared/ui/dialog-a11y.js';
 import { BrandMark } from '../shared/ui/index.js';
 import { PresenceMark } from '../shared/ui/PresenceMark.js';
 import { useInboxStore } from './inbox/inbox-store.js';

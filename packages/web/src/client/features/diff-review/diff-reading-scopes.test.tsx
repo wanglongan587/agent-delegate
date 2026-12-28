@@ -355,7 +355,11 @@ function makeScopedDiff(
   scope: ScopedDiffResponse['scope'],
   filePath: string,
   addLine: string,
-  opts?: { readonly statOnly?: boolean; readonly snapshotId?: string | null; readonly additions?: number },
+  opts?: {
+    readonly statOnly?: boolean;
+    readonly snapshotId?: string | null;
+    readonly additions?: number;
+  },
 ): ScopedDiffResponse {
   const additions = opts?.additions ?? 1;
   return {
@@ -388,7 +392,12 @@ function makeScopedDiff(
                 header: '@@ -1,1 +1,2 @@',
                 decision: null,
                 lines: [
-                  { kind: 'context', oldLineNo: 1, newLineNo: 1, content: 'export const base = 1;' },
+                  {
+                    kind: 'context',
+                    oldLineNo: 1,
+                    newLineNo: 1,
+                    content: 'export const base = 1;',
+                  },
                   { kind: 'add', oldLineNo: null, newLineNo: 2, content: addLine },
                 ],
               },
@@ -404,7 +413,12 @@ function makeScopedDiff(
   };
 }
 
-function makePlanDiff(planId: string, subtaskId: string | null, filePath: string, addLine: string): PlanDiffResponse {
+function makePlanDiff(
+  planId: string,
+  subtaskId: string | null,
+  filePath: string,
+  addLine: string,
+): PlanDiffResponse {
   return {
     planId,
     subtaskId,
@@ -465,7 +479,10 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
           });
           return makeJsonResponse(
             200,
-            makeScopedDiff('working_tree', 'src/stat-only.ts', '', { statOnly: true, additions: 9 }),
+            makeScopedDiff('working_tree', 'src/stat-only.ts', '', {
+              statOnly: true,
+              additions: 9,
+            }),
           );
         }
         fullCalls += 1;
@@ -475,7 +492,9 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
           });
           return makeJsonResponse(
             200,
-            makeScopedDiff('working_tree', 'src/snap.ts', 'export const snap = 4;', { snapshotId: 'snap_04' }),
+            makeScopedDiff('working_tree', 'src/snap.ts', 'export const snap = 4;', {
+              snapshotId: 'snap_04',
+            }),
           );
         }
         return makeJsonResponse(
@@ -489,8 +508,16 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
 
     // 1. Concurrent identical full reads deduplicate to 1 HTTP request
     const [d1, d2] = await Promise.all([
-      useAppStore.getState().loadWorkspaceDiff('ws_2c1a', { scope: 'working_tree', channelId: 'ch_reg', statOnly: false }),
-      useAppStore.getState().loadWorkspaceDiff('ws_2c1a', { scope: 'working_tree', channelId: 'ch_reg', statOnly: false }),
+      useAppStore.getState().loadWorkspaceDiff('ws_2c1a', {
+        scope: 'working_tree',
+        channelId: 'ch_reg',
+        statOnly: false,
+      }),
+      useAppStore.getState().loadWorkspaceDiff('ws_2c1a', {
+        scope: 'working_tree',
+        channelId: 'ch_reg',
+        statOnly: false,
+      }),
     ]);
     assert.equal(fullCalls, 1, 'identical concurrent full reads must deduplicate');
     assert.equal(d1.files[0]?.hunks.length, 1);
@@ -520,7 +547,11 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
     useAppStore.getState().selectWorkspace('ws_other');
     resolveFullA();
     await slowSnapPromise;
-    assert.equal(useAppStore.getState().activeDiffSnapshotId, null, 'late snapshot from ws A must not activate in ws B');
+    assert.equal(
+      useAppStore.getState().activeDiffSnapshotId,
+      null,
+      'late snapshot from ws A must not activate in ws B',
+    );
   });
 
   it('handles plan scope header stats, subtask filter + clear, cleaned 409 notice, and snapshot read-only preview', async () => {
@@ -531,10 +562,21 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
       fetchImpl: async (url) => {
         requestedUrls.push(url);
         if (url.includes('/api/plans/plan_2c1a/diff')) {
-          return makeJsonResponse(200, makePlanDiff('plan_2c1a', null, 'packages/a/index.ts', 'export const planAll = true;'));
+          return makeJsonResponse(
+            200,
+            makePlanDiff('plan_2c1a', null, 'packages/a/index.ts', 'export const planAll = true;'),
+          );
         }
         if (url.includes('/api/subtasks/st_beta/diff')) {
-          return makeJsonResponse(200, makePlanDiff('plan_2c1a', 'st_beta', 'packages/b/index.ts', 'export const betaOnly = true;'));
+          return makeJsonResponse(
+            200,
+            makePlanDiff(
+              'plan_2c1a',
+              'st_beta',
+              'packages/b/index.ts',
+              'export const betaOnly = true;',
+            ),
+          );
         }
         if (url.includes('/api/plans/plan_cleaned/diff')) {
           return makeJsonResponse(409, { code: 'WORKTREE_CLEANED', message: 'worktree cleaned' });
@@ -543,9 +585,17 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
           const parsed = new URL(url);
           const snapId = parsed.searchParams.get('snapshotId');
           if (snapId === 'snap_04') {
-            return makeJsonResponse(200, makeScopedDiff('working_tree', 'src/snapshot-file.ts', 'export const fromSnap = 4;', { snapshotId: 'snap_04' }));
+            return makeJsonResponse(
+              200,
+              makeScopedDiff('working_tree', 'src/snapshot-file.ts', 'export const fromSnap = 4;', {
+                snapshotId: 'snap_04',
+              }),
+            );
           }
-          return makeJsonResponse(200, makeScopedDiff('working_tree', 'src/wt-file.ts', 'export const fromWt = 1;'));
+          return makeJsonResponse(
+            200,
+            makeScopedDiff('working_tree', 'src/wt-file.ts', 'export const fromWt = 1;'),
+          );
         }
         return makeJsonResponse(200, {});
       },
@@ -580,7 +630,9 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(CenterStream), createElement(RightWorkbench)));
+      await dom.render(
+        createElement('div', null, createElement(CenterStream), createElement(RightWorkbench)),
+      );
       await flushMicrotasks(12);
 
       // Header stat button should reflect plan diff (+1 -0 · 1) and open all_plan full diff
@@ -592,16 +644,29 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
 
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
       const pane = dom.container.querySelector('#diff-pane')!;
-      assert.equal(useWorkbenchStore.getState().explorerOpen, false, 'file explorer must default collapsed at 1440px');
+      assert.equal(
+        useWorkbenchStore.getState().explorerOpen,
+        false,
+        'file explorer must default collapsed at 1440px',
+      );
       assert.match(pane.textContent ?? '', /计划变更 \(\+1 -0\)/);
       assert.match(pane.textContent ?? '', /packages\/a\/index\.ts/);
       // D2-A / M11-008: compact sidebar omits merge footer and exposes full-review CTA; full-width review hosts #btn-review-merge
-      assert.equal(pane.querySelector('#btn-review-merge'), null, 'compact sidebar omits merge footer per D2-A');
-      const fullReviewBtn = pane.querySelector('.v6-ev-full-review-btn') as HTMLButtonElement | null;
+      assert.equal(
+        pane.querySelector('#btn-review-merge'),
+        null,
+        'compact sidebar omits merge footer per D2-A',
+      );
+      const fullReviewBtn = pane.querySelector(
+        '.v6-ev-full-review-btn',
+      ) as HTMLButtonElement | null;
       assert.ok(fullReviewBtn, 'compact sidebar exposes full-width review CTA');
       await dom.click(fullReviewBtn);
       await flushMicrotasks(12);
-      assert.ok(pane.querySelector('#btn-review-merge'), 'unified plan review footer is active in full-width review after D2-A');
+      assert.ok(
+        pane.querySelector('#btn-review-merge'),
+        'unified plan review footer is active in full-width review after D2-A',
+      );
       const exitMaxBtn = pane.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
       if (exitMaxBtn !== null) {
         await dom.click(exitMaxBtn);
@@ -789,7 +854,10 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
       assert.equal(useWorkbenchStore.getState().workbenchMaximized, false);
       assert.equal(centerPane.getAttribute('aria-hidden'), null);
       assert.equal(centerPane.hasAttribute('inert'), false);
-      assert.equal(useChatStore.getState().draftByChannelId['ch_reg'], '保留草稿：不要因最大化丢失');
+      assert.equal(
+        useChatStore.getState().draftByChannelId['ch_reg'],
+        '保留草稿：不要因最大化丢失',
+      );
     } finally {
       await dom.cleanup();
     }

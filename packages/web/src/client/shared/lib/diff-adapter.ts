@@ -82,7 +82,11 @@ export function isValidScopedDiffPayload(diff: unknown): diff is ScopedDiffRespo
     return false;
   }
   for (const entry of diff['files']) {
-    if (!isObjectRecord(entry) || typeof entry['filePath'] !== 'string' || !Array.isArray(entry['hunks'])) {
+    if (
+      !isObjectRecord(entry) ||
+      typeof entry['filePath'] !== 'string' ||
+      !Array.isArray(entry['hunks'])
+    ) {
       return false;
     }
   }
@@ -164,10 +168,7 @@ export function makeDiffInFlightKey(id: DiffRequestIdentity): string {
 
 const inFlightDiffRequests = new Map<string, Promise<unknown>>();
 
-export function dedupeInFlightDiffRequest<T>(
-  key: string,
-  loader: () => Promise<T>,
-): Promise<T> {
+export function dedupeInFlightDiffRequest<T>(key: string, loader: () => Promise<T>): Promise<T> {
   const existing = inFlightDiffRequests.get(key);
   if (existing !== undefined) {
     return existing as Promise<T>;
@@ -216,8 +217,7 @@ export function formatScopeTabTitle(params: {
     planReviewBasis = false,
   } = params;
   const stat = `(+${totalAdditions} -${totalDeletions})`;
-  const labelSuffix =
-    status === 'error' ? ' (加载异常)' : status === 'loading' ? '' : ` ${stat}`;
+  const labelSuffix = status === 'error' ? ' (加载异常)' : status === 'loading' ? '' : ` ${stat}`;
 
   let scopeName: string;
   let baseTitle: string;

@@ -105,11 +105,13 @@ export function DeliveryTodoCard({
               app.requestGuardedAction(() => {
                 rememberNavigationOrigin();
                 void openReview(card).catch((err) => {
-                  useAppStore.getState().pushNotification(
-                    'error',
-                    '无法打开审阅面板',
-                    err instanceof Error ? err.message : '无法打开审阅面板。',
-                  );
+                  useAppStore
+                    .getState()
+                    .pushNotification(
+                      'error',
+                      '无法打开审阅面板',
+                      err instanceof Error ? err.message : '无法打开审阅面板。',
+                    );
                 });
               });
               return;
@@ -262,11 +264,13 @@ export function ConflictTodoCard({
               app.requestGuardedAction(() => {
                 rememberNavigationOrigin();
                 void openReview(card).catch((err) => {
-                  useAppStore.getState().pushNotification(
-                    'error',
-                    '无法打开冲突复查',
-                    err instanceof Error ? err.message : '无法打开冲突复查。',
-                  );
+                  useAppStore
+                    .getState()
+                    .pushNotification(
+                      'error',
+                      '无法打开冲突复查',
+                      err instanceof Error ? err.message : '无法打开冲突复查。',
+                    );
                 });
               });
               return;

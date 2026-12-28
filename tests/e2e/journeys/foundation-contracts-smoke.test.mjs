@@ -43,10 +43,13 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       });
       assert.equal(res.status, 0, `pnpm -r list failed: ${res.stderr}`);
       const list = JSON.parse(res.stdout);
-      assert.ok(Array.isArray(list) && list.length >= 4, 'Expected workspace package list (>= 4 packages)');
+      assert.ok(
+        Array.isArray(list) && list.length >= 4,
+        'Expected workspace package list (>= 4 packages)',
+      );
 
       const byName = new Map(
-        list.map((pkg) => [pkg.name, path.relative(REPO_ROOT, pkg.path).replace(/\\/g, '/')])
+        list.map((pkg) => [pkg.name, path.relative(REPO_ROOT, pkg.path).replace(/\\/g, '/')]),
       );
       assert.equal(byName.get('@agent-delegate/contracts'), 'packages/contracts');
       assert.equal(byName.get('@agent-delegate/daemon'), 'packages/daemon');
@@ -75,7 +78,11 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       assert.match(tscRes.stdout.trim(), /^Version 5\.9\.\d+$/);
 
       const baseTsconfig = readJson('tsconfig.base.json');
-      assert.equal(baseTsconfig.compilerOptions?.strict, true, 'tsconfig.base.json must set strict: true');
+      assert.equal(
+        baseTsconfig.compilerOptions?.strict,
+        true,
+        'tsconfig.base.json must set strict: true',
+      );
     });
 
     it('[T1][F1] F1-T1-03: executes canonical pnpm -r typecheck, build, and contract test pipeline cleanly', () => {
@@ -92,13 +99,25 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         assert.equal(
           res.status,
           0,
-          `pnpm ${args.join(' ')} failed (exit=${res.status}):\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`
+          `pnpm ${args.join(' ')} failed (exit=${res.status}):\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`,
         );
       }
 
-      assert.equal(fs.existsSync(SHARED_DIST_INDEX), true, 'packages/contracts/dist/index.js must exist');
-      assert.equal(fs.existsSync(SHARED_DIST_DTS), true, 'packages/contracts/dist/index.d.ts must exist');
-      assert.equal(fs.existsSync(DAEMON_DIST_INDEX), true, 'packages/daemon/dist/index.js must exist');
+      assert.equal(
+        fs.existsSync(SHARED_DIST_INDEX),
+        true,
+        'packages/contracts/dist/index.js must exist',
+      );
+      assert.equal(
+        fs.existsSync(SHARED_DIST_DTS),
+        true,
+        'packages/contracts/dist/index.d.ts must exist',
+      );
+      assert.equal(
+        fs.existsSync(DAEMON_DIST_INDEX),
+        true,
+        'packages/daemon/dist/index.js must exist',
+      );
       assert.equal(fs.existsSync(WEB_DIST_INDEX), true, 'packages/web/dist/index.js must exist');
     });
 
@@ -106,7 +125,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       const tagRes = spawnSync(
         'git',
         ['rev-parse', '--verify', '--quiet', `refs/tags/${LEGACY_V1_TAG}^{commit}`],
-        { cwd: REPO_ROOT, encoding: 'utf8' }
+        { cwd: REPO_ROOT, encoding: 'utf8' },
       );
       if (tagRes.status === 0 && tagRes.stdout.trim().length > 0) {
         assert.equal(tagRes.stdout.trim(), LEGACY_V1_TAG_COMMIT);
@@ -114,7 +133,11 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
           cwd: REPO_ROOT,
           encoding: 'utf8',
         });
-        assert.equal(archiveProbe.status, 0, 'Archived delegate.py must remain retrievable from tag v1.0.0');
+        assert.equal(
+          archiveProbe.status,
+          0,
+          'Archived delegate.py must remain retrievable from tag v1.0.0',
+        );
       } else {
         const isShallow = spawnSync('git', ['rev-parse', '--is-shallow-repository'], {
           cwd: REPO_ROOT,
@@ -126,7 +149,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         }).stdout.trim();
         assert.ok(
           isShallow === 'true' || tagList === '',
-          `Missing refs/tags/${LEGACY_V1_TAG} in a non-shallow tagged repository`
+          `Missing refs/tags/${LEGACY_V1_TAG} in a non-shallow tagged repository`,
         );
       }
 
@@ -136,19 +159,19 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
           '--disable-warning=ExperimentalWarning',
           path.join(REPO_ROOT, 'tooling/checks/check-repo-hygiene.mjs'),
         ],
-        { cwd: REPO_ROOT, encoding: 'utf8', timeout: 30_000 }
+        { cwd: REPO_ROOT, encoding: 'utf8', timeout: 30_000 },
       );
       assert.equal(
         hygieneRes.status,
         0,
-        `check-repo-hygiene failed (exit=${hygieneRes.status}):\n${hygieneRes.stderr || hygieneRes.stdout}`
+        `check-repo-hygiene failed (exit=${hygieneRes.status}):\n${hygieneRes.stderr || hygieneRes.stdout}`,
       );
 
       for (const relPath of REMOVED_PROCESS_FILES) {
         assert.equal(
           fs.existsSync(path.join(REPO_ROOT, relPath)),
           false,
-          `Removed process file must not exist on disk: ${relPath}`
+          `Removed process file must not exist on disk: ${relPath}`,
         );
       }
     });
@@ -184,7 +207,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       assert.equal(webDep, 'workspace:*');
       assert.equal(
         String(daemonPkg.bin?.['agent-delegate'] || '').replace(/^\.\//, ''),
-        'bin/agent-delegate.js'
+        'bin/agent-delegate.js',
       );
 
       for (const pkgSubdir of ['packages/daemon', 'packages/web']) {
@@ -195,11 +218,18 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
             '-e',
             "const m = await import('@agent-delegate/contracts'); console.log(JSON.stringify({ keys: Object.keys(m).length }));",
           ],
-          { cwd: path.join(REPO_ROOT, pkgSubdir), encoding: 'utf8', timeout: 10_000 }
+          { cwd: path.join(REPO_ROOT, pkgSubdir), encoding: 'utf8', timeout: 10_000 },
         );
-        assert.equal(res.status, 0, `Importing @agent-delegate/contracts from ${pkgSubdir} failed: ${res.stderr}`);
+        assert.equal(
+          res.status,
+          0,
+          `Importing @agent-delegate/contracts from ${pkgSubdir} failed: ${res.stderr}`,
+        );
         const parsed = JSON.parse(res.stdout.trim());
-        assert.ok(parsed.keys > 0, `Expected non-empty exports from @agent-delegate/contracts in ${pkgSubdir}`);
+        assert.ok(
+          parsed.keys > 0,
+          `Expected non-empty exports from @agent-delegate/contracts in ${pkgSubdir}`,
+        );
       }
     });
   });
@@ -211,19 +241,26 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       const rootPkg = readJson('package.json');
 
       const yamlEmptyInline = /^\s*onlyBuiltDependencies\s*:\s*\[\s*\]\s*(?:#.*)?$/m.test(wsYaml);
-      const yamlHasNonEmpty =
-        /^\s*onlyBuiltDependencies\s*:/m.test(wsYaml) && !yamlEmptyInline;
+      const yamlHasNonEmpty = /^\s*onlyBuiltDependencies\s*:/m.test(wsYaml) && !yamlEmptyInline;
 
       const pkgList = rootPkg.pnpm?.onlyBuiltDependencies;
       const pkgHasEmptyArray = Array.isArray(pkgList) && pkgList.length === 0;
       const pkgHasNonEmpty = Array.isArray(pkgList) && pkgList.length > 0;
 
-      assert.equal(yamlHasNonEmpty, false, 'pnpm-workspace.yaml onlyBuiltDependencies must be empty []');
-      assert.equal(pkgHasNonEmpty, false, 'package.json pnpm.onlyBuiltDependencies must be empty []');
+      assert.equal(
+        yamlHasNonEmpty,
+        false,
+        'pnpm-workspace.yaml onlyBuiltDependencies must be empty []',
+      );
+      assert.equal(
+        pkgHasNonEmpty,
+        false,
+        'package.json pnpm.onlyBuiltDependencies must be empty []',
+      );
       assert.equal(
         yamlEmptyInline || pkgHasEmptyArray,
         true,
-        'onlyBuiltDependencies: [] must be configured in pnpm-workspace.yaml or root package.json#pnpm'
+        'onlyBuiltDependencies: [] must be configured in pnpm-workspace.yaml or root package.json#pnpm',
       );
     });
 
@@ -252,7 +289,11 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
 
       walk(path.join(REPO_ROOT, 'packages'));
       walk(path.join(REPO_ROOT, 'node_modules'));
-      assert.deepEqual(offenders, [], `Forbidden native addon files detected: ${offenders.join(', ')}`);
+      assert.deepEqual(
+        offenders,
+        [],
+        `Forbidden native addon files detected: ${offenders.join(', ')}`,
+      );
     });
 
     it('[T1][F2] F2-T1-03: uses built-in node:sqlite in @agent-delegate/daemon with zero external SQLite packages', () => {
@@ -266,7 +307,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         assert.equal(
           Object.prototype.hasOwnProperty.call(allDeps, forbidden),
           false,
-          `Forbidden external SQLite package "${forbidden}" in packages/daemon/package.json`
+          `Forbidden external SQLite package "${forbidden}" in packages/daemon/package.json`,
         );
       }
 
@@ -285,7 +326,11 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         }
       };
       scanJs(distDbDir);
-      assert.equal(foundNodeSqlite, true, 'Compiled packages/daemon/dist/** must import built-in node:sqlite');
+      assert.equal(
+        foundNodeSqlite,
+        true,
+        'Compiled packages/daemon/dist/** must import built-in node:sqlite',
+      );
     });
 
     it('[T1][F2] F2-T1-04: resolves pure-JS ws without optional C++ bufferutil or utf-8-validate addons', () => {
@@ -305,7 +350,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
           console.log(JSON.stringify({ wsVersion: wsPkg.version, missing }));
           `,
         ],
-        { cwd: path.join(REPO_ROOT, 'packages/daemon'), encoding: 'utf8' }
+        { cwd: path.join(REPO_ROOT, 'packages/daemon'), encoding: 'utf8' },
       );
       assert.equal(probe.status, 0, `ws resolution probe failed: ${probe.stderr}`);
       const info = JSON.parse(probe.stdout.trim());
@@ -326,7 +371,11 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         const runnerPath = path.join(REPO_ROOT, 'scripts/run-tests.mjs');
         assert.equal(fs.existsSync(runnerPath), true, 'scripts/run-tests.mjs must exist');
         const runnerSrc = fs.readFileSync(runnerPath, 'utf8');
-        assert.match(runnerSrc, /'--test'|"--test"/, 'scripts/run-tests.mjs must invoke node --test');
+        assert.match(
+          runnerSrc,
+          /'--test'|"--test"/,
+          'scripts/run-tests.mjs must invoke node --test',
+        );
       }
 
       for (const pkg of [sharedPkg, daemonPkg, readJson('package.json')]) {
@@ -335,7 +384,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
           assert.equal(
             Object.prototype.hasOwnProperty.call(deps, bannedRunner),
             false,
-            `Unexpected external test framework "${bannedRunner}"`
+            `Unexpected external test framework "${bannedRunner}"`,
           );
         }
       }
@@ -362,7 +411,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
           console.log(JSON.stringify({ sharedLoaded: Boolean(s), daemonLoaded: Boolean(d), x: row.x }));
           `,
         ],
-        { cwd: REPO_ROOT, encoding: 'utf8', timeout: 15_000 }
+        { cwd: REPO_ROOT, encoding: 'utf8', timeout: 15_000 },
       );
       assert.equal(res.status, 0, `process.dlopen trap tripped: ${res.stderr}`);
       const out = JSON.parse(res.stdout.trim());

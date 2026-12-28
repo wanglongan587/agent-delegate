@@ -8,8 +8,14 @@ describe('domain/runs/codex-quota-policy', () => {
     assert.equal(normalizeQuotaResetsAt(1_700_000_000), '2023-11-14T22:13:20.000Z');
     assert.equal(normalizeQuotaResetsAt(1_700_000_000_000), '2023-11-14T22:13:20.000Z');
     assert.equal(normalizeQuotaResetsAt(1_000_000_000_000), '2001-09-09T01:46:40.000Z');
-    assert.equal(normalizeQuotaResetsAt(999_999_999_999), new Date(999_999_999_999 * 1000).toISOString());
-    assert.equal(normalizeQuotaResetsAt(-1_000_000_000_000), new Date(-1_000_000_000_000).toISOString());
+    assert.equal(
+      normalizeQuotaResetsAt(999_999_999_999),
+      new Date(999_999_999_999 * 1000).toISOString(),
+    );
+    assert.equal(
+      normalizeQuotaResetsAt(-1_000_000_000_000),
+      new Date(-1_000_000_000_000).toISOString(),
+    );
     assert.equal(normalizeQuotaResetsAt(0), '1970-01-01T00:00:00.000Z');
     assert.equal(normalizeQuotaResetsAt('  1700000000  '), '2023-11-14T22:13:20.000Z');
     assert.equal(normalizeQuotaResetsAt('-60'), '1969-12-31T23:59:00.000Z');
@@ -37,8 +43,14 @@ describe('domain/runs/codex-quota-policy', () => {
       resolveCodexAuthJsonPath({ CODEX_HOME: `  ${custom}  ` }, home),
       path.join(custom, 'auth.json'),
     );
-    assert.equal(resolveCodexAuthJsonPath({ CODEX_HOME: '' }, home), path.join(home, '.codex', 'auth.json'));
-    assert.equal(resolveCodexAuthJsonPath({ CODEX_HOME: '   ' }, home), path.join(home, '.codex', 'auth.json'));
+    assert.equal(
+      resolveCodexAuthJsonPath({ CODEX_HOME: '' }, home),
+      path.join(home, '.codex', 'auth.json'),
+    );
+    assert.equal(
+      resolveCodexAuthJsonPath({ CODEX_HOME: '   ' }, home),
+      path.join(home, '.codex', 'auth.json'),
+    );
     assert.equal(resolveCodexAuthJsonPath({}, home), path.join(home, '.codex', 'auth.json'));
   });
 });

@@ -170,7 +170,11 @@
   }
 
   /* Inside solo user bubbles (--bg-sunken), step inline code up to --bg-hover so pills stay visible */
-  .center-stream:not([data-channel-type='group']) .turn-entry--user .markdown-view :not(pre) > code {
+  .center-stream:not([data-channel-type='group'])
+    .turn-entry--user
+    .markdown-view
+    :not(pre)
+    > code {
     background: var(--bg-hover);
   }
 
@@ -367,7 +371,10 @@
     height: 12px;
   }
 
-  .center-stream .live-turn-spine-wrap .ui-execution-spine:has(.ui-execution-spine__chevron) .ui-execution-spine__dot {
+  .center-stream
+    .live-turn-spine-wrap
+    .ui-execution-spine:has(.ui-execution-spine__chevron)
+    .ui-execution-spine__dot {
     display: none;
   }
 

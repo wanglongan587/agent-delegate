@@ -1,19 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  COMMAND_INPUT_KEYS,
-  CWD_INPUT_KEYS,
-  PATH_INPUT_KEYS,
-} from './tool-categorizer.js';
-import {
-  MAX_TOOL_INPUT_EVENT_BYTES,
-  projectToolInputForEvent,
-} from './tool-input-projector.js';
+import { COMMAND_INPUT_KEYS, CWD_INPUT_KEYS, PATH_INPUT_KEYS } from './tool-categorizer.js';
+import { MAX_TOOL_INPUT_EVENT_BYTES, projectToolInputForEvent } from './tool-input-projector.js';
 
 describe('domain/tools/tool-input-projector', () => {
   it('passes small inputs through with circular/bigint/Date/non-finite sanitization and drops non-JSON roots', () => {
     assert.deepEqual(projectToolInputForEvent('Read', undefined), { input: undefined });
-    assert.deepEqual(projectToolInputForEvent('Read', () => {}), { input: undefined });
+    assert.deepEqual(
+      projectToolInputForEvent('Read', () => {}),
+      { input: undefined },
+    );
     assert.deepEqual(projectToolInputForEvent('Read', Symbol('s')), { input: undefined });
 
     const circular: Record<string, unknown> = {
@@ -126,7 +122,8 @@ describe('domain/tools/tool-input-projector', () => {
     ];
     for (const key of largeTextKeys) {
       const payload: Record<string, unknown> = {
-        [key]: key === 'patch' ? `*** Update File: src/from-p.ts\n${'x'.repeat(70_000)}` : 'short-val',
+        [key]:
+          key === 'patch' ? `*** Update File: src/from-p.ts\n${'x'.repeat(70_000)}` : 'short-val',
         filler: 'z'.repeat(70_000),
         keepSmall: 123,
       };
@@ -154,7 +151,9 @@ describe('domain/tools/tool-input-projector', () => {
       cwd: '/repo',
       patch: `*** Update File: src/extracted-only.ts\n+${'a'.repeat(70_000)}`,
     });
-    assert.deepEqual((patchWithCwd.input as Record<string, unknown>)['paths'], ['src/extracted-only.ts']);
+    assert.deepEqual((patchWithCwd.input as Record<string, unknown>)['paths'], [
+      'src/extracted-only.ts',
+    ]);
 
     // Patch WITH explicit `file_path` does NOT synthesize redundant `paths`
     const patchWithExplicitPath = projectToolInputForEvent('apply_patch', {
@@ -185,10 +184,7 @@ describe('domain/tools/tool-input-projector', () => {
     const wlMixed = projectToolInputForEvent('Edit', {
       source: { nested: 'small' } as unknown,
       destination: { nested: 'y'.repeat(20_000) } as unknown,
-      paths: [
-        'a'.repeat(10_000),
-        'b'.repeat(10_000),
-      ],
+      paths: ['a'.repeat(10_000), 'b'.repeat(10_000)],
       extraBig1: '1'.repeat(40_000),
       extraBig2: '2'.repeat(40_000),
       extraSmall: 'keep',

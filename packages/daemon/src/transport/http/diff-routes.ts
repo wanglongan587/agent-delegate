@@ -19,18 +19,11 @@ import {
 } from '@agent-delegate/contracts';
 import type { z } from 'zod/v4';
 import { StateRootSecurityError } from '../../config/index.js';
-import type {
-  DiffRevertService,
-  WorktreeSnapshotService,
-} from '../../application/plans/index.js';
+import type { DiffRevertService, WorktreeSnapshotService } from '../../application/plans/index.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import { DaemonServiceError, type WorkspaceService } from '../../application/workspaces/index.js';
 import { HttpRequestError } from './http-utils.js';
-import type {
-  DaemonRequestContext,
-  DaemonRouteDefinition,
-  DaemonRouteHandler,
-} from './types.js';
+import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 export interface V4DiffRouteDeps {
   readonly diffRevert: Pick<

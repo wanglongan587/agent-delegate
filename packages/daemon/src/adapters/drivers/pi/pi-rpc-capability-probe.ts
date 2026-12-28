@@ -14,8 +14,17 @@ import {
   PI_SELFTEST_EXTENSION_SHA256,
   sha256Hex,
 } from './pi-rpc-assets.js';
-import { PiRpcProcess, type PiRpcExit, type PiRpcRecordSink, type PiRpcTransport } from './pi-rpc-process.js';
-import { classifyUiRequest, PI_RPC_PROTOCOL_VERSION, samePiSessionPath } from './pi-rpc-protocol.js';
+import {
+  PiRpcProcess,
+  type PiRpcExit,
+  type PiRpcRecordSink,
+  type PiRpcTransport,
+} from './pi-rpc-process.js';
+import {
+  classifyUiRequest,
+  PI_RPC_PROTOCOL_VERSION,
+  samePiSessionPath,
+} from './pi-rpc-protocol.js';
 
 const PI_SELFTEST_MODEL = 'agent-delegate-selftest/fake';
 const PI_SELFTEST_TOOL = 'agent_delegate_selftest_count';
@@ -63,7 +72,11 @@ const CREDENTIAL_KEY = /(API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)/i;
 export const LEGACY_WRITABLE_ENV = 'AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE';
 
 /** Environment for the offline self-test: no credentials, temp HOME, PI_OFFLINE=1, dead-end proxies. */
-function buildSelftestEnv(base: NodeJS.ProcessEnv, tmp: string, sentinelUrl: string): NodeJS.ProcessEnv {
+function buildSelftestEnv(
+  base: NodeJS.ProcessEnv,
+  tmp: string,
+  sentinelUrl: string,
+): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(base)) {
     if (typeof v !== 'string' || CREDENTIAL_KEY.test(k) || k === LEGACY_WRITABLE_ENV) {
@@ -79,7 +92,14 @@ function buildSelftestEnv(base: NodeJS.ProcessEnv, tmp: string, sentinelUrl: str
   env['XDG_CONFIG_HOME'] = path.join(home, '.config');
   env['PI_CODING_AGENT_DIR'] = path.join(tmp, 'agent');
   env['PI_OFFLINE'] = '1';
-  for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) {
+  for (const k of [
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'ALL_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'all_proxy',
+  ]) {
     env[k] = sentinelUrl;
   }
   env['NODE_USE_ENV_PROXY'] = '1';
@@ -88,9 +108,13 @@ function buildSelftestEnv(base: NodeJS.ProcessEnv, tmp: string, sentinelUrl: str
   return env;
 }
 
-export function parseRpcHelp(help: string): { readonly missing: readonly string[]; readonly flags: PiRpcFlags } {
+export function parseRpcHelp(help: string): {
+  readonly missing: readonly string[];
+  readonly flags: PiRpcFlags;
+} {
   const has = (re: RegExp): boolean => re.test(help);
-  const tok = (t: string): RegExp => new RegExp(`(?:^|[\\s,])${t.replace(/[-]/g, '\\-')}(?=[\\s,<=]|$)`, 'm');
+  const tok = (t: string): RegExp =>
+    new RegExp(`(?:^|[\\s,])${t.replace(/[-]/g, '\\-')}(?=[\\s,<=]|$)`, 'm');
   const checks: Array<[string, boolean]> = [
     ['--mode', has(tok('--mode'))],
     ['rpc', has(/\brpc\b/)],
@@ -197,7 +221,10 @@ class SelftestSink implements PiRpcRecordSink {
         this.fail('permission envelope did not match an open tool_execution_start');
         return;
       }
-      void this.proc.respondUi(cls.uiId, this.confirms === 1 ? { cancelled: true } : { confirmed: true });
+      void this.proc.respondUi(
+        cls.uiId,
+        this.confirms === 1 ? { cancelled: true } : { confirmed: true },
+      );
       return;
     }
     if (type === 'tool_execution_start') {
@@ -241,8 +268,15 @@ class SelftestSink implements PiRpcRecordSink {
     } else if (this.confirms !== 2) {
       this.fail(`expected exactly 2 permission dialogs, saw ${String(this.confirms)}`);
     } else if (first === undefined || !first.isError || first.duration) {
-      this.fail('cancelled tool call was not blocked (deny must yield an error end without durationMs)');
-    } else if (second === undefined || second.isError || !second.duration || !second.text.includes('agent-delegate-selftest-count:1')) {
+      this.fail(
+        'cancelled tool call was not blocked (deny must yield an error end without durationMs)',
+      );
+    } else if (
+      second === undefined ||
+      second.isError ||
+      !second.duration ||
+      !second.text.includes('agent-delegate-selftest-count:1')
+    ) {
       this.fail('confirmed tool call did not execute exactly once');
     } else {
       this.finish(true);
@@ -319,7 +353,11 @@ function findPackageJson(startFile: string): string | null {
 /** Content fingerprint of the launcher chain + package.json + pinned assets + protocol version. */
 function computePiBinaryFingerprint(binary: string, env: NodeJS.ProcessEnv): string {
   const target = resolveSpawnTarget(binary, ['--help'], env);
-  const parts: string[] = [`proto=${String(PI_RPC_PROTOCOL_VERSION)}`, `hook=${PI_APPROVAL_HOOK_SHA256}`, `selftest=${PI_SELFTEST_EXTENSION_SHA256}`];
+  const parts: string[] = [
+    `proto=${String(PI_RPC_PROTOCOL_VERSION)}`,
+    `hook=${PI_APPROVAL_HOOK_SHA256}`,
+    `selftest=${PI_SELFTEST_EXTENSION_SHA256}`,
+  ];
   const files = new Set<string>([target.command]);
   const script = target.args.find((a) => /\.(?:c|m)?js$/i.test(a));
   if (script !== undefined) {
@@ -358,7 +396,9 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
   try {
     key = computePiBinaryFingerprint(opts.binary, opts.env);
   } catch (err) {
-    reasons.push(`could not fingerprint binary: ${err instanceof Error ? err.message : String(err)}`);
+    reasons.push(
+      `could not fingerprint binary: ${err instanceof Error ? err.message : String(err)}`,
+    );
     return result(false);
   }
 
@@ -379,7 +419,9 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
   const parsed = parseRpcHelp(helpText);
   flags = parsed.flags;
   if (parsed.missing.length > 0) {
-    reasons.push(`pi --help does not advertise required RPC isolation flags: ${parsed.missing.join(', ')}`);
+    reasons.push(
+      `pi --help does not advertise required RPC isolation flags: ${parsed.missing.join(', ')}`,
+    );
     return result(false);
   }
   const ver = await runProbeCommand({
@@ -389,7 +431,7 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
     cwd: opts.workRoot ?? os.tmpdir(),
     timeoutMs: Math.min(5_000, remaining()),
   });
-  version = ver.ok ? ver.stdout.trim().split(/\r?\n/)[0] ?? null : null;
+  version = ver.ok ? (ver.stdout.trim().split(/\r?\n/)[0] ?? null) : null;
   key = sha256Hex(`${key}\nhelp=${sha256Hex(helpText)}\nversion=${version ?? ''}`);
 
   if (remaining() <= 0) {
@@ -419,9 +461,24 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
     }
     const mcpArgs = flags.builtinMcp ? ['-e', 'builtin:mcp'] : ['--no-mcp'];
     const args = [
-      '--mode', 'rpc', '--session', session, '-ne', ...mcpArgs, '-e', hook, '-e', ext,
-      ...(flags.noContextFiles ? ['-nc'] : []), '-ns', '-np', ...(flags.noApprove ? ['-na'] : []),
-      '--model', PI_SELFTEST_MODEL, '--tools', PI_SELFTEST_TOOL,
+      '--mode',
+      'rpc',
+      '--session',
+      session,
+      '-ne',
+      ...mcpArgs,
+      '-e',
+      hook,
+      '-e',
+      ext,
+      ...(flags.noContextFiles ? ['-nc'] : []),
+      '-ns',
+      '-np',
+      ...(flags.noApprove ? ['-na'] : []),
+      '--model',
+      PI_SELFTEST_MODEL,
+      '--tools',
+      PI_SELFTEST_TOOL,
     ];
     const sink = new SelftestSink(proc);
     proc.setSink(sink);
@@ -468,9 +525,15 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
         reasons.push('get_state reported no model');
         return false;
       }
-      const prompt = await proc.sendCommand('prompt', { message: 'agent-delegate self-test' }, Math.max(1, remaining()));
+      const prompt = await proc.sendCommand(
+        'prompt',
+        { message: 'agent-delegate self-test' },
+        Math.max(1, remaining()),
+      );
       if (!prompt.success || prompt.data?.['disposition'] !== 'started') {
-        reasons.push(`self-test prompt was not started (${prompt.error ?? String(prompt.data?.['disposition'])})`);
+        reasons.push(
+          `self-test prompt was not started (${prompt.error ?? String(prompt.data?.['disposition'])})`,
+        );
         return false;
       }
       const ok = await sink.done;
@@ -513,7 +576,10 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
     }
     // Orderly shutdown: EOF → grace → supervisor stop. Always bounded.
     await proc.closeStdin();
-    const exited = await raceTimeout(proc.waitForClose(), ok ? Math.min(3_000, Math.max(500, remaining())) : 500);
+    const exited = await raceTimeout(
+      proc.waitForClose(),
+      ok ? Math.min(3_000, Math.max(500, remaining())) : 500,
+    );
     if (exited === 'timeout' && !proc.closed) {
       if (ok) {
         reasons.push('self-test process did not exit after EOF');
@@ -542,7 +608,11 @@ export async function certifyPiRpc(opts: CertifyPiRpcOptions): Promise<PiRpcCert
 export class PiRpcCertificationCache {
   private readonly entries = new Map<
     string,
-    { readonly promise: Promise<PiRpcCertification>; failedAt: number | null; settled: PiRpcCertification | null }
+    {
+      readonly promise: Promise<PiRpcCertification>;
+      failedAt: number | null;
+      settled: PiRpcCertification | null;
+    }
   >();
 
   constructor(private readonly certifier: PiRpcCertifier = certifyPiRpc) {}
@@ -573,7 +643,9 @@ export class PiRpcCertificationCache {
       return {
         certified: false,
         mcpSupported: false,
-        reasons: [`could not fingerprint binary: ${err instanceof Error ? err.message : String(err)}`],
+        reasons: [
+          `could not fingerprint binary: ${err instanceof Error ? err.message : String(err)}`,
+        ],
         key: null,
         flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
         version: null,
@@ -582,21 +654,26 @@ export class PiRpcCertificationCache {
     }
     const cacheKey = `${opts.binary}|${fingerprint}`;
     const hit = this.entries.get(cacheKey);
-    if (hit !== undefined && (hit.failedAt === null || Date.now() - hit.failedAt < FAILED_CERT_TTL_MS)) {
+    if (
+      hit !== undefined &&
+      (hit.failedAt === null || Date.now() - hit.failedAt < FAILED_CERT_TTL_MS)
+    ) {
       return hit.promise;
     }
-    const entry: { promise: Promise<PiRpcCertification>; failedAt: number | null; settled: PiRpcCertification | null } = {
-      promise: this.certifier(opts).catch(
-        (err: unknown): PiRpcCertification => ({
-          certified: false,
-          mcpSupported: false,
-          reasons: [`self-test threw: ${err instanceof Error ? err.message : String(err)}`],
-          key: null,
-          flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
-          version: null,
-          durationMs: 0,
-        }),
-      ),
+    const entry: {
+      promise: Promise<PiRpcCertification>;
+      failedAt: number | null;
+      settled: PiRpcCertification | null;
+    } = {
+      promise: this.certifier(opts).catch((err: unknown): PiRpcCertification => ({
+        certified: false,
+        mcpSupported: false,
+        reasons: [`self-test threw: ${err instanceof Error ? err.message : String(err)}`],
+        key: null,
+        flags: { noContextFiles: false, noApprove: false, builtinMcp: false },
+        version: null,
+        durationMs: 0,
+      })),
       failedAt: null,
       settled: null,
     };

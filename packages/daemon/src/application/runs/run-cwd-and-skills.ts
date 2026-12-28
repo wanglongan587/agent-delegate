@@ -89,16 +89,25 @@ export function assertRunCwdUsable(cwd: string): void {
   } catch (err) {
     const code = getErrnoCode(err);
     if (code === 'EACCES' || code === 'EPERM') {
-      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not accessible: ${resolved}`);
+      throw new DriverRunServiceError(
+        'INVALID_CWD',
+        `Workspace cwd is not accessible: ${resolved}`,
+      );
     }
     if (code === 'ENOENT') {
       throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd does not exist: ${resolved}`);
     }
     if (code === 'ENOTDIR') {
-      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not a directory: ${resolved}`);
+      throw new DriverRunServiceError(
+        'INVALID_CWD',
+        `Workspace cwd is not a directory: ${resolved}`,
+      );
     }
     if (code === 'ELOOP' || code === 'ENAMETOOLONG' || code === 'EINVAL') {
-      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not a valid directory: ${resolved}`);
+      throw new DriverRunServiceError(
+        'INVALID_CWD',
+        `Workspace cwd is not a valid directory: ${resolved}`,
+      );
     }
     throw err;
   }
@@ -110,7 +119,10 @@ export function assertRunCwdUsable(cwd: string): void {
   } catch (err) {
     const code = getErrnoCode(err);
     if (code === 'EACCES' || code === 'EPERM' || code === 'ENOENT' || code === 'ENOTDIR') {
-      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not accessible: ${resolved}`);
+      throw new DriverRunServiceError(
+        'INVALID_CWD',
+        `Workspace cwd is not accessible: ${resolved}`,
+      );
     }
     throw err;
   }

@@ -12,7 +12,9 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { McpPool, McpPoolError } from './index.js';
 import type { McpAssetServer } from './types.js';
 
-function createTestServerConfig(overrides: Partial<McpAssetServer> & { id: string; name: string }): McpAssetServer {
+function createTestServerConfig(
+  overrides: Partial<McpAssetServer> & { id: string; name: string },
+): McpAssetServer {
   const now = new Date().toISOString();
   return {
     transport: 'stdio',
@@ -362,12 +364,7 @@ describe('McpPool (M5-C)', () => {
     const server = createTestServerConfig({
       id: 'srv-scoped',
       name: 'scoped_server',
-      args: [
-        serverScriptPath,
-        '--ignore-sigterm',
-        '--grandchild-pid-file',
-        grandchildPidFile,
-      ],
+      args: [serverScriptPath, '--ignore-sigterm', '--grandchild-pid-file', grandchildPidFile],
       lifecycle: 'session_scoped',
     });
 
@@ -489,7 +486,8 @@ describe('McpPool (M5-C)', () => {
     const pool = new McpPool({ servers: [server] });
     try {
       const okRes = await pool.callServerTool(server.id, 'inspect_env', {});
-      const firstPid = (JSON.parse((okRes.content[0] as { text: string }).text) as { pid: number }).pid;
+      const firstPid = (JSON.parse((okRes.content[0] as { text: string }).text) as { pid: number })
+        .pid;
       assert.equal(pool.getActiveInstanceCount(server.id), 1);
 
       await assert.rejects(
@@ -504,7 +502,9 @@ describe('McpPool (M5-C)', () => {
 
       // Recovery on next turn spawns a fresh healthy instance.
       const recovered = await pool.callServerTool(server.id, 'inspect_env', {});
-      const secondPid = (JSON.parse((recovered.content[0] as { text: string }).text) as { pid: number }).pid;
+      const secondPid = (
+        JSON.parse((recovered.content[0] as { text: string }).text) as { pid: number }
+      ).pid;
       assert.notEqual(secondPid, firstPid);
       assert.equal(pool.getServerStatuses()[0]?.state, 'running');
       assert.equal(pool.getServerStatuses()[0]?.lastError, null);

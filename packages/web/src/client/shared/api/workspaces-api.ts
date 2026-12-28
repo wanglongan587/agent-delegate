@@ -36,7 +36,9 @@ export function createWorkspacesAndRuntimeApi(transport: DaemonHttpTransport) {
     getHealth(): Promise<HealthResponse> {
       return transport.request<HealthResponse>('GET', '/api/health');
     },
-    getRuntimeStatus(options?: { readonly refreshQuota?: boolean }): Promise<RuntimeStatusResponse> {
+    getRuntimeStatus(options?: {
+      readonly refreshQuota?: boolean;
+    }): Promise<RuntimeStatusResponse> {
       const qs = buildQueryString({
         refreshQuota: options?.refreshQuota ? '1' : undefined,
       });
@@ -72,7 +74,10 @@ export function createWorkspacesAndRuntimeApi(transport: DaemonHttpTransport) {
       return transport.request<WorkspaceResponse>('POST', '/api/workspaces', body);
     },
     getWorkspace(id: string): Promise<WorkspaceResponse> {
-      return transport.request<WorkspaceResponse>('GET', `/api/workspaces/${encodeURIComponent(id)}`);
+      return transport.request<WorkspaceResponse>(
+        'GET',
+        `/api/workspaces/${encodeURIComponent(id)}`,
+      );
     },
     updateWorkspace(id: string, body: UpdateWorkspaceRequest): Promise<WorkspaceResponse> {
       return transport.request<WorkspaceResponse>(

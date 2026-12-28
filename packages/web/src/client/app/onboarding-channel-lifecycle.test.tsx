@@ -319,7 +319,13 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
     const doctorReport: DoctorReport = {
       ok: true,
       scannedAt: '2026-12-02T01:00:00.000Z',
-      host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.0', isWsl: false },
+      host: {
+        platform: 'linux',
+        arch: 'x64',
+        release: '6.6',
+        nodeVersion: 'v22.22.0',
+        isWsl: false,
+      },
       supervisorBackend: 'process_group',
       sqliteWal: true,
       stateDir: '/state',
@@ -457,9 +463,14 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       const delBtn = dom.container.querySelector('button[aria-label="删除对话 旧群聊室"]');
       assert.ok(delBtn);
       await dom.click(delBtn);
-      assert.equal(apiCalls.some((c) => c.method === 'DELETE'), false);
+      assert.equal(
+        apiCalls.some((c) => c.method === 'DELETE'),
+        false,
+      );
 
-      const confirmDelBtn = dom.container.querySelector('button[aria-label="确认删除对话 旧群聊室"]');
+      const confirmDelBtn = dom.container.querySelector(
+        'button[aria-label="确认删除对话 旧群聊室"]',
+      );
       assert.ok(confirmDelBtn);
       await dom.click(confirmDelBtn);
 
@@ -518,13 +529,19 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
             },
           });
         }
-        if (url.endsWith('/api/channels/ch_grp_mem/members/ag_planner') && init?.method === 'PATCH') {
+        if (
+          url.endsWith('/api/channels/ch_grp_mem/members/ag_planner') &&
+          init?.method === 'PATCH'
+        ) {
           const b = body as { roleInRoom: string | null };
           return makeJsonResponse(200, {
             member: { ...initialMember, roleInRoom: b.roleInRoom },
           });
         }
-        if (url.endsWith('/api/channels/ch_grp_mem/members/ag_planner') && init?.method === 'DELETE') {
+        if (
+          url.endsWith('/api/channels/ch_grp_mem/members/ag_planner') &&
+          init?.method === 'DELETE'
+        ) {
           return makeJsonResponse(200, {
             channelId: 'ch_grp_mem',
             rosterAgentId: 'ag_planner',
@@ -590,7 +607,10 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       assert.ok(removeBtn);
       await dom.click(removeBtn);
       assert.equal((useChatStore.getState().channelMembers['ch_grp_mem'] ?? []).length, 1);
-      assert.equal(useChatStore.getState().channelMembers['ch_grp_mem']?.[0]?.rosterAgentId, 'ag_backend');
+      assert.equal(
+        useChatStore.getState().channelMembers['ch_grp_mem']?.[0]?.rosterAgentId,
+        'ag_backend',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -624,7 +644,13 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
     const report: DoctorReport = {
       ok: true,
       scannedAt: sampleWs.updatedAt,
-      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+      host: {
+        platform: 'win32',
+        arch: 'x64',
+        release: '10.0',
+        nodeVersion: 'v22.22.0',
+        isWsl: false,
+      },
       supervisorBackend: 'process_group',
       sqliteWal: true,
       stateDir: 'C:/state',
@@ -685,7 +711,9 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
             });
           }
           if (path === '/api/channels/ch_unassigned') {
-            return makeJsonResponse(200, { channel: { ...channel, ...(body as Record<string, unknown>) } });
+            return makeJsonResponse(200, {
+              channel: { ...channel, ...(body as Record<string, unknown>) },
+            });
           }
           assert.equal(path, '/api/channels/ch_unassigned/messages');
           return makeJsonResponse(201, {
@@ -731,7 +759,9 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(CenterStream));
-      const composer = dom.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="消息输入框"]');
+      const composer = dom.container.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="消息输入框"]',
+      );
       const send = Array.from(dom.container.querySelectorAll<HTMLButtonElement>('button')).find(
         (b) => b.textContent?.trim() === '发送',
       );
@@ -997,7 +1027,9 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       );
       assert.ok(adjustBtn);
       await dom.click(adjustBtn);
-      const composer = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement | null;
+      const composer = dom.container.querySelector(
+        'textarea[aria-label="消息输入框"]',
+      ) as HTMLTextAreaElement | null;
       assert.ok(composer);
       assert.match(composer.value, /请调整执行计划「Phase 3 Plan」/);
 
@@ -1076,15 +1108,21 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(SettingsView));
-      const backendBtn = Array.from(dom.container.querySelectorAll('button.session-row')).find((b) =>
-        b.textContent?.includes('后端执行者'),
+      const backendBtn = Array.from(dom.container.querySelectorAll('button.session-row')).find(
+        (b) => b.textContent?.includes('后端执行者'),
       );
       assert.ok(backendBtn);
       await dom.click(backendBtn);
 
-      const nameInput = dom.container.querySelector('#roster-name-input') as HTMLInputElement | null;
-      const effortSelect = dom.container.querySelector('#roster-effort-select') as HTMLSelectElement | null;
-      const promptInput = dom.container.querySelector('#roster-prompt-input') as HTMLTextAreaElement | null;
+      const nameInput = dom.container.querySelector(
+        '#roster-name-input',
+      ) as HTMLInputElement | null;
+      const effortSelect = dom.container.querySelector(
+        '#roster-effort-select',
+      ) as HTMLSelectElement | null;
+      const promptInput = dom.container.querySelector(
+        '#roster-prompt-input',
+      ) as HTMLTextAreaElement | null;
       assert.ok(nameInput && effortSelect && promptInput);
       await dom.setInputValue(nameInput, '后端架构师');
       await dom.setSelectValue(effortSelect, 'xhigh');
@@ -1161,7 +1199,13 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
           readyAdapterCount: 1,
           totalAdapterCount: 4,
           git: { installed: true, executablePath: '/usr/bin/git', version: '2.43.0' },
-          host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.0', isWsl: false },
+          host: {
+            platform: 'linux',
+            arch: 'x64',
+            release: '6.6',
+            nodeVersion: 'v22.22.0',
+            isWsl: false,
+          },
           stateDir: '/state',
           scannedAt: '2026-12-02T01:00:00.000Z',
           workspaces: [sampleWs],
@@ -1251,7 +1295,9 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
         ),
       );
       const lastBtn = dom.container.querySelector('#last-action') as HTMLButtonElement;
-      const closeBtn = dom.container.querySelector('button[aria-label="关闭弹窗"]') as HTMLButtonElement;
+      const closeBtn = dom.container.querySelector(
+        'button[aria-label="关闭弹窗"]',
+      ) as HTMLButtonElement;
       assert.ok(lastBtn && closeBtn);
       lastBtn.focus();
       await act(async () => {
@@ -1263,7 +1309,11 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
 
       await act(async () => {
         dom.window.document.dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+          new dom.window.KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          }),
         );
       });
       assert.equal(closed, true);
@@ -1285,7 +1335,11 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
       assert.ok(dom.container.querySelector('aside[role="dialog"][aria-modal="true"]'));
       await act(async () => {
         dom.window.document.dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+          new dom.window.KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          }),
         );
       });
       assert.equal(drawerClosed, true);
@@ -1293,7 +1347,10 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
       const baseNow = new Date('2026-12-02T14:35:00.000Z');
       assert.equal(formatRelativeTime('2026-12-02T14:34:30.000Z', baseNow), '刚刚');
       assert.equal(formatRelativeTime('2026-12-02T14:25:00.000Z', baseNow), '10 分钟前');
-      assert.match(formatFullTimestamp('2026-12-02T14:34:30.000Z'), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      assert.match(
+        formatFullTimestamp('2026-12-02T14:34:30.000Z'),
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/,
+      );
     } finally {
       await dom.cleanup();
     }

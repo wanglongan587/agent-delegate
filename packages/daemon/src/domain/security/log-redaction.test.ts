@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import * as fc from 'fast-check';
-import {
-  formatRouteErrorLine,
-  REDACTED,
-  redactSecrets,
-} from './log-redaction.js';
+import { formatRouteErrorLine, REDACTED, redactSecrets } from './log-redaction.js';
 
 describe('domain/security/log-redaction', () => {
   it('redacts exact configured secrets, ignoring undefined and empty entries', () => {
@@ -29,7 +25,9 @@ describe('domain/security/log-redaction', () => {
       `token=${REDACTED}&password='${REDACTED}'&api_key=${REDACTED}`,
     );
     assert.equal(
-      redactSecrets('sessionmcptoken=s1 apikey=s2 "daemon-token":"s3" secret="already_[REDACTED]_inside"'),
+      redactSecrets(
+        'sessionmcptoken=s1 apikey=s2 "daemon-token":"s3" secret="already_[REDACTED]_inside"',
+      ),
       `sessionmcptoken=${REDACTED} apikey=${REDACTED} "daemon-token":"${REDACTED}" secret="already_[REDACTED]_inside"`,
     );
     assert.equal(redactSecrets('Stryker was here'), 'Stryker was here');
@@ -40,7 +38,10 @@ describe('domain/security/log-redaction', () => {
     const hex32 = 'b'.repeat(32);
     const hex64 = '0123456789abcdef'.repeat(4);
     assert.equal(redactSecrets(`short=${hex31}`), `short=${hex31}`);
-    assert.equal(redactSecrets(`min=${hex32} glued=ERR_${hex64}`), `min=${REDACTED} glued=ERR_${REDACTED}`);
+    assert.equal(
+      redactSecrets(`min=${hex32} glued=ERR_${hex64}`),
+      `min=${REDACTED} glued=ERR_${REDACTED}`,
+    );
   });
 
   it('redacts delimited 24-char mixed alphanumeric base64url tokens while preserving paths and pure-alpha/digit runs', () => {
@@ -50,7 +51,10 @@ describe('domain/security/log-redaction', () => {
     assert.equal(redactSecrets(`pw ${secret24} end`), `pw ${REDACTED} end`);
     assert.equal(redactSecrets(secret24), REDACTED);
     assert.equal(redactSecrets(`/tmp/${secret24}/file`), `/tmp/${secret24}/file`);
-    assert.equal(redactSecrets(`word ${lettersOnly24} ${digitsOnly24}`), `word ${lettersOnly24} ${digitsOnly24}`);
+    assert.equal(
+      redactSecrets(`word ${lettersOnly24} ${digitsOnly24}`),
+      `word ${lettersOnly24} ${digitsOnly24}`,
+    );
   });
 
   it('enforces maxLength boundary accurately (exact length untouched, +1 truncated with ellipsis)', () => {
@@ -84,8 +88,14 @@ describe('domain/security/log-redaction', () => {
     });
     assert.equal(line.includes('\n'), false);
     assert.equal(line.includes('\r'), false);
-    assert.match(line, /method=POST path=\/api\/test name=Custom \| Err code=E_FAIL \| 1 message=boom \| line2 \| carriage/);
-    assert.match(line, /stack=\[at frameOne \(a\.ts:1:1\) \| at \[REDACTED\] \(b\.ts:2:2\) \| at frameThree \(c\.ts:3:3\)\]/);
+    assert.match(
+      line,
+      /method=POST path=\/api\/test name=Custom \| Err code=E_FAIL \| 1 message=boom \| line2 \| carriage/,
+    );
+    assert.match(
+      line,
+      /stack=\[at frameOne \(a\.ts:1:1\) \| at \[REDACTED\] \(b\.ts:2:2\) \| at frameThree \(c\.ts:3:3\)\]/,
+    );
     assert.equal(line.includes('frameFour'), false);
 
     const customFrames = formatRouteErrorLine({
@@ -126,7 +136,11 @@ describe('domain/security/log-redaction', () => {
       stack: undefined as unknown as string,
     });
     assert.equal(
-      formatRouteErrorLine({ method: 'GET', pathname: '/api/undef', error: undefStackErr }).includes('stack='),
+      formatRouteErrorLine({
+        method: 'GET',
+        pathname: '/api/undef',
+        error: undefStackErr,
+      }).includes('stack='),
       false,
     );
 

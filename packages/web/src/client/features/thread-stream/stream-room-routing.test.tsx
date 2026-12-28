@@ -99,7 +99,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     ResizeObserver: StubResizeObserver,
     URL: globalThis.URL,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -311,7 +312,11 @@ function resetStores(): void {
   useAppStore.getState().reset();
   useChatStore.getState().reset();
   usePlanStore.getState().reset();
-  useRoomCardsStore.setState({ cardsByChannelId: {}, loadingByChannelId: {}, errorByChannelId: {} });
+  useRoomCardsStore.setState({
+    cardsByChannelId: {},
+    loadingByChannelId: {},
+    errorByChannelId: {},
+  });
   useWorkbenchStore.getState().reset();
 }
 
@@ -332,7 +337,11 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         createdAt: '2026-12-01T00:01:00.000Z',
       },
     ];
-    const mkStream = (runId: string, startedAt: string, status: RunStreamBuffer['status']): RunStreamBuffer => ({
+    const mkStream = (
+      runId: string,
+      startedAt: string,
+      status: RunStreamBuffer['status'],
+    ): RunStreamBuffer => ({
       runId,
       sessionId: `sess_${runId}`,
       channelId: 'ch_plan',
@@ -374,10 +383,10 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
     assert.equal(failedSpine.subtaskStats.failed, 1);
 
     // ready_to_merge plan uses 待你验收, never 已完成
-    const readySpine = derivePlanExecutionSpine(
-      { ...plan2b2, status: 'ready_to_merge' },
-      [subDone, subReview],
-    );
+    const readySpine = derivePlanExecutionSpine({ ...plan2b2, status: 'ready_to_merge' }, [
+      subDone,
+      subReview,
+    ]);
     assert.equal(readySpine.status, 'blocked');
     assert.match(readySpine.headline, /待你验收/);
     assert.equal(readySpine.headline.includes('已完成'), false);
@@ -433,10 +442,16 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
             });
           }
           if (url.endsWith('/api/subtasks/st_fail/continue')) {
-            return makeJsonResponse(200, { subtask: { ...subFailed, status: 'running' }, run: null });
+            return makeJsonResponse(200, {
+              subtask: { ...subFailed, status: 'running' },
+              run: null,
+            });
           }
           if (url.endsWith('/api/subtasks/st_fail/reassign')) {
-            return makeJsonResponse(200, { subtask: { ...subFailed, assigneeRosterId: 'ag_a' }, run: null });
+            return makeJsonResponse(200, {
+              subtask: { ...subFailed, assigneeRosterId: 'ag_a' },
+              run: null,
+            });
           }
           return makeJsonResponse(200, {});
         },
@@ -504,7 +519,9 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(LeftSidebar), createElement(CenterStream)));
+      await dom.render(
+        createElement('div', null, createElement(LeftSidebar), createElement(CenterStream)),
+      );
 
       // Duplicate left-sidebar .subagent-tree and duplicate .stream-subbar are removed
       assert.equal(dom.container.querySelector('#left-sidebar .subagent-tree'), null);
@@ -535,7 +552,8 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
       ) as HTMLButtonElement;
       assert.ok(failedRowBtn);
       assert.match(
-        dom.container.querySelector('.delegation-row[data-subtask-id="st_fail"]')?.textContent ?? '',
+        dom.container.querySelector('.delegation-row[data-subtask-id="st_fail"]')?.textContent ??
+          '',
         /空输入用例缺少断言/,
       );
       await dom.click(failedRowBtn);
@@ -547,7 +565,11 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
       // Esc closes drawer and restores focus to the trigger button
       await dom.key(globalThis.document, 'Escape');
       assert.equal(dom.container.querySelector('aside[role="dialog"][aria-modal="true"]'), null);
-      assert.equal(globalThis.document.activeElement, failedRowBtn, '关闭子任务详情后应归还焦点至原触发行');
+      assert.equal(
+        globalThis.document.activeElement,
+        failedRowBtn,
+        '关闭子任务详情后应归还焦点至原触发行',
+      );
 
       // Continue & Diff focus actions work directly from expanded list
       const continueBtn = Array.from(
@@ -688,10 +710,15 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
       const pickOpen = dom.container.querySelector('#room-pick-open') as HTMLButtonElement;
       assert.ok(pickOpen);
       await dom.click(pickOpen);
-      const pickBtn = dom.container.querySelector('#room-pick-bar button[data-pick-agent="ag_b"]') as HTMLButtonElement;
+      const pickBtn = dom.container.querySelector(
+        '#room-pick-bar button[data-pick-agent="ag_b"]',
+      ) as HTMLButtonElement;
       assert.ok(pickBtn);
       await dom.click(pickBtn);
-      assert.match((dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value, /@"Test Auditor" /);
+      assert.match(
+        (dom.container.querySelector('#composer-input') as HTMLTextAreaElement).value,
+        /@"Test Auditor" /,
+      );
     } finally {
       await dom.cleanup();
     }
@@ -765,9 +792,9 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
 
       // 1. 续跑延迟 + 双击防重 + 等待态 + 拒绝回执与重试
       const continueBtn = () =>
-        Array.from(dom.container.querySelectorAll('.delegation-row[data-subtask-id="st_fail"] button')).find(
-          (b) => b.textContent?.includes('续跑'),
-        ) as HTMLButtonElement;
+        Array.from(
+          dom.container.querySelectorAll('.delegation-row[data-subtask-id="st_fail"] button'),
+        ).find((b) => b.textContent?.includes('续跑')) as HTMLButtonElement;
       await dom.click(continueBtn());
       assert.equal(continueBtn().disabled, true, '续跑在途时按钮应禁用进入等待态');
       assert.match(continueBtn().textContent ?? '', /续跑中/);
@@ -785,7 +812,9 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         resolveContinue = null;
         await flushMicrotasks(8);
       });
-      const failRowText = dom.container.querySelector('.delegation-row[data-subtask-id="st_fail"]')?.textContent ?? '';
+      const failRowText =
+        dom.container.querySelector('.delegation-row[data-subtask-id="st_fail"]')?.textContent ??
+        '';
       assert.match(failRowText, /续跑被后端拒绝/);
       assert.match(failRowText, /重试续跑/);
 
@@ -811,15 +840,17 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         await flushMicrotasks(8);
       });
       assert.equal(
-        dom.container.querySelector('.delegation-row[data-subtask-id="st_fail"] .delegation-row-error'),
+        dom.container.querySelector(
+          '.delegation-row[data-subtask-id="st_fail"] .delegation-row-error',
+        ),
         null,
       );
 
       // 2. 暂停延迟 + 双击防重 + 等待态 + 拒绝回执与重试
       const pauseBtn = () =>
-        Array.from(dom.container.querySelectorAll('.delegation-row[data-subtask-id="st_run"] button')).find(
-          (b) => b.textContent?.includes('暂停'),
-        ) as HTMLButtonElement;
+        Array.from(
+          dom.container.querySelectorAll('.delegation-row[data-subtask-id="st_run"] button'),
+        ).find((b) => b.textContent?.includes('暂停')) as HTMLButtonElement;
       await dom.click(pauseBtn());
       assert.equal(pauseBtn().disabled, true, '暂停在途时按钮应禁用进入等待态');
       assert.match(pauseBtn().textContent ?? '', /暂停中/);
@@ -836,7 +867,8 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         resolvePause = null;
         await flushMicrotasks(8);
       });
-      const runRowText = dom.container.querySelector('.delegation-row[data-subtask-id="st_run"]')?.textContent ?? '';
+      const runRowText =
+        dom.container.querySelector('.delegation-row[data-subtask-id="st_run"]')?.textContent ?? '';
       assert.match(runRowText, /暂停服务暂不可用/);
       assert.match(runRowText, /重试暂停/);
 
@@ -858,7 +890,9 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         await flushMicrotasks(8);
       });
       assert.equal(
-        dom.container.querySelector('.delegation-row[data-subtask-id="st_run"] .delegation-row-error'),
+        dom.container.querySelector(
+          '.delegation-row[data-subtask-id="st_run"] .delegation-row-error',
+        ),
         null,
       );
     } finally {
@@ -899,7 +933,13 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
             }
             return makeJsonResponse(
               200,
-              makeDiffPayload('st_fail', 'src/beta-boundary.test.ts', 12, 0, 'export const beta = 2;'),
+              makeDiffPayload(
+                'st_fail',
+                'src/beta-boundary.test.ts',
+                12,
+                0,
+                'export const beta = 2;',
+              ),
             );
           }
           if (url.includes('/api/subtasks/st_done/diff')) {
@@ -916,8 +956,20 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
               headRef: 'HEAD',
               dirtySnapshotCommit: null,
               files: [
-                { path: 'src/alpha-parser.ts', status: 'modified', additions: 5, deletions: 1, previousPath: null },
-                { path: 'src/beta-boundary.test.ts', status: 'modified', additions: 12, deletions: 0, previousPath: null },
+                {
+                  path: 'src/alpha-parser.ts',
+                  status: 'modified',
+                  additions: 5,
+                  deletions: 1,
+                  previousPath: null,
+                },
+                {
+                  path: 'src/beta-boundary.test.ts',
+                  status: 'modified',
+                  additions: 12,
+                  deletions: 0,
+                  previousPath: null,
+                },
               ],
               unifiedDiff:
                 'diff --git a/src/alpha-parser.ts b/src/alpha-parser.ts\n--- a/src/alpha-parser.ts\n+++ b/src/alpha-parser.ts\n@@ -1,1 +1,2 @@\n export const ok = 1;\n+export const alpha = 1;\n' +
@@ -991,7 +1043,11 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
       const wbText1 = dom.container.querySelector('#diff-pane')?.textContent ?? '';
       assert.match(wbText1, /当前范围：子任务「补齐边界测试」变更/);
       assert.match(wbText1, /src\/beta-boundary\.test\.ts/);
-      assert.equal(wbText1.includes('src/alpha-parser.ts'), false, '不应把另一子任务文件混入目标子任务变更');
+      assert.equal(
+        wbText1.includes('src/alpha-parser.ts'),
+        false,
+        '不应把另一子任务文件混入目标子任务变更',
+      );
 
       // 2. 点击 st_done 的「变更」 -> 请求 /api/subtasks/st_done/diff 并仅展示 src/alpha-parser.ts
       const doneDiffBtn = Array.from(
@@ -1009,7 +1065,11 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
       await dom.click(failDiffBtn);
       const wbTextErr = dom.container.querySelector('#diff-pane')?.textContent ?? '';
       assert.match(wbTextErr, /子任务工作树差异读取失败/);
-      assert.equal(wbTextErr.includes('src/alpha-parser.ts'), false, '失败时绝不得回退显示计划总计冒充子任务变更');
+      assert.equal(
+        wbTextErr.includes('src/alpha-parser.ts'),
+        false,
+        '失败时绝不得回退显示计划总计冒充子任务变更',
+      );
 
       const backToPlanBtn = Array.from(
         dom.container.querySelectorAll('.wb-subtask-scope-bar button'),
@@ -1028,7 +1088,12 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
   });
 
   it('B-10 并行运行+待处理+失败交错与折叠后更新：折叠态仍保留可见等待/失败对象与可达决策入口', async () => {
-    const subA: Subtask = { ...subReview, id: 'st_a', title: '任务 A 接口契约', status: 'awaiting_review' };
+    const subA: Subtask = {
+      ...subReview,
+      id: 'st_a',
+      title: '任务 A 接口契约',
+      status: 'awaiting_review',
+    };
     const subB: Subtask = { ...subDone, id: 'st_b', title: '任务 B 并发测试', status: 'running' };
     const subC: Subtask = { ...subFailed, id: 'st_c', title: '任务 C 边界修复', status: 'failed' };
 
@@ -1070,10 +1135,7 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
       planDetailsById: {
         plan_2b2: {
           plan: plan2b2,
-          subtasks: [
-            { ...subA, status: 'running' },
-            subB,
-          ],
+          subtasks: [{ ...subA, status: 'running' }, subB],
           runs: [],
           integrationWorktree: null,
           subtaskWorktrees: [],
@@ -1107,7 +1169,11 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         await flushMicrotasks();
       });
 
-      assert.equal(spineBtn.getAttribute('aria-expanded'), 'false', '更新状态不强制打断用户折叠偏好');
+      assert.equal(
+        spineBtn.getAttribute('aria-expanded'),
+        'false',
+        '更新状态不强制打断用户折叠偏好',
+      );
       assert.match(spineBtn.textContent ?? '', /任务 A 接口契约 · 待审阅/);
       const foldedStrip = dom.container.querySelector('.delegation-folded-attention');
       assert.ok(foldedStrip, '折叠态必须保留待处理任务可见摘要与决策入口');
@@ -1294,11 +1360,16 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         dom.container.querySelector('.wb-subtask-scope-bar'),
         '点击子任务变更后必须停留在子任务范围条，不得被历史作用域选择弹回',
       );
-      assert.match(dom.container.querySelector('.wb-subtask-diff-panel')?.textContent ?? '', /src\/scope-a\.ts/);
+      assert.match(
+        dom.container.querySelector('.wb-subtask-diff-panel')?.textContent ?? '',
+        /src\/scope-a\.ts/,
+      );
 
       // 2) 窄窗（<=1023px）下 diffPaneCollapsed=true 且 splitActivePane='diff' 时仍应拉取子任务差异
       const origMatchMedia = dom.window.matchMedia;
-      (dom.window as unknown as { matchMedia: (q: string) => unknown }).matchMedia = (q: string) => ({
+      (dom.window as unknown as { matchMedia: (q: string) => unknown }).matchMedia = (
+        q: string,
+      ) => ({
         matches: q.includes('1023'),
         media: q,
         onchange: null,
@@ -1312,7 +1383,11 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         calls.length = 0;
         await act(async () => {
           usePlanStore.getState().selectSubtask(null);
-          useAppStore.setState({ diffPaneCollapsed: true, splitActivePane: 'diff', activeDiffScope: 'all_plan' });
+          useAppStore.setState({
+            diffPaneCollapsed: true,
+            splitActivePane: 'diff',
+            activeDiffScope: 'all_plan',
+          });
           await flushMicrotasks(10);
         });
         await dom.render(createElement(RightWorkbench));
@@ -1324,7 +1399,10 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
           calls.some((u) => u.includes('/api/subtasks/st_scope_a/diff')),
           '窄窗 splitActivePane=diff 可见时必须发起子任务 diff 请求，不得因 diffPaneCollapsed=true 永久卡在加载中',
         );
-        assert.match(dom.container.querySelector('.wb-subtask-diff-panel')?.textContent ?? '', /src\/scope-a\.ts/);
+        assert.match(
+          dom.container.querySelector('.wb-subtask-diff-panel')?.textContent ?? '',
+          /src\/scope-a\.ts/,
+        );
       } finally {
         dom.window.matchMedia = origMatchMedia;
       }

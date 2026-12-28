@@ -100,24 +100,17 @@ export function EllipsisText({
 
   if (dynamicSegments !== null) {
     return (
-      <span
-        className={classes.join(' ')}
-        title={text.length > 0 ? text : undefined}
-      >
+      <span className={classes.join(' ')} title={text.length > 0 ? text : undefined}>
         <span className="ui-ellipsis__head">{dynamicSegments.head}</span>
         <span className="ui-ellipsis__tail">{dynamicSegments.tail}</span>
       </span>
     );
   }
 
-  const display =
-    truncate === 'middle' ? formatMiddleEllipsis(text, maxChars ?? 42) : text;
+  const display = truncate === 'middle' ? formatMiddleEllipsis(text, maxChars ?? 42) : text;
 
   return (
-    <span
-      className={classes.join(' ')}
-      title={text.length > 0 ? text : undefined}
-    >
+    <span className={classes.join(' ')} title={text.length > 0 ? text : undefined}>
       {display}
     </span>
   );

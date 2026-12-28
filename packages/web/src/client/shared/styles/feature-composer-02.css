@@ -40,7 +40,9 @@
     text-align: left;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: background-color var(--duration-fast) var(--ease-out-rapid), color var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      color var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-role-menu .pop-item.composer-model-item:hover:not(:disabled),
@@ -142,7 +144,10 @@
     color: var(--text-secondary);
     font-size: var(--fs-code);
     white-space: nowrap;
-    transition: background-color var(--duration-fast) var(--ease-out-rapid), color var(--duration-fast) var(--ease-out-rapid), box-shadow var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      color var(--duration-fast) var(--ease-out-rapid),
+      box-shadow var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-role-menu .composer-effort-btn:hover:not(:disabled) {
@@ -174,7 +179,9 @@
     cursor: pointer;
     list-style: none;
     user-select: none;
-    transition: background-color var(--duration-fast) var(--ease-out-rapid), color var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      background-color var(--duration-fast) var(--ease-out-rapid),
+      color var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-context-disclosure__summary::-webkit-details-marker {
@@ -231,7 +238,9 @@
     font-size: var(--fs-code);
     white-space: nowrap;
     cursor: pointer;
-    transition: color var(--duration-fast) var(--ease-out-rapid), background-color var(--duration-fast) var(--ease-out-rapid);
+    transition:
+      color var(--duration-fast) var(--ease-out-rapid),
+      background-color var(--duration-fast) var(--ease-out-rapid);
   }
 
   .composer-picker-manage-link {

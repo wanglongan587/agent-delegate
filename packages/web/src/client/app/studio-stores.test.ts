@@ -53,10 +53,7 @@ import {
   type WebSocketLike,
   type WsConnectionStatus,
 } from '../shared/api/ws-client.js';
-import {
-  createAppStore,
-  makeScopedDiffKey,
-} from '../shared/state/app-store.js';
+import { createAppStore, makeScopedDiffKey } from '../shared/state/app-store.js';
 import { createChatStore } from '../features/thread-stream/model.js';
 import { createPlanStore } from '../features/plan-dag/model.js';
 import { App } from './App.js';
@@ -237,7 +234,8 @@ describe('ApiClient REST contracts and error handling', () => {
       onUnauthorized: () => {
         unauthorizedCount += 1;
       },
-      fetchImpl: async () => makeMockResponse(401, { code: 'UNAUTHORIZED', message: 'Invalid token' }),
+      fetchImpl: async () =>
+        makeMockResponse(401, { code: 'UNAUTHORIZED', message: 'Invalid token' }),
     });
     await assert.rejects(
       () => unauthClient.getHealth(),
@@ -536,7 +534,13 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
           return makeMockResponse(200, {
             ok: true,
             scannedAt: '2026-11-30T00:00:00.000Z',
-            host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+            host: {
+              platform: 'linux',
+              arch: 'x64',
+              release: '6.6',
+              nodeVersion: 'v22.22.1',
+              isWsl: true,
+            },
             supervisorBackend: 'process_group',
             sqliteWal: true,
             stateDir: '/tmp/state',
@@ -689,7 +693,13 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     const doctorBody = {
       ok: true,
       scannedAt: '2026-11-30T00:00:00.000Z',
-      host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+      host: {
+        platform: 'linux',
+        arch: 'x64',
+        release: '6.6',
+        nodeVersion: 'v22.22.1',
+        isWsl: true,
+      },
       supervisorBackend: 'process_group',
       sqliteWal: true,
       stateDir: '/tmp/state',
@@ -855,7 +865,13 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
           return makeMockResponse(200, {
             ok: true,
             scannedAt: '2026-11-30T00:00:00.000Z',
-            host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+            host: {
+              platform: 'linux',
+              arch: 'x64',
+              release: '6.6',
+              nodeVersion: 'v22.22.1',
+              isWsl: true,
+            },
             supervisorBackend: 'process_group',
             sqliteWal: true,
             stateDir: '/tmp/state',
@@ -1402,7 +1418,9 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
           return makeMockResponse(200, { id: 'ag_1', deleted: true });
         }
         if (url.endsWith('/api/skills') && method === 'POST') {
-          return makeMockResponse(201, { skill: { ...skill1, contentMarkdown: '# TDD', templateFiles: [] } });
+          return makeMockResponse(201, {
+            skill: { ...skill1, contentMarkdown: '# TDD', templateFiles: [] },
+          });
         }
         if (url.endsWith('/api/skills/scan') && method === 'POST') {
           return makeMockResponse(200, {
@@ -1425,7 +1443,9 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
           });
         }
         if (url.endsWith('/api/skills/import') && method === 'POST') {
-          return makeMockResponse(200, { imported: [{ ...skill1, id: 'sk_imp', name: 'local-skill', source: 'imported' }] });
+          return makeMockResponse(200, {
+            imported: [{ ...skill1, id: 'sk_imp', name: 'local-skill', source: 'imported' }],
+          });
         }
         if (url.endsWith('/api/skills/sk_1') && method === 'DELETE') {
           return makeMockResponse(200, { id: 'sk_1', deleted: true });
@@ -1470,10 +1490,14 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     await appStore.getState().updateWorkspace('ws_1', { name: 'Alpha v2' });
     assert.equal(appStore.getState().workspaces[0]?.name, 'Alpha v2');
     await appStore.getState().saveWorkspaceMemory('ws_1', { contentMarkdown: '# Alpha Rules' });
-    const synced = await appStore.getState().syncWorkspaceMemory('ws_1', { direction: 'from_repo' });
+    const synced = await appStore
+      .getState()
+      .syncWorkspaceMemory('ws_1', { direction: 'from_repo' });
     assert.equal(synced.contentMarkdown, '# Synced');
 
-    await appStore.getState().createRosterAgent({ displayName: 'Architect', adapterId: 'claude-code' });
+    await appStore
+      .getState()
+      .createRosterAgent({ displayName: 'Architect', adapterId: 'claude-code' });
     await appStore.getState().updateRosterAgent('ag_1', { enabled: false });
     assert.equal(appStore.getState().rosterAgents[0]?.enabled, false);
 
@@ -1489,9 +1513,13 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     assert.equal(appStore.getState().rosterAgents.length, 1);
 
     // M3 & Agent WS event reducers
-    appStore.getState().handleDomainEvent(makeEnvelope(2, 'workspace.deleted', { workspaceId: 'ws_1' }));
+    appStore
+      .getState()
+      .handleDomainEvent(makeEnvelope(2, 'workspace.deleted', { workspaceId: 'ws_1' }));
     assert.equal(appStore.getState().workspaces.length, 0);
-    appStore.getState().handleDomainEvent(makeEnvelope(3, 'roster_agent.deleted', { rosterAgentId: 'ag_1' }));
+    appStore
+      .getState()
+      .handleDomainEvent(makeEnvelope(3, 'roster_agent.deleted', { rosterAgentId: 'ag_1' }));
     assert.equal(appStore.getState().rosterAgents.length, 0);
     appStore.getState().handleDomainEvent(
       makeEnvelope(4, 'group.turn_state', {
@@ -1624,8 +1652,14 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     };
 
     const planStore = createPlanStore({ getApiClient: () => api });
-    planStore.getState().handleDomainEvent(makeEnvelope(10, 'plan.created', { plan, subtasks: [subtask] }));
-    planStore.getState().handleDomainEvent(makeEnvelope(11, 'subtask_run.started', { planId: 'plan_w', subtaskId: 'st_1', run }));
+    planStore
+      .getState()
+      .handleDomainEvent(makeEnvelope(10, 'plan.created', { plan, subtasks: [subtask] }));
+    planStore
+      .getState()
+      .handleDomainEvent(
+        makeEnvelope(11, 'subtask_run.started', { planId: 'plan_w', subtaskId: 'st_1', run }),
+      );
     planStore.getState().handleDomainEvent(
       makeEnvelope(12, 'subtask.status_changed', {
         planId: 'plan_w',
@@ -1643,12 +1677,14 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       }),
     );
 
-    assert.equal(planStore.getState().planDetailsById['plan_w']?.subtasks[0]?.status, 'merge_conflict');
-    assert.equal(planStore.getState().planDetailsById['plan_w']?.runs.length, 1);
-    assert.deepEqual(
-      planStore.getState().mergeConflictsByPlanId['plan_w']?.[0]?.conflictFiles,
-      ['src/App.tsx'],
+    assert.equal(
+      planStore.getState().planDetailsById['plan_w']?.subtasks[0]?.status,
+      'merge_conflict',
     );
+    assert.equal(planStore.getState().planDetailsById['plan_w']?.runs.length, 1);
+    assert.deepEqual(planStore.getState().mergeConflictsByPlanId['plan_w']?.[0]?.conflictFiles, [
+      'src/App.tsx',
+    ]);
   });
 
   it('appStore auto-dismisses success/info notifications after timeout while keeping warning/error persistent (AUD-P1-08)', async () => {
@@ -1671,7 +1707,10 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     const manualId = appStore.getState().notifications.find((n) => n.title === 'Manual')?.id;
     assert.ok(manualId);
     appStore.getState().dismissNotification(manualId);
-    assert.equal(appStore.getState().notifications.some((n) => n.id === manualId), false);
+    assert.equal(
+      appStore.getState().notifications.some((n) => n.id === manualId),
+      false,
+    );
 
     await new Promise((resolve) => setTimeout(resolve, 60));
 
@@ -1787,8 +1826,14 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     });
 
     await planStore.getState().createPlanPr('plan_pr', { cleanupWorktrees: true });
-    assert.equal(planStore.getState().planDetailsById['plan_pr']?.integrationWorktree?.status, 'cleaned');
-    assert.equal(planStore.getState().planDetailsById['plan_pr']?.plan.integrationWorktreePath, null);
+    assert.equal(
+      planStore.getState().planDetailsById['plan_pr']?.integrationWorktree?.status,
+      'cleaned',
+    );
+    assert.equal(
+      planStore.getState().planDetailsById['plan_pr']?.plan.integrationWorktreePath,
+      null,
+    );
     assert.equal(await planStore.getState().loadPlanDiff('plan_pr'), null);
 
     // loadPlanDetail must populate planDetailsById['plan_other'] without changing selectedPlanId
@@ -2069,7 +2114,13 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
             return makeMockResponse(200, {
               ok: true,
               scannedAt: '2026-12-01T00:00:00.000Z',
-              host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+              host: {
+                platform: 'win32',
+                arch: 'x64',
+                release: '10.0',
+                nodeVersion: 'v22.22.0',
+                isWsl: false,
+              },
               supervisorBackend: 'process_group',
               sqliteWal: true,
               stateDir: 'C:\\state',
@@ -2136,7 +2187,10 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     // 2. Browser #token= fallback when __TAURI_INTERNALS__ is absent
     const winBrowser = new Window({ url: 'http://127.0.0.1:4123/#token=tok_browser_hash' });
     Object.defineProperty(globalThis, 'window', { value: winBrowser, configurable: true });
-    Object.defineProperty(globalThis, 'location', { value: winBrowser.location, configurable: true });
+    Object.defineProperty(globalThis, 'location', {
+      value: winBrowser.location,
+      configurable: true,
+    });
     Object.defineProperty(globalThis, 'history', { value: winBrowser.history, configurable: true });
     Object.defineProperty(globalThis, 'sessionStorage', {
       value: winBrowser.sessionStorage,
@@ -2192,7 +2246,10 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
 
     Object.defineProperty(globalThis, 'window', { value: win, configurable: true });
     Object.defineProperty(globalThis, 'document', { value: win.document, configurable: true });
-    Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: win.localStorage,
+      configurable: true,
+    });
 
     try {
       const scenario1 = {
@@ -2516,7 +2573,10 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     });
     assert.equal(queueRes.queuedCount, 1);
     assert.equal(chatStore.getState().queuedCountByChannel['ch_1'], 1);
-    assert.equal(chatStore.getState().queuedItemsByChannel['ch_1']?.[0]?.preview, 'Follow-up check');
+    assert.equal(
+      chatStore.getState().queuedItemsByChannel['ch_1']?.[0]?.preview,
+      'Follow-up check',
+    );
 
     chatStore.getState().handleDomainEvent(
       makeEnvelope(30, 'channel.queue_updated', {
@@ -2740,7 +2800,8 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
         }
         if (url.includes('/api/workspaces/ws_m3/diff')) {
           const parsed = new URL(url);
-          const scope = (parsed.searchParams.get('scope') ?? 'last_turn') as ScopedDiffResponse['scope'];
+          const scope = (parsed.searchParams.get('scope') ??
+            'last_turn') as ScopedDiffResponse['scope'];
           const snapshotId = parsed.searchParams.get('snapshotId');
           return makeMockResponse(200, {
             ...makeDiff(scope),
@@ -2834,7 +2895,11 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
 
     // 1. loadWorkspaceDiff statOnly
     await appStore.getState().loadWorkspaceDiff('ws_m3', { scope: 'last_turn', statOnly: true });
-    assert.ok(apiCalls.some((c) => c.url.includes('/api/workspaces/ws_m3/diff?scope=last_turn&statOnly=true')));
+    assert.ok(
+      apiCalls.some((c) =>
+        c.url.includes('/api/workspaces/ws_m3/diff?scope=last_turn&statOnly=true'),
+      ),
+    );
     assert.ok(appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]);
 
     // 2. loadWorkspaceDiff with snapshotId sets activeDiffSnapshotId; setActiveDiffScope clears it
@@ -2859,7 +2924,8 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
       hunkKey: 'hk_1',
     });
     assert.equal(
-      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]?.hunks[0]?.decision,
+      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]
+        ?.hunks[0]?.decision,
       'reverted',
     );
 
@@ -2869,7 +2935,8 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
       hunkKey: 'hk_1',
     });
     assert.equal(
-      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]?.hunks[0]?.decision,
+      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]
+        ?.hunks[0]?.decision,
       null,
     );
 
@@ -2896,7 +2963,10 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     });
     assert.equal(appliedCalled, 1);
     assert.equal(planStore.getState().plansByWorkspace['ws_m3']?.[0]?.status, 'merged');
-    assert.equal(planStore.getState().plansByWorkspace['ws_m3']?.[0]?.integrationWorktreePath, null);
+    assert.equal(
+      planStore.getState().plansByWorkspace['ws_m3']?.[0]?.integrationWorktreePath,
+      null,
+    );
 
     // 5. restoreWorktreeSnapshot
     const restored = await appStore.getState().restoreWorktreeSnapshot('ws_m3', 'snap_1');
@@ -3030,9 +3100,11 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     await chatStore.getState().deleteChannel('ch_1');
     assert.equal(chatStore.getState().selectedChannelId, 'ch_2');
 
-    chatStore.getState().handleDomainEvent(
-      makeEnvelope(20, 'channel.deleted', { channelId: 'ch_2', workspaceId: 'ws_w03' }),
-    );
+    chatStore
+      .getState()
+      .handleDomainEvent(
+        makeEnvelope(20, 'channel.deleted', { channelId: 'ch_2', workspaceId: 'ws_w03' }),
+      );
     assert.equal(chatStore.getState().selectedChannelId, 'ch_3');
 
     await chatStore.getState().deleteChannel('ch_3');

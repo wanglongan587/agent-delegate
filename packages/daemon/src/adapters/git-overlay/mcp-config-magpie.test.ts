@@ -5,7 +5,11 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { clampEffortToSupported } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
-import { ensureStateDirectories, initializeStateRoot, resolveStatePaths } from '../../config/index.js';
+import {
+  ensureStateDirectories,
+  initializeStateRoot,
+  resolveStatePaths,
+} from '../../config/index.js';
 import { SqliteStore } from '../sqlite/index.js';
 import { ModelProbeService } from '../../application/doctor/model-probe-service.js';
 import { buildClaudeTurnPlan } from '../drivers/claude-code/claude-config-injector.js';

@@ -179,7 +179,10 @@ async function connectHubClient(url: string, runToken: string): Promise<Client> 
 }
 
 function extractFirstText(result: Awaited<ReturnType<Client['callTool']>>): string {
-  assert.ok('content' in result && Array.isArray(result.content), 'Expected content array in tool result');
+  assert.ok(
+    'content' in result && Array.isArray(result.content),
+    'Expected content array in tool result',
+  );
   const first = result.content[0] as { type?: unknown; text?: unknown } | undefined;
   assert.equal(first?.type, 'text');
   assert.equal(typeof first?.text, 'string');
@@ -251,7 +254,10 @@ describe('McpHubService (M5-C)', () => {
       // 1. Missing X-Delegate-Run-Token -> 401
       const missingRes = await fetch(hubUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       });
       assert.equal(missingRes.status, 401);
@@ -281,7 +287,10 @@ describe('McpHubService (M5-C)', () => {
       assert.equal(bogusRes.status, 401);
 
       // 4. Constant-time authenticateRequest unit check
-      assert.equal(hub.authenticateRequest({ headers: { 'X-Delegate-Run-Token': daemonToken } }).ok, false);
+      assert.equal(
+        hub.authenticateRequest({ headers: { 'X-Delegate-Run-Token': daemonToken } }).ok,
+        false,
+      );
 
       // 5. Valid runToken works, and once revoked returns 401 + reaps session_scoped process
       const runToken = hub.issueRunToken({
@@ -386,10 +395,11 @@ describe('McpHubService (M5-C)', () => {
       const client = await connectHubClient(hubUrl, runToken);
       try {
         const listed = await client.listTools();
-        assert.deepEqual(
-          listed.tools.map((t) => t.name).sort(),
-          ['alpha__allowed_op', 'alpha__search', 'beta__search'],
-        );
+        assert.deepEqual(listed.tools.map((t) => t.name).sort(), [
+          'alpha__allowed_op',
+          'alpha__search',
+          'beta__search',
+        ]);
 
         // Quarantined server (allowedToolsMode: 'allowlist', enabledTools: []) was never spawned!
         assert.equal(fs.existsSync(quarantineBootLog), false);
@@ -409,8 +419,16 @@ describe('McpHubService (M5-C)', () => {
           () => client.callTool({ name: 'gamma__allowed_op', arguments: {} }),
           (err: unknown) => err instanceof McpError && err.code === ErrorCode.InvalidParams,
         );
-        assert.equal(fs.existsSync(forbiddenLog), false, 'Upstream forbidden_op must never be executed');
-        assert.equal(fs.existsSync(quarantineBootLog), false, 'Quarantined server must never be spawned');
+        assert.equal(
+          fs.existsSync(forbiddenLog),
+          false,
+          'Upstream forbidden_op must never be executed',
+        );
+        assert.equal(
+          fs.existsSync(quarantineBootLog),
+          false,
+          'Quarantined server must never be spawned',
+        );
         assert.equal(invokedEvents.length, 0);
 
         // Namespaced calls route cleanly to respective servers & fire onToolInvoked synchronously
@@ -485,10 +503,10 @@ describe('McpHubService (M5-C)', () => {
       const client = await connectHubClient(hubUrl, runToken);
       try {
         const listed = await client.listTools();
-        assert.deepEqual(
-          listed.tools.map((t) => t.name).sort(),
-          [ON_DEMAND_INVOKE_TOOL_NAME, ON_DEMAND_SEARCH_TOOL_NAME],
-        );
+        assert.deepEqual(listed.tools.map((t) => t.name).sort(), [
+          ON_DEMAND_INVOKE_TOOL_NAME,
+          ON_DEMAND_SEARCH_TOOL_NAME,
+        ]);
 
         // search_mcp_tools returns only allowlisted tools
         const searchRes = await client.callTool({
@@ -498,10 +516,10 @@ describe('McpHubService (M5-C)', () => {
         const searchPayload = JSON.parse(extractFirstText(searchRes)) as {
           tools: Array<{ serverName: string; toolName: string }>;
         };
-        assert.deepEqual(
-          searchPayload.tools.map((t) => `${t.serverName}:${t.toolName}`).sort(),
-          ['alpha:allowed_op', 'alpha:crash_mid_turn'],
-        );
+        assert.deepEqual(searchPayload.tools.map((t) => `${t.serverName}:${t.toolName}`).sort(), [
+          'alpha:allowed_op',
+          'alpha:crash_mid_turn',
+        ]);
 
         // Direct call to alpha__allowed_op in on_demand mode is rejected (-32602)
         await assert.rejects(
@@ -593,7 +611,10 @@ describe('McpHubService (M5-C)', () => {
 
     try {
       // 1. Eager mode upstream isError: true must NOT fire onToolInvoked
-      const eagerClient = await connectHubClient(`http://127.0.0.1:${addr.port}/api/mcp/hub`, runToken);
+      const eagerClient = await connectHubClient(
+        `http://127.0.0.1:${addr.port}/api/mcp/hub`,
+        runToken,
+      );
       try {
         const errRes = await eagerClient.callTool({ name: 'alpha__error_op', arguments: {} });
         assert.equal(errRes.isError, true);

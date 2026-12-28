@@ -71,7 +71,11 @@ export function FailureDiagnosticCard({
   readonly rawError: string;
 }): ReactElement {
   return (
-    <div className="execution-failure-card" role="alert" data-failure-category={presentation.category}>
+    <div
+      className="execution-failure-card"
+      role="alert"
+      data-failure-category={presentation.category}
+    >
       <strong className="row-sm">
         <FailureDiagnosticIcon icon={presentation.icon} />
         <span>{presentation.title}</span>
@@ -282,7 +286,9 @@ export function TurnCopyButton({ text }: { readonly text: string }): ReactElemen
       ) : (
         <Copy size={14} strokeWidth={1.5} />
       )}
-      <span>{copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}</span>
+      <span>
+        {copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}
+      </span>
     </button>
   );
 }

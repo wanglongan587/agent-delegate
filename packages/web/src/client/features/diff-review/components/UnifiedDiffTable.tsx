@@ -13,7 +13,11 @@ interface UnifiedDiffTableProps {
   readonly totalDiffLines?: number;
 }
 
-export function UnifiedDiffTable({ lines, filePath, totalDiffLines }: UnifiedDiffTableProps): ReactElement {
+export function UnifiedDiffTable({
+  lines,
+  filePath,
+  totalDiffLines,
+}: UnifiedDiffTableProps): ReactElement {
   const effectiveTotal = totalDiffLines ?? lines.length;
   const highlightEnabled = filePath !== undefined && effectiveTotal <= MAX_HIGHLIGHT_TOTAL_LINES;
 

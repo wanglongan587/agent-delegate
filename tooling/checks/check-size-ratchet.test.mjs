@@ -61,7 +61,10 @@ describe('tooling/checks/check-size-ratchet', () => {
       fs.writeFileSync(path.join(root, 'packages/daemon/dist/bundle.js'), makeLines(3000));
       fs.writeFileSync(
         path.join(root, 'packages/desktop/src-tauri/src/lib.rs'),
-        makeLines(790, 'pub fn ok() {}') + '#[cfg(test)]\nmod tests {\n' + makeLines(400, '// t') + '}\n',
+        makeLines(790, 'pub fn ok() {}') +
+          '#[cfg(test)]\nmod tests {\n' +
+          makeLines(400, '// t') +
+          '}\n',
       );
 
       const res = checkSizeRatchet({ repoRoot: root, baselinePath });

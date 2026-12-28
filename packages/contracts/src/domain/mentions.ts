@@ -58,12 +58,20 @@ function isSafeMentionStartBoundary(content: string, atIndex: number): boolean {
   return !/[A-Za-z0-9_]/.test(prev);
 }
 
-function isSafeMentionEndBoundary(content: string, endIndex: number, matchedToken?: string): boolean {
+function isSafeMentionEndBoundary(
+  content: string,
+  endIndex: number,
+  matchedToken?: string,
+): boolean {
   if (endIndex >= content.length) {
     return true;
   }
   const next = content[endIndex] ?? '';
-  if (matchedToken !== undefined && /\p{Script=Han}$/u.test(matchedToken) && /\p{Script=Han}/u.test(next)) {
+  if (
+    matchedToken !== undefined &&
+    /\p{Script=Han}$/u.test(matchedToken) &&
+    /\p{Script=Han}/u.test(next)
+  ) {
     return true;
   }
   if (/[\p{L}\p{N}_-]/u.test(next)) {
@@ -146,7 +154,11 @@ export function parseAgentMentions(
   }
 
   const quotedLookup = new Map<string, string>();
-  const candidates: Array<{ readonly tokenLower: string; readonly isId: boolean; readonly id: string }> = [];
+  const candidates: Array<{
+    readonly tokenLower: string;
+    readonly isId: boolean;
+    readonly id: string;
+  }> = [];
 
   for (const m of enabledMembers) {
     const nameLower = m.displayName.trim().toLowerCase();
@@ -187,7 +199,10 @@ export function parseAgentMentions(
     if (content[i + 1] === '"') {
       const closeIdx = content.indexOf('"', i + 2);
       if (closeIdx > i + 2) {
-        const inner = content.slice(i + 2, closeIdx).trim().toLowerCase();
+        const inner = content
+          .slice(i + 2, closeIdx)
+          .trim()
+          .toLowerCase();
         const matchedId = quotedLookup.get(inner);
         if (matchedId !== undefined) {
           pushUnique(matchedId);
@@ -203,7 +218,10 @@ export function parseAgentMentions(
         continue;
       }
       const sliceLower = content.slice(i + 1, endIdx).toLowerCase();
-      if (sliceLower === cand.tokenLower && isSafeMentionEndBoundary(content, endIdx, cand.tokenLower)) {
+      if (
+        sliceLower === cand.tokenLower &&
+        isSafeMentionEndBoundary(content, endIdx, cand.tokenLower)
+      ) {
         pushUnique(cand.id);
         i = endIdx - 1;
         break;

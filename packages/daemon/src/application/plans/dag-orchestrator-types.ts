@@ -21,8 +21,15 @@ import type { DriverRunService } from '../runs/index.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import type { StatePaths } from '../../config/index.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
-import type { MessagesRepositoryPort as MessagesRepository, RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository } from '../../ports/repositories.js';
-import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtaskRunsRepositoryPort as SubtaskRunsRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type {
+  MessagesRepositoryPort as MessagesRepository,
+  RoomAgentSessionsRepositoryPort as RoomAgentSessionsRepository,
+} from '../../ports/repositories.js';
+import type {
+  ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  SubtaskRunsRepositoryPort as SubtaskRunsRepository,
+  SubtasksRepositoryPort as SubtasksRepository,
+} from '../../ports/repositories.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
 import type { RequirementCardsRepositoryPort as RequirementCardsRepository } from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';

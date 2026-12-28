@@ -134,7 +134,9 @@ export async function execGitRawWithStdin(
  * FIFO-safe: verifies root `.gitignore`/`.gitattributes`/`.gitmodules` with `lstat` BEFORE
  * calling `git check-ignore`; never opens subdirectories or nested `.gitignore` files.
  */
-export async function collectGitIgnoredTopLevelDirs(gitTopLevel: string): Promise<ReadonlySet<string>> {
+export async function collectGitIgnoredTopLevelDirs(
+  gitTopLevel: string,
+): Promise<ReadonlySet<string>> {
   for (const ctrlName of WORKSPACE_GIT_CONTROL_FILES) {
     if (detectBlockingSpecialEntry(path.join(gitTopLevel, ctrlName)) !== null) {
       return new Set();
@@ -194,9 +196,7 @@ export function hashRegularFileNoFollow(filePath: string): {
   sha256: string;
 } | null {
   const flags =
-    fs.constants.O_RDONLY |
-    (fs.constants.O_NOFOLLOW ?? 0) |
-    (fs.constants.O_NONBLOCK ?? 0);
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
 
   let fd: number;
   try {
@@ -313,10 +313,7 @@ export function worktreeFingerprintsEqual(
       return b.kind === 'dir' && a.nestedGitHead === b.nestedGitHead;
     case 'file':
       return (
-        b.kind === 'file' &&
-        a.size === b.size &&
-        a.execMode === b.execMode &&
-        a.sha256 === b.sha256
+        b.kind === 'file' && a.size === b.size && a.execMode === b.execMode && a.sha256 === b.sha256
       );
   }
 }
@@ -523,9 +520,8 @@ export function captureDirectorySnapshot(
   const tolerateLimit = opts?.tolerateLimitExceeded === true;
   let fileCount = 0;
 
-  const queue: Array<{ readonly dir: string; readonly relPrefix: string; readonly depth: number }> = [
-    { dir: realCwd, relPrefix: '', depth: 0 },
-  ];
+  const queue: Array<{ readonly dir: string; readonly relPrefix: string; readonly depth: number }> =
+    [{ dir: realCwd, relPrefix: '', depth: 0 }];
 
   for (let head = 0; head < queue.length; head += 1) {
     const current = queue[head]!;
@@ -563,7 +559,8 @@ export function captureDirectorySnapshot(
       }
 
       const abs = path.join(current.dir, dirent.name);
-      const rel = current.relPrefix.length === 0 ? dirent.name : `${current.relPrefix}/${dirent.name}`;
+      const rel =
+        current.relPrefix.length === 0 ? dirent.name : `${current.relPrefix}/${dirent.name}`;
 
       if (dirent.isSymbolicLink()) {
         entries.set(rel, { kind: 'symlink', target: fs.readlinkSync(abs) });

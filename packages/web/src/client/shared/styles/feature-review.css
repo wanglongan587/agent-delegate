@@ -82,7 +82,9 @@
   /* ── 全宽审阅 surface ─────────────────────────────────────────────── */
   /* 只保留仍在生产 TSX 里出现的类；旧 v4 全宽审阅骨架（review-full / review-head / review-scope /
      review-filter / review-body / review-diff / review-split）已无任何引用，真实 UI 走 v6-ev-* 与 diff-*。 */
-  .review-head-spacer { flex: 1; }
+  .review-head-spacer {
+    flex: 1;
+  }
 
   .review-file {
     border: 1px solid var(--border-hairline);
@@ -107,9 +109,13 @@
     background: var(--bg-sidebar);
   }
 
-  .review-hunk { border-top: 1px solid var(--border-hairline); }
+  .review-hunk {
+    border-top: 1px solid var(--border-hairline);
+  }
 
-  .review-hunk:first-of-type { border-top: none; }
+  .review-hunk:first-of-type {
+    border-top: none;
+  }
 
   .review-hunk[data-state='rejected'] {
     background: var(--bg-sidebar);
@@ -120,7 +126,11 @@
     color: var(--text-muted);
   }
 
-  .review-hunk-actions { display: inline-flex; gap: 6px; flex: none; }
+  .review-hunk-actions {
+    display: inline-flex;
+    gap: 6px;
+    flex: none;
+  }
 
   .review-comment {
     padding: 10px 12px;
@@ -138,7 +148,10 @@
     color: var(--text-secondary);
   }
 
-  .review-comment-row { display: flex; gap: 8px; }
+  .review-comment-row {
+    display: flex;
+    gap: 8px;
+  }
 
   .review-comment-input {
     flex: 1;
@@ -152,9 +165,17 @@
     font-size: var(--fs-code);
   }
 
-  .review-foot-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .review-foot-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
 
-  .review-foot-note { font-size: var(--fs-code); line-height: 1.6; }
+  .review-foot-note {
+    font-size: var(--fs-code);
+    line-height: 1.6;
+  }
 
   .review-check {
     display: flex;
@@ -175,11 +196,23 @@
     gap: 10px;
   }
 
-  .delivery-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .delivery-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
 
-  .delivery-title { font-size: var(--fs-body); font-weight: 600; }
+  .delivery-title {
+    font-size: var(--fs-body);
+    font-weight: 600;
+  }
 
-  .delivery-totals { display: inline-flex; gap: 6px; margin-left: auto; }
+  .delivery-totals {
+    display: inline-flex;
+    gap: 6px;
+    margin-left: auto;
+  }
 
   .delivery-evidence {
     display: flex;
@@ -189,7 +222,11 @@
     color: var(--text-secondary);
   }
 
-  .delivery-evidence-item b { color: var(--text-muted); font-weight: 500; margin-right: 4px; }
+  .delivery-evidence-item b {
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-right: 4px;
+  }
 
   .delivery-fail-line {
     display: flex;
@@ -203,11 +240,26 @@
     font-size: var(--fs-code);
   }
 
-  .delivery-fail-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .delivery-fail-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
 
-  .delivery-check { display: inline-flex; align-items: center; gap: 6px; }
+  .delivery-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
 
-  .delivery-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .delivery-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
 
   .delivery-note {
     font-size: var(--fs-code);
@@ -229,9 +281,13 @@
     font-size: var(--fs-code);
   }
 
-  .delivery-receipt--merged svg { color: var(--sig-add); }
+  .delivery-receipt--merged svg {
+    color: var(--sig-add);
+  }
 
-  .delivery-receipt--dropped { color: var(--text-secondary); }
+  .delivery-receipt--dropped {
+    color: var(--text-secondary);
+  }
 
   /* ── 回执弹窗 ─────────────────────────────────────────────── */
   .receipt-dialog {
@@ -248,9 +304,19 @@
     gap: 14px;
   }
 
-  .receipt-dialog h2 { margin: 0; font-size: var(--fs-heading); font-weight: 600; }
+  .receipt-dialog h2 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+  }
 
-  .receipt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .receipt-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
 
   .receipt-row {
     display: grid;
@@ -260,13 +326,25 @@
     line-height: 1.6;
   }
 
-  .receipt-row > span { color: var(--text-muted); }
+  .receipt-row > span {
+    color: var(--text-muted);
+  }
 
-  .receipt-row > b { font-weight: 500; overflow-wrap: anywhere; }
+  .receipt-row > b {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
 
-  .receipt-note { font-size: var(--fs-code); margin: 0; }
+  .receipt-note {
+    font-size: var(--fs-code);
+    margin: 0;
+  }
 
-  .receipt-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .receipt-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
 
   /* 侧栏摘要 / DAG（.plan-changes-summary / .summary-* / .plan-dag-*）已无任何 TSX 引用：真实证据台走 v6-dag-* / v6-ev-*。 */
 
@@ -298,7 +376,11 @@
     font-size: var(--fs-code);
   }
 
-  .delivery-fail-subtitle { color: var(--text-secondary); flex: 1; min-width: 0; }
+  .delivery-fail-subtitle {
+    color: var(--text-secondary);
+    flex: 1;
+    min-width: 0;
+  }
 
   /* ── 交付仪式（07 §3.2）：子任务 chip 依次落位 + 计数滚动 + 勾选依次点亮，只播一次 ──
      只动 opacity / transform；用 transition-delay 做错峰（不使用 @keyframes）；
