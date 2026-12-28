@@ -37,7 +37,11 @@ async function handleAbortCommand(ctx: CliExecutionContext): Promise<number> {
       writeErrorLine(ctx.stderr, describeDaemonHttpError(err), target.daemonToken);
       return 1;
     }
-    writeErrorLine(ctx.stderr, err instanceof Error ? err.message : String(err), target.daemonToken);
+    writeErrorLine(
+      ctx.stderr,
+      err instanceof Error ? err.message : String(err),
+      target.daemonToken,
+    );
     return 1;
   }
 }

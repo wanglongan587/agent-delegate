@@ -131,19 +131,22 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
       assert.equal(post2.status, 201);
       assert.equal(post2.json.triggeredTurnLoop, true);
 
-      await d.waitUntil(async () => {
-        const idleCount = wsCollector.events.filter(
-          (ev) =>
-            ev.event_type === 'group.turn_state' &&
-            ev.channel_id === room.id &&
-            ev.payload?.state === 'idle',
-        ).length;
-        if (idleCount <= idleBeforeL1) {
-          return false;
-        }
-        const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
-        return mRes.json.messages.length >= 4;
-      }, { message: 'OpenMaus L1 turn completion' });
+      await d.waitUntil(
+        async () => {
+          const idleCount = wsCollector.events.filter(
+            (ev) =>
+              ev.event_type === 'group.turn_state' &&
+              ev.channel_id === room.id &&
+              ev.payload?.state === 'idle',
+          ).length;
+          if (idleCount <= idleBeforeL1) {
+            return false;
+          }
+          const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
+          return mRes.json.messages.length >= 4;
+        },
+        { message: 'OpenMaus L1 turn completion' },
+      );
 
       const msgs2 = (await d.api('GET', `/api/channels/${room.id}/messages`)).json.messages;
       assert.equal(msgs2[3].senderAgentId, critic.id);
@@ -157,8 +160,14 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
       const routingEvents = wsCollector.events.filter(
         (ev) => ev.event_type === 'group.routing_decision' && ev.channel_id === room.id,
       );
-      assert.ok(routingEvents.some((ev) => ev.payload?.tier === 'L0'), 'Expected L0 routing decision');
-      assert.ok(routingEvents.some((ev) => ev.payload?.tier === 'L1'), 'Expected L1 routing decision');
+      assert.ok(
+        routingEvents.some((ev) => ev.payload?.tier === 'L0'),
+        'Expected L0 routing decision',
+      );
+      assert.ok(
+        routingEvents.some((ev) => ev.payload?.tier === 'L1'),
+        'Expected L1 routing decision',
+      );
 
       // 3. Follow-up @Critic reuses Pi session with incremental delta envelope
       const idleBeforeReuse = wsCollector.events.filter(
@@ -172,19 +181,22 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
         content: '@Critic Follow up strictly on token rotation and README.md',
       });
 
-      await d.waitUntil(async () => {
-        const idleCount = wsCollector.events.filter(
-          (ev) =>
-            ev.event_type === 'group.turn_state' &&
-            ev.channel_id === room.id &&
-            ev.payload?.state === 'idle',
-        ).length;
-        if (idleCount <= idleBeforeReuse) {
-          return false;
-        }
-        const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
-        return mRes.json.messages.length >= 6;
-      }, { message: 'Critic delta session reuse completion' });
+      await d.waitUntil(
+        async () => {
+          const idleCount = wsCollector.events.filter(
+            (ev) =>
+              ev.event_type === 'group.turn_state' &&
+              ev.channel_id === room.id &&
+              ev.payload?.state === 'idle',
+          ).length;
+          if (idleCount <= idleBeforeReuse) {
+            return false;
+          }
+          const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
+          return mRes.json.messages.length >= 6;
+        },
+        { message: 'Critic delta session reuse completion' },
+      );
 
       const detail2 = await d.api('GET', `/api/channels/${room.id}`);
       const criticSession = detail2.json.sessions.find((s) => s.rosterAgentId === critic.id);
@@ -199,7 +211,11 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
         .map((l) => JSON.parse(l))
         .filter((entry) => entry.type === 'message' && entry.message?.role === 'user')
         .map((entry) => entry.message.content.map((c) => c.text ?? '').join('\n'));
-      assert.equal(piUserPrompts.length, 2, `Expected 2 user prompt envelopes in reused Pi session, got ${piUserPrompts.length}`);
+      assert.equal(
+        piUserPrompts.length,
+        2,
+        `Expected 2 user prompt envelopes in reused Pi session, got ${piUserPrompts.length}`,
+      );
       assert.doesNotMatch(
         piUserPrompts[1],
         /Please inspect README\.md and summarize risks/,
@@ -218,21 +234,25 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
         content: '@所有人 Share brief final sign-off',
       });
 
-      await d.waitUntil(async () => {
-        const idleCount = wsCollector.events.filter(
-          (ev) =>
-            ev.event_type === 'group.turn_state' &&
-            ev.channel_id === room.id &&
-            ev.payload?.state === 'idle',
-        ).length;
-        if (idleCount <= idleBeforeEveryone) {
-          return false;
-        }
-        const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
-        return mRes.json.messages.length >= 9;
-      }, { message: '@所有人 broadcast completion' });
+      await d.waitUntil(
+        async () => {
+          const idleCount = wsCollector.events.filter(
+            (ev) =>
+              ev.event_type === 'group.turn_state' &&
+              ev.channel_id === room.id &&
+              ev.payload?.state === 'idle',
+          ).length;
+          if (idleCount <= idleBeforeEveryone) {
+            return false;
+          }
+          const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
+          return mRes.json.messages.length >= 9;
+        },
+        { message: '@所有人 broadcast completion' },
+      );
 
-      const msgsAfterEveryone = (await d.api('GET', `/api/channels/${room.id}/messages`)).json.messages;
+      const msgsAfterEveryone = (await d.api('GET', `/api/channels/${room.id}/messages`)).json
+        .messages;
       const lastTwoSenders = msgsAfterEveryone.slice(-2).map((m) => m.senderAgentId);
       assert.equal(lastTwoSenders.includes(critic.id), true);
       assert.equal(lastTwoSenders.includes(architect.id), true);
@@ -259,7 +279,8 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
           ev.payload?.state === 'idle',
         15_000,
       );
-      const toollessMsgs = (await d.api('GET', `/api/channels/${toollessRoom.id}/messages`)).json.messages;
+      const toollessMsgs = (await d.api('GET', `/api/channels/${toollessRoom.id}/messages`)).json
+        .messages;
       assert.equal(toollessMsgs.length, 2);
       assert.match(toollessMsgs[1].content, /Tools disabled/);
       assert.equal(toollessMsgs[1].metadata?.inspectedFiles, undefined);
@@ -268,7 +289,10 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
       // a simulated direct write by the CLI is caught by post-turn read-only verification and reported as a system error.
       const roRepo = d.createGitRepo({ label: 'm4-ro-group' });
       const roWs = (
-        await d.api('POST', '/api/workspaces', { name: 'M4 Read-Only Group WS', repoPath: roRepo.repoDir })
+        await d.api('POST', '/api/workspaces', {
+          name: 'M4 Read-Only Group WS',
+          repoPath: roRepo.repoDir,
+        })
       ).json.workspace;
       const roRoom = (
         await d.api('POST', `/api/workspaces/${roWs.id}/channels`, {
@@ -278,7 +302,8 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
         })
       ).json.channel;
       await d.api('POST', `/api/channels/${roRoom.id}/messages`, {
-        content: '@Architect [scenario:worktree-edit] [edit:src/group-fix.ts] Apply direct fix in group room',
+        content:
+          '@Architect [scenario:worktree-edit] [edit:src/group-fix.ts] Apply direct fix in group room',
       });
       await wsCollector.waitForEvent(
         (ev) =>

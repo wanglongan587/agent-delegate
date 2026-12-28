@@ -654,7 +654,10 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
       // No leftover temp/backup directories inside skillsDir
       const entries = fs.readdirSync(statePaths.skillsDir);
-      assert.equal(entries.some((e) => e.startsWith('.import.')), false);
+      assert.equal(
+        entries.some((e) => e.startsWith('.import.')),
+        false,
+      );
 
       const importEvents = eventBus
         .listEventsAfter(0)
@@ -728,10 +731,11 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
       const firstBoot = await initializer.initializeOnStartup(zeroDoctor);
       assert.equal(firstBoot.initialized, true);
-      assert.deepEqual(
-        firstBoot.createdSkillIds.slice().sort(),
-        ['builtin_skill_code_review', 'builtin_skill_grilling', 'builtin_skill_tdd'],
-      );
+      assert.deepEqual(firstBoot.createdSkillIds.slice().sort(), [
+        'builtin_skill_code_review',
+        'builtin_skill_grilling',
+        'builtin_skill_tdd',
+      ]);
       assert.equal(firstBoot.createdAgentIds.length, 7);
       assert.equal(firstBoot.updatedAgentIds.length, 0);
       assert.equal(firstBoot.agents.length, 7);
@@ -830,14 +834,18 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
       const upgradeBoot = await initializer.initializeOnStartup(zeroDoctor);
       assert.equal(upgradeBoot.initialized, true);
-      assert.deepEqual(
-        upgradeBoot.createdAgentIds.slice().sort(),
-        ['preset_architect', 'preset_data_compliance', 'preset_product_strategist'],
-      );
+      assert.deepEqual(upgradeBoot.createdAgentIds.slice().sort(), [
+        'preset_architect',
+        'preset_data_compliance',
+        'preset_product_strategist',
+      ]);
       assert.equal(eventBus.getLatestSeqId(), 0);
 
       // Existing user edits and legacy preset_test_expert preserved; deleted v1 preset not resurrected
-      assert.equal(rosterService.getAgent('preset_main_planner').displayName, 'Legacy Custom Planner');
+      assert.equal(
+        rosterService.getAgent('preset_main_planner').displayName,
+        'Legacy Custom Planner',
+      );
       assert.equal(rosterService.getAgent('preset_test_expert').displayName, 'Test Expert');
       assert.equal(store.repos.rosterAgents.findById('preset_backend_executor'), null);
 
@@ -852,10 +860,12 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
     it('keeps Pi available for other presets and repairs a legacy Pi planner only on explicit rebinding', async () => {
       const pi = { adapterId: 'pi', installed: true, authStatus: 'authenticated' } as const;
-      await initializer.initialize(makeDoctorReport([
-        pi,
-        { adapterId: 'codex', installed: true, authStatus: 'unauthenticated' },
-      ]));
+      await initializer.initialize(
+        makeDoctorReport([
+          pi,
+          { adapterId: 'codex', installed: true, authStatus: 'unauthenticated' },
+        ]),
+      );
       const plannerId = 'preset_main_planner';
       assert.equal(rosterService.getAgent(plannerId).enabled, false);
       assert.equal(rosterService.getAgent('preset_code_reviewer').adapterId, 'pi');
@@ -871,7 +881,12 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       });
       const doctor = makeDoctorReport([
         pi,
-        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+        },
       ]);
       const normalInit = await initializer.initialize(doctor);
       assert.deepEqual(normalInit.updatedAgentIds, []);
@@ -994,10 +1009,30 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
     it('diversifies builtin preset bindings across usable engines instead of binding every role to one brand', async () => {
       const doctor = makeDoctorReport([
-        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated', availableModels: ['claude-sonnet-4-5'] },
-        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
-        { adapterId: 'opencode', installed: true, authStatus: 'authenticated', availableModels: ['opencode-default'] },
-        { adapterId: 'pi', installed: true, authStatus: 'authenticated', availableModels: ['pi-default'] },
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['claude-sonnet-4-5'],
+        },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+        },
+        {
+          adapterId: 'opencode',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['opencode-default'],
+        },
+        {
+          adapterId: 'pi',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['pi-default'],
+        },
       ]);
       await initializer.initialize(doctor);
       const agents = rosterService.listAgents().filter((a) => a.isBuiltinPreset);
@@ -1007,8 +1042,14 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         assert.equal(agent.enabled, true, agent.id);
         counts.set(agent.adapterId, (counts.get(agent.adapterId) ?? 0) + 1);
       }
-      assert.ok(counts.size >= 3, `expected >=3 distinct engines across presets, got ${JSON.stringify([...counts])}`);
-      assert.ok(Math.max(...counts.values()) <= 2, `expected balanced spread, got ${JSON.stringify([...counts])}`);
+      assert.ok(
+        counts.size >= 3,
+        `expected >=3 distinct engines across presets, got ${JSON.stringify([...counts])}`,
+      );
+      assert.ok(
+        Math.max(...counts.values()) <= 2,
+        `expected balanced spread, got ${JSON.stringify([...counts])}`,
+      );
       const planner = rosterService.getAgent('preset_main_planner');
       assert.ok(['claude-code', 'codex', 'opencode'].includes(planner.adapterId));
       assert.equal(planner.enabled, true);
@@ -1016,10 +1057,30 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
     it('rebinds builtin presets away from a quota-blocked engine while preserving user-edited metadata', async () => {
       const doctor = makeDoctorReport([
-        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated', availableModels: ['claude-sonnet-4-5'] },
-        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
-        { adapterId: 'opencode', installed: true, authStatus: 'authenticated', availableModels: ['opencode-default'] },
-        { adapterId: 'pi', installed: true, authStatus: 'authenticated', availableModels: ['pi-default'] },
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['claude-sonnet-4-5'],
+        },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+        },
+        {
+          adapterId: 'opencode',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['opencode-default'],
+        },
+        {
+          adapterId: 'pi',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['pi-default'],
+        },
       ]);
       await initializer.initialize(doctor);
       const codexBound = rosterService
@@ -1032,10 +1093,31 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       });
 
       const blockedDoctor = makeDoctorReport([
-        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated', availableModels: ['claude-sonnet-4-5'] },
-        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'], quotaBlocked: true },
-        { adapterId: 'opencode', installed: true, authStatus: 'authenticated', availableModels: ['opencode-default'] },
-        { adapterId: 'pi', installed: true, authStatus: 'authenticated', availableModels: ['pi-default'] },
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['claude-sonnet-4-5'],
+        },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+          quotaBlocked: true,
+        },
+        {
+          adapterId: 'opencode',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['opencode-default'],
+        },
+        {
+          adapterId: 'pi',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['pi-default'],
+        },
       ]);
       const rebound = await initializer.rebindDisabledPresets(blockedDoctor);
       assert.ok(rebound.updatedAgentIds.includes(codexBound!.id));
@@ -1081,7 +1163,9 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
         { adapterId: 'pi', installed: false, authStatus: 'unknown' },
       ]);
-      const unknownRebind = await initializer.rebindDisabledPresets(authUnknownWithReadyAlternative);
+      const unknownRebind = await initializer.rebindDisabledPresets(
+        authUnknownWithReadyAlternative,
+      );
       assert.equal(unknownRebind.updatedAgentIds.includes('preset_architect'), false);
       assert.equal(rosterService.getAgent('preset_architect').adapterId, 'claude-code');
       assert.equal(rosterService.getAgent('preset_architect').model, 'custom-claude-model');
@@ -1090,7 +1174,12 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
     it('leaves disabled builtin presets untouched when zero engines are usable', async () => {
       const codexOnly = makeDoctorReport([
         { adapterId: 'claude-code', installed: true, authStatus: 'unauthenticated' },
-        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+        },
         { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
         { adapterId: 'pi', installed: false, authStatus: 'unknown' },
       ]);
@@ -1149,7 +1238,12 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
       const codexOnly = makeDoctorReport([
         { adapterId: 'claude-code', installed: true, authStatus: 'unauthenticated' },
-        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+        },
         { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
         { adapterId: 'pi', installed: false, authStatus: 'unknown' },
       ]);

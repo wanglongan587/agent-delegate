@@ -23,10 +23,10 @@
     color-scheme: dark;
 
     /* 1. Four Opaque Background Luminance Elevations + Modal Scrim (Dark Cold-Gray) */
-    --bg-canvas: #0B0C0E;
+    --bg-canvas: #0b0c0e;
     --bg-sidebar: #111215;
-    --bg-surface: #17181C;
-    --bg-overlay: #1E2025;
+    --bg-surface: #17181c;
+    --bg-overlay: #1e2025;
     --scrim-backdrop: rgba(0, 0, 0, 0.45);
 
     /* 2. 1px Ultra-Low-Opacity Optical Hairlines & Intent Feedback */
@@ -66,16 +66,16 @@
     --space-6: 24px;
 
     /* 5. Strictly Controlled Semantic Colors (< 3% Non-Alert/Non-Diff Viewport Area) */
-    --accent-ink-invert-bg: #F4F4F6;
-    --accent-ink-invert-fg: #0B0C0E;
-    --accent-ink-invert-hover: #E2E3E8;
-    --semantic-warn-fg: #E5A93B;
+    --accent-ink-invert-bg: #f4f4f6;
+    --accent-ink-invert-fg: #0b0c0e;
+    --accent-ink-invert-hover: #e2e3e8;
+    --semantic-warn-fg: #e5a93b;
     --semantic-warn-bg: rgba(229, 169, 59, 0.12);
     --semantic-warn-border: rgba(229, 169, 59, 0.28);
-    --semantic-danger-fg: #F06A63;
+    --semantic-danger-fg: #f06a63;
     --semantic-danger-bg: rgba(229, 83, 75, 0.12);
     --semantic-danger-border: rgba(229, 83, 75, 0.28);
-    --semantic-success-fg: #3FB950;
+    --semantic-success-fg: #3fb950;
     --semantic-success-bg: rgba(63, 185, 80, 0.12);
     --semantic-success-border: rgba(63, 185, 80, 0.28);
     --diff-add-bg: rgba(63, 185, 80, 0.12);
@@ -94,9 +94,15 @@
     --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.28);
 
     /* 7. Platform-Native ClearType Typography & Layout Invariants (>= 13px UI Text) */
-    --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-    --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-    --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
+    --font-sans:
+      'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Text',
+      'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+    --font-display:
+      'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', -apple-system,
+      BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+    --font-mono:
+      'Cascadia Mono', 'SF Mono', 'Consolas', 'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei UI',
+      ui-monospace, monospace;
 
     --fs-heading: 17px;
     --fs-body: 15px;
@@ -117,13 +123,13 @@
     --z-command: 80;
 
     /* 8. Code Syntax Highlighting & Scrollbars */
-    --tok-kw: #C4B5FD;
-    --tok-str: #7EE787;
+    --tok-kw: #c4b5fd;
+    --tok-str: #7ee787;
     --tok-cmt: var(--text-muted);
-    --tok-num: #F2CC60;
-    --tok-type: #79C0FF;
-    --tok-fn: #A5D6FF;
-    --tok-attr: #FFA657;
+    --tok-num: #f2cc60;
+    --tok-type: #79c0ff;
+    --tok-fn: #a5d6ff;
+    --tok-attr: #ffa657;
 
     --scrollbar-thumb: rgba(255, 255, 255, 0.36);
     --scrollbar-track: transparent;
@@ -178,12 +184,12 @@
     --status-info-border: var(--border-hairline);
     --sig-verify: var(--text-primary);
     --sig-verify-soft: var(--bg-intent-hover);
-    --sig-verify-solid: #2B63F2;
-    --sig-verify-solid-fg: #FFFFFF;
-    --sig-verify-solid-hover: #2152D4;
+    --sig-verify-solid: #2b63f2;
+    --sig-verify-solid-fg: #ffffff;
+    --sig-verify-solid-hover: #2152d4;
     --sig-attend: var(--semantic-warn-fg);
     --sig-attend-ink: var(--semantic-warn-fg);
-    --sig-attend-ink-light: #9A4A06;
+    --sig-attend-ink-light: #9a4a06;
     --sig-attend-soft: var(--semantic-warn-bg);
     --sig-add: var(--semantic-success-fg);
     --sig-add-soft: var(--diff-add-bg);
@@ -191,16 +197,16 @@
     --sig-del-soft: var(--diff-del-bg);
     --sig-run: var(--text-primary);
 
-    --engine-claude-bg: #C96A4B;
-    --engine-claude-fg: #FFFFFF;
-    --engine-codex-bg: #363D4A;
-    --engine-codex-fg: #F3F5F8;
+    --engine-claude-bg: #c96a4b;
+    --engine-claude-fg: #ffffff;
+    --engine-codex-bg: #363d4a;
+    --engine-codex-fg: #f3f5f8;
     --engine-opencode-bg: #526487;
-    --engine-opencode-fg: #FFFFFF;
-    --engine-pi-bg: #7C679B;
-    --engine-pi-fg: #FFFFFF;
-    --engine-antigravity-bg: #4A7DE0;
-    --engine-antigravity-fg: #FFFFFF;
+    --engine-opencode-fg: #ffffff;
+    --engine-pi-bg: #7c679b;
+    --engine-pi-fg: #ffffff;
+    --engine-antigravity-bg: #4a7de0;
+    --engine-antigravity-fg: #ffffff;
 
     accent-color: var(--accent-ink-invert-bg);
   }
@@ -209,10 +215,10 @@
     color-scheme: light;
 
     /* 1. Four Opaque Background Luminance Elevations + Modal Scrim (De-Blued Paper Gray) */
-    --bg-canvas: #FAFAFB;
-    --bg-sidebar: #F3F4F6;
-    --bg-surface: #FFFFFF;
-    --bg-overlay: #FFFFFF;
+    --bg-canvas: #fafafb;
+    --bg-sidebar: #f3f4f6;
+    --bg-surface: #ffffff;
+    --bg-overlay: #ffffff;
     --scrim-backdrop: rgba(15, 17, 21, 0.24);
 
     /* 2. 1px Ultra-Low-Opacity Optical Hairlines & Intent Feedback */
@@ -225,27 +231,27 @@
     /* 3. Three-Tier Readable Text Contrast (94% / 76% / 60% · AA >= 4.5:1) + Disabled/Decorative Separation */
     --text-primary: rgba(15, 17, 21, 0.94);
     --text-secondary: rgba(15, 17, 21, 0.76);
-    --text-muted: rgba(15, 17, 21, 0.60);
+    --text-muted: rgba(15, 17, 21, 0.6);
     --text-disabled: rgba(15, 17, 21, 0.36);
     --icon-muted: rgba(15, 17, 21, 0.44);
 
     /* 5. Controlled Semantic Colors (WCAG >= 4.5:1 Contrast on Light Surfaces) */
     --accent-ink-invert-bg: #141518;
-    --accent-ink-invert-fg: #FAFAFB;
-    --accent-ink-invert-hover: #26282E;
-    --semantic-warn-fg: #9A4A06;
+    --accent-ink-invert-fg: #fafafb;
+    --accent-ink-invert-hover: #26282e;
+    --semantic-warn-fg: #9a4a06;
     --semantic-warn-bg: rgba(154, 74, 6, 0.09);
     --semantic-warn-border: rgba(154, 74, 6, 0.24);
-    --semantic-danger-fg: #B91C1C;
+    --semantic-danger-fg: #b91c1c;
     --semantic-danger-bg: rgba(203, 36, 49, 0.09);
     --semantic-danger-border: rgba(203, 36, 49, 0.24);
-    --semantic-success-fg: #186A2B;
-    --semantic-success-bg: rgba(34, 134, 58, 0.10);
+    --semantic-success-fg: #186a2b;
+    --semantic-success-bg: rgba(34, 134, 58, 0.1);
     --semantic-success-border: rgba(34, 134, 58, 0.24);
-    --diff-add-bg: rgba(34, 134, 58, 0.10);
+    --diff-add-bg: rgba(34, 134, 58, 0.1);
     --diff-del-bg: rgba(203, 36, 49, 0.09);
-    --diff-file-head-bg: #ECEEF2;
-    --diff-hunk-bar-bg: #F3F4F6;
+    --diff-file-head-bg: #eceef2;
+    --diff-hunk-bar-bg: #f3f4f6;
 
     /* 6. Overlay-Only Subtle Light Shadow (prototype two-layer ladder) */
     --shadow-raised: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px -12px rgba(15, 23, 42, 0.18);
@@ -253,23 +259,23 @@
     --shadow-btn: 0 1px 2px rgba(16, 24, 32, 0.035);
 
     /* 8. Code Syntax Highlighting & Scrollbars (Light) */
-    --tok-kw: #6D28D9;
-    --tok-str: #186A2B;
-    --tok-num: #9A4A06;
-    --tok-type: #0369A1;
-    --tok-fn: #1D4ED8;
-    --tok-attr: #9A3412;
+    --tok-kw: #6d28d9;
+    --tok-str: #186a2b;
+    --tok-num: #9a4a06;
+    --tok-type: #0369a1;
+    --tok-fn: #1d4ed8;
+    --tok-attr: #9a3412;
 
-    --engine-claude-bg: #D97757;
-    --engine-claude-fg: #FFFFFF;
-    --engine-codex-bg: #262B35;
-    --engine-codex-fg: #F9FAFB;
+    --engine-claude-bg: #d97757;
+    --engine-claude-fg: #ffffff;
+    --engine-codex-bg: #262b35;
+    --engine-codex-fg: #f9fafb;
     --engine-opencode-bg: #465675;
-    --engine-opencode-fg: #FFFFFF;
-    --engine-pi-bg: #6E5A8A;
-    --engine-pi-fg: #FFFFFF;
-    --engine-antigravity-bg: #3B6FD8;
-    --engine-antigravity-fg: #FFFFFF;
+    --engine-opencode-fg: #ffffff;
+    --engine-pi-bg: #6e5a8a;
+    --engine-pi-fg: #ffffff;
+    --engine-antigravity-bg: #3b6fd8;
+    --engine-antigravity-fg: #ffffff;
 
     --scrollbar-thumb: rgba(15, 17, 21, 0.46);
     --scrollbar-track: transparent;
@@ -278,10 +284,10 @@
   @media (prefers-color-scheme: light) {
     :root:not([data-theme='dark']):not([data-theme='light']) {
       color-scheme: light;
-      --bg-canvas: #FAFAFB;
-      --bg-sidebar: #F3F4F6;
-      --bg-surface: #FFFFFF;
-      --bg-overlay: #FFFFFF;
+      --bg-canvas: #fafafb;
+      --bg-sidebar: #f3f4f6;
+      --bg-surface: #ffffff;
+      --bg-overlay: #ffffff;
       --scrim-backdrop: rgba(15, 17, 21, 0.24);
       --border-hairline: rgba(0, 0, 0, 0.06);
       --border-subtle-emphasis: rgba(0, 0, 0, 0.12);
@@ -290,44 +296,44 @@
       --bg-intent-active: rgba(0, 0, 0, 0.07);
       --text-primary: rgba(15, 17, 21, 0.94);
       --text-secondary: rgba(15, 17, 21, 0.76);
-      --text-muted: rgba(15, 17, 21, 0.60);
+      --text-muted: rgba(15, 17, 21, 0.6);
       --text-disabled: rgba(15, 17, 21, 0.36);
       --icon-muted: rgba(15, 17, 21, 0.44);
       --accent-ink-invert-bg: #141518;
-      --accent-ink-invert-fg: #FAFAFB;
-      --accent-ink-invert-hover: #26282E;
-      --semantic-warn-fg: #9A4A06;
+      --accent-ink-invert-fg: #fafafb;
+      --accent-ink-invert-hover: #26282e;
+      --semantic-warn-fg: #9a4a06;
       --semantic-warn-bg: rgba(154, 74, 6, 0.09);
       --semantic-warn-border: rgba(154, 74, 6, 0.24);
-      --semantic-danger-fg: #B91C1C;
+      --semantic-danger-fg: #b91c1c;
       --semantic-danger-bg: rgba(203, 36, 49, 0.09);
       --semantic-danger-border: rgba(203, 36, 49, 0.24);
-      --semantic-success-fg: #186A2B;
-      --semantic-success-bg: rgba(34, 134, 58, 0.10);
+      --semantic-success-fg: #186a2b;
+      --semantic-success-bg: rgba(34, 134, 58, 0.1);
       --semantic-success-border: rgba(34, 134, 58, 0.24);
-      --diff-add-bg: rgba(34, 134, 58, 0.10);
+      --diff-add-bg: rgba(34, 134, 58, 0.1);
       --diff-del-bg: rgba(203, 36, 49, 0.09);
-      --diff-file-head-bg: #ECEEF2;
-      --diff-hunk-bar-bg: #F3F4F6;
+      --diff-file-head-bg: #eceef2;
+      --diff-hunk-bar-bg: #f3f4f6;
       --shadow-raised: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px -12px rgba(15, 23, 42, 0.18);
       --shadow-overlay: 0 2px 6px rgba(15, 23, 42, 0.08), 0 24px 48px -18px rgba(15, 23, 42, 0.32);
       --shadow-btn: 0 1px 2px rgba(16, 24, 32, 0.035);
-      --tok-kw: #6D28D9;
-      --tok-str: #186A2B;
-      --tok-num: #9A4A06;
-      --tok-type: #0369A1;
-      --tok-fn: #1D4ED8;
-      --tok-attr: #9A3412;
-      --engine-claude-bg: #D97757;
-      --engine-claude-fg: #FFFFFF;
-      --engine-codex-bg: #262B35;
-      --engine-codex-fg: #F9FAFB;
+      --tok-kw: #6d28d9;
+      --tok-str: #186a2b;
+      --tok-num: #9a4a06;
+      --tok-type: #0369a1;
+      --tok-fn: #1d4ed8;
+      --tok-attr: #9a3412;
+      --engine-claude-bg: #d97757;
+      --engine-claude-fg: #ffffff;
+      --engine-codex-bg: #262b35;
+      --engine-codex-fg: #f9fafb;
       --engine-opencode-bg: #465675;
-      --engine-opencode-fg: #FFFFFF;
-      --engine-pi-bg: #6E5A8A;
-      --engine-pi-fg: #FFFFFF;
-      --engine-antigravity-bg: #3B6FD8;
-      --engine-antigravity-fg: #FFFFFF;
+      --engine-opencode-fg: #ffffff;
+      --engine-pi-bg: #6e5a8a;
+      --engine-pi-fg: #ffffff;
+      --engine-antigravity-bg: #3b6fd8;
+      --engine-antigravity-fg: #ffffff;
       --scrollbar-thumb: rgba(15, 17, 21, 0.46);
       --scrollbar-track: transparent;
     }

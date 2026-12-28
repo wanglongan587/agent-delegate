@@ -549,9 +549,7 @@ export function LeftSidebar({ className }: { readonly className?: string }): Rea
             <div className="sidebar-section-head">
               <span>置顶</span>
             </div>
-            <div className="ws-block">
-              {pinnedChannels.map((ch) => renderChannelRow(ch, true))}
-            </div>
+            <div className="ws-block">{pinnedChannels.map((ch) => renderChannelRow(ch, true))}</div>
           </>
         ) : null}
 

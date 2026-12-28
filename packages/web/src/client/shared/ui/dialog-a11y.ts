@@ -50,9 +50,7 @@ export function isNodeLike(value: unknown): value is Node {
 
 export function isHtmlElementLike(value: unknown): value is HTMLElement {
   return (
-    isNodeLike(value) &&
-    value.nodeType === 1 &&
-    typeof (value as HTMLElement).focus === 'function'
+    isNodeLike(value) && value.nodeType === 1 && typeof (value as HTMLElement).focus === 'function'
   );
 }
 
@@ -82,7 +80,8 @@ export function isElementFocusable(el: HTMLElement | null): el is HTMLElement {
     return false;
   }
   const win = el.ownerDocument?.defaultView ?? globalThis.window;
-  const getStyle = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
+  const getStyle =
+    typeof win?.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
   if (getStyle !== null) {
     const ownStyle = getStyle(el);
     if (ownStyle.visibility === 'hidden' || ownStyle.visibility === 'collapse') {
@@ -105,19 +104,14 @@ export function isElementFocusable(el: HTMLElement | null): el is HTMLElement {
 }
 
 export function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => isElementFocusable(el),
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) =>
+    isElementFocusable(el),
   );
 }
 
 function isFormControl(el: HTMLElement): boolean {
   const tag = el.tagName.toUpperCase();
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    el.isContentEditable === true
-  );
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
 }
 
 function isDangerAction(el: HTMLElement): boolean {
@@ -345,7 +339,8 @@ export function restoreFocusAfterOverlayClose(
   if (nextRoot !== null) {
     const focusables = getFocusableElements(nextRoot);
     const nonClose = focusables.find((el) => !el.hasAttribute('data-dialog-close'));
-    const fallbackTarget = nonClose ?? focusables[0] ?? (isElementFocusable(nextRoot) ? nextRoot : null);
+    const fallbackTarget =
+      nonClose ?? focusables[0] ?? (isElementFocusable(nextRoot) ? nextRoot : null);
     fallbackTarget?.focus();
     return;
   }

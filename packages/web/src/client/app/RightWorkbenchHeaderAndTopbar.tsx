@@ -179,7 +179,9 @@ export function RightWorkbenchHeaderAndTopbar({
                     const nextTab = allTabs[nextIdx]![0];
                     onSelectEvidenceTab(nextTab);
                     const tablist = ev.currentTarget.closest('[role="tablist"]');
-                    tablist?.querySelector<HTMLButtonElement>(`[data-ev-tab="${nextTab}"]`)?.focus();
+                    tablist
+                      ?.querySelector<HTMLButtonElement>(`[data-ev-tab="${nextTab}"]`)
+                      ?.focus();
                   }}
                 >
                   {label}
@@ -192,18 +194,16 @@ export function RightWorkbenchHeaderAndTopbar({
         <button
           id="btn-wb-maximize"
           type="button"
-          className={workbenchMaximized ? 'btn btn--sm v6-ev-back-btn' : 'wb-icon-btn v6-ev-max-quiet'}
+          className={
+            workbenchMaximized ? 'btn btn--sm v6-ev-back-btn' : 'wb-icon-btn v6-ev-max-quiet'
+          }
           title={workbenchMaximized ? '返回对话 (Esc)' : '全宽审阅'}
           aria-label={workbenchMaximized ? '返回对话' : '最大化查看器'}
           aria-pressed={workbenchMaximized}
           onClick={() => {
             if (workbenchMaximized) {
               exitMaximized();
-            } else if (
-              hasChannelPlan &&
-              effectivePlanId !== null &&
-              selectedWorkspaceId !== null
-            ) {
+            } else if (hasChannelPlan && effectivePlanId !== null && selectedWorkspaceId !== null) {
               void useReviewStore
                 .getState()
                 .openReview(effectivePlanId, selectedWorkspaceId, effectiveChannelId, {
@@ -294,7 +294,8 @@ export function RightWorkbenchHeaderAndTopbar({
                         const nextTab = visibleSubTabs[nextIdx]!;
                         activateTab(channelKey, nextTab.id);
                         const tablist = ev.currentTarget.closest('[role="tablist"]');
-                        const buttons = tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                        const buttons =
+                          tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
                         buttons?.[nextIdx]?.focus();
                       }}
                       onDoubleClick={() => {
@@ -310,13 +311,33 @@ export function RightWorkbenchHeaderAndTopbar({
                       }}
                     >
                       {tab.kind === 'all_changes' ? (
-                        <Layers size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        <Layers
+                          size={13}
+                          strokeWidth={1.6}
+                          className="shrink-0"
+                          aria-hidden="true"
+                        />
                       ) : tab.mode === 'diff' ? (
-                        <FileDiff size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        <FileDiff
+                          size={13}
+                          strokeWidth={1.6}
+                          className="shrink-0"
+                          aria-hidden="true"
+                        />
                       ) : isMarkdownFilePath(tab.path) ? (
-                        <FileText size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        <FileText
+                          size={13}
+                          strokeWidth={1.6}
+                          className="shrink-0"
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <FileCode size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        <FileCode
+                          size={13}
+                          strokeWidth={1.6}
+                          className="shrink-0"
+                          aria-hidden="true"
+                        />
                       )}
                       <span className="wb-tab-label">{label}</span>
                     </button>

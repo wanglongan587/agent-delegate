@@ -10,16 +10,7 @@ import {
   type TaskDifficulty,
   type TaskRoutingRule,
 } from '@agent-delegate/contracts';
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  Check,
-  Plus,
-  ShieldCheck,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Check, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { Button } from '../../shared/ui/index.js';
@@ -41,7 +32,6 @@ interface RoutingRuleListCardProps {
   readonly onMoveRule: (index: number, delta: -1 | 1) => void;
   readonly onRemoveRule: (ruleId: string) => void;
   readonly onUpdateRule: (ruleId: string, updater: (r: TaskRoutingRule) => TaskRoutingRule) => void;
-  readonly onSelectRule?: (ruleId: string) => void;
 }
 
 export function RoutingRuleListCard({
@@ -54,7 +44,6 @@ export function RoutingRuleListCard({
   onMoveRule,
   onRemoveRule,
   onUpdateRule,
-  onSelectRule,
 }: RoutingRuleListCardProps): ReactElement {
   const [addingCondRuleId, setAddingCondRuleId] = useState<string | null>(null);
   const [newCondKind, setNewCondKind] = useState<RoutingConditionChip['kind']>('category');
@@ -108,9 +97,7 @@ export function RoutingRuleListCard({
     <div className="routing-card">
       <div className="routing-card__head">
         <div>
-          <h3 className="routing-card__title">
-            派工规则（从上往下优先匹配 · First-Match-Wins）
-          </h3>
+          <h3 className="routing-card__title">派工规则（从上往下优先匹配 · First-Match-Wins）</h3>
           <p className="routing-card__sub">
             同一规则左侧多个条件需同时满足；右侧按顺序配置首选角色与限流备选链，并可挂载完工后独立代码审核。
           </p>
@@ -141,12 +128,7 @@ export function RoutingRuleListCard({
                 key={rule.id}
                 role="listitem"
                 data-rule-id={rule.id}
-                className={`routing-rule-row${isHighlighted ? ' is-highlighted' : ''}${!rule.enabled ? ' is-disabled' : ''}${onSelectRule ? ' is-previewable' : ''}`}
-                onClick={(ev) => {
-                  if (!onSelectRule) return;
-                  if ((ev.target as HTMLElement).closest('button, input, select, textarea, a')) return;
-                  onSelectRule(rule.id);
-                }}
+                className={`routing-rule-row${isHighlighted ? ' is-highlighted' : ''}${!rule.enabled ? ' is-disabled' : ''}`}
               >
                 <div className="routing-rule-row__head">
                   <div className="routing-rule-row__title-wrap">

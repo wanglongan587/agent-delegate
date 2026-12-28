@@ -13,7 +13,10 @@ interface EmptyThreadStarterProps {
   readonly hasExistingDraft?: boolean;
   readonly onOpenWorkspaceImport: () => void;
   readonly onOpenEnginesSettings: () => void;
-  readonly onQuickCreateChannel: (type: 'planner' | 'group', isolationMode?: 'local' | 'worktree') => void;
+  readonly onQuickCreateChannel: (
+    type: 'planner' | 'group',
+    isolationMode?: 'local' | 'worktree',
+  ) => void;
   readonly onSelectStarterPrompt: (prompt: string) => void;
 }
 
@@ -117,16 +120,19 @@ export function EmptyThreadStarter({
             type="button"
             className="btn starter-item v6-start-btn"
             title={
-              hasExistingDraft
-                ? '草稿已有内容，点击不会覆盖现有草稿'
-                : `填入草稿：${st.prompt}`
+              hasExistingDraft ? '草稿已有内容，点击不会覆盖现有草稿' : `填入草稿：${st.prompt}`
             }
             onClick={() => onSelectStarterPrompt(st.prompt)}
           >
             {isRoom ? (
               <Users size={15} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
             ) : (
-              <ListChecks size={15} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
+              <ListChecks
+                size={15}
+                strokeWidth={1.6}
+                className="muted shrink-0"
+                aria-hidden="true"
+              />
             )}
             <span>{st.title}</span>
             <ArrowRight size={14} strokeWidth={1.6} className="v6-start-arrow shrink-0" />

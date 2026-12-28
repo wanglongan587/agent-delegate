@@ -10,7 +10,10 @@ import {
   type RosterAgent,
 } from '@agent-delegate/contracts';
 import type { DriverRunService } from '../runs/index.js';
-import type { ChannelMembersRepositoryPort as ChannelMembersRepository, ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
+import type {
+  ChannelMembersRepositoryPort as ChannelMembersRepository,
+  ChannelsRepositoryPort as ChannelsRepository,
+} from '../../ports/repositories.js';
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 import type { RequirementCardsRepositoryPort as RequirementCardsRepository } from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';

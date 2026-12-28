@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { Channel, Message, RosterAgent, ScopedDiffResponse, Skill, Workspace } from '@agent-delegate/contracts';
+import type {
+  Channel,
+  Message,
+  RosterAgent,
+  ScopedDiffResponse,
+  Skill,
+  Workspace,
+} from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { App } from './App.js';
@@ -336,7 +343,9 @@ describe('M4 Challenger Web Regression Probes', () => {
       getToken: () => 'tok_sk',
       fetchImpl: async (url, init) => {
         if (url.endsWith(`/api/channels/${ch.id}/messages`) && init?.method === 'POST') {
-          sentPayloads.push(JSON.parse(String(init.body ?? '{}')) as { mentionedSkillIds?: readonly string[] });
+          sentPayloads.push(
+            JSON.parse(String(init.body ?? '{}')) as { mentionedSkillIds?: readonly string[] },
+          );
           return makeJsonResponse(201, {
             message: {
               id: 1,
@@ -606,7 +615,13 @@ describe('M4 Challenger Web Regression Probes', () => {
             return makeJsonResponse(200, {
               ok: true,
               scannedAt: '2026-12-06T00:00:00.000Z',
-              host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+              host: {
+                platform: 'win32',
+                arch: 'x64',
+                release: '10.0',
+                nodeVersion: 'v22.22.0',
+                isWsl: false,
+              },
               supervisorBackend: 'process_group',
               sqliteWal: true,
               stateDir: 'C:/state',
@@ -621,7 +636,10 @@ describe('M4 Challenger Web Regression Probes', () => {
             return makeJsonResponse(200, { workspaceId: 'ws_m4_ch', mark: null, diff: baseDiff });
           }
           if (url.includes('/diff/revert')) {
-            return makeJsonResponse(409, { code: 'REVERT_CONFLICT', message: 'External edit mismatch' });
+            return makeJsonResponse(409, {
+              code: 'REVERT_CONFLICT',
+              message: 'External edit mismatch',
+            });
           }
           if (url.includes('/diff')) {
             diffRefreshCount += 1;
@@ -673,7 +691,9 @@ describe('M4 Challenger Web Regression Probes', () => {
         (b) => b.textContent?.trim() === '还原',
       )!;
       await dom.click(revertBtn);
-      const confirmRevertBtn = globalThis.document.querySelector('button[data-act="confirm-revert"]')!;
+      const confirmRevertBtn = globalThis.document.querySelector(
+        'button[data-act="confirm-revert"]',
+      )!;
       await dom.click(confirmRevertBtn);
       assert.ok(diffRefreshCount > beforeConflict);
       assert.equal(block.textContent?.includes('已还原'), false);

@@ -161,9 +161,7 @@ export async function waitForNewRunId(
     const events = await listEvents(handle);
     const starts = events.filter(
       (e) =>
-        e.event_type === 'run.starting' &&
-        e.run_id !== null &&
-        !exclude.includes(e.run_id ?? ''),
+        e.event_type === 'run.starting' && e.run_id !== null && !exclude.includes(e.run_id ?? ''),
     );
     for (let i = starts.length - 1; i >= 0; i -= 1) {
       const runId = starts[i]?.run_id;

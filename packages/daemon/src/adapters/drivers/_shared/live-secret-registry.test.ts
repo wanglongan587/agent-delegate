@@ -28,7 +28,10 @@ describe('W2 B1 LiveSecretRegistry', () => {
     const removeA = registry.add('AAAAAAAAAAAAAAAAAAAAAAAA');
     const removeB = registry.add('BBBBBBBBBBBBBBBBBBBB');
     assert.equal(registry.size, 2);
-    assert.deepEqual(new Set(registry.list()), new Set(['AAAAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBB']));
+    assert.deepEqual(
+      new Set(registry.list()),
+      new Set(['AAAAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBB']),
+    );
 
     removeA();
     assert.equal(registry.size, 1);

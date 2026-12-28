@@ -29,10 +29,7 @@ export function createReviewLoadActions(
     workspaceId: string | null,
     channelId: string | null,
   ) => boolean,
-): Pick<
-  ReviewStore,
-  'openReview' | 'closeReview' | 'prepare' | 'loadReview' | 'refreshReadiness'
-> {
+): Pick<ReviewStore, 'openReview' | 'closeReview' | 'prepare' | 'loadReview' | 'refreshReadiness'> {
   return {
     async openReview(planId, workspaceId, channelId, options) {
       const shouldMaximize = options?.maximize !== false;
@@ -124,9 +121,7 @@ export function createReviewLoadActions(
       const cur = get();
       if (cur.open) {
         const sameTarget =
-          cur.planId === planId &&
-          cur.workspaceId === workspaceId &&
-          cur.channelId === channelId;
+          cur.planId === planId && cur.workspaceId === workspaceId && cur.channelId === channelId;
         if (!sameTarget) {
           return;
         }

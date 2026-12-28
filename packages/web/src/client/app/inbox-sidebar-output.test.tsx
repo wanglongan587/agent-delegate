@@ -19,11 +19,7 @@ import { App } from './App.js';
 import { ApiClient } from '../shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from '../shared/api/auth.js';
 import type { InboxModel } from '../shared/lib/inbox-model.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
@@ -160,7 +156,8 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     document: win.document,
     navigator: win.navigator,
     HTMLElement: win.HTMLElement,
-    HTMLDialogElement: (win as unknown as Record<string, unknown>)['HTMLDialogElement'] ?? win.HTMLElement,
+    HTMLDialogElement:
+      (win as unknown as Record<string, unknown>)['HTMLDialogElement'] ?? win.HTMLElement,
     HTMLButtonElement: win.HTMLButtonElement,
     HTMLSelectElement: win.HTMLSelectElement,
     HTMLInputElement: win.HTMLInputElement,
@@ -173,7 +170,8 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     KeyboardEvent: win.KeyboardEvent,
     MouseEvent: win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -221,7 +219,9 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     },
     async click(el: Element) {
       await act(async () => {
-        el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+        el.dispatchEvent(
+          new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event,
+        );
         await flushMicrotasks();
       });
     },
@@ -552,7 +552,12 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
         if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
         if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
         if (url.includes('/api/drivers/models')) {
-          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-17T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
         }
         if (url.includes('/api/permissions/') && url.endsWith('/resolve')) {
           const reqId = url.split('/api/permissions/')[1]?.split('/')[0] ?? '';
@@ -560,9 +565,12 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
           resolvedDecisions.push({ requestId: reqId, decision: body.decision });
           return makeJsonResponse(200, { ok: true });
         }
-        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
-        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages: [] });
-        if (url.includes('/api/channels/ch_room/messages')) return makeJsonResponse(200, { messages: [] });
+        if (url.endsWith('/api/workspaces'))
+          return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.includes('/api/channels/ch_thread/messages'))
+          return makeJsonResponse(200, { messages: [] });
+        if (url.includes('/api/channels/ch_room/messages'))
+          return makeJsonResponse(200, { messages: [] });
         if (url.endsWith('/api/channels/ch_thread')) {
           return makeJsonResponse(200, { channel: threadCh, members: [], sessions: [] });
         }
@@ -619,13 +627,22 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       });
 
       // Sidebar shows v6 brand, surfaces, blocking count (2, NOT 3), engine pill (3/4)
-      assert.match(dom.container.querySelector('.v6-brand-name')?.textContent ?? '', /Agent Delegate/);
+      assert.match(
+        dom.container.querySelector('.v6-brand-name')?.textContent ?? '',
+        /Agent Delegate/,
+      );
       const inboxNav = dom.container.querySelector('#nav-surface-inbox')!;
       assert.ok(inboxNav);
       assert.equal(inboxNav.querySelector('.attend-count')?.textContent?.trim(), '2');
       assert.equal(dom.container.querySelector('#nav-surface-threads'), null);
-      assert.equal(dom.container.querySelector('#nav-surface-rooms .v6-surface-count')?.textContent?.trim(), '1');
-      assert.match(dom.container.querySelector('.v6-engine-pill')?.textContent ?? '', /3\/4.*引擎可用/);
+      assert.equal(
+        dom.container.querySelector('#nav-surface-rooms .v6-surface-count')?.textContent?.trim(),
+        '1',
+      );
+      assert.match(
+        dom.container.querySelector('.v6-engine-pill')?.textContent ?? '',
+        /3\/4.*引擎可用/,
+      );
 
       // Click 收件箱 -> opens full Scheme A dual-column InboxView
       await act(async () => {
@@ -639,7 +656,10 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       assert.equal(dom.container.querySelectorAll('.desk-ticket').length, 2);
 
       // First item (permission) is selected in detail panel with command shell & primary 仅允许本次
-      assert.match(dom.container.querySelector('.desk-shell code')?.textContent ?? '', /git push origin main/);
+      assert.match(
+        dom.container.querySelector('.desk-shell code')?.textContent ?? '',
+        /git push origin main/,
+      );
       assert.match(
         dom.container.querySelector('.desk-decision h2')?.textContent ?? '',
         /允许推送变更到远程 main 分支吗？/,
@@ -657,7 +677,10 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
 
       // Keyboard ArrowDown moves selection to the 2nd blocking item (plan approval)
       await dom.key(dom.window.document, 'ArrowDown');
-      assert.match(dom.container.querySelector('.desk-decision h2')?.textContent ?? '', /升级 Vitest 到 3\.x/);
+      assert.match(
+        dom.container.querySelector('.desk-decision h2')?.textContent ?? '',
+        /升级 Vitest 到 3\.x/,
+      );
 
       // While a modal ([aria-modal="true"]) is open, ArrowUp must NOT leak to Inbox selection
       await act(async () => {
@@ -677,7 +700,10 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
 
       // Keyboard ArrowUp returns to the 1st item (permission)
       await dom.key(dom.window.document, 'ArrowUp');
-      assert.match(dom.container.querySelector('.desk-shell code')?.textContent ?? '', /git push origin main/);
+      assert.match(
+        dom.container.querySelector('.desk-shell code')?.textContent ?? '',
+        /git push origin main/,
+      );
 
       // Clicking 本会话允许… opens native <dialog> confirmation before resolving
       await dom.click(dom.container.querySelector('[data-act="desk-perm-allow-session"]')!);
@@ -686,7 +712,9 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       assert.equal(resolvedDecisions.length, 0);
 
       // Cancel dialog -> still not resolved; then click primary 仅允许本次
-      const cancelBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent?.includes('取消'))!;
+      const cancelBtn = [...dialog.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('取消'),
+      )!;
       await dom.click(cancelBtn);
       assert.equal(dialog.hasAttribute('open'), false);
 
@@ -697,7 +725,10 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       const historyTab = dom.container.querySelector('[data-desk-group="history"]')!;
       assert.match(historyTab.textContent ?? '', /已处理.*1/);
       await dom.click(historyTab);
-      assert.match(dom.container.querySelector('.desk-outcome-bar')?.textContent ?? '', /已允许本次/);
+      assert.match(
+        dom.container.querySelector('.desk-outcome-bar')?.textContent ?? '',
+        /已允许本次/,
+      );
 
       // Running strip shows live agent row; single-click 插话 immediately reveals input (no double-click!)
       assert.match(dom.container.querySelector('.desk-activity')?.textContent ?? '', /正在运行.*1/);
@@ -709,7 +740,11 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
         '单击插话应立即展开输入框，不需要点两次',
       );
       await dom.click(dom.container.querySelector('.desk-active-steer [data-act="steer-cancel"]')!);
-      assert.equal(dom.container.querySelector('.desk-active-steer'), null, '点击取消应收起整条插话区');
+      assert.equal(
+        dom.container.querySelector('.desk-active-steer'),
+        null,
+        '点击取消应收起整条插话区',
+      );
 
       // Stop dialog on running row warns honestly about queued messages (Contract B-05)
       await act(async () => {
@@ -760,20 +795,29 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
           });
         }
         if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
-        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/workspaces'))
+          return makeJsonResponse(200, { workspaces: [sampleWs] });
         if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
         if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
         if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
         if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
-        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages });
+        if (url.includes('/api/channels/ch_thread/messages'))
+          return makeJsonResponse(200, { messages });
         if (url.endsWith('/api/channels/ch_thread')) {
           return makeJsonResponse(200, { channel: threadCh, members: [], sessions: [] });
         }
         if (url.includes('/subtasks/') && url.includes('/logs')) {
-          return makeJsonResponse(200, { subtaskId: 'st_1', run: null, verifyOutputTail: null, entries: [] });
+          return makeJsonResponse(200, {
+            subtaskId: 'st_1',
+            run: null,
+            verifyOutputTail: null,
+            entries: [],
+          });
         }
-        if (url.includes('/api/workspaces/ws_v6/channels')) return makeJsonResponse(200, { channels: [threadCh, roomCh] });
-        if (url.includes('/api/workspaces/ws_v6/plans')) return makeJsonResponse(200, { plans: [samplePlan] });
+        if (url.includes('/api/workspaces/ws_v6/channels'))
+          return makeJsonResponse(200, { channels: [threadCh, roomCh] });
+        if (url.includes('/api/workspaces/ws_v6/plans'))
+          return makeJsonResponse(200, { plans: [samplePlan] });
         if (url.endsWith('/api/plans/plan_v6')) {
           return makeJsonResponse(200, {
             plan: samplePlan,
@@ -805,7 +849,12 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
         if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
         if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
         if (url.includes('/api/drivers/models')) {
-          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-17T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
         }
         if (url.includes('/api/runtime/status')) {
           return makeJsonResponse(200, {
@@ -951,7 +1000,9 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
         useAppStore.setState({ wsStatus: 'DISCONNECTED' });
         await flushMicrotasks();
       });
-      const offlineBanner = dom.container.querySelector('[data-testid="connection-status-banner"]')!;
+      const offlineBanner = dom.container.querySelector(
+        '[data-testid="connection-status-banner"]',
+      )!;
       assert.ok(offlineBanner, 'WS 连接从 LIVE 断开后必须展示离线/断连状态条');
       assert.match(offlineBanner.textContent ?? '', /实时连接已断开/);
       await act(async () => {
@@ -982,17 +1033,21 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
           });
         }
         if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
-        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/workspaces'))
+          return makeJsonResponse(200, { workspaces: [sampleWs] });
         if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
         if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
         if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
         if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
-        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages: [] });
+        if (url.includes('/api/channels/ch_thread/messages'))
+          return makeJsonResponse(200, { messages: [] });
         if (url.endsWith('/api/channels/ch_thread')) {
           return makeJsonResponse(200, { channel: threadCh, members: [], sessions: [] });
         }
-        if (url.includes('/api/workspaces/ws_v6/channels')) return makeJsonResponse(200, { channels: [threadCh] });
-        if (url.includes('/api/workspaces/ws_v6/plans')) return makeJsonResponse(200, { plans: [samplePlan] });
+        if (url.includes('/api/workspaces/ws_v6/channels'))
+          return makeJsonResponse(200, { channels: [threadCh] });
+        if (url.includes('/api/workspaces/ws_v6/plans'))
+          return makeJsonResponse(200, { plans: [samplePlan] });
         if (url.endsWith('/api/plans/plan_v6')) {
           return makeJsonResponse(200, {
             plan: samplePlan,
@@ -1005,7 +1060,12 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
         if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
         if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
         if (url.includes('/api/drivers/models')) {
-          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-17T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
         }
         if (url.includes('/api/runtime/status')) {
           return makeJsonResponse(200, {
@@ -1080,17 +1140,21 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
           });
         }
         if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
-        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/workspaces'))
+          return makeJsonResponse(200, { workspaces: [sampleWs] });
         if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
         if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
         if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
         if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
-        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages: [] });
+        if (url.includes('/api/channels/ch_thread/messages'))
+          return makeJsonResponse(200, { messages: [] });
         if (url.endsWith('/api/channels/ch_thread')) {
           return makeJsonResponse(200, { channel: threadCh, members: [], sessions: [] });
         }
-        if (url.includes('/api/workspaces/ws_v6/channels')) return makeJsonResponse(200, { channels: [threadCh] });
-        if (url.includes('/api/workspaces/ws_v6/plans')) return makeJsonResponse(200, { plans: [samplePlan] });
+        if (url.includes('/api/workspaces/ws_v6/channels'))
+          return makeJsonResponse(200, { channels: [threadCh] });
+        if (url.includes('/api/workspaces/ws_v6/plans'))
+          return makeJsonResponse(200, { plans: [samplePlan] });
         if (url.endsWith('/api/plans/plan_v6')) {
           return makeJsonResponse(200, {
             plan: samplePlan,
@@ -1103,7 +1167,12 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
         if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
         if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
         if (url.includes('/api/drivers/models')) {
-          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-17T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
         }
         if (url.includes('/api/runtime/status')) {
           return makeJsonResponse(200, {
@@ -1269,7 +1338,8 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
           });
         }
         if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
-        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/workspaces'))
+          return makeJsonResponse(200, { workspaces: [sampleWs] });
         if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
         if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
         if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
@@ -1281,7 +1351,12 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
         if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
         if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
         if (url.includes('/api/drivers/models')) {
-          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-17T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
         }
         if (url.includes('/api/runtime/status')) {
           return makeJsonResponse(200, {
@@ -1416,7 +1491,8 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
           });
         }
         if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
-        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/workspaces'))
+          return makeJsonResponse(200, { workspaces: [sampleWs] });
         if (url.endsWith('/api/roster-agents')) {
           return makeJsonResponse(200, { agents: [proAgent, conAgent] });
         }
@@ -1437,7 +1513,8 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
             readonlyIntegrations: [],
           });
         }
-        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages: [] });
+        if (url.includes('/api/channels/ch_thread/messages'))
+          return makeJsonResponse(200, { messages: [] });
         if (url.includes('/api/channels/ch_room/messages')) {
           return makeJsonResponse(200, {
             messages: [
@@ -1474,7 +1551,13 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
             headRef: 'HEAD',
             dirtySnapshotCommit: null,
             files: [
-              { path: 'src/parser.ts', status: 'modified', additions: 3, deletions: 1, previousPath: null },
+              {
+                path: 'src/parser.ts',
+                status: 'modified',
+                additions: 3,
+                deletions: 1,
+                previousPath: null,
+              },
             ],
             unifiedDiff:
               'diff --git a/src/parser.ts b/src/parser.ts\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -1,2 +1,4 @@\n const a = 1;\n-const b = 2;\n+const b = 3;\n+const c = 4;\n+const d = 5;\n',
@@ -1587,7 +1670,9 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       assert.deepEqual(evTabs, ['计划', '变更', '文件', '终端', '产物']);
 
       // Compact sidebar Changes tab exposes 全宽审阅 button
-      const fullReviewBtn = dom.container.querySelector('.v6-ev-full-review-btn') as HTMLButtonElement;
+      const fullReviewBtn = dom.container.querySelector(
+        '.v6-ev-full-review-btn',
+      ) as HTMLButtonElement;
       assert.ok(fullReviewBtn, '侧栏变更摘要底部应渲染「全宽审阅」按钮');
 
       // Plan tab renders visual DAG
@@ -1597,7 +1682,10 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
 
       // Terminal tab renders verify command & output
       await dom.click(dom.container.querySelector('[data-ev-tab="terminal"]')!);
-      assert.match(dom.container.querySelector('.v6-term')?.textContent ?? '', /ok 12\/12 parser tests/);
+      assert.match(
+        dom.container.querySelector('.v6-term')?.textContent ?? '',
+        /ok 12\/12 parser tests/,
+      );
 
       // Artifacts tab renders verification summary
       await dom.click(dom.container.querySelector('[data-ev-tab="artifacts"]')!);

@@ -91,7 +91,9 @@ export function handleChatDomainEvent(
           fallbackSiblingId !== null &&
           get().messagesByChannel[fallbackSiblingId] === undefined
         ) {
-          void get().selectChannel(fallbackSiblingId).catch(() => {});
+          void get()
+            .selectChannel(fallbackSiblingId)
+            .catch(() => {});
         }
       }
       break;
@@ -290,7 +292,10 @@ export function handleChatDomainEvent(
           const nextUnknown = { ...state.queueUnknownAfterReconnectByChannelId };
           delete nextUnknown[typed.channelId];
           return {
-            queuedCountByChannel: { ...state.queuedCountByChannel, [typed.channelId]: typed.queuedCount },
+            queuedCountByChannel: {
+              ...state.queuedCountByChannel,
+              [typed.channelId]: typed.queuedCount,
+            },
             queuedItemsByChannel: { ...state.queuedItemsByChannel, [typed.channelId]: nextItems },
             queueUnknownAfterReconnectByChannelId: nextUnknown,
           };
@@ -393,8 +398,7 @@ export function handleChatDomainEvent(
               nextStreams[runId] === undefined
             ) {
               const seeded = createEmptyStreamBuffer(runId, sessionId, event);
-              nextStreams[runId] =
-                adapterId !== undefined ? { ...seeded, adapterId } : seeded;
+              nextStreams[runId] = adapterId !== undefined ? { ...seeded, adapterId } : seeded;
               changed = true;
             }
 

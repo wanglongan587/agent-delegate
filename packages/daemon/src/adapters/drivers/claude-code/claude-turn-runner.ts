@@ -1,7 +1,11 @@
 import type { CanonicalAgentEvent } from '@agent-delegate/contracts';
 import type { WorkspaceBaselinePort as WorkspaceBaseline } from '../../../ports/session-overlay.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../../ports/process-supervisor.js';
-import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
+import type {
+  ManagedExitResult,
+  ManagedProcessHandle,
+  ProcessSupervisorPort as ProcessSupervisor,
+} from '../../../ports/process-supervisor.js';
 import type { DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 import { StderrTail } from '../_shared/driver-utils.js';
 import {

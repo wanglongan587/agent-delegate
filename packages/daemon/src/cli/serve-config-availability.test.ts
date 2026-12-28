@@ -76,7 +76,11 @@ describe('m5-serve-config production GroupService availability wiring', { timeou
       assert.ok(bundle !== undefined);
       const groups = bundle!.groups;
       const resolver = Reflect.get(groups, 'resolveAgentAvailability');
-      assert.equal(typeof resolver, 'function', 'GroupService must receive resolveAgentAvailability from production wiring');
+      assert.equal(
+        typeof resolver,
+        'function',
+        'GroupService must receive resolveAgentAvailability from production wiring',
+      );
       await bundle!.doctor.startStartupScan().catch(() => {});
       const call = (adapterId: RosterAgent['adapterId']): unknown =>
         Reflect.apply(resolver as (...args: unknown[]) => unknown, groups, [

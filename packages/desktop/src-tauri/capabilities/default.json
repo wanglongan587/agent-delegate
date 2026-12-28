@@ -2,8 +2,5 @@
   "identifier": "default",
   "description": "Capability for the main workbench window",
   "windows": ["main"],
-  "permissions": [
-    "core:default",
-    "dialog:default"
-  ]
+  "permissions": ["core:default", "dialog:default"]
 }

@@ -31,7 +31,11 @@ function gitInDir(cwd, args) {
 
 function gitCheckedInDir(cwd, args) {
   const res = gitInDir(cwd, args);
-  assert.equal(res.status, 0, `git ${args.join(' ')} failed (${res.status}): ${res.stderr || res.stdout}`);
+  assert.equal(
+    res.status,
+    0,
+    `git ${args.join(' ')} failed (${res.status}): ${res.stderr || res.stdout}`,
+  );
   return res.stdout;
 }
 
@@ -101,9 +105,14 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       repo.writeFile('.gitignore', '.env.local\nconfig/local.json\ntoo-big.bin\n');
       repo.writeFile(
         '.worktreeinclude',
-        ['# safe includes', '.env.local', 'config/local.json', '../outside-escape.txt', 'too-big.bin', ''].join(
-          '\n',
-        ),
+        [
+          '# safe includes',
+          '.env.local',
+          'config/local.json',
+          '../outside-escape.txt',
+          'too-big.bin',
+          '',
+        ].join('\n'),
       );
       // Verify traversal entries in .worktreeinclude / worktreeInclude are rejected on workspace import
       const traversalWsRes = await d.api('POST', '/api/workspaces', {
@@ -124,7 +133,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       // Seed untracked gitignored files + oversized >1MiB file
       repo.writeFile('.env.local', 'API_PORT=4321\n');
       repo.writeFile('config/local.json', '{"env":"local"}\n');
-      fs.writeFileSync(path.join(repo.repoDir, 'too-big.bin'), Buffer.alloc(1024 * 1024 + 512, 0x41));
+      fs.writeFileSync(
+        path.join(repo.repoDir, 'too-big.bin'),
+        Buffer.alloc(1024 * 1024 + 512, 0x41),
+      );
 
       const wsRes = await d.api('POST', '/api/workspaces', {
         name: 'M3 Include & Index WS',
@@ -175,22 +187,41 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       assert.ok(wtSnap, 'Expected direct channel worktree snapshot registered');
 
       // Detached HEAD + zero refs/heads/* pollution
-      assert.equal(gitCheckedInDir(wtSnap.worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'HEAD');
-      assert.equal(repo.git(['for-each-ref', '--format=%(refname)', 'refs/heads/direct']).trim(), '');
-      assert.equal(repo.git(['for-each-ref', '--format=%(refname)', 'refs/heads/integration/']).trim(), '');
+      assert.equal(
+        gitCheckedInDir(wtSnap.worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(),
+        'HEAD',
+      );
+      assert.equal(
+        repo.git(['for-each-ref', '--format=%(refname)', 'refs/heads/direct']).trim(),
+        '',
+      );
+      assert.equal(
+        repo.git(['for-each-ref', '--format=%(refname)', 'refs/heads/integration/']).trim(),
+        '',
+      );
 
       // .worktreeinclude copied safe files and rejected traversal/oversized
-      assert.equal(fs.readFileSync(path.join(wtSnap.worktreePath, '.env.local'), 'utf8'), 'API_PORT=4321\n');
+      assert.equal(
+        fs.readFileSync(path.join(wtSnap.worktreePath, '.env.local'), 'utf8'),
+        'API_PORT=4321\n',
+      );
       assert.equal(
         fs.readFileSync(path.join(wtSnap.worktreePath, 'config', 'local.json'), 'utf8'),
         '{"env":"local"}\n',
       );
       assert.equal(fs.existsSync(path.join(wtSnap.worktreePath, 'outside-escape.txt')), false);
-      assert.equal(fs.existsSync(path.join(wtSnap.worktreePath, '..', 'outside-escape.txt')), false);
+      assert.equal(
+        fs.existsSync(path.join(wtSnap.worktreePath, '..', 'outside-escape.txt')),
+        false,
+      );
       assert.equal(fs.existsSync(path.join(wtSnap.worktreePath, 'too-big.bin')), false);
 
       // Verify worktree .git/index bytes before & after Diff capture remain identical
-      const wtIndexRel = gitCheckedInDir(wtSnap.worktreePath, ['rev-parse', '--git-path', 'index']).trim();
+      const wtIndexRel = gitCheckedInDir(wtSnap.worktreePath, [
+        'rev-parse',
+        '--git-path',
+        'index',
+      ]).trim();
       const wtIndexPath = path.resolve(wtSnap.worktreePath, wtIndexRel);
       const wtIndexBefore = fs.readFileSync(wtIndexPath);
 
@@ -203,8 +234,16 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
         diffTurn1.json.files.map((f) => f.filePath),
         ['src/turn1.ts'],
       );
-      assert.equal(Buffer.compare(wtIndexBefore, fs.readFileSync(wtIndexPath)), 0, 'worktree index must stay untouched');
-      assert.equal(Buffer.compare(repoIndexBefore, fs.readFileSync(repoIndexPath)), 0, 'repo index must stay untouched');
+      assert.equal(
+        Buffer.compare(wtIndexBefore, fs.readFileSync(wtIndexPath)),
+        0,
+        'worktree index must stay untouched',
+      );
+      assert.equal(
+        Buffer.compare(repoIndexBefore, fs.readFileSync(repoIndexPath)),
+        0,
+        'repo index must stay untouched',
+      );
 
       // Turn 2: edits src/turn2.ts on the SAME channel -> Last Turn shows ONLY Turn 2 net delta
       const post2 = await d.api('POST', `/api/channels/${ch.id}/messages`, {
@@ -224,8 +263,16 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
         ['src/turn2.ts'],
         'Last Turn must show only Turn 2 net delta',
       );
-      assert.equal(Buffer.compare(wtIndexBefore2, fs.readFileSync(wtIndexPath)), 0, 'worktree index untouched after Turn 2');
-      assert.equal(Buffer.compare(repoIndexBefore, fs.readFileSync(repoIndexPath)), 0, 'repo index untouched after Turn 2');
+      assert.equal(
+        Buffer.compare(wtIndexBefore2, fs.readFileSync(wtIndexPath)),
+        0,
+        'worktree index untouched after Turn 2',
+      );
+      assert.equal(
+        Buffer.compare(repoIndexBefore, fs.readFileSync(repoIndexPath)),
+        0,
+        'repo index untouched after Turn 2',
+      );
 
       // all_plan / working_tree still show both Turn 1 and Turn 2 untracked files
       const diffAll = await d.api(
@@ -233,10 +280,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
         `/api/workspaces/${ws.id}/diff?scope=working_tree&channelId=${encodeURIComponent(ch.id)}`,
       );
       assert.equal(diffAll.status, 200);
-      assert.deepEqual(
-        diffAll.json.files.map((f) => f.filePath).sort(),
-        ['src/turn1.ts', 'src/turn2.ts'],
-      );
+      assert.deepEqual(diffAll.json.files.map((f) => f.filePath).sort(), [
+        'src/turn1.ts',
+        'src/turn2.ts',
+      ]);
 
       // Zero leftover tmp-idx-* in stateDir
       const tmpIdxLeftovers = fs.readdirSync(d.stateDir).filter((n) => n.startsWith('tmp-idx-'));
@@ -295,7 +342,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       });
       assert.equal(firstCommitApply.status, 200);
       assert.equal(firstCommitApply.json.applied, true);
-      assert.ok(typeof firstCommitApply.json.mergedCommit === 'string' && firstCommitApply.json.mergedCommit.length >= 7);
+      assert.ok(
+        typeof firstCommitApply.json.mergedCommit === 'string' &&
+          firstCommitApply.json.mergedCommit.length >= 7,
+      );
       assert.equal(gitCheckedInDir(emptyRepoDir, ['status', '--porcelain']).trim(), '');
     } finally {
       await d.dispose();
@@ -391,7 +441,11 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       const editedMulti = [...multiLines];
       editedMulti[1] = 'base line 2 HUNK0_EDIT';
       editedMulti[27] = 'base line 28 HUNK1_EDIT';
-      fs.writeFileSync(path.join(wtBe.worktreePath, 'src', 'multi.txt'), `${editedMulti.join('\n')}\n`, 'utf8');
+      fs.writeFileSync(
+        path.join(wtBe.worktreePath, 'src', 'multi.txt'),
+        `${editedMulti.join('\n')}\n`,
+        'utf8',
+      );
 
       // Check all 4 scopes on chBe/chFe
       const scopeLastTurn = await d.api(
@@ -408,7 +462,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       );
       assert.equal(scopeRoleBe.status, 200);
       assert.ok(scopeRoleBe.json.files.some((f) => f.filePath === 'src/be.ts'));
-      assert.equal(scopeRoleBe.json.files.some((f) => f.filePath === 'src/fe.ts'), false);
+      assert.equal(
+        scopeRoleBe.json.files.some((f) => f.filePath === 'src/fe.ts'),
+        false,
+      );
 
       const scopeRoleFe = await d.api(
         'GET',
@@ -416,7 +473,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       );
       assert.equal(scopeRoleFe.status, 200);
       assert.ok(scopeRoleFe.json.files.some((f) => f.filePath === 'src/fe.ts'));
-      assert.equal(scopeRoleFe.json.files.some((f) => f.filePath === 'src/be.ts'), false);
+      assert.equal(
+        scopeRoleFe.json.files.some((f) => f.filePath === 'src/be.ts'),
+        false,
+      );
 
       const scopeAllPlan = await d.api(
         'GET',
@@ -448,7 +508,9 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       const keptEntry = keepRes.json.diff.files.find((f) => f.filePath === 'src/multi.txt');
       assert.equal(keptEntry.hunks.find((h) => h.hunkKey === hunk1Key)?.decision, 'kept');
       assert.equal(
-        fs.readFileSync(path.join(wtBe.worktreePath, 'src', 'multi.txt'), 'utf8').includes('HUNK1_EDIT'),
+        fs
+          .readFileSync(path.join(wtBe.worktreePath, 'src', 'multi.txt'), 'utf8')
+          .includes('HUNK1_EDIT'),
         true,
       );
 
@@ -461,11 +523,19 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
       });
       assert.equal(revertHunk0.status, 200);
       assert.equal(revertHunk0.json.mark.decision, 'reverted');
-      const diskAfterHunk0Rev = fs.readFileSync(path.join(wtBe.worktreePath, 'src', 'multi.txt'), 'utf8');
+      const diskAfterHunk0Rev = fs.readFileSync(
+        path.join(wtBe.worktreePath, 'src', 'multi.txt'),
+        'utf8',
+      );
       assert.equal(diskAfterHunk0Rev.includes('HUNK0_EDIT'), false);
       assert.equal(diskAfterHunk0Rev.includes('HUNK1_EDIT'), true);
-      const multiAfterHunk0Rev = revertHunk0.json.diff.files.find((f) => f.filePath === 'src/multi.txt');
-      assert.equal(multiAfterHunk0Rev.hunks.find((h) => h.hunkKey === hunk0Key)?.decision, 'reverted');
+      const multiAfterHunk0Rev = revertHunk0.json.diff.files.find(
+        (f) => f.filePath === 'src/multi.txt',
+      );
+      assert.equal(
+        multiAfterHunk0Rev.hunks.find((h) => h.hunkKey === hunk0Key)?.decision,
+        'reverted',
+      );
       assert.equal(multiAfterHunk0Rev.hunks.find((h) => h.hunkKey === hunk1Key)?.decision, 'kept');
 
       // Hunk0 Undo -> losslessly restores HUNK0_EDIT while sibling hunk1 stays intact!
@@ -476,7 +546,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
         hunkKey: hunk0Key,
       });
       assert.equal(undoHunk0.status, 200);
-      const diskAfterHunk0Undo = fs.readFileSync(path.join(wtBe.worktreePath, 'src', 'multi.txt'), 'utf8');
+      const diskAfterHunk0Undo = fs.readFileSync(
+        path.join(wtBe.worktreePath, 'src', 'multi.txt'),
+        'utf8',
+      );
       assert.equal(diskAfterHunk0Undo.includes('HUNK0_EDIT'), true);
       assert.equal(diskAfterHunk0Undo.includes('HUNK1_EDIT'), true);
 
@@ -723,7 +796,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
         `/api/workspaces/${ws.id}/diff?scope=working_tree&snapshotId=${encodeURIComponent(victimSnap.id)}`,
       );
       assert.equal(restoredDiff.status, 200);
-      assert.equal(restoredDiff.json.targetPath, fs.realpathSync.native(restoreRes.json.worktreePath));
+      assert.equal(
+        restoredDiff.json.targetPath,
+        fs.realpathSync.native(restoreRes.json.worktreePath),
+      );
       assert.ok(restoredDiff.json.files.some((f) => f.filePath === 'victim_slot.txt'));
 
       // Cancel running plan cleanly before daemon disposal
@@ -834,7 +910,10 @@ describe('Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 
         hunkKey: specHunk0,
       });
       assert.equal(undoSpecHunk.status, 200);
-      assert.equal(fs.readFileSync(path.join(folderDir, 'spec.md'), 'utf8').includes('HUNK_A'), true);
+      assert.equal(
+        fs.readFileSync(path.join(folderDir, 'spec.md'), 'utf8').includes('HUNK_A'),
+        true,
+      );
 
       // File-level Revert + Undo on turn1-doc.txt
       const revDocFile = await d.api('POST', `/api/workspaces/${ws.id}/diff/revert`, {

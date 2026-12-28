@@ -121,9 +121,13 @@ export function PlanApprovalCard({
               (assignee?.displayName ?? st.ephemeralSpec?.displayName ?? 'EX')
                 .slice(0, 2)
                 .toUpperCase();
-            const explicitAssigneeName = assignee?.displayName ?? st.ephemeralSpec?.displayName ?? null;
+            const explicitAssigneeName =
+              assignee?.displayName ?? st.ephemeralSpec?.displayName ?? null;
             return (
-              <div key={st.id} className={isReadOnly ? 'plan-approval-subtask-row' : 'delegation-row'}>
+              <div
+                key={st.id}
+                className={isReadOnly ? 'plan-approval-subtask-row' : 'delegation-row'}
+              >
                 <div className="delegation-row-main">
                   <span className="monogram monogram--specialist monogram--sm">{mono}</span>
                   <span className="delegation-row-title">{st.title}</span>
@@ -131,8 +135,7 @@ export function PlanApprovalCard({
                 <div className="delegation-row-meta">
                   {st.dependsOn.length > 0 ? (
                     <span>
-                      依赖:{' '}
-                      {st.dependsOn.map((d) => subtaskTitleMap.get(d) ?? d).join(', ')}
+                      依赖: {st.dependsOn.map((d) => subtaskTitleMap.get(d) ?? d).join(', ')}
                     </span>
                   ) : null}
                   {st.allowPaths.length > 0 ? (
@@ -190,7 +193,8 @@ export function PlanApprovalCard({
                 <span>工作区存在未提交改动</span>
               </div>
               <div className="secondary text-xs">
-                请选择从「纯净提交基线」（仅包含已提交 HEAD，隔离更干净）创建工作树，或将当前未提交改动捕获为「当前改动快照基线」（主工作区保持不动）。
+                请选择从「纯净提交基线」（仅包含已提交
+                HEAD，隔离更干净）创建工作树，或将当前未提交改动捕获为「当前改动快照基线」（主工作区保持不动）。
               </div>
               <div className="row-wrap">
                 <Button
@@ -227,19 +231,17 @@ export function PlanApprovalCard({
               >
                 批准执行计划
               </Button>
-              <Button
-                size="sm"
-                disabled={mutating}
-                onClick={() => onRequestAdjust(plan)}
-              >
+              <Button size="sm" disabled={mutating} onClick={() => onRequestAdjust(plan)}>
                 <Pencil size={14} strokeWidth={1.5} />
                 <span>要求调整</span>
               </Button>
               {confirmCancel ? (
-                <div className="plan-cancel-confirm row-wrap" role="group" aria-label="确认取消执行计划">
-                  <span className="text-danger text-xs">
-                    取消后将回收工作树，main 不受影响。
-                  </span>
+                <div
+                  className="plan-cancel-confirm row-wrap"
+                  role="group"
+                  aria-label="确认取消执行计划"
+                >
+                  <span className="text-danger text-xs">取消后将回收工作树，main 不受影响。</span>
                   <Button
                     size="sm"
                     variant="ghost"

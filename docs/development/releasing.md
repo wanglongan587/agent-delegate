@@ -34,6 +34,7 @@ pnpm --filter @agent-delegate/desktop build
 ```
 
 **运行时纯净度硬红线**（由 `bundle-portable-node.mjs` 中的 `assertCleanRuntimeTree()` 强制执行）：
+
 - `packages/desktop/staging/runtime` 内**严禁出现任何 `*.node`、`binding.gyp`、符号链接、`*.test.*`、`*.spec.*`、`*fixture*`、`*test-harness*`、`*.map` 或 `*.tsbuildinfo` 文件**；一旦检出任何一项，打包脚本立即非零退出阻断发布。
 
 ---

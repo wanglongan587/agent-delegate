@@ -175,12 +175,20 @@ describe('domain/runs/session-and-failure-policy', () => {
     assert.equal(classifyTurnFailure({ stopRequested: true, isRateLimitFlag: true }), 'aborted');
 
     for (const reason of ['aborted', 'cancelled', 'canceled', 'interrupted', 'user_aborted']) {
-      assert.equal(classifyTurnFailure({ stopReason: ` ${reason} `, httpStatus: 429 }), 'aborted', reason);
+      assert.equal(
+        classifyTurnFailure({ stopReason: ` ${reason} `, httpStatus: 429 }),
+        'aborted',
+        reason,
+      );
       assert.equal(classifyTurnFailure({ stopReason: `not_${reason}` }), 'error');
       assert.equal(classifyTurnFailure({ stopReason: `${reason}_extra` }), 'error');
     }
     for (const code of ['ABORT_ERR', 'ERR_ABORTED', 'CANCELLED', 'CANCELED']) {
-      assert.equal(classifyTurnFailure({ errorCode: ` ${code} `, httpStatus: 429 }), 'aborted', code);
+      assert.equal(
+        classifyTurnFailure({ errorCode: ` ${code} `, httpStatus: 429 }),
+        'aborted',
+        code,
+      );
       assert.equal(classifyTurnFailure({ errorCode: `NOT_${code}` }), 'error');
       assert.equal(classifyTurnFailure({ errorCode: `${code}_EXTRA` }), 'error');
     }

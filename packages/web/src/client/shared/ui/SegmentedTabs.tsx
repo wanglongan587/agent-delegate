@@ -103,8 +103,7 @@ export function SegmentedTabs<T extends string = string>({
   }
 
   const selectedIndex = items.findIndex((item) => item.value === value && !item.disabled);
-  const focusableIndex =
-    selectedIndex >= 0 ? selectedIndex : findEdgeEnabledTab(items, 'first');
+  const focusableIndex = selectedIndex >= 0 ? selectedIndex : findEdgeEnabledTab(items, 'first');
 
   return (
     <div className={classes.join(' ')} role="tablist" aria-label={ariaLabel}>

@@ -7,12 +7,7 @@ interface EmptyStateProps {
   readonly action?: ReactNode;
 }
 
-export function EmptyState({
-  icon,
-  title,
-  description,
-  action,
-}: EmptyStateProps): ReactElement {
+export function EmptyState({ icon, title, description, action }: EmptyStateProps): ReactElement {
   return (
     <div className="empty-state">
       {icon !== undefined ? <div className="empty-state-icon">{icon}</div> : null}

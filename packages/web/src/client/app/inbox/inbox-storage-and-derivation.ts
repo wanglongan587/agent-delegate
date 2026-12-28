@@ -85,10 +85,7 @@ export function filterResolvedPermissions(
   return permissions.filter((p) => lifecycleById[p.requestId]?.status !== 'resolved');
 }
 
-export function pruneResolvedPermissionFromModel(
-  model: InboxModel,
-  requestId: string,
-): InboxModel {
+export function pruneResolvedPermissionFromModel(model: InboxModel, requestId: string): InboxModel {
   const targetCardId = `permission:${requestId}`;
   if (!model.cards.some((c) => c.id === targetCardId)) {
     return model;
@@ -236,9 +233,7 @@ export function deriveFromRaw(
   lifecycleById: Readonly<Record<string, PermissionLifecycleEntry>>,
   nowMs: number,
 ): InboxModel {
-  const effectiveDismissed = [
-    ...new Set([...dismissed, ...Object.keys(snoozedUntilByCardId)]),
-  ];
+  const effectiveDismissed = [...new Set([...dismissed, ...Object.keys(snoozedUntilByCardId)])];
   return deriveInbox({
     now: new Date(nowMs).toISOString(),
     workspaces: raw.workspaces,

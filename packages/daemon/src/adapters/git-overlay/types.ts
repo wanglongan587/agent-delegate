@@ -169,10 +169,7 @@ export interface WorkspaceBaseline {
 }
 
 type AllowPathViolationReason =
-  | 'outside_allow_paths'
-  | 'read_only_violation'
-  | 'git_metadata_protected'
-  | 'symlink_escape';
+  'outside_allow_paths' | 'read_only_violation' | 'git_metadata_protected' | 'symlink_escape';
 
 export interface AllowPathViolation {
   readonly path: string;

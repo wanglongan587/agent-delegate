@@ -202,8 +202,7 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       // Escaping expectedParentDir is rejected
       assert.throws(
         () => removeMemoryFileIfPresent(targetFile, statePaths.workspaceMemoriesDir),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'INVALID_PATH',
+        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'INVALID_PATH',
       );
 
       // Directory instead of regular file is rejected
@@ -257,12 +256,16 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.throws(
         () => service.createWorkspace({ name: 'Bad', defaultBranch: 'main' }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
       assert.throws(
         () => service.createWorkspace({ name: 'Bad2', linkedRepoDocPaths: ['AGENTS.md'] }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
 
       assert.equal(service.listWorkspaces().length, 1);
@@ -288,8 +291,7 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.equal(fs.existsSync(ws.memoryPath!), false);
       assert.throws(
         () => service.getWorkspace(ws.id),
-        (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 404,
+        (err: unknown) => err instanceof DaemonServiceError && err.statusCode === 404,
       );
 
       const events = eventBus.listEventsAfter(0).events;
@@ -347,7 +349,9 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
         assert.throws(
           () => service.createWorkspace({ name: 'Missing', repoPath: path.join(rootDir, 'nope') }),
           (err: unknown) =>
-            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'INVALID_REPO',
         );
 
         // File instead of directory
@@ -356,7 +360,9 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
         assert.throws(
           () => service.createWorkspace({ name: 'File', repoPath: filePath }),
           (err: unknown) =>
-            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'INVALID_REPO',
         );
 
         // Broken symlink (directory junction on Windows works unprivileged)
@@ -365,7 +371,9 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
         assert.throws(
           () => service.createWorkspace({ name: 'BrokenLink', repoPath: brokenLink }),
           (err: unknown) =>
-            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'INVALID_REPO',
         );
 
         // Real directory that is NOT a git repo (legacy { name, repoPath } without path or kind: 'folder') -> 400 NOT_A_GIT_REPO
@@ -383,7 +391,11 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
 
         // AD-27: Verify INVALID_REPO errors also redact absolute host paths from message & details
         assert.throws(
-          () => service.createWorkspace({ name: 'MissingRedacted', repoPath: path.join(rootDir, 'secret-missing') }),
+          () =>
+            service.createWorkspace({
+              name: 'MissingRedacted',
+              repoPath: path.join(rootDir, 'secret-missing'),
+            }),
           (err: unknown) =>
             err instanceof DaemonServiceError &&
             err.statusCode === 400 &&
@@ -419,12 +431,16 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.deepEqual(gitWs.linkedRepoDocPaths, ['AGENTS.md', 'CLAUDE.md']);
 
       // Rejects traversal in .worktreeinclude
-      const badIncludeRepo = initGitRepo(path.join(rootDir, 'bad-include-repo'), { branch: 'main' });
+      const badIncludeRepo = initGitRepo(path.join(rootDir, 'bad-include-repo'), {
+        branch: 'main',
+      });
       fs.writeFileSync(path.join(badIncludeRepo, '.worktreeinclude'), '../secret.env\n', 'utf8');
       assert.throws(
         () => service.createWorkspace({ path: badIncludeRepo }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_PATH',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_PATH',
       );
 
       // 2. Zero-config non-Git office folder import
@@ -459,14 +475,18 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
         assert.throws(
           () => service.syncWorkspaceMemory(folderWs.id, { direction: 'from_repo' }),
           (err: unknown) =>
-            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'NOT_A_GIT_REPO',
         );
 
         // Explicit kind: 'git' on non-Git folder rejects with 400 NOT_A_GIT_REPO
         assert.throws(
           () => service.createWorkspace({ path: officeDir, kind: 'git' }),
           (err: unknown) =>
-            err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'NOT_A_GIT_REPO',
         );
       } finally {
         process.stderr.write = origDiagWrite;
@@ -487,7 +507,9 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.throws(
         () => service.updateWorkspace(ws.id, { repoPath: null }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
 
       // Clearing all repo-bound fields together succeeds
@@ -512,12 +534,16 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.throws(
         () => service.updateWorkspace(ws.id, { kind: 'virtual' }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
       assert.throws(
         () => service.updateWorkspace(ws.id, { kind: 'virtual', repoPath: repoDir }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
       assert.throws(
         () =>
@@ -529,7 +555,9 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
             linkedRepoDocPaths: [],
           }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
 
       const virtualized = service.updateWorkspace(ws.id, {
@@ -544,12 +572,16 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.throws(
         () => service.updateWorkspace(ws.id, { kind: 'folder' }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
       assert.throws(
         () => service.updateWorkspace(ws.id, { kind: 'git' }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_BODY',
       );
     });
 
@@ -562,12 +594,16 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
             syncedRepoDocPath: 'AGENTS.md',
           }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_GIT_BOUND',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'NOT_GIT_BOUND',
       );
       assert.throws(
         () => service.syncWorkspaceMemory(repoLess.id, { direction: 'from_repo' }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_GIT_BOUND',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'NOT_GIT_BOUND',
       );
 
       const repoDir = initGitRepo(path.join(rootDir, 'repo-sync'), { branch: 'main' });
@@ -822,7 +858,10 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
 
       // Also verify deleting a workspace whose repoPath was externally removed from disk succeeds cleanly!
       const missingRepoDir = initGitRepo(path.join(rootDir, 'repo-gone'), { branch: 'main' });
-      const wsGone = guardedService.createWorkspace({ name: 'Gone Repo WS', repoPath: missingRepoDir });
+      const wsGone = guardedService.createWorkspace({
+        name: 'Gone Repo WS',
+        repoPath: missingRepoDir,
+      });
       const chGone = store.repos.channels.create({
         id: 'ch_gone_pln',
         workspaceId: wsGone.id,
@@ -890,7 +929,9 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
             skillIds: ['skill_missing'],
           }),
         (err: unknown) =>
-          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'UNKNOWN_SKILL',
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'UNKNOWN_SKILL',
       );
 
       // Reserved mcpRef id 'agent-delegate' rejected
@@ -946,7 +987,9 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
         specialtySummary: 'Backend & SQLite',
         personaPrompt: 'Write clean TypeScript.',
         skillIds: [skillA.id, skillA.id],
-        mcpRefs: [{ id: 'docs', transport: 'streamable_http', url: 'https://docs.example.com/mcp' }],
+        mcpRefs: [
+          { id: 'docs', transport: 'streamable_http', url: 'https://docs.example.com/mcp' },
+        ],
       });
       assert.equal(created.id, 'agent_test_1');
       assert.equal(created.monogram, 'LC');

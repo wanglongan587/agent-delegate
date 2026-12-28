@@ -1,7 +1,11 @@
 import { AlertTriangle, ArrowUpRight, Clock, RefreshCw } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { INBOX_KIND_SPECS } from '../../shared/lib/inbox-kinds.js';
-import type { EscapeInboxCard, RunningRow, StalledInboxCard } from '../../shared/lib/inbox-model.js';
+import type {
+  EscapeInboxCard,
+  RunningRow,
+  StalledInboxCard,
+} from '../../shared/lib/inbox-model.js';
 import { Button } from '../../shared/ui/index.js';
 import { PresenceMark } from '../../shared/ui/PresenceMark.js';
 import { useInboxStore } from './inbox-store.js';
@@ -69,7 +73,8 @@ function StalledTodoCard({
           </div>
         ) : (
           <div className="inbox-note">
-            非阻塞提醒：可向当前回合插话补充指令、确认停止，或暂缓 30 分钟（运行结束或恢复输出会自动解除）。
+            非阻塞提醒：可向当前回合插话补充指令、确认停止，或暂缓 30
+            分钟（运行结束或恢复输出会自动解除）。
           </div>
         )}
       </div>
@@ -107,7 +112,12 @@ function StalledTodoCard({
             <span>前往会话</span>
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" data-act="stalled-dismiss" onClick={() => dismiss(card.id)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          data-act="stalled-dismiss"
+          onClick={() => dismiss(card.id)}
+        >
           暂缓 30 分钟
         </Button>
       </div>
@@ -156,7 +166,11 @@ function EscapeTodoCard({
 
       <div className="inbox-card-foot">
         {card.subtaskId !== null ? (
-          <Button size="sm" data-act="open-subtask" onClick={() => onNavigateSubtask(card.subtaskId!, card.planId)}>
+          <Button
+            size="sm"
+            data-act="open-subtask"
+            onClick={() => onNavigateSubtask(card.subtaskId!, card.planId)}
+          >
             查看子任务
           </Button>
         ) : null}
@@ -210,10 +224,7 @@ export function TodoRunningRow({
   readonly onNavigateSubtask: (subtaskId: string, planId?: string | null) => void;
 }): ReactElement {
   return (
-    <div
-      className={`run-row${row.stalled ? ' run-row--stalled' : ''}`}
-      data-running-id={row.id}
-    >
+    <div className={`run-row${row.stalled ? ' run-row--stalled' : ''}`} data-running-id={row.id}>
       <PresenceMark state="run" />
       <span className="run-agent">{row.agentLabel}</span>
       <span className="muted">·</span>

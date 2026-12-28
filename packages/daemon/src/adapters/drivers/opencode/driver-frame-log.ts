@@ -63,7 +63,9 @@ export class DriverFrameLog {
     const serveDir = path.dirname(serveLogPath);
     const logsDir = path.dirname(serveDir);
     const serveDirName = path.basename(serveDir);
-    const runId = serveDirName.endsWith('_serve') ? serveDirName.slice(0, -'_serve'.length) : serveDirName;
+    const runId = serveDirName.endsWith('_serve')
+      ? serveDirName.slice(0, -'_serve'.length)
+      : serveDirName;
     const dirPath = path.join(logsDir, runId);
     fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
     try {
@@ -97,7 +99,8 @@ export class DriverFrameLog {
       throw new Error('DriverFrameLog is closed.');
     }
     this.seq += 1;
-    const record = JSON.stringify({ seq: this.seq, source, observedAt: new Date().toISOString(), event }) + '\n';
+    const record =
+      JSON.stringify({ seq: this.seq, source, observedAt: new Date().toISOString(), event }) + '\n';
     const buf = Buffer.from(record, 'utf8');
     const byteOffset = this.offset;
     const byteLength = buf.byteLength - 1; // exclude trailing LF

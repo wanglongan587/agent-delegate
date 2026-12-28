@@ -1,0 +1,5 @@
+# Git blame ignore revisions (pure formatting commits)
+# Usage: git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# The squash commit SHA for PR-A3 (full-repository Prettier alignment)
+# will be recorded here in PR-B1 immediately after PR-A3 merges into main.

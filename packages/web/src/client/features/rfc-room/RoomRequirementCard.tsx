@@ -46,7 +46,9 @@ export function RoomRequirementCard({
   const hasIncompleteFields = missingFields.length > 0;
   const missingFieldLabel = missingFields.map((field) => `「${field}」`).join('、');
   const hasTargetChannel =
-    handedOff && card.targetPlannerChannelId !== null && card.targetPlannerChannelId.trim().length > 0;
+    handedOff &&
+    card.targetPlannerChannelId !== null &&
+    card.targetPlannerChannelId.trim().length > 0;
   const hasSourceRoom = card.sourceGroupRoomId.trim().length > 0;
 
   return (
@@ -82,7 +84,9 @@ export function RoomRequirementCard({
         </div>
         <div className="room-card__field">
           <dt>相关路径</dt>
-          <dd className="mono">{listOrFallback(card.relatedCodePaths, '本轮没有记录到相关路径')}</dd>
+          <dd className="mono">
+            {listOrFallback(card.relatedCodePaths, '本轮没有记录到相关路径')}
+          </dd>
         </div>
       </dl>
 
@@ -247,7 +251,11 @@ export function RoomHandoffCardStatus({
 }: RoomHandoffCardStatusProps): ReactElement {
   if (loading) {
     return (
-      <section className="room-card room-card--status" id="handoff-req-card-loading" aria-label="正在读取交接需求卡">
+      <section
+        className="room-card room-card--status"
+        id="handoff-req-card-loading"
+        aria-label="正在读取交接需求卡"
+      >
         <header className="room-card__head">
           <FileText size={14} strokeWidth={1.5} />
           <span className="room-card__title">正在读取需求卡…</span>
@@ -273,12 +281,18 @@ export function RoomHandoffCardStatus({
     );
   }
   return (
-    <section className="room-card room-card--status" id="handoff-req-card-missing" aria-label="交接需求卡缺失">
+    <section
+      className="room-card room-card--status"
+      id="handoff-req-card-missing"
+      aria-label="交接需求卡缺失"
+    >
       <header className="room-card__head">
         <FileText size={14} strokeWidth={1.5} />
         <span className="room-card__title">未读取到关联需求卡</span>
       </header>
-      {fallbackContent !== undefined && fallbackContent !== null && fallbackContent.trim().length > 0 ? (
+      {fallbackContent !== undefined &&
+      fallbackContent !== null &&
+      fallbackContent.trim().length > 0 ? (
         <div className="room-card__fallback">{fallbackContent}</div>
       ) : null}
       <footer className="room-card__foot">

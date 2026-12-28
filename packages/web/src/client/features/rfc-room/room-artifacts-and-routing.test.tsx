@@ -28,7 +28,11 @@ import {
   replaceOrRemoveAutoMentionToken,
   type RoomMemberLike,
 } from '../../shared/lib/room-model.js';
-import { getSharedWsClient, setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  getSharedWsClient,
+  setSharedApiClient,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from '../thread-stream/model.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
@@ -55,10 +59,7 @@ interface DomCtx {
     el: HTMLInputElement | HTMLTextAreaElement,
     value: string,
   ) => Promise<void>;
-  readonly key: (
-    target: { dispatchEvent(ev: unknown): boolean },
-    key: string,
-  ) => Promise<void>;
+  readonly key: (target: { dispatchEvent(ev: unknown): boolean }, key: string) => Promise<void>;
   readonly cleanup: () => Promise<void>;
 }
 
@@ -118,7 +119,8 @@ async function createDomCtx(): Promise<DomCtx> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>)['PointerEvent'] ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -377,7 +379,9 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
     assert.ok(r1 !== null);
     assert.equal(r2, null);
     assert.ok(
-      (useChatStore.getState().channelsByWorkspace['ws_b6'] ?? []).some((c) => c.id === 'ch_planner_b6'),
+      (useChatStore.getState().channelsByWorkspace['ws_b6'] ?? []).some(
+        (c) => c.id === 'ch_planner_b6',
+      ),
       'A12: handoff 必须将新规划频道写入 channelsByWorkspace',
     );
     assert.equal(
@@ -401,8 +405,8 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
           onBackToRoom: () => backCalls.push('back'),
         }),
       );
-      const dds = Array.from(dom.container.querySelectorAll('.room-card__field dd')).map(
-        (el) => el.textContent?.trim(),
+      const dds = Array.from(dom.container.querySelectorAll('.room-card__field dd')).map((el) =>
+        el.textContent?.trim(),
       );
       assert.equal(dds[1], '本轮未能从对话中确定');
       assert.equal(dds[2], '本轮未能从对话中确定');
@@ -467,7 +471,13 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
     const members: RoomMemberLike[] = [
       { id: 'ag_mp', displayName: 'Main Planner', enabled: true, available: true },
       { id: 'ag_ar', displayName: 'Architect', enabled: true, available: true },
-      { id: 'ag_off', displayName: 'Claude Reviewer', enabled: true, available: false, unavailableLabel: '未登录' },
+      {
+        id: 'ag_off',
+        displayName: 'Claude Reviewer',
+        enabled: true,
+        available: false,
+        unavailableLabel: '未登录',
+      },
     ];
     const next = deriveNextSpeaker({
       members,
@@ -525,14 +535,19 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
       assert.equal(routingEl.querySelector('.room-routing-sep'), null, '不得渲染末尾孤立 · 分隔符');
 
       // Raw English router rationale stays collapsed in <details> until expanded
-      const details = routingEl.querySelector('details.room-routing__details') as HTMLDetailsElement | null;
+      const details = routingEl.querySelector(
+        'details.room-routing__details',
+      ) as HTMLDetailsElement | null;
       assert.ok(details);
       assert.equal(details.open, false);
       assert.match(details.textContent ?? '', /原话：Router unavailable or uncertain/);
 
       // Prediction badge + CJK-English spaced rationale
       assert.match(dom.container.querySelector('#room-next-prediction')?.textContent ?? '', /预测/);
-      assert.match(dom.container.querySelector('#room-next-reason')?.textContent ?? '', /轮到 Main Planner 补充/);
+      assert.match(
+        dom.container.querySelector('#room-next-reason')?.textContent ?? '',
+        /轮到 Main Planner 补充/,
+      );
 
       // #room-pick-open ARIA + open/Esc focus restoration
       const pickBtn = dom.container.querySelector('#room-pick-open') as HTMLButtonElement;
@@ -543,26 +558,45 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
       await dom.click(pickBtn);
       assert.equal(toggled, 1);
       await dom.render(renderSpine());
-      assert.equal((dom.container.querySelector('#room-pick-open') as HTMLButtonElement).getAttribute('aria-expanded'), 'true');
-      const unavailBtn = dom.container.querySelector('#room-pick-bar button[data-pick-agent="ag_off"]') as HTMLButtonElement;
+      assert.equal(
+        (dom.container.querySelector('#room-pick-open') as HTMLButtonElement).getAttribute(
+          'aria-expanded',
+        ),
+        'true',
+      );
+      const unavailBtn = dom.container.querySelector(
+        '#room-pick-bar button[data-pick-agent="ag_off"]',
+      ) as HTMLButtonElement;
       assert.ok(unavailBtn);
       assert.equal(unavailBtn.disabled, true, '引擎不可用成员在点名栏中应禁用');
       assert.match(unavailBtn.textContent ?? '', /未登录/);
 
       await dom.key(dom.window.document, 'Escape');
       assert.equal(closed, 1);
-      assert.equal(dom.window.document.activeElement?.id, 'room-pick-open', 'Esc 关闭后焦点应归还 #room-pick-open');
+      assert.equal(
+        dom.window.document.activeElement?.id,
+        'room-pick-open',
+        'Esc 关闭后焦点应归还 #room-pick-open',
+      );
 
       // Disabled when loading or no available members
       await dom.render(renderSpine({ loading: true }));
-      assert.equal((dom.container.querySelector('#room-pick-open') as HTMLButtonElement).disabled, true);
+      assert.equal(
+        (dom.container.querySelector('#room-pick-open') as HTMLButtonElement).disabled,
+        true,
+      );
       await dom.render(
         renderSpine({
           loading: false,
-          membersList: [{ id: 'ag_off', displayName: 'Claude Reviewer', enabled: true, available: false }],
+          membersList: [
+            { id: 'ag_off', displayName: 'Claude Reviewer', enabled: true, available: false },
+          ],
         }),
       );
-      assert.equal((dom.container.querySelector('#room-pick-open') as HTMLButtonElement).disabled, true);
+      assert.equal(
+        (dom.container.querySelector('#room-pick-open') as HTMLButtonElement).disabled,
+        true,
+      );
     } finally {
       await dom.cleanup();
     }
@@ -631,23 +665,41 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
 
       // 2. M14-013: saving ag_a preserves unsaved draft for ag_b and candidate ag_c
       const membersList: ChannelMember[] = [
-        { channelId: 'ch_room_b6', rosterAgentId: 'ag_a', roleInRoom: '规划', addedAt: '2026-12-19T00:00:00.000Z' },
-        { channelId: 'ch_room_b6', rosterAgentId: 'ag_b', roleInRoom: '架构', addedAt: '2026-12-19T00:00:01.000Z' },
+        {
+          channelId: 'ch_room_b6',
+          rosterAgentId: 'ag_a',
+          roleInRoom: '规划',
+          addedAt: '2026-12-19T00:00:00.000Z',
+        },
+        {
+          channelId: 'ch_room_b6',
+          rosterAgentId: 'ag_b',
+          roleInRoom: '架构',
+          addedAt: '2026-12-19T00:00:01.000Z',
+        },
       ];
       await act(async () => {
         useAppStore.setState({ rosterAgents: [agentA, agentB, agentC] });
         useChatStore.setState({
           channelsByWorkspace: {
-            ws_b6: [{ ...groupChannel, defaultResponderMode: 'member', defaultResponderMemberId: 'ag_b' }],
+            ws_b6: [
+              { ...groupChannel, defaultResponderMode: 'member', defaultResponderMemberId: 'ag_b' },
+            ],
           },
           channelMembers: { ch_room_b6: membersList },
         });
         await flushMicrotasks();
       });
 
-      const inputA = dom.container.querySelector('input[aria-label="Main Planner 群内分工"]') as HTMLInputElement;
-      const inputB = dom.container.querySelector('input[aria-label="Architect 群内分工"]') as HTMLInputElement;
-      const inputC = dom.container.querySelector('input[aria-label="为 Security Reviewer 设置初始分工"]') as HTMLInputElement;
+      const inputA = dom.container.querySelector(
+        'input[aria-label="Main Planner 群内分工"]',
+      ) as HTMLInputElement;
+      const inputB = dom.container.querySelector(
+        'input[aria-label="Architect 群内分工"]',
+      ) as HTMLInputElement;
+      const inputC = dom.container.querySelector(
+        'input[aria-label="为 Security Reviewer 设置初始分工"]',
+      ) as HTMLInputElement;
       await dom.setInputValue(inputA, '总规划');
       await dom.setInputValue(inputB, '未保存架构草稿');
       await dom.setInputValue(inputC, '未保存新成员分工');
@@ -657,12 +709,17 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
       );
       await dom.click(saveButtons[0]!);
       assert.equal(
-        (dom.container.querySelector('input[aria-label="Architect 群内分工"]') as HTMLInputElement).value,
+        (dom.container.querySelector('input[aria-label="Architect 群内分工"]') as HTMLInputElement)
+          .value,
         '未保存架构草稿',
         '刷新 members 时不得覆盖其他成员未保存的分工草稿',
       );
       assert.equal(
-        (dom.container.querySelector('input[aria-label="为 Security Reviewer 设置初始分工"]') as HTMLInputElement).value,
+        (
+          dom.container.querySelector(
+            'input[aria-label="为 Security Reviewer 设置初始分工"]',
+          ) as HTMLInputElement
+        ).value,
         '未保存新成员分工',
         '刷新 members 时不得清空待添加成员的初始分工草稿',
       );
@@ -674,7 +731,9 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
       const errAlert = dom.container.querySelector('[role="alert"].form-error');
       assert.ok(errAlert, '策略重置失败不得静默吞掉，必须展示告警');
       assert.match(errAlert.textContent ?? '', /重置默认回复策略失败/);
-      const retryResetBtn = dom.container.querySelector('#btn-retry-reset-strategy') as HTMLButtonElement | null;
+      const retryResetBtn = dom.container.querySelector(
+        '#btn-retry-reset-strategy',
+      ) as HTMLButtonElement | null;
       assert.ok(retryResetBtn);
 
       strategyFail = false;
@@ -682,8 +741,12 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
       assert.equal(patchChannelCalls.length, 2);
       assert.equal(dom.container.querySelector('#btn-retry-reset-strategy'), null);
       assert.equal(
-        (useChatStore.getState().channelsByWorkspace['ws_b6']?.[0] as Extract<Channel, { type: 'group' }>)
-          .defaultResponderMode,
+        (
+          useChatStore.getState().channelsByWorkspace['ws_b6']?.[0] as Extract<
+            Channel,
+            { type: 'group' }
+          >
+        ).defaultResponderMode,
         'auto',
       );
     } finally {
@@ -722,8 +785,15 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
       ],
       readonlyIntegrations: [],
     };
-    useAppStore.setState({ workspaces: [sampleWs], selectedWorkspaceId: sampleWs.id, rosterAgents: [mp, ar] });
-    useChatStore.setState({ channelsByWorkspace: { ws_b6: [groupChannel] }, selectedChannelId: groupChannel.id });
+    useAppStore.setState({
+      workspaces: [sampleWs],
+      selectedWorkspaceId: sampleWs.id,
+      rosterAgents: [mp, ar],
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_b6: [groupChannel] },
+      selectedChannelId: groupChannel.id,
+    });
 
     let draft = '请先确认一下 ';
     const dom = await createDomCtx();
@@ -734,8 +804,18 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
           activeRole: mp,
           rosterAgents: [mp, ar],
           members: [
-            { channelId: groupChannel.id, rosterAgentId: 'ag_mp', roleInRoom: null, addedAt: '2026-12-19T00:00:00.000Z' },
-            { channelId: groupChannel.id, rosterAgentId: 'ag_ar', roleInRoom: null, addedAt: '2026-12-19T00:00:01.000Z' },
+            {
+              channelId: groupChannel.id,
+              rosterAgentId: 'ag_mp',
+              roleInRoom: null,
+              addedAt: '2026-12-19T00:00:00.000Z',
+            },
+            {
+              channelId: groupChannel.id,
+              rosterAgentId: 'ag_ar',
+              roleInRoom: null,
+              addedAt: '2026-12-19T00:00:01.000Z',
+            },
           ],
           skills: [],
           driversModels: drivers,
@@ -774,7 +854,11 @@ describe('Wave B6 · 圆桌需求卡、路由条与成员弹窗修复', () => {
       );
 
       // Switching pick replaces ONLY the auto-inserted token, keeping surrounding draft intact
-      const switched = replaceOrRemoveAutoMentionToken(draft, token, formatRoomMentionToken('Architect'));
+      const switched = replaceOrRemoveAutoMentionToken(
+        draft,
+        token,
+        formatRoomMentionToken('Architect'),
+      );
       assert.equal(switched.nextDraft, '@Architect 请先确认一下 ');
       const cancelled = replaceOrRemoveAutoMentionToken(switched.nextDraft, '@Architect', null);
       assert.equal(cancelled.nextDraft, '请先确认一下 ');

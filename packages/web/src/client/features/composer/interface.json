@@ -2,11 +2,7 @@
   "owner": "@agent-delegate/web",
   "modules": {
     "./index.ts": {
-      "exports": [
-        "UnifiedComposer",
-        "ComposerSubmitOutcome",
-        "PendingComposerImage"
-      ],
+      "exports": ["UnifiedComposer", "ComposerSubmitOutcome", "PendingComposerImage"],
       "purpose": "Unified thread/room message composer with agent/model picker, @mention & /skill autocomplete, image attachments, queue/steer, and stop confirmation."
     }
   }

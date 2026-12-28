@@ -105,7 +105,8 @@ export function LiveTurnExecutionSpine({
                   className="turn-thinking-body"
                   onScroll={(ev) => {
                     const el = ev.currentTarget;
-                    stickThinkingRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+                    stickThinkingRef.current =
+                      el.scrollHeight - el.scrollTop - el.clientHeight < 28;
                   }}
                 >
                   {trimmedThinking}
@@ -127,11 +128,7 @@ export function LiveTurnExecutionSpine({
                 />
               ) : null}
               <div className="live-turn-spine-actions">
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={onOpenSystemLog}
-                >
+                <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenSystemLog}>
                   <ScrollText size={13} strokeWidth={1.5} />
                   <span>查看系统日志</span>
                 </button>

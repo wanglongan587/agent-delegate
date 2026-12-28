@@ -8,17 +8,35 @@ import {
   parseCodexServerApprovalRequest,
   toCodexApprovalDecision,
 } from './codex-approval-parser.js';
-import {
-  codexItemToolName,
-  mapAppServerNotification,
-} from './codex-notification-mapper.js';
+import { codexItemToolName, mapAppServerNotification } from './codex-notification-mapper.js';
 
-const CTX = { runId: 'run_c1', sessionId: 'sess_c1', isCurrentTurn: (t: unknown, turn: unknown) => t === 'codex_thr_1' && (turn === undefined || turn === 'turn_1') };
-const F: RawLogPointer = { filePath: '/logs/run_c1_appsrv/agent.jsonl', byteOffset: 42, byteLength: 123 };
+const CTX = {
+  runId: 'run_c1',
+  sessionId: 'sess_c1',
+  isCurrentTurn: (t: unknown, turn: unknown) =>
+    t === 'codex_thr_1' && (turn === undefined || turn === 'turn_1'),
+};
+const F: RawLogPointer = {
+  filePath: '/logs/run_c1_appsrv/agent.jsonl',
+  byteOffset: 42,
+  byteLength: 123,
+};
 
 describe('codex-notification-mapper (pure)', () => {
   it('maps deltas, tool lifecycle, usage and terminal notifications with rawPointer round-trip', () => {
-    const think = mapAppServerNotification({ method: 'item/reasoning/summaryTextDelta', params: { threadId: 'codex_thr_1', turnId: 'turn_1', itemId: 'rsn_1', delta: 'Thinking...' } }, F, CTX);
+    const think = mapAppServerNotification(
+      {
+        method: 'item/reasoning/summaryTextDelta',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          itemId: 'rsn_1',
+          delta: 'Thinking...',
+        },
+      },
+      F,
+      CTX,
+    );
     assert.equal(think.kind, 'events');
     if (think.kind === 'events') {
       assert.equal(think.events[0]!.type, 'thinking_delta');
@@ -27,13 +45,31 @@ describe('codex-notification-mapper (pure)', () => {
       assert.equal(think.events[0]!.sessionId, 'sess_c1');
     }
 
-    const text = mapAppServerNotification({ method: 'item/agentMessage/delta', params: { threadId: 'codex_thr_1', turnId: 'turn_1', itemId: 'msg_1', delta: 'Hello' } }, F, CTX);
+    const text = mapAppServerNotification(
+      {
+        method: 'item/agentMessage/delta',
+        params: { threadId: 'codex_thr_1', turnId: 'turn_1', itemId: 'msg_1', delta: 'Hello' },
+      },
+      F,
+      CTX,
+    );
     assert.equal(text.kind, 'events');
     if (text.kind === 'events') {
       assert.equal(text.events[0]!.type, 'text_delta');
     }
 
-    const started = mapAppServerNotification({ method: 'item/started', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'cmd_1', type: 'commandExecution', command: 'ls -la', status: 'inProgress' } } }, F, CTX);
+    const started = mapAppServerNotification(
+      {
+        method: 'item/started',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          item: { id: 'cmd_1', type: 'commandExecution', command: 'ls -la', status: 'inProgress' },
+        },
+      },
+      F,
+      CTX,
+    );
     assert.equal(started.kind, 'events');
     if (started.kind === 'events') {
       const ev = started.events[0]!;
@@ -47,7 +83,19 @@ describe('codex-notification-mapper (pure)', () => {
       }
     }
 
-    const out = mapAppServerNotification({ method: 'item/commandExecution/outputDelta', params: { threadId: 'codex_thr_1', turnId: 'turn_1', itemId: 'cmd_1', delta: 'README.md\n' } }, F, CTX);
+    const out = mapAppServerNotification(
+      {
+        method: 'item/commandExecution/outputDelta',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          itemId: 'cmd_1',
+          delta: 'README.md\n',
+        },
+      },
+      F,
+      CTX,
+    );
     if (out.kind === 'events') {
       const ev = out.events[0]!;
       assert.equal(ev.type, 'tool_call_updated');
@@ -62,13 +110,36 @@ describe('codex-notification-mapper (pure)', () => {
       assert.fail('expected events');
     }
 
-    const done = mapAppServerNotification({ method: 'item/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'cmd_1', type: 'commandExecution', command: 'ls -la', aggregatedOutput: 'README.md\n', exitCode: 0, status: 'completed' } } }, F, CTX);
+    const done = mapAppServerNotification(
+      {
+        method: 'item/completed',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          item: {
+            id: 'cmd_1',
+            type: 'commandExecution',
+            command: 'ls -la',
+            aggregatedOutput: 'README.md\n',
+            exitCode: 0,
+            status: 'completed',
+          },
+        },
+      },
+      F,
+      CTX,
+    );
     if (done.kind === 'events') {
       const ev = done.events[0]!;
       assert.equal(ev.type, 'tool_call_finished');
       if (ev.type === 'tool_call_finished') {
         assert.equal(ev.isError, false);
-        assert.deepEqual(ev.output, { exitCode: 0, status: 'completed', aggregatedOutput: 'README.md\n', command: 'ls -la' });
+        assert.deepEqual(ev.output, {
+          exitCode: 0,
+          status: 'completed',
+          aggregatedOutput: 'README.md\n',
+          command: 'ls -la',
+        });
       } else {
         assert.fail('expected tool_call_finished');
       }
@@ -76,12 +147,34 @@ describe('codex-notification-mapper (pure)', () => {
       assert.fail('expected events');
     }
 
-    const usage = mapAppServerNotification({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex_thr_1', turnId: 'turn_1', tokenUsage: { last: { inputTokens: 90, cachedInputTokens: 10, outputTokens: 32, reasoningOutputTokens: 8, totalTokens: 130 } } } }, F, CTX);
+    const usage = mapAppServerNotification(
+      {
+        method: 'thread/tokenUsage/updated',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          tokenUsage: {
+            last: {
+              inputTokens: 90,
+              cachedInputTokens: 10,
+              outputTokens: 32,
+              reasoningOutputTokens: 8,
+              totalTokens: 130,
+            },
+          },
+        },
+      },
+      F,
+      CTX,
+    );
     if (usage.kind === 'events') {
       const ev = usage.events[0]!;
       assert.equal(ev.type, 'usage_updated');
       if (ev.type === 'usage_updated') {
-        assert.deepEqual([ev.inputTokens, ev.outputTokens, ev.cachedInputTokens, ev.reasoningTokens], [90, 32, 10, 8]);
+        assert.deepEqual(
+          [ev.inputTokens, ev.outputTokens, ev.cachedInputTokens, ev.reasoningTokens],
+          [90, 32, 10, 8],
+        );
       }
     } else {
       assert.fail('expected usage events');
@@ -89,32 +182,146 @@ describe('codex-notification-mapper (pure)', () => {
   });
 
   it('declined tool -> isError:true with status declined; non-zero exit -> isError', () => {
-    const declined = mapAppServerNotification({ method: 'item/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'cmd_perm_1', type: 'commandExecution', command: 'git push', aggregatedOutput: 'Permission declined by user.', exitCode: 1, status: 'declined' } } }, F, CTX);
+    const declined = mapAppServerNotification(
+      {
+        method: 'item/completed',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          item: {
+            id: 'cmd_perm_1',
+            type: 'commandExecution',
+            command: 'git push',
+            aggregatedOutput: 'Permission declined by user.',
+            exitCode: 1,
+            status: 'declined',
+          },
+        },
+      },
+      F,
+      CTX,
+    );
     if (declined.kind === 'events' && declined.events[0]!.type === 'tool_call_finished') {
       assert.equal(declined.events[0]!.isError, true);
-      assert.deepEqual(declined.events[0]!.output, { exitCode: 1, status: 'declined', aggregatedOutput: 'Permission declined by user.', command: 'git push' });
+      assert.deepEqual(declined.events[0]!.output, {
+        exitCode: 1,
+        status: 'declined',
+        aggregatedOutput: 'Permission declined by user.',
+        command: 'git push',
+      });
     } else {
       assert.fail('expected tool_call_finished');
     }
   });
 
   it('turn/completed maps completed/failed/interrupted with error info', () => {
-    const ok = mapAppServerNotification({ method: 'turn/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', turn: { id: 'turn_1', status: 'completed' } } }, F, CTX);
-    assert.deepEqual(ok, { kind: 'terminal', status: 'completed', errorMessage: null, errorCode: null });
+    const ok = mapAppServerNotification(
+      {
+        method: 'turn/completed',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          turn: { id: 'turn_1', status: 'completed' },
+        },
+      },
+      F,
+      CTX,
+    );
+    assert.deepEqual(ok, {
+      kind: 'terminal',
+      status: 'completed',
+      errorMessage: null,
+      errorCode: null,
+    });
 
-    const failed = mapAppServerNotification({ method: 'turn/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', turn: { id: 'turn_1', status: 'failed', error: { message: '429 Too Many Requests', codexErrorInfo: 'UsageLimitExceeded' } } } }, F, CTX);
-    assert.deepEqual(failed, { kind: 'terminal', status: 'failed', errorMessage: '429 Too Many Requests', errorCode: 'UsageLimitExceeded' });
+    const failed = mapAppServerNotification(
+      {
+        method: 'turn/completed',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          turn: {
+            id: 'turn_1',
+            status: 'failed',
+            error: { message: '429 Too Many Requests', codexErrorInfo: 'UsageLimitExceeded' },
+          },
+        },
+      },
+      F,
+      CTX,
+    );
+    assert.deepEqual(failed, {
+      kind: 'terminal',
+      status: 'failed',
+      errorMessage: '429 Too Many Requests',
+      errorCode: 'UsageLimitExceeded',
+    });
 
-    const interrupted = mapAppServerNotification({ method: 'turn/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', turn: { id: 'turn_1', status: 'interrupted' } } }, F, CTX);
+    const interrupted = mapAppServerNotification(
+      {
+        method: 'turn/completed',
+        params: {
+          threadId: 'codex_thr_1',
+          turnId: 'turn_1',
+          turn: { id: 'turn_1', status: 'interrupted' },
+        },
+      },
+      F,
+      CTX,
+    );
     assert.equal(interrupted.kind === 'terminal' ? interrupted.status : null, 'interrupted');
   });
 
   it('ignores unknown methods, other threads/turns, empty deltas and malformed params', () => {
-    assert.deepEqual(mapAppServerNotification({ method: 'thread/started', params: { thread: { id: 'x' } } }, F, CTX), { kind: 'ignored' });
-    assert.deepEqual(mapAppServerNotification({ method: 'item/agentMessage/delta', params: { threadId: 'codex_thr_OTHER', turnId: 'turn_1', delta: 'x' } }, F, CTX), { kind: 'ignored' });
-    assert.deepEqual(mapAppServerNotification({ method: 'item/agentMessage/delta', params: { threadId: 'codex_thr_1', turnId: 'turn_1', delta: '' } }, F, CTX), { kind: 'ignored' });
-    assert.deepEqual(mapAppServerNotification({ method: 'item/started', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: 'nope' } }, F, CTX), { kind: 'ignored' });
-    assert.deepEqual(mapAppServerNotification({ method: 'turn/started', params: { threadId: 'codex_thr_1', turn: { id: 'turn_1' } } }, F, CTX), { kind: 'ignored' });
+    assert.deepEqual(
+      mapAppServerNotification(
+        { method: 'thread/started', params: { thread: { id: 'x' } } },
+        F,
+        CTX,
+      ),
+      { kind: 'ignored' },
+    );
+    assert.deepEqual(
+      mapAppServerNotification(
+        {
+          method: 'item/agentMessage/delta',
+          params: { threadId: 'codex_thr_OTHER', turnId: 'turn_1', delta: 'x' },
+        },
+        F,
+        CTX,
+      ),
+      { kind: 'ignored' },
+    );
+    assert.deepEqual(
+      mapAppServerNotification(
+        {
+          method: 'item/agentMessage/delta',
+          params: { threadId: 'codex_thr_1', turnId: 'turn_1', delta: '' },
+        },
+        F,
+        CTX,
+      ),
+      { kind: 'ignored' },
+    );
+    assert.deepEqual(
+      mapAppServerNotification(
+        {
+          method: 'item/started',
+          params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: 'nope' },
+        },
+        F,
+        CTX,
+      ),
+      { kind: 'ignored' },
+    );
+    assert.deepEqual(
+      mapAppServerNotification(
+        { method: 'turn/started', params: { threadId: 'codex_thr_1', turn: { id: 'turn_1' } } },
+        F,
+        CTX,
+      ),
+      { kind: 'ignored' },
+    );
     // turn/started has no turnId: accepted by isCurrentTurn when turn is undefined -> still ignored (confirmation only).
   });
 
@@ -122,13 +329,22 @@ describe('codex-notification-mapper (pure)', () => {
     assert.equal(codexItemToolName('commandExecution'), 'commandExecution');
     assert.equal(codexItemToolName('fileChange'), 'apply_patch');
     assert.equal(codexItemToolName('weird'), 'weird');
-    assert.deepEqual(parseCodexApprovalParams({ threadId: 't', turnId: 'u', itemId: 'i', command: 'git push origin main', reason: 'r' }), {
-      threadId: 't',
-      turnId: 'u',
-      itemId: 'i',
-      command: 'git push origin main',
-      reason: 'r',
-    });
+    assert.deepEqual(
+      parseCodexApprovalParams({
+        threadId: 't',
+        turnId: 'u',
+        itemId: 'i',
+        command: 'git push origin main',
+        reason: 'r',
+      }),
+      {
+        threadId: 't',
+        turnId: 'u',
+        itemId: 'i',
+        command: 'git push origin main',
+        reason: 'r',
+      },
+    );
     assert.equal(parseCodexApprovalParams({ command: '' }), null);
     assert.equal(parseCodexApprovalParams({ command: 42 }), null);
     assert.equal(toCodexApprovalDecision('allow_once'), 'accept');
@@ -137,20 +353,70 @@ describe('codex-notification-mapper (pure)', () => {
   });
 
   it('AUD-P1-11: filters non-tool item types on item/started and item/completed while preserving tool items', () => {
-    for (const nonTool of ['userMessage', 'agentMessage', 'reasoning', 'plan', 'contextCompaction']) {
+    for (const nonTool of [
+      'userMessage',
+      'agentMessage',
+      'reasoning',
+      'plan',
+      'contextCompaction',
+    ]) {
       assert.deepEqual(
-        mapAppServerNotification({ method: 'item/started', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_1', type: nonTool } } }, F, CTX),
+        mapAppServerNotification(
+          {
+            method: 'item/started',
+            params: {
+              threadId: 'codex_thr_1',
+              turnId: 'turn_1',
+              item: { id: 'it_1', type: nonTool },
+            },
+          },
+          F,
+          CTX,
+        ),
         { kind: 'ignored' },
       );
       assert.deepEqual(
-        mapAppServerNotification({ method: 'item/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_1', type: nonTool, status: 'completed' } } }, F, CTX),
+        mapAppServerNotification(
+          {
+            method: 'item/completed',
+            params: {
+              threadId: 'codex_thr_1',
+              turnId: 'turn_1',
+              item: { id: 'it_1', type: nonTool, status: 'completed' },
+            },
+          },
+          F,
+          CTX,
+        ),
         { kind: 'ignored' },
       );
     }
     for (const toolType of ['commandExecution', 'fileChange', 'mcpToolCall', 'webSearch']) {
-      const s = mapAppServerNotification({ method: 'item/started', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_2', type: toolType } } }, F, CTX);
+      const s = mapAppServerNotification(
+        {
+          method: 'item/started',
+          params: {
+            threadId: 'codex_thr_1',
+            turnId: 'turn_1',
+            item: { id: 'it_2', type: toolType },
+          },
+        },
+        F,
+        CTX,
+      );
       assert.equal(s.kind, 'events');
-      const c = mapAppServerNotification({ method: 'item/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_2', type: toolType, status: 'completed' } } }, F, CTX);
+      const c = mapAppServerNotification(
+        {
+          method: 'item/completed',
+          params: {
+            threadId: 'codex_thr_1',
+            turnId: 'turn_1',
+            item: { id: 'it_2', type: toolType, status: 'completed' },
+          },
+        },
+        F,
+        CTX,
+      );
       assert.equal(c.kind, 'events');
     }
   });
@@ -385,7 +651,13 @@ describe('codex-notification-mapper (pure)', () => {
       threadId: 't1',
       turnId: 'u1',
       itemId: 'fc_b5_v1',
-      changes: [{ path: 'src/a.ts', kind: { type: 'update', move_path: '.git/hooks/pre-commit' }, diff: '' }],
+      changes: [
+        {
+          path: 'src/a.ts',
+          kind: { type: 'update', move_path: '.git/hooks/pre-commit' },
+          diff: '',
+        },
+      ],
     });
     assert.ok(v1 !== null);
     assert.deepEqual(v1.targetPaths, ['src/a.ts', '.git/hooks/pre-commit']);
@@ -540,7 +812,9 @@ describe('codex-notification-mapper (pure)', () => {
       threadId: 't1',
       turnId: 'u1',
       itemId: 'fc_b6_v1a',
-      changes: [{ path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/.git/config\nnew mode 100755\n' }],
+      changes: [
+        { path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/.git/config\nnew mode 100755\n' },
+      ],
     });
     assert.ok(v1Entry !== null);
     assert.ok(v1Entry.targetPaths.includes('.git/config'));
@@ -580,7 +854,9 @@ describe('codex-notification-mapper (pure)', () => {
       threadId: 't1',
       turnId: 'u1',
       itemId: 'fc_b6_v2',
-      changes: [{ path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/../outside.ts\nnew mode 100755\n' }],
+      changes: [
+        { path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/../outside.ts\nnew mode 100755\n' },
+      ],
     });
     assert.ok(v2 !== null);
     assert.ok(v2.targetPaths.includes('../outside.ts'));
@@ -600,7 +876,9 @@ describe('codex-notification-mapper (pure)', () => {
       threadId: 't1',
       turnId: 'u1',
       itemId: 'fc_b6_v3',
-      changes: [{ path: 'src/a.ts', diff: 'diff --git "a/src/a.ts" "b/.git/config"\nGIT binary patch\n' }],
+      changes: [
+        { path: 'src/a.ts', diff: 'diff --git "a/src/a.ts" "b/.git/config"\nGIT binary patch\n' },
+      ],
     });
     assert.ok(v3 !== null);
     assert.ok(v3.targetPaths.includes('.git/config'));
@@ -620,7 +898,9 @@ describe('codex-notification-mapper (pure)', () => {
       threadId: 't1',
       turnId: 'u1',
       itemId: 'fc_b6_v4',
-      changes: [{ path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/.git"\n@@ -1 +1 @@\n-a\n+b\n' }],
+      changes: [
+        { path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/.git"\n@@ -1 +1 @@\n-a\n+b\n' },
+      ],
     });
     assert.ok(v4 !== null);
     assert.ok(v4.targetPaths.includes('.git'));
@@ -640,7 +920,12 @@ describe('codex-notification-mapper (pure)', () => {
       threadId: 't1',
       turnId: 'u1',
       itemId: 'fc_b6_v5',
-      changes: [{ path: 'src/a.ts', diff: 'rename from "src/a.ts"\nrename to ".git/hooks/post-checkout"\n' }],
+      changes: [
+        {
+          path: 'src/a.ts',
+          diff: 'rename from "src/a.ts"\nrename to ".git/hooks/post-checkout"\n',
+        },
+      ],
     });
     assert.ok(v5 !== null);
     assert.ok(v5.targetPaths.includes('.git/hooks/post-checkout'));
@@ -680,7 +965,9 @@ describe('codex-notification-mapper (pure)', () => {
       threadId: 't1',
       turnId: 'u1',
       itemId: 'fc_b6_v7',
-      changes: [{ path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/src/b.ts "\n@@ -1 +1 @@\n-a\n+b\n' }],
+      changes: [
+        { path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/src/b.ts "\n@@ -1 +1 @@\n-a\n+b\n' },
+      ],
     });
     assert.ok(v7 !== null);
     assert.ok((v7.rawInput['paths'] as string[]).includes('src/b.ts '));
@@ -736,12 +1023,15 @@ describe('codex-notification-mapper (pure)', () => {
       'deny',
     );
 
-    const vDevNullAndMalformed = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
-      threadId: 't1',
-      turnId: 'u1',
-      itemId: 'fc_b6_null_malformed',
-      diff: '--- "/dev/null"\n+++ "b/unclosed\n',
-    });
+    const vDevNullAndMalformed = parseCodexServerApprovalRequest(
+      'item/fileChange/requestApproval',
+      {
+        threadId: 't1',
+        turnId: 'u1',
+        itemId: 'fc_b6_null_malformed',
+        diff: '--- "/dev/null"\n+++ "b/unclosed\n',
+      },
+    );
     assert.ok(vDevNullAndMalformed !== null);
     assert.equal(vDevNullAndMalformed.targetPaths.includes('/dev/null'), false);
     assert.ok(vDevNullAndMalformed.targetPaths.includes('"b/unclosed'));
@@ -758,7 +1048,12 @@ describe('codex-notification-mapper (pure)', () => {
         codex_approval_kind: 'mcp_tool_call',
         persist: ['session', 'always'],
         tool_name: 'delegate_subtask',
-        tool_params: { title: 'T1', prompt: 'write file', assigneeRosterId: 'agent_1', allowPaths: ['worker.txt'] },
+        tool_params: {
+          title: 'T1',
+          prompt: 'write file',
+          assigneeRosterId: 'agent_1',
+          allowPaths: ['worker.txt'],
+        },
       },
       message: 'Allow the agent-delegate MCP server to run tool "delegate_subtask"?',
       requestedSchema: { type: 'object', properties: {} },
@@ -773,7 +1068,10 @@ describe('codex-notification-mapper (pure)', () => {
     assert.equal(builtin.mcpToolName, 'delegate_subtask');
     assert.equal(builtin.mcpElicitationMode, 'form');
     assert.equal(builtin.mcpApprovalKind, 'mcp_tool_call');
-    assert.equal(builtin.reason, 'Allow the agent-delegate MCP server to run tool "delegate_subtask"?');
+    assert.equal(
+      builtin.reason,
+      'Allow the agent-delegate MCP server to run tool "delegate_subtask"?',
+    );
     assert.deepEqual(builtin.rawInput['arguments'], {
       title: 'T1',
       prompt: 'write file',
@@ -799,9 +1097,15 @@ describe('codex-notification-mapper (pure)', () => {
     assert.equal(externalUrl.mcpElicitationMode, 'url');
     assert.equal(externalUrl.rawInput['url'], 'https://example.invalid/oauth');
 
-    assert.equal(parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, { threadId: 't' }), null);
     assert.equal(
-      parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, { threadId: 't', serverName: '   ' }),
+      parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, { threadId: 't' }),
+      null,
+    );
+    assert.equal(
+      parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, {
+        threadId: 't',
+        serverName: '   ',
+      }),
       null,
     );
   });

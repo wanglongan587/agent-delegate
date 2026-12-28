@@ -252,7 +252,9 @@ export class DaemonServer {
       path,
       auth: 'custom',
       handler,
-      ...(options?.excludePrefixes !== undefined ? { excludePrefixes: options.excludePrefixes } : {}),
+      ...(options?.excludePrefixes !== undefined
+        ? { excludePrefixes: options.excludePrefixes }
+        : {}),
     });
   }
 
@@ -520,8 +522,15 @@ export class DaemonServer {
 
     this.registerAuthenticatedRoute('POST', '/api/daemon/shutdown', async (ctx) => {
       const body = await ctx.readJsonBody<unknown>({ allowEmpty: true, maxBytes: 4096 });
-      if (body !== undefined && (typeof body !== 'object' || body === null || Array.isArray(body))) {
-        ctx.sendError(400, 'INVALID_BODY', 'Shutdown request body must be a JSON object if provided.');
+      if (
+        body !== undefined &&
+        (typeof body !== 'object' || body === null || Array.isArray(body))
+      ) {
+        ctx.sendError(
+          400,
+          'INVALID_BODY',
+          'Shutdown request body must be a JSON object if provided.',
+        );
         return;
       }
 
@@ -596,7 +605,11 @@ export class DaemonServer {
 
     // 4. Route lookup & trusted-origin CORS preflight for /api/*.
     const method = (req.method ?? 'GET').toUpperCase();
-    if (method === 'OPTIONS' && originResult.value !== null && urlResult.pathname.startsWith('/api/')) {
+    if (
+      method === 'OPTIONS' &&
+      originResult.value !== null &&
+      urlResult.pathname.startsWith('/api/')
+    ) {
       res.writeHead(204, { 'Content-Length': '0', 'Cache-Control': 'no-store' });
       res.end();
       return;
@@ -646,8 +659,10 @@ export class DaemonServer {
       searchParams: urlResult.searchParams,
       params: match.params,
       securityPolicy: policy,
-      readJsonBody: <T = unknown>(opts?: { readonly maxBytes?: number; readonly allowEmpty?: boolean }) =>
-        readJsonRequestBody<T>(req, opts),
+      readJsonBody: <T = unknown>(opts?: {
+        readonly maxBytes?: number;
+        readonly allowEmpty?: boolean;
+      }) => readJsonRequestBody<T>(req, opts),
       sendJson: (statusCode, payload, extraHeaders) =>
         sendJsonResponse(res, statusCode, payload, extraHeaders),
       sendError: (statusCode, code, message, extraHeaders, details) =>
@@ -675,7 +690,12 @@ export class DaemonServer {
       // through the best-effort guard so a failing source can never break the 500 path.
       writeStderrLine(
         process.stderr,
-        formatRouteErrorLine({ method, pathname: ctx.pathname, error: err, secrets: this.collectSecretsSafely() }),
+        formatRouteErrorLine({
+          method,
+          pathname: ctx.pathname,
+          error: err,
+          secrets: this.collectSecretsSafely(),
+        }),
       );
       sendApiError(res, 500, 'INTERNAL_ERROR', 'An unexpected internal server error occurred.');
     }

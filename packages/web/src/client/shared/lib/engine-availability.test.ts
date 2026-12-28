@@ -87,10 +87,7 @@ describe('engine recovery presentation', () => {
       assert.equal(authOnly.action, 'relogin', credentialOnly);
       assert.equal(authOnly.icon, 'key', credentialOnly);
     }
-    const timedOutput = presentExecutionFailure(
-      'failed to flush timed output buffer',
-      'pi',
-    );
+    const timedOutput = presentExecutionFailure('failed to flush timed output buffer', 'pi');
     assert.equal(timedOutput.category, 'unknown');
 
     const defaultEngine = presentExecutionFailure('boom', undefined);
@@ -148,10 +145,7 @@ describe('engine recovery presentation', () => {
   });
 
   it('marks disabled or unusable-engine roster agents unavailable with a reason while treating unknown probes conservatively', () => {
-    const disabled = getAgentAvailability(
-      { enabled: false, adapterId: 'codex' },
-      null,
-    );
+    const disabled = getAgentAvailability({ enabled: false, adapterId: 'codex' }, null);
     assert.equal(disabled.available, false);
     assert.equal(disabled.reason, 'disabled');
     assert.equal(disabled.label, '未启用');
@@ -159,163 +153,145 @@ describe('engine recovery presentation', () => {
     const noProbe = getAgentAvailability({ enabled: true, adapterId: 'codex' }, null);
     assert.equal(noProbe.available, true);
 
-    const blocked = getAgentAvailability(
-      { enabled: true, adapterId: 'codex' },
-      {
-        probedAt: '2026-12-16T00:00:00.000Z',
-        cached: false,
-        engines: [
-          {
-            adapterId: 'claude-code',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: null,
-            error: null,
-          },
-          {
-            adapterId: 'codex',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: { blocked: true },
-            error: null,
-          },
-        ],
-      } as never,
-    );
+    const blocked = getAgentAvailability({ enabled: true, adapterId: 'codex' }, {
+      probedAt: '2026-12-16T00:00:00.000Z',
+      cached: false,
+      engines: [
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: null,
+          error: null,
+        },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: { blocked: true },
+          error: null,
+        },
+      ],
+    } as never);
     assert.equal(blocked.available, false);
     assert.equal(blocked.reason, 'quota_blocked');
     assert.equal(blocked.label, '额度耗尽');
     assert.match(blocked.detail, /额度/);
 
-    const notLoggedIn = getAgentAvailability(
-      { enabled: true, adapterId: 'claude-code' },
-      {
-        probedAt: '2026-12-16T00:00:00.000Z',
-        cached: false,
-        engines: [
-          {
-            adapterId: 'pi',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: null,
-            error: null,
-          },
-          {
-            adapterId: 'claude-code',
-            installed: true,
-            authStatus: 'unauthenticated',
-            quota: null,
-            error: null,
-          },
-        ],
-      } as never,
-    );
+    const notLoggedIn = getAgentAvailability({ enabled: true, adapterId: 'claude-code' }, {
+      probedAt: '2026-12-16T00:00:00.000Z',
+      cached: false,
+      engines: [
+        {
+          adapterId: 'pi',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: null,
+          error: null,
+        },
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'unauthenticated',
+          quota: null,
+          error: null,
+        },
+      ],
+    } as never);
     assert.equal(notLoggedIn.available, false);
     assert.equal(notLoggedIn.reason, 'unauthenticated');
     assert.equal(notLoggedIn.label, '未登录');
 
-    const unknownAuth = getAgentAvailability(
-      { enabled: true, adapterId: 'opencode' },
-      {
-        probedAt: '2026-12-16T00:00:00.000Z',
-        cached: false,
-        engines: [
-          {
-            adapterId: 'claude-code',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: null,
-            error: null,
-          },
-          {
-            adapterId: 'opencode',
-            installed: true,
-            authStatus: 'unknown',
-            quota: null,
-            error: null,
-          },
-        ],
-      } as never,
-    );
+    const unknownAuth = getAgentAvailability({ enabled: true, adapterId: 'opencode' }, {
+      probedAt: '2026-12-16T00:00:00.000Z',
+      cached: false,
+      engines: [
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: null,
+          error: null,
+        },
+        {
+          adapterId: 'opencode',
+          installed: true,
+          authStatus: 'unknown',
+          quota: null,
+          error: null,
+        },
+      ],
+    } as never);
     assert.equal(unknownAuth.available, true);
     assert.equal(unknownAuth.reason, 'auth_unknown');
     assert.equal(unknownAuth.label, '待验证');
 
-    const notInstalled = getAgentAvailability(
-      { enabled: true, adapterId: 'codex' },
-      {
-        probedAt: '2026-12-16T00:00:00.000Z',
-        cached: false,
-        engines: [
-          {
-            adapterId: 'claude-code',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: null,
-            error: null,
-          },
-          {
-            adapterId: 'codex',
-            installed: false,
-            authStatus: 'unknown',
-            quota: null,
-            error: null,
-          },
-        ],
-      } as never,
-    );
+    const notInstalled = getAgentAvailability({ enabled: true, adapterId: 'codex' }, {
+      probedAt: '2026-12-16T00:00:00.000Z',
+      cached: false,
+      engines: [
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: null,
+          error: null,
+        },
+        {
+          adapterId: 'codex',
+          installed: false,
+          authStatus: 'unknown',
+          quota: null,
+          error: null,
+        },
+      ],
+    } as never);
     assert.equal(notInstalled.available, false);
     assert.equal(notInstalled.reason, 'not_installed');
 
-    const probeError = getAgentAvailability(
-      { enabled: true, adapterId: 'codex' },
-      {
-        probedAt: '2026-12-16T00:00:00.000Z',
-        cached: false,
-        engines: [
-          {
-            adapterId: 'claude-code',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: null,
-            error: null,
-          },
-          {
-            adapterId: 'codex',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: null,
-            error: 'probe crashed',
-          },
-        ],
-      } as never,
-    );
+    const probeError = getAgentAvailability({ enabled: true, adapterId: 'codex' }, {
+      probedAt: '2026-12-16T00:00:00.000Z',
+      cached: false,
+      engines: [
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: null,
+          error: null,
+        },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: null,
+          error: 'probe crashed',
+        },
+      ],
+    } as never);
     assert.equal(probeError.available, false);
     assert.equal(probeError.reason, 'probe_error');
 
-    const zeroUsable = getAgentAvailability(
-      { enabled: true, adapterId: 'codex' },
-      {
-        probedAt: '2026-12-16T00:00:00.000Z',
-        cached: false,
-        engines: [
-          {
-            adapterId: 'claude-code',
-            installed: true,
-            authStatus: 'unauthenticated',
-            quota: null,
-            error: null,
-          },
-          {
-            adapterId: 'codex',
-            installed: true,
-            authStatus: 'authenticated',
-            quota: { blocked: true },
-            error: null,
-          },
-        ],
-      } as never,
-    );
+    const zeroUsable = getAgentAvailability({ enabled: true, adapterId: 'codex' }, {
+      probedAt: '2026-12-16T00:00:00.000Z',
+      cached: false,
+      engines: [
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'unauthenticated',
+          quota: null,
+          error: null,
+        },
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          quota: { blocked: true },
+          error: null,
+        },
+      ],
+    } as never);
     assert.equal(zeroUsable.available, true);
     assert.equal(zeroUsable.label, '待验证');
   });

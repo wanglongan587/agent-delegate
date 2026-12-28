@@ -12,7 +12,10 @@ export type AutocompleteItem =
   | { readonly kind: 'mention'; readonly agent: RosterAgent }
   | { readonly kind: 'skill'; readonly skill: Skill };
 
-export function detectAutocompleteTrigger(text: string, cursorPos: number): AutocompleteTrigger | null {
+export function detectAutocompleteTrigger(
+  text: string,
+  cursorPos: number,
+): AutocompleteTrigger | null {
   const safePos = Math.max(0, Math.min(cursorPos, text.length));
   const beforeCursor = text.slice(0, safePos);
   const match = /(?:^|\s)([@/])([^\s@/]*)$/.exec(beforeCursor);
@@ -178,7 +181,10 @@ export function resolveMentionsFromText(
     if (content[i + 1] === '"') {
       const closeIdx = content.indexOf('"', i + 2);
       if (closeIdx > i + 2) {
-        const inner = content.slice(i + 2, closeIdx).trim().toLowerCase();
+        const inner = content
+          .slice(i + 2, closeIdx)
+          .trim()
+          .toLowerCase();
         const quotedId = quotedLookup.get(inner);
         if (quotedId !== undefined) {
           addId(quotedId);
@@ -228,8 +234,11 @@ export function resolveSkillsFromText(
     }
   };
 
-  const tokens: Array<{ readonly tokenLower: string; readonly isId: boolean; readonly id: string }> =
-    [];
+  const tokens: Array<{
+    readonly tokenLower: string;
+    readonly isId: boolean;
+    readonly id: string;
+  }> = [];
   for (const sk of enabledSkills) {
     const nameLower = sk.name.trim().toLowerCase();
     const idLower = sk.id.trim().toLowerCase();
@@ -322,8 +331,6 @@ export function shortModelLabel(rawModel: string | null | undefined): string | n
   }
   const lastSlash = rawModel.lastIndexOf('/');
   const leaf =
-    lastSlash >= 0 && lastSlash < rawModel.length - 1
-      ? rawModel.slice(lastSlash + 1)
-      : rawModel;
+    lastSlash >= 0 && lastSlash < rawModel.length - 1 ? rawModel.slice(lastSlash + 1) : rawModel;
   return leaf.replace(/^claude-/, '');
 }

@@ -61,9 +61,12 @@ export function parseJsonColumn<T>(raw: unknown, fieldName: string): T {
   try {
     return JSON.parse(raw) as T;
   } catch (err) {
-    throw new SyntaxError(`Failed to parse JSON in column "${fieldName}": ${(err as Error).message}`, {
-      cause: err,
-    });
+    throw new SyntaxError(
+      `Failed to parse JSON in column "${fieldName}": ${(err as Error).message}`,
+      {
+        cause: err,
+      },
+    );
   }
 }
 

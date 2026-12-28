@@ -79,7 +79,8 @@ export function WorktreeActionDialog({
           <li className="receipt-row" data-row="diff">
             <span>改动</span>
             <b>
-              {fileCount} 个文件 · +{additions} −{deletions}（整批提交，无逐 hunk 审阅；未执行计划级冲突预检）
+              {fileCount} 个文件 · +{additions} −{deletions}（整批提交，无逐 hunk
+              审阅；未执行计划级冲突预检）
             </b>
           </li>
           <li className="receipt-row" data-row="cleanup">

@@ -171,12 +171,9 @@ export function toggleEvidencePane(): void {
   const hasChanges = Array.isArray(cached?.files) && cached.files.length > 0;
   const wb = useWorkbenchStore.getState();
   const hasOpenWorkbenchTabs = chId !== null && wb.getChannelState(chId).tabs.length > 0;
-  const isNarrow =
-    typeof globalThis.window !== 'undefined' && globalThis.window.innerWidth <= 1023;
+  const isNarrow = typeof globalThis.window !== 'undefined' && globalThis.window.innerWidth <= 1023;
   const canToggle =
-    !state.diffPaneCollapsed ||
-    hasOpenWorkbenchTabs ||
-    (ws !== undefined && ws.kind !== 'virtual');
+    !state.diffPaneCollapsed || hasOpenWorkbenchTabs || (ws !== undefined && ws.kind !== 'virtual');
   if (state.activeView !== 'workspaces' || ws === undefined || !canToggle) {
     return;
   }

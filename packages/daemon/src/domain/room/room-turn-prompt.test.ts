@@ -48,10 +48,15 @@ describe('domain/room/room-turn-prompt', () => {
       makeSkill('same8_id', 'long_display_name'),
       makeSkill('z_other', 'same8_id_alt'.slice(0, 8)),
     ];
-    assert.deepEqual(parseSkillMentions('', skills, ['sk_short', 'unknown', 'sk_short']), ['sk_short']);
+    assert.deepEqual(parseSkillMentions('', skills, ['sk_short', 'unknown', 'sk_short']), [
+      'sk_short',
+    ]);
     assert.deepEqual(parseSkillMentions('/code', skills), ['sk_short']);
     assert.deepEqual(parseSkillMentions('please run /code.', skills), ['sk_short']);
-    assert.deepEqual(parseSkillMentions('please run /code. Now test /same8_id', skills), ['sk_short', 'same8_id']);
+    assert.deepEqual(parseSkillMentions('please run /code. Now test /same8_id', skills), [
+      'sk_short',
+      'same8_id',
+    ]);
     assert.deepEqual(
       parseSkillMentions(
         'Check https://example.com/code-review and src/code.ts, then run /CODE-REVIEW. Also (/code) and /sk_same!',
@@ -82,15 +87,27 @@ describe('domain/room/room-turn-prompt', () => {
     assert.deepEqual(buildRoomModeInstructions(undefined), []);
     assert.equal(buildRoomModeInstructions('consensus')[0]?.includes('Room mode: consensus'), true);
     assert.equal(buildRoomModeInstructions('debate')[0]?.includes('Room mode: debate'), true);
-    assert.equal(buildRoomModeInstructions('debate')[1]?.includes('Explicit agreement is only allowed'), true);
+    assert.equal(
+      buildRoomModeInstructions('debate')[1]?.includes('Explicit agreement is only allowed'),
+      true,
+    );
     assert.equal(buildRoomModeInstructions('roleplay')[0]?.includes('Room mode: roleplay'), true);
 
     const room = { id: 'ch_1', title: 'RFC 42', roomMode: 'debate' } as unknown as GroupRoom;
     const gitWs = { id: 'ws_1', kind: 'git', repoPath: '/repo' } as unknown as Workspace;
     const virtualWs = { id: 'ws_2', kind: 'virtual', repoPath: null } as unknown as Workspace;
     const proAgent = makeAgent({ specialtySummary: '  Systems  ', defaultStance: 'pro' });
-    const conAgent = makeAgent({ id: 'ag_2', displayName: 'Critic', specialtySummary: '   ', defaultStance: 'con' });
-    const neutralAgent = makeAgent({ id: 'ag_3', displayName: 'Mediator', defaultStance: 'neutral' });
+    const conAgent = makeAgent({
+      id: 'ag_2',
+      displayName: 'Critic',
+      specialtySummary: '   ',
+      defaultStance: 'con',
+    });
+    const neutralAgent = makeAgent({
+      id: 'ag_3',
+      displayName: 'Mediator',
+      defaultStance: 'neutral',
+    });
 
     const gitInstructions = buildRoomSystemInstructions({
       room,
@@ -103,17 +120,52 @@ describe('domain/room/room-turn-prompt', () => {
       ],
     });
     assert.equal(gitInstructions[0], 'You are participating in Group Chat "RFC 42".');
-    assert.equal(gitInstructions.some((l) => l.includes('assigned role in this group: Lead')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('Architect (role: Lead; specialty: Systems) | Critic (ag_2)')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('Output ONLY your own single turn as "Architect"')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('NEVER use @everyone')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('Shared workspace directory: /repo')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('Read-only triage/review mode')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('must not modify files')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('RequirementCard') && l.includes('PlannerChannel')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('normal read/write')), false);
-    assert.equal(gitInstructions.some((l) => l.includes('Room mode: debate')), true);
-    assert.equal(gitInstructions.some((l) => l.includes('stance: pro')), true);
+    assert.equal(
+      gitInstructions.some((l) => l.includes('assigned role in this group: Lead')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) =>
+        l.includes('Architect (role: Lead; specialty: Systems) | Critic (ag_2)'),
+      ),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('Output ONLY your own single turn as "Architect"')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('NEVER use @everyone')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('Shared workspace directory: /repo')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('Read-only triage/review mode')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('must not modify files')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('RequirementCard') && l.includes('PlannerChannel')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('normal read/write')),
+      false,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('Room mode: debate')),
+      true,
+    );
+    assert.equal(
+      gitInstructions.some((l) => l.includes('stance: pro')),
+      true,
+    );
 
     const virtualInstructions = buildRoomSystemInstructions({
       room: { id: 'ch_2', title: 'Virtual' } as unknown as GroupRoom,
@@ -123,12 +175,32 @@ describe('domain/room/room-turn-prompt', () => {
       participants: [],
     });
     assert.equal(virtualInstructions.length, 5);
-    assert.equal(virtualInstructions.some((l) => l.includes('Group members:')), false);
-    assert.equal(virtualInstructions.some((l) => l.includes('virtual repo-less group chat')), true);
-    assert.equal(virtualInstructions.some((l) => l.includes('toolless read-only mode')), true);
-    assert.equal(virtualInstructions.some((l) => l.includes('RequirementCard') && l.includes('PlannerChannel')), true);
-    assert.equal(virtualInstructions.some((l) => l.includes('stance: con')), true);
-    assert.equal(virtualInstructions.some((l) => l.includes('assigned role')), false);
+    assert.equal(
+      virtualInstructions.some((l) => l.includes('Group members:')),
+      false,
+    );
+    assert.equal(
+      virtualInstructions.some((l) => l.includes('virtual repo-less group chat')),
+      true,
+    );
+    assert.equal(
+      virtualInstructions.some((l) => l.includes('toolless read-only mode')),
+      true,
+    );
+    assert.equal(
+      virtualInstructions.some(
+        (l) => l.includes('RequirementCard') && l.includes('PlannerChannel'),
+      ),
+      true,
+    );
+    assert.equal(
+      virtualInstructions.some((l) => l.includes('stance: con')),
+      true,
+    );
+    assert.equal(
+      virtualInstructions.some((l) => l.includes('assigned role')),
+      false,
+    );
 
     const neutralInstructions = buildRoomSystemInstructions({
       room: { id: 'ch_3', title: 'Neutral' } as unknown as GroupRoom,
@@ -138,14 +210,22 @@ describe('domain/room/room-turn-prompt', () => {
       participants: [],
     });
     assert.equal(neutralInstructions.length, 4);
-    assert.equal(neutralInstructions.some((l) => l.includes('stance:')), false);
+    assert.equal(
+      neutralInstructions.some((l) => l.includes('stance:')),
+      false,
+    );
   });
 
   it('formats delta transcripts for user, agent, tool-only agent, director, and system messages', () => {
     const messages = [
       { senderType: 'user', senderAgentId: null, content: 'Hello', metadata: {} },
       { senderType: 'agent', senderAgentId: 'ag_1', content: 'Hi there', metadata: {} },
-      { senderType: 'agent', senderAgentId: 'ag_2', content: '(tools)', metadata: { toolOnlyTurn: true } },
+      {
+        senderType: 'agent',
+        senderAgentId: 'ag_2',
+        content: '(tools)',
+        metadata: { toolOnlyTurn: true },
+      },
       { senderType: 'agent', senderAgentId: null, content: 'Anon', metadata: {} },
       { senderType: 'director', senderAgentId: null, content: 'Wrap up', metadata: {} },
       { senderType: 'system', senderAgentId: null, content: 'Notice', metadata: {} },

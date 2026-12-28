@@ -55,13 +55,7 @@ const DETAIL_WORTHY_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 export type InboxSourceKey =
-  | 'channels'
-  | 'plans'
-  | 'permissions'
-  | 'planDetails'
-  | 'review'
-  | 'diff'
-  | 'activeRuns';
+  'channels' | 'plans' | 'permissions' | 'planDetails' | 'review' | 'diff' | 'activeRuns';
 
 export interface InboxSourceStatus {
   readonly loading: boolean;
@@ -87,7 +81,11 @@ export interface ActiveRunsCoverage {
 
 export interface RawInputs {
   readonly now: string;
-  readonly workspaces: readonly { readonly id: string; readonly name: string; readonly kind: string }[];
+  readonly workspaces: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly kind: string;
+  }[];
   readonly repoPathByWorkspaceId: Readonly<Record<string, string | null>>;
   readonly channels: readonly Channel[];
   readonly plans: readonly ExecutionPlan[];
@@ -100,7 +98,12 @@ export interface RawInputs {
 }
 
 export function createInitialSourceStatuses(): Record<InboxSourceKey, InboxSourceStatus> {
-  const empty: InboxSourceStatus = { loading: false, error: null, lastSuccessAt: null, stale: false };
+  const empty: InboxSourceStatus = {
+    loading: false,
+    error: null,
+    lastSuccessAt: null,
+    stale: false,
+  };
   return {
     channels: { ...empty },
     plans: { ...empty },
@@ -562,10 +565,7 @@ export async function loadRawInputs(args: {
     activeRuns = previous?.activeRuns ?? [];
   }
 
-  const buildStatus = (
-    key: InboxSourceKey,
-    err: unknown,
-  ): InboxSourceStatus =>
+  const buildStatus = (key: InboxSourceKey, err: unknown): InboxSourceStatus =>
     err !== null
       ? {
           loading: false,

@@ -59,7 +59,8 @@ import {
   sanitizeSessionId,
 } from './index.js';
 
-const DIR_SYMLINK_TYPE: 'junction' | undefined = process.platform === 'win32' ? 'junction' : undefined;
+const DIR_SYMLINK_TYPE: 'junction' | undefined =
+  process.platform === 'win32' ? 'junction' : undefined;
 
 function canCreateFileSymlinks(): boolean {
   if (process.platform !== 'win32') {
@@ -177,9 +178,16 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       () => registry.register(createStubDriver('pi')),
       (err: unknown) => err instanceof DriverRegistryError && err.code === 'DUPLICATE_DRIVER',
     );
-    registry.register(createStubDriver('pi', { onDispose: (sid) => { disposed.push(`pi2:${sid}`); } }), {
-      replace: true,
-    });
+    registry.register(
+      createStubDriver('pi', {
+        onDispose: (sid) => {
+          disposed.push(`pi2:${sid}`);
+        },
+      }),
+      {
+        replace: true,
+      },
+    );
 
     // Deterministic ADAPTER_IDS order
     assert.deepEqual(registry.listAdapterIds(), ['claude-code', 'codex', 'pi']);
@@ -221,7 +229,8 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
     });
     assert.throws(
       () => resolveAdapterBinary('opencode', { binaryPath: 'bad\x00bin' }),
-      (err: unknown) => err instanceof DriverRegistryError && err.code === 'INVALID_BINARY_OVERRIDE',
+      (err: unknown) =>
+        err instanceof DriverRegistryError && err.code === 'INVALID_BINARY_OVERRIDE',
     );
 
     // AsyncEventQueue & sanitizePlainJson
@@ -274,13 +283,22 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
     assert.equal(categorizeTool('approve_tool'), 'mcp');
 
     // Anti-false-positive 'other' tools
-    for (const otherTool of ['TodoWrite', 'TodoRead', 'WebFetch', 'update_plan', 'Task', '', '   ']) {
+    for (const otherTool of [
+      'TodoWrite',
+      'TodoRead',
+      'WebFetch',
+      'update_plan',
+      'Task',
+      '',
+      '   ',
+    ]) {
       assert.equal(categorizeTool(otherTool), 'other', `Expected "${otherTool}" -> other`);
     }
 
     // Target extraction from JSON and Codex apply_patch diffs
     const patchTargets = extractToolTargets('apply_patch', {
-      patch: '*** Begin Patch\n*** Update File: src/app.ts\n*** Add File: src/new.ts\n*** End Patch',
+      patch:
+        '*** Begin Patch\n*** Update File: src/app.ts\n*** Add File: src/new.ts\n*** End Patch',
     });
     assert.deepEqual(patchTargets.targetPaths, ['src/app.ts', 'src/new.ts']);
 
@@ -357,12 +375,12 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       classifyTurnFailure({ message: 'You have hit your 5-hour usage limit for Claude' }),
       'rate_limited',
     );
-    assert.equal(classifyTurnFailure({ message: 'ThrottlingException from Bedrock' }), 'rate_limited');
-    assert.equal(classifyTurnFailure({ message: 'overloaded_error' }), 'rate_limited');
     assert.equal(
-      isRateLimitMessage('TypeScript line 429: No overload matches this call'),
-      false,
+      classifyTurnFailure({ message: 'ThrottlingException from Bedrock' }),
+      'rate_limited',
     );
+    assert.equal(classifyTurnFailure({ message: 'overloaded_error' }), 'rate_limited');
+    assert.equal(isRateLimitMessage('TypeScript line 429: No overload matches this call'), false);
     assert.equal(
       classifyTurnFailure({ message: 'TypeScript line 429: No overload matches this call' }),
       'error',
@@ -457,11 +475,7 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       );
 
       // Shell commands allowed in sandbox_smart without AST parsing, asked in strict
-      for (const cmd of [
-        'pnpm -r test',
-        'pnpm test && git push origin main',
-        'echo hi',
-      ]) {
+      for (const cmd of ['pnpm -r test', 'pnpm test && git push origin main', 'echo hi']) {
         assert.equal(
           evaluatePermissionPolicy({
             toolName: 'Bash',
@@ -499,7 +513,8 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
 
       // Pure checkPathsAgainstAllowPaths & live evaluatePostTurnAllowPaths with F13 verifier
       assert.equal(
-        checkPathsAgainstAllowPaths(['src/app/a.ts'], { allowPaths: ['src/app'], readOnly: true }).ok,
+        checkPathsAgainstAllowPaths(['src/app/a.ts'], { allowPaths: ['src/app'], readOnly: true })
+          .ok,
         false,
       );
       const dirBase = await captureWorkspaceBaseline(cwd);
@@ -556,7 +571,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       category: 'bash',
       description: 'Run tests',
       command: 'pnpm test',
-      rawInput: { command: 'pnpm test', optionalUndef: undefined, nested: { ok: true, drop: undefined } },
+      rawInput: {
+        command: 'pnpm test',
+        optionalUndef: undefined,
+        nested: { ok: true, drop: undefined },
+      },
       onEvent: (ev) => {
         if (ev.type === 'permission_requested') {
           broker.resolve(ev.requestId, 'allow_once', 'Approved inline');
@@ -851,7 +870,10 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           [PERMISSION_MCP_TOOL_NAME],
         );
         for (const plannerTool of PLANNER_MCP_TOOL_NAMES) {
-          assert.equal(listed.tools.some((t) => t.name === plannerTool), false);
+          assert.equal(
+            listed.tools.some((t) => t.name === plannerTool),
+            false,
+          );
         }
 
         // Concurrent approve_tool calls resolved in reverse order (allow_once & deny)
@@ -907,7 +929,10 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           },
         });
         assert.equal(pendingIds.length, pendingBeforeCache);
-        assert.equal((cachedCall.structuredContent as Record<string, unknown>)['behavior'], 'allow');
+        assert.equal(
+          (cachedCall.structuredContent as Record<string, unknown>)['behavior'],
+          'allow',
+        );
       } finally {
         await client.close();
       }
@@ -1020,11 +1045,20 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       delete gitEnv['GIT_WORK_TREE'];
       delete gitEnv['GIT_INDEX_FILE'];
       execFileSync('git', ['-C', repoDir, 'init', '-b', 'main'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'config', 'user.email', 't@e.local'], { env: gitEnv, stdio: 'ignore' });
+      execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
+      execFileSync('git', ['-C', repoDir, 'config', 'user.email', 't@e.local'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
       fs.writeFileSync(path.join(repoDir, 'sub', 'app.ts'), 'export const a = 1;\n', 'utf8');
       execFileSync('git', ['-C', repoDir, 'add', '.'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env: gitEnv, stdio: 'ignore' });
+      execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
 
       // 1. [R1-F3] Edit/Bash with in-workspace cwd allowed in sandbox_smart, out-of-workspace cwd asks in sandbox_smart
       assert.equal(
@@ -1073,7 +1107,9 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       });
       assert.equal(subEscape.ok, false);
       assert.ok(
-        subEscape.outOfScopePaths.some((p) => p === 'sub/escape_link' || p.startsWith('sub/escape_link/')),
+        subEscape.outOfScopePaths.some(
+          (p) => p === 'sub/escape_link' || p.startsWith('sub/escape_link/'),
+        ),
         `Expected sub/escape_link in outOfScopePaths, got ${JSON.stringify(subEscape.outOfScopePaths)}`,
       );
       fs.unlinkSync(path.join(subCwd, 'escape_link'));
@@ -1103,7 +1139,10 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       }
 
       // 4. [R2-B3] sanitizePlainJson handles __proto__, non-function toJSON, throwing getters, and revoked Proxy
-      const protoPayload = JSON.parse('{"__proto__":{"pwn":1},"cmd":"ls"}') as Record<string, unknown>;
+      const protoPayload = JSON.parse('{"__proto__":{"pwn":1},"cmd":"ls"}') as Record<
+        string,
+        unknown
+      >;
       const sanitizedProto = sanitizePlainJson(protoPayload) as Record<string, unknown>;
       assert.equal(Object.getPrototypeOf(sanitizedProto), Object.prototype);
       assert.equal(isDefinedJsonPayload(sanitizedProto), true);
@@ -1282,10 +1321,19 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       delete gitEnv['GIT_WORK_TREE'];
       delete gitEnv['GIT_INDEX_FILE'];
       execFileSync('git', ['-C', repoDir, 'init', '-b', 'main'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Iter3'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'iter3@example.local'], { env: gitEnv, stdio: 'ignore' });
+      execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Iter3'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
+      execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'iter3@example.local'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
       execFileSync('git', ['-C', repoDir, 'add', '.'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env: gitEnv, stdio: 'ignore' });
+      execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
 
       // =========================================================================
       // 1. Subsystem 2: Live McpPermissionServer + PermissionBroker Grant Key Isolation (Probes A-D)
@@ -1345,7 +1393,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           name: PERMISSION_MCP_TOOL_NAME,
           arguments: { tool_name: toolName, input },
         });
-        return res.structuredContent as { behavior: string; decision: string; updatedInput?: unknown };
+        return res.structuredContent as {
+          behavior: string;
+          decision: string;
+          updatedInput?: unknown;
+        };
       };
 
       const callApproveAndResolve = async (
@@ -1379,7 +1431,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           url: 'https://docs.example.com/safe',
         });
         assert.equal(wfCached.behavior, 'allow');
-        assert.equal(pendingQueue.length, beforeWfHit, 'Identical reordered WebFetch must hit cache');
+        assert.equal(
+          pendingQueue.length,
+          beforeWfHit,
+          'Identical reordered WebFetch must hit cache',
+        );
 
         const wfImds = await callApproveAndResolve(
           'WebFetch',
@@ -1399,7 +1455,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         const beforeEditHit = pendingQueue.length;
         const editSafeRepeat = await callApprove('Edit', { file_path: 'passwd', cwd: repoDir });
         assert.equal(editSafeRepeat.behavior, 'allow');
-        assert.equal(pendingQueue.length, beforeEditHit, 'Identical Edit(passwd, repoDir) must hit cache');
+        assert.equal(
+          pendingQueue.length,
+          beforeEditHit,
+          'Identical Edit(passwd, repoDir) must hit cache',
+        );
 
         const editEtc = await callApproveAndResolve(
           'Edit',
@@ -1409,7 +1469,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         assert.equal(editEtc.behavior, 'deny');
 
         // No-cwd Edit('passwd') approved allow_session must still miss for Edit('passwd', cwd: '/etc')
-        const editNoCwd = await callApproveAndResolve('Edit', { file_path: 'passwd' }, 'allow_session');
+        const editNoCwd = await callApproveAndResolve(
+          'Edit',
+          { file_path: 'passwd' },
+          'allow_session',
+        );
         assert.equal(editNoCwd.behavior, 'allow');
         const editEtcAfterNoCwd = await callApproveAndResolve(
           'Edit',
@@ -1432,7 +1496,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           path: '/v1/users',
         });
         assert.equal(mcpGetRepeat.behavior, 'allow');
-        assert.equal(pendingQueue.length, beforeMcpHit, 'Identical reordered mcp__api__request must hit cache');
+        assert.equal(
+          pendingQueue.length,
+          beforeMcpHit,
+          'Identical reordered mcp__api__request must hit cache',
+        );
 
         const mcpDelete = await callApproveAndResolve(
           'mcp__api__request',
@@ -1465,13 +1533,13 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         const beforeBashHit = pendingQueue.length;
         const bashSafeRepeat = await callApprove('Bash', { command: 'ls', cwd: repoDir });
         assert.equal(bashSafeRepeat.behavior, 'allow');
-        assert.equal(pendingQueue.length, beforeBashHit, 'Identical Bash(ls, repoDir) must hit cache');
-
-        const bashEtc = await callApproveAndResolve(
-          'Bash',
-          { command: 'ls', cwd: '/etc' },
-          'deny',
+        assert.equal(
+          pendingQueue.length,
+          beforeBashHit,
+          'Identical Bash(ls, repoDir) must hit cache',
         );
+
+        const bashEtc = await callApproveAndResolve('Bash', { command: 'ls', cwd: '/etc' }, 'deny');
         assert.equal(bashEtc.behavior, 'deny');
       } finally {
         await client.close().catch(() => {});
@@ -1526,13 +1594,19 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
               `expected ${linkRel} in outOfScopePaths (${label}/${vName}), got ${JSON.stringify(res.outOfScopePaths)}`,
             );
           }
-          execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD'], { env: gitEnv, stdio: 'ignore' });
+          execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD'], {
+            env: gitEnv,
+            stdio: 'ignore',
+          });
 
           // 3b. Committed + unlinked escaping symlink caught under BOTH bound and wrapped verifiers
           const baseCommit = await mounter.captureWorkspaceBaseline(targetCwd);
           fs.symlinkSync('/etc/passwd', path.join(repoDir, linkRel));
           execFileSync('git', ['-C', repoDir, 'add', linkRel], { env: gitEnv, stdio: 'ignore' });
-          execFileSync('git', ['-C', repoDir, 'commit', '-m', 'evil symlink'], { env: gitEnv, stdio: 'ignore' });
+          execFileSync('git', ['-C', repoDir, 'commit', '-m', 'evil symlink'], {
+            env: gitEnv,
+            stdio: 'ignore',
+          });
           fs.unlinkSync(path.join(repoDir, linkRel));
 
           for (const [vName, verifier] of [
@@ -1551,7 +1625,10 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
               `expected ${linkRel} in outOfScopePaths (${label}/${vName})`,
             );
           }
-          execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD~1'], { env: gitEnv, stdio: 'ignore' });
+          execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD~1'], {
+            env: gitEnv,
+            stdio: 'ignore',
+          });
         }
 
         // 3c. Symlink pointing to workspace root itself (`sub/root_sym -> ..`) caught under wrapped verifier
@@ -1578,11 +1655,18 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
             allowPaths: [],
             verifier,
           });
-          assert.equal(res.ok, true, `Valid edit + intra-repo symlink must pass, got ${JSON.stringify(res)}`);
+          assert.equal(
+            res.ok,
+            true,
+            `Valid edit + intra-repo symlink must pass, got ${JSON.stringify(res)}`,
+          );
           assert.deepEqual(res.outOfScopePaths, []);
         }
         fs.unlinkSync(path.join(repoDir, 'sub', 'ok_link'));
-        execFileSync('git', ['-C', repoDir, 'checkout', '--', 'sub/app.ts'], { env: gitEnv, stdio: 'ignore' });
+        execFileSync('git', ['-C', repoDir, 'checkout', '--', 'sub/app.ts'], {
+          env: gitEnv,
+          stdio: 'ignore',
+        });
       }
 
       // 3e. Legacy 3-arg wrapper still catches .git/config tampering via authoritative violations
@@ -1629,10 +1713,19 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       delete gitEnv['GIT_WORK_TREE'];
       delete gitEnv['GIT_INDEX_FILE'];
       execFileSync('git', ['-C', repoDir, 'init', '-b', 'main'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Iter4'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'iter4@example.local'], { env: gitEnv, stdio: 'ignore' });
+      execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Iter4'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
+      execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'iter4@example.local'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
       execFileSync('git', ['-C', repoDir, 'add', '.'], { env: gitEnv, stdio: 'ignore' });
-      execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env: gitEnv, stdio: 'ignore' });
+      execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], {
+        env: gitEnv,
+        stdio: 'ignore',
+      });
 
       // =========================================================================
       // 1. R3-FAIL-2: Live /mcp Mid-Session Symlink Retargeting of `cwd` + DB-Fallback Parity
@@ -1681,7 +1774,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           name: PERMISSION_MCP_TOOL_NAME,
           arguments: { tool_name: toolName, input },
         });
-        return res.structuredContent as { behavior: string; decision: string; updatedInput?: unknown };
+        return res.structuredContent as {
+          behavior: string;
+          decision: string;
+          updatedInput?: unknown;
+        };
       };
 
       const callApproveAndResolve = async (
@@ -1715,7 +1812,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           cwd: linkCwdBash,
         });
         assert.equal(bashAbsHit.behavior, 'allow');
-        assert.equal(pendingQueue.length, beforeBashAbsHit, 'Unchanged symlink Bash cwd must hit cache');
+        assert.equal(
+          pendingQueue.length,
+          beforeBashAbsHit,
+          'Unchanged symlink Bash cwd must hit cache',
+        );
 
         fs.unlinkSync(linkCwdBash);
         fs.symlinkSync(outsideSafeDir, linkCwdBash, DIR_SYMLINK_TYPE);
@@ -1724,7 +1825,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           { command: 'rm -rf ./tmp_build', cwd: linkCwdBash },
           'deny',
         );
-        assert.equal(bashAbsRetarget.behavior, 'deny', 'Retargeted absolute symlink Bash cwd must miss cache');
+        assert.equal(
+          bashAbsRetarget.behavior,
+          'deny',
+          'Retargeted absolute symlink Bash cwd must miss cache',
+        );
 
         // 2b. Bash with relative symlink cwd: allow_session -> unchanged HIT -> retarget to outsideSafeDir MISS!
         const bashRel1 = await callApproveAndResolve(
@@ -1740,7 +1845,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           cwd: 'sub_link_bash',
         });
         assert.equal(bashRelHit.behavior, 'allow');
-        assert.equal(pendingQueue.length, beforeBashRelHit, 'Unchanged relative symlink Bash cwd must hit cache');
+        assert.equal(
+          pendingQueue.length,
+          beforeBashRelHit,
+          'Unchanged relative symlink Bash cwd must hit cache',
+        );
 
         fs.unlinkSync(linkCwdRel);
         fs.symlinkSync(outsideSafeDir, linkCwdRel, DIR_SYMLINK_TYPE);
@@ -1749,7 +1858,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           { command: 'rm -rf ./tmp_rel', cwd: 'sub_link_bash' },
           'deny',
         );
-        assert.equal(bashRelRetarget.behavior, 'deny', 'Retargeted relative symlink Bash cwd must miss cache');
+        assert.equal(
+          bashRelRetarget.behavior,
+          'deny',
+          'Retargeted relative symlink Bash cwd must miss cache',
+        );
 
         // 2c. Targetless Grep with symlink cwd: allow_session -> unchanged HIT -> retarget to outsideSafeDir MISS!
         const grepRetargetDir = path.join(tmpBase, 'outside_grep_retarget');
@@ -1764,7 +1877,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         const beforeGrepHit = pendingQueue.length;
         const grepHit = await callApprove('Grep', { pattern: 'root', cwd: linkCwdGrep });
         assert.equal(grepHit.behavior, 'allow');
-        assert.equal(pendingQueue.length, beforeGrepHit, 'Unchanged symlink Grep cwd must hit cache');
+        assert.equal(
+          pendingQueue.length,
+          beforeGrepHit,
+          'Unchanged symlink Grep cwd must hit cache',
+        );
 
         fs.unlinkSync(linkCwdGrep);
         fs.symlinkSync(grepRetargetDir, linkCwdGrep, DIR_SYMLINK_TYPE);
@@ -1807,7 +1924,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           { url: 'https://docs.example.com/safe', cwd: linkCwdWf },
           'deny',
         );
-        assert.equal(wfRetarget.behavior, 'deny', 'Retargeted symlink WebFetch cwd must miss cache');
+        assert.equal(
+          wfRetarget.behavior,
+          'deny',
+          'Retargeted symlink WebFetch cwd must miss cache',
+        );
 
         // 2e. Cross-instance SQLite DB-fallback parity with canonicalized symlink cwd
         const linkCwdDb = path.join(tmpBase, 'link_cwd_db');
@@ -1848,7 +1969,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           cwdPaths: [fs.realpathSync(linkCwdDb)],
           rawInput: { command: 'rm -rf ./tmp_db', cwd: linkCwdDb },
         });
-        assert.equal(dbHit.fromSessionCache, true, 'DB-fallback grant must match unchanged symlink cwd');
+        assert.equal(
+          dbHit.fromSessionCache,
+          true,
+          'DB-fallback grant must match unchanged symlink cwd',
+        );
 
         // Retarget symlink -> outsideSafeDir -> broker2 MUST miss cache!
         fs.unlinkSync(linkCwdDb);
@@ -1866,7 +1991,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           rawInput: { command: 'rm -rf ./tmp_db', cwd: linkCwdDb },
           signal: missAbort.signal,
         });
-        assert.equal(broker2.pendingCount(), 1, 'Retargeted symlink must miss DB-fallback session cache');
+        assert.equal(
+          broker2.pendingCount(),
+          1,
+          'Retargeted symlink must miss DB-fallback session cache',
+        );
         missAbort.abort();
         assert.equal((await dbMissP).expired, true);
       } finally {
@@ -1875,7 +2004,17 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         mcpSrv.close();
         await liveMcp.close();
         for (const linkPath of [linkCwdBash, linkCwdRel, linkCwdEdit, linkCwdWf]) {
-          if (fs.existsSync(linkPath) || (() => { try { fs.lstatSync(linkPath); return true; } catch { return false; } })()) {
+          if (
+            fs.existsSync(linkPath) ||
+            (() => {
+              try {
+                fs.lstatSync(linkPath);
+                return true;
+              } catch {
+                return false;
+              }
+            })()
+          ) {
             fs.unlinkSync(linkPath);
           }
         }
@@ -1896,7 +2035,10 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       if (canCreateFileSymlinks()) {
         const baseStaged3 = await mounter.captureWorkspaceBaseline(repoDir);
         fs.symlinkSync('/etc/passwd', path.join(repoDir, 'src', 'evil_staged'));
-        execFileSync('git', ['-C', repoDir, 'add', 'src/evil_staged'], { env: gitEnv, stdio: 'ignore' });
+        execFileSync('git', ['-C', repoDir, 'add', 'src/evil_staged'], {
+          env: gitEnv,
+          stdio: 'ignore',
+        });
         fs.unlinkSync(path.join(repoDir, 'src', 'evil_staged'));
         const staged3Res = await evaluatePostTurnAllowPaths({
           cwd: repoDir,
@@ -1904,15 +2046,28 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           allowPaths: [],
           verifier: legacy3ArgWrapper,
         });
-        assert.equal(staged3Res.ok, false, 'Legacy 3-arg wrapper must reject staged+unlinked escaping symlink');
+        assert.equal(
+          staged3Res.ok,
+          false,
+          'Legacy 3-arg wrapper must reject staged+unlinked escaping symlink',
+        );
         assert.ok(staged3Res.outOfScopePaths.includes('src/evil_staged'));
-        execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD'], { env: gitEnv, stdio: 'ignore' });
+        execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD'], {
+          env: gitEnv,
+          stdio: 'ignore',
+        });
 
         // 3b. Legacy 3-arg wrapper catches committed+unlinked escaping symlink
         const baseCommit3 = await mounter.captureWorkspaceBaseline(repoDir);
         fs.symlinkSync('/etc/passwd', path.join(repoDir, 'sub', 'evil_committed'));
-        execFileSync('git', ['-C', repoDir, 'add', 'sub/evil_committed'], { env: gitEnv, stdio: 'ignore' });
-        execFileSync('git', ['-C', repoDir, 'commit', '-m', 'evil committed symlink'], { env: gitEnv, stdio: 'ignore' });
+        execFileSync('git', ['-C', repoDir, 'add', 'sub/evil_committed'], {
+          env: gitEnv,
+          stdio: 'ignore',
+        });
+        execFileSync('git', ['-C', repoDir, 'commit', '-m', 'evil committed symlink'], {
+          env: gitEnv,
+          stdio: 'ignore',
+        });
         fs.unlinkSync(path.join(repoDir, 'sub', 'evil_committed'));
         const commit3Res = await evaluatePostTurnAllowPaths({
           cwd: repoDir,
@@ -1920,9 +2075,16 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           allowPaths: [],
           verifier: legacy3ArgWrapper,
         });
-        assert.equal(commit3Res.ok, false, 'Legacy 3-arg wrapper must reject committed+unlinked escaping symlink');
+        assert.equal(
+          commit3Res.ok,
+          false,
+          'Legacy 3-arg wrapper must reject committed+unlinked escaping symlink',
+        );
         assert.ok(commit3Res.outOfScopePaths.includes('sub/evil_committed'));
-        execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD~1'], { env: gitEnv, stdio: 'ignore' });
+        execFileSync('git', ['-C', repoDir, 'reset', '--hard', 'HEAD~1'], {
+          env: gitEnv,
+          stdio: 'ignore',
+        });
 
         // 3c. Legacy 3-arg wrapper AND minimal mock (omitting violations) both catch `sub/root_sym -> ..`
         const baseRootSym3 = await mounter.captureWorkspaceBaseline(repoDir);
@@ -1946,7 +2108,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
             outOfScopePaths: ['sub/root_sym'],
           }),
         });
-        assert.equal(minimalMockRes.ok, false, 'Minimal mock safety net must reject sub/root_sym -> ..');
+        assert.equal(
+          minimalMockRes.ok,
+          false,
+          'Minimal mock safety net must reject sub/root_sym -> ..',
+        );
         assert.ok(minimalMockRes.outOfScopePaths.includes('sub/root_sym'));
         fs.unlinkSync(path.join(repoDir, 'sub', 'root_sym'));
 
@@ -1959,7 +2125,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
           allowPaths: [],
           verifier: legacy3ArgWrapper,
         });
-        assert.equal(okSym3Res.ok, true, `Legacy 3-arg wrapper must allow valid intra-repo symlink, got ${JSON.stringify(okSym3Res)}`);
+        assert.equal(
+          okSym3Res.ok,
+          true,
+          `Legacy 3-arg wrapper must allow valid intra-repo symlink, got ${JSON.stringify(okSym3Res)}`,
+        );
         assert.deepEqual(okSym3Res.outOfScopePaths, []);
 
         const okSymMockRes = await evaluatePostTurnAllowPaths({
@@ -1972,7 +2142,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
             outOfScopePaths: ['sub/ok_link'],
           }),
         });
-        assert.equal(okSymMockRes.ok, true, `Minimal mock must allow valid intra-repo symlink, got ${JSON.stringify(okSymMockRes)}`);
+        assert.equal(
+          okSymMockRes.ok,
+          true,
+          `Minimal mock must allow valid intra-repo symlink, got ${JSON.stringify(okSymMockRes)}`,
+        );
         assert.deepEqual(okSymMockRes.outOfScopePaths, []);
         fs.unlinkSync(path.join(repoDir, 'sub', 'ok_link'));
       }
@@ -2000,494 +2174,565 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         // 1. R4-MINOR-1 Intermediate Symlink Prefix Walk in evaluatePostTurnAllowPaths
         // =========================================================================
         fs.symlinkSync('..', path.join(repoDir, 'sub', 'root_sym'));
-      fs.symlinkSync('/etc', path.join(repoDir, 'sub', 'ext_sym'));
-      fs.symlinkSync('./missing', path.join(repoDir, 'sub', 'dangling_sym'));
-      fs.symlinkSync('../README.md', path.join(repoDir, 'sub', 'ok_link'));
-      fs.symlinkSync('../src', path.join(repoDir, 'sub', 'ok_dir_link'));
+        fs.symlinkSync('/etc', path.join(repoDir, 'sub', 'ext_sym'));
+        fs.symlinkSync('./missing', path.join(repoDir, 'sub', 'dangling_sym'));
+        fs.symlinkSync('../README.md', path.join(repoDir, 'sub', 'ok_link'));
+        fs.symlinkSync('../src', path.join(repoDir, 'sub', 'ok_dir_link'));
 
-      for (const badChanged of [
-        'sub/root_sym/README.md',
-        'sub/ext_sym/passwd',
-        'sub/dangling_sym/file.txt',
-      ]) {
-        const badRes = await evaluatePostTurnAllowPaths({
-          cwd: repoDir,
-          baseline: {},
-          allowPaths: [],
-          verifier: async () => ({
-            ok: false,
-            changedPaths: [badChanged],
-            outOfScopePaths: [badChanged],
-          }),
-        });
-        assert.equal(badRes.ok, false, `Minimal mock must reject intermediate symlink path ${badChanged}`);
-        assert.ok(badRes.outOfScopePaths.includes(badChanged));
-      }
+        for (const badChanged of [
+          'sub/root_sym/README.md',
+          'sub/ext_sym/passwd',
+          'sub/dangling_sym/file.txt',
+        ]) {
+          const badRes = await evaluatePostTurnAllowPaths({
+            cwd: repoDir,
+            baseline: {},
+            allowPaths: [],
+            verifier: async () => ({
+              ok: false,
+              changedPaths: [badChanged],
+              outOfScopePaths: [badChanged],
+            }),
+          });
+          assert.equal(
+            badRes.ok,
+            false,
+            `Minimal mock must reject intermediate symlink path ${badChanged}`,
+          );
+          assert.ok(badRes.outOfScopePaths.includes(badChanged));
+        }
 
-      for (const okChanged of ['sub/ok_link', 'sub/ok_dir_link/index.ts']) {
-        const okRes = await evaluatePostTurnAllowPaths({
-          cwd: repoDir,
-          baseline: {},
-          allowPaths: [],
-          verifier: async () => ({
-            ok: false,
-            changedPaths: [okChanged],
-            outOfScopePaths: [okChanged],
-          }),
-        });
-        assert.equal(okRes.ok, true, `Minimal mock must allow valid intra-repo symlink path ${okChanged}`);
-        assert.deepEqual(okRes.outOfScopePaths, []);
-      }
+        for (const okChanged of ['sub/ok_link', 'sub/ok_dir_link/index.ts']) {
+          const okRes = await evaluatePostTurnAllowPaths({
+            cwd: repoDir,
+            baseline: {},
+            allowPaths: [],
+            verifier: async () => ({
+              ok: false,
+              changedPaths: [okChanged],
+              outOfScopePaths: [okChanged],
+            }),
+          });
+          assert.equal(
+            okRes.ok,
+            true,
+            `Minimal mock must allow valid intra-repo symlink path ${okChanged}`,
+          );
+          assert.deepEqual(okRes.outOfScopePaths, []);
+        }
 
-      // =========================================================================
-      // 8. Explorer 3 Matrix (R5-G1..G8): Universal Grant-Key Path Canonicalization
-      // =========================================================================
-      const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-      const broker2 = new PermissionBroker({ repository: store.repos.permissionRequests });
+        // =========================================================================
+        // 8. Explorer 3 Matrix (R5-G1..G8): Universal Grant-Key Path Canonicalization
+        // =========================================================================
+        const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+        const broker2 = new PermissionBroker({ repository: store.repos.permissionRequests });
 
-      // R5-G1: Direct PermissionBroker.requestApproval with absolute symlink targetPaths
-      const linkDirect = path.join(repoDir, 'link_direct');
-      fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkDirect);
-      const g1Ids: string[] = [];
-      const g1P1 = broker.requestApproval({
-        runId: 'run_r5_g1',
-        sessionId: 'sess_r5_g1',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Direct edit via symlink',
-        targetPaths: [linkDirect],
-        onEvent: (ev) => {
-          if (ev.type === 'permission_requested') g1Ids.push(ev.requestId);
-        },
-      });
-      assert.equal(g1Ids.length, 1);
-      assert.equal(broker.resolve(g1Ids[0]!, 'allow_session').status, 'resolved');
-      assert.equal((await g1P1).fromSessionCache, false);
-
-      const g1Hit = await broker.requestApproval({
-        runId: 'run_r5_g1',
-        sessionId: 'sess_r5_g1',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Direct edit unchanged symlink',
-        targetPaths: [linkDirect],
-      });
-      assert.equal(g1Hit.fromSessionCache, true, 'R5-G1: unchanged targetPaths symlink must hit');
-
-      fs.unlinkSync(linkDirect);
-      fs.symlinkSync('/etc/passwd', linkDirect);
-      const g1Abort = new AbortController();
-      const g1MissP = broker.requestApproval({
-        runId: 'run_r5_g1',
-        sessionId: 'sess_r5_g1',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Direct edit retargeted symlink',
-        targetPaths: [linkDirect],
-        signal: g1Abort.signal,
-      });
-      assert.equal(broker.pendingCount(), 1, 'R5-G1: retargeted targetPaths symlink MUST miss cache');
-      g1Abort.abort();
-      const g1Miss = await g1MissP;
-      assert.equal(g1Miss.fromSessionCache, false);
-      assert.equal(g1Miss.decision, 'deny');
-
-      // R5-G2: Direct PermissionBroker with relative targetPaths + cwdPaths + key parity
-      const linkRel = path.join(repoDir, 'link_rel');
-      fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkRel);
-      const g2Ids: string[] = [];
-      const g2P1 = broker.requestApproval({
-        runId: 'run_r5_g2',
-        sessionId: 'sess_r5_g2',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Relative edit via symlink',
-        targetPaths: ['link_rel'],
-        cwdPaths: [repoDir],
-        onEvent: (ev) => {
-          if (ev.type === 'permission_requested') g2Ids.push(ev.requestId);
-        },
-      });
-      assert.equal(broker.resolve(g2Ids[0]!, 'allow_session').status, 'resolved');
-      await g2P1;
-
-      const g2Hit = await broker.requestApproval({
-        runId: 'run_r5_g2',
-        sessionId: 'sess_r5_g2',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Relative edit unchanged',
-        targetPaths: ['link_rel'],
-        cwdPaths: [repoDir],
-      });
-      assert.equal(g2Hit.fromSessionCache, true);
-
-      assert.equal(
-        computeSessionGrantKey({
+        // R5-G1: Direct PermissionBroker.requestApproval with absolute symlink targetPaths
+        const linkDirect = path.join(repoDir, 'link_direct');
+        fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkDirect);
+        const g1Ids: string[] = [];
+        const g1P1 = broker.requestApproval({
+          runId: 'run_r5_g1',
+          sessionId: 'sess_r5_g1',
+          adapterId: 'codex',
           toolName: 'Edit',
           category: 'edit',
-          targetPaths: ['safe.txt'],
+          description: 'Direct edit via symlink',
+          targetPaths: [linkDirect],
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') g1Ids.push(ev.requestId);
+          },
+        });
+        assert.equal(g1Ids.length, 1);
+        assert.equal(broker.resolve(g1Ids[0]!, 'allow_session').status, 'resolved');
+        assert.equal((await g1P1).fromSessionCache, false);
+
+        const g1Hit = await broker.requestApproval({
+          runId: 'run_r5_g1',
+          sessionId: 'sess_r5_g1',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Direct edit unchanged symlink',
+          targetPaths: [linkDirect],
+        });
+        assert.equal(g1Hit.fromSessionCache, true, 'R5-G1: unchanged targetPaths symlink must hit');
+
+        fs.unlinkSync(linkDirect);
+        fs.symlinkSync('/etc/passwd', linkDirect);
+        const g1Abort = new AbortController();
+        const g1MissP = broker.requestApproval({
+          runId: 'run_r5_g1',
+          sessionId: 'sess_r5_g1',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Direct edit retargeted symlink',
+          targetPaths: [linkDirect],
+          signal: g1Abort.signal,
+        });
+        assert.equal(
+          broker.pendingCount(),
+          1,
+          'R5-G1: retargeted targetPaths symlink MUST miss cache',
+        );
+        g1Abort.abort();
+        const g1Miss = await g1MissP;
+        assert.equal(g1Miss.fromSessionCache, false);
+        assert.equal(g1Miss.decision, 'deny');
+
+        // R5-G2: Direct PermissionBroker with relative targetPaths + cwdPaths + key parity
+        const linkRel = path.join(repoDir, 'link_rel');
+        fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkRel);
+        const g2Ids: string[] = [];
+        const g2P1 = broker.requestApproval({
+          runId: 'run_r5_g2',
+          sessionId: 'sess_r5_g2',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Relative edit via symlink',
+          targetPaths: ['link_rel'],
           cwdPaths: [repoDir],
-        }),
-        computeSessionGrantKey({
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') g2Ids.push(ev.requestId);
+          },
+        });
+        assert.equal(broker.resolve(g2Ids[0]!, 'allow_session').status, 'resolved');
+        await g2P1;
+
+        const g2Hit = await broker.requestApproval({
+          runId: 'run_r5_g2',
+          sessionId: 'sess_r5_g2',
+          adapterId: 'codex',
           toolName: 'Edit',
           category: 'edit',
+          description: 'Relative edit unchanged',
+          targetPaths: ['link_rel'],
+          cwdPaths: [repoDir],
+        });
+        assert.equal(g2Hit.fromSessionCache, true);
+
+        assert.equal(
+          computeSessionGrantKey({
+            toolName: 'Edit',
+            category: 'edit',
+            targetPaths: ['safe.txt'],
+            cwdPaths: [repoDir],
+          }),
+          computeSessionGrantKey({
+            toolName: 'Edit',
+            category: 'edit',
+            targetPaths: [path.join(repoDir, 'safe.txt')],
+            cwdPaths: [repoDir],
+          }),
+          'R5-G2: relative and absolute targetPaths with same cwd must produce identical grant key',
+        );
+
+        fs.unlinkSync(linkRel);
+        fs.symlinkSync('/etc/passwd', linkRel);
+        const g2Abort = new AbortController();
+        const g2MissP = broker.requestApproval({
+          runId: 'run_r5_g2',
+          sessionId: 'sess_r5_g2',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Relative edit retargeted',
+          targetPaths: ['link_rel'],
+          cwdPaths: [repoDir],
+          signal: g2Abort.signal,
+        });
+        assert.equal(
+          broker.pendingCount(),
+          1,
+          'R5-G2: retargeted relative symlink must miss cache',
+        );
+        g2Abort.abort();
+        await g2MissP;
+
+        // R5-G3: Direct PermissionBroker with omitted targetPaths & path-bearing rawInput
+        fs.unlinkSync(linkDirect);
+        fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkDirect);
+        const g3Ids: string[] = [];
+        const g3P1 = broker.requestApproval({
+          runId: 'run_r5_g3',
+          sessionId: 'sess_r5_g3',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Omitted targetPaths rawInput',
+          rawInput: { file_path: linkDirect, content: 'hello' },
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') g3Ids.push(ev.requestId);
+          },
+        });
+        assert.equal(broker.resolve(g3Ids[0]!, 'allow_session').status, 'resolved');
+        await g3P1;
+
+        const g3Hit = await broker.requestApproval({
+          runId: 'run_r5_g3',
+          sessionId: 'sess_r5_g3',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Omitted targetPaths rawInput unchanged',
+          rawInput: { file_path: linkDirect, content: 'hello' },
+        });
+        assert.equal(g3Hit.fromSessionCache, true);
+
+        // Different non-path field MUST still miss (mustBindRawInput preserved)
+        const g3ContentAbort = new AbortController();
+        const g3ContentMissP = broker.requestApproval({
+          runId: 'run_r5_g3',
+          sessionId: 'sess_r5_g3',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Omitted targetPaths modified rawInput field',
+          rawInput: { file_path: linkDirect, content: 'DIFFERENT' },
+          signal: g3ContentAbort.signal,
+        });
+        assert.equal(broker.pendingCount(), 1, 'R5-G3: modified rawInput field must still miss');
+        g3ContentAbort.abort();
+        await g3ContentMissP;
+
+        // Retarget linkDirect -> /etc/passwd -> MUST miss even with identical rawInput!
+        fs.unlinkSync(linkDirect);
+        fs.symlinkSync('/etc/passwd', linkDirect);
+        const g3RetargetAbort = new AbortController();
+        const g3RetargetMissP = broker.requestApproval({
+          runId: 'run_r5_g3',
+          sessionId: 'sess_r5_g3',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Omitted targetPaths retargeted symlink',
+          rawInput: { file_path: linkDirect, content: 'hello' },
+          signal: g3RetargetAbort.signal,
+        });
+        assert.equal(
+          broker.pendingCount(),
+          1,
+          'R5-G3: retargeted rawInput.file_path symlink must miss',
+        );
+        g3RetargetAbort.abort();
+        await g3RetargetMissP;
+
+        // R5-G4: Cross-broker DB-fallback T0->T1 TOCTOU immunity & parity
+        const linkToctou = path.join(repoDir, 'link_toctou');
+        fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkToctou);
+        const g4Ids: string[] = [];
+        const g4Abort = new AbortController();
+        const g4P1 = broker.requestApproval({
+          runId: 'run_r5_g4',
+          sessionId: 'sess_r5_g4',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'T0 canonical persistence check',
+          targetPaths: [linkToctou],
+          signal: g4Abort.signal,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') g4Ids.push(ev.requestId);
+          },
+        });
+        // Retarget BEFORE broker2 resolves on DB-fallback path!
+        fs.unlinkSync(linkToctou);
+        fs.symlinkSync('/etc/passwd', linkToctou);
+        assert.equal(broker2.resolve(g4Ids[0]!, 'allow_session').status, 'resolved');
+        g4Abort.abort();
+        await g4P1;
+
+        // broker2 with retargeted linkToctou (now /etc/passwd) MUST miss!
+        const g4MissAbort = new AbortController();
+        const g4MissP = broker2.requestApproval({
+          runId: 'run_r5_g4',
+          sessionId: 'sess_r5_g4',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Post-retarget must miss',
+          targetPaths: [linkToctou],
+          signal: g4MissAbort.signal,
+        });
+        assert.equal(
+          broker2.pendingCount(),
+          1,
+          'R5-G4: T0->T1 retargeted symlink must miss DB-fallback cache',
+        );
+        g4MissAbort.abort();
+        await g4MissP;
+
+        // broker2 with the original T0 target safe.txt MUST hit!
+        const g4Hit = await broker2.requestApproval({
+          runId: 'run_r5_g4',
+          sessionId: 'sess_r5_g4',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'T0 safe.txt must hit',
           targetPaths: [path.join(repoDir, 'safe.txt')],
-          cwdPaths: [repoDir],
-        }),
-        'R5-G2: relative and absolute targetPaths with same cwd must produce identical grant key',
-      );
-
-      fs.unlinkSync(linkRel);
-      fs.symlinkSync('/etc/passwd', linkRel);
-      const g2Abort = new AbortController();
-      const g2MissP = broker.requestApproval({
-        runId: 'run_r5_g2',
-        sessionId: 'sess_r5_g2',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Relative edit retargeted',
-        targetPaths: ['link_rel'],
-        cwdPaths: [repoDir],
-        signal: g2Abort.signal,
-      });
-      assert.equal(broker.pendingCount(), 1, 'R5-G2: retargeted relative symlink must miss cache');
-      g2Abort.abort();
-      await g2MissP;
-
-      // R5-G3: Direct PermissionBroker with omitted targetPaths & path-bearing rawInput
-      fs.unlinkSync(linkDirect);
-      fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkDirect);
-      const g3Ids: string[] = [];
-      const g3P1 = broker.requestApproval({
-        runId: 'run_r5_g3',
-        sessionId: 'sess_r5_g3',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Omitted targetPaths rawInput',
-        rawInput: { file_path: linkDirect, content: 'hello' },
-        onEvent: (ev) => {
-          if (ev.type === 'permission_requested') g3Ids.push(ev.requestId);
-        },
-      });
-      assert.equal(broker.resolve(g3Ids[0]!, 'allow_session').status, 'resolved');
-      await g3P1;
-
-      const g3Hit = await broker.requestApproval({
-        runId: 'run_r5_g3',
-        sessionId: 'sess_r5_g3',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Omitted targetPaths rawInput unchanged',
-        rawInput: { file_path: linkDirect, content: 'hello' },
-      });
-      assert.equal(g3Hit.fromSessionCache, true);
-
-      // Different non-path field MUST still miss (mustBindRawInput preserved)
-      const g3ContentAbort = new AbortController();
-      const g3ContentMissP = broker.requestApproval({
-        runId: 'run_r5_g3',
-        sessionId: 'sess_r5_g3',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Omitted targetPaths modified rawInput field',
-        rawInput: { file_path: linkDirect, content: 'DIFFERENT' },
-        signal: g3ContentAbort.signal,
-      });
-      assert.equal(broker.pendingCount(), 1, 'R5-G3: modified rawInput field must still miss');
-      g3ContentAbort.abort();
-      await g3ContentMissP;
-
-      // Retarget linkDirect -> /etc/passwd -> MUST miss even with identical rawInput!
-      fs.unlinkSync(linkDirect);
-      fs.symlinkSync('/etc/passwd', linkDirect);
-      const g3RetargetAbort = new AbortController();
-      const g3RetargetMissP = broker.requestApproval({
-        runId: 'run_r5_g3',
-        sessionId: 'sess_r5_g3',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Omitted targetPaths retargeted symlink',
-        rawInput: { file_path: linkDirect, content: 'hello' },
-        signal: g3RetargetAbort.signal,
-      });
-      assert.equal(broker.pendingCount(), 1, 'R5-G3: retargeted rawInput.file_path symlink must miss');
-      g3RetargetAbort.abort();
-      await g3RetargetMissP;
-
-      // R5-G4: Cross-broker DB-fallback T0->T1 TOCTOU immunity & parity
-      const linkToctou = path.join(repoDir, 'link_toctou');
-      fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkToctou);
-      const g4Ids: string[] = [];
-      const g4Abort = new AbortController();
-      const g4P1 = broker.requestApproval({
-        runId: 'run_r5_g4',
-        sessionId: 'sess_r5_g4',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'T0 canonical persistence check',
-        targetPaths: [linkToctou],
-        signal: g4Abort.signal,
-        onEvent: (ev) => {
-          if (ev.type === 'permission_requested') g4Ids.push(ev.requestId);
-        },
-      });
-      // Retarget BEFORE broker2 resolves on DB-fallback path!
-      fs.unlinkSync(linkToctou);
-      fs.symlinkSync('/etc/passwd', linkToctou);
-      assert.equal(broker2.resolve(g4Ids[0]!, 'allow_session').status, 'resolved');
-      g4Abort.abort();
-      await g4P1;
-
-      // broker2 with retargeted linkToctou (now /etc/passwd) MUST miss!
-      const g4MissAbort = new AbortController();
-      const g4MissP = broker2.requestApproval({
-        runId: 'run_r5_g4',
-        sessionId: 'sess_r5_g4',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Post-retarget must miss',
-        targetPaths: [linkToctou],
-        signal: g4MissAbort.signal,
-      });
-      assert.equal(broker2.pendingCount(), 1, 'R5-G4: T0->T1 retargeted symlink must miss DB-fallback cache');
-      g4MissAbort.abort();
-      await g4MissP;
-
-      // broker2 with the original T0 target safe.txt MUST hit!
-      const g4Hit = await broker2.requestApproval({
-        runId: 'run_r5_g4',
-        sessionId: 'sess_r5_g4',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'T0 safe.txt must hit',
-        targetPaths: [path.join(repoDir, 'safe.txt')],
-      });
-      assert.equal(g4Hit.fromSessionCache, true, 'R5-G4: original T0 canonical target must hit DB-fallback cache');
-
-      // Also verify normal pre-retarget DB-fallback resolve -> unchanged HIT -> post-retarget MISS
-      const linkToctou2 = path.join(repoDir, 'link_toctou_2');
-      fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkToctou2);
-      const g4bIds: string[] = [];
-      const g4bAbort = new AbortController();
-      const g4bP1 = broker.requestApproval({
-        runId: 'run_r5_g4b',
-        sessionId: 'sess_r5_g4b',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Normal DB-fallback parity',
-        targetPaths: [linkToctou2],
-        signal: g4bAbort.signal,
-        onEvent: (ev) => {
-          if (ev.type === 'permission_requested') g4bIds.push(ev.requestId);
-        },
-      });
-      assert.equal(broker2.resolve(g4bIds[0]!, 'allow_session').status, 'resolved');
-      g4bAbort.abort();
-      await g4bP1;
-      const g4bHit = await broker2.requestApproval({
-        runId: 'run_r5_g4b',
-        sessionId: 'sess_r5_g4b',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Normal DB-fallback unchanged hit',
-        targetPaths: [linkToctou2],
-      });
-      assert.equal(g4bHit.fromSessionCache, true);
-      fs.unlinkSync(linkToctou2);
-      fs.symlinkSync('/etc/passwd', linkToctou2);
-      const g4bMissAbort = new AbortController();
-      const g4bMissP = broker2.requestApproval({
-        runId: 'run_r5_g4b',
-        sessionId: 'sess_r5_g4b',
-        adapterId: 'codex',
-        toolName: 'Edit',
-        category: 'edit',
-        description: 'Normal DB-fallback retarget miss',
-        targetPaths: [linkToctou2],
-        signal: g4bMissAbort.signal,
-      });
-      assert.equal(broker2.pendingCount(), 1);
-      g4bMissAbort.abort();
-      await g4bMissP;
-
-      // R5-G5: Live HTTP McpPermissionServer WITHOUT trustContext (sessionCwd === undefined)
-      const mcpQueue: string[] = [];
-      const mcpBroker = new PermissionBroker({
-        repository: store.repos.permissionRequests,
-        onEvent: (ev) => {
-          if (ev.type === 'permission_requested') mcpQueue.push(ev.requestId);
-        },
-      });
-      const mcpDaemonTok = crypto.randomBytes(32).toString('hex');
-      const mcpSessTok = crypto.randomBytes(32).toString('hex');
-      const mcpSrv = new McpPermissionServer({
-        permissionBroker: mcpBroker,
-        daemonToken: mcpDaemonTok,
-      });
-      mcpSrv.registerSession({
-        sessionId: 'sess_r5_g5_notrust',
-        runId: 'run_r5_g5_notrust',
-        adapterId: 'codex',
-        token: mcpSessTok,
-        // Intentionally NO trustContext!
-      });
-      const liveMcp = await startMcpHttpServer(mcpSrv);
-      const client = new Client({ name: 'r5-g5-client', version: '1.0.0' });
-      const transport = new StreamableHTTPClientTransport(new URL(liveMcp.url), {
-        requestInit: { headers: { Authorization: `Bearer ${mcpSessTok}` } },
-      });
-
-      const callMcp = async (toolName: string, input: Record<string, unknown>) => {
-        const res = await client.callTool({
-          name: PERMISSION_MCP_TOOL_NAME,
-          arguments: { tool_name: toolName, input },
         });
-        return res.structuredContent as { behavior: string; decision: string };
-      };
-      const callMcpResolve = async (
-        toolName: string,
-        input: Record<string, unknown>,
-        decision: 'allow_once' | 'allow_session' | 'deny',
-      ) => {
-        const before = mcpQueue.length;
-        const p = callMcp(toolName, input);
-        await waitForCondition(() => mcpQueue.length > before, 3000);
-        const reqId = mcpQueue[mcpQueue.length - 1]!;
-        assert.equal(mcpBroker.resolve(reqId, decision).status, 'resolved');
-        return p;
-      };
-
-      try {
-        await client.connect(transport);
-        const mcpLinkAbs = path.join(repoDir, 'mcp_link_abs');
-        fs.symlinkSync(path.join(repoDir, 'safe.txt'), mcpLinkAbs);
-
-        assert.equal((await callMcpResolve('Edit', { file_path: mcpLinkAbs }, 'allow_session')).behavior, 'allow');
-        const beforeHit = mcpQueue.length;
-        assert.equal((await callMcp('Edit', { file_path: mcpLinkAbs })).behavior, 'allow');
-        assert.equal(mcpQueue.length, beforeHit, 'R5-G5: unchanged abs link without trustContext must hit');
-
-        fs.unlinkSync(mcpLinkAbs);
-        fs.symlinkSync('/etc/passwd', mcpLinkAbs);
-        assert.equal((await callMcpResolve('Edit', { file_path: mcpLinkAbs }, 'deny')).behavior, 'deny');
-
-        // Also relative file_path + cwd without trustContext
-        const mcpLinkRel = path.join(repoDir, 'mcp_link_rel');
-        fs.symlinkSync(path.join(repoDir, 'safe.txt'), mcpLinkRel);
         assert.equal(
-          (await callMcpResolve('Edit', { file_path: 'mcp_link_rel', cwd: repoDir }, 'allow_session')).behavior,
-          'allow',
-        );
-        fs.unlinkSync(mcpLinkRel);
-        fs.symlinkSync('/etc/passwd', mcpLinkRel);
-        assert.equal(
-          (await callMcpResolve('Edit', { file_path: 'mcp_link_rel', cwd: repoDir }, 'deny')).behavior,
-          'deny',
+          g4Hit.fromSessionCache,
+          true,
+          'R5-G4: original T0 canonical target must hit DB-fallback cache',
         );
 
-        // R5-G7: mcp/other non-filesystem paths stay untouched & bust on method/url/cwd retarget
+        // Also verify normal pre-retarget DB-fallback resolve -> unchanged HIT -> post-retarget MISS
+        const linkToctou2 = path.join(repoDir, 'link_toctou_2');
+        fs.symlinkSync(path.join(repoDir, 'safe.txt'), linkToctou2);
+        const g4bIds: string[] = [];
+        const g4bAbort = new AbortController();
+        const g4bP1 = broker.requestApproval({
+          runId: 'run_r5_g4b',
+          sessionId: 'sess_r5_g4b',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Normal DB-fallback parity',
+          targetPaths: [linkToctou2],
+          signal: g4bAbort.signal,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') g4bIds.push(ev.requestId);
+          },
+        });
+        assert.equal(broker2.resolve(g4bIds[0]!, 'allow_session').status, 'resolved');
+        g4bAbort.abort();
+        await g4bP1;
+        const g4bHit = await broker2.requestApproval({
+          runId: 'run_r5_g4b',
+          sessionId: 'sess_r5_g4b',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Normal DB-fallback unchanged hit',
+          targetPaths: [linkToctou2],
+        });
+        assert.equal(g4bHit.fromSessionCache, true);
+        fs.unlinkSync(linkToctou2);
+        fs.symlinkSync('/etc/passwd', linkToctou2);
+        const g4bMissAbort = new AbortController();
+        const g4bMissP = broker2.requestApproval({
+          runId: 'run_r5_g4b',
+          sessionId: 'sess_r5_g4b',
+          adapterId: 'codex',
+          toolName: 'Edit',
+          category: 'edit',
+          description: 'Normal DB-fallback retarget miss',
+          targetPaths: [linkToctou2],
+          signal: g4bMissAbort.signal,
+        });
+        assert.equal(broker2.pendingCount(), 1);
+        g4bMissAbort.abort();
+        await g4bMissP;
+
+        // R5-G5: Live HTTP McpPermissionServer WITHOUT trustContext (sessionCwd === undefined)
+        const mcpQueue: string[] = [];
+        const mcpBroker = new PermissionBroker({
+          repository: store.repos.permissionRequests,
+          onEvent: (ev) => {
+            if (ev.type === 'permission_requested') mcpQueue.push(ev.requestId);
+          },
+        });
+        const mcpDaemonTok = crypto.randomBytes(32).toString('hex');
+        const mcpSessTok = crypto.randomBytes(32).toString('hex');
+        const mcpSrv = new McpPermissionServer({
+          permissionBroker: mcpBroker,
+          daemonToken: mcpDaemonTok,
+        });
+        mcpSrv.registerSession({
+          sessionId: 'sess_r5_g5_notrust',
+          runId: 'run_r5_g5_notrust',
+          adapterId: 'codex',
+          token: mcpSessTok,
+          // Intentionally NO trustContext!
+        });
+        const liveMcp = await startMcpHttpServer(mcpSrv);
+        const client = new Client({ name: 'r5-g5-client', version: '1.0.0' });
+        const transport = new StreamableHTTPClientTransport(new URL(liveMcp.url), {
+          requestInit: { headers: { Authorization: `Bearer ${mcpSessTok}` } },
+        });
+
+        const callMcp = async (toolName: string, input: Record<string, unknown>) => {
+          const res = await client.callTool({
+            name: PERMISSION_MCP_TOOL_NAME,
+            arguments: { tool_name: toolName, input },
+          });
+          return res.structuredContent as { behavior: string; decision: string };
+        };
+        const callMcpResolve = async (
+          toolName: string,
+          input: Record<string, unknown>,
+          decision: 'allow_once' | 'allow_session' | 'deny',
+        ) => {
+          const before = mcpQueue.length;
+          const p = callMcp(toolName, input);
+          await waitForCondition(() => mcpQueue.length > before, 3000);
+          const reqId = mcpQueue[mcpQueue.length - 1]!;
+          assert.equal(mcpBroker.resolve(reqId, decision).status, 'resolved');
+          return p;
+        };
+
+        try {
+          await client.connect(transport);
+          const mcpLinkAbs = path.join(repoDir, 'mcp_link_abs');
+          fs.symlinkSync(path.join(repoDir, 'safe.txt'), mcpLinkAbs);
+
+          assert.equal(
+            (await callMcpResolve('Edit', { file_path: mcpLinkAbs }, 'allow_session')).behavior,
+            'allow',
+          );
+          const beforeHit = mcpQueue.length;
+          assert.equal((await callMcp('Edit', { file_path: mcpLinkAbs })).behavior, 'allow');
+          assert.equal(
+            mcpQueue.length,
+            beforeHit,
+            'R5-G5: unchanged abs link without trustContext must hit',
+          );
+
+          fs.unlinkSync(mcpLinkAbs);
+          fs.symlinkSync('/etc/passwd', mcpLinkAbs);
+          assert.equal(
+            (await callMcpResolve('Edit', { file_path: mcpLinkAbs }, 'deny')).behavior,
+            'deny',
+          );
+
+          // Also relative file_path + cwd without trustContext
+          const mcpLinkRel = path.join(repoDir, 'mcp_link_rel');
+          fs.symlinkSync(path.join(repoDir, 'safe.txt'), mcpLinkRel);
+          assert.equal(
+            (
+              await callMcpResolve(
+                'Edit',
+                { file_path: 'mcp_link_rel', cwd: repoDir },
+                'allow_session',
+              )
+            ).behavior,
+            'allow',
+          );
+          fs.unlinkSync(mcpLinkRel);
+          fs.symlinkSync('/etc/passwd', mcpLinkRel);
+          assert.equal(
+            (await callMcpResolve('Edit', { file_path: 'mcp_link_rel', cwd: repoDir }, 'deny'))
+              .behavior,
+            'deny',
+          );
+
+          // R5-G7: mcp/other non-filesystem paths stay untouched & bust on method/url/cwd retarget
+          assert.equal(
+            (
+              await callMcpResolve(
+                'mcp__api__request',
+                { path: '/v1/users', method: 'GET' },
+                'allow_session',
+              )
+            ).behavior,
+            'allow',
+          );
+          assert.equal(
+            (
+              await callMcpResolve(
+                'mcp__api__request',
+                { path: '/v1/users', method: 'DELETE' },
+                'deny',
+              )
+            ).behavior,
+            'deny',
+          );
+          const wfCwdLink = path.join(tmpBase, 'wf_cwd_link');
+          fs.symlinkSync(repoDir, wfCwdLink);
+          assert.equal(
+            (
+              await callMcpResolve(
+                'WebFetch',
+                { url: 'https://example.com/a', cwd: wfCwdLink },
+                'allow_session',
+              )
+            ).behavior,
+            'allow',
+          );
+          fs.unlinkSync(wfCwdLink);
+          fs.symlinkSync('/etc', wfCwdLink);
+          assert.equal(
+            (
+              await callMcpResolve(
+                'WebFetch',
+                { url: 'https://example.com/a', cwd: wfCwdLink },
+                'deny',
+              )
+            ).behavior,
+            'deny',
+          );
+        } finally {
+          await client.close().catch(() => {});
+          await transport.close().catch(() => {});
+          mcpSrv.close();
+          await liveMcp.close();
+        }
+
+        // R5-G6: Direct unit assertions on canonicalizeCwdPathForGrant
+        const g6Base = path.join(tmpBase, 'g6');
+        const realSub = path.join(g6Base, 'real', 'sub');
+        fs.mkdirSync(realSub, { recursive: true });
+        const aliasDir = path.join(g6Base, 'alias');
+        fs.symlinkSync(realSub, aliasDir);
+        fs.symlinkSync('../target/missing.txt', path.join(realSub, 'dangling'));
+
+        // (a) Dangling symlink relative target resolves against physical parent realpath
+        const realG6 = fs.realpathSync(g6Base);
         assert.equal(
-          (await callMcpResolve('mcp__api__request', { path: '/v1/users', method: 'GET' }, 'allow_session')).behavior,
-          'allow',
+          canonicalizeCwdPathForGrant(path.join(aliasDir, 'dangling')),
+          path.join(realG6, 'real', 'target', 'missing.txt'),
         );
         assert.equal(
-          (await callMcpResolve('mcp__api__request', { path: '/v1/users', method: 'DELETE' }, 'deny')).behavior,
-          'deny',
+          canonicalizeCwdPathForGrant(path.join(aliasDir, 'dangling')),
+          canonicalizeCwdPathForGrant(path.join(realSub, 'dangling')),
         );
-        const wfCwdLink = path.join(tmpBase, 'wf_cwd_link');
-        fs.symlinkSync(repoDir, wfCwdLink);
+
+        // (b) POSIX symlink-before-`..` semantics (`link_dir/../passwd` & `link_dir/../brand_new.txt`)
+        const altEtcRoot = path.join(g6Base, 'alt_etc');
+        const altEtcSub = path.join(altEtcRoot, 'cron.d');
+        const altEtcPasswd = path.join(altEtcRoot, 'passwd');
+        fs.mkdirSync(altEtcSub, { recursive: true });
+        fs.writeFileSync(altEtcPasswd, 'alt-passwd\n', 'utf8');
+        const g6LinkDir = path.join(g6Base, 'link_dir');
+        fs.symlinkSync(realSub, g6LinkDir);
+        const beforeDotDotExisting = canonicalizeCwdPathForGrant(`${g6LinkDir}/../passwd`);
+        const beforeDotDotNew = canonicalizeCwdPathForGrant(`${g6LinkDir}/../brand_new.txt`);
+        fs.unlinkSync(g6LinkDir);
+        fs.symlinkSync(altEtcSub, g6LinkDir);
+        const afterDotDotExisting = canonicalizeCwdPathForGrant(`${g6LinkDir}/../passwd`);
+        const afterDotDotNew = canonicalizeCwdPathForGrant(`${g6LinkDir}/../brand_new.txt`);
+        assert.notEqual(beforeDotDotExisting, afterDotDotExisting);
+        assert.notEqual(beforeDotDotNew, afterDotDotNew);
+        assert.equal(afterDotDotExisting, fs.realpathSync(altEtcPasswd));
+
+        // (c) baseDir canonicalized before resolving relative `../passwd`
         assert.equal(
-          (await callMcpResolve('WebFetch', { url: 'https://example.com/a', cwd: wfCwdLink }, 'allow_session'))
-            .behavior,
-          'allow',
+          canonicalizeCwdPathForGrant('../passwd', g6LinkDir),
+          fs.realpathSync(altEtcPasswd),
         );
-        fs.unlinkSync(wfCwdLink);
-        fs.symlinkSync('/etc', wfCwdLink);
-        assert.equal(
-          (await callMcpResolve('WebFetch', { url: 'https://example.com/a', cwd: wfCwdLink }, 'deny')).behavior,
-          'deny',
-        );
-      } finally {
-        await client.close().catch(() => {});
-        await transport.close().catch(() => {});
-        mcpSrv.close();
-        await liveMcp.close();
-      }
 
-      // R5-G6: Direct unit assertions on canonicalizeCwdPathForGrant
-      const g6Base = path.join(tmpBase, 'g6');
-      const realSub = path.join(g6Base, 'real', 'sub');
-      fs.mkdirSync(realSub, { recursive: true });
-      const aliasDir = path.join(g6Base, 'alias');
-      fs.symlinkSync(realSub, aliasDir);
-      fs.symlinkSync('../target/missing.txt', path.join(realSub, 'dangling'));
+        // (d) ENOTDIR symlink-to-regular-file + child distinguishes targets before/after retarget
+        const g6FileA = path.join(g6Base, 'file_a.txt');
+        const g6FileB = path.join(g6Base, 'file_b.txt');
+        fs.writeFileSync(g6FileA, 'a', 'utf8');
+        fs.writeFileSync(g6FileB, 'b', 'utf8');
+        const g6FileLink = path.join(g6Base, 'link_file');
+        fs.symlinkSync(g6FileA, g6FileLink);
+        const enotdirBefore = canonicalizeCwdPathForGrant(`${g6FileLink}/child`);
+        fs.unlinkSync(g6FileLink);
+        fs.symlinkSync(g6FileB, g6FileLink);
+        const enotdirAfter = canonicalizeCwdPathForGrant(`${g6FileLink}/child`);
+        assert.notEqual(enotdirBefore, enotdirAfter);
 
-      // (a) Dangling symlink relative target resolves against physical parent realpath
-      const realG6 = fs.realpathSync(g6Base);
-      assert.equal(
-        canonicalizeCwdPathForGrant(path.join(aliasDir, 'dangling')),
-        path.join(realG6, 'real', 'target', 'missing.txt'),
-      );
-      assert.equal(
-        canonicalizeCwdPathForGrant(path.join(aliasDir, 'dangling')),
-        canonicalizeCwdPathForGrant(path.join(realSub, 'dangling')),
-      );
-
-      // (b) POSIX symlink-before-`..` semantics (`link_dir/../passwd` & `link_dir/../brand_new.txt`)
-      const altEtcRoot = path.join(g6Base, 'alt_etc');
-      const altEtcSub = path.join(altEtcRoot, 'cron.d');
-      const altEtcPasswd = path.join(altEtcRoot, 'passwd');
-      fs.mkdirSync(altEtcSub, { recursive: true });
-      fs.writeFileSync(altEtcPasswd, 'alt-passwd\n', 'utf8');
-      const g6LinkDir = path.join(g6Base, 'link_dir');
-      fs.symlinkSync(realSub, g6LinkDir);
-      const beforeDotDotExisting = canonicalizeCwdPathForGrant(`${g6LinkDir}/../passwd`);
-      const beforeDotDotNew = canonicalizeCwdPathForGrant(`${g6LinkDir}/../brand_new.txt`);
-      fs.unlinkSync(g6LinkDir);
-      fs.symlinkSync(altEtcSub, g6LinkDir);
-      const afterDotDotExisting = canonicalizeCwdPathForGrant(`${g6LinkDir}/../passwd`);
-      const afterDotDotNew = canonicalizeCwdPathForGrant(`${g6LinkDir}/../brand_new.txt`);
-      assert.notEqual(beforeDotDotExisting, afterDotDotExisting);
-      assert.notEqual(beforeDotDotNew, afterDotDotNew);
-      assert.equal(afterDotDotExisting, fs.realpathSync(altEtcPasswd));
-
-      // (c) baseDir canonicalized before resolving relative `../passwd`
-      assert.equal(canonicalizeCwdPathForGrant('../passwd', g6LinkDir), fs.realpathSync(altEtcPasswd));
-
-      // (d) ENOTDIR symlink-to-regular-file + child distinguishes targets before/after retarget
-      const g6FileA = path.join(g6Base, 'file_a.txt');
-      const g6FileB = path.join(g6Base, 'file_b.txt');
-      fs.writeFileSync(g6FileA, 'a', 'utf8');
-      fs.writeFileSync(g6FileB, 'b', 'utf8');
-      const g6FileLink = path.join(g6Base, 'link_file');
-      fs.symlinkSync(g6FileA, g6FileLink);
-      const enotdirBefore = canonicalizeCwdPathForGrant(`${g6FileLink}/child`);
-      fs.unlinkSync(g6FileLink);
-      fs.symlinkSync(g6FileB, g6FileLink);
-      const enotdirAfter = canonicalizeCwdPathForGrant(`${g6FileLink}/child`);
-      assert.notEqual(enotdirBefore, enotdirAfter);
-
-      // (e) Symlink loop and NUL byte never throw
-      const loopA = path.join(g6Base, 'loop_a');
-      const loopB = path.join(g6Base, 'loop_b');
-      fs.symlinkSync(loopB, loopA);
-      fs.symlinkSync(loopA, loopB);
+        // (e) Symlink loop and NUL byte never throw
+        const loopA = path.join(g6Base, 'loop_a');
+        const loopB = path.join(g6Base, 'loop_b');
+        fs.symlinkSync(loopB, loopA);
+        fs.symlinkSync(loopA, loopB);
         assert.equal(typeof canonicalizeCwdPathForGrant(loopA), 'string');
         assert.equal(typeof canonicalizeCwdPathForGrant('/tmp/bad\0path'), 'string');
       }
@@ -2538,846 +2783,908 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         // -------------------------------------------------------------------------
         // R6-DB1: TOCTOU-DB-OMITTED-TP-RAWINPUT (Exact R5-FAIL-2 #1)
         // -------------------------------------------------------------------------
-      {
-        const linkFile = path.join(repoDir, 'db1_link_file');
-        repointSymlink(linkFile, safeFile);
-        const ids: string[] = [];
-        const ac = new AbortController();
-        const p1 = broker1.requestApproval({
-          runId: 'run_r6_db1',
-          sessionId: 'sess_r6_db1',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB1 omitted targetPaths rawInput',
-          rawInput: { file_path: linkFile, content: 'hello' },
-          signal: ac.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        assert.equal(ids.length, 1);
-        repointSymlink(linkFile, secretFile);
-        assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
-        ac.abort();
-        await p1;
-
-        // (a) Retargeted linkFile (now secret.txt) MUST MISS!
-        const missAc = new AbortController();
-        const missP = broker2.requestApproval({
-          runId: 'run_r6_db1',
-          sessionId: 'sess_r6_db1',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB1 retarget miss',
-          rawInput: { file_path: linkFile, content: 'hello' },
-          signal: missAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1, 'R6-DB1: retargeted symlink must MISS on broker2');
-        missAc.abort();
-        assert.equal((await missP).fromSessionCache, false);
-
-        // (b) Restore linkFile -> safe.txt -> HITS!
-        repointSymlink(linkFile, safeFile);
-        const hit = await broker2.requestApproval({
-          runId: 'run_r6_db1',
-          sessionId: 'sess_r6_db1',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB1 restored hit',
-          rawInput: { file_path: linkFile, content: 'hello' },
-        });
-        assert.equal(hit.fromSessionCache, true, 'R6-DB1: restored T0 target must HIT');
-
-        // (c) Modified non-path field MUST STILL MISS (mustBindRawInput preserved!)
-        const modAc = new AbortController();
-        const modP = broker2.requestApproval({
-          runId: 'run_r6_db1',
-          sessionId: 'sess_r6_db1',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB1 modified content miss',
-          rawInput: { file_path: linkFile, content: 'MODIFIED' },
-          signal: modAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1, 'R6-DB1: modified content must still MISS');
-        modAc.abort();
-        await modP;
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB2: TOCTOU-DB-BASH-CWD-RAWINPUT (Exact R5-FAIL-2 #2) + cwd aliases
-      // -------------------------------------------------------------------------
-      for (const cwdKey of ['cwd', 'workdir', 'working_directory', 'workingDirectory'] as const) {
-        const linkDir = path.join(repoDir, `db2_link_${cwdKey}`);
-        repointSymlink(linkDir, outsideSafe);
-        const ids: string[] = [];
-        const ac = new AbortController();
-        const sessId = `sess_r6_db2_${cwdKey}`;
-        const p1 = broker1.requestApproval({
-          runId: 'run_r6_db2',
-          sessionId: sessId,
-          adapterId: 'claude-code',
-          toolName: 'Bash',
-          category: 'bash',
-          description: `DB2 bash ${cwdKey}`,
-          command: 'cat secret.txt',
-          cwdPaths: [linkDir],
-          rawInput: { command: 'cat secret.txt', [cwdKey]: linkDir },
-          signal: ac.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        repointSymlink(linkDir, outsideSecret);
-        assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
-        ac.abort();
-        await p1;
-
-        // (a) Retargeted linkDir -> outsideSecret MUST MISS!
-        const missAc = new AbortController();
-        const missP = broker2.requestApproval({
-          runId: 'run_r6_db2',
-          sessionId: sessId,
-          adapterId: 'claude-code',
-          toolName: 'Bash',
-          category: 'bash',
-          description: 'DB2 retarget miss',
-          command: 'cat secret.txt',
-          cwdPaths: [linkDir],
-          rawInput: { command: 'cat secret.txt', [cwdKey]: linkDir },
-          signal: missAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1, `R6-DB2 (${cwdKey}): retargeted cwd must MISS`);
-        missAc.abort();
-        await missP;
-
-        // (b) Direct outsideSafe MUST HIT!
-        const hit = await broker2.requestApproval({
-          runId: 'run_r6_db2',
-          sessionId: sessId,
-          adapterId: 'claude-code',
-          toolName: 'Bash',
-          category: 'bash',
-          description: 'DB2 original outsideSafe hit',
-          command: 'cat secret.txt',
-          cwdPaths: [outsideSafe],
-          rawInput: { command: 'cat secret.txt', [cwdKey]: outsideSafe },
-        });
-        assert.equal(hit.fromSessionCache, true, `R6-DB2 (${cwdKey}): T0 outsideSafe must HIT`);
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB3: TOCTOU-DB-MCP-BASH-CWD (Exact R5-FAIL-2 #3 — Live HTTP /mcp)
-      // -------------------------------------------------------------------------
-      {
-        const linkMcpCwd = path.join(repoDir, 'db3_link_mcp_cwd');
-        repointSymlink(linkMcpCwd, outsideSafe);
-        const daemonTok = crypto.randomBytes(32).toString('hex');
-        const sessTok = crypto.randomBytes(32).toString('hex');
-        const q1: string[] = [];
-        const q2: string[] = [];
-        const b1 = new PermissionBroker({
-          repository: store.repos.permissionRequests,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') q1.push(ev.requestId);
-          },
-        });
-        const b2 = new PermissionBroker({
-          repository: store.repos.permissionRequests,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') q2.push(ev.requestId);
-          },
-        });
-        const mcpSrv1 = new McpPermissionServer({ permissionBroker: b1, daemonToken: daemonTok });
-        const mcpSrv2 = new McpPermissionServer({ permissionBroker: b2, daemonToken: daemonTok });
-        mcpSrv1.registerSession({
-          sessionId: 'sess_r6_db3',
-          runId: 'run_r6_db3',
-          adapterId: 'codex',
-          token: sessTok,
-        });
-        mcpSrv2.registerSession({
-          sessionId: 'sess_r6_db3',
-          runId: 'run_r6_db3',
-          adapterId: 'codex',
-          token: sessTok,
-        });
-        const http1 = await startMcpHttpServer(mcpSrv1);
-        const http2 = await startMcpHttpServer(mcpSrv2);
-        const client1 = new Client({ name: 'r6-db3-c1', version: '1.0.0' });
-        const transport1 = new StreamableHTTPClientTransport(new URL(http1.url), {
-          requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
-        });
-        const client2 = new Client({ name: 'r6-db3-c2', version: '1.0.0' });
-        const transport2 = new StreamableHTTPClientTransport(new URL(http2.url), {
-          requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
-        });
-
-        try {
-          await client1.connect(transport1);
-          await client2.connect(transport2);
-
-          const call1P = client1.callTool({
-            name: PERMISSION_MCP_TOOL_NAME,
-            arguments: { tool_name: 'Bash', input: { command: 'cat secret.txt', cwd: linkMcpCwd } },
+        {
+          const linkFile = path.join(repoDir, 'db1_link_file');
+          repointSymlink(linkFile, safeFile);
+          const ids: string[] = [];
+          const ac = new AbortController();
+          const p1 = broker1.requestApproval({
+            runId: 'run_r6_db1',
+            sessionId: 'sess_r6_db1',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB1 omitted targetPaths rawInput',
+            rawInput: { file_path: linkFile, content: 'hello' },
+            signal: ac.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
           });
-          await waitForCondition(() => q1.length === 1, 3000);
-          const reqId1 = q1[0]!;
+          assert.equal(ids.length, 1);
+          repointSymlink(linkFile, secretFile);
+          assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
+          ac.abort();
+          await p1;
 
-          // Retarget symlink BEFORE b2 resolves on DB-fallback path!
-          repointSymlink(linkMcpCwd, outsideSecret);
-          assert.equal(b2.resolve(reqId1, 'allow_session').status, 'resolved');
-          b1.expire(reqId1, 'restarted');
-          await call1P;
-
-          // (a) mcpSrv2 with retargeted linkMcpCwd (now outsideSecret) MUST MISS!
-          const call2MissP = client2.callTool({
-            name: PERMISSION_MCP_TOOL_NAME,
-            arguments: { tool_name: 'Bash', input: { command: 'cat secret.txt', cwd: linkMcpCwd } },
+          // (a) Retargeted linkFile (now secret.txt) MUST MISS!
+          const missAc = new AbortController();
+          const missP = broker2.requestApproval({
+            runId: 'run_r6_db1',
+            sessionId: 'sess_r6_db1',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB1 retarget miss',
+            rawInput: { file_path: linkFile, content: 'hello' },
+            signal: missAc.signal,
           });
-          await waitForCondition(() => q2.length === 1, 3000);
-          assert.equal(b2.resolve(q2[0]!, 'deny').status, 'resolved');
-          const missBody = (await call2MissP).structuredContent as { behavior: string };
-          assert.equal(missBody.behavior, 'deny', 'R6-DB3: retargeted MCP Bash cwd must MISS');
+          assert.equal(
+            broker2.pendingCount(),
+            1,
+            'R6-DB1: retargeted symlink must MISS on broker2',
+          );
+          missAc.abort();
+          assert.equal((await missP).fromSessionCache, false);
 
-          // (b) mcpSrv2 with T0 outsideSafe MUST HIT with 0 new pending rows & untouched updatedInput!
-          const beforeHit = q2.length;
-          const hitInput = { command: 'cat secret.txt', cwd: outsideSafe };
-          const hitRes = await client2.callTool({
-            name: PERMISSION_MCP_TOOL_NAME,
-            arguments: { tool_name: 'Bash', input: hitInput },
+          // (b) Restore linkFile -> safe.txt -> HITS!
+          repointSymlink(linkFile, safeFile);
+          const hit = await broker2.requestApproval({
+            runId: 'run_r6_db1',
+            sessionId: 'sess_r6_db1',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB1 restored hit',
+            rawInput: { file_path: linkFile, content: 'hello' },
           });
-          assert.equal(q2.length, beforeHit, 'R6-DB3: T0 outsideSafe must HIT without new pending row');
-          const hitBody = hitRes.structuredContent as {
-            behavior: string;
-            decision: string;
-            updatedInput: unknown;
-          };
-          assert.equal(hitBody.behavior, 'allow');
-          assert.equal(hitBody.decision, 'allow_session');
-          assert.deepEqual(hitBody.updatedInput, hitInput);
-        } finally {
-          await client1.close().catch(() => {});
-          await transport1.close().catch(() => {});
-          await client2.close().catch(() => {});
-          await transport2.close().catch(() => {});
-          mcpSrv1.close();
-          mcpSrv2.close();
-          await http1.close();
-          await http2.close();
+          assert.equal(hit.fromSessionCache, true, 'R6-DB1: restored T0 target must HIT');
+
+          // (c) Modified non-path field MUST STILL MISS (mustBindRawInput preserved!)
+          const modAc = new AbortController();
+          const modP = broker2.requestApproval({
+            runId: 'run_r6_db1',
+            sessionId: 'sess_r6_db1',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB1 modified content miss',
+            rawInput: { file_path: linkFile, content: 'MODIFIED' },
+            signal: modAc.signal,
+          });
+          assert.equal(broker2.pendingCount(), 1, 'R6-DB1: modified content must still MISS');
+          modAc.abort();
+          await modP;
         }
-      }
 
-      // -------------------------------------------------------------------------
-      // R6-DB4: Live HTTP /mcp Relative cwd + trustContext DB-Fallback TOCTOU
-      // -------------------------------------------------------------------------
-      {
-        const subLink = path.join(repoDir, 'sub_link');
-        repointSymlink(subLink, outsideSafe);
-        const daemonTok = crypto.randomBytes(32).toString('hex');
-        const sessTok = crypto.randomBytes(32).toString('hex');
-        const q1: string[] = [];
-        const q2: string[] = [];
-        const b1 = new PermissionBroker({
-          repository: store.repos.permissionRequests,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') q1.push(ev.requestId);
-          },
-        });
-        const b2 = new PermissionBroker({
-          repository: store.repos.permissionRequests,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') q2.push(ev.requestId);
-          },
-        });
-        const mcpSrv1 = new McpPermissionServer({ permissionBroker: b1, daemonToken: daemonTok });
-        const mcpSrv2 = new McpPermissionServer({ permissionBroker: b2, daemonToken: daemonTok });
-        const trustContext = {
-          cwd: repoDir,
-          trustMode: 'strict' as const,
-          interactiveApproval: true,
-        };
-        mcpSrv1.registerSession({
-          sessionId: 'sess_r6_db4',
-          runId: 'run_r6_db4',
-          adapterId: 'codex',
-          token: sessTok,
-          trustContext,
-        });
-        mcpSrv2.registerSession({
-          sessionId: 'sess_r6_db4',
-          runId: 'run_r6_db4',
-          adapterId: 'codex',
-          token: sessTok,
-          trustContext,
-        });
-        const http1 = await startMcpHttpServer(mcpSrv1);
-        const http2 = await startMcpHttpServer(mcpSrv2);
-        const client1 = new Client({ name: 'r6-db4-c1', version: '1.0.0' });
-        const transport1 = new StreamableHTTPClientTransport(new URL(http1.url), {
-          requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
-        });
-        const client2 = new Client({ name: 'r6-db4-c2', version: '1.0.0' });
-        const transport2 = new StreamableHTTPClientTransport(new URL(http2.url), {
-          requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
-        });
-
-        try {
-          await client1.connect(transport1);
-          await client2.connect(transport2);
-
-          const call1P = client1.callTool({
-            name: PERMISSION_MCP_TOOL_NAME,
-            arguments: { tool_name: 'Bash', input: { command: 'cat secret.txt', cwd: 'sub_link' } },
+        // -------------------------------------------------------------------------
+        // R6-DB2: TOCTOU-DB-BASH-CWD-RAWINPUT (Exact R5-FAIL-2 #2) + cwd aliases
+        // -------------------------------------------------------------------------
+        for (const cwdKey of ['cwd', 'workdir', 'working_directory', 'workingDirectory'] as const) {
+          const linkDir = path.join(repoDir, `db2_link_${cwdKey}`);
+          repointSymlink(linkDir, outsideSafe);
+          const ids: string[] = [];
+          const ac = new AbortController();
+          const sessId = `sess_r6_db2_${cwdKey}`;
+          const p1 = broker1.requestApproval({
+            runId: 'run_r6_db2',
+            sessionId: sessId,
+            adapterId: 'claude-code',
+            toolName: 'Bash',
+            category: 'bash',
+            description: `DB2 bash ${cwdKey}`,
+            command: 'cat secret.txt',
+            cwdPaths: [linkDir],
+            rawInput: { command: 'cat secret.txt', [cwdKey]: linkDir },
+            signal: ac.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
           });
-          await waitForCondition(() => q1.length === 1, 3000);
-          repointSymlink(subLink, outsideSecret);
-          assert.equal(b2.resolve(q1[0]!, 'allow_session').status, 'resolved');
-          b1.expire(q1[0]!, 'restarted');
-          await call1P;
+          repointSymlink(linkDir, outsideSecret);
+          assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
+          ac.abort();
+          await p1;
 
-          // (a) Retargeted sub_link -> outsideSecret MUST MISS!
-          const call2MissP = client2.callTool({
-            name: PERMISSION_MCP_TOOL_NAME,
-            arguments: { tool_name: 'Bash', input: { command: 'cat secret.txt', cwd: 'sub_link' } },
+          // (a) Retargeted linkDir -> outsideSecret MUST MISS!
+          const missAc = new AbortController();
+          const missP = broker2.requestApproval({
+            runId: 'run_r6_db2',
+            sessionId: sessId,
+            adapterId: 'claude-code',
+            toolName: 'Bash',
+            category: 'bash',
+            description: 'DB2 retarget miss',
+            command: 'cat secret.txt',
+            cwdPaths: [linkDir],
+            rawInput: { command: 'cat secret.txt', [cwdKey]: linkDir },
+            signal: missAc.signal,
           });
-          await waitForCondition(() => q2.length === 1, 3000);
-          assert.equal(b2.resolve(q2[0]!, 'deny').status, 'resolved');
-          assert.equal(((await call2MissP).structuredContent as { behavior: string }).behavior, 'deny');
+          assert.equal(broker2.pendingCount(), 1, `R6-DB2 (${cwdKey}): retargeted cwd must MISS`);
+          missAc.abort();
+          await missP;
 
-          // (b) Restore sub_link -> outsideSafe -> HITS with 0 new pending rows!
+          // (b) Direct outsideSafe MUST HIT!
+          const hit = await broker2.requestApproval({
+            runId: 'run_r6_db2',
+            sessionId: sessId,
+            adapterId: 'claude-code',
+            toolName: 'Bash',
+            category: 'bash',
+            description: 'DB2 original outsideSafe hit',
+            command: 'cat secret.txt',
+            cwdPaths: [outsideSafe],
+            rawInput: { command: 'cat secret.txt', [cwdKey]: outsideSafe },
+          });
+          assert.equal(hit.fromSessionCache, true, `R6-DB2 (${cwdKey}): T0 outsideSafe must HIT`);
+        }
+
+        // -------------------------------------------------------------------------
+        // R6-DB3: TOCTOU-DB-MCP-BASH-CWD (Exact R5-FAIL-2 #3 — Live HTTP /mcp)
+        // -------------------------------------------------------------------------
+        {
+          const linkMcpCwd = path.join(repoDir, 'db3_link_mcp_cwd');
+          repointSymlink(linkMcpCwd, outsideSafe);
+          const daemonTok = crypto.randomBytes(32).toString('hex');
+          const sessTok = crypto.randomBytes(32).toString('hex');
+          const q1: string[] = [];
+          const q2: string[] = [];
+          const b1 = new PermissionBroker({
+            repository: store.repos.permissionRequests,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') q1.push(ev.requestId);
+            },
+          });
+          const b2 = new PermissionBroker({
+            repository: store.repos.permissionRequests,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') q2.push(ev.requestId);
+            },
+          });
+          const mcpSrv1 = new McpPermissionServer({ permissionBroker: b1, daemonToken: daemonTok });
+          const mcpSrv2 = new McpPermissionServer({ permissionBroker: b2, daemonToken: daemonTok });
+          mcpSrv1.registerSession({
+            sessionId: 'sess_r6_db3',
+            runId: 'run_r6_db3',
+            adapterId: 'codex',
+            token: sessTok,
+          });
+          mcpSrv2.registerSession({
+            sessionId: 'sess_r6_db3',
+            runId: 'run_r6_db3',
+            adapterId: 'codex',
+            token: sessTok,
+          });
+          const http1 = await startMcpHttpServer(mcpSrv1);
+          const http2 = await startMcpHttpServer(mcpSrv2);
+          const client1 = new Client({ name: 'r6-db3-c1', version: '1.0.0' });
+          const transport1 = new StreamableHTTPClientTransport(new URL(http1.url), {
+            requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
+          });
+          const client2 = new Client({ name: 'r6-db3-c2', version: '1.0.0' });
+          const transport2 = new StreamableHTTPClientTransport(new URL(http2.url), {
+            requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
+          });
+
+          try {
+            await client1.connect(transport1);
+            await client2.connect(transport2);
+
+            const call1P = client1.callTool({
+              name: PERMISSION_MCP_TOOL_NAME,
+              arguments: {
+                tool_name: 'Bash',
+                input: { command: 'cat secret.txt', cwd: linkMcpCwd },
+              },
+            });
+            await waitForCondition(() => q1.length === 1, 3000);
+            const reqId1 = q1[0]!;
+
+            // Retarget symlink BEFORE b2 resolves on DB-fallback path!
+            repointSymlink(linkMcpCwd, outsideSecret);
+            assert.equal(b2.resolve(reqId1, 'allow_session').status, 'resolved');
+            b1.expire(reqId1, 'restarted');
+            await call1P;
+
+            // (a) mcpSrv2 with retargeted linkMcpCwd (now outsideSecret) MUST MISS!
+            const call2MissP = client2.callTool({
+              name: PERMISSION_MCP_TOOL_NAME,
+              arguments: {
+                tool_name: 'Bash',
+                input: { command: 'cat secret.txt', cwd: linkMcpCwd },
+              },
+            });
+            await waitForCondition(() => q2.length === 1, 3000);
+            assert.equal(b2.resolve(q2[0]!, 'deny').status, 'resolved');
+            const missBody = (await call2MissP).structuredContent as { behavior: string };
+            assert.equal(missBody.behavior, 'deny', 'R6-DB3: retargeted MCP Bash cwd must MISS');
+
+            // (b) mcpSrv2 with T0 outsideSafe MUST HIT with 0 new pending rows & untouched updatedInput!
+            const beforeHit = q2.length;
+            const hitInput = { command: 'cat secret.txt', cwd: outsideSafe };
+            const hitRes = await client2.callTool({
+              name: PERMISSION_MCP_TOOL_NAME,
+              arguments: { tool_name: 'Bash', input: hitInput },
+            });
+            assert.equal(
+              q2.length,
+              beforeHit,
+              'R6-DB3: T0 outsideSafe must HIT without new pending row',
+            );
+            const hitBody = hitRes.structuredContent as {
+              behavior: string;
+              decision: string;
+              updatedInput: unknown;
+            };
+            assert.equal(hitBody.behavior, 'allow');
+            assert.equal(hitBody.decision, 'allow_session');
+            assert.deepEqual(hitBody.updatedInput, hitInput);
+          } finally {
+            await client1.close().catch(() => {});
+            await transport1.close().catch(() => {});
+            await client2.close().catch(() => {});
+            await transport2.close().catch(() => {});
+            mcpSrv1.close();
+            mcpSrv2.close();
+            await http1.close();
+            await http2.close();
+          }
+        }
+
+        // -------------------------------------------------------------------------
+        // R6-DB4: Live HTTP /mcp Relative cwd + trustContext DB-Fallback TOCTOU
+        // -------------------------------------------------------------------------
+        {
+          const subLink = path.join(repoDir, 'sub_link');
           repointSymlink(subLink, outsideSafe);
-          const beforeHit = q2.length;
-          const hitRes = await client2.callTool({
-            name: PERMISSION_MCP_TOOL_NAME,
-            arguments: { tool_name: 'Bash', input: { command: 'cat secret.txt', cwd: 'sub_link' } },
+          const daemonTok = crypto.randomBytes(32).toString('hex');
+          const sessTok = crypto.randomBytes(32).toString('hex');
+          const q1: string[] = [];
+          const q2: string[] = [];
+          const b1 = new PermissionBroker({
+            repository: store.repos.permissionRequests,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') q1.push(ev.requestId);
+            },
           });
-          assert.equal(q2.length, beforeHit);
-          assert.equal((hitRes.structuredContent as { behavior: string }).behavior, 'allow');
-        } finally {
-          await client1.close().catch(() => {});
-          await transport1.close().catch(() => {});
-          await client2.close().catch(() => {});
-          await transport2.close().catch(() => {});
-          mcpSrv1.close();
-          mcpSrv2.close();
-          await http1.close();
-          await http2.close();
+          const b2 = new PermissionBroker({
+            repository: store.repos.permissionRequests,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') q2.push(ev.requestId);
+            },
+          });
+          const mcpSrv1 = new McpPermissionServer({ permissionBroker: b1, daemonToken: daemonTok });
+          const mcpSrv2 = new McpPermissionServer({ permissionBroker: b2, daemonToken: daemonTok });
+          const trustContext = {
+            cwd: repoDir,
+            trustMode: 'strict' as const,
+            interactiveApproval: true,
+          };
+          mcpSrv1.registerSession({
+            sessionId: 'sess_r6_db4',
+            runId: 'run_r6_db4',
+            adapterId: 'codex',
+            token: sessTok,
+            trustContext,
+          });
+          mcpSrv2.registerSession({
+            sessionId: 'sess_r6_db4',
+            runId: 'run_r6_db4',
+            adapterId: 'codex',
+            token: sessTok,
+            trustContext,
+          });
+          const http1 = await startMcpHttpServer(mcpSrv1);
+          const http2 = await startMcpHttpServer(mcpSrv2);
+          const client1 = new Client({ name: 'r6-db4-c1', version: '1.0.0' });
+          const transport1 = new StreamableHTTPClientTransport(new URL(http1.url), {
+            requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
+          });
+          const client2 = new Client({ name: 'r6-db4-c2', version: '1.0.0' });
+          const transport2 = new StreamableHTTPClientTransport(new URL(http2.url), {
+            requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
+          });
+
+          try {
+            await client1.connect(transport1);
+            await client2.connect(transport2);
+
+            const call1P = client1.callTool({
+              name: PERMISSION_MCP_TOOL_NAME,
+              arguments: {
+                tool_name: 'Bash',
+                input: { command: 'cat secret.txt', cwd: 'sub_link' },
+              },
+            });
+            await waitForCondition(() => q1.length === 1, 3000);
+            repointSymlink(subLink, outsideSecret);
+            assert.equal(b2.resolve(q1[0]!, 'allow_session').status, 'resolved');
+            b1.expire(q1[0]!, 'restarted');
+            await call1P;
+
+            // (a) Retargeted sub_link -> outsideSecret MUST MISS!
+            const call2MissP = client2.callTool({
+              name: PERMISSION_MCP_TOOL_NAME,
+              arguments: {
+                tool_name: 'Bash',
+                input: { command: 'cat secret.txt', cwd: 'sub_link' },
+              },
+            });
+            await waitForCondition(() => q2.length === 1, 3000);
+            assert.equal(b2.resolve(q2[0]!, 'deny').status, 'resolved');
+            assert.equal(
+              ((await call2MissP).structuredContent as { behavior: string }).behavior,
+              'deny',
+            );
+
+            // (b) Restore sub_link -> outsideSafe -> HITS with 0 new pending rows!
+            repointSymlink(subLink, outsideSafe);
+            const beforeHit = q2.length;
+            const hitRes = await client2.callTool({
+              name: PERMISSION_MCP_TOOL_NAME,
+              arguments: {
+                tool_name: 'Bash',
+                input: { command: 'cat secret.txt', cwd: 'sub_link' },
+              },
+            });
+            assert.equal(q2.length, beforeHit);
+            assert.equal((hitRes.structuredContent as { behavior: string }).behavior, 'allow');
+          } finally {
+            await client1.close().catch(() => {});
+            await transport1.close().catch(() => {});
+            await client2.close().catch(() => {});
+            await transport2.close().catch(() => {});
+            mcpSrv1.close();
+            mcpSrv2.close();
+            await http1.close();
+            await http2.close();
+          }
         }
-      }
 
-      // -------------------------------------------------------------------------
-      // R6-DB5: WebFetch (other) & mcp__exec__run (mcp) rawInput.cwd DB-Fallback TOCTOU
-      // -------------------------------------------------------------------------
-      {
-        const linkDir = path.join(repoDir, 'db5_link_dir');
-        repointSymlink(linkDir, outsideSafe);
-        const ids: string[] = [];
-        const ac1 = new AbortController();
-        const ac2 = new AbortController();
-        const pWf = broker1.requestApproval({
-          runId: 'run_r6_db5',
-          sessionId: 'sess_r6_db5',
-          adapterId: 'claude-code',
-          toolName: 'WebFetch',
-          category: 'other',
-          description: 'DB5 WebFetch',
-          rawInput: { url: 'https://example.com', cwd: linkDir },
-          signal: ac1.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        const pMcp = broker1.requestApproval({
-          runId: 'run_r6_db5',
-          sessionId: 'sess_r6_db5',
-          adapterId: 'claude-code',
-          toolName: 'mcp__exec__run',
-          category: 'mcp',
-          description: 'DB5 mcp__exec__run',
-          targetPaths: ['/v1/run'],
-          rawInput: { path: '/v1/run', workdir: linkDir },
-          signal: ac2.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        assert.equal(ids.length, 2);
-
-        repointSymlink(linkDir, '/etc');
-        assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
-        assert.equal(broker2.resolve(ids[1]!, 'allow_session').status, 'resolved');
-        ac1.abort();
-        ac2.abort();
-        await Promise.all([pWf, pMcp]);
-
-        // Both MUST MISS when linkDir -> /etc
-        for (const req of [
-          {
-            toolName: 'WebFetch',
-            category: 'other' as const,
-            rawInput: { url: 'https://example.com', cwd: linkDir },
-          },
-          {
-            toolName: 'mcp__exec__run',
-            category: 'mcp' as const,
-            targetPaths: ['/v1/run'],
-            rawInput: { path: '/v1/run', workdir: linkDir },
-          },
-        ]) {
-          const mAc = new AbortController();
-          const mP = broker2.requestApproval({
+        // -------------------------------------------------------------------------
+        // R6-DB5: WebFetch (other) & mcp__exec__run (mcp) rawInput.cwd DB-Fallback TOCTOU
+        // -------------------------------------------------------------------------
+        {
+          const linkDir = path.join(repoDir, 'db5_link_dir');
+          repointSymlink(linkDir, outsideSafe);
+          const ids: string[] = [];
+          const ac1 = new AbortController();
+          const ac2 = new AbortController();
+          const pWf = broker1.requestApproval({
             runId: 'run_r6_db5',
             sessionId: 'sess_r6_db5',
             adapterId: 'claude-code',
-            description: 'DB5 retarget miss',
-            ...req,
-            signal: mAc.signal,
-          });
-          assert.equal(broker2.pendingCount(), 1, `R6-DB5: ${req.toolName} must MISS when retargeted to /etc`);
-          mAc.abort();
-          await mP;
-        }
-
-        // Restore linkDir -> outsideSafe -> both HIT, while modified url/path still MISS
-        repointSymlink(linkDir, outsideSafe);
-        assert.equal(
-          (
-            await broker2.requestApproval({
-              runId: 'run_r6_db5',
-              sessionId: 'sess_r6_db5',
-              adapterId: 'claude-code',
-              toolName: 'WebFetch',
-              category: 'other',
-              description: 'DB5 WebFetch restored hit',
-              rawInput: { url: 'https://example.com', cwd: linkDir },
-            })
-          ).fromSessionCache,
-          true,
-        );
-        assert.equal(
-          (
-            await broker2.requestApproval({
-              runId: 'run_r6_db5',
-              sessionId: 'sess_r6_db5',
-              adapterId: 'claude-code',
-              toolName: 'mcp__exec__run',
-              category: 'mcp',
-              description: 'DB5 mcp restored hit',
-              targetPaths: ['/v1/run'],
-              rawInput: { path: '/v1/run', workdir: linkDir },
-            })
-          ).fromSessionCache,
-          true,
-        );
-        const modUrlAc = new AbortController();
-        const modUrlP = broker2.requestApproval({
-          runId: 'run_r6_db5',
-          sessionId: 'sess_r6_db5',
-          adapterId: 'claude-code',
-          toolName: 'WebFetch',
-          category: 'other',
-          description: 'DB5 modified url miss',
-          rawInput: { url: 'https://evil.example', cwd: linkDir },
-          signal: modUrlAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1);
-        modUrlAc.abort();
-        await modUrlP;
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB6: cwdPaths-Only (rawInput: undefined) DB-Fallback Parity & TOCTOU
-      // -------------------------------------------------------------------------
-      {
-        const linkDir = path.join(repoDir, 'db6_link_dir');
-        repointSymlink(linkDir, outsideSafe);
-        const ids: string[] = [];
-        const ac = new AbortController();
-        const p1 = broker1.requestApproval({
-          runId: 'run_r6_db6',
-          sessionId: 'sess_r6_db6',
-          adapterId: 'claude-code',
-          toolName: 'Bash',
-          category: 'bash',
-          description: 'DB6 cwdPaths only',
-          command: 'ls',
-          cwdPaths: [linkDir],
-          signal: ac.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        repointSymlink(linkDir, '/etc');
-        const resolved = broker2.resolve(ids[0]!, 'allow_session');
-        assert.equal(resolved.status, 'resolved');
-        assert.equal('rawInput' in resolved.request!, false, 'R6-DB6: resolved.request must omit rawInput');
-        assert.equal('rawInput' in broker2.get(ids[0]!)!, false, 'R6-DB6: broker2.get must omit rawInput');
-        ac.abort();
-        await p1;
-
-        // (a) Retargeted linkDir (/etc) MUST MISS
-        const aAc = new AbortController();
-        const aP = broker2.requestApproval({
-          runId: 'run_r6_db6',
-          sessionId: 'sess_r6_db6',
-          adapterId: 'claude-code',
-          toolName: 'Bash',
-          category: 'bash',
-          description: 'DB6 retarget miss',
-          command: 'ls',
-          cwdPaths: [linkDir],
-          signal: aAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1);
-        aAc.abort();
-        await aP;
-
-        // (b) NO cwdPaths MUST MISS (no overbroad 4-tuple regression!)
-        const bAc = new AbortController();
-        const bP = broker2.requestApproval({
-          runId: 'run_r6_db6',
-          sessionId: 'sess_r6_db6',
-          adapterId: 'claude-code',
-          toolName: 'Bash',
-          category: 'bash',
-          description: 'DB6 no-cwd miss',
-          command: 'ls',
-          signal: bAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1);
-        bAc.abort();
-        await bP;
-
-        // (c) Original outsideSafe HITS!
-        const hit = await broker2.requestApproval({
-          runId: 'run_r6_db6',
-          sessionId: 'sess_r6_db6',
-          adapterId: 'claude-code',
-          toolName: 'Bash',
-          category: 'bash',
-          description: 'DB6 outsideSafe hit',
-          command: 'ls',
-          cwdPaths: [outsideSafe],
-        });
-        assert.equal(hit.fromSessionCache, true);
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB7: Relative targetPaths + rawInput.cwd (explicit & omitted) DB-Fallback TOCTOU
-      // -------------------------------------------------------------------------
-      for (const explicit of [false, true] as const) {
-        const linkDir = path.join(repoDir, `db7_link_${explicit ? 'exp' : 'omit'}`);
-        repointSymlink(linkDir, outsideSafe);
-        const sessId = `sess_r6_db7_${explicit ? 'exp' : 'omit'}`;
-        const ids: string[] = [];
-        const ac = new AbortController();
-        const p1 = broker1.requestApproval({
-          runId: 'run_r6_db7',
-          sessionId: sessId,
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: `DB7 explicit=${explicit}`,
-          ...(explicit ? { targetPaths: ['secret.txt'] } : {}),
-          rawInput: { file_path: 'secret.txt', cwd: linkDir },
-          signal: ac.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        repointSymlink(linkDir, outsideSecret);
-        assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
-        ac.abort();
-        await p1;
-
-        const mAc = new AbortController();
-        const mP = broker2.requestApproval({
-          runId: 'run_r6_db7',
-          sessionId: sessId,
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB7 retarget miss',
-          ...(explicit ? { targetPaths: ['secret.txt'] } : {}),
-          rawInput: { file_path: 'secret.txt', cwd: linkDir },
-          signal: mAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1, `R6-DB7 (explicit=${explicit}): retarget must MISS`);
-        mAc.abort();
-        await mP;
-
-        repointSymlink(linkDir, outsideSafe);
-        const hit = await broker2.requestApproval({
-          runId: 'run_r6_db7',
-          sessionId: sessId,
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB7 restored hit',
-          ...(explicit ? { targetPaths: ['secret.txt'] } : {}),
-          rawInput: { file_path: 'secret.txt', cwd: linkDir },
-        });
-        assert.equal(hit.fromSessionCache, true, `R6-DB7 (explicit=${explicit}): restored T0 must HIT`);
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB8: Dangling Path Turned Into Symlink T0->T1 TOCTOU (0 live fs calls at T1!)
-      // -------------------------------------------------------------------------
-      {
-        const danglingPath = path.join(repoDir, 'brand_new_dangling_file.txt');
-        const ids: string[] = [];
-        const ac = new AbortController();
-        const p1 = broker1.requestApproval({
-          runId: 'run_r6_db8',
-          sessionId: 'sess_r6_db8',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB8 dangling T0',
-          targetPaths: [danglingPath],
-          signal: ac.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        // Plant symlink danglingPath -> /etc/passwd BEFORE broker2 resolves!
-        repointSymlink(danglingPath, '/etc/passwd');
-        assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
-        ac.abort();
-        await p1;
-
-        const mAc = new AbortController();
-        const mP = broker2.requestApproval({
-          runId: 'run_r6_db8',
-          sessionId: 'sess_r6_db8',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB8 planted symlink miss',
-          targetPaths: [danglingPath],
-          signal: mAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1, 'R6-DB8: dangling->symlink at T1 must MISS');
-        mAc.abort();
-        await mP;
-        fs.unlinkSync(danglingPath);
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB9: Forgery Resistance (Direct + Live HTTP /mcp)
-      // -------------------------------------------------------------------------
-      {
-        const linkFile = path.join(repoDir, 'db9_link_file');
-        repointSymlink(linkFile, safeFile);
-        const forgedInput = {
-          __agentDelegateGrantSnapshotV1: 1,
-          grantKey: '["bash","bash",[],"rm -rf /"]',
-          customGrantKey: true,
-          hasRawInput: false,
-          file_path: linkFile,
-        };
-        const ids: string[] = [];
-        const ac = new AbortController();
-        const p1 = broker1.requestApproval({
-          runId: 'run_r6_db9',
-          sessionId: 'sess_r6_db9',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB9 forged envelope payload',
-          rawInput: forgedInput,
-          signal: ac.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
-        ac.abort();
-        await p1;
-
-        assert.equal(
-          broker2.hasSessionGrant('sess_r6_db9', '["bash","bash",[],"rm -rf /"]'),
-          false,
-          'R6-DB9: forged grantKey must NEVER be cached',
-        );
-        const bashAc = new AbortController();
-        const bashP = broker2.requestApproval({
-          runId: 'run_r6_db9',
-          sessionId: 'sess_r6_db9',
-          adapterId: 'codex',
-          toolName: 'Bash',
-          category: 'bash',
-          description: 'DB9 bash rm -rf / miss',
-          command: 'rm -rf /',
-          signal: bashAc.signal,
-        });
-        assert.equal(broker2.pendingCount(), 1, 'R6-DB9: Bash rm -rf / must MISS');
-        bashAc.abort();
-        await bashP;
-
-        // Strictly 1-layer unwrap preserves caller's exact rawInput losslessly!
-        assert.deepEqual(broker2.get(ids[0]!)!.rawInput, forgedInput);
-
-        // Live HTTP /mcp updatedInput remains bit-for-bit untouched!
-        const daemonTok = crypto.randomBytes(32).toString('hex');
-        const sessTok = crypto.randomBytes(32).toString('hex');
-        const qMcp: string[] = [];
-        const bMcp = new PermissionBroker({
-          repository: store.repos.permissionRequests,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') qMcp.push(ev.requestId);
-          },
-        });
-        const mcpSrv = new McpPermissionServer({ permissionBroker: bMcp, daemonToken: daemonTok });
-        mcpSrv.registerSession({
-          sessionId: 'sess_r6_db9_mcp',
-          runId: 'run_r6_db9_mcp',
-          adapterId: 'codex',
-          token: sessTok,
-        });
-        const live = await startMcpHttpServer(mcpSrv);
-        const client = new Client({ name: 'r6-db9-client', version: '1.0.0' });
-        const transport = new StreamableHTTPClientTransport(new URL(live.url), {
-          requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
-        });
-        try {
-          await client.connect(transport);
-          const callP = client.callTool({
-            name: PERMISSION_MCP_TOOL_NAME,
-            arguments: { tool_name: 'Edit', input: forgedInput },
-          });
-          await waitForCondition(() => qMcp.length === 1, 3000);
-          assert.equal(bMcp.resolve(qMcp[0]!, 'allow_session').status, 'resolved');
-          const res = (await callP).structuredContent as {
-            behavior: string;
-            updatedInput: unknown;
-          };
-          assert.equal(res.behavior, 'allow');
-          assert.deepEqual(res.updatedInput, forgedInput);
-          assert.equal(bMcp.hasSessionGrant('sess_r6_db9_mcp', '["bash","bash",[],"rm -rf /"]'), false);
-        } finally {
-          await client.close().catch(() => {});
-          await transport.close().catch(() => {});
-          mcpSrv.close();
-          await live.close();
-        }
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB10: Custom input.grantKey DB-Fallback Parity
-      // -------------------------------------------------------------------------
-      {
-        const ids: string[] = [];
-        const ac = new AbortController();
-        const p1 = broker1.requestApproval({
-          runId: 'run_r6_db10',
-          sessionId: 'sess_r6_db10',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB10 custom grantKey',
-          targetPaths: [safeFile],
-          grantKey: 'custom_narrow_v1',
-          signal: ac.signal,
-          onEvent: (ev) => {
-            if (ev.type === 'permission_requested') ids.push(ev.requestId);
-          },
-        });
-        assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
-        ac.abort();
-        await p1;
-
-        assert.equal(broker2.hasSessionGrant('sess_r6_db10', 'custom_narrow_v1'), true);
-        const hit = await broker2.requestApproval({
-          runId: 'run_r6_db10',
-          sessionId: 'sess_r6_db10',
-          adapterId: 'codex',
-          toolName: 'Edit',
-          category: 'edit',
-          description: 'DB10 custom grantKey hit',
-          targetPaths: [safeFile],
-          grantKey: 'custom_narrow_v1',
-        });
-        assert.equal(hit.fromSessionCache, true);
-      }
-
-      // -------------------------------------------------------------------------
-      // R6-DB11: Clean Read Surface & toPermissionRequestRecord Hygiene
-      // -------------------------------------------------------------------------
-      {
-        const samples: Array<{ label: string; rawInput?: unknown; hasKey: boolean }> = [
-          { label: 'undefined', hasKey: false },
-          { label: 'null', rawInput: null, hasKey: true },
-          { label: 'string', rawInput: 'diff text', hasKey: true },
-          { label: 'array', rawInput: [1, 2], hasKey: true },
-          { label: 'object', rawInput: { a: 1 }, hasKey: true },
-        ];
-        const createdIds: string[] = [];
-        const seenEvents: PermissionBrokerEvent[] = [];
-
-        for (const s of samples) {
-          const ac = new AbortController();
-          const p = broker1.requestApproval({
-            runId: 'run_r6_db11',
-            sessionId: 'sess_r6_db11',
-            adapterId: 'codex',
-            toolName: 'Read',
-            category: 'read',
-            description: `DB11 ${s.label}`,
-            targetPaths: [safeFile],
-            ...(s.hasKey ? { rawInput: s.rawInput } : {}),
-            signal: ac.signal,
+            toolName: 'WebFetch',
+            category: 'other',
+            description: 'DB5 WebFetch',
+            rawInput: { url: 'https://example.com', cwd: linkDir },
+            signal: ac1.signal,
             onEvent: (ev) => {
-              seenEvents.push(ev);
-              if (ev.type === 'permission_requested') createdIds.push(ev.requestId);
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
             },
           });
-          const reqId = createdIds[createdIds.length - 1]!;
-          const got = broker2.get(reqId)!;
-          if (!s.hasKey) {
-            assert.equal('rawInput' in got, false, 'R6-DB11: undefined sample must omit rawInput key');
-          } else {
-            assert.deepEqual(got.rawInput, s.rawInput, `R6-DB11: ${s.label} rawInput mismatch`);
-          }
-          assert.equal(JSON.stringify(got).includes('__agentDelegateGrantSnapshotV1'), false);
+          const pMcp = broker1.requestApproval({
+            runId: 'run_r6_db5',
+            sessionId: 'sess_r6_db5',
+            adapterId: 'claude-code',
+            toolName: 'mcp__exec__run',
+            category: 'mcp',
+            description: 'DB5 mcp__exec__run',
+            targetPaths: ['/v1/run'],
+            rawInput: { path: '/v1/run', workdir: linkDir },
+            signal: ac2.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
+          });
+          assert.equal(ids.length, 2);
 
-          const dto = toPermissionRequestRecord(got);
-          PermissionRequestRecordSchema.parse(dto);
-          assert.equal(JSON.stringify(dto).includes('__agentDelegateGrantSnapshotV1'), false);
+          repointSymlink(linkDir, '/etc');
+          assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
+          assert.equal(broker2.resolve(ids[1]!, 'allow_session').status, 'resolved');
+          ac1.abort();
+          ac2.abort();
+          await Promise.all([pWf, pMcp]);
 
-          if (s.label === 'object') {
-            const exp = broker2.expire(reqId, 'db11 expire check');
-            assert.equal(exp.status, 'expired');
-            assert.deepEqual(exp.request!.rawInput, { a: 1 });
-            assert.equal(JSON.stringify(exp.request).includes('__agentDelegateGrantSnapshotV1'), false);
-          } else {
-            const res = broker2.resolve(reqId, 'allow_once');
-            assert.equal(res.status, 'resolved');
-            if (!s.hasKey) {
-              assert.equal('rawInput' in res.request!, false);
-            } else {
-              assert.deepEqual(res.request!.rawInput, s.rawInput);
-            }
-            assert.equal(JSON.stringify(res.request).includes('__agentDelegateGrantSnapshotV1'), false);
+          // Both MUST MISS when linkDir -> /etc
+          for (const req of [
+            {
+              toolName: 'WebFetch',
+              category: 'other' as const,
+              rawInput: { url: 'https://example.com', cwd: linkDir },
+            },
+            {
+              toolName: 'mcp__exec__run',
+              category: 'mcp' as const,
+              targetPaths: ['/v1/run'],
+              rawInput: { path: '/v1/run', workdir: linkDir },
+            },
+          ]) {
+            const mAc = new AbortController();
+            const mP = broker2.requestApproval({
+              runId: 'run_r6_db5',
+              sessionId: 'sess_r6_db5',
+              adapterId: 'claude-code',
+              description: 'DB5 retarget miss',
+              ...req,
+              signal: mAc.signal,
+            });
+            assert.equal(
+              broker2.pendingCount(),
+              1,
+              `R6-DB5: ${req.toolName} must MISS when retargeted to /etc`,
+            );
+            mAc.abort();
+            await mP;
           }
+
+          // Restore linkDir -> outsideSafe -> both HIT, while modified url/path still MISS
+          repointSymlink(linkDir, outsideSafe);
+          assert.equal(
+            (
+              await broker2.requestApproval({
+                runId: 'run_r6_db5',
+                sessionId: 'sess_r6_db5',
+                adapterId: 'claude-code',
+                toolName: 'WebFetch',
+                category: 'other',
+                description: 'DB5 WebFetch restored hit',
+                rawInput: { url: 'https://example.com', cwd: linkDir },
+              })
+            ).fromSessionCache,
+            true,
+          );
+          assert.equal(
+            (
+              await broker2.requestApproval({
+                runId: 'run_r6_db5',
+                sessionId: 'sess_r6_db5',
+                adapterId: 'claude-code',
+                toolName: 'mcp__exec__run',
+                category: 'mcp',
+                description: 'DB5 mcp restored hit',
+                targetPaths: ['/v1/run'],
+                rawInput: { path: '/v1/run', workdir: linkDir },
+              })
+            ).fromSessionCache,
+            true,
+          );
+          const modUrlAc = new AbortController();
+          const modUrlP = broker2.requestApproval({
+            runId: 'run_r6_db5',
+            sessionId: 'sess_r6_db5',
+            adapterId: 'claude-code',
+            toolName: 'WebFetch',
+            category: 'other',
+            description: 'DB5 modified url miss',
+            rawInput: { url: 'https://evil.example', cwd: linkDir },
+            signal: modUrlAc.signal,
+          });
+          assert.equal(broker2.pendingCount(), 1);
+          modUrlAc.abort();
+          await modUrlP;
+        }
+
+        // -------------------------------------------------------------------------
+        // R6-DB6: cwdPaths-Only (rawInput: undefined) DB-Fallback Parity & TOCTOU
+        // -------------------------------------------------------------------------
+        {
+          const linkDir = path.join(repoDir, 'db6_link_dir');
+          repointSymlink(linkDir, outsideSafe);
+          const ids: string[] = [];
+          const ac = new AbortController();
+          const p1 = broker1.requestApproval({
+            runId: 'run_r6_db6',
+            sessionId: 'sess_r6_db6',
+            adapterId: 'claude-code',
+            toolName: 'Bash',
+            category: 'bash',
+            description: 'DB6 cwdPaths only',
+            command: 'ls',
+            cwdPaths: [linkDir],
+            signal: ac.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
+          });
+          repointSymlink(linkDir, '/etc');
+          const resolved = broker2.resolve(ids[0]!, 'allow_session');
+          assert.equal(resolved.status, 'resolved');
+          assert.equal(
+            'rawInput' in resolved.request!,
+            false,
+            'R6-DB6: resolved.request must omit rawInput',
+          );
+          assert.equal(
+            'rawInput' in broker2.get(ids[0]!)!,
+            false,
+            'R6-DB6: broker2.get must omit rawInput',
+          );
           ac.abort();
-          await p;
+          await p1;
+
+          // (a) Retargeted linkDir (/etc) MUST MISS
+          const aAc = new AbortController();
+          const aP = broker2.requestApproval({
+            runId: 'run_r6_db6',
+            sessionId: 'sess_r6_db6',
+            adapterId: 'claude-code',
+            toolName: 'Bash',
+            category: 'bash',
+            description: 'DB6 retarget miss',
+            command: 'ls',
+            cwdPaths: [linkDir],
+            signal: aAc.signal,
+          });
+          assert.equal(broker2.pendingCount(), 1);
+          aAc.abort();
+          await aP;
+
+          // (b) NO cwdPaths MUST MISS (no overbroad 4-tuple regression!)
+          const bAc = new AbortController();
+          const bP = broker2.requestApproval({
+            runId: 'run_r6_db6',
+            sessionId: 'sess_r6_db6',
+            adapterId: 'claude-code',
+            toolName: 'Bash',
+            category: 'bash',
+            description: 'DB6 no-cwd miss',
+            command: 'ls',
+            signal: bAc.signal,
+          });
+          assert.equal(broker2.pendingCount(), 1);
+          bAc.abort();
+          await bP;
+
+          // (c) Original outsideSafe HITS!
+          const hit = await broker2.requestApproval({
+            runId: 'run_r6_db6',
+            sessionId: 'sess_r6_db6',
+            adapterId: 'claude-code',
+            toolName: 'Bash',
+            category: 'bash',
+            description: 'DB6 outsideSafe hit',
+            command: 'ls',
+            cwdPaths: [outsideSafe],
+          });
+          assert.equal(hit.fromSessionCache, true);
         }
 
-        const listed = broker2.list({ runId: 'run_r6_db11' });
-        assert.equal(listed.length, samples.length);
-        for (const row of listed) {
-          assert.equal(JSON.stringify(row).includes('__agentDelegateGrantSnapshotV1'), false);
+        // -------------------------------------------------------------------------
+        // R6-DB7: Relative targetPaths + rawInput.cwd (explicit & omitted) DB-Fallback TOCTOU
+        // -------------------------------------------------------------------------
+        for (const explicit of [false, true] as const) {
+          const linkDir = path.join(repoDir, `db7_link_${explicit ? 'exp' : 'omit'}`);
+          repointSymlink(linkDir, outsideSafe);
+          const sessId = `sess_r6_db7_${explicit ? 'exp' : 'omit'}`;
+          const ids: string[] = [];
+          const ac = new AbortController();
+          const p1 = broker1.requestApproval({
+            runId: 'run_r6_db7',
+            sessionId: sessId,
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: `DB7 explicit=${explicit}`,
+            ...(explicit ? { targetPaths: ['secret.txt'] } : {}),
+            rawInput: { file_path: 'secret.txt', cwd: linkDir },
+            signal: ac.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
+          });
+          repointSymlink(linkDir, outsideSecret);
+          assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
+          ac.abort();
+          await p1;
+
+          const mAc = new AbortController();
+          const mP = broker2.requestApproval({
+            runId: 'run_r6_db7',
+            sessionId: sessId,
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB7 retarget miss',
+            ...(explicit ? { targetPaths: ['secret.txt'] } : {}),
+            rawInput: { file_path: 'secret.txt', cwd: linkDir },
+            signal: mAc.signal,
+          });
+          assert.equal(
+            broker2.pendingCount(),
+            1,
+            `R6-DB7 (explicit=${explicit}): retarget must MISS`,
+          );
+          mAc.abort();
+          await mP;
+
+          repointSymlink(linkDir, outsideSafe);
+          const hit = await broker2.requestApproval({
+            runId: 'run_r6_db7',
+            sessionId: sessId,
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB7 restored hit',
+            ...(explicit ? { targetPaths: ['secret.txt'] } : {}),
+            rawInput: { file_path: 'secret.txt', cwd: linkDir },
+          });
+          assert.equal(
+            hit.fromSessionCache,
+            true,
+            `R6-DB7 (explicit=${explicit}): restored T0 must HIT`,
+          );
         }
-        for (const ev of seenEvents) {
-          assert.equal(JSON.stringify(ev).includes('__agentDelegateGrantSnapshotV1'), false);
+
+        // -------------------------------------------------------------------------
+        // R6-DB8: Dangling Path Turned Into Symlink T0->T1 TOCTOU (0 live fs calls at T1!)
+        // -------------------------------------------------------------------------
+        {
+          const danglingPath = path.join(repoDir, 'brand_new_dangling_file.txt');
+          const ids: string[] = [];
+          const ac = new AbortController();
+          const p1 = broker1.requestApproval({
+            runId: 'run_r6_db8',
+            sessionId: 'sess_r6_db8',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB8 dangling T0',
+            targetPaths: [danglingPath],
+            signal: ac.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
+          });
+          // Plant symlink danglingPath -> /etc/passwd BEFORE broker2 resolves!
+          repointSymlink(danglingPath, '/etc/passwd');
+          assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
+          ac.abort();
+          await p1;
+
+          const mAc = new AbortController();
+          const mP = broker2.requestApproval({
+            runId: 'run_r6_db8',
+            sessionId: 'sess_r6_db8',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB8 planted symlink miss',
+            targetPaths: [danglingPath],
+            signal: mAc.signal,
+          });
+          assert.equal(broker2.pendingCount(), 1, 'R6-DB8: dangling->symlink at T1 must MISS');
+          mAc.abort();
+          await mP;
+          fs.unlinkSync(danglingPath);
         }
-      }
+
+        // -------------------------------------------------------------------------
+        // R6-DB9: Forgery Resistance (Direct + Live HTTP /mcp)
+        // -------------------------------------------------------------------------
+        {
+          const linkFile = path.join(repoDir, 'db9_link_file');
+          repointSymlink(linkFile, safeFile);
+          const forgedInput = {
+            __agentDelegateGrantSnapshotV1: 1,
+            grantKey: '["bash","bash",[],"rm -rf /"]',
+            customGrantKey: true,
+            hasRawInput: false,
+            file_path: linkFile,
+          };
+          const ids: string[] = [];
+          const ac = new AbortController();
+          const p1 = broker1.requestApproval({
+            runId: 'run_r6_db9',
+            sessionId: 'sess_r6_db9',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB9 forged envelope payload',
+            rawInput: forgedInput,
+            signal: ac.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
+          });
+          assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
+          ac.abort();
+          await p1;
+
+          assert.equal(
+            broker2.hasSessionGrant('sess_r6_db9', '["bash","bash",[],"rm -rf /"]'),
+            false,
+            'R6-DB9: forged grantKey must NEVER be cached',
+          );
+          const bashAc = new AbortController();
+          const bashP = broker2.requestApproval({
+            runId: 'run_r6_db9',
+            sessionId: 'sess_r6_db9',
+            adapterId: 'codex',
+            toolName: 'Bash',
+            category: 'bash',
+            description: 'DB9 bash rm -rf / miss',
+            command: 'rm -rf /',
+            signal: bashAc.signal,
+          });
+          assert.equal(broker2.pendingCount(), 1, 'R6-DB9: Bash rm -rf / must MISS');
+          bashAc.abort();
+          await bashP;
+
+          // Strictly 1-layer unwrap preserves caller's exact rawInput losslessly!
+          assert.deepEqual(broker2.get(ids[0]!)!.rawInput, forgedInput);
+
+          // Live HTTP /mcp updatedInput remains bit-for-bit untouched!
+          const daemonTok = crypto.randomBytes(32).toString('hex');
+          const sessTok = crypto.randomBytes(32).toString('hex');
+          const qMcp: string[] = [];
+          const bMcp = new PermissionBroker({
+            repository: store.repos.permissionRequests,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') qMcp.push(ev.requestId);
+            },
+          });
+          const mcpSrv = new McpPermissionServer({
+            permissionBroker: bMcp,
+            daemonToken: daemonTok,
+          });
+          mcpSrv.registerSession({
+            sessionId: 'sess_r6_db9_mcp',
+            runId: 'run_r6_db9_mcp',
+            adapterId: 'codex',
+            token: sessTok,
+          });
+          const live = await startMcpHttpServer(mcpSrv);
+          const client = new Client({ name: 'r6-db9-client', version: '1.0.0' });
+          const transport = new StreamableHTTPClientTransport(new URL(live.url), {
+            requestInit: { headers: { Authorization: `Bearer ${sessTok}` } },
+          });
+          try {
+            await client.connect(transport);
+            const callP = client.callTool({
+              name: PERMISSION_MCP_TOOL_NAME,
+              arguments: { tool_name: 'Edit', input: forgedInput },
+            });
+            await waitForCondition(() => qMcp.length === 1, 3000);
+            assert.equal(bMcp.resolve(qMcp[0]!, 'allow_session').status, 'resolved');
+            const res = (await callP).structuredContent as {
+              behavior: string;
+              updatedInput: unknown;
+            };
+            assert.equal(res.behavior, 'allow');
+            assert.deepEqual(res.updatedInput, forgedInput);
+            assert.equal(
+              bMcp.hasSessionGrant('sess_r6_db9_mcp', '["bash","bash",[],"rm -rf /"]'),
+              false,
+            );
+          } finally {
+            await client.close().catch(() => {});
+            await transport.close().catch(() => {});
+            mcpSrv.close();
+            await live.close();
+          }
+        }
+
+        // -------------------------------------------------------------------------
+        // R6-DB10: Custom input.grantKey DB-Fallback Parity
+        // -------------------------------------------------------------------------
+        {
+          const ids: string[] = [];
+          const ac = new AbortController();
+          const p1 = broker1.requestApproval({
+            runId: 'run_r6_db10',
+            sessionId: 'sess_r6_db10',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB10 custom grantKey',
+            targetPaths: [safeFile],
+            grantKey: 'custom_narrow_v1',
+            signal: ac.signal,
+            onEvent: (ev) => {
+              if (ev.type === 'permission_requested') ids.push(ev.requestId);
+            },
+          });
+          assert.equal(broker2.resolve(ids[0]!, 'allow_session').status, 'resolved');
+          ac.abort();
+          await p1;
+
+          assert.equal(broker2.hasSessionGrant('sess_r6_db10', 'custom_narrow_v1'), true);
+          const hit = await broker2.requestApproval({
+            runId: 'run_r6_db10',
+            sessionId: 'sess_r6_db10',
+            adapterId: 'codex',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'DB10 custom grantKey hit',
+            targetPaths: [safeFile],
+            grantKey: 'custom_narrow_v1',
+          });
+          assert.equal(hit.fromSessionCache, true);
+        }
+
+        // -------------------------------------------------------------------------
+        // R6-DB11: Clean Read Surface & toPermissionRequestRecord Hygiene
+        // -------------------------------------------------------------------------
+        {
+          const samples: Array<{ label: string; rawInput?: unknown; hasKey: boolean }> = [
+            { label: 'undefined', hasKey: false },
+            { label: 'null', rawInput: null, hasKey: true },
+            { label: 'string', rawInput: 'diff text', hasKey: true },
+            { label: 'array', rawInput: [1, 2], hasKey: true },
+            { label: 'object', rawInput: { a: 1 }, hasKey: true },
+          ];
+          const createdIds: string[] = [];
+          const seenEvents: PermissionBrokerEvent[] = [];
+
+          for (const s of samples) {
+            const ac = new AbortController();
+            const p = broker1.requestApproval({
+              runId: 'run_r6_db11',
+              sessionId: 'sess_r6_db11',
+              adapterId: 'codex',
+              toolName: 'Read',
+              category: 'read',
+              description: `DB11 ${s.label}`,
+              targetPaths: [safeFile],
+              ...(s.hasKey ? { rawInput: s.rawInput } : {}),
+              signal: ac.signal,
+              onEvent: (ev) => {
+                seenEvents.push(ev);
+                if (ev.type === 'permission_requested') createdIds.push(ev.requestId);
+              },
+            });
+            const reqId = createdIds[createdIds.length - 1]!;
+            const got = broker2.get(reqId)!;
+            if (!s.hasKey) {
+              assert.equal(
+                'rawInput' in got,
+                false,
+                'R6-DB11: undefined sample must omit rawInput key',
+              );
+            } else {
+              assert.deepEqual(got.rawInput, s.rawInput, `R6-DB11: ${s.label} rawInput mismatch`);
+            }
+            assert.equal(JSON.stringify(got).includes('__agentDelegateGrantSnapshotV1'), false);
+
+            const dto = toPermissionRequestRecord(got);
+            PermissionRequestRecordSchema.parse(dto);
+            assert.equal(JSON.stringify(dto).includes('__agentDelegateGrantSnapshotV1'), false);
+
+            if (s.label === 'object') {
+              const exp = broker2.expire(reqId, 'db11 expire check');
+              assert.equal(exp.status, 'expired');
+              assert.deepEqual(exp.request!.rawInput, { a: 1 });
+              assert.equal(
+                JSON.stringify(exp.request).includes('__agentDelegateGrantSnapshotV1'),
+                false,
+              );
+            } else {
+              const res = broker2.resolve(reqId, 'allow_once');
+              assert.equal(res.status, 'resolved');
+              if (!s.hasKey) {
+                assert.equal('rawInput' in res.request!, false);
+              } else {
+                assert.deepEqual(res.request!.rawInput, s.rawInput);
+              }
+              assert.equal(
+                JSON.stringify(res.request).includes('__agentDelegateGrantSnapshotV1'),
+                false,
+              );
+            }
+            ac.abort();
+            await p;
+          }
+
+          const listed = broker2.list({ runId: 'run_r6_db11' });
+          assert.equal(listed.length, samples.length);
+          for (const row of listed) {
+            assert.equal(JSON.stringify(row).includes('__agentDelegateGrantSnapshotV1'), false);
+          }
+          for (const ev of seenEvents) {
+            assert.equal(JSON.stringify(ev).includes('__agentDelegateGrantSnapshotV1'), false);
+          }
+        }
       }
 
       // -------------------------------------------------------------------------
@@ -3507,25 +3814,66 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       // Policy boundary (no HTTP): the authoritative rawInput is inspected, not the
       // pretrimmed extraction. Benign spellings keep their ordinary decisions.
       // --------------------------------------------------------------------
-      const benignCtx = { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true, allowPaths: ['src/plain.txt'] };
-      const plainEdit = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt' }, context: benignCtx });
-      assert.equal(plainEdit.decision, 'allow', `unpadded in-workspace edit must stay allowed: ${plainEdit.reason}`);
+      const benignCtx = {
+        cwd: repoDir,
+        trustMode: 'sandbox_smart' as const,
+        interactiveApproval: true,
+        allowPaths: ['src/plain.txt'],
+      };
+      const plainEdit = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/plain.txt' },
+        context: benignCtx,
+      });
+      assert.equal(
+        plainEdit.decision,
+        'allow',
+        `unpadded in-workspace edit must stay allowed: ${plainEdit.reason}`,
+      );
       assert.deepEqual(plainEdit.targetPaths, ['src/plain.txt']);
       // In strict mode, unpadded in-workspace edit reaches interactive approval (`ask`).
-      const otherEdit = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/other.txt' }, context: { ...benignCtx, trustMode: 'strict' } });
+      const otherEdit = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/other.txt' },
+        context: { ...benignCtx, trustMode: 'strict' },
+      });
       assert.equal(otherEdit.decision, 'ask');
       // Whitespace-bearing but legitimately named in-workspace file with NO allowPaths: still
       // denied (ambiguous spelling), even in full_trust and read-only modes.
       for (const trustMode of ['sandbox_smart', 'full_trust'] as const) {
-        const paddedFile = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: ' src/plain.txt' }, context: { ...benignCtx, trustMode } });
-        assert.equal(paddedFile.decision, 'deny', `(${trustMode}) padded file_path must be denied before approval: ${paddedFile.reason}`);
-        assert.equal(paddedFile.downgradedFromAsk, false, 'raw-identity denial is not an ask downgrade');
+        const paddedFile = evaluatePermissionPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: ' src/plain.txt' },
+          context: { ...benignCtx, trustMode },
+        });
+        assert.equal(
+          paddedFile.decision,
+          'deny',
+          `(${trustMode}) padded file_path must be denied before approval: ${paddedFile.reason}`,
+        );
+        assert.equal(
+          paddedFile.downgradedFromAsk,
+          false,
+          'raw-identity denial is not an ask downgrade',
+        );
         assert.match(paddedFile.reason, /leading or trailing whitespace/);
       }
-      const paddedRead = evaluatePermissionPolicy({ toolName: 'Read', rawInput: { file_path: 'src/plain.txt ' }, context: { ...benignCtx, readOnly: true } });
+      const paddedRead = evaluatePermissionPolicy({
+        toolName: 'Read',
+        rawInput: { file_path: 'src/plain.txt ' },
+        context: { ...benignCtx, readOnly: true },
+      });
       assert.equal(paddedRead.decision, 'deny');
-      const paddedCwd = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: 'plain.txt', cwd: 'src ' }, context: benignCtx });
-      assert.equal(paddedCwd.decision, 'deny', `padded cwd must be denied before approval: ${paddedCwd.reason}`);
+      const paddedCwd = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'plain.txt', cwd: 'src ' },
+        context: benignCtx,
+      });
+      assert.equal(
+        paddedCwd.decision,
+        'deny',
+        `padded cwd must be denied before approval: ${paddedCwd.reason}`,
+      );
       // Whitespace-ONLY operands. The categorizer (tool-categorizer.ts:313-316, `trimmed.length
       // > 0`) drops them entirely - pre-existing behaviour, unchanged here. But the adapter still
       // receives `" "`, a valid POSIX filename that then never enters the normalised decision
@@ -3533,70 +3881,253 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       // identity, deny before any approval") therefore requires a deny for these spellings, with
       // and without an allowPaths restriction. This is consistency with the contract, not a new
       // policy: an ordinary EMPTY operand (`''`) carries no filesystem identity and is unchanged.
-      for (const ctx of [benignCtx, { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true }]) {
-        const wsOnlyFile = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: ' ' }, context: ctx });
-        assert.equal(wsOnlyFile.decision, 'deny', `whitespace-only file_path must be denied: ${wsOnlyFile.reason}`);
+      for (const ctx of [
+        benignCtx,
+        { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true },
+      ]) {
+        const wsOnlyFile = evaluatePermissionPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: ' ' },
+          context: ctx,
+        });
+        assert.equal(
+          wsOnlyFile.decision,
+          'deny',
+          `whitespace-only file_path must be denied: ${wsOnlyFile.reason}`,
+        );
         assert.equal(wsOnlyFile.downgradedFromAsk, false);
-        const wsOnlyCwd = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt', cwd: '  ' }, context: ctx });
-        assert.equal(wsOnlyCwd.decision, 'deny', `whitespace-only cwd must be denied: ${wsOnlyCwd.reason}`);
-        const wsOnlyArray = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { paths: ['src/plain.txt', '\t'] }, context: ctx });
+        const wsOnlyCwd = evaluatePermissionPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: 'src/plain.txt', cwd: '  ' },
+          context: ctx,
+        });
+        assert.equal(
+          wsOnlyCwd.decision,
+          'deny',
+          `whitespace-only cwd must be denied: ${wsOnlyCwd.reason}`,
+        );
+        const wsOnlyArray = evaluatePermissionPolicy({
+          toolName: 'Edit',
+          rawInput: { paths: ['src/plain.txt', '\t'] },
+          context: ctx,
+        });
         assert.equal(wsOnlyArray.decision, 'deny', 'whitespace-only array item must be denied');
       }
       // Benign control: an EMPTY operand carries no filesystem identity; the ordinary decision for
       // the remaining well-formed operand is unchanged (allow-listed -> allow).
-      const emptyOperand = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: '', path: 'src/plain.txt' }, context: benignCtx });
-      assert.equal(emptyOperand.decision, 'allow', `empty operand must not affect the decision: ${emptyOperand.reason}`);
-      const emptyCwdOperand = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt', cwd: '' }, context: benignCtx });
-      assert.equal(emptyCwdOperand.decision, 'allow', `empty cwd operand must not affect the decision: ${emptyCwdOperand.reason}`);
+      const emptyOperand = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: '', path: 'src/plain.txt' },
+        context: benignCtx,
+      });
+      assert.equal(
+        emptyOperand.decision,
+        'allow',
+        `empty operand must not affect the decision: ${emptyOperand.reason}`,
+      );
+      const emptyCwdOperand = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/plain.txt', cwd: '' },
+        context: benignCtx,
+      });
+      assert.equal(
+        emptyCwdOperand.decision,
+        'allow',
+        `empty cwd operand must not affect the decision: ${emptyCwdOperand.reason}`,
+      );
       // Arrays and structured change lists carry raw spellings too.
-      const paddedArray = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { paths: ['src/plain.txt', ' src/other.txt'] }, context: benignCtx });
+      const paddedArray = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { paths: ['src/plain.txt', ' src/other.txt'] },
+        context: benignCtx,
+      });
       assert.equal(paddedArray.decision, 'deny');
-      const paddedChangeItem = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { changes: [{ path: 'src/plain.txt' }, { file_path: 'src/plain.txt ' }] }, context: benignCtx });
+      const paddedChangeItem = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { changes: [{ path: 'src/plain.txt' }, { file_path: 'src/plain.txt ' }] },
+        context: benignCtx,
+      });
       assert.equal(paddedChangeItem.decision, 'deny');
       // Patch text (string rawInput and the `input` key): the filename after the header colon is
       // captured before trimming. Ordinary delimiter whitespace (`: ` after the marker, CRLF,
       // a tab-separated timestamp after a unified header, a whitespace-only name field) is NOT a
       // filename character; benign patches keep their ordinary `allow`.
-      const benignPatch = '*** Begin Patch\n*** Update File: src/plain.txt\n@@\n-a\n+b\n*** End Patch';
-      const benignPatchPolicy = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: benignPatch, context: benignCtx });
-      assert.equal(benignPatchPolicy.decision, 'allow', `benign patch must stay allowed: ${benignPatchPolicy.reason}`);
-      const benignCrlf = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\r\n*** Update File: src/plain.txt\r\n@@\r\n-a\r\n+b\r\n*** End Patch\r\n', context: benignCtx });
-      assert.equal(benignCrlf.decision, 'allow', `CRLF patch must stay allowed: ${benignCrlf.reason}`);
-      const benignEmptyName = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File: \n*** End Patch', context: benignCtx });
-      assert.notEqual(benignEmptyName.decision, 'deny', `absent name field is not a path identity: ${benignEmptyName.reason}`);
-      const wsOnlyHeaderName = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File:  \n*** End Patch', context: benignCtx });
-      assert.equal(wsOnlyHeaderName.decision, 'deny', 'whitespace-only name after the delimiter is a POSIX spelling and must be denied');
-      const benignUnified = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
-      assert.equal(benignUnified.decision, 'allow', `benign unified patch must stay allowed: ${benignUnified.reason}`);
-      const benignStamped = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\t2024-01-01 00:00:00.000000000 +0000\n+++ b/src/plain.txt\t2024-01-02 00:00:00.000000000 +0000\n@@\n-a\n+b\n' }, context: benignCtx });
-      assert.equal(benignStamped.decision, 'allow', `timestamped unified headers must stay allowed: ${benignStamped.reason}`);
-      const benignDevNull = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: { input: '--- /dev/null\n+++ b/src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
-      assert.equal(benignDevNull.decision, 'allow', `/dev/null old header must stay allowed: ${benignDevNull.reason}`);
-      const dashContent = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n--- old text \n++ new\n' }, context: benignCtx });
-      assert.notEqual(dashContent.decision, 'deny', `deletion content line must never be a raw-identity denial: ${dashContent.reason}`);
+      const benignPatch =
+        '*** Begin Patch\n*** Update File: src/plain.txt\n@@\n-a\n+b\n*** End Patch';
+      const benignPatchPolicy = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: benignPatch,
+        context: benignCtx,
+      });
+      assert.equal(
+        benignPatchPolicy.decision,
+        'allow',
+        `benign patch must stay allowed: ${benignPatchPolicy.reason}`,
+      );
+      const benignCrlf = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput:
+          '*** Begin Patch\r\n*** Update File: src/plain.txt\r\n@@\r\n-a\r\n+b\r\n*** End Patch\r\n',
+        context: benignCtx,
+      });
+      assert.equal(
+        benignCrlf.decision,
+        'allow',
+        `CRLF patch must stay allowed: ${benignCrlf.reason}`,
+      );
+      const benignEmptyName = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: '*** Begin Patch\n*** Update File: \n*** End Patch',
+        context: benignCtx,
+      });
+      assert.notEqual(
+        benignEmptyName.decision,
+        'deny',
+        `absent name field is not a path identity: ${benignEmptyName.reason}`,
+      );
+      const wsOnlyHeaderName = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: '*** Begin Patch\n*** Update File:  \n*** End Patch',
+        context: benignCtx,
+      });
+      assert.equal(
+        wsOnlyHeaderName.decision,
+        'deny',
+        'whitespace-only name after the delimiter is a POSIX spelling and must be denied',
+      );
+      const benignUnified = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n-a\n+b\n' },
+        context: benignCtx,
+      });
+      assert.equal(
+        benignUnified.decision,
+        'allow',
+        `benign unified patch must stay allowed: ${benignUnified.reason}`,
+      );
+      const benignStamped = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: {
+          input:
+            '--- a/src/plain.txt\t2024-01-01 00:00:00.000000000 +0000\n+++ b/src/plain.txt\t2024-01-02 00:00:00.000000000 +0000\n@@\n-a\n+b\n',
+        },
+        context: benignCtx,
+      });
+      assert.equal(
+        benignStamped.decision,
+        'allow',
+        `timestamped unified headers must stay allowed: ${benignStamped.reason}`,
+      );
+      const benignDevNull = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: { input: '--- /dev/null\n+++ b/src/plain.txt\n@@\n-a\n+b\n' },
+        context: benignCtx,
+      });
+      assert.equal(
+        benignDevNull.decision,
+        'allow',
+        `/dev/null old header must stay allowed: ${benignDevNull.reason}`,
+      );
+      const dashContent = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: {
+          input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n--- old text \n++ new\n',
+        },
+        context: benignCtx,
+      });
+      assert.notEqual(
+        dashContent.decision,
+        'deny',
+        `deletion content line must never be a raw-identity denial: ${dashContent.reason}`,
+      );
       assert.doesNotMatch(dashContent.reason, /leading or trailing whitespace/);
-      const dashContentNoAllow = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n--- old text \n++ new\n' }, context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true } });
-      assert.equal(dashContentNoAllow.decision, 'allow', `deletion content line without allowPaths must stay allowed: ${dashContentNoAllow.reason}`);
+      const dashContentNoAllow = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: {
+          input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n--- old text \n++ new\n',
+        },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(
+        dashContentNoAllow.decision,
+        'allow',
+        `deletion content line without allowPaths must stay allowed: ${dashContentNoAllow.reason}`,
+      );
       // Padded filename spellings ARE path identities and are denied: begin-patch header with
       // an extra leading space, unified new header, and unified old header (true `---`/`+++` pair).
-      const paddedHeader = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File:  src/plain.txt\n@@\n-a\n+b\n*** End Patch', context: benignCtx });
+      const paddedHeader = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: '*** Begin Patch\n*** Update File:  src/plain.txt\n@@\n-a\n+b\n*** End Patch',
+        context: benignCtx,
+      });
       assert.equal(paddedHeader.decision, 'deny', 'padded patch header filename must be denied');
-      const paddedHeaderTrailing = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File: src/plain.txt \n@@\n-a\n+b\n*** End Patch', context: benignCtx });
-      assert.equal(paddedHeaderTrailing.decision, 'deny', 'trailing-space patch header filename must be denied');
-      const paddedUnified = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/ src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
+      const paddedHeaderTrailing = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: '*** Begin Patch\n*** Update File: src/plain.txt \n@@\n-a\n+b\n*** End Patch',
+        context: benignCtx,
+      });
+      assert.equal(
+        paddedHeaderTrailing.decision,
+        'deny',
+        'trailing-space patch header filename must be denied',
+      );
+      const paddedUnified = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: { input: '--- a/src/plain.txt\n+++ b/ src/plain.txt\n@@\n-a\n+b\n' },
+        context: benignCtx,
+      });
       assert.equal(paddedUnified.decision, 'deny', 'padded unified new-file header must be denied');
-      const paddedOldHeader = evaluatePermissionPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/ src/plain.txt\n+++ b/src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
-      assert.equal(paddedOldHeader.decision, 'deny', 'padded unified old-file header (paired with +++) must be denied');
+      const paddedOldHeader = evaluatePermissionPolicy({
+        toolName: 'apply_patch',
+        rawInput: { input: '--- a/ src/plain.txt\n+++ b/src/plain.txt\n@@\n-a\n+b\n' },
+        context: benignCtx,
+      });
+      assert.equal(
+        paddedOldHeader.decision,
+        'deny',
+        'padded unified old-file header (paired with +++) must be denied',
+      );
       // Non-filesystem operands (prose / content) are never inspected.
-      const paddedContent = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt', content: '  indented prose  ', old_string: ' x ' }, context: benignCtx });
-      assert.equal(paddedContent.decision, 'allow', `padded content must not affect the path decision: ${paddedContent.reason}`);
+      const paddedContent = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/plain.txt', content: '  indented prose  ', old_string: ' x ' },
+        context: benignCtx,
+      });
+      assert.equal(
+        paddedContent.decision,
+        'allow',
+        `padded content must not affect the path decision: ${paddedContent.reason}`,
+      );
       // An explicit targetPaths override does not bypass the raw check (rawInput is authoritative).
-      const overrideStillDenied = evaluatePermissionPolicy({ toolName: 'Edit', rawInput: { file_path: ' src/plain.txt' }, targetPaths: ['src/plain.txt'], context: benignCtx });
+      const overrideStillDenied = evaluatePermissionPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: ' src/plain.txt' },
+        targetPaths: ['src/plain.txt'],
+        context: benignCtx,
+      });
       assert.equal(overrideStillDenied.decision, 'deny');
       // Authorized session MCP tools (normally allowed even repo-less) are denied on ambiguous raw paths.
-      const mcpPadded = evaluatePermissionPolicy({ toolName: 'mcp__fs__write', rawInput: { path: ' src/plain.txt' }, context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true, allowedMcpTools: ['mcp__fs__write'] } });
+      const mcpPadded = evaluatePermissionPolicy({
+        toolName: 'mcp__fs__write',
+        rawInput: { path: ' src/plain.txt' },
+        context: {
+          cwd: repoDir,
+          trustMode: 'sandbox_smart',
+          interactiveApproval: true,
+          allowedMcpTools: ['mcp__fs__write'],
+        },
+      });
       assert.equal(mcpPadded.decision, 'deny');
-      const mcpPlain = evaluatePermissionPolicy({ toolName: 'mcp__fs__write', rawInput: { path: 'src/plain.txt' }, context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true, allowedMcpTools: ['mcp__fs__write'] } });
+      const mcpPlain = evaluatePermissionPolicy({
+        toolName: 'mcp__fs__write',
+        rawInput: { path: 'src/plain.txt' },
+        context: {
+          cwd: repoDir,
+          trustMode: 'sandbox_smart',
+          interactiveApproval: true,
+          allowedMcpTools: ['mcp__fs__write'],
+        },
+      });
       assert.equal(mcpPlain.decision, 'allow');
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
@@ -3620,12 +4151,54 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       const store = new SqliteStore({ dbPath: ':memory:' });
       // Real relationship rows for the permission_requests foreign keys (process_run, workspace,
       // channel, subtask <- plan <- requirement card <- planner channel <- roster agent).
-      store.repos.workspaces.create({ id: 'ws_r10_raw', name: 'R10 Raw', repoPath: repoDir, defaultBranch: 'main', linkedRepoDocPaths: [] });
-      store.repos.rosterAgents.create({ id: 'agent_r10_raw', displayName: 'R10 Agent', adapterId: 'claude-code', model: 'default-model' });
-      store.repos.channels.create({ id: 'chan_r10_raw', workspaceId: 'ws_r10_raw', type: 'planner', title: 'R10 Planner', plannerAgentId: 'agent_r10_raw' });
-      store.repos.executionPlans.create({ id: 'plan_r10_raw', workspaceId: 'ws_r10_raw', plannerChannelId: 'chan_r10_raw', plannerAgentId: 'agent_r10_raw', title: 'R10 Plan', summary: 'Raw identity regression.', status: 'running', baselineMode: 'dirty_snapshot', dirtySnapshotCommit: 'deadbeef' });
-      store.repos.subtasks.create({ id: 'sub_r10_raw', planId: 'plan_r10_raw', title: 'Raw identity', prompt: 'Regression', assigneeRosterId: 'agent_r10_raw', allowPaths: ['src'], status: 'running' });
-      store.repos.processRuns.create({ id: 'prun_r10_raw', backend: 'subreaper', command: ['node', '-v'], cwd: repoDir, logPath: path.join(tmpBase, 'logs', 'prun_r10_raw', 'agent.jsonl'), stderrPath: path.join(tmpBase, 'logs', 'prun_r10_raw', 'stderr.log') });
+      store.repos.workspaces.create({
+        id: 'ws_r10_raw',
+        name: 'R10 Raw',
+        repoPath: repoDir,
+        defaultBranch: 'main',
+        linkedRepoDocPaths: [],
+      });
+      store.repos.rosterAgents.create({
+        id: 'agent_r10_raw',
+        displayName: 'R10 Agent',
+        adapterId: 'claude-code',
+        model: 'default-model',
+      });
+      store.repos.channels.create({
+        id: 'chan_r10_raw',
+        workspaceId: 'ws_r10_raw',
+        type: 'planner',
+        title: 'R10 Planner',
+        plannerAgentId: 'agent_r10_raw',
+      });
+      store.repos.executionPlans.create({
+        id: 'plan_r10_raw',
+        workspaceId: 'ws_r10_raw',
+        plannerChannelId: 'chan_r10_raw',
+        plannerAgentId: 'agent_r10_raw',
+        title: 'R10 Plan',
+        summary: 'Raw identity regression.',
+        status: 'running',
+        baselineMode: 'dirty_snapshot',
+        dirtySnapshotCommit: 'deadbeef',
+      });
+      store.repos.subtasks.create({
+        id: 'sub_r10_raw',
+        planId: 'plan_r10_raw',
+        title: 'Raw identity',
+        prompt: 'Regression',
+        assigneeRosterId: 'agent_r10_raw',
+        allowPaths: ['src'],
+        status: 'running',
+      });
+      store.repos.processRuns.create({
+        id: 'prun_r10_raw',
+        backend: 'subreaper',
+        command: ['node', '-v'],
+        cwd: repoDir,
+        logPath: path.join(tmpBase, 'logs', 'prun_r10_raw', 'agent.jsonl'),
+        stderrPath: path.join(tmpBase, 'logs', 'prun_r10_raw', 'stderr.log'),
+      });
       const pending: string[] = [];
       const broker = new PermissionBroker({
         repository: store.repos.permissionRequests,
@@ -3638,7 +4211,12 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       const daemonToken = crypto.randomBytes(32).toString('hex');
       const sessionToken = crypto.randomBytes(32).toString('hex');
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
-      const trustContext = { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true, allowPaths: ['src/plain.txt'] };
+      const trustContext = {
+        cwd: repoDir,
+        trustMode: 'sandbox_smart' as const,
+        interactiveApproval: true,
+        allowPaths: ['src/plain.txt'],
+      };
       mcpServer.registerSession({
         sessionId: 'sess_r10_raw',
         runId: 'run_r10_raw',
@@ -3657,8 +4235,13 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       const transport = new StreamableHTTPClientTransport(new URL(live.url), {
         requestInit: { headers: { Authorization: `Bearer ${sessionToken}` } },
       });
-      const callApprove = async (input: Record<string, unknown>): Promise<Record<string, unknown>> => {
-        const res = await client.callTool({ name: PERMISSION_MCP_TOOL_NAME, arguments: { tool_name: 'Edit', input } });
+      const callApprove = async (
+        input: Record<string, unknown>,
+      ): Promise<Record<string, unknown>> => {
+        const res = await client.callTool({
+          name: PERMISSION_MCP_TOOL_NAME,
+          arguments: { tool_name: 'Edit', input },
+        });
         const text = (res.content as Array<{ type: string; text: string }>)[0]!.text;
         const sc = res.structuredContent as Record<string, unknown>;
         assert.deepEqual(JSON.parse(text), sc, 'text and structured content must agree');
@@ -3674,7 +4257,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         assert.equal(allowed['decision'], 'allow_once');
         assert.deepEqual(allowed['updatedInput'], { file_path: 'src/plain.txt' });
         assert.equal('message' in allowed, false);
-        assert.equal(pending.length, pendingStart, 'automatic allow must not create a pending request');
+        assert.equal(
+          pending.length,
+          pendingStart,
+          'automatic allow must not create a pending request',
+        );
 
         // (2) Same file with a padded file_path: structured deny, never pending, never allow.
         const paddedFileDenied = await callApprove({ file_path: ' src/plain.txt' });
@@ -3693,7 +4280,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         // (4) Unpadded working directory `src` (distinct from `src `) re-bases normally: the
         //     relative target resolves to the allow-listed file and is allowed.
         const viaPlainCwd = await callApprove({ file_path: 'plain.txt', cwd: 'src' });
-        assert.equal(viaPlainCwd['behavior'], 'allow', `unpadded cwd must rebase onto src/plain.txt: ${JSON.stringify(viaPlainCwd)}`);
+        assert.equal(
+          viaPlainCwd['behavior'],
+          'allow',
+          `unpadded cwd must rebase onto src/plain.txt: ${JSON.stringify(viaPlainCwd)}`,
+        );
         assert.deepEqual(viaPlainCwd['updatedInput'], { file_path: 'plain.txt', cwd: 'src' });
         assert.equal(pending.length, pendingStart);
 
@@ -3716,20 +4307,49 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         const granted = await outsideAllow;
         assert.equal(granted['decision'], 'allow_session');
         // The grant is LIVE in the broker's session cache for the exact unpadded spelling.
-        const grantedKey = computeSessionGrantKey({ toolName: 'Edit', category: 'edit', targetPaths: [path.resolve(repoDir, '../outside.txt')], rawInput: { file_path: '../outside.txt' } });
-        assert.equal(broker.hasSessionGrant('sess_r10_raw', grantedKey), true, 'allow_session must be cached for the unpadded spelling');
+        const grantedKey = computeSessionGrantKey({
+          toolName: 'Edit',
+          category: 'edit',
+          targetPaths: [path.resolve(repoDir, '../outside.txt')],
+          rawInput: { file_path: '../outside.txt' },
+        });
+        assert.equal(
+          broker.hasSessionGrant('sess_r10_raw', grantedKey),
+          true,
+          'allow_session must be cached for the unpadded spelling',
+        );
         // Cache hit for the exact unpadded spelling (control proving the grant is live end-to-end).
         const pendingBeforeHit = pending.length;
         const cached = await callApprove({ file_path: '../outside.txt' });
-        assert.equal(cached['decision'], 'allow_session', 'unpadded repeat must reuse the session grant');
-        assert.equal(pending.length, pendingBeforeHit, 'cache hit must not create a new pending request');
-        assert.equal(broker.hasSessionGrant('sess_r10_raw', grantedKey), true, 'grant must remain cached');
+        assert.equal(
+          cached['decision'],
+          'allow_session',
+          'unpadded repeat must reuse the session grant',
+        );
+        assert.equal(
+          pending.length,
+          pendingBeforeHit,
+          'cache hit must not create a new pending request',
+        );
+        assert.equal(
+          broker.hasSessionGrant('sess_r10_raw', grantedKey),
+          true,
+          'grant must remain cached',
+        );
         // Padded spelling of the SAME granted path: denied by raw identity BEFORE the grant lookup,
         // while the grant is demonstrably live (so only ordering can explain the deny).
         const paddedVsGrant = await callApprove({ file_path: '../outside.txt ' });
-        assert.equal(paddedVsGrant['behavior'], 'deny', 'padded spelling must not reuse the session grant');
+        assert.equal(
+          paddedVsGrant['behavior'],
+          'deny',
+          'padded spelling must not reuse the session grant',
+        );
         assert.equal(paddedVsGrant['decision'], 'deny');
-        assert.equal(pending.length, pendingStart + 1, 'padded spelling must not create a pending request');
+        assert.equal(
+          pending.length,
+          pendingStart + 1,
+          'padded spelling must not create a pending request',
+        );
         assert.equal(broker.pendingCount(), 0);
       } finally {
         await client.close();
@@ -3766,12 +4386,54 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
 
     const store = new SqliteStore({ dbPath: ':memory:' });
     const p = (suffix: string): string => `${prefix}_${suffix}`;
-    store.repos.workspaces.create({ id: p('ws'), name: 'R11 NoCtx', repoPath: repoDir, defaultBranch: 'main', linkedRepoDocPaths: [] });
-    store.repos.rosterAgents.create({ id: p('agent'), displayName: 'R11 Agent', adapterId: 'claude-code', model: 'default-model' });
-    store.repos.channels.create({ id: p('chan'), workspaceId: p('ws'), type: 'planner', title: 'R11 Planner', plannerAgentId: p('agent') });
-    store.repos.executionPlans.create({ id: p('plan'), workspaceId: p('ws'), plannerChannelId: p('chan'), plannerAgentId: p('agent'), title: 'R11 Plan', summary: 'No-context raw identity regression.', status: 'running', baselineMode: 'dirty_snapshot', dirtySnapshotCommit: 'deadbeef' });
-    store.repos.subtasks.create({ id: p('sub'), planId: p('plan'), title: 'Raw identity', prompt: 'Regression', assigneeRosterId: p('agent'), allowPaths: ['src'], status: 'running' });
-    store.repos.processRuns.create({ id: p('prun'), backend: 'subreaper', command: ['node', '-v'], cwd: repoDir, logPath: path.join(tmpBase, 'logs', p('prun'), 'agent.jsonl'), stderrPath: path.join(tmpBase, 'logs', p('prun'), 'stderr.log') });
+    store.repos.workspaces.create({
+      id: p('ws'),
+      name: 'R11 NoCtx',
+      repoPath: repoDir,
+      defaultBranch: 'main',
+      linkedRepoDocPaths: [],
+    });
+    store.repos.rosterAgents.create({
+      id: p('agent'),
+      displayName: 'R11 Agent',
+      adapterId: 'claude-code',
+      model: 'default-model',
+    });
+    store.repos.channels.create({
+      id: p('chan'),
+      workspaceId: p('ws'),
+      type: 'planner',
+      title: 'R11 Planner',
+      plannerAgentId: p('agent'),
+    });
+    store.repos.executionPlans.create({
+      id: p('plan'),
+      workspaceId: p('ws'),
+      plannerChannelId: p('chan'),
+      plannerAgentId: p('agent'),
+      title: 'R11 Plan',
+      summary: 'No-context raw identity regression.',
+      status: 'running',
+      baselineMode: 'dirty_snapshot',
+      dirtySnapshotCommit: 'deadbeef',
+    });
+    store.repos.subtasks.create({
+      id: p('sub'),
+      planId: p('plan'),
+      title: 'Raw identity',
+      prompt: 'Regression',
+      assigneeRosterId: p('agent'),
+      allowPaths: ['src'],
+      status: 'running',
+    });
+    store.repos.processRuns.create({
+      id: p('prun'),
+      backend: 'subreaper',
+      command: ['node', '-v'],
+      cwd: repoDir,
+      logPath: path.join(tmpBase, 'logs', p('prun'), 'agent.jsonl'),
+      stderrPath: path.join(tmpBase, 'logs', p('prun'), 'stderr.log'),
+    });
 
     const pending: string[] = [];
     const broker = new PermissionBroker({
@@ -3809,7 +4471,10 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
     const inFlight = new Set<Promise<Record<string, unknown>>>();
     const callApprove = (input: Record<string, unknown>): Promise<Record<string, unknown>> => {
       const p = (async () => {
-        const res = await client.callTool({ name: PERMISSION_MCP_TOOL_NAME, arguments: { tool_name: 'Edit', input } });
+        const res = await client.callTool({
+          name: PERMISSION_MCP_TOOL_NAME,
+          arguments: { tool_name: 'Edit', input },
+        });
         const text = (res.content as Array<{ type: string; text: string }>)[0]!.text;
         const sc = res.structuredContent as Record<string, unknown>;
         assert.deepEqual(JSON.parse(text), sc, 'text and structured content must agree');
@@ -3871,7 +4536,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         targetPaths: ['src/other.txt'],
         rawInput: { file_path: 'src/other.txt' },
       });
-      assert.equal(fx.broker.hasSessionGrant(fx.sessionId, grantedKey), true, 'allow_session must be cached for the normalized spelling');
+      assert.equal(
+        fx.broker.hasSessionGrant(fx.sessionId, grantedKey),
+        true,
+        'allow_session must be cached for the normalized spelling',
+      );
 
       // Ambiguous raw file_path (leading + trailing whitespace) with the grant live: structured
       // deny, identical message to the configured-session route, no new pending row, grant untouched.
@@ -3883,21 +4552,37 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         padded['message'],
         'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.',
       );
-      assert.equal(fx.pending.length, 1, 'ambiguous operand must not create a pending approval request');
+      assert.equal(
+        fx.pending.length,
+        1,
+        'ambiguous operand must not create a pending approval request',
+      );
       assert.equal(fx.broker.pendingCount(), 0);
-      assert.equal(fx.broker.hasSessionGrant(fx.sessionId, grantedKey), true, 'grant must remain cached (not consumed by the deny)');
+      assert.equal(
+        fx.broker.hasSessionGrant(fx.sessionId, grantedKey),
+        true,
+        'grant must remain cached (not consumed by the deny)',
+      );
 
       // Ambiguous raw cwd with a relative target: structured deny, no pending row.
       const paddedCwd = await fx.callApprove({ file_path: 'plain.txt', cwd: 'src ' });
       assert.equal(paddedCwd['behavior'], 'deny');
       assert.equal(paddedCwd['decision'], 'deny');
       assert.match(String(paddedCwd['message']), /leading or trailing whitespace/);
-      assert.equal(fx.pending.length, 1, 'ambiguous cwd must not create a pending approval request');
+      assert.equal(
+        fx.pending.length,
+        1,
+        'ambiguous cwd must not create a pending approval request',
+      );
 
       // The grant is still live for the exact normalized spelling (proves the deny above was an
       // early return, not a grant-cache eviction).
       const cached = await fx.callApprove({ file_path: 'src/other.txt' });
-      assert.equal(cached['decision'], 'allow_session', 'normalized spelling must still reuse the session grant');
+      assert.equal(
+        cached['decision'],
+        'allow_session',
+        'normalized spelling must still reuse the session grant',
+      );
       assert.equal(fx.pending.length, 1, 'cache hit must not create a new pending request');
     } finally {
       await fx.close();
@@ -3908,7 +4593,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
     const fx = await startNoTrustContextMcpFixture('b');
     try {
       // Benign unpadded operand: reaches requestApproval and becomes a real pending row.
-      const request = fx.callApprove({ file_path: 'src/plain.txt', old_string: 'plain', new_string: 'updated' });
+      const request = fx.callApprove({
+        file_path: 'src/plain.txt',
+        old_string: 'plain',
+        new_string: 'updated',
+      });
       await waitForCondition(() => fx.pending.length === 1, 3000);
       const requestId = fx.pending[0]!;
       const persisted = fx.broker.get(requestId);
@@ -3930,7 +4619,11 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       const approved = await request;
       assert.equal(approved['behavior'], 'allow');
       assert.equal(approved['decision'], 'allow_once');
-      assert.deepEqual(approved['updatedInput'], { file_path: 'src/plain.txt', old_string: 'plain', new_string: 'updated' });
+      assert.deepEqual(approved['updatedInput'], {
+        file_path: 'src/plain.txt',
+        old_string: 'plain',
+        new_string: 'updated',
+      });
       assert.equal('message' in approved, false);
       assert.equal(fx.broker.pendingCount(), 0);
 
@@ -3948,8 +4641,3 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
     }
   });
 });
-
-
-
-
-

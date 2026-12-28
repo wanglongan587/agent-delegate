@@ -9,11 +9,7 @@ import {
   EntityIdSchema,
   NonEmptyStringSchema,
 } from '@agent-delegate/contracts';
-import {
-  expectNullableString,
-  expectString,
-  type SqliteStoreLike,
-} from '../row-normalizer.js';
+import { expectNullableString, expectString, type SqliteStoreLike } from '../row-normalizer.js';
 
 export interface UpsertDiffReviewMarkInput {
   id: string;
@@ -35,9 +31,11 @@ function validateNullableJson(raw: string | null | undefined, fieldName: string)
     return null;
   }
   JSON.parse(raw);
-  return raw.length > 0 ? raw : (() => {
-    throw new TypeError(`${fieldName} must be valid JSON when non-null.`);
-  })();
+  return raw.length > 0
+    ? raw
+    : (() => {
+        throw new TypeError(`${fieldName} must be valid JSON when non-null.`);
+      })();
 }
 
 function mapDiffReviewMarkRow(row: Record<string, unknown>): DiffReviewMark {

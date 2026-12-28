@@ -11,7 +11,10 @@ import { ChannelQueueService, type QueuedChannelTurn } from './channel-queue-ser
 describe('ChannelQueueService', () => {
   it('enqueues FIFO items, emits channel.queue_updated, and drains sequentially when idle', async () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
 
     const publishedEvents: Array<{ type: string; payload: unknown }> = [];
     const unsubscribe = eventBus.addListener((env) => {
@@ -105,7 +108,10 @@ describe('ChannelQueueService', () => {
 
   it('prevents drainNextIfIdle from stealing turn slot while steeringInFlight is active', async () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
 
     let idle = false;
     const dispatched: string[] = [];
@@ -153,7 +159,10 @@ describe('ChannelQueueService', () => {
 
   it('serializes concurrent drains, advances on dispatch failure, and clears queue cleanly', async () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
 
     let idle = true;
     const errors: string[] = [];
@@ -206,7 +215,10 @@ describe('ChannelQueueService', () => {
 
   it('publishes an observable queue item failure event when dispatch throws', async () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
 
     const published: Array<{ type: string; channelId: string | null; payload: unknown }> = [];
     const unsubscribe = eventBus.addListener((env) => {

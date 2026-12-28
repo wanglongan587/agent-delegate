@@ -130,7 +130,11 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const key of keys) {
-    Object.defineProperty(globalThis, key, { value: vals[key], configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value: vals[key],
+      configurable: true,
+      writable: true,
+    });
   }
 
   const { createRoot } = await import('react-dom/client');
@@ -156,7 +160,9 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     },
     async setInputValue(el, value) {
       const proto =
-        el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+        el.tagName === 'TEXTAREA'
+          ? win.HTMLTextAreaElement.prototype
+          : win.HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, 'value');
       await act(async () => {
         if (desc?.set !== undefined) desc.set.call(el, value);
@@ -178,7 +184,12 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     async key(key, init = {}) {
       await act(async () => {
         globalThis.window.dispatchEvent(
-          new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+          new globalThis.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+            ...init,
+          }),
         );
         await flush();
       });
@@ -224,7 +235,8 @@ const gitWs: Workspace = {
   worktreeInitHook: null,
   worktreeInclude: [],
   linkedRepoDocPaths: ['AGENTS.md'],
-  memoryPath: 'C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\state\\memories\\workspaces\\ws_git_b7.md',
+  memoryPath:
+    'C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\state\\memories\\workspaces\\ws_git_b7.md',
   createdAt: '2026-12-14T00:00:00.000Z',
   updatedAt: '2026-12-14T00:00:00.000Z',
 };
@@ -363,7 +375,11 @@ const sampleDriversModels: DriversModelsResponse = {
         adapterId: 'codex',
         fetchedAt: '2026-12-14T01:00:00.000Z',
         primary: { usedPercent: 20, windowDurationMins: 300, resetsAt: '2026-12-14T06:00:00.000Z' },
-        secondary: { usedPercent: 10, windowDurationMins: 10080, resetsAt: '2026-12-20T00:00:00.000Z' },
+        secondary: {
+          usedPercent: 10,
+          windowDurationMins: 10080,
+          resetsAt: '2026-12-20T00:00:00.000Z',
+        },
       },
       probedAt: '2026-12-14T01:00:00.000Z',
       error: null,
@@ -425,7 +441,10 @@ describe('Wave B7 · MemoryRulesView', () => {
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_b7',
       fetchImpl: async (url, init) => {
-        if (url.includes('/api/workspaces/ws_git_b7/memory') && (!init?.method || init.method === 'GET')) {
+        if (
+          url.includes('/api/workspaces/ws_git_b7/memory') &&
+          (!init?.method || init.method === 'GET')
+        ) {
           return makeJsonResponse(200, {
             memory: {
               workspaceId: 'ws_git_b7',
@@ -496,7 +515,9 @@ describe('Wave B7 · MemoryRulesView', () => {
       await flush(12);
 
       // M15-014: memo error uses role="alert" and retry clears it (M15-001)
-      const alertBanners = Array.from(dom.container.querySelectorAll('.assets-error[role="alert"]'));
+      const alertBanners = Array.from(
+        dom.container.querySelectorAll('.assets-error[role="alert"]'),
+      );
       assert.equal(alertBanners.length, 1);
       assert.match(alertBanners[0]?.textContent ?? '', /Paused Auditor/);
       const retryBtn = Array.from(alertBanners[0]!.querySelectorAll('button')).find((b) =>
@@ -536,14 +557,18 @@ describe('Wave B7 · MemoryRulesView', () => {
 
       // M15-012 & M15-019: valid DOM id without colons, aria-label, auto-focused
       await dom.click(dom.container.querySelector('button[data-edit-key="ws:ws_git_b7"]')!);
-      const editor = dom.container.querySelector('#assets-editor-ws-ws_git_b7') as HTMLTextAreaElement;
+      const editor = dom.container.querySelector(
+        '#assets-editor-ws-ws_git_b7',
+      ) as HTMLTextAreaElement;
       assert.ok(editor, 'Editor DOM ID must replace colons');
       assert.equal(editor.getAttribute('aria-label'), '编辑 工作区记忆 · Repo Workspace');
       assert.equal(dom.win.document.activeElement, editor, 'Editor must auto-focus on edit click');
 
       // M15-015: >1 MiB UTF-8 blocks save
       await dom.setInputValue(editor, 'a'.repeat(MAX_MEMORY_MARKDOWN_BYTES + 1));
-      const saveBtn = dom.container.querySelector('button[data-save-key="ws:ws_git_b7"]') as HTMLButtonElement;
+      const saveBtn = dom.container.querySelector(
+        'button[data-save-key="ws:ws_git_b7"]',
+      ) as HTMLButtonElement;
       assert.equal(saveBtn.disabled, true);
       assert.match(dom.container.textContent ?? '', /超出 1 MiB/);
 
@@ -577,7 +602,9 @@ describe('Wave B7 · MemoryRulesView', () => {
       const cancelBtn = Array.from(dom.container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === '取消',
       ) as HTMLButtonElement;
-      const otherEditBtn = dom.container.querySelector('button[data-edit-key="memo:ag_b7_1"]') as HTMLButtonElement;
+      const otherEditBtn = dom.container.querySelector(
+        'button[data-edit-key="memo:ag_b7_1"]',
+      ) as HTMLButtonElement;
       assert.equal(cancelBtn.disabled, true, 'Cancel must be disabled while saving');
       assert.equal(otherEditBtn.disabled, true, 'Other edit buttons must be disabled while saving');
 
@@ -737,7 +764,9 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
       await flush(10);
 
       // Effort uses native <select> matching prototype (avoids horizontal overflow in half-width grid cells)
-      const effortSelect = dom.container.querySelector('#roster-effort-select') as HTMLSelectElement | null;
+      const effortSelect = dom.container.querySelector(
+        '#roster-effort-select',
+      ) as HTMLSelectElement | null;
       assert.ok(effortSelect);
       assert.ok(effortSelect.querySelectorAll('option').length > 0);
 
@@ -747,9 +776,14 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
       assert.equal(alertText.includes('切至 Pi'), false);
 
       // M16-004 & M16-024: switch codex (xhigh) -> claude-code -> codex preserves xhigh and does NOT falsely dirty
-      const adapterSelect = dom.container.querySelector('#roster-adapter-select') as HTMLSelectElement;
+      const adapterSelect = dom.container.querySelector(
+        '#roster-adapter-select',
+      ) as HTMLSelectElement;
       await dom.setSelectValue(adapterSelect, 'claude-code');
-      assert.equal((dom.container.querySelector('#roster-model-select') as HTMLSelectElement).value, '');
+      assert.equal(
+        (dom.container.querySelector('#roster-model-select') as HTMLSelectElement).value,
+        '',
+      );
       await dom.setSelectValue(adapterSelect, 'codex');
       assert.equal(
         (dom.container.querySelector('#roster-effort-select') as HTMLSelectElement).value,
@@ -766,7 +800,10 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
       assert.equal(patchCalls.length, 1);
       assert.equal(putMemoCalls.length, 1);
       const partialBanner = dom.container.querySelector('[data-roster-save-status="partial"]');
-      assert.ok(partialBanner, 'Partial memo failure banner must be reachable even while isDirty=true');
+      assert.ok(
+        partialBanner,
+        'Partial memo failure banner must be reachable even while isDirty=true',
+      );
       const retryMemoBtn = dom.container.querySelector('#btn-roster-retry-memo')!;
       assert.ok(retryMemoBtn);
 
@@ -795,12 +832,21 @@ describe('Wave B7 · RosterView & CSS Guards', () => {
       // M16-005: Switch to ag_b7_2 clears old memo immediately
       await dom.click(dom.container.querySelector('button[data-agent-id="ag_b7_2"]')!);
       await flush(10);
-      assert.equal((dom.container.querySelector('#roster-memo-input') as HTMLTextAreaElement).value, 'Auditor memo content');
+      assert.equal(
+        (dom.container.querySelector('#roster-memo-input') as HTMLTextAreaElement).value,
+        'Auditor memo content',
+      );
 
       // M16-006: Create new role with memo -> PUT /memo completes before GET /memo can overwrite
       await dom.click(dom.container.querySelector('#btn-roster-create')!);
-      await dom.setInputValue(dom.container.querySelector('#roster-name-input') as HTMLInputElement, 'Brand New');
-      await dom.setInputValue(dom.container.querySelector('#roster-memo-input') as HTMLTextAreaElement, 'Fresh created memo');
+      await dom.setInputValue(
+        dom.container.querySelector('#roster-name-input') as HTMLInputElement,
+        'Brand New',
+      );
+      await dom.setInputValue(
+        dom.container.querySelector('#roster-memo-input') as HTMLTextAreaElement,
+        'Fresh created memo',
+      );
       await dom.click(dom.container.querySelector('#btn-roster-save')!);
       await flush(12);
       assert.equal(
@@ -825,7 +871,9 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(SettingsView));
-      const tabs = Array.from(dom.container.querySelectorAll('.settings-category-bar [role="tab"]'));
+      const tabs = Array.from(
+        dom.container.querySelectorAll('.settings-category-bar [role="tab"]'),
+      );
       assert.equal(tabs.length, 3, 'Settings tablist must strictly contain engines/roster/general');
       assert.deepEqual(
         tabs.map((t) => t.textContent?.trim()),
@@ -851,7 +899,11 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
         adapterId: 'codex',
         fetchedAt: '2026-12-14T05:00:00.000Z',
         primary: { usedPercent: 67, windowDurationMins: 300, resetsAt: '2026-12-14T08:00:00.000Z' },
-        secondary: { usedPercent: 34, windowDurationMins: 10080, resetsAt: '2026-12-20T00:00:00.000Z' },
+        secondary: {
+          usedPercent: 34,
+          windowDurationMins: 10080,
+          resetsAt: '2026-12-20T00:00:00.000Z',
+        },
       },
       usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
       latestSeqId: 10,
@@ -860,7 +912,13 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
     const doctorReport: DoctorReport = {
       ok: true,
       scannedAt: '2026-12-14T01:00:00.000Z',
-      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.0.0', isWsl: false },
+      host: {
+        platform: 'win32',
+        arch: 'x64',
+        release: '10.0',
+        nodeVersion: 'v22.0.0',
+        isWsl: false,
+      },
       supervisorBackend: 'process_group',
       sqliteWal: true,
       stateDir: '/state',
@@ -922,8 +980,14 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
 
       // Credential source & raw error are inside <details>, NOT on main card header
       const claudeCard = dom.container.querySelector('[data-engine-row="claude-code"]')!;
-      assert.equal(claudeCard.querySelector('.v6-engine-cap')?.textContent?.includes('.credentials.json'), false);
-      assert.match(claudeCard.querySelector('.engine-details')?.textContent ?? '', /~\/\.claude\/\.credentials\.json/);
+      assert.equal(
+        claudeCard.querySelector('.v6-engine-cap')?.textContent?.includes('.credentials.json'),
+        false,
+      );
+      assert.match(
+        claudeCard.querySelector('.engine-details')?.textContent ?? '',
+        /~\/\.claude\/\.credentials\.json/,
+      );
 
       const ocCard = dom.container.querySelector('[data-engine-row="opencode"]')!;
       assert.equal(
@@ -938,9 +1002,15 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
       assert.ok(piCard.querySelector('[data-nosuspend-warning="pi"]'));
 
       // M16-037: non-OpenCode engines must NOT mention OpenCode 外部目录
-      const claudeLines = engineConsequenceDetailLines({ interactiveApproval: true, adapterId: 'claude-code' }).join(' ');
+      const claudeLines = engineConsequenceDetailLines({
+        interactiveApproval: true,
+        adapterId: 'claude-code',
+      }).join(' ');
       assert.equal(claudeLines.includes('OpenCode 外部目录'), false);
-      const openCodeLines = engineConsequenceDetailLines({ interactiveApproval: true, adapterId: 'opencode' }).join(' ');
+      const openCodeLines = engineConsequenceDetailLines({
+        interactiveApproval: true,
+        adapterId: 'opencode',
+      }).join(' ');
       assert.match(openCodeLines, /OpenCode 外部目录/);
 
       // m3-room-model invariant preserved
@@ -963,7 +1033,11 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
     try {
       await dom.render(createElement(GeneralView));
       const text = dom.container.textContent ?? '';
-      assert.equal(text.includes('正在读取…'), false, 'Failed/missing health must not stay stuck on 正在读取…');
+      assert.equal(
+        text.includes('正在读取…'),
+        false,
+        'Failed/missing health must not stay stuck on 正在读取…',
+      );
       assert.match(dom.container.querySelector('[data-version]')?.textContent ?? '', /未知/);
       assert.equal(text.includes('切换 surface'), false);
       assert.match(text, /收件箱 \/ 圆桌 \/ 记忆与规则/);

@@ -15,11 +15,7 @@ import type {
   Subtask,
   SubtaskRun,
 } from '@agent-delegate/contracts';
-import {
-  INBOX_KINDS,
-  INBOX_KIND_SPECS,
-  INBOX_PROMISES,
-} from './inbox-kinds.js';
+import { INBOX_KINDS, INBOX_KIND_SPECS, INBOX_PROMISES } from './inbox-kinds.js';
 import {
   deriveBrief,
   deriveInbox,
@@ -193,7 +189,12 @@ function makeAgent(overrides: Partial<RosterAgent> = {}): RosterAgent {
   } as RosterAgent;
 }
 
-function makeFile(path: string, add: number, del: number, hunkKey = `legacy-${path}-0`): DiffFileEntry {
+function makeFile(
+  path: string,
+  add: number,
+  del: number,
+  hunkKey = `legacy-${path}-0`,
+): DiffFileEntry {
   return {
     filePath: path,
     status: 'modified',
@@ -213,8 +214,18 @@ function makeFile(path: string, add: number, del: number, hunkKey = `legacy-${pa
         header: '@@ -1,1 +1,1 @@',
         decision: null,
         lines: [
-          ...Array.from({ length: del }, () => ({ kind: 'remove' as const, oldLineNo: 1, newLineNo: null, content: 'old' })),
-          ...Array.from({ length: add }, () => ({ kind: 'add' as const, oldLineNo: null, newLineNo: 1, content: 'new' })),
+          ...Array.from({ length: del }, () => ({
+            kind: 'remove' as const,
+            oldLineNo: 1,
+            newLineNo: null,
+            content: 'old',
+          })),
+          ...Array.from({ length: add }, () => ({
+            kind: 'add' as const,
+            oldLineNo: null,
+            newLineNo: 1,
+            content: 'new',
+          })),
         ],
       },
     ],
@@ -263,7 +274,10 @@ function baseInput(overrides: Partial<InboxModelInput> = {}): InboxModelInput {
     reviewByPlanId: {},
     diffFilesByPlanId: {},
     permissions: [],
-    rosterAgents: [makeAgent(), makeAgent({ id: 'agent_planner', displayName: 'Main Planner', adapterId: 'claude-code' })],
+    rosterAgents: [
+      makeAgent(),
+      makeAgent({ id: 'agent_planner', displayName: 'Main Planner', adapterId: 'claude-code' }),
+    ],
     activeRuns: [],
     dismissed: [],
     ...overrides,
@@ -272,9 +286,15 @@ function baseInput(overrides: Partial<InboxModelInput> = {}): InboxModelInput {
 
 describe('收件箱 kind 注册表（承诺枚举 === kind 集合）', () => {
   it('恰好 6 个 kind，且承诺与 kind 一一对应', () => {
-    assert.deepEqual([...INBOX_KINDS], ['permission', 'plan', 'delivery', 'conflict', 'stalled', 'escape']);
+    assert.deepEqual(
+      [...INBOX_KINDS],
+      ['permission', 'plan', 'delivery', 'conflict', 'stalled', 'escape'],
+    );
     assert.equal(INBOX_PROMISES.length, INBOX_KINDS.length);
-    assert.deepEqual(INBOX_PROMISES.map((p) => p.kind), [...INBOX_KINDS]);
+    assert.deepEqual(
+      INBOX_PROMISES.map((p) => p.kind),
+      [...INBOX_KINDS],
+    );
     const texts = new Set(INBOX_PROMISES.map((p) => p.text));
     assert.equal(texts.size, INBOX_KINDS.length, '承诺文案不得重复');
     for (const kind of INBOX_KINDS) {
@@ -296,7 +316,10 @@ describe('收件箱 kind 注册表（承诺枚举 === kind 集合）', () => {
     const blocking = INBOX_KINDS.filter((k) => INBOX_KIND_SPECS[k].blocking);
     assert.deepEqual([...blocking], ['permission', 'plan', 'delivery', 'conflict']);
     const orders = blocking.map((k) => INBOX_KIND_SPECS[k].order);
-    assert.deepEqual(orders, [...orders].sort((a, b) => a - b));
+    assert.deepEqual(
+      orders,
+      [...orders].sort((a, b) => a - b),
+    );
   });
 
   it('D1=A：注册表里没有「计划需修订」（后端无契约，不画假入口）', () => {
@@ -353,7 +376,9 @@ describe('权限卡（就地可完成；为什么被拦只在可计算时出现�
     assert.ok(cardA && cardA.kind === 'permission');
     assert.equal(cardA.blockedReason, null);
 
-    const noDetail = deriveInbox(baseInput({ permissions: [makePerm({ subtaskId: 'st_unknown' })] }));
+    const noDetail = deriveInbox(
+      baseInput({ permissions: [makePerm({ subtaskId: 'st_unknown' })] }),
+    );
     const cardB = noDetail.cards.find((c) => c.kind === 'permission');
     assert.ok(cardB && cardB.kind === 'permission');
     assert.equal(cardB.blockedReason, null);
@@ -362,7 +387,11 @@ describe('权限卡（就地可完成；为什么被拦只在可计算时出现�
 
   it('已解决的权限请求不上收件箱', () => {
     const model = deriveInbox(
-      baseInput({ permissions: [makePerm({ status: 'approved', decision: 'allow_once', resolvedAt: isoMinus(1) })] }),
+      baseInput({
+        permissions: [
+          makePerm({ status: 'approved', decision: 'allow_once', resolvedAt: isoMinus(1) }),
+        ],
+      }),
     );
     assert.equal(model.cards.filter((c) => c.kind === 'permission').length, 0);
   });
@@ -383,7 +412,9 @@ describe('计划卡 / 交付卡 / 冲突卡', () => {
 
   it('计划卡不承诺尚未实现的重叠检测', () => {
     const plan = makePlan();
-    const model = deriveInbox(baseInput({ plans: [plan], planDetails: { plan_1: makeDetail(plan, [makeSubtask()], []) } }));
+    const model = deriveInbox(
+      baseInput({ plans: [plan], planDetails: { plan_1: makeDetail(plan, [makeSubtask()], []) } }),
+    );
     const card = model.cards.find((c) => c.kind === 'plan');
     assert.ok(card && card.kind === 'plan');
     assert.equal(JSON.stringify(card).includes('不重叠'), false);
@@ -391,18 +422,29 @@ describe('计划卡 / 交付卡 / 冲突卡', () => {
   });
 
   it('待你验收 → 交付卡；改动规模与 computeReviewTotals 同源（被拒 hunk 不计入）', () => {
-    const plan = makePlan({ status: 'ready_to_merge', approvedAt: isoMinus(60), integrationBranch: 'integration/plan_1' });
-    const detail = makeDetail(plan, [makeSubtask({ status: 'merged' }), makeSubtask({ id: 'st_2', status: 'merged' })], [
-      makeRun(),
-      makeRun({ id: 'run_2', subtaskId: 'st_2' }),
-    ]);
+    const plan = makePlan({
+      status: 'ready_to_merge',
+      approvedAt: isoMinus(60),
+      integrationBranch: 'integration/plan_1',
+    });
+    const detail = makeDetail(
+      plan,
+      [makeSubtask({ status: 'merged' }), makeSubtask({ id: 'st_2', status: 'merged' })],
+      [makeRun(), makeRun({ id: 'run_2', subtaskId: 'st_2' })],
+    );
     const model = deriveInbox(
       baseInput({
         plans: [plan],
         planDetails: { plan_1: detail },
-        diffFilesByPlanId: { plan_1: [makeFile('src/a.ts', 3, 1), makeFile('src/b.ts', 2, 2, 'legacy-src/b.ts-0')] },
+        diffFilesByPlanId: {
+          plan_1: [makeFile('src/a.ts', 3, 1), makeFile('src/b.ts', 2, 2, 'legacy-src/b.ts-0')],
+        },
         reviewByPlanId: {
-          plan_1: makeReview({ decisions: [{ hunkKey: 'legacy-src/b.ts-0', decision: 'rejected', updatedAt: isoMinus(2) }] }),
+          plan_1: makeReview({
+            decisions: [
+              { hunkKey: 'legacy-src/b.ts-0', decision: 'rejected', updatedAt: isoMinus(2) },
+            ],
+          }),
         },
       }),
     );
@@ -426,9 +468,25 @@ describe('计划卡 / 交付卡 / 冲突卡', () => {
         diffFilesByPlanId: { plan_1: [makeFile('src/a.ts', 1, 0)] },
         reviewByPlanId: { plan_1: makeReview() },
         permissions: [
-          makePerm({ requestId: 'req_a', status: 'approved', decision: 'allow_once', resolvedAt: isoMinus(30) }),
-          makePerm({ requestId: 'req_b', status: 'denied', decision: 'deny', resolvedAt: isoMinus(29) }),
-          makePerm({ requestId: 'req_c', subtaskId: 'st_other', status: 'approved', decision: 'allow_once', resolvedAt: isoMinus(28) }),
+          makePerm({
+            requestId: 'req_a',
+            status: 'approved',
+            decision: 'allow_once',
+            resolvedAt: isoMinus(30),
+          }),
+          makePerm({
+            requestId: 'req_b',
+            status: 'denied',
+            decision: 'deny',
+            resolvedAt: isoMinus(29),
+          }),
+          makePerm({
+            requestId: 'req_c',
+            subtaskId: 'st_other',
+            status: 'approved',
+            decision: 'allow_once',
+            resolvedAt: isoMinus(28),
+          }),
         ],
       }),
     );
@@ -438,7 +496,11 @@ describe('计划卡 / 交付卡 / 冲突卡', () => {
   });
 
   it('冲突卡只在 mergeReadiness 真的报出冲突文件时出现', () => {
-    const plan = makePlan({ status: 'ready_to_merge', approvedAt: isoMinus(60), integrationBranch: 'integration/plan_1' });
+    const plan = makePlan({
+      status: 'ready_to_merge',
+      approvedAt: isoMinus(60),
+      integrationBranch: 'integration/plan_1',
+    });
     const detail = makeDetail(plan, [makeSubtask({ status: 'merged' })], [makeRun()]);
     const withConflict = deriveInbox(
       baseInput({
@@ -447,7 +509,12 @@ describe('计划卡 / 交付卡 / 冲突卡', () => {
         diffFilesByPlanId: { plan_1: [makeFile('src/a.ts', 1, 0)] },
         reviewByPlanId: {
           plan_1: makeReview({
-            mergeReadiness: { mainAhead: 3, conflictFiles: ['src/a.ts'], conflictCheckSupported: true, checkedAt: isoMinus(1) },
+            mergeReadiness: {
+              mainAhead: 3,
+              conflictFiles: ['src/a.ts'],
+              conflictCheckSupported: true,
+              checkedAt: isoMinus(1),
+            },
           }),
         },
       }),
@@ -464,7 +531,12 @@ describe('计划卡 / 交付卡 / 冲突卡', () => {
         diffFilesByPlanId: { plan_1: [makeFile('src/a.ts', 1, 0)] },
         reviewByPlanId: {
           plan_1: makeReview({
-            mergeReadiness: { mainAhead: 0, conflictFiles: [], conflictCheckSupported: false, checkedAt: isoMinus(1) },
+            mergeReadiness: {
+              mainAhead: 0,
+              conflictFiles: [],
+              conflictCheckSupported: false,
+              checkedAt: isoMinus(1),
+            },
           }),
         },
       }),
@@ -485,7 +557,9 @@ describe('计划卡 / 交付卡 / 冲突卡', () => {
   it('已合入 / 已取消 / 草稿计划不上收件箱', () => {
     for (const status of ['merged', 'cancelled', 'draft'] as const) {
       const plan = makePlan({ status });
-      const model = deriveInbox(baseInput({ plans: [plan], planDetails: { plan_1: makeDetail(plan, [], []) } }));
+      const model = deriveInbox(
+        baseInput({ plans: [plan], planDetails: { plan_1: makeDetail(plan, [], []) } }),
+      );
       assert.equal(model.cards.length, 0, `status=${status} 不应产生卡`);
     }
   });
@@ -504,18 +578,25 @@ describe('无进展（真实推导，20 分钟阈值）', () => {
   });
 
   it('无进展卡进「可以先不管」，且带真实空闲分钟数', () => {
-    const model = deriveInbox(baseInput({ activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(35) })] }));
+    const model = deriveInbox(
+      baseInput({ activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(35) })] }),
+    );
     const card = model.cards.find((c) => c.kind === 'stalled');
     assert.ok(card && card.kind === 'stalled');
     assert.equal(card.blocking, false);
     assert.equal(card.idleMinutes, 35);
-    assert.equal(model.later.some((c) => c.kind === 'stalled'), true);
+    assert.equal(
+      model.later.some((c) => c.kind === 'stalled'),
+      true,
+    );
     assert.equal(model.blocking.length, 0);
   });
 
   it('终态 run 不进「正在跑」也不产生无进展卡', () => {
     const model = deriveInbox(
-      baseInput({ activeRuns: [makeActiveRun({ status: 'completed', lastOutputAt: isoMinus(90) })] }),
+      baseInput({
+        activeRuns: [makeActiveRun({ status: 'completed', lastOutputAt: isoMinus(90) })],
+      }),
     );
     assert.equal(model.running.length, 0);
     assert.equal(model.cards.length, 0);
@@ -540,7 +621,9 @@ describe('无进展（真实推导，20 分钟阈值）', () => {
   });
 
   it('子任务详情未读到时不得把执行者写成规划者（只说能验证的引擎名）', () => {
-    const model = deriveInbox(baseInput({ activeRuns: [makeActiveRun({ subtaskId: 'st_unknown' })] }));
+    const model = deriveInbox(
+      baseInput({ activeRuns: [makeActiveRun({ subtaskId: 'st_unknown' })] }),
+    );
     assert.equal(model.running[0]!.agentLabel, 'Codex');
   });
 
@@ -552,7 +635,9 @@ describe('无进展（真实推导，20 分钟阈值）', () => {
   });
 
   it('无进展行的进行时一句话如实写「已 N 分钟没有输出」', () => {
-    const model = deriveInbox(baseInput({ activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(42) })] }));
+    const model = deriveInbox(
+      baseInput({ activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(42) })] }),
+    );
     assert.equal(model.running[0]!.verb, '已 42 分钟没有输出');
     assert.equal(model.running[0]!.stalled, true);
   });
@@ -561,9 +646,18 @@ describe('无进展（真实推导，20 分钟阈值）', () => {
 describe('越界已放行（只对 pi；D3=A）', () => {
   const plan = makePlan({ status: 'running', approvedAt: isoMinus(60) });
   const subtask = makeSubtask({ status: 'failed', assigneeRosterId: 'agent_pi' });
-  const detail = makeDetail(plan, [subtask], [
-    makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'], errorMessage: 'Out-of-scope edits detected: src/session.ts' }),
-  ]);
+  const detail = makeDetail(
+    plan,
+    [subtask],
+    [
+      makeRun({
+        adapterId: 'pi',
+        status: 'failed',
+        outOfScopePaths: ['src/session.ts'],
+        errorMessage: 'Out-of-scope edits detected: src/session.ts',
+      }),
+    ],
+  );
 
   it('pi 越界（且确知 pi 不能挂起）→ 「可以先不管」卡，如实写明已判失败且未合入', () => {
     const model = deriveInbox(
@@ -580,13 +674,19 @@ describe('越界已放行（只对 pi；D3=A）', () => {
     assert.equal(card.blocking, false);
     assert.deepEqual([...card.paths], ['src/session.ts']);
     assert.equal(card.subtaskTitle, '改 a.ts');
-    assert.equal(JSON.stringify(card).includes('只能在验收时'), false, '不得沿用与事实不符的旧文案');
+    assert.equal(
+      JSON.stringify(card).includes('只能在验收时'),
+      false,
+      '不得沿用与事实不符的旧文案',
+    );
   });
 
   it('非 pi 引擎的越界不产生该卡（不声称「没有问你」）', () => {
-    const codexDetail = makeDetail(plan, [subtask], [
-      makeRun({ adapterId: 'codex', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
-    ]);
+    const codexDetail = makeDetail(
+      plan,
+      [subtask],
+      [makeRun({ adapterId: 'codex', status: 'failed', outOfScopePaths: ['src/session.ts'] })],
+    );
     const model = deriveInbox(baseInput({ plans: [plan], planDetails: { plan_1: codexDetail } }));
     assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
   });
@@ -629,7 +729,11 @@ describe('在场三态（只有琥珀允许打断）', () => {
     const plan = makePlan();
     const model = deriveInbox(
       baseInput({
-        channels: [makeChannel(), makeChannel({ id: 'ch_2', title: '另一个线程' }), makeChannel({ id: 'ch_3', title: '闲着的线程' })],
+        channels: [
+          makeChannel(),
+          makeChannel({ id: 'ch_2', title: '另一个线程' }),
+          makeChannel({ id: 'ch_3', title: '闲着的线程' }),
+        ],
         plans: [plan],
         planDetails: { plan_1: makeDetail(plan, [makeSubtask()], []) },
         activeRuns: [makeActiveRun({ channelId: 'ch_2', planId: null, subtaskId: null })],
@@ -646,7 +750,9 @@ describe('在场三态（只有琥珀允许打断）', () => {
   });
 
   it('可先不管的卡（无进展 / 越界已放行）不把线程染成琥珀', () => {
-    const model = deriveInbox(baseInput({ activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(40) })] }));
+    const model = deriveInbox(
+      baseInput({ activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(40) })] }),
+    );
     assert.equal(model.presenceByChannelId['ch_1'], 'run');
   });
 });
@@ -654,8 +760,18 @@ describe('在场三态（只有琥珀允许打断）', () => {
 describe('排序与忽略', () => {
   it('阻塞区按 kind 顺序，同 kind 按等待时间（先来先处理）', () => {
     const planA = makePlan({ id: 'plan_a', createdAt: isoMinus(50), updatedAt: isoMinus(50) });
-    const planB = makePlan({ id: 'plan_b', plannerChannelId: 'ch_2', createdAt: isoMinus(10), updatedAt: isoMinus(10) });
-    const delivery = makePlan({ id: 'plan_c', plannerChannelId: 'ch_3', status: 'ready_to_merge', approvedAt: isoMinus(60) });
+    const planB = makePlan({
+      id: 'plan_b',
+      plannerChannelId: 'ch_2',
+      createdAt: isoMinus(10),
+      updatedAt: isoMinus(10),
+    });
+    const delivery = makePlan({
+      id: 'plan_c',
+      plannerChannelId: 'ch_3',
+      status: 'ready_to_merge',
+      approvedAt: isoMinus(60),
+    });
     const model = deriveInbox(
       baseInput({
         channels: [makeChannel(), makeChannel({ id: 'ch_2' }), makeChannel({ id: 'ch_3' })],
@@ -663,11 +779,22 @@ describe('排序与忽略', () => {
         planDetails: {
           plan_a: makeDetail(planA, [makeSubtask({ planId: 'plan_a' })], []),
           plan_b: makeDetail(planB, [makeSubtask({ planId: 'plan_b' })], []),
-          plan_c: makeDetail(delivery, [makeSubtask({ planId: 'plan_c', status: 'merged' })], [makeRun({ subtaskId: 'st_1' })]),
+          plan_c: makeDetail(
+            delivery,
+            [makeSubtask({ planId: 'plan_c', status: 'merged' })],
+            [makeRun({ subtaskId: 'st_1' })],
+          ),
         },
         diffFilesByPlanId: { plan_c: [makeFile('src/a.ts', 1, 0)] },
         reviewByPlanId: { plan_c: makeReview({ planId: 'plan_c' }) },
-        permissions: [makePerm({ requestId: 'req_x', channelId: 'ch_1', subtaskId: null, createdAt: isoMinus(2) })],
+        permissions: [
+          makePerm({
+            requestId: 'req_x',
+            channelId: 'ch_1',
+            subtaskId: null,
+            createdAt: isoMinus(2),
+          }),
+        ],
       }),
     );
     assert.deepEqual(
@@ -682,18 +809,27 @@ describe('排序与忽略', () => {
 
   it('「稍后 / 知道了」忽略的卡不再出现', () => {
     const model = deriveInbox(
-      baseInput({ activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(40) })], dismissed: ['stalled:driver_1'] }),
+      baseInput({
+        activeRuns: [makeActiveRun({ lastOutputAt: isoMinus(40) })],
+        dismissed: ['stalled:driver_1'],
+      }),
     );
     assert.equal(model.cards.length, 0);
   });
 });
 
 describe('简报（离开 ≥30 分钟且期间有产出）', () => {
-  const deliveryPlan = makePlan({ status: 'ready_to_merge', approvedAt: isoMinus(60), updatedAt: isoMinus(20) });
+  const deliveryPlan = makePlan({
+    status: 'ready_to_merge',
+    approvedAt: isoMinus(60),
+    updatedAt: isoMinus(20),
+  });
   const model = deriveInbox(
     baseInput({
       plans: [deliveryPlan],
-      planDetails: { plan_1: makeDetail(deliveryPlan, [makeSubtask({ status: 'merged' })], [makeRun()]) },
+      planDetails: {
+        plan_1: makeDetail(deliveryPlan, [makeSubtask({ status: 'merged' })], [makeRun()]),
+      },
       diffFilesByPlanId: { plan_1: [makeFile('src/a.ts', 1, 0)] },
       reviewByPlanId: { plan_1: makeReview() },
     }),
@@ -728,8 +864,21 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
       runningPlan,
       [{ ...failedSubtask, status: 'merged' }],
       [
-        makeRun({ id: 'run_old', adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'], startedAt: isoMinus(60), finishedAt: isoMinus(55) }),
-        makeRun({ id: 'run_new', adapterId: 'pi', status: 'completed', startedAt: isoMinus(30), finishedAt: isoMinus(25) }),
+        makeRun({
+          id: 'run_old',
+          adapterId: 'pi',
+          status: 'failed',
+          outOfScopePaths: ['src/session.ts'],
+          startedAt: isoMinus(60),
+          finishedAt: isoMinus(55),
+        }),
+        makeRun({
+          id: 'run_new',
+          adapterId: 'pi',
+          status: 'completed',
+          startedAt: isoMinus(30),
+          finishedAt: isoMinus(25),
+        }),
       ],
     );
     const model = deriveInbox(
@@ -744,9 +893,11 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
   });
 
   it('越界卡：子任务已被取消时不上卡（不写与事实不符的失败结论）', () => {
-    const cancelled = makeDetail(runningPlan, [{ ...failedSubtask, status: 'cancelled' }], [
-      makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
-    ]);
+    const cancelled = makeDetail(
+      runningPlan,
+      [{ ...failedSubtask, status: 'cancelled' }],
+      [makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] })],
+    );
     const model = deriveInbox(
       baseInput({
         plans: [runningPlan],
@@ -758,9 +909,11 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
   });
 
   it('越界卡：仍是最新一次 run 且子任务仍失败时照常上卡', () => {
-    const stillFailed = makeDetail(runningPlan, [failedSubtask], [
-      makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
-    ]);
+    const stillFailed = makeDetail(
+      runningPlan,
+      [failedSubtask],
+      [makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] })],
+    );
     const model = deriveInbox(
       baseInput({
         plans: [runningPlan],
@@ -774,7 +927,11 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
 
   it('交付卡：没跑过验证命令时不写「验证通过」', () => {
     const plan = makePlan({ status: 'ready_to_merge', approvedAt: isoMinus(60) });
-    const detail = makeDetail(plan, [makeSubtask({ status: 'merged' })], [makeRun({ verifyExitCode: null })]);
+    const detail = makeDetail(
+      plan,
+      [makeSubtask({ status: 'merged' })],
+      [makeRun({ verifyExitCode: null })],
+    );
     const model = deriveInbox(
       baseInput({
         plans: [plan],
@@ -820,7 +977,11 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
 
 describe('Wave B2 · 收件箱模型事实加固（M06-006 / M06-025 / M06-046 / M06-050 / M09-044）', () => {
   it('M06-006 & M06-025: 未知请求方不回退裸 agentId，权限卡保留 planTitle', () => {
-    const runningPlan = makePlan({ status: 'running', approvedAt: isoMinus(20), title: '支付模块重构' });
+    const runningPlan = makePlan({
+      status: 'running',
+      approvedAt: isoMinus(20),
+      title: '支付模块重构',
+    });
     const detail = makeDetail(runningPlan, [makeSubtask()], []);
     const model = deriveInbox(
       baseInput({
@@ -839,10 +1000,16 @@ describe('Wave B2 · 收件箱模型事实加固（M06-006 / M06-025 / M06-046 /
   it('M06-046 & M06-050 & M09-044: 越界卡带引擎可读名、运行行带 workspaceId、计划卡带 autoApprovePlans', () => {
     const awaitPlan = makePlan({ id: 'plan_await', status: 'awaiting_approval' });
     const runningPlan = makePlan({ id: 'plan_run', status: 'running', approvedAt: isoMinus(60) });
-    const failedSubtask = makeSubtask({ planId: 'plan_run', status: 'failed', assigneeRosterId: 'agent_pi' });
-    const detailRun = makeDetail(runningPlan, [failedSubtask], [
-      makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/secret.ts'] }),
-    ]);
+    const failedSubtask = makeSubtask({
+      planId: 'plan_run',
+      status: 'failed',
+      assigneeRosterId: 'agent_pi',
+    });
+    const detailRun = makeDetail(
+      runningPlan,
+      [failedSubtask],
+      [makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/secret.ts'] })],
+    );
     const model = deriveInbox(
       baseInput({
         channels: [makeChannel({ autoApprovePlans: true })],
@@ -893,16 +1060,36 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
   }
 
   it('same-workspace foreign planner: activePlanId 指向其他频道计划时不得泄露 planId/planTitle/planStatusWord 或借用 workspaceId', () => {
-    const ownerCh = makeChannel({ id: 'owner', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_foreign' });
-    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_foreign' });
+    const ownerCh = makeChannel({
+      id: 'owner',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: 'p_foreign',
+    });
+    const spoofCh = makeChannel({
+      id: 'spoof',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: 'p_foreign',
+    });
 
     const model = deriveInbox(
       baseInput({
         channels: [ownerCh, spoofCh],
         plans: [foreignPlan],
         permissions: [
-          makePerm({ requestId: 'req_spoof_ws1', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: null }),
-          makePerm({ requestId: 'req_spoof_nows', workspaceId: null as unknown as string, channelId: 'spoof', subtaskId: null }),
+          makePerm({
+            requestId: 'req_spoof_ws1',
+            workspaceId: 'ws_1',
+            channelId: 'spoof',
+            subtaskId: null,
+          }),
+          makePerm({
+            requestId: 'req_spoof_nows',
+            workspaceId: null as unknown as string,
+            channelId: 'spoof',
+            subtaskId: null,
+          }),
         ],
       }),
     );
@@ -923,7 +1110,12 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
   });
 
   it('cross-workspace foreign plan: 即使 plannerChannelId 相同但 workspaceId 不同也必须拒绝', () => {
-    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_ws2' });
+    const spoofCh = makeChannel({
+      id: 'spoof',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: 'p_ws2',
+    });
     const model = deriveInbox(
       baseInput({
         workspaces: [
@@ -933,7 +1125,12 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
         channels: [spoofCh],
         plans: [otherWsPlan],
         permissions: [
-          makePerm({ requestId: 'req_cross_ws', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: null }),
+          makePerm({
+            requestId: 'req_cross_ws',
+            workspaceId: 'ws_1',
+            channelId: 'spoof',
+            subtaskId: null,
+          }),
         ],
       }),
     );
@@ -947,8 +1144,18 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
   });
 
   it('unknown activePlanId、unbound planner 与非 planner (group) 频道均输出 null 计划字段', () => {
-    const unknownCh = makeChannel({ id: 'ch_unknown', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_unknown' });
-    const unboundCh = makeChannel({ id: 'ch_unbound', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
+    const unknownCh = makeChannel({
+      id: 'ch_unknown',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: 'p_unknown',
+    });
+    const unboundCh = makeChannel({
+      id: 'ch_unbound',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: null,
+    });
     const groupCh = makeChannel({
       id: 'ch_group',
       workspaceId: 'ws_1',
@@ -961,9 +1168,24 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
         channels: [unknownCh, unboundCh, groupCh],
         plans: [foreignPlan],
         permissions: [
-          makePerm({ requestId: 'req_unknown', workspaceId: 'ws_1', channelId: 'ch_unknown', subtaskId: null }),
-          makePerm({ requestId: 'req_unbound', workspaceId: 'ws_1', channelId: 'ch_unbound', subtaskId: null }),
-          makePerm({ requestId: 'req_group', workspaceId: 'ws_1', channelId: 'ch_group', subtaskId: null }),
+          makePerm({
+            requestId: 'req_unknown',
+            workspaceId: 'ws_1',
+            channelId: 'ch_unknown',
+            subtaskId: null,
+          }),
+          makePerm({
+            requestId: 'req_unbound',
+            workspaceId: 'ws_1',
+            channelId: 'ch_unbound',
+            subtaskId: null,
+          }),
+          makePerm({
+            requestId: 'req_group',
+            workspaceId: 'ws_1',
+            channelId: 'ch_group',
+            subtaskId: null,
+          }),
         ],
       }),
     );
@@ -983,9 +1205,23 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
   });
 
   it('legitimate owner 保持现有行为，且无 channelId 的合法 linked subtask 保留归属、跨归属 subtask 被拦截', () => {
-    const ownerCh = makeChannel({ id: 'owner', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_foreign' });
-    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
-    const ownerSubtask = makeSubtask({ id: 'st_owner', planId: 'p_foreign', allowPaths: ['src/owned.ts'] });
+    const ownerCh = makeChannel({
+      id: 'owner',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: 'p_foreign',
+    });
+    const spoofCh = makeChannel({
+      id: 'spoof',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: null,
+    });
+    const ownerSubtask = makeSubtask({
+      id: 'st_owner',
+      planId: 'p_foreign',
+      allowPaths: ['src/owned.ts'],
+    });
     const ownerDetail = makeDetail(foreignPlan, [ownerSubtask], []);
 
     const model = deriveInbox(
@@ -994,10 +1230,30 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
         plans: [foreignPlan],
         planDetails: { p_foreign: ownerDetail },
         permissions: [
-          makePerm({ requestId: 'req_owner', workspaceId: 'ws_1', channelId: 'owner', subtaskId: null }),
-          makePerm({ requestId: 'req_linked_no_ch', workspaceId: 'ws_1', channelId: null, subtaskId: 'st_owner' }),
-          makePerm({ requestId: 'req_linked_cross_ch', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: 'st_owner' }),
-          makePerm({ requestId: 'req_linked_cross_ws', workspaceId: 'ws_2', channelId: null, subtaskId: 'st_owner' }),
+          makePerm({
+            requestId: 'req_owner',
+            workspaceId: 'ws_1',
+            channelId: 'owner',
+            subtaskId: null,
+          }),
+          makePerm({
+            requestId: 'req_linked_no_ch',
+            workspaceId: 'ws_1',
+            channelId: null,
+            subtaskId: 'st_owner',
+          }),
+          makePerm({
+            requestId: 'req_linked_cross_ch',
+            workspaceId: 'ws_1',
+            channelId: 'spoof',
+            subtaskId: 'st_owner',
+          }),
+          makePerm({
+            requestId: 'req_linked_cross_ws',
+            workspaceId: 'ws_2',
+            channelId: null,
+            subtaskId: 'st_owner',
+          }),
         ],
       }),
     );
@@ -1074,7 +1330,9 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
     const nonEmptyChannelsModel = deriveInbox(
       baseInput({
         workspaces: [{ id: 'ws1', name: 'repo', kind: 'git' }],
-        channels: [makeChannel({ id: 'other_ch', workspaceId: 'ws1', type: 'planner', activePlanId: null })],
+        channels: [
+          makeChannel({ id: 'other_ch', workspaceId: 'ws1', type: 'planner', activePlanId: null }),
+        ],
         plans: [linkedPlan],
         planDetails: { p_linked: linkedDetail },
         permissions: [perm],
@@ -1091,17 +1349,36 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
   });
 
   it('linked subtask 归属闭环矩阵：合法 owner 与无 channelId 保留，group / 跨 channel / 跨 workspace 全部拒绝', () => {
-    const ownerCh = makeChannel({ id: 'owner', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
-    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
+    const ownerCh = makeChannel({
+      id: 'owner',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: null,
+    });
+    const spoofCh = makeChannel({
+      id: 'spoof',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      activePlanId: null,
+    });
     const groupCh = makeChannel({
       id: 'ch_group',
       workspaceId: 'ws_1',
       type: 'group',
       activePlanId: null,
     } as Partial<Channel>);
-    const ws2OwnerCh = makeChannel({ id: 'ch_ws2_owner', workspaceId: 'ws_2', type: 'planner', activePlanId: null });
+    const ws2OwnerCh = makeChannel({
+      id: 'ch_ws2_owner',
+      workspaceId: 'ws_2',
+      type: 'planner',
+      activePlanId: null,
+    });
 
-    const ownerSubtask = makeSubtask({ id: 'st_owner', planId: 'p_foreign', allowPaths: ['src/owned.ts'] });
+    const ownerSubtask = makeSubtask({
+      id: 'st_owner',
+      planId: 'p_foreign',
+      allowPaths: ['src/owned.ts'],
+    });
     const groupPlan = makePlan({
       id: 'p_group',
       workspaceId: 'ws_1',
@@ -1110,7 +1387,11 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
       status: 'ready_to_merge',
       approvedAt: isoMinus(20),
     });
-    const groupSubtask = makeSubtask({ id: 'st_group', planId: 'p_group', allowPaths: ['src/group.ts'] });
+    const groupSubtask = makeSubtask({
+      id: 'st_group',
+      planId: 'p_group',
+      allowPaths: ['src/group.ts'],
+    });
     const ws2Subtask = makeSubtask({ id: 'st_ws2', planId: 'p_ws2', allowPaths: ['src/ws2.ts'] });
     const chWsMismatchPlan = makePlan({
       id: 'p_ws1_chws2',
@@ -1141,15 +1422,60 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
           p_ws1_chws2: makeDetail(chWsMismatchPlan, [chWsMismatchSubtask], []),
         },
         permissions: [
-          makePerm({ requestId: 'req_linked_known_owner', workspaceId: 'ws_1', channelId: 'owner', subtaskId: 'st_owner' }),
-          makePerm({ requestId: 'req_linked_null_ch_ws1', workspaceId: 'ws_1', channelId: null, subtaskId: 'st_owner' }),
-          makePerm({ requestId: 'req_linked_null_ch_nows', workspaceId: null as unknown as string, channelId: null, subtaskId: 'st_owner' }),
-          makePerm({ requestId: 'req_linked_group', workspaceId: 'ws_1', channelId: 'ch_group', subtaskId: 'st_group' }),
-          makePerm({ requestId: 'req_linked_foreign_ch', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: 'st_owner' }),
-          makePerm({ requestId: 'req_linked_foreign_perm_ws', workspaceId: 'ws_2', channelId: 'owner', subtaskId: 'st_owner' }),
-          makePerm({ requestId: 'req_linked_foreign_plan_ws', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: 'st_ws2' }),
-          makePerm({ requestId: 'req_linked_foreign_ch_ws', workspaceId: 'ws_1', channelId: 'ch_ws2_owner', subtaskId: 'st_ws1_chws2' }),
-          makePerm({ requestId: 'req_linked_null_ch_foreign_ws', workspaceId: 'ws_2', channelId: null, subtaskId: 'st_owner' }),
+          makePerm({
+            requestId: 'req_linked_known_owner',
+            workspaceId: 'ws_1',
+            channelId: 'owner',
+            subtaskId: 'st_owner',
+          }),
+          makePerm({
+            requestId: 'req_linked_null_ch_ws1',
+            workspaceId: 'ws_1',
+            channelId: null,
+            subtaskId: 'st_owner',
+          }),
+          makePerm({
+            requestId: 'req_linked_null_ch_nows',
+            workspaceId: null as unknown as string,
+            channelId: null,
+            subtaskId: 'st_owner',
+          }),
+          makePerm({
+            requestId: 'req_linked_group',
+            workspaceId: 'ws_1',
+            channelId: 'ch_group',
+            subtaskId: 'st_group',
+          }),
+          makePerm({
+            requestId: 'req_linked_foreign_ch',
+            workspaceId: 'ws_1',
+            channelId: 'spoof',
+            subtaskId: 'st_owner',
+          }),
+          makePerm({
+            requestId: 'req_linked_foreign_perm_ws',
+            workspaceId: 'ws_2',
+            channelId: 'owner',
+            subtaskId: 'st_owner',
+          }),
+          makePerm({
+            requestId: 'req_linked_foreign_plan_ws',
+            workspaceId: 'ws_1',
+            channelId: 'spoof',
+            subtaskId: 'st_ws2',
+          }),
+          makePerm({
+            requestId: 'req_linked_foreign_ch_ws',
+            workspaceId: 'ws_1',
+            channelId: 'ch_ws2_owner',
+            subtaskId: 'st_ws1_chws2',
+          }),
+          makePerm({
+            requestId: 'req_linked_null_ch_foreign_ws',
+            workspaceId: 'ws_2',
+            channelId: null,
+            subtaskId: 'st_owner',
+          }),
         ],
       }),
     );

@@ -13,11 +13,7 @@ import {
   readProcStat,
 } from '../../config/proc-identity.js';
 import { stopSubreaperTree } from './subreaper.js';
-import {
-  inspectSystemdUnit,
-  stopSystemdUnit,
-  type SystemdUnitState,
-} from './systemd.js';
+import { inspectSystemdUnit, stopSystemdUnit, type SystemdUnitState } from './systemd.js';
 
 export type ReconcileAction =
   | 'missing_pid'
@@ -52,10 +48,7 @@ export interface ReconcilerDeps {
   isPidAliveFn?: (pid: number) => boolean;
   killFn?: (pid: number, signal: NodeJS.Signals) => void;
   inspectSystemdUnitFn?: (unitName: string) => Promise<SystemdUnitState | null>;
-  stopSystemdUnitFn?: (
-    unitName: string,
-    graceMs: number,
-  ) => Promise<{ escalatedToKill: boolean }>;
+  stopSystemdUnitFn?: (unitName: string, graceMs: number) => Promise<{ escalatedToKill: boolean }>;
   nowFn?: () => string;
   sleepFn?: (ms: number) => Promise<void>;
 }

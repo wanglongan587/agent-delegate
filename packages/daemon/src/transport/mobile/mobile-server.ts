@@ -9,10 +9,7 @@
 import crypto from 'node:crypto';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
-import {
-  MobileTokenStore,
-  PairingCodeStore,
-} from './pairing.js';
+import { MobileTokenStore, PairingCodeStore } from './pairing.js';
 import { generateSelfSignedCert, type SelfSignedCert } from './self-signed-cert.js';
 
 const MOBILE_MAX_BODY_BYTES = 16 * 1024;
@@ -227,7 +224,9 @@ document.getElementById('btn-revoke').onclick = async function () {
 </html>
 `;
 
-export async function startMobileServer(options: MobileServerOptions): Promise<RunningMobileServer> {
+export async function startMobileServer(
+  options: MobileServerOptions,
+): Promise<RunningMobileServer> {
   const cert = options.cert ?? generateSelfSignedCert({ ipAddresses: [options.host] });
   const pairing = new PairingCodeStore({
     ...(options.pairingTtlMs !== undefined ? { ttlMs: options.pairingTtlMs } : {}),
@@ -245,7 +244,10 @@ export async function startMobileServer(options: MobileServerOptions): Promise<R
     const presented = header.slice('Bearer '.length).trim();
     if (presented.length === 0) return null;
     // 主 daemon token 绝不被接受（越权面）。
-    if (options.daemonToken !== undefined && constantTimeEqualsSafe(presented, options.daemonToken)) {
+    if (
+      options.daemonToken !== undefined &&
+      constantTimeEqualsSafe(presented, options.daemonToken)
+    ) {
       return null;
     }
     return tokens.verify(presented) ? presented : null;
@@ -266,31 +268,90 @@ export async function startMobileServer(options: MobileServerOptions): Promise<R
     return null;
   };
 
-  const server = https.createServer({ cert: cert.certPem, key: cert.keyPem, minVersion: 'TLSv1.2' }, (req, res) => {
-    void (async () => {
-      const url = new URL(req.url ?? '/', 'https://localhost');
-      const path = url.pathname;
-      const method = req.method ?? 'GET';
+  const server = https.createServer(
+    { cert: cert.certPem, key: cert.keyPem, minVersion: 'TLSv1.2' },
+    (req, res) => {
+      void (async () => {
+        const url = new URL(req.url ?? '/', 'https://localhost');
+        const path = url.pathname;
+        const method = req.method ?? 'GET';
 
-      // ── 页面（无凭据）──
-      if (method === 'GET' && path === '/m') {
-        res.writeHead(200, {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-store',
-          'x-content-type-options': 'nosniff',
-          'referrer-policy': 'no-referrer',
-        });
-        res.end(PAGE_HTML);
-        return;
-      }
+        // ── 页面（无凭据）──
+        if (method === 'GET' && path === '/m') {
+          res.writeHead(200, {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'referrer-policy': 'no-referrer',
+          });
+          res.end(PAGE_HTML);
+          return;
+        }
 
-      // ── 配对（无凭据；一次性配对码）──
-      if (method === 'POST' && path === '/m/pair') {
+        // ── 配对（无凭据；一次性配对码）──
+        if (method === 'POST' && path === '/m/pair') {
+          const guard = guardWrite(req);
+          if (guard !== null) {
+            sendJson(res, 403, { error: guard });
+            return;
+          }
+          let body: Record<string, unknown>;
+          try {
+            body = await readJsonBody(req);
+          } catch {
+            sendJson(res, 400, { error: 'INVALID_BODY' });
+            return;
+          }
+          const code = typeof body['code'] === 'string' ? body['code'] : '';
+          const result = pairing.consume(code);
+          if (!result.ok) {
+            sendJson(res, 401, { error: result.reason });
+            return;
+          }
+          const issued = tokens.issue();
+          sendJson(res, 200, { token: issued.token, expiresAtMs: issued.expiresAtMs });
+          return;
+        }
+
+        // ── 白名单外一律 404（不泄露路由存在性）──
+        const isKnownApi =
+          path === '/m/api/pending' ||
+          path === '/m/api/token/rotate' ||
+          path === '/m/api/token/revoke' ||
+          /^\/m\/api\/permissions\/[^/]+\/resolve$/.test(path) ||
+          /^\/m\/api\/plans\/[^/]+\/approve$/.test(path);
+        if (!isKnownApi) {
+          sendJson(res, 404, { error: 'NOT_FOUND' });
+          return;
+        }
+
+        const token = requireToken(req);
+        if (token === null) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED' });
+          return;
+        }
+
+        if (method === 'GET' && path === '/m/api/pending') {
+          try {
+            const snapshot = await options.services.listPending();
+            sendJson(res, 200, snapshot);
+          } catch {
+            sendJson(res, 500, { error: 'PENDING_UNAVAILABLE' });
+          }
+          return;
+        }
+
+        if (method !== 'POST') {
+          sendJson(res, 404, { error: 'NOT_FOUND' });
+          return;
+        }
+
         const guard = guardWrite(req);
         if (guard !== null) {
           sendJson(res, 403, { error: guard });
           return;
         }
+
         let body: Record<string, unknown>;
         try {
           body = await readJsonBody(req);
@@ -298,109 +359,53 @@ export async function startMobileServer(options: MobileServerOptions): Promise<R
           sendJson(res, 400, { error: 'INVALID_BODY' });
           return;
         }
-        const code = typeof body['code'] === 'string' ? body['code'] : '';
-        const result = pairing.consume(code);
-        if (!result.ok) {
-          sendJson(res, 401, { error: result.reason });
-          return;
-        }
-        const issued = tokens.issue();
-        sendJson(res, 200, { token: issued.token, expiresAtMs: issued.expiresAtMs });
-        return;
-      }
 
-      // ── 白名单外一律 404（不泄露路由存在性）──
-      const isKnownApi =
-        path === '/m/api/pending' ||
-        path === '/m/api/token/rotate' ||
-        path === '/m/api/token/revoke' ||
-        /^\/m\/api\/permissions\/[^/]+\/resolve$/.test(path) ||
-        /^\/m\/api\/plans\/[^/]+\/approve$/.test(path);
-      if (!isKnownApi) {
-        sendJson(res, 404, { error: 'NOT_FOUND' });
-        return;
-      }
-
-      const token = requireToken(req);
-      if (token === null) {
-        sendJson(res, 401, { error: 'UNAUTHORIZED' });
-        return;
-      }
-
-      if (method === 'GET' && path === '/m/api/pending') {
         try {
-          const snapshot = await options.services.listPending();
-          sendJson(res, 200, snapshot);
+          if (path === '/m/api/token/rotate') {
+            const rotated = tokens.rotate(token);
+            if (rotated === null) {
+              sendJson(res, 401, { error: 'UNAUTHORIZED' });
+              return;
+            }
+            sendJson(res, 200, { token: rotated.token, expiresAtMs: rotated.expiresAtMs });
+            return;
+          }
+          if (path === '/m/api/token/revoke') {
+            tokens.revoke(token);
+            sendJson(res, 200, { revoked: true });
+            return;
+          }
+          const permMatch = /^\/m\/api\/permissions\/([^/]+)\/resolve$/.exec(path);
+          if (permMatch !== null) {
+            const decision = body['decision'];
+            // 只接受 allow_once / deny（不提供本会话允许：缩小授权面）。
+            if (decision !== 'allow_once' && decision !== 'deny') {
+              sendJson(res, 400, { error: 'DECISION_NOT_ALLOWED' });
+              return;
+            }
+            await options.services.resolvePermission(decodeURIComponent(permMatch[1]!), decision);
+            sendJson(res, 200, { ok: true });
+            return;
+          }
+          const planMatch = /^\/m\/api\/plans\/([^/]+)\/approve$/.exec(path);
+          if (planMatch !== null) {
+            await options.services.approvePlan(decodeURIComponent(planMatch[1]!));
+            sendJson(res, 200, { ok: true });
+            return;
+          }
+          sendJson(res, 404, { error: 'NOT_FOUND' });
+        } catch (err) {
+          sendJson(res, 409, { error: err instanceof Error ? err.message : 'ACTION_FAILED' });
+        }
+      })().catch(() => {
+        try {
+          sendJson(res, 500, { error: 'INTERNAL' });
         } catch {
-          sendJson(res, 500, { error: 'PENDING_UNAVAILABLE' });
+          res.end();
         }
-        return;
-      }
-
-      if (method !== 'POST') {
-        sendJson(res, 404, { error: 'NOT_FOUND' });
-        return;
-      }
-
-      const guard = guardWrite(req);
-      if (guard !== null) {
-        sendJson(res, 403, { error: guard });
-        return;
-      }
-
-      let body: Record<string, unknown>;
-      try {
-        body = await readJsonBody(req);
-      } catch {
-        sendJson(res, 400, { error: 'INVALID_BODY' });
-        return;
-      }
-
-      try {
-        if (path === '/m/api/token/rotate') {
-          const rotated = tokens.rotate(token);
-          if (rotated === null) {
-            sendJson(res, 401, { error: 'UNAUTHORIZED' });
-            return;
-          }
-          sendJson(res, 200, { token: rotated.token, expiresAtMs: rotated.expiresAtMs });
-          return;
-        }
-        if (path === '/m/api/token/revoke') {
-          tokens.revoke(token);
-          sendJson(res, 200, { revoked: true });
-          return;
-        }
-        const permMatch = /^\/m\/api\/permissions\/([^/]+)\/resolve$/.exec(path);
-        if (permMatch !== null) {
-          const decision = body['decision'];
-          // 只接受 allow_once / deny（不提供本会话允许：缩小授权面）。
-          if (decision !== 'allow_once' && decision !== 'deny') {
-            sendJson(res, 400, { error: 'DECISION_NOT_ALLOWED' });
-            return;
-          }
-          await options.services.resolvePermission(decodeURIComponent(permMatch[1]!), decision);
-          sendJson(res, 200, { ok: true });
-          return;
-        }
-        const planMatch = /^\/m\/api\/plans\/([^/]+)\/approve$/.exec(path);
-        if (planMatch !== null) {
-          await options.services.approvePlan(decodeURIComponent(planMatch[1]!));
-          sendJson(res, 200, { ok: true });
-          return;
-        }
-        sendJson(res, 404, { error: 'NOT_FOUND' });
-      } catch (err) {
-        sendJson(res, 409, { error: err instanceof Error ? err.message : 'ACTION_FAILED' });
-      }
-    })().catch(() => {
-      try {
-        sendJson(res, 500, { error: 'INTERNAL' });
-      } catch {
-        res.end();
-      }
-    });
-  });
+      });
+    },
+  );
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -441,4 +446,3 @@ function constantTimeEqualsSafe(a: string, b: string): boolean {
   const hb = crypto.createHash('sha256').update(b, 'utf8').digest();
   return crypto.timingSafeEqual(ha, hb);
 }
-

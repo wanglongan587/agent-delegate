@@ -22,7 +22,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { DriverTurnRequest } from '../core/index.js';
-import { collect, TEST_TIMEOUT_MS, types, type TurnFailed, createDriverHarnessWith, type HarnessOptions } from '@agent-delegate/test-kit';
+import {
+  collect,
+  TEST_TIMEOUT_MS,
+  types,
+  type TurnFailed,
+  createDriverHarnessWith,
+  type HarnessOptions,
+} from '@agent-delegate/test-kit';
 import { ClaudeCodeDriver } from './claude-code-driver.js';
 import { initializeStateRoot } from '../../../config/index.js';
 import { SqliteStore } from '../../sqlite/index.js';
@@ -71,16 +78,28 @@ function baseRequest(h: Harness, overrides: Partial<DriverTurnRequest> = {}): Dr
 }
 
 function makeDriver(h: Harness): ClaudeCodeDriver {
-  return new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter });
+  return new ClaudeCodeDriver({
+    supervisor: h.supervisor,
+    broker: h.broker,
+    env: h.env,
+    mounter: h.mounter,
+  });
 }
 
 /**
  * Wrapper-script binary: emits the given stdout lines, writes the systemd refusal to stderr, then
  * exits with `exitCode`. Used through `binaryPath`, so the fake-bin env is bypassed deterministically.
  */
-function writeRefusalWrapper(h: Harness, name: string, stdoutLines: readonly string[], exitCode: number): string {
+function writeRefusalWrapper(
+  h: Harness,
+  name: string,
+  stdoutLines: readonly string[],
+  exitCode: number,
+): string {
   const bin = path.join(h.tmp, name);
-  const emit = stdoutLines.map((line) => `process.stdout.write(${JSON.stringify(`${line}\n`)});`).join('\n');
+  const emit = stdoutLines
+    .map((line) => `process.stdout.write(${JSON.stringify(`${line}\n`)});`)
+    .join('\n');
   fs.writeFileSync(
     bin,
     `#!/usr/bin/env node\n${emit}\nprocess.stderr.write(${JSON.stringify(`${SYSTEMD_REFUSAL}\n`)});\nprocess.exit(${exitCode});\n`,
@@ -127,63 +146,82 @@ function writeUnsafeSessionWrapper(h: Harness, name: string): string {
 }
 
 describe('M5 ClaudeCodeDriver error fidelity (startup failure must surface the real cause)', () => {
-  it('(a) systemd spawn refusal (exit 1, zero output) → real stderr + exit code, not a protocol symptom', T, async () => {
-    const h = await createHarness('ad-m5-claude-fidelity-a-');
-    try {
-      const bin = writeRefusalWrapper(h, 'claude-refused', [], 1);
-      const handle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: bin }));
-      const events = await collect(handle);
-      const result = await handle.result;
-      assert.equal(result.status, 'failed');
-      assert.equal(result.failureReason, 'error');
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.errorMessage, `Claude Code exited with code 1: ${SYSTEMD_REFUSAL}`);
-      assert.ok(result.errorMessage!.includes('was already loaded or has a fragment file'));
-      assert.ok(!result.errorMessage!.includes('without a result frame'), 'no protocol symptom');
-      assert.ok(!result.errorMessage!.includes(NO_SESSION_ID_MESSAGE));
-      assert.equal((events.at(-1) as TurnFailed).message, result.errorMessage);
-      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
-    } finally {
-      await h.cleanup();
-    }
-  });
+  it(
+    '(a) systemd spawn refusal (exit 1, zero output) → real stderr + exit code, not a protocol symptom',
+    T,
+    async () => {
+      const h = await createHarness('ad-m5-claude-fidelity-a-');
+      try {
+        const bin = writeRefusalWrapper(h, 'claude-refused', [], 1);
+        const handle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: bin }));
+        const events = await collect(handle);
+        const result = await handle.result;
+        assert.equal(result.status, 'failed');
+        assert.equal(result.failureReason, 'error');
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.errorMessage, `Claude Code exited with code 1: ${SYSTEMD_REFUSAL}`);
+        assert.ok(result.errorMessage!.includes('was already loaded or has a fragment file'));
+        assert.ok(!result.errorMessage!.includes('without a result frame'), 'no protocol symptom');
+        assert.ok(!result.errorMessage!.includes(NO_SESSION_ID_MESSAGE));
+        assert.equal((events.at(-1) as TurnFailed).message, result.errorMessage);
+        assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+      } finally {
+        await h.cleanup();
+      }
+    },
+  );
 
-  it('(b1) mid-turn rate-limit → EXACT clean diagnostic (no startup-failure prefix)', T, async () => {
-    const h = await createHarness('ad-m5-claude-fidelity-b1-');
-    try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { prompt: '[scenario:rate-limit] go' }));
-      const events = await collect(handle);
-      const result = await handle.result;
-      assert.equal(result.status, 'failed');
-      assert.equal(result.failureReason, 'rate_limited');
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.errorMessage, '429 Too Many Requests: rate_limit_error - usage limit exceeded, retry after 60s');
-      assert.ok(!result.errorMessage!.startsWith('Claude Code exited with code'));
-      assert.equal((events.at(-1) as TurnFailed).reason, 'rate_limited');
-    } finally {
-      await h.cleanup();
-    }
-  });
+  it(
+    '(b1) mid-turn rate-limit → EXACT clean diagnostic (no startup-failure prefix)',
+    T,
+    async () => {
+      const h = await createHarness('ad-m5-claude-fidelity-b1-');
+      try {
+        const handle = makeDriver(h).startTurn(
+          baseRequest(h, { prompt: '[scenario:rate-limit] go' }),
+        );
+        const events = await collect(handle);
+        const result = await handle.result;
+        assert.equal(result.status, 'failed');
+        assert.equal(result.failureReason, 'rate_limited');
+        assert.equal(result.exitCode, 1);
+        assert.equal(
+          result.errorMessage,
+          '429 Too Many Requests: rate_limit_error - usage limit exceeded, retry after 60s',
+        );
+        assert.ok(!result.errorMessage!.startsWith('Claude Code exited with code'));
+        assert.equal((events.at(-1) as TurnFailed).reason, 'rate_limited');
+      } finally {
+        await h.cleanup();
+      }
+    },
+  );
 
-  it('(b2) mid-turn crash → EXACT stderr-tail diagnostic (no startup-failure prefix)', T, async () => {
-    const h = await createHarness('ad-m5-claude-fidelity-b2-');
-    try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { prompt: '[scenario:crash] boom' }));
-      const result = await handle.result;
-      assert.equal(result.status, 'failed');
-      assert.equal(result.failureReason, 'error');
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.errorMessage, '[fake-claude] fatal: simulated mid-turn process crash');
-      assert.ok(!result.errorMessage!.startsWith('Claude Code exited with code'));
-    } finally {
-      await h.cleanup();
-    }
-  });
+  it(
+    '(b2) mid-turn crash → EXACT stderr-tail diagnostic (no startup-failure prefix)',
+    T,
+    async () => {
+      const h = await createHarness('ad-m5-claude-fidelity-b2-');
+      try {
+        const handle = makeDriver(h).startTurn(baseRequest(h, { prompt: '[scenario:crash] boom' }));
+        const result = await handle.result;
+        assert.equal(result.status, 'failed');
+        assert.equal(result.failureReason, 'error');
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.errorMessage, '[fake-claude] fatal: simulated mid-turn process crash');
+        assert.ok(!result.errorMessage!.startsWith('Claude Code exited with code'));
+      } finally {
+        await h.cleanup();
+      }
+    },
+  );
 
   it('(b3) exit-0 execution error → EXACT structured diagnostic', T, async () => {
     const h = await createHarness('ad-m5-claude-fidelity-b3-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { prompt: '[scenario:exit0-error] fail' }));
+      const handle = makeDriver(h).startTurn(
+        baseRequest(h, { prompt: '[scenario:exit0-error] fail' }),
+      );
       const result = await handle.result;
       assert.equal(result.status, 'failed');
       assert.equal(result.failureReason, 'error');
@@ -194,39 +232,52 @@ describe('M5 ClaudeCodeDriver error fidelity (startup failure must surface the r
     }
   });
 
-  it('(c) exit 0, successful result frame, unusable session id → genuine missing-session-id message', T, async () => {
-    const h = await createHarness('ad-m5-claude-fidelity-c-');
-    try {
-      const bin = writeUnsafeSessionWrapper(h, 'claude-unsafe-session');
-      const handle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: bin }));
-      const events = await collect(handle);
-      const result = await handle.result;
-      assert.equal(result.status, 'failed');
-      assert.equal(result.failureReason, 'error');
-      assert.equal(result.exitCode, 0);
-      assert.equal(result.nativeSessionId, null);
-      assert.equal(result.errorMessage, NO_SESSION_ID_MESSAGE);
-      assert.equal((events.at(-1) as TurnFailed).message, NO_SESSION_ID_MESSAGE);
-    } finally {
-      await h.cleanup();
-    }
-  });
+  it(
+    '(c) exit 0, successful result frame, unusable session id → genuine missing-session-id message',
+    T,
+    async () => {
+      const h = await createHarness('ad-m5-claude-fidelity-c-');
+      try {
+        const bin = writeUnsafeSessionWrapper(h, 'claude-unsafe-session');
+        const handle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: bin }));
+        const events = await collect(handle);
+        const result = await handle.result;
+        assert.equal(result.status, 'failed');
+        assert.equal(result.failureReason, 'error');
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.nativeSessionId, null);
+        assert.equal(result.errorMessage, NO_SESSION_ID_MESSAGE);
+        assert.equal((events.at(-1) as TurnFailed).message, NO_SESSION_ID_MESSAGE);
+      } finally {
+        await h.cleanup();
+      }
+    },
+  );
 
-  it('(d) garbage stdout + exit 1 + NO session header → real stderr surfaced (fact-based gate)', T, async () => {
-    const h = await createHarness('ad-m5-claude-fidelity-d-');
-    try {
-      const bin = writeRefusalWrapper(h, 'claude-refused-garbage', ['stray non-JSON diagnostic banner', '{"type":"unknown_frame"}'], 1);
-      const handle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: bin }));
-      const events = await collect(handle);
-      const result = await handle.result;
-      assert.equal(result.status, 'failed');
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.nativeSessionId, null);
-      assert.equal(result.errorMessage, `Claude Code exited with code 1: ${SYSTEMD_REFUSAL}`);
-      assert.ok(!result.errorMessage!.includes('without a result frame'));
-      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
-    } finally {
-      await h.cleanup();
-    }
-  });
+  it(
+    '(d) garbage stdout + exit 1 + NO session header → real stderr surfaced (fact-based gate)',
+    T,
+    async () => {
+      const h = await createHarness('ad-m5-claude-fidelity-d-');
+      try {
+        const bin = writeRefusalWrapper(
+          h,
+          'claude-refused-garbage',
+          ['stray non-JSON diagnostic banner', '{"type":"unknown_frame"}'],
+          1,
+        );
+        const handle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: bin }));
+        const events = await collect(handle);
+        const result = await handle.result;
+        assert.equal(result.status, 'failed');
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.nativeSessionId, null);
+        assert.equal(result.errorMessage, `Claude Code exited with code 1: ${SYSTEMD_REFUSAL}`);
+        assert.ok(!result.errorMessage!.includes('without a result frame'));
+        assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+      } finally {
+        await h.cleanup();
+      }
+    },
+  );
 });

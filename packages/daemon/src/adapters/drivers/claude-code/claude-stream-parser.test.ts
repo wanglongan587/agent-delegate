@@ -10,7 +10,11 @@ import {
 } from './claude-stream-parser.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 
-const CTX: ClaudeParserEmitContext = { runId: 'run_parser', sessionId: 'sess_parser', timestamp: '2026-01-01T00:00:00.000Z' };
+const CTX: ClaudeParserEmitContext = {
+  runId: 'run_parser',
+  sessionId: 'sess_parser',
+  timestamp: '2026-01-01T00:00:00.000Z',
+};
 
 function frame(line: string, byteOffset = 0): StdoutLineFrame {
   return {
@@ -33,7 +37,15 @@ function types(events: readonly { type: string }[]): string[] {
 describe('ClaudeStreamParser (pure mapping unit tests)', () => {
   it('records session_id from system/init and emits nothing', () => {
     const p = new ClaudeStreamParser();
-    const events = p.ingest(jsonFrame({ type: 'system', subtype: 'init', session_id: 'claude_sess_abc', tools: ['Read'] }), CTX);
+    const events = p.ingest(
+      jsonFrame({
+        type: 'system',
+        subtype: 'init',
+        session_id: 'claude_sess_abc',
+        tools: ['Read'],
+      }),
+      CTX,
+    );
     assert.deepEqual(events, []);
     assert.equal(p.snapshot().initSessionId, 'claude_sess_abc');
     assert.equal(p.nativeSessionId(), 'claude_sess_abc');
@@ -41,9 +53,39 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
 
   it('thinking_delta → thinking_delta; text_delta → text_delta in order and accumulates text', () => {
     const p = new ClaudeStreamParser();
-    const e1 = p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Inspecting request...' } } }), CTX);
-    const e2 = p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Hello from fake-' } } }), CTX);
-    const e3 = p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'claude!' } } }), CTX);
+    const e1 = p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'thinking_delta', thinking: 'Inspecting request...' },
+        },
+      }),
+      CTX,
+    );
+    const e2 = p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_delta',
+          index: 1,
+          delta: { type: 'text_delta', text: 'Hello from fake-' },
+        },
+      }),
+      CTX,
+    );
+    const e3 = p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_delta',
+          index: 1,
+          delta: { type: 'text_delta', text: 'claude!' },
+        },
+      }),
+      CTX,
+    );
     assert.deepEqual(types(e1), ['thinking_delta']);
     assert.deepEqual(types(e2), ['text_delta']);
     assert.deepEqual(types(e3), ['text_delta']);
@@ -57,9 +99,26 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
 
   it('assistant text block is NOT re-emitted when text was already streamed', () => {
     const p = new ClaudeStreamParser();
-    p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'streamed' } } }), CTX);
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_delta',
+          index: 1,
+          delta: { type: 'text_delta', text: 'streamed' },
+        },
+      }),
+      CTX,
+    );
     const events = p.ingest(
-      jsonFrame({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'streamed' }], usage: { input_tokens: 1, output_tokens: 2 } } }),
+      jsonFrame({
+        type: 'assistant',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'streamed' }],
+          usage: { input_tokens: 1, output_tokens: 2 },
+        },
+      }),
       CTX,
     );
     assert.deepEqual(events, []);
@@ -69,14 +128,20 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
   it('assistant text block IS emitted once when no text_delta was streamed for that message', () => {
     const p = new ClaudeStreamParser();
     const events = p.ingest(
-      jsonFrame({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'unstreamed' }] } }),
+      jsonFrame({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'unstreamed' }] },
+      }),
       CTX,
     );
     assert.deepEqual(types(events), ['text_delta']);
     assert.equal((events[0] as { delta: string }).delta, 'unstreamed');
     // A second assistant message without deltas emits again (per-message tracker).
     const again = p.ingest(
-      jsonFrame({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'second' }] } }),
+      jsonFrame({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'second' }] },
+      }),
       CTX,
     );
     assert.deepEqual(types(again), ['text_delta']);
@@ -86,7 +151,22 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
   it('assistant tool_use → tool_call_started with category/input/rawPointer; content_block_start dedupes', () => {
     const p = new ClaudeStreamParser();
     const start = p.ingest(
-      jsonFrame({ type: 'stream_event', event: { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'toolu_read_01', name: 'Read', input: { file_path: 'README.md' } } } }, 100),
+      jsonFrame(
+        {
+          type: 'stream_event',
+          event: {
+            type: 'content_block_start',
+            index: 2,
+            content_block: {
+              type: 'tool_use',
+              id: 'toolu_read_01',
+              name: 'Read',
+              input: { file_path: 'README.md' },
+            },
+          },
+        },
+        100,
+      ),
       CTX,
     );
     assert.deepEqual(types(start), ['tool_call_started']);
@@ -97,14 +177,38 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
     CanonicalAgentEventSchema.parse(started);
 
     const dup = p.ingest(
-      jsonFrame({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_read_01', name: 'Read', input: { file_path: 'README.md' } }] } }),
+      jsonFrame({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_read_01',
+              name: 'Read',
+              input: { file_path: 'README.md' },
+            },
+          ],
+        },
+      }),
       CTX,
     );
     assert.deepEqual(dup, [], 'duplicate tool_use must not re-emit tool_call_started');
 
     // Bash tool → category bash; a tool_use without prior content_block_start emits from the assistant frame.
     const bash = p.ingest(
-      jsonFrame({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_perm_001', name: 'Bash', input: { command: 'git push origin main' } }] } }),
+      jsonFrame({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_perm_001',
+              name: 'Bash',
+              input: { command: 'git push origin main' },
+            },
+          ],
+        },
+      }),
       CTX,
     );
     assert.deepEqual(types(bash), ['tool_call_started']);
@@ -114,24 +218,68 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
   it('user tool_result → tool_call_finished with normalized output, isError and category carried from start', () => {
     const p = new ClaudeStreamParser();
     p.ingest(
-      jsonFrame({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_read_01', name: 'Read', input: { file_path: 'README.md' } }] } }),
+      jsonFrame({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_read_01',
+              name: 'Read',
+              input: { file_path: 'README.md' },
+            },
+          ],
+        },
+      }),
       CTX,
     );
     const ok = p.ingest(
-      jsonFrame({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_read_01', content: '# README\nSimulated read output.', is_error: false }] } }, 200),
+      jsonFrame(
+        {
+          type: 'user',
+          message: {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'toolu_read_01',
+                content: '# README\nSimulated read output.',
+                is_error: false,
+              },
+            ],
+          },
+        },
+        200,
+      ),
       CTX,
     );
     assert.deepEqual(types(ok), ['tool_call_finished']);
     const fin = ok[0];
     assert.equal(fin.type === 'tool_call_finished' && fin.isError, false);
     assert.equal(fin.type === 'tool_call_finished' && fin.category, 'read');
-    assert.equal(fin.type === 'tool_call_finished' && fin.output, '# README\nSimulated read output.');
+    assert.equal(
+      fin.type === 'tool_call_finished' && fin.output,
+      '# README\nSimulated read output.',
+    );
     assert.equal(fin.type === 'tool_call_finished' && fin.rawPointer.byteOffset, 200);
     CanonicalAgentEventSchema.parse(fin);
 
     // Array content blocks + is_error true + unknown tool id → category 'other'.
     const err = p.ingest(
-      jsonFrame({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_unknown_9', content: [{ type: 'text', text: 'Permission denied: nope' }], is_error: true }] } }),
+      jsonFrame({
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'toolu_unknown_9',
+              content: [{ type: 'text', text: 'Permission denied: nope' }],
+              is_error: true,
+            },
+          ],
+        },
+      }),
       CTX,
     );
     assert.equal(err[0].type === 'tool_call_finished' && err[0].isError, true);
@@ -224,7 +372,10 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
   it('giant (> 64 KiB) text_delta survives intact as a single event', () => {
     const p = new ClaudeStreamParser();
     const giant = `中文🚀_GIANT_PAYLOAD_START_${'x'.repeat(96 * 1024)}_GIANT_PAYLOAD_END`;
-    const f = jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: giant } } });
+    const f = jsonFrame({
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: giant } },
+    });
     assert.ok(f.byteLength > 65536);
     const events = p.ingest(f, CTX);
     assert.deepEqual(types(events), ['text_delta']);
@@ -242,23 +393,63 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
     // Falls back to init when the result id is unsafe.
     const r = new ClaudeStreamParser();
     r.ingest(jsonFrame({ type: 'system', subtype: 'init', session_id: 'claude_sess_ok' }), CTX);
-    r.ingest(jsonFrame({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: 'a b' }), CTX);
+    r.ingest(
+      jsonFrame({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: '',
+        session_id: 'a b',
+      }),
+      CTX,
+    );
     assert.equal(r.nativeSessionId(), 'claude_sess_ok');
   });
 
   it('unknown frame types and non-array content are ignored silently', () => {
     const p = new ClaudeStreamParser();
     assert.deepEqual(p.ingest(jsonFrame({ type: 'something_new', payload: 1 }), CTX), []);
-    assert.deepEqual(p.ingest(jsonFrame({ type: 'assistant', message: { content: 'not-array' } }), CTX), []);
-    assert.deepEqual(p.ingest(jsonFrame({ type: 'user', message: { content: [{ type: 'text', text: 'plain user text' }] } }), CTX), []);
-    assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{}' } } }), CTX), []);
+    assert.deepEqual(
+      p.ingest(jsonFrame({ type: 'assistant', message: { content: 'not-array' } }), CTX),
+      [],
+    );
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({
+          type: 'user',
+          message: { content: [{ type: 'text', text: 'plain user text' }] },
+        }),
+        CTX,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({
+          type: 'stream_event',
+          event: {
+            type: 'content_block_delta',
+            delta: { type: 'input_json_delta', partial_json: '{}' },
+          },
+        }),
+        CTX,
+      ),
+      [],
+    );
     assert.equal(p.snapshot().malformedLines, 0);
   });
 
   it('AD-16 consumeSteerResult clears intermediate result, preserves session id & text, and allows Turn 2 result', () => {
     const p = new ClaudeStreamParser();
     p.ingest(
-      jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'QA-A-START' } } }),
+      jsonFrame({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'text_delta', text: 'QA-A-START' },
+        },
+      }),
       CTX,
     );
     p.ingest(
@@ -287,7 +478,10 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
 
     // Turn 2 assistant fallback + result still emits and completes cleanly
     const t2Events = p.ingest(
-      jsonFrame({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'QA-B-FINAL' }] } }),
+      jsonFrame({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'QA-B-FINAL' }] },
+      }),
       CTX,
     );
     assert.deepEqual(types(t2Events), ['text_delta']);
@@ -309,7 +503,16 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
 
     // restoreSteerResult restores when an optimistic steer fails before Turn 2 arrives
     const p2 = new ClaudeStreamParser();
-    p2.ingest(jsonFrame({ type: 'result', subtype: 'success', is_error: false, result: 'Turn1', session_id: 'claude_sess_r' }), CTX);
+    p2.ingest(
+      jsonFrame({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'Turn1',
+        session_id: 'claude_sess_r',
+      }),
+      CTX,
+    );
     const c2 = p2.consumeSteerResult()!;
     assert.equal(p2.snapshot().result, null);
     p2.restoreSteerResult(c2);
@@ -337,7 +540,11 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
       p.ingest(
         jsonFrame({
           type: 'stream_event',
-          event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"file_path":' } },
+          event: {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'input_json_delta', partial_json: '{"file_path":' },
+          },
         }),
         CTX,
       ),
@@ -347,7 +554,11 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
       p.ingest(
         jsonFrame({
           type: 'stream_event',
-          event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '"src/a.ts"}' } },
+          event: {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'input_json_delta', partial_json: '"src/a.ts"}' },
+          },
         }),
         CTX,
       ),
@@ -359,14 +570,22 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
       CTX,
     );
     assert.deepEqual(types(stopped), ['tool_call_updated']);
-    const upd = stopped[0] as { type: 'tool_call_updated'; toolCallId: string; input?: unknown; inputTruncated?: boolean };
+    const upd = stopped[0] as {
+      type: 'tool_call_updated';
+      toolCallId: string;
+      input?: unknown;
+      inputTruncated?: boolean;
+    };
     assert.equal(upd.toolCallId, 'tu_delta_1');
     assert.deepEqual(upd.input, { file_path: 'src/a.ts' });
     assert.equal(upd.inputTruncated, undefined);
 
     // Second stop on same index is idempotent []
     assert.deepEqual(
-      p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }), CTX),
+      p.ingest(
+        jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }),
+        CTX,
+      ),
       [],
     );
 
@@ -375,7 +594,16 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
       p.ingest(
         jsonFrame({
           type: 'assistant',
-          message: { content: [{ type: 'tool_use', id: 'tu_delta_1', name: 'Read', input: { file_path: 'src/a.ts' } }] },
+          message: {
+            content: [
+              {
+                type: 'tool_use',
+                id: 'tu_delta_1',
+                name: 'Read',
+                input: { file_path: 'src/a.ts' },
+              },
+            ],
+          },
         }),
         CTX,
       ),
@@ -386,46 +614,89 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
     p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'tu_stale', name: 'Bash', input: {} } },
+        event: {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'tool_use', id: 'tu_stale', name: 'Bash', input: {} },
+        },
       }),
       CTX,
     );
     p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"command":"rm -rf /' } },
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'input_json_delta', partial_json: '{"command":"rm -rf /' },
+        },
       }),
       CTX,
     );
-    assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'message_start', message: {} } }), CTX), []);
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({ type: 'stream_event', event: { type: 'message_start', message: {} } }),
+        CTX,
+      ),
+      [],
+    );
     // Stop on index 0 after message_start emits nothing
-    assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }), CTX), []);
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }),
+        CTX,
+      ),
+      [],
+    );
 
     // 3. consumeSteerResult clears activeToolBlocksByIndex while preserving startedToolCalls
     p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tu_steer_blk', name: 'Bash', input: {} } },
+        event: {
+          type: 'content_block_start',
+          index: 1,
+          content_block: { type: 'tool_use', id: 'tu_steer_blk', name: 'Bash', input: {} },
+        },
       }),
       CTX,
     );
     p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"command":"echo' } },
+        event: {
+          type: 'content_block_delta',
+          index: 1,
+          delta: { type: 'input_json_delta', partial_json: '{"command":"echo' },
+        },
       }),
       CTX,
     );
     p.ingest(jsonFrame({ type: 'result', subtype: 'success', is_error: false, result: '' }), CTX);
     p.consumeSteerResult();
-    assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 1 } }), CTX), []);
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 1 } }),
+        CTX,
+      ),
+      [],
+    );
     assert.equal(p.snapshot().startedToolCalls.has('tu_steer_blk'), true);
 
     // 4. emitToolCallStarted with non-empty input prevents assistant duplicate; empty start allows assistant fallback
     const startedNonEmpty = p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'tu_full_start', name: 'Read', input: { file_path: 'x.ts' } } },
+        event: {
+          type: 'content_block_start',
+          index: 2,
+          content_block: {
+            type: 'tool_use',
+            id: 'tu_full_start',
+            name: 'Read',
+            input: { file_path: 'x.ts' },
+          },
+        },
       }),
       CTX,
     );
@@ -434,7 +705,11 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
       p.ingest(
         jsonFrame({
           type: 'assistant',
-          message: { content: [{ type: 'tool_use', id: 'tu_full_start', name: 'Read', input: { file_path: 'x.ts' } }] },
+          message: {
+            content: [
+              { type: 'tool_use', id: 'tu_full_start', name: 'Read', input: { file_path: 'x.ts' } },
+            ],
+          },
         }),
         CTX,
       ),
@@ -444,14 +719,27 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
     p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_start', index: 3, content_block: { type: 'tool_use', id: 'tu_asst_fallback', name: 'Read', input: {} } },
+        event: {
+          type: 'content_block_start',
+          index: 3,
+          content_block: { type: 'tool_use', id: 'tu_asst_fallback', name: 'Read', input: {} },
+        },
       }),
       CTX,
     );
     const asstFallback = p.ingest(
       jsonFrame({
         type: 'assistant',
-        message: { content: [{ type: 'tool_use', id: 'tu_asst_fallback', name: 'Read', input: { file_path: 'from_asst.ts' } }] },
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'tu_asst_fallback',
+              name: 'Read',
+              input: { file_path: 'from_asst.ts' },
+            },
+          ],
+        },
       }),
       CTX,
     );
@@ -478,14 +766,22 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
     p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: payload.slice(0, mid) } },
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'input_json_delta', partial_json: payload.slice(0, mid) },
+        },
       }),
       CTX,
     );
     p.ingest(
       jsonFrame({
         type: 'stream_event',
-        event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: payload.slice(mid) } },
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'input_json_delta', partial_json: payload.slice(mid) },
+        },
       }),
       CTX,
     );

@@ -183,7 +183,9 @@ export interface AllowPathsVerifierLike<TBaseline = unknown> {
 
 export interface PostTurnFsProbe {
   resolveRealDirectory(absPath: string): string | null;
-  inspectEntry(absPath: string):
+  inspectEntry(
+    absPath: string,
+  ):
     | { readonly kind: 'missing' }
     | { readonly kind: 'error' }
     | { readonly kind: 'symlink'; readonly realTarget: string | null }
@@ -256,7 +258,9 @@ export async function evaluatePostTurnAllowPathsWithFs<TBaseline>(
   if (typeof effectiveRoot === 'string' && effectiveRoot.length > 0) {
     const { pathImpl, isForeignSyntheticPath } = selectCrossPlatformPathImpl(effectiveRoot);
     const resolvedRoot = pathImpl.resolve(effectiveRoot);
-    const canonicalRoot = isForeignSyntheticPath ? null : fsProbe.resolveRealDirectory(resolvedRoot);
+    const canonicalRoot = isForeignSyntheticPath
+      ? null
+      : fsProbe.resolveRealDirectory(resolvedRoot);
 
     if (canonicalRoot !== null) {
       for (const changedPath of normalizedChanged) {

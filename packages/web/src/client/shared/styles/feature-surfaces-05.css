@@ -93,7 +93,9 @@
     background: transparent;
     color: var(--text-secondary);
     box-shadow: none;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .settings-shell .general-theme-option:hover {

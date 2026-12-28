@@ -413,7 +413,10 @@ function emptyWorkspaceDiff(wsId: string): ScopedDiffResponse {
 }
 
 function createServerDecisionMock(planId: string) {
-  const entries = new Map<string, { hunkKey: string; decision: 'accepted' | 'rejected'; updatedAt: string; viaBulk: boolean }>();
+  const entries = new Map<
+    string,
+    { hunkKey: string; decision: 'accepted' | 'rejected'; updatedAt: string; viaBulk: boolean }
+  >();
   let bulkAccepted = false;
   let seq = 0;
   return {
@@ -479,34 +482,62 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
           const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
           if (url.endsWith('/api/plans/plan_r2')) return makeJsonResponse(200, makeDetail(plan));
           if (url.includes('/api/plans/plan_r2/diff')) return makeJsonResponse(200, diff);
-          if (url.includes('/api/plans/plan_r2/review')) return makeJsonResponse(200, server.reviewResponse());
+          if (url.includes('/api/plans/plan_r2/review'))
+            return makeJsonResponse(200, server.reviewResponse());
           if (url.includes('/api/plans/plan_r2/hunks/') && url.endsWith('/decision')) {
             const encoded = url.split('/hunks/')[1]!.split('/decision')[0]!;
             const hunkKey = Buffer.from(decodeURIComponent(encoded), 'base64url').toString('utf8');
-            return makeJsonResponse(200, server.applyWrite(hunkKey, body.decision ?? null, body.viaBulk === true));
+            return makeJsonResponse(
+              200,
+              server.applyWrite(hunkKey, body.decision ?? null, body.viaBulk === true),
+            );
           }
           if (url.includes('/api/plans/plan_r2/merge')) {
             mergePosts += 1;
-            return makeJsonResponse(200, { plan: { ...plan, status: 'merged' }, mergedCommit: 'abc', targetBranch: 'main', cleanedWorktreePaths: [], skippedHunkCount: 0, retainedIntegrationWorktreePath: null });
+            return makeJsonResponse(200, {
+              plan: { ...plan, status: 'merged' },
+              mergedCommit: 'abc',
+              targetBranch: 'main',
+              cleanedWorktreePaths: [],
+              skippedHunkCount: 0,
+              retainedIntegrationWorktreePath: null,
+            });
           }
           return makeJsonResponse(200, {});
         },
       }),
     );
 
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_r2', diffPaneCollapsed: false, activeDiffScope: 'all_plan' });
-    useChatStore.setState({ channelsByWorkspace: { ws_r2: [ch] }, selectedChannelId: 'ch_r2', messagesByChannel: { ch_r2: [] } });
-    usePlanStore.setState({ plansByWorkspace: { ws_r2: [plan] }, planDetailsById: { plan_r2: makeDetail(plan) }, selectedPlanId: 'plan_r2' });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_r2',
+      diffPaneCollapsed: false,
+      activeDiffScope: 'all_plan',
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_r2: [ch] },
+      selectedChannelId: 'ch_r2',
+      messagesByChannel: { ch_r2: [] },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_r2: [plan] },
+      planDetailsById: { plan_r2: makeDetail(plan) },
+      selectedPlanId: 'plan_r2',
+    });
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)));
+      await dom.render(
+        createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)),
+      );
       await act(async () => {
         await useReviewStore.getState().openReview('plan_r2', 'ws_r2', 'ch_r2', { maximize: true });
         await flushMicrotasks(12);
       });
 
-      const acceptAllBtn = dom.container.querySelector('#btn-review-accept-all') as HTMLButtonElement;
+      const acceptAllBtn = dom.container.querySelector(
+        '#btn-review-accept-all',
+      ) as HTMLButtonElement;
       assert.ok(acceptAllBtn);
       await dom.click(acceptAllBtn);
       await flushMicrotasks(12);
@@ -520,22 +551,32 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
       await dom.click(bulkAckBox);
       assert.equal(bulkAckBox.checked, true);
       assert.ok(useReviewStore.getState().bulkAckFingerprint !== null);
-      assert.equal(useReviewStore.getState().bulkAckFingerprint, useReviewStore.getState().decisionFingerprint);
+      assert.equal(
+        useReviewStore.getState().bulkAckFingerprint,
+        useReviewStore.getState().decisionFingerprint,
+      );
       assert.equal(mergeBtn.disabled, false);
 
       // Modify hunk 0 -> reject must immediately invalidate ack and disable merge
-      const rejectBtn0 = dom.container.querySelectorAll('.review-hunk button[data-decision="rejected"]')[0]!;
+      const rejectBtn0 = dom.container.querySelectorAll(
+        '.review-hunk button[data-decision="rejected"]',
+      )[0]!;
       await dom.click(rejectBtn0);
       await flushMicrotasks(10);
       assert.equal(useReviewStore.getState().bulkAck, false);
       assert.equal(useReviewStore.getState().bulkAckFingerprint, null);
-      assert.equal((dom.container.querySelector('#review-bulk-ack') as HTMLInputElement).checked, false);
+      assert.equal(
+        (dom.container.querySelector('#review-bulk-ack') as HTMLInputElement).checked,
+        false,
+      );
       assert.equal(mergeBtn.disabled, true);
 
       // Re-ack, then single-accept hunk 0 (viaBulk=false) -> must also invalidate ack & disable merge
       await dom.click(dom.container.querySelector('#review-bulk-ack')!);
       assert.equal(mergeBtn.disabled, false);
-      const acceptBtn0 = dom.container.querySelectorAll('.review-hunk button[data-decision="accepted"]')[0]!;
+      const acceptBtn0 = dom.container.querySelectorAll(
+        '.review-hunk button[data-decision="accepted"]',
+      )[0]!;
       await dom.click(acceptBtn0);
       await flushMicrotasks(10);
       assert.equal(useReviewStore.getState().bulkAck, false);
@@ -591,7 +632,8 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
           const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
           if (url.endsWith('/api/plans/plan_r2b')) return makeJsonResponse(200, makeDetail(plan));
           if (url.includes('/api/plans/plan_r2b/diff')) return makeJsonResponse(200, diff);
-          if (url.includes('/api/plans/plan_r2b/review')) return makeJsonResponse(200, server.reviewResponse());
+          if (url.includes('/api/plans/plan_r2b/review'))
+            return makeJsonResponse(200, server.reviewResponse());
           if (url.includes('/api/plans/plan_r2b/hunks/') && url.endsWith('/decision')) {
             if (failNextWrite) {
               failNextWrite = false;
@@ -599,22 +641,42 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
             }
             const encoded = url.split('/hunks/')[1]!.split('/decision')[0]!;
             const hunkKey = Buffer.from(decodeURIComponent(encoded), 'base64url').toString('utf8');
-            return makeJsonResponse(200, server.applyWrite(hunkKey, body.decision ?? null, body.viaBulk === true));
+            return makeJsonResponse(
+              200,
+              server.applyWrite(hunkKey, body.decision ?? null, body.viaBulk === true),
+            );
           }
           return makeJsonResponse(200, {});
         },
       }),
     );
 
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_r2b', diffPaneCollapsed: false, activeDiffScope: 'all_plan' });
-    useChatStore.setState({ channelsByWorkspace: { ws_r2b: [ch] }, selectedChannelId: 'ch_r2b', messagesByChannel: { ch_r2b: [] } });
-    usePlanStore.setState({ plansByWorkspace: { ws_r2b: [plan] }, planDetailsById: { plan_r2b: makeDetail(plan) }, selectedPlanId: 'plan_r2b' });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_r2b',
+      diffPaneCollapsed: false,
+      activeDiffScope: 'all_plan',
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_r2b: [ch] },
+      selectedChannelId: 'ch_r2b',
+      messagesByChannel: { ch_r2b: [] },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_r2b: [plan] },
+      planDetailsById: { plan_r2b: makeDetail(plan) },
+      selectedPlanId: 'plan_r2b',
+    });
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)));
+      await dom.render(
+        createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)),
+      );
       await act(async () => {
-        await useReviewStore.getState().openReview('plan_r2b', 'ws_r2b', 'ch_r2b', { maximize: true });
+        await useReviewStore
+          .getState()
+          .openReview('plan_r2b', 'ws_r2b', 'ch_r2b', { maximize: true });
         await useReviewStore.getState().acceptAllPending();
         await flushMicrotasks(8);
       });
@@ -630,7 +692,9 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
       // Failed single-hunk write rolls back decision, yet old ack stays invalidated
       failNextWrite = true;
       await act(async () => {
-        await assert.rejects(() => useReviewStore.getState().setHunkDecision(hk0, 'rejected', false));
+        await assert.rejects(() =>
+          useReviewStore.getState().setHunkDecision(hk0, 'rejected', false),
+        );
         await flushMicrotasks(6);
       });
       assert.equal(useReviewStore.getState().decisions[hk0], 'accepted');
@@ -687,15 +751,29 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
           if (url.endsWith('/api/plans/plan_b')) return makeJsonResponse(200, makeDetail(planB));
           if (url.includes('/api/plans/plan_a/diff')) return makeJsonResponse(200, diffA);
           if (url.includes('/api/plans/plan_b/diff')) return makeJsonResponse(200, diffB);
-          if (url.includes('/api/plans/plan_a/review')) return makeJsonResponse(200, serverA.reviewResponse());
-          if (url.includes('/api/plans/plan_b/review')) return makeJsonResponse(200, serverB.reviewResponse());
+          if (url.includes('/api/plans/plan_a/review'))
+            return makeJsonResponse(200, serverA.reviewResponse());
+          if (url.includes('/api/plans/plan_b/review'))
+            return makeJsonResponse(200, serverB.reviewResponse());
           if (url.includes('/api/plans/plan_a/hunks/') && url.endsWith('/decision')) {
-            const hk = Buffer.from(decodeURIComponent(url.split('/hunks/')[1]!.split('/decision')[0]!), 'base64url').toString('utf8');
-            return makeJsonResponse(200, serverA.applyWrite(hk, body.decision ?? null, body.viaBulk === true));
+            const hk = Buffer.from(
+              decodeURIComponent(url.split('/hunks/')[1]!.split('/decision')[0]!),
+              'base64url',
+            ).toString('utf8');
+            return makeJsonResponse(
+              200,
+              serverA.applyWrite(hk, body.decision ?? null, body.viaBulk === true),
+            );
           }
           if (url.includes('/api/plans/plan_b/hunks/') && url.endsWith('/decision')) {
-            const hk = Buffer.from(decodeURIComponent(url.split('/hunks/')[1]!.split('/decision')[0]!), 'base64url').toString('utf8');
-            return makeJsonResponse(200, serverB.applyWrite(hk, body.decision ?? null, body.viaBulk === true));
+            const hk = Buffer.from(
+              decodeURIComponent(url.split('/hunks/')[1]!.split('/decision')[0]!),
+              'base64url',
+            ).toString('utf8');
+            return makeJsonResponse(
+              200,
+              serverB.applyWrite(hk, body.decision ?? null, body.viaBulk === true),
+            );
           }
           if (url.includes('/api/channels/') && url.includes('/messages')) {
             return makeJsonResponse(200, { messages: [] });
@@ -761,7 +839,11 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
     const hk1 = parsed.files[0]!.hunks[1]!.hunkKey;
     let mergePosts = 0;
 
-    let serverDecisions: Array<{ hunkKey: string; decision: 'accepted' | 'rejected'; updatedAt: string }> = [
+    let serverDecisions: Array<{
+      hunkKey: string;
+      decision: 'accepted' | 'rejected';
+      updatedAt: string;
+    }> = [
       { hunkKey: hk0, decision: 'accepted', updatedAt: NOW },
       { hunkKey: hk1, decision: 'rejected', updatedAt: NOW },
     ];
@@ -799,7 +881,10 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
 
     useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_eq' });
     useChatStore.setState({ channelsByWorkspace: { ws_eq: [ch] }, selectedChannelId: 'ch_eq' });
-    usePlanStore.setState({ plansByWorkspace: { ws_eq: [plan] }, planDetailsById: { plan_eq: makeDetail(plan) } });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_eq: [plan] },
+      planDetailsById: { plan_eq: makeDetail(plan) },
+    });
 
     await useReviewStore.getState().prepare('plan_eq', 'ws_eq', 'ch_eq');
     useReviewStore.getState().setBulkAck(true);
@@ -856,7 +941,8 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
         getToken: () => 'tok_r2_pend',
         fetchImpl: async (url, init) => {
           const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
-          if (url.endsWith('/api/plans/plan_r2_pend')) return makeJsonResponse(200, makeDetail(plan));
+          if (url.endsWith('/api/plans/plan_r2_pend'))
+            return makeJsonResponse(200, makeDetail(plan));
           if (url.includes('/api/plans/plan_r2_pend/diff')) return makeJsonResponse(200, diff);
           if (url.includes('/api/plans/plan_r2_pend/review')) {
             if (holdPostBulkReview) {
@@ -877,22 +963,42 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
             }
             const encoded = url.split('/hunks/')[1]!.split('/decision')[0]!;
             const hunkKey = Buffer.from(decodeURIComponent(encoded), 'base64url').toString('utf8');
-            return makeJsonResponse(200, server.applyWrite(hunkKey, body.decision ?? null, body.viaBulk === true));
+            return makeJsonResponse(
+              200,
+              server.applyWrite(hunkKey, body.decision ?? null, body.viaBulk === true),
+            );
           }
           return makeJsonResponse(200, {});
         },
       }),
     );
 
-    useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_r2_pend', diffPaneCollapsed: false, activeDiffScope: 'all_plan' });
-    useChatStore.setState({ channelsByWorkspace: { ws_r2_pend: [ch] }, selectedChannelId: 'ch_r2_pend', messagesByChannel: { ch_r2_pend: [] } });
-    usePlanStore.setState({ plansByWorkspace: { ws_r2_pend: [plan] }, planDetailsById: { plan_r2_pend: makeDetail(plan) }, selectedPlanId: 'plan_r2_pend' });
+    useAppStore.setState({
+      workspaces: [ws],
+      selectedWorkspaceId: 'ws_r2_pend',
+      diffPaneCollapsed: false,
+      activeDiffScope: 'all_plan',
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_r2_pend: [ch] },
+      selectedChannelId: 'ch_r2_pend',
+      messagesByChannel: { ch_r2_pend: [] },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_r2_pend: [plan] },
+      planDetailsById: { plan_r2_pend: makeDetail(plan) },
+      selectedPlanId: 'plan_r2_pend',
+    });
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)));
+      await dom.render(
+        createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)),
+      );
       await act(async () => {
-        await useReviewStore.getState().openReview('plan_r2_pend', 'ws_r2_pend', 'ch_r2_pend', { maximize: true });
+        await useReviewStore
+          .getState()
+          .openReview('plan_r2_pend', 'ws_r2_pend', 'ch_r2_pend', { maximize: true });
         await flushMicrotasks(12);
       });
 
@@ -900,7 +1006,9 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
       const hk0 = parsed.files[0]!.hunks[0]!.hunkKey;
       const hk1 = parsed.files[0]!.hunks[1]!.hunkKey;
 
-      const acceptAllBtn = dom.container.querySelector('#btn-review-accept-all') as HTMLButtonElement;
+      const acceptAllBtn = dom.container.querySelector(
+        '#btn-review-accept-all',
+      ) as HTMLButtonElement;
       assert.ok(acceptAllBtn);
       await dom.click(acceptAllBtn);
 
@@ -933,7 +1041,10 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
       });
       assert.equal(useReviewStore.getState().bulkAck, false);
       assert.equal(useReviewStore.getState().bulkAckFingerprint, null);
-      assert.equal((dom.container.querySelector('#review-bulk-ack') as HTMLInputElement).checked, false);
+      assert.equal(
+        (dom.container.querySelector('#review-bulk-ack') as HTMLInputElement).checked,
+        false,
+      );
       assert.equal(mergeBtn.disabled, true);
 
       // 1b. Resolve write 2 while trailing GET /review refresh is still pending
@@ -968,11 +1079,16 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
       await dom.click(bulkAckBox);
       assert.equal(bulkAckBox.checked, true);
       assert.equal(useReviewStore.getState().bulkAck, true);
-      assert.equal(useReviewStore.getState().bulkAckFingerprint, useReviewStore.getState().decisionFingerprint);
+      assert.equal(
+        useReviewStore.getState().bulkAckFingerprint,
+        useReviewStore.getState().decisionFingerprint,
+      );
       assert.equal(mergeBtn.disabled, false);
 
       // 2. Post-bulk single-hunk pending write disables #review-bulk-ack and fails closed
-      const rejectBtn0 = dom.container.querySelectorAll('.review-hunk button[data-decision="rejected"]')[0]!;
+      const rejectBtn0 = dom.container.querySelectorAll(
+        '.review-hunk button[data-decision="rejected"]',
+      )[0]!;
       await dom.click(rejectBtn0);
       assert.equal(useReviewStore.getState().bulkAccepting, false);
       assert.equal(Object.keys(useReviewStore.getState().pendingHunkKeys).length, 1);
@@ -999,7 +1115,10 @@ describe('R2 — Bulk acknowledgment decision-set fingerprint binding', () => {
       await dom.click(bulkAckBox);
       assert.equal(bulkAckBox.checked, true);
       assert.equal(useReviewStore.getState().bulkAck, true);
-      assert.equal(useReviewStore.getState().bulkAckFingerprint, useReviewStore.getState().decisionFingerprint);
+      assert.equal(
+        useReviewStore.getState().bulkAckFingerprint,
+        useReviewStore.getState().decisionFingerprint,
+      );
       assert.equal(mergeBtn.disabled, false);
     } finally {
       await dom.cleanup();
@@ -1022,7 +1141,14 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
     const otherWsPlan = makePlan('plan_ws_b', wsB, 'ch_b_owner', 'ready_to_merge');
 
     const channelsByWorkspace = {
-      [wsA]: [chForeignOwner, chSameWsForeignRef, chOtherWsForeignRef, chUnknown, chUnbound, chGroup],
+      [wsA]: [
+        chForeignOwner,
+        chSameWsForeignRef,
+        chOtherWsForeignRef,
+        chUnknown,
+        chUnbound,
+        chGroup,
+      ],
       [wsB]: [makePlannerChannel('ch_b_owner', wsB, 'plan_ws_b')],
     };
     const plansByWorkspaceLoaded = {
@@ -1034,7 +1160,13 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
       plan_ws_b: makeDetail(otherWsPlan),
     };
 
-    for (const chId of ['ch_same_ws_bad', 'ch_other_ws_bad', 'ch_unknown', 'ch_unbound', 'ch_group']) {
+    for (const chId of [
+      'ch_same_ws_bad',
+      'ch_other_ws_bad',
+      'ch_unknown',
+      'ch_unbound',
+      'ch_group',
+    ]) {
       const r = resolveChannelPlan({
         workspaceId: wsA,
         channelId: chId,
@@ -1075,8 +1207,18 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
   it('LeftSidebar clicking foreign/unknown/unbound/group channels never loads foreign plan detail, diff, decisions, or merge CTA', async () => {
     const ws = makeWs('ws_r3', 'Isolation Repo');
     const chOwner = makePlannerChannel('ch_owner', 'ws_r3', 'plan_foreign', 'Owner Thread');
-    const chForeign = makePlannerChannel('ch_foreign', 'ws_r3', 'plan_foreign', 'Foreign Spoof Thread');
-    const chUnknown = makePlannerChannel('ch_unknown', 'ws_r3', 'plan_missing', 'Unknown Plan Thread');
+    const chForeign = makePlannerChannel(
+      'ch_foreign',
+      'ws_r3',
+      'plan_foreign',
+      'Foreign Spoof Thread',
+    );
+    const chUnknown = makePlannerChannel(
+      'ch_unknown',
+      'ws_r3',
+      'plan_missing',
+      'Unknown Plan Thread',
+    );
     const chUnbound = makePlannerChannel('ch_unbound', 'ws_r3', null, 'Unbound Thread');
     const chGroup = makeGroupChannel('ch_group', 'ws_r3', 'Design Roundtable');
 
@@ -1122,7 +1264,9 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
           }
           if (/\/api\/channels\/[^/?]+$/.test(url)) {
             const id = url.split('/').pop()!;
-            const found = [chOwner, chForeign, chUnknown, chUnbound, chGroup].find((c) => c.id === id);
+            const found = [chOwner, chForeign, chUnknown, chUnbound, chGroup].find(
+              (c) => c.id === id,
+            );
             return makeJsonResponse(200, { channel: found, members: [], sessions: [] });
           }
           return makeJsonResponse(200, {});
@@ -1141,7 +1285,13 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
     useChatStore.setState({
       channelsByWorkspace: { ws_r3: [chOwner, chForeign, chUnknown, chUnbound, chGroup] },
       selectedChannelId: 'ch_unbound',
-      messagesByChannel: { ch_owner: [], ch_foreign: [], ch_unknown: [], ch_unbound: [], ch_group: [] },
+      messagesByChannel: {
+        ch_owner: [],
+        ch_foreign: [],
+        ch_unknown: [],
+        ch_unbound: [],
+        ch_group: [],
+      },
     });
     usePlanStore.setState({
       plansByWorkspace: { ws_r3: [foreignPlan] },
@@ -1173,25 +1323,58 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
       );
       await flushMicrotasks(10);
 
-      for (const label of ['Foreign Spoof Thread', 'Unknown Plan Thread', 'Unbound Thread', 'Design Roundtable']) {
+      for (const label of [
+        'Foreign Spoof Thread',
+        'Unknown Plan Thread',
+        'Unbound Thread',
+        'Design Roundtable',
+      ]) {
         requestedPlanUrls.length = 0;
-        const btn = Array.from(dom.container.querySelectorAll('#left-sidebar .thread-item')).find((el) =>
-          el.textContent?.includes(label),
+        const btn = Array.from(dom.container.querySelectorAll('#left-sidebar .thread-item')).find(
+          (el) => el.textContent?.includes(label),
         );
         assert.ok(btn, `Sidebar button for ${label} must exist`);
         await dom.click(btn);
         await flushMicrotasks(10);
 
-        assert.deepEqual(requestedPlanUrls, [], `Clicking ${label} must trigger 0 /api/plans/ requests`);
+        assert.deepEqual(
+          requestedPlanUrls,
+          [],
+          `Clicking ${label} must trigger 0 /api/plans/ requests`,
+        );
         const contentText =
           (dom.container.querySelector('#center-stream')?.textContent ?? '') +
           (dom.container.querySelector('#diff-pane')?.textContent ?? '');
-        assert.equal(contentText.includes('SECRET FOREIGN PLAN TITLE'), false, `${label} must not show foreign plan title`);
-        assert.equal(contentText.includes('src/foreign-secret.ts'), false, `${label} must not show foreign diff file`);
-        assert.equal(dom.container.querySelectorAll('.review-hunk-actions button').length, 0, `${label} must not show hunk decision buttons`);
-        assert.equal(dom.container.querySelector('#btn-delivery-merge'), null, `${label} must not show #btn-delivery-merge`);
-        assert.equal(dom.container.querySelector('#btn-review-merge'), null, `${label} must not show #btn-review-merge`);
-        assert.equal(usePlanStore.getState().selectedPlanId, null, `${label} must clear selectedPlanId`);
+        assert.equal(
+          contentText.includes('SECRET FOREIGN PLAN TITLE'),
+          false,
+          `${label} must not show foreign plan title`,
+        );
+        assert.equal(
+          contentText.includes('src/foreign-secret.ts'),
+          false,
+          `${label} must not show foreign diff file`,
+        );
+        assert.equal(
+          dom.container.querySelectorAll('.review-hunk-actions button').length,
+          0,
+          `${label} must not show hunk decision buttons`,
+        );
+        assert.equal(
+          dom.container.querySelector('#btn-delivery-merge'),
+          null,
+          `${label} must not show #btn-delivery-merge`,
+        );
+        assert.equal(
+          dom.container.querySelector('#btn-review-merge'),
+          null,
+          `${label} must not show #btn-review-merge`,
+        );
+        assert.equal(
+          usePlanStore.getState().selectedPlanId,
+          null,
+          `${label} must clear selectedPlanId`,
+        );
       }
     } finally {
       await dom.cleanup();
@@ -1202,16 +1385,41 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
     const ws = makeWs('ws_r3_inbox', 'Inbox Ownership Repo');
     const wsOther = makeWs('ws_r3_other', 'Other Repo');
     const chOwner = makePlannerChannel('ch_owner', 'ws_r3_inbox', 'plan_legit', 'Legit Owner');
-    const chOtherOwner = makePlannerChannel('ch_other_owner', 'ws_r3_inbox', 'plan_foreign', 'Other Owner');
-    const chForeign = makePlannerChannel('ch_foreign', 'ws_r3_inbox', 'plan_foreign', 'Foreign Spoof');
-    const chCrossWs = makePlannerChannel('ch_cross_ws', 'ws_r3_inbox', 'plan_ws_other', 'Cross WS Spoof');
-    const chUnknown = makePlannerChannel('ch_unknown', 'ws_r3_inbox', 'plan_missing', 'Unknown Plan');
+    const chOtherOwner = makePlannerChannel(
+      'ch_other_owner',
+      'ws_r3_inbox',
+      'plan_foreign',
+      'Other Owner',
+    );
+    const chForeign = makePlannerChannel(
+      'ch_foreign',
+      'ws_r3_inbox',
+      'plan_foreign',
+      'Foreign Spoof',
+    );
+    const chCrossWs = makePlannerChannel(
+      'ch_cross_ws',
+      'ws_r3_inbox',
+      'plan_ws_other',
+      'Cross WS Spoof',
+    );
+    const chUnknown = makePlannerChannel(
+      'ch_unknown',
+      'ws_r3_inbox',
+      'plan_missing',
+      'Unknown Plan',
+    );
     const chUnbound = makePlannerChannel('ch_unbound', 'ws_r3_inbox', null, 'Unbound Thread');
     const chGroup = makeGroupChannel('ch_group', 'ws_r3_inbox', 'Group Room');
 
     const legitPlan = makePlan('plan_legit', 'ws_r3_inbox', 'ch_owner', 'ready_to_merge');
     const foreignPlan = makePlan('plan_foreign', 'ws_r3_inbox', 'ch_other_owner', 'ready_to_merge');
-    const otherWsPlan = makePlan('plan_ws_other', 'ws_r3_other', 'ch_ws_other_owner', 'ready_to_merge');
+    const otherWsPlan = makePlan(
+      'plan_ws_other',
+      'ws_r3_other',
+      'ch_ws_other_owner',
+      'ready_to_merge',
+    );
 
     const planRequests: string[] = [];
     setSharedApiClient(
@@ -1239,9 +1447,15 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
           }
           if (/\/api\/channels\/[^/?]+$/.test(url)) {
             const id = url.split('/').pop()!;
-            const found = [chOwner, chOtherOwner, chForeign, chCrossWs, chUnknown, chUnbound, chGroup].find(
-              (c) => c.id === id,
-            );
+            const found = [
+              chOwner,
+              chOtherOwner,
+              chForeign,
+              chCrossWs,
+              chUnknown,
+              chUnbound,
+              chGroup,
+            ].find((c) => c.id === id);
             return makeJsonResponse(200, { channel: found, members: [], sessions: [] });
           }
           return makeJsonResponse(200, {});
@@ -1249,11 +1463,17 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
       }),
     );
 
-    useAppStore.setState({ workspaces: [ws, wsOther], selectedWorkspaceId: 'ws_r3_inbox', activeView: 'inbox' });
+    useAppStore.setState({
+      workspaces: [ws, wsOther],
+      selectedWorkspaceId: 'ws_r3_inbox',
+      activeView: 'inbox',
+    });
     useChatStore.setState({
       channelsByWorkspace: {
         ws_r3_inbox: [chOwner, chOtherOwner, chForeign, chCrossWs, chUnknown, chUnbound, chGroup],
-        ws_r3_other: [makePlannerChannel('ch_ws_other_owner', 'ws_r3_other', 'plan_ws_other', 'WS2 Owner')],
+        ws_r3_other: [
+          makePlannerChannel('ch_ws_other_owner', 'ws_r3_other', 'plan_ws_other', 'WS2 Owner'),
+        ],
       },
       selectedChannelId: null,
     });
@@ -1273,7 +1493,11 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
       await flushMicrotasks(10);
 
       assert.deepEqual(planRequests, [], `openThread(${chId}) must trigger 0 /api/plans/ requests`);
-      assert.equal(usePlanStore.getState().selectedPlanId, null, `openThread(${chId}) must clear selectedPlanId`);
+      assert.equal(
+        usePlanStore.getState().selectedPlanId,
+        null,
+        `openThread(${chId}) must clear selectedPlanId`,
+      );
       assert.deepEqual(
         usePlanStore.getState().planDetailsById,
         {},
@@ -1283,10 +1507,18 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
 
     // Data not loaded yet: unverified activePlanId must trigger 0 requests and clear selectedPlanId
     planRequests.length = 0;
-    usePlanStore.setState({ plansByWorkspace: {}, planDetailsById: {}, selectedPlanId: 'plan_stale' });
+    usePlanStore.setState({
+      plansByWorkspace: {},
+      planDetailsById: {},
+      selectedPlanId: 'plan_stale',
+    });
     useInboxStore.getState().openThread('ch_owner', 'ws_r3_inbox');
     await flushMicrotasks(10);
-    assert.deepEqual(planRequests, [], 'openThread with unloaded plansByWorkspace must trigger 0 /api/plans/ requests');
+    assert.deepEqual(
+      planRequests,
+      [],
+      'openThread with unloaded plansByWorkspace must trigger 0 /api/plans/ requests',
+    );
     assert.equal(usePlanStore.getState().selectedPlanId, null);
     assert.equal(usePlanStore.getState().planDetailsById['plan_legit'], undefined);
 
@@ -1308,8 +1540,18 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
   it('WorkspaceCommandPalette delivery cards delegate solely to openThread: foreign/mismatched make 0 plan requests and legitimate makes exactly 1', async () => {
     const ws = makeWs('ws_r3_pal', 'Palette Ownership Repo');
     const chOwner = makePlannerChannel('ch_owner', 'ws_r3_pal', 'plan_legit', 'Legit Thread');
-    const chOtherOwner = makePlannerChannel('ch_other_owner', 'ws_r3_pal', 'plan_foreign', 'Foreign Owner');
-    const chForeign = makePlannerChannel('ch_foreign', 'ws_r3_pal', 'plan_foreign', 'Foreign Spoof');
+    const chOtherOwner = makePlannerChannel(
+      'ch_other_owner',
+      'ws_r3_pal',
+      'plan_foreign',
+      'Foreign Owner',
+    );
+    const chForeign = makePlannerChannel(
+      'ch_foreign',
+      'ws_r3_pal',
+      'plan_foreign',
+      'Foreign Spoof',
+    );
     const chUnbound = makePlannerChannel('ch_unbound', 'ws_r3_pal', null, 'Unbound Thread');
 
     const legitPlan = makePlan('plan_legit', 'ws_r3_pal', 'ch_owner', 'ready_to_merge', {
@@ -1441,7 +1683,11 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
       assert.ok(foreignBtn, 'Foreign delivery card option must render');
       await dom.click(foreignBtn);
       await flushMicrotasks(10);
-      assert.deepEqual(planRequests, [], 'Foreign delivery card must trigger 0 /api/plans/ requests');
+      assert.deepEqual(
+        planRequests,
+        [],
+        'Foreign delivery card must trigger 0 /api/plans/ requests',
+      );
       assert.equal(usePlanStore.getState().selectedPlanId, null);
       assert.equal(usePlanStore.getState().planDetailsById['plan_foreign'], undefined);
 
@@ -1452,13 +1698,17 @@ describe('R3 — Strict plan ownership closure in resolveChannelPlan and LeftSid
         usePaletteStore.setState({ open: true, query: '', activeIndex: 0 });
         await flushMicrotasks(6);
       });
-      const mismatchedBtn = Array.from(dom.container.querySelectorAll('[role="option"]')).find((el) =>
-        el.textContent?.includes('MISMATCHED UNBOUND PLAN'),
+      const mismatchedBtn = Array.from(dom.container.querySelectorAll('[role="option"]')).find(
+        (el) => el.textContent?.includes('MISMATCHED UNBOUND PLAN'),
       );
       assert.ok(mismatchedBtn, 'Mismatched unbound delivery card option must render');
       await dom.click(mismatchedBtn);
       await flushMicrotasks(10);
-      assert.deepEqual(planRequests, [], 'Mismatched unbound delivery card must trigger 0 /api/plans/ requests');
+      assert.deepEqual(
+        planRequests,
+        [],
+        'Mismatched unbound delivery card must trigger 0 /api/plans/ requests',
+      );
       assert.equal(usePlanStore.getState().selectedPlanId, null);
       assert.equal(usePlanStore.getState().planDetailsById['plan_foreign'], undefined);
 
@@ -1510,7 +1760,10 @@ describe('R4 — confirmDrop context-generation & terminal-conflict protection',
               rejectCancel = reject;
             });
             if (cancelMode === 'reject') {
-              return makeJsonResponse(500, { code: 'INTERNAL_ERROR', message: 'late cancel failure' });
+              return makeJsonResponse(500, {
+                code: 'INTERNAL_ERROR',
+                message: 'late cancel failure',
+              });
             }
             return makeJsonResponse(200, {
               plan: { ...planA, status: 'cancelled' },
@@ -1521,7 +1774,13 @@ describe('R4 — confirmDrop context-generation & terminal-conflict protection',
           if (url.endsWith('/api/plans/plan_b')) return makeJsonResponse(200, makeDetail(planB));
           if (url.endsWith('/api/plans/plan_a')) return makeJsonResponse(200, makeDetail(planA));
           if (url.includes('/diff')) return makeJsonResponse(200, makeTwoEqualHunkDiff('plan_b'));
-          if (url.includes('/review')) return makeJsonResponse(200, { planId: 'plan_b', decisions: [], bulkAccepted: false, mergeReadiness: makeCleanReadiness() });
+          if (url.includes('/review'))
+            return makeJsonResponse(200, {
+              planId: 'plan_b',
+              decisions: [],
+              bulkAccepted: false,
+              mergeReadiness: makeCleanReadiness(),
+            });
           if (url.includes('/api/channels/') && url.includes('/messages')) {
             return makeJsonResponse(200, { messages: [] });
           }
@@ -1539,8 +1798,14 @@ describe('R4 — confirmDrop context-generation & terminal-conflict protection',
     );
 
     useAppStore.setState({ workspaces: [ws], selectedWorkspaceId: 'ws_r4' });
-    useChatStore.setState({ channelsByWorkspace: { ws_r4: [chA, chB, chPlain] }, selectedChannelId: 'ch_a' });
-    usePlanStore.setState({ plansByWorkspace: { ws_r4: [planA, planB] }, planDetailsById: { plan_a: makeDetail(planA), plan_b: makeDetail(planB) } });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_r4: [chA, chB, chPlain] },
+      selectedChannelId: 'ch_a',
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_r4: [planA, planB] },
+      planDetailsById: { plan_a: makeDetail(planA), plan_b: makeDetail(planB) },
+    });
     useReviewStore.setState({
       open: true,
       openGeneration: 1,
@@ -1662,7 +1927,10 @@ describe('R4 — confirmDrop context-generation & terminal-conflict protection',
     // Simulate concurrent merge event transitioning plan into merged terminal state
     usePlanStore.setState((s) => ({
       plansByWorkspace: { ws_r4m: [{ ...plan, status: 'merged' }] },
-      planDetailsById: { ...s.planDetailsById, plan_r4m: makeDetail({ ...plan, status: 'merged' }) },
+      planDetailsById: {
+        ...s.planDetailsById,
+        plan_r4m: makeDetail({ ...plan, status: 'merged' }),
+      },
     }));
     releaseCancel();
     await dropPromise;
@@ -1731,10 +1999,13 @@ describe('R4 — confirmDrop context-generation & terminal-conflict protection',
       try {
         await dom.render(createElement(ReviewDialogs));
         await act(async () => {
-          await assert.rejects(() => useReviewStore.getState().confirmDrop(), (err: Error) => {
-            assert.equal(err.message, backendMsg);
-            return true;
-          });
+          await assert.rejects(
+            () => useReviewStore.getState().confirmDrop(),
+            (err: Error) => {
+              assert.equal(err.message, backendMsg);
+              return true;
+            },
+          );
           await flushMicrotasks(12);
         });
 
@@ -1744,10 +2015,15 @@ describe('R4 — confirmDrop context-generation & terminal-conflict protection',
           terminalStatus === 'merged' ? 'merged' : 'dropped',
         );
         assert.equal(useReviewStore.getState().applying, false);
-        assert.ok(getPlanCalls >= 1, `Expected GET /api/plans/plan_409 refresh for ${terminalStatus}`);
+        assert.ok(
+          getPlanCalls >= 1,
+          `Expected GET /api/plans/plan_409 refresh for ${terminalStatus}`,
+        );
         assert.ok(inboxRefreshCalls >= 1, `Expected inbox refresh for ${terminalStatus}`);
         assert.equal(
-          dom.container.querySelector('#drop-delivery-dialog [role="alert"]')?.textContent?.includes(backendMsg),
+          dom.container
+            .querySelector('#drop-delivery-dialog [role="alert"]')
+            ?.textContent?.includes(backendMsg),
           true,
           `DropDeliveryDialog must display real backend conflict error for ${terminalStatus}`,
         );

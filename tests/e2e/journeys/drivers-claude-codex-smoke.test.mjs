@@ -83,7 +83,11 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
         const usageEv = events.find((e) => e.type === 'usage_updated');
         assert.ok(usageEv && usageEv.inputTokens >= 0 && usageEv.outputTokens >= 0);
         const completedEv = events.find((e) => e.type === 'turn_completed');
-        assert.ok(completedEv && typeof completedEv.nativeSessionId === 'string' && completedEv.nativeSessionId.length > 0);
+        assert.ok(
+          completedEv &&
+            typeof completedEv.nativeSessionId === 'string' &&
+            completedEv.nativeSessionId.length > 0,
+        );
         assert.ok(types.indexOf('turn_started') < types.indexOf('turn_completed'));
 
         for (const ev of events) {
@@ -97,7 +101,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
             label: `F16-T1-01 canonical[${idx}]`,
             schemaNames: ['CanonicalAgentEvent'],
             value: ev,
-          }))
+          })),
         );
 
         const wsDone = await ws.waitForFrame((f) => {
@@ -148,7 +152,11 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
       }
 
       const text2 = collectTextDeltas(getCanonicalEventsFromDetail(turn2.detail));
-      assert.equal(text2.includes('CLAUDE_MEM_42'), true, `Expected CLAUDE_MEM_42 in Turn 2 text: ${text2}`);
+      assert.equal(
+        text2.includes('CLAUDE_MEM_42'),
+        true,
+        `Expected CLAUDE_MEM_42 in Turn 2 text: ${text2}`,
+      );
       repo.assertZeroGitPollution('F16-T1-02 Claude resume');
     });
 
@@ -180,10 +188,15 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
         const procRow = withOpenDb(daemon, (db) => getProcessRun(db, awaiting.json.processRunId));
         const argv = JSON.parse(procRow.command_json);
         const pptIdx = argv.indexOf('--permission-prompt-tool');
-        assert.ok(pptIdx >= 0, `Expected --permission-prompt-tool in argv: ${JSON.stringify(argv)}`);
+        assert.ok(
+          pptIdx >= 0,
+          `Expected --permission-prompt-tool in argv: ${JSON.stringify(argv)}`,
+        );
         assert.match(argv[pptIdx + 1], /approve_tool/);
 
-        const resolveRes = await daemon.http.resolvePermission(requestId, { decision: 'allow_once' });
+        const resolveRes = await daemon.http.resolvePermission(requestId, {
+          decision: 'allow_once',
+        });
         assert.equal(resolveRes.status, 200);
 
         const resolvedFrame = await ws.waitForFrame((f) => {
@@ -261,8 +274,14 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
         assert.doesNotMatch(roAllowed, /\b(Edit|Write|Bash)\b/);
       }
 
-      assert.ok(strictArgv.includes('--permission-prompt-tool'), `strict argv missing --permission-prompt-tool: ${strictArgv}`);
-      assert.ok(smartArgv.includes('--permission-prompt-tool'), `sandbox_smart argv missing --permission-prompt-tool: ${smartArgv}`);
+      assert.ok(
+        strictArgv.includes('--permission-prompt-tool'),
+        `strict argv missing --permission-prompt-tool: ${strictArgv}`,
+      );
+      assert.ok(
+        smartArgv.includes('--permission-prompt-tool'),
+        `sandbox_smart argv missing --permission-prompt-tool: ${smartArgv}`,
+      );
       const strictAllowed = collectAllowedTools(strictArgv);
       if (strictAllowed) {
         assert.doesNotMatch(strictAllowed, /\b(Edit|Write|Bash)\b/);
@@ -270,7 +289,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
       const smartAllowed = collectAllowedTools(smartArgv);
       assert.ok(
         smartAllowed.length > 0 && /\bRead\b/.test(smartAllowed),
-        `sandbox_smart should pre-allow Read tools: ${JSON.stringify(smartArgv)}`
+        `sandbox_smart should pre-allow Read tools: ${JSON.stringify(smartArgv)}`,
       );
 
       const fullJoined = fullArgv.join(' ');
@@ -301,7 +320,9 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
       assert.equal(res.json.adapterId, 'claude-code');
       assert.equal(res.json.status, 'completed');
       assert.ok(typeof res.json.runId === 'string' && res.json.runId.length > 0);
-      assert.ok(typeof res.json.nativeSessionId === 'string' && res.json.nativeSessionId.length > 0);
+      assert.ok(
+        typeof res.json.nativeSessionId === 'string' && res.json.nativeSessionId.length > 0,
+      );
 
       const detailRes = await daemon.http.getDriverRun(res.json.runId);
       assert.equal(detailRes.status, 200);
@@ -333,7 +354,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
             mcpStdio: true,
             persistentProcess: true,
           });
-        }
+        },
       );
     });
   });
@@ -367,19 +388,36 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
             });
 
             assert.equal(detail.status, 'completed');
-            assert.ok(typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0);
+            assert.ok(
+              typeof detail.nativeSessionId === 'string' && detail.nativeSessionId.length > 0,
+            );
 
             const records = readTraceRecords(tracePath);
             const appServerSpawn = records.find(
-              (r) => r.kind === 'spawn' && r.argv.includes('app-server')
+              (r) => r.kind === 'spawn' && r.argv.includes('app-server'),
             );
-            assert.ok(appServerSpawn, `Expected codex app-server spawn in trace: ${JSON.stringify(records)}`);
+            assert.ok(
+              appServerSpawn,
+              `Expected codex app-server spawn in trace: ${JSON.stringify(records)}`,
+            );
 
             const rpcInMethods = records.filter((r) => r.kind === 'rpc_in').map((r) => r.method);
-            assert.ok(rpcInMethods.includes('initialize'), `Expected initialize RPC: ${JSON.stringify(rpcInMethods)}`);
-            assert.ok(rpcInMethods.includes('initialized'), `Expected initialized notification: ${JSON.stringify(rpcInMethods)}`);
-            assert.ok(rpcInMethods.includes('thread/start'), `Expected thread/start RPC: ${JSON.stringify(rpcInMethods)}`);
-            assert.ok(rpcInMethods.includes('turn/start'), `Expected turn/start RPC: ${JSON.stringify(rpcInMethods)}`);
+            assert.ok(
+              rpcInMethods.includes('initialize'),
+              `Expected initialize RPC: ${JSON.stringify(rpcInMethods)}`,
+            );
+            assert.ok(
+              rpcInMethods.includes('initialized'),
+              `Expected initialized notification: ${JSON.stringify(rpcInMethods)}`,
+            );
+            assert.ok(
+              rpcInMethods.includes('thread/start'),
+              `Expected thread/start RPC: ${JSON.stringify(rpcInMethods)}`,
+            );
+            assert.ok(
+              rpcInMethods.includes('turn/start'),
+              `Expected turn/start RPC: ${JSON.stringify(rpcInMethods)}`,
+            );
             assert.ok(rpcInMethods.indexOf('initialize') < rpcInMethods.indexOf('thread/start'));
             assert.ok(rpcInMethods.indexOf('thread/start') < rpcInMethods.indexOf('turn/start'));
 
@@ -395,7 +433,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
             assert.ok(procRow);
             assert.ok(
               ['running', 'completed', 'stopped'].includes(procRow.status),
-              `Expected codex app-server process_runs.status in [running, completed, stopped], got ${procRow.status}`
+              `Expected codex app-server process_runs.status in [running, completed, stopped], got ${procRow.status}`,
             );
             if (procRow.status === 'completed') {
               assert.equal(procRow.exit_code, 0);
@@ -410,7 +448,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
           } finally {
             await ws.close(1000, 'done');
           }
-        }
+        },
       );
     });
 
@@ -440,7 +478,10 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
         assertRawLogPointerSlice(ev.rawPointer, `F17-T1-02 ${ev.type} ${ev.toolCallId}`);
       }
       const startedIds = new Set(started.map((e) => e.toolCallId));
-      assert.ok(finished.some((e) => startedIds.has(e.toolCallId)), 'Expected matching toolCallId between start and finish');
+      assert.ok(
+        finished.some((e) => startedIds.has(e.toolCallId)),
+        'Expected matching toolCallId between start and finish',
+      );
     });
 
     it('[T1][F17] F17-T1-03: isolates CODEX_HOME inside 0700 sandbox, symlinks ~/.codex/auth.json & SKILL.md, and preserves clean Git repo', async () => {
@@ -481,7 +522,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
           assertMode(sandboxDir, 0o700, 'codex session sandbox');
 
           const spawns = readTraceRecords(tracePath).filter(
-            (r) => r.kind === 'spawn' && !r.argv.includes('--version')
+            (r) => r.kind === 'spawn' && !r.argv.includes('--version'),
           );
           assert.ok(spawns.length >= 1);
           const childEnv = spawns[spawns.length - 1].env;
@@ -490,11 +531,15 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
           assert.equal(
             codexHome === sandboxDir || codexHome.startsWith(`${sandboxDir}${path.sep}`),
             true,
-            `CODEX_HOME (${codexHome}) must reside inside ${sandboxDir}`
+            `CODEX_HOME (${codexHome}) must reside inside ${sandboxDir}`,
           );
           assert.equal(childEnv.DAEMON_TOKEN, undefined);
           for (const v of Object.values(childEnv)) {
-            assert.equal(String(v).includes(masterToken), false, 'Child env must not contain master daemon_token');
+            assert.equal(
+              String(v).includes(masterToken),
+              false,
+              'Child env must not contain master daemon_token',
+            );
           }
 
           const walked = walkSandboxEntries(daemon.stateDir, sessionId);
@@ -502,18 +547,20 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
             walked,
             path.join(world.fakeHome, '.codex/auth.json'),
             'auth.json',
-            'CODEX_HOME/auth.json'
+            'CODEX_HOME/auth.json',
           );
           assert.ok(
             walked.files.some((f) => f.name === 'config.toml'),
-            `Expected config.toml inside sandbox: ${JSON.stringify(walked.files.map((f) => f.relPath))}`
+            `Expected config.toml inside sandbox: ${JSON.stringify(walked.files.map((f) => f.relPath))}`,
           );
           assert.ok(
-            walked.symlinks.some((s) => s.realPath && s.realPath.startsWith(fs.realpathSync(skillDir))),
-            `Expected SKILL.md symlink inside sandbox: ${JSON.stringify(walked.symlinks)}`
+            walked.symlinks.some(
+              (s) => s.realPath && s.realPath.startsWith(fs.realpathSync(skillDir)),
+            ),
+            `Expected SKILL.md symlink inside sandbox: ${JSON.stringify(walked.symlinks)}`,
           );
           repo.assertZeroGitPollution('F17-T1-03 CODEX_HOME isolation');
-        }
+        },
       );
     });
 
@@ -543,8 +590,13 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
             trustMode: 'full_trust',
           });
           assert.equal(turn1.detail.status, 'completed');
-          assert.ok(typeof turn1.detail.nativeSessionId === 'string' && turn1.detail.nativeSessionId.length > 0);
-          assert.ok(getCanonicalEventsFromDetail(turn1.detail).some((e) => e.type === 'text_delta'));
+          assert.ok(
+            typeof turn1.detail.nativeSessionId === 'string' &&
+              turn1.detail.nativeSessionId.length > 0,
+          );
+          assert.ok(
+            getCanonicalEventsFromDetail(turn1.detail).some((e) => e.type === 'text_delta'),
+          );
 
           const turn2 = await startAndWaitForDriverRun(daemon, {
             adapterId: 'codex',
@@ -557,13 +609,20 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
           assert.equal(turn2.detail.status, 'completed');
 
           const spawns = readTraceRecords(tracePath).filter((r) => r.kind === 'spawn');
-          const execSpawns = spawns.filter((r) => r.argv.includes('exec') && r.argv.includes('--json'));
-          assert.ok(execSpawns.length >= 2, `Expected >= 2 codex exec --json spawns, got: ${JSON.stringify(spawns.map((s) => s.argv))}`);
-          assert.ok(
-            execSpawns.some((r) => r.argv.includes('resume') && r.argv.includes(turn1.detail.nativeSessionId)),
-            `Expected Turn 2 exec resume with ${turn1.detail.nativeSessionId}: ${JSON.stringify(execSpawns.map((s) => s.argv))}`
+          const execSpawns = spawns.filter(
+            (r) => r.argv.includes('exec') && r.argv.includes('--json'),
           );
-        }
+          assert.ok(
+            execSpawns.length >= 2,
+            `Expected >= 2 codex exec --json spawns, got: ${JSON.stringify(spawns.map((s) => s.argv))}`,
+          );
+          assert.ok(
+            execSpawns.some(
+              (r) => r.argv.includes('resume') && r.argv.includes(turn1.detail.nativeSessionId),
+            ),
+            `Expected Turn 2 exec resume with ${turn1.detail.nativeSessionId}: ${JSON.stringify(execSpawns.map((s) => s.argv))}`,
+          );
+        },
       );
     });
 
@@ -579,7 +638,9 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
         allowPaths: ['allowed'],
       });
 
-      const awaiting = await waitForRunStatus(daemon, runId, 'awaiting_permission', { timeoutMs: 10_000 });
+      const awaiting = await waitForRunStatus(daemon, runId, 'awaiting_permission', {
+        timeoutMs: 10_000,
+      });
       assert.equal(awaiting.status, 'awaiting_permission');
 
       const { request } = await waitForPendingPermission(daemon, { runId });
@@ -597,8 +658,12 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
       const detail = await waitForRunTerminal(daemon, runId);
       assert.equal(detail.status, 'completed');
       const events = getCanonicalEventsFromDetail(detail);
-      assert.ok(events.some((e) => e.type === 'permission_requested' && e.requestId === request.requestId));
-      assert.ok(events.some((e) => e.type === 'permission_resolved' && e.decision === 'allow_once'));
+      assert.ok(
+        events.some((e) => e.type === 'permission_requested' && e.requestId === request.requestId),
+      );
+      assert.ok(
+        events.some((e) => e.type === 'permission_resolved' && e.decision === 'allow_once'),
+      );
     });
 
     it('[T1][F17] F17-T1-06: maintains multi-turn app-server session continuity via thread/resume ([scenario:resume-memory])', async () => {
@@ -642,17 +707,20 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
           assert.equal(turn2.detail.nativeSessionId, nativeId);
 
           const text2 = collectTextDeltas(getCanonicalEventsFromDetail(turn2.detail));
-          assert.equal(text2.includes('ALPHA-77'), true, `Expected Turn 2 codex text to recall ALPHA-77: ${text2}`);
+          assert.equal(
+            text2.includes('ALPHA-77'),
+            true,
+            `Expected Turn 2 codex text to recall ALPHA-77: ${text2}`,
+          );
 
           const rpcIn = readTraceRecords(tracePath)
             .filter((r) => r.kind === 'rpc_in')
             .map((r) => r.method);
           assert.ok(
-            rpcIn.includes('thread/resume') ||
-              rpcIn.filter((m) => m === 'turn/start').length >= 2,
-            `Expected thread/resume or >=2 turn/start RPC methods on Turn 2: ${JSON.stringify(rpcIn)}`
+            rpcIn.includes('thread/resume') || rpcIn.filter((m) => m === 'turn/start').length >= 2,
+            `Expected thread/resume or >=2 turn/start RPC methods on Turn 2: ${JSON.stringify(rpcIn)}`,
           );
-        }
+        },
       );
     });
   });

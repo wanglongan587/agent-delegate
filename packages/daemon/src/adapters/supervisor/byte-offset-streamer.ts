@@ -1,4 +1,9 @@
-import { type LineTerminatorKind, type OversizedLineInfo, RAW_LOG_POINTER_HEADER_MAX_BYTES, type StdoutLineFrame } from '../../ports/process-supervisor.js';
+import {
+  type LineTerminatorKind,
+  type OversizedLineInfo,
+  RAW_LOG_POINTER_HEADER_MAX_BYTES,
+  type StdoutLineFrame,
+} from '../../ports/process-supervisor.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +25,12 @@ import {
 } from '../../config/fs-security.js';
 
 export const DEFAULT_MAX_LINE_BYTES = 4 * 1024 * 1024; // 4 MiB
-export { RAW_LOG_POINTER_HEADER_MAX_BYTES, type LineTerminatorKind, type OversizedLineInfo, type StdoutLineFrame };
+export {
+  RAW_LOG_POINTER_HEADER_MAX_BYTES,
+  type LineTerminatorKind,
+  type OversizedLineInfo,
+  type StdoutLineFrame,
+};
 
 export class LogPointerMismatchError extends RangeError {
   readonly code = 'LOG_POINTER_MISMATCH' as const;
@@ -60,7 +70,6 @@ function computeFileSha256PrefixFromFd(fd: number, byteLength: number): string {
   return crypto.createHash('sha256').update(slice).digest('hex');
 }
 
-
 export interface ByteOffsetLineFramerOptions {
   filePath: string;
   maxLineBytes?: number;
@@ -99,9 +108,7 @@ export class ByteOffsetLineFramer {
     }
     this.filePath = options.filePath;
     this.resolvedFilePath = path.resolve(options.filePath);
-    this.maxLineBytes = PositiveSafeIntSchema.parse(
-      options.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES,
-    );
+    this.maxLineBytes = PositiveSafeIntSchema.parse(options.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES);
     this.onLine = options.onLine;
     this.onOversizedLine = options.onOversizedLine;
   }

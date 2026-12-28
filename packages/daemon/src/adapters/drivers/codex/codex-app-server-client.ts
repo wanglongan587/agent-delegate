@@ -1,6 +1,10 @@
 import { computeQuotaAdmission, type ReasoningEffort } from '@agent-delegate/contracts';
 import type { DriverImageAttachment } from '../core/types.js';
-import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisorPort as ProcessSupervisor } from '../../../ports/process-supervisor.js';
+import type {
+  ManagedExitResult,
+  ManagedProcessHandle,
+  ProcessSupervisorPort as ProcessSupervisor,
+} from '../../../ports/process-supervisor.js';
 import type { StdoutLineFrame } from '../../../ports/process-supervisor.js';
 import type { CodexApprovalPolicy, CodexSandboxMode } from '../../../ports/workspace-vcs.js';
 import { normalizeQuotaResetsAt } from '../../../domain/runs/codex-quota-policy.js';
@@ -67,7 +71,10 @@ interface CodexAppServerClientOptions {
   readonly onNotification: (notification: CodexNotificationMessage, frame: StdoutLineFrame) => void;
   readonly onServerRequest: (request: CodexServerRequestMessage, frame: StdoutLineFrame) => void;
   readonly onStderrChunk?: (chunk: Buffer) => void;
-  readonly onInvalidLine?: (frame: StdoutLineFrame, reason: 'empty' | 'invalid_json' | 'not_object') => void;
+  readonly onInvalidLine?: (
+    frame: StdoutLineFrame,
+    reason: 'empty' | 'invalid_json' | 'not_object',
+  ) => void;
   /**
    * Called exactly once when the managed process has exited (any cause) and the
    * correlator has been closed. Lets the driver fail a turn whose CLI died
@@ -141,7 +148,9 @@ export class CodexAppServerClient {
       onNotification: options.onNotification,
       onServerRequest: options.onServerRequest,
       ...(options.onStderrChunk !== undefined ? { onStderrChunk: options.onStderrChunk } : {}),
-      ...(options.onTransportClosed !== undefined ? { onTransportClosed: options.onTransportClosed } : {}),
+      ...(options.onTransportClosed !== undefined
+        ? { onTransportClosed: options.onTransportClosed }
+        : {}),
     };
     this.client = new JsonRpcLineClient<StdoutLineFrame>({
       defaultRequestTimeoutMs: options.requestTimeoutMs,
@@ -176,7 +185,10 @@ export class CodexAppServerClient {
     return this.handle?.stderrPath ?? null;
   }
 
-  rotateLogs(nextRunId: string): { readonly logPath: string | null; readonly stderrPath: string | null } {
+  rotateLogs(nextRunId: string): {
+    readonly logPath: string | null;
+    readonly stderrPath: string | null;
+  } {
     if (this.handle?.rotateLogs !== undefined) {
       return this.handle.rotateLogs(nextRunId);
     }
@@ -284,15 +296,20 @@ export class CodexAppServerClient {
     readonly sandbox?: CodexSandboxMode;
     readonly developerInstructions?: string;
   }): Promise<CodexThreadHandle> {
-    const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_START, {
-      cwd: params.cwd,
-      ...(params.model !== undefined ? { model: params.model } : {}),
-      ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
-      ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
-      ...(params.developerInstructions !== undefined && params.developerInstructions.trim().length > 0
-        ? { developerInstructions: params.developerInstructions }
-        : {}),
-    });
+    const result = await this.client.request(
+      this.write.bind(this),
+      CODEX_APP_SERVER_METHOD_THREAD_START,
+      {
+        cwd: params.cwd,
+        ...(params.model !== undefined ? { model: params.model } : {}),
+        ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
+        ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
+        ...(params.developerInstructions !== undefined &&
+        params.developerInstructions.trim().length > 0
+          ? { developerInstructions: params.developerInstructions }
+          : {}),
+      },
+    );
     return toThreadHandle(result, false);
   }
 
@@ -304,16 +321,21 @@ export class CodexAppServerClient {
     readonly sandbox?: CodexSandboxMode;
     readonly developerInstructions?: string;
   }): Promise<CodexThreadHandle> {
-    const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_RESUME, {
-      threadId: params.threadId,
-      cwd: params.cwd,
-      ...(params.model !== undefined ? { model: params.model } : {}),
-      ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
-      ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
-      ...(params.developerInstructions !== undefined && params.developerInstructions.trim().length > 0
-        ? { developerInstructions: params.developerInstructions }
-        : {}),
-    });
+    const result = await this.client.request(
+      this.write.bind(this),
+      CODEX_APP_SERVER_METHOD_THREAD_RESUME,
+      {
+        threadId: params.threadId,
+        cwd: params.cwd,
+        ...(params.model !== undefined ? { model: params.model } : {}),
+        ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
+        ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
+        ...(params.developerInstructions !== undefined &&
+        params.developerInstructions.trim().length > 0
+          ? { developerInstructions: params.developerInstructions }
+          : {}),
+      },
+    );
     return toThreadHandle(result, true);
   }
 
@@ -325,16 +347,21 @@ export class CodexAppServerClient {
     readonly sandbox?: CodexSandboxMode;
     readonly developerInstructions?: string;
   }): Promise<CodexThreadHandle> {
-    const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_FORK, {
-      threadId: params.threadId,
-      cwd: params.cwd,
-      ...(params.model !== undefined ? { model: params.model } : {}),
-      ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
-      ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
-      ...(params.developerInstructions !== undefined && params.developerInstructions.trim().length > 0
-        ? { developerInstructions: params.developerInstructions }
-        : {}),
-    });
+    const result = await this.client.request(
+      this.write.bind(this),
+      CODEX_APP_SERVER_METHOD_THREAD_FORK,
+      {
+        threadId: params.threadId,
+        cwd: params.cwd,
+        ...(params.model !== undefined ? { model: params.model } : {}),
+        ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
+        ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
+        ...(params.developerInstructions !== undefined &&
+        params.developerInstructions.trim().length > 0
+          ? { developerInstructions: params.developerInstructions }
+          : {}),
+      },
+    );
     return toThreadHandle(result, true);
   }
 
@@ -351,11 +378,15 @@ export class CodexAppServerClient {
       }
     }
     input.push({ type: 'text', text: params.prompt });
-    const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_TURN_START, {
-      threadId: params.threadId,
-      input,
-      ...(params.effort !== undefined ? { effort: params.effort } : {}),
-    });
+    const result = await this.client.request(
+      this.write.bind(this),
+      CODEX_APP_SERVER_METHOD_TURN_START,
+      {
+        threadId: params.threadId,
+        input,
+        ...(params.effort !== undefined ? { effort: params.effort } : {}),
+      },
+    );
     if (!isRecord(result)) {
       throw new JsonRpcRequestError('INVALID_RESPONSE', 'turn/start returned a non-object result.');
     }
@@ -397,7 +428,10 @@ export class CodexAppServerClient {
   }
 
   /** Sends `turn/interrupt`; the server answers `{interrupted:true}` then emits `turn/completed(interrupted)`. */
-  async interrupt(params: { readonly threadId: string; readonly turnId: string }): Promise<boolean> {
+  async interrupt(params: {
+    readonly threadId: string;
+    readonly turnId: string;
+  }): Promise<boolean> {
     const result = await this.client.request(
       this.write.bind(this),
       CODEX_APP_SERVER_METHOD_TURN_INTERRUPT,
@@ -409,12 +443,19 @@ export class CodexAppServerClient {
 
   /** `account/rateLimits/read` — used by the doctor quota client. */
   async readRateLimits(): Promise<CodexRateLimitsWire> {
-    const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_RATE_LIMITS, {});
+    const result = await this.client.request(
+      this.write.bind(this),
+      CODEX_APP_SERVER_METHOD_RATE_LIMITS,
+      {},
+    );
     return normalizeRateLimitsWire(result);
   }
 
   /** Answers a server approval request. Never called implicitly — the driver decides. */
-  async respondApproval(id: string | number, decision: 'accept' | 'acceptForSession' | 'decline'): Promise<void> {
+  async respondApproval(
+    id: string | number,
+    decision: 'accept' | 'acceptForSession' | 'decline',
+  ): Promise<void> {
     await this.client.respond(this.write.bind(this), id, { decision });
   }
 
@@ -450,7 +491,10 @@ export class CodexAppServerClient {
 
   private async write(line: string): Promise<void> {
     if (this.handle === null) {
-      throw new JsonRpcRequestError('TRANSPORT_CLOSED', 'Cannot write: app-server process is not running.');
+      throw new JsonRpcRequestError(
+        'TRANSPORT_CLOSED',
+        'Cannot write: app-server process is not running.',
+      );
     }
     await this.handle.writeStdin(line);
   }
@@ -481,10 +525,12 @@ export class CodexAppServerClient {
     // no unhandled rejection can escape after close() returns.
     let graceTimer: ReturnType<typeof setTimeout> | undefined;
     const exited = await Promise.race([
-      this.exitWatch !== null ? this.exitWatch.then(() => true) : handle.wait().then((r) => {
-        this.exitResult = r;
-        return true;
-      }),
+      this.exitWatch !== null
+        ? this.exitWatch.then(() => true)
+        : handle.wait().then((r) => {
+            this.exitResult = r;
+            return true;
+          }),
       new Promise<false>((resolve) => {
         // Ref'd: the grace bound must fire even if the loop would otherwise drain.
         graceTimer = setTimeout(() => resolve(false), graceMs);
@@ -534,7 +580,10 @@ export class CodexAppServerClient {
 
 function toThreadHandle(result: unknown, resumed: boolean): CodexThreadHandle {
   if (!isRecord(result)) {
-    throw new JsonRpcRequestError('INVALID_RESPONSE', 'thread/start|resume returned a non-object result.');
+    throw new JsonRpcRequestError(
+      'INVALID_RESPONSE',
+      'thread/start|resume returned a non-object result.',
+    );
   }
   const thread = isRecord(result['thread']) ? result['thread'] : {};
   const threadId =
@@ -544,7 +593,10 @@ function toThreadHandle(result: unknown, resumed: boolean): CodexThreadHandle {
         ? thread['id']
         : '';
   if (threadId.length === 0) {
-    throw new JsonRpcRequestError('INVALID_RESPONSE', 'thread/start|resume result is missing threadId.');
+    throw new JsonRpcRequestError(
+      'INVALID_RESPONSE',
+      'thread/start|resume result is missing threadId.',
+    );
   }
   return { threadId, resumed };
 }
@@ -565,8 +617,16 @@ function toWindow(v: unknown): CodexRateLimitWindowWire | null {
   }
   const rawUsed = pickFiniteNumber(v, ['usedPercent', 'used_percent']);
   const usedPercent = rawUsed !== undefined ? Math.min(100, Math.max(0, rawUsed)) : 0;
-  const rawDuration = pickFiniteNumber(v, ['windowDurationMins', 'window_duration_mins', 'windowMinutes', 'window_minutes']);
-  const windowDurationMins = rawDuration !== undefined && Number.isSafeInteger(rawDuration) && rawDuration >= 1 ? rawDuration : null;
+  const rawDuration = pickFiniteNumber(v, [
+    'windowDurationMins',
+    'window_duration_mins',
+    'windowMinutes',
+    'window_minutes',
+  ]);
+  const windowDurationMins =
+    rawDuration !== undefined && Number.isSafeInteger(rawDuration) && rawDuration >= 1
+      ? rawDuration
+      : null;
   const rawResets = v['resetsAt'] ?? v['resets_at'];
   const resetsAt =
     typeof rawResets === 'number' && Number.isFinite(rawResets)
@@ -614,8 +674,16 @@ export function toQuotaSnapshot(
 ): {
   readonly adapterId: 'codex';
   readonly fetchedAt: string;
-  readonly primary: { readonly usedPercent: number; readonly windowDurationMins: number | null; readonly resetsAt: string | null } | null;
-  readonly secondary: { readonly usedPercent: number; readonly windowDurationMins: number | null; readonly resetsAt: string | null } | null;
+  readonly primary: {
+    readonly usedPercent: number;
+    readonly windowDurationMins: number | null;
+    readonly resetsAt: string | null;
+  } | null;
+  readonly secondary: {
+    readonly usedPercent: number;
+    readonly windowDurationMins: number | null;
+    readonly resetsAt: string | null;
+  } | null;
   readonly recommendedMaxParallel: number;
   readonly blocked?: boolean;
   readonly blockedReason?: string | null;
@@ -634,7 +702,9 @@ export function toQuotaSnapshot(
   const admission = computeQuotaAdmission({
     primary,
     secondary,
-    ...(wire.ordinaryUsageAllowed !== null ? { ordinaryUsageAllowed: wire.ordinaryUsageAllowed } : {}),
+    ...(wire.ordinaryUsageAllowed !== null
+      ? { ordinaryUsageAllowed: wire.ordinaryUsageAllowed }
+      : {}),
     rateLimitReachedType: wire.rateLimitReachedType,
   });
   return {

@@ -190,7 +190,9 @@ export function rawHttpRequest({
         res.on('end', () => {
           if (!res.complete) {
             rejectOnce(
-              new Error(`HTTP ${method} ${path} response ended prematurely before full body arrived`)
+              new Error(
+                `HTTP ${method} ${path} response ended prematurely before full body arrived`,
+              ),
             );
             return;
           }
@@ -207,11 +209,13 @@ export function rawHttpRequest({
         res.on('close', () => {
           if (!res.complete) {
             rejectOnce(
-              new Error(`HTTP ${method} ${path} response closed prematurely before full body arrived`)
+              new Error(
+                `HTTP ${method} ${path} response closed prematurely before full body arrived`,
+              ),
             );
           }
         });
-      }
+      },
     );
 
     if (tracker) {
@@ -367,7 +371,9 @@ export function openSseStream({
           res.on('end', () => {
             if (!res.complete) {
               rejectOnce(
-                new Error(`SSE error response for ${path} ended prematurely before full body arrived`)
+                new Error(
+                  `SSE error response for ${path} ended prematurely before full body arrived`,
+                ),
               );
               return;
             }
@@ -386,7 +392,9 @@ export function openSseStream({
           res.on('close', () => {
             if (!res.complete) {
               rejectOnce(
-                new Error(`SSE error response for ${path} closed prematurely before full body arrived`)
+                new Error(
+                  `SSE error response for ${path} closed prematurely before full body arrived`,
+                ),
               );
             }
           });
@@ -479,7 +487,7 @@ export function openSseStream({
           tracker.trackClosable(handle);
         }
         resolveOnce(handle);
-      }
+      },
     );
 
     if (tracker) {
@@ -516,7 +524,7 @@ export function createDaemonHttpClient({ host = '127.0.0.1', port, getToken, tra
     const hasExplicitAuthHeader =
       headers &&
       Object.entries(headers).some(
-        ([k, v]) => k.toLowerCase() === 'authorization' && v !== undefined
+        ([k, v]) => k.toLowerCase() === 'authorization' && v !== undefined,
       );
     if (hasExplicitAuthHeader) return undefined;
     const effective = getToken?.();
@@ -536,7 +544,7 @@ export function createDaemonHttpClient({ host = '127.0.0.1', port, getToken, tra
       hostHeader,
       originHeader,
       timeoutMs = 25_000,
-    } = {}
+    } = {},
   ) =>
     rawHttpRequest({
       connectHost: host,
@@ -613,7 +621,7 @@ export function createDaemonHttpClient({ host = '127.0.0.1', port, getToken, tra
     async mcpRequest(
       method = 'POST',
       payload,
-      { sessionToken, omitAuth = false, headers = {}, ...opts } = {}
+      { sessionToken, omitAuth = false, headers = {}, ...opts } = {},
     ) {
       const mergedHeaders = { ...headers };
       if (!hasHeaderCaseInsensitive(mergedHeaders, 'accept')) {

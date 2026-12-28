@@ -86,12 +86,7 @@ export function assertPathContained(parentDir: string, childPath: string): void 
   const resolvedParent = path.resolve(parentDir);
   const resolvedChild = path.resolve(childPath);
   const rel = path.relative(resolvedParent, resolvedChild);
-  if (
-    rel === '' ||
-    rel === '..' ||
-    rel.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(rel)
-  ) {
+  if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     throw new StateRootSecurityError(
       'INVALID_PATH',
       `Resolved path escapes parent directory: ${resolvedChild}`,

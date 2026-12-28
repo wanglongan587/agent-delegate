@@ -52,7 +52,11 @@ async function createDomCtx(): Promise<{
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const key of keys) {
-    Object.defineProperty(globalThis, key, { value: values[key], configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value: values[key],
+      configurable: true,
+      writable: true,
+    });
   }
 
   const { createRoot } = await import('react-dom/client');

@@ -4,7 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import type { AdapterId, Channel, DoctorReport, GroupRoom, RequirementCard } from '@agent-delegate/contracts';
+import type {
+  AdapterId,
+  Channel,
+  DoctorReport,
+  GroupRoom,
+  RequirementCard,
+} from '@agent-delegate/contracts';
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
@@ -21,7 +27,13 @@ import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService } from '../runs/index.js';
 import { createM4Routes } from '../../transport/http/index.js';
-import { apiHeaders, cleanupDir, FAKE_BINS, makeIsolatedEnv, rawM3HttpRequest } from '@agent-delegate/test-kit';
+import {
+  apiHeaders,
+  cleanupDir,
+  FAKE_BINS,
+  makeIsolatedEnv,
+  rawM3HttpRequest,
+} from '@agent-delegate/test-kit';
 import { DaemonServiceError } from '../workspaces/service-errors.js';
 import { ProcessSupervisor } from '../../adapters/supervisor/process-supervisor.js';
 import { DeltaEnvelopeRunner } from './delta-envelope.js';
@@ -108,7 +120,10 @@ function setupRoomHarness(options?: {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-reqcard-extract-'));
   const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   const supervisor = new ProcessSupervisor({
     statePaths,
     processRunsRepo: store.repos.processRuns,
@@ -236,10 +251,22 @@ function setupRoomHarness(options?: {
     }
   };
 
-  return { store, groupService, driverRunService, doctor, requirementCards, registry, mcpServer, cleanup };
+  return {
+    store,
+    groupService,
+    driverRunService,
+    doctor,
+    requirementCards,
+    registry,
+    mcpServer,
+    cleanup,
+  };
 }
 
-function seedRoomWithTranscript(harness: ReturnType<typeof setupRoomHarness>, firstUserContent: string) {
+function seedRoomWithTranscript(
+  harness: ReturnType<typeof setupRoomHarness>,
+  firstUserContent: string,
+) {
   const ws = harness.store.repos.workspaces.create({
     id: 'ws_extract',
     name: 'extract-repo',
@@ -309,7 +336,13 @@ describe('P2-R2-2 · parseRequirementCardExtractionResponse', () => {
     const direct = parseRequirementCardExtractionResponse(
       JSON.stringify({
         backgroundGoal: '统一 CRLF 归一化入口',
-        agreedDecisions: ['在 parser 入口统一归一化', '  ', '无', '在 parser 入口统一归一化', 'none'],
+        agreedDecisions: [
+          '在 parser 入口统一归一化',
+          '  ',
+          '无',
+          '在 parser 入口统一归一化',
+          'none',
+        ],
         excludedScope: ['不改动 CLI 输出协议', '（暂无）', 'N/A'],
         unresolved: ['确认 Windows 脚本兼容边界', '本轮未能从对话中确定'],
         relatedCodePaths: [
@@ -357,7 +390,14 @@ describe('P2-R2-2 · parseRequirementCardExtractionResponse', () => {
       JSON.stringify({
         backgroundGoal: 123,
         background_goal: '回退到有效 snake_case 背景',
-        agreedDecisions: ['暂无相关路径', '待补充', '本轮暂未确定', '无相关路径', 'TODO', '保留的有效决策'],
+        agreedDecisions: [
+          '暂无相关路径',
+          '待补充',
+          '本轮暂未确定',
+          '无相关路径',
+          'TODO',
+          '保留的有效决策',
+        ],
         excludedScope: 'not-array',
         excluded_scope: ['保留的排除项'],
         relatedCodePaths: [
@@ -404,7 +444,10 @@ describe('P2-R2-2 · parseRequirementCardExtractionResponse', () => {
         '结果：',
         '```json',
         JSON.stringify({
-          agreedDecisions: [`讨论到了 ${REQUIREMENT_CARD_TRANSCRIPT_SENTINEL} 这个标记`, '有效决策'],
+          agreedDecisions: [
+            `讨论到了 ${REQUIREMENT_CARD_TRANSCRIPT_SENTINEL} 这个标记`,
+            '有效决策',
+          ],
           excludedScope: ['排除X'],
         }),
         '```',
@@ -699,7 +742,11 @@ describe('P2-R2-2 · RequirementCardService.extractFromRoom 与路由集成', { 
       assert.equal(card.backgroundGoal, '确定 CRLF 归一化归属模块与边界。');
       assert.deepEqual(card.agreedDecisions, ['统一在 parser 入口归一化']);
       assert.deepEqual(card.excludedScope, ['不更改 CLI 输出协议']);
-      assert.ok(card.unresolved.some((u) => u.includes('Bob') && u.includes('尚未') || u.includes('还没有发言')));
+      assert.ok(
+        card.unresolved.some(
+          (u) => (u.includes('Bob') && u.includes('尚未')) || u.includes('还没有发言'),
+        ),
+      );
       assert.ok(card.unresolved.includes('Windows 批处理换行回归待确认'));
       assert.deepEqual(card.relatedCodePaths, [
         'src/engine/parser.ts',
@@ -793,7 +840,12 @@ describe('P2-R2-2 · RequirementCardService.extractFromRoom 与路由集成', { 
       extractionTimeoutMs: 25,
       driverRunService: {
         async create() {
-          return { runId: 'run_stuck', sessionId: 'sess_stuck', adapterId: 'claude-code', status: 'starting' } as never;
+          return {
+            runId: 'run_stuck',
+            sessionId: 'sess_stuck',
+            adapterId: 'claude-code',
+            status: 'starting',
+          } as never;
         },
         async waitForRun() {
           return await new Promise(() => {});
@@ -842,9 +894,8 @@ describe('P2-R2-2 · RequirementCardService.extractFromRoom 与路由集成', { 
         }
       ).sessions.sessionTokens;
       const runs = (harness.driverRunService as unknown as { runs: Map<string, unknown> }).runs;
-      const pool = (
-        harness.registry.get('claude-code') as unknown as { pool: { size: number } }
-      ).pool;
+      const pool = (harness.registry.get('claude-code') as unknown as { pool: { size: number } })
+        .pool;
       assert.equal(mcpSessions.size, 0);
       assert.equal(sessionTokens.size, 0);
       assert.equal(runs.size, 0);
@@ -953,9 +1004,16 @@ describe('P2-R2-2 · RequirementCardService.extractFromRoom 与路由集成', { 
       );
       const structuredCard = await harness.requirementCards.extractFromRoom(structuredRoom.id, {});
       assert.equal(structuredCard.title, '架构评审：行尾归一化');
-      assert.equal(structuredCard.backgroundGoal, '[scenario:extract-requirement-card] @Bob 确认 parser 边界');
-      assert.deepEqual(structuredCard.agreedDecisions, ['Proceed with agreed architecture and tests']);
-      assert.deepEqual(structuredCard.excludedScope, ['Unrelated refactoring outside agreed scope']);
+      assert.equal(
+        structuredCard.backgroundGoal,
+        '[scenario:extract-requirement-card] @Bob 确认 parser 边界',
+      );
+      assert.deepEqual(structuredCard.agreedDecisions, [
+        'Proceed with agreed architecture and tests',
+      ]);
+      assert.deepEqual(structuredCard.excludedScope, [
+        'Unrelated refactoring outside agreed scope',
+      ]);
       assert.deepEqual(structuredCard.relatedCodePaths, [
         'src/engine/parser.ts',
         'packages/daemon/src/index.ts',

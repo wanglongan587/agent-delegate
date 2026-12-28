@@ -304,7 +304,10 @@ describe('DoctorReport & findAdapterDoctorStatus', () => {
           : {}),
       })),
     });
-    assert.equal(findAdapterDoctorStatus(installedReport, 'codex')?.quota?.recommendedMaxParallel, 4);
+    assert.equal(
+      findAdapterDoctorStatus(installedReport, 'codex')?.quota?.recommendedMaxParallel,
+      4,
+    );
 
     assert.equal(
       DoctorReportSchema.safeParse({

@@ -29,7 +29,10 @@ import {
   withFreshDaemon,
 } from '../harness/index.mjs';
 
-async function launchDriverRun(daemon, { adapterId = 'pi', prompt, cwd, sessionId, trustMode = 'full_trust' }) {
+async function launchDriverRun(
+  daemon,
+  { adapterId = 'pi', prompt, cwd, sessionId, trustMode = 'full_trust' },
+) {
   const body = {
     adapterId,
     prompt,
@@ -45,7 +48,7 @@ async function launchDriverRun(daemon, { adapterId = 'pi', prompt, cwd, sessionI
   assert.equal(
     [200, 201, 202].includes(res.status),
     true,
-    `Expected 202 from POST /api/driver-runs, got ${res.status}: ${res.text}`
+    `Expected 202 from POST /api/driver-runs, got ${res.status}: ${res.text}`,
   );
   const runId = res.json?.runId ?? res.json?.id;
   assert.equal(typeof runId, 'string', `Expected runId string in response: ${res.text}`);
@@ -154,14 +157,21 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
       assertMode(tokenPathA, 0o600, 'daemon_token A');
       const tokenA = suiteCtl.daemon.readToken();
       assert.match(tokenA, /^[0-9a-f]{64}$/i, 'daemon_token must be 64 hex chars (256 bits)');
-      assert.ok(new Set(tokenA.toLowerCase()).size >= 8, 'daemon_token must have cryptographic entropy');
+      assert.ok(
+        new Set(tokenA.toLowerCase()).size >= 8,
+        'daemon_token must have cryptographic entropy',
+      );
 
       await withFreshDaemon({ label: 'f4-entropy-b' }, async (daemonB) => {
         const tokenPathB = path.join(daemonB.stateDir, 'daemon_token');
         assertMode(tokenPathB, 0o600, 'daemon_token B');
         const tokenB = daemonB.readToken();
         assert.match(tokenB, /^[0-9a-f]{64}$/i);
-        assert.notEqual(tokenA, tokenB, 'Independent stateDirs must generate distinct random tokens');
+        assert.notEqual(
+          tokenA,
+          tokenB,
+          'Independent stateDirs must generate distinct random tokens',
+        );
       });
     });
 
@@ -175,7 +185,11 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
       assert.equal(meta.host, '127.0.0.1');
       assert.equal(meta.port, daemon.port);
       assert.ok(meta.port >= 1024 && meta.port <= 65535);
-      assert.equal(Number.isNaN(Date.parse(meta.startedAt)), false, 'startedAt must be valid ISO timestamp');
+      assert.equal(
+        Number.isNaN(Date.parse(meta.startedAt)),
+        false,
+        'startedAt must be valid ISO timestamp',
+      );
       assert.equal(typeof meta.version, 'string');
       assert.ok(meta.version.length > 0);
 
@@ -231,7 +245,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
         assert.equal(
           cliRes.json.pid,
           daemonB.pid,
-          'CLI --state-dir must take precedence over AGENT_DELEGATE_STATE_DIR'
+          'CLI --state-dir must take precedence over AGENT_DELEGATE_STATE_DIR',
         );
         assert.notEqual(cliRes.json.pid, suiteCtl.daemon.pid);
       });
@@ -253,7 +267,11 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           tracker: world.tracker,
         });
         const expectedDefaultDir = path.join(world.fakeHome, '.local/state/agent-delegate-v2');
-        assert.equal(fs.existsSync(expectedDefaultDir), true, 'Default ~/.local/state/agent-delegate-v2 must be created');
+        assert.equal(
+          fs.existsSync(expectedDefaultDir),
+          true,
+          'Default ~/.local/state/agent-delegate-v2 must be created',
+        );
         assertMode(expectedDefaultDir, 0o700, 'default stateDir');
         assertMode(path.join(expectedDefaultDir, 'daemon_token'), 0o600, 'default daemon_token');
       } finally {
@@ -270,7 +288,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
       assert.equal(
         fs.existsSync(canonicalDbPath),
         true,
-        'Canonical <stateDir>/state.sqlite must exist (SPEC.md §4.6)'
+        'Canonical <stateDir>/state.sqlite must exist (SPEC.md §4.6)',
       );
 
       const health = await daemon.http.getHealth();
@@ -320,11 +338,13 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           try {
             const checkDb = restarted.openDb({ readOnly: true });
             try {
-              const migNow = normalizeRows(checkDb.prepare('SELECT * FROM schema_migrations').all());
+              const migNow = normalizeRows(
+                checkDb.prepare('SELECT * FROM schema_migrations').all(),
+              );
               assert.equal(
                 migNow.length,
                 mig1.length,
-                'schema_migrations row count must not duplicate on restart'
+                'schema_migrations row count must not duplicate on restart',
               );
               const wsRow = checkDb
                 .prepare('SELECT id, name FROM workspaces WHERE id = ?')
@@ -348,7 +368,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           assert.equal(
             actualTables.has(requiredTable),
             true,
-            `Missing required SQLite table "${requiredTable}". Found: ${[...actualTables].join(', ')}`
+            `Missing required SQLite table "${requiredTable}". Found: ${[...actualTables].join(', ')}`,
           );
         }
       } finally {
@@ -372,7 +392,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           assert.equal(
             eventCols.includes(expectedCol),
             true,
-            `events_log missing column "${expectedCol}" (got ${eventCols.join(', ')})`
+            `events_log missing column "${expectedCol}" (got ${eventCols.join(', ')})`,
           );
         }
 
@@ -399,7 +419,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           assert.equal(
             procCols.includes(expectedCol),
             true,
-            `process_runs missing column "${expectedCol}" (got ${procCols.join(', ')})`
+            `process_runs missing column "${expectedCol}" (got ${procCols.join(', ')})`,
           );
         }
       } finally {
@@ -423,7 +443,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           const r = await daemon.http.getDriverRun(runId);
           return r.status === 200 && r.json?.status === 'completed';
         },
-        { timeoutMs: 12_000, message: `Driver run ${runId} did not complete` }
+        { timeoutMs: 12_000, message: `Driver run ${runId} did not complete` },
       );
 
       let evRows;
@@ -453,7 +473,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
       const copyDb = copyStateDbForIsolatedMutation(
         daemon.stateDir,
         path.join(world.rootDir, 'f5-fk-cascade'),
-        world.tracker
+        world.tracker,
       );
 
       try {
@@ -497,7 +517,10 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           channel_id: 'ch-cascade-1',
           content: 'Hello room',
           ...(msgHasWsCol ? { workspace_id: 'ws-cascade-1' } : {}),
-          ...(msgIdCol && String(msgIdCol.type || '').toUpperCase().includes('INT')
+          ...(msgIdCol &&
+          String(msgIdCol.type || '')
+            .toUpperCase()
+            .includes('INT')
             ? { id: 101 }
             : { id: 'msg-cascade-1' }),
         };
@@ -516,8 +539,16 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
         const msgAfter = copyDb
           .prepare('SELECT COUNT(*) AS cnt FROM messages WHERE channel_id = ?')
           .get('ch-cascade-1');
-        assert.equal(Number(chAfter.cnt), 0, 'Deleting workspace must cascade-delete child channels');
-        assert.equal(Number(msgAfter.cnt), 0, 'Deleting workspace must cascade-delete child messages');
+        assert.equal(
+          Number(chAfter.cnt),
+          0,
+          'Deleting workspace must cascade-delete child channels',
+        );
+        assert.equal(
+          Number(msgAfter.cnt),
+          0,
+          'Deleting workspace must cascade-delete child messages',
+        );
       } finally {
         copyDb.close();
       }
@@ -535,7 +566,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           assert.equal(
             health.json.supervisorBackend,
             expectedBackend,
-            `auto backend must select ${expectedBackend} on ${process.platform}`
+            `auto backend must select ${expectedBackend} on ${process.platform}`,
           );
 
           const doctor = await daemon.http.getDoctor();
@@ -560,7 +591,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           } finally {
             db.close();
           }
-        }
+        },
       );
     });
 
@@ -608,7 +639,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           } finally {
             db.close();
           }
-        }
+        },
       );
     });
 
@@ -642,7 +673,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           } finally {
             db.close();
           }
-        }
+        },
       );
     });
 
@@ -672,7 +703,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
             db.close();
           }
         },
-        { timeoutMs: 8_000, message: 'Expected running process_runs row with live pid' }
+        { timeoutMs: 8_000, message: 'Expected running process_runs row with live pid' },
       );
 
       const abortRes = await daemon.http.abortDriverRun(runId);
@@ -697,8 +728,10 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
       const eventsRes = await daemon.http.getEvents({ afterSeq: seqBefore, limit: 200 });
       const failedEvt = eventsRes.json.events.find((e) => {
         const p = e.payload?.event || e.payload;
-        return (e.event_type?.includes('turn_failed') || p?.type === 'turn_failed') &&
-          (e.run_id === runId || p?.runId === runId);
+        return (
+          (e.event_type?.includes('turn_failed') || p?.type === 'turn_failed') &&
+          (e.run_id === runId || p?.runId === runId)
+        );
       });
       assert.ok(failedEvt, 'Expected turn_failed event after user abort');
       const inner = failedEvt.payload?.event || failedEvt.payload;
@@ -734,7 +767,7 @@ if (args.includes('show-environment')) {
 }
 process.exit(0);
 `,
-        { mode: 0o755 }
+        { mode: 0o755 },
       );
 
       world.writeCliStub(
@@ -770,7 +803,7 @@ child.on('exit', (code, sig) => {
   process.exit(code ?? 0);
 });
 `,
-        { mode: 0o755 }
+        { mode: 0o755 },
       );
 
       // Move shims into dedicated shimBinDir prepended to PATH
@@ -800,10 +833,13 @@ child.on('exit', (code, sig) => {
           prompt: '[scenario:happy-chat] systemd tier check',
           cwd: repo.repoDir,
         });
-        await eventually(async () => {
-          const r = await daemon.http.getDriverRun(runId);
-          return r.json?.status === 'completed';
-        }, { timeoutMs: 12_000 });
+        await eventually(
+          async () => {
+            const r = await daemon.http.getDriverRun(runId);
+            return r.json?.status === 'completed';
+          },
+          { timeoutMs: 12_000 },
+        );
 
         assert.equal(fs.existsSync(argvLogPath), true, 'systemd-run shim must be invoked');
         const loggedCalls = fs
@@ -877,7 +913,10 @@ child.on('exit', (code, sig) => {
             ['aborted', 'failed', 'stopped', 'cancelled'].includes(rH.json?.status)
           );
         },
-        { timeoutMs: 12_000, message: 'Expected sibling runs to finish completed while hung run aborted' }
+        {
+          timeoutMs: 12_000,
+          message: 'Expected sibling runs to finish completed while hung run aborted',
+        },
       );
     });
   });

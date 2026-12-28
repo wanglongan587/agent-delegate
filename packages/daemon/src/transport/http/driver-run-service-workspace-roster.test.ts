@@ -61,8 +61,20 @@ function makeSpyDriver(adapterId: 'claude-code' | 'pi'): SpyDriver {
       calls.push(req);
       const ts = new Date().toISOString();
       async function* events(): AsyncIterableIterator<CanonicalAgentEvent> {
-        yield createCanonicalEvent({ type: 'turn_started', runId: req.runId, sessionId: req.sessionId, timestamp: ts, adapterId });
-        yield createCanonicalEvent({ type: 'turn_completed', runId: req.runId, sessionId: req.sessionId, timestamp: ts, nativeSessionId: 'nat_1' });
+        yield createCanonicalEvent({
+          type: 'turn_started',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          adapterId,
+        });
+        yield createCanonicalEvent({
+          type: 'turn_completed',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          nativeSessionId: 'nat_1',
+        });
       }
       const result: Promise<DriverTurnResult> = Promise.resolve({
         runId: req.runId,
@@ -106,21 +118,41 @@ async function waitTerminal(service: DriverRunService, runId: string): Promise<v
 
 describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000 }, () => {
   it('assertSafeCliFlagValue: allowMultiline permits \\n/\\r/\\t while rejecting NUL/ESC; default rejects newlines', () => {
-    assert.throws(() => assertSafeCliFlagValue('line1\nline2', 'systemPrompt', { allowLeadingDash: true }), InvalidSessionIdError);
-    assert.throws(() => assertSafeCliFlagValue('line1\rline2', 'systemPrompt', { allowLeadingDash: true }), InvalidSessionIdError);
-    assert.throws(() => assertSafeCliFlagValue('col1\tcol2', 'systemPrompt', { allowLeadingDash: true }), InvalidSessionIdError);
-
-    const multiline = '## Role & Persona\n\n- Senior Engineer\r\n\tIndented';
-    assert.equal(
-      assertSafeCliFlagValue(multiline, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true }),
-      multiline,
-    );
     assert.throws(
-      () => assertSafeCliFlagValue('bad\x00nul', 'systemPrompt', { allowLeadingDash: true, allowMultiline: true }),
+      () => assertSafeCliFlagValue('line1\nline2', 'systemPrompt', { allowLeadingDash: true }),
       InvalidSessionIdError,
     );
     assert.throws(
-      () => assertSafeCliFlagValue('bad\x1besc', 'systemPrompt', { allowLeadingDash: true, allowMultiline: true }),
+      () => assertSafeCliFlagValue('line1\rline2', 'systemPrompt', { allowLeadingDash: true }),
+      InvalidSessionIdError,
+    );
+    assert.throws(
+      () => assertSafeCliFlagValue('col1\tcol2', 'systemPrompt', { allowLeadingDash: true }),
+      InvalidSessionIdError,
+    );
+
+    const multiline = '## Role & Persona\n\n- Senior Engineer\r\n\tIndented';
+    assert.equal(
+      assertSafeCliFlagValue(multiline, 'systemPrompt', {
+        allowLeadingDash: true,
+        allowMultiline: true,
+      }),
+      multiline,
+    );
+    assert.throws(
+      () =>
+        assertSafeCliFlagValue('bad\x00nul', 'systemPrompt', {
+          allowLeadingDash: true,
+          allowMultiline: true,
+        }),
+      InvalidSessionIdError,
+    );
+    assert.throws(
+      () =>
+        assertSafeCliFlagValue('bad\x1besc', 'systemPrompt', {
+          allowLeadingDash: true,
+          allowMultiline: true,
+        }),
       InvalidSessionIdError,
     );
   });
@@ -130,7 +162,10 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     const stateDir = path.join(tmp, 'state');
     const { paths, daemonToken } = initializeStateRoot(stateDir);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -140,7 +175,11 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     registry.register(claudeSpy);
     registry.register(piSpy);
 
-    const workspaceService = new WorkspaceService({ statePaths: paths, workspacesRepo: store.repos.workspaces, eventBus });
+    const workspaceService = new WorkspaceService({
+      statePaths: paths,
+      workspacesRepo: store.repos.workspaces,
+      eventBus,
+    });
     const skillService = new SkillService({
       statePaths: paths,
       skillsRepo: store.repos.skillsIndex,
@@ -182,8 +221,14 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       });
       workspaceService.updateWorkspaceMemory(ws.id, { contentMarkdown: 'WS_MEM_ALPHA' });
 
-      const skillA = skillService.createSkill({ name: 'skill-alpha', contentMarkdown: '# Alpha\nUse alpha.' });
-      const skillB = skillService.createSkill({ name: 'skill-beta', contentMarkdown: '# Beta\nUse beta.' });
+      const skillA = skillService.createSkill({
+        name: 'skill-alpha',
+        contentMarkdown: '# Alpha\nUse alpha.',
+      });
+      const skillB = skillService.createSkill({
+        name: 'skill-beta',
+        contentMarkdown: '# Beta\nUse beta.',
+      });
       const extraSkillDir = path.join(tmp, 'explicit-skill');
       fs.mkdirSync(extraSkillDir, { recursive: true });
       fs.writeFileSync(path.join(extraSkillDir, 'SKILL.md'), '# Explicit\n', 'utf8');
@@ -196,7 +241,9 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
         model: 'anthropic/claude-sonnet-4-5',
         personaPrompt: 'You are an expert backend verifier.',
         skillIds: [skillA.id],
-        mcpRefs: [{ id: 'docs-mcp', transport: 'streamable_http', url: 'https://example.test/mcp' }],
+        mcpRefs: [
+          { id: 'docs-mcp', transport: 'streamable_http', url: 'https://example.test/mcp' },
+        ],
         defaultTrustMode: 'strict',
         enabled: true,
       });
@@ -275,7 +322,8 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       });
       await assert.rejects(
         () => service.create({ rosterAgentId: disabled.id, prompt: 'blocked' }),
-        (err: unknown) => err instanceof DriverRunServiceError && err.code === 'ROSTER_AGENT_DISABLED',
+        (err: unknown) =>
+          err instanceof DriverRunServiceError && err.code === 'ROSTER_AGENT_DISABLED',
       );
       const bypassed = await service.create(
         { rosterAgentId: disabled.id, prompt: 'allowed' },
@@ -287,10 +335,12 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       // Missing rosterAgentId -> ROSTER_AGENT_NOT_FOUND; missing skillId -> UNKNOWN_SKILL
       await assert.rejects(
         () => service.create({ rosterAgentId: 'agent_does_not_exist', prompt: 'x' }),
-        (err: unknown) => err instanceof DriverRunServiceError && err.code === 'ROSTER_AGENT_NOT_FOUND',
+        (err: unknown) =>
+          err instanceof DriverRunServiceError && err.code === 'ROSTER_AGENT_NOT_FOUND',
       );
       await assert.rejects(
-        () => service.create({ adapterId: 'claude-code', skillIds: ['skill_missing'], prompt: 'x' }),
+        () =>
+          service.create({ adapterId: 'claude-code', skillIds: ['skill_missing'], prompt: 'x' }),
         (err: unknown) => err instanceof DriverRunServiceError && err.code === 'UNKNOWN_SKILL',
       );
 
@@ -312,8 +362,8 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
         contentMarkdown: '# Vanished\n',
       });
       fs.rmSync(path.dirname(deletedDiskSkill.skillMdPath), { recursive: true, force: true });
-      await assert.rejects(
-        () => service.create({ adapterId: 'claude-code', skillIds: [deletedDiskSkill.id], prompt: 'x' }),
+      await assert.rejects(() =>
+        service.create({ adapterId: 'claude-code', skillIds: [deletedDiskSkill.id], prompt: 'x' }),
       );
     } finally {
       await service.disposeAll();
@@ -334,7 +384,10 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       eventsRepo: store.repos.eventsLog,
       env: { ...process.env, AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group' },
     });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -346,7 +399,11 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       broker,
       keepMcpSessionAcrossTurns: true,
       userHomeDir: tmp,
-      env: { PATH: process.env['PATH'] ?? '', HOME: tmp, AGENT_DELEGATE_CLAUDE_BIN: FAKE_BINS['claude-code'] },
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        HOME: tmp,
+        AGENT_DELEGATE_CLAUDE_BIN: FAKE_BINS['claude-code'],
+      },
     });
     const piDriver = new PiDriver({
       supervisor,
@@ -409,7 +466,11 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
         { mcpSessionRole: 'planner' },
       );
       await waitTerminal(service, claudeRun.runId);
-      assert.equal(service.get(claudeRun.runId)?.status, 'completed', service.get(claudeRun.runId)?.error ?? '');
+      assert.equal(
+        service.get(claudeRun.runId)?.status,
+        'completed',
+        service.get(claudeRun.runId)?.error ?? '',
+      );
       // ClaudeCodeDriver re-registered MCP session during startTurn — must preserve 'planner'
       assert.equal(mcpServer.getSession(claudeRun.sessionId)?.mcpSessionRole, 'planner');
 
@@ -418,7 +479,11 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
         prompt: '[scenario:happy-chat] execute',
       });
       await waitTerminal(service, piRun.runId);
-      assert.equal(service.get(piRun.runId)?.status, 'completed', service.get(piRun.runId)?.error ?? '');
+      assert.equal(
+        service.get(piRun.runId)?.status,
+        'completed',
+        service.get(piRun.runId)?.error ?? '',
+      );
 
       // Direct ClaudeCodeDriver session preservation: pre-registered 'group_member' stays 'group_member'
       // when ClaudeCodeDriver.startTurn() re-registers without req.mcpSessionRole.
@@ -445,7 +510,11 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
         mcpConfigPath: preRegSb.mcpConfigPath,
         mcpEndpointUrl: preRegSb.mcpUrl,
         sessionMcpToken: preRegSb.sessionMcpToken,
-        env: { PATH: process.env['PATH'] ?? '', HOME: tmp, AGENT_DELEGATE_CLAUDE_BIN: FAKE_BINS['claude-code'] },
+        env: {
+          PATH: process.env['PATH'] ?? '',
+          HOME: tmp,
+          AGENT_DELEGATE_CLAUDE_BIN: FAKE_BINS['claude-code'],
+        },
       });
       const directRes = await directHandle.result;
       assert.equal(directRes.status, 'completed', directRes.errorMessage ?? '');
@@ -464,7 +533,10 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-citation-'));
     const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
@@ -510,7 +582,13 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
           sessionId: req.sessionId,
           adapterId: 'claude-code',
           events: (async function* () {
-            yield { type: 'turn_started', runId: req.runId, sessionId: req.sessionId, timestamp: ts, adapterId: 'claude-code' };
+            yield {
+              type: 'turn_started',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: ts,
+              adapterId: 'claude-code',
+            };
             yield {
               type: 'tool_call_started',
               runId: req.runId,
@@ -532,7 +610,13 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
               category: 'edit',
               input: { file_path: 'src/huge.ts', content: giantContent },
             };
-            yield { type: 'turn_completed', runId: req.runId, sessionId: req.sessionId, timestamp: ts, nativeSessionId: 'nat_cit' };
+            yield {
+              type: 'turn_completed',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: ts,
+              nativeSessionId: 'nat_cit',
+            };
           })(),
           result: Promise.resolve({
             runId: req.runId,
@@ -572,9 +656,23 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
     try {
       const repoDir = path.join(tmp, 'repo');
       fs.mkdirSync(repoDir, { recursive: true });
-      const wsGit = store.repos.workspaces.create({ id: 'ws_cit_git', name: 'Git', kind: 'git', repoPath: repoDir });
-      const wsFolder = store.repos.workspaces.create({ id: 'ws_cit_fld', name: 'Folder', kind: 'folder', repoPath: repoDir });
-      const wsVirt = store.repos.workspaces.create({ id: 'ws_cit_vrt', name: 'Virt', kind: 'virtual' });
+      const wsGit = store.repos.workspaces.create({
+        id: 'ws_cit_git',
+        name: 'Git',
+        kind: 'git',
+        repoPath: repoDir,
+      });
+      const wsFolder = store.repos.workspaces.create({
+        id: 'ws_cit_fld',
+        name: 'Folder',
+        kind: 'folder',
+        repoPath: repoDir,
+      });
+      const wsVirt = store.repos.workspaces.create({
+        id: 'ws_cit_vrt',
+        name: 'Virt',
+        kind: 'virtual',
+      });
 
       const busEvents: Array<{ type: string; payload: unknown }> = [];
       const unsub = eventBus.addListener((env) => {
@@ -587,10 +685,18 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       );
       await waitTerminal(service, rGit.runId);
 
-      const rFolder = await service.create({ adapterId: 'claude-code', workspaceId: wsFolder.id, prompt: 'go' });
+      const rFolder = await service.create({
+        adapterId: 'claude-code',
+        workspaceId: wsFolder.id,
+        prompt: 'go',
+      });
       await waitTerminal(service, rFolder.runId);
 
-      const rVirt = await service.create({ adapterId: 'claude-code', workspaceId: wsVirt.id, prompt: 'go' });
+      const rVirt = await service.create({
+        adapterId: 'claude-code',
+        workspaceId: wsVirt.id,
+        prompt: 'go',
+      });
       await waitTerminal(service, rVirt.runId);
       unsub();
 
@@ -604,8 +710,14 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       assert.equal(service.getEventsForRun('non_existent_run'), null);
       const memEvents = service.getEventsForRun(rGit.runId);
       assert.ok(memEvents !== null);
-      const startedEv = memEvents.find((e) => e.type === 'tool_call_started') as { input?: unknown; inputTruncated?: boolean };
-      const updatedEv = memEvents.find((e) => e.type === 'tool_call_updated') as { input?: unknown; inputTruncated?: boolean };
+      const startedEv = memEvents.find((e) => e.type === 'tool_call_started') as {
+        input?: unknown;
+        inputTruncated?: boolean;
+      };
+      const updatedEv = memEvents.find((e) => e.type === 'tool_call_updated') as {
+        input?: unknown;
+        inputTruncated?: boolean;
+      };
       assert.equal(startedEv.inputTruncated, true);
       assert.equal(updatedEv.inputTruncated, true);
       assert.ok(Buffer.byteLength(JSON.stringify(startedEv.input), 'utf8') <= 65_536);

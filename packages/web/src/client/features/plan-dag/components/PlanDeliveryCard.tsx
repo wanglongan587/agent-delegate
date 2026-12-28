@@ -36,11 +36,7 @@ function ceremonyFlagKey(planId: string): string {
  * reduced-motion（含系统设置动态切换）下退化为静态（不播）；已播过（sessionStorage 记忆，
  * 仅在 rAF 实际开播时落盘）直接静态。
  */
-function useDeliveryCeremony(
-  planId: string,
-  armed: boolean,
-  subtaskCount: number,
-): CeremonyState {
+function useDeliveryCeremony(planId: string, armed: boolean, subtaskCount: number): CeremonyState {
   const [state, setState] = useState<CeremonyState>(() => {
     if (!armed || prefersReducedMotion()) {
       return 'static';
@@ -57,7 +53,10 @@ function useDeliveryCeremony(
 
   // 监听系统 prefers-reduced-motion 动态变化（M02-039）
   useEffect(() => {
-    if (typeof globalThis.window === 'undefined' || typeof globalThis.window.matchMedia !== 'function') {
+    if (
+      typeof globalThis.window === 'undefined' ||
+      typeof globalThis.window.matchMedia !== 'function'
+    ) {
       return;
     }
     const mql = globalThis.window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -166,9 +165,7 @@ export function PlanDeliveryCard({
   const worktreeCleanedByPlanId = usePlanStore((s) => s.worktreeCleanedByPlanId);
 
   const reviewMatchesThisPlan =
-    reviewPlanId === plan.id &&
-    reviewWorkspaceId === workspaceId &&
-    reviewChannelId === channelId;
+    reviewPlanId === plan.id && reviewWorkspaceId === workspaceId && reviewChannelId === channelId;
   const diff = reviewMatchesThisPlan ? rawDiff : null;
   const reviewLoadStatus = reviewMatchesThisPlan ? rawLoadStatus : 'idle';
   const reviewLoading = reviewMatchesThisPlan ? rawLoading : false;
@@ -222,11 +219,7 @@ export function PlanDeliveryCard({
 
   const handleOpenDropDialogGuarded = (): void => {
     const s = useReviewStore.getState();
-    if (
-      s.planId === plan.id &&
-      s.workspaceId === workspaceId &&
-      s.channelId === channelId
-    ) {
+    if (s.planId === plan.id && s.workspaceId === workspaceId && s.channelId === channelId) {
       if (s.loadStatus === 'loaded' && !s.loading && detail !== undefined) {
         openDropDialog();
       }
@@ -247,7 +240,10 @@ export function PlanDeliveryCard({
     });
   };
 
-  const totals = useMemo(() => computeReviewTotals(diff?.files ?? [], decisions), [diff, decisions]);
+  const totals = useMemo(
+    () => computeReviewTotals(diff?.files ?? [], decisions),
+    [diff, decisions],
+  );
   const rawTotals = useMemo(
     () => (diff !== null ? computeRawDiffTotals(diff.files) : null),
     [diff],
@@ -284,7 +280,8 @@ export function PlanDeliveryCard({
     : 0;
   const targetBranch = plan.targetBranch ?? 'main';
   const gate = resolveFullMergeGate({
-    delivery: plan.status === 'merged' ? 'merged' : plan.status === 'cancelled' ? 'dropped' : 'pending',
+    delivery:
+      plan.status === 'merged' ? 'merged' : plan.status === 'cancelled' ? 'dropped' : 'pending',
     planStatus: plan.status,
     readinessKnown,
     conflictCheckSupported: readiness?.conflictCheckSupported ?? false,
@@ -354,9 +351,7 @@ export function PlanDeliveryCard({
               ? ` · merge commit ${commitSha}`
               : ' · commit SHA 未知'
             : ''}
-          {mergeMeta?.retainedIntegrationWorktreePath
-            ? ' · 被拒 hunk 仍留在集成工作树'
-            : ''}
+          {mergeMeta?.retainedIntegrationWorktreePath ? ' · 被拒 hunk 仍留在集成工作树' : ''}
         </span>
       </div>
     );
@@ -384,7 +379,7 @@ export function PlanDeliveryCard({
       (receipt?.cleanedWorktreePaths !== null &&
         receipt?.cleanedWorktreePaths !== undefined &&
         receipt.cleanedWorktreePaths.length > 0) ||
-      receipt?.worktreeCleanedAt !== null && receipt?.worktreeCleanedAt !== undefined ||
+      (receipt?.worktreeCleanedAt !== null && receipt?.worktreeCleanedAt !== undefined) ||
       worktreeCleanedByPlanId[plan.id] !== undefined ||
       detail?.integrationWorktree?.status === 'cleaned';
     const explicitUncleaned =
@@ -395,9 +390,7 @@ export function PlanDeliveryCard({
       worktreeCleanedByPlanId[plan.id] === undefined;
     const rawStats = receipt?.rawTotals ?? receipt?.plannedTotals;
     const statsNote =
-      rawStats !== null && rawStats !== undefined
-        ? `（+${rawStats.add} −${rawStats.del}）`
-        : '';
+      rawStats !== null && rawStats !== undefined ? `（+${rawStats.add} −${rawStats.del}）` : '';
     return (
       <div className="delivery-receipt delivery-receipt--dropped" role="status">
         <X size={14} strokeWidth={2} aria-hidden="true" />
@@ -467,7 +460,9 @@ export function PlanDeliveryCard({
           className="btn btn-sm btn-ghost"
           title="刷新冲突检测"
           aria-label="刷新冲突检测"
-          onClick={() => { void refreshReadiness(); }}
+          onClick={() => {
+            void refreshReadiness();
+          }}
         >
           <RefreshCw size={13} strokeWidth={1.6} />
         </button>
@@ -480,7 +475,9 @@ export function PlanDeliveryCard({
             <>
               +{totals.add} −{totals.del}
               {totals.rejected > 0 && rawTotals !== null ? (
-                <span className="muted">（原始 +{rawTotals.add} −{rawTotals.del}）</span>
+                <span className="muted">
+                  （原始 +{rawTotals.add} −{rawTotals.del}）
+                </span>
               ) : null}
             </>
           ) : reviewDataFailed ? (
@@ -489,8 +486,12 @@ export function PlanDeliveryCard({
             '读取中…'
           )}
         </span>
-        <span className="delivery-evidence-item"><b>子任务</b> {doneCount}/{subtasks.length} 完成</span>
-        <span className="delivery-evidence-item"><b>验证</b> {verifyValue}</span>
+        <span className="delivery-evidence-item">
+          <b>子任务</b> {doneCount}/{subtasks.length} 完成
+        </span>
+        <span className="delivery-evidence-item">
+          <b>验证</b> {verifyValue}
+        </span>
         <span className="delivery-evidence-item">本次共叫你 {calledCount} 次</span>
       </div>
 
@@ -543,7 +544,12 @@ export function PlanDeliveryCard({
           <span>{verifyFailedCount} 个子任务验证失败</span>
           <span className="delivery-fail-actions">
             <label className="delivery-check muted">
-              <input id="delivery-override-verify" type="checkbox" checked={forceMerge} onChange={(e) => setForceMerge(e.target.checked)} />
+              <input
+                id="delivery-override-verify"
+                type="checkbox"
+                checked={forceMerge}
+                onChange={(e) => setForceMerge(e.target.checked)}
+              />
               我知道测试没过，仍要合入
             </label>
           </span>
@@ -569,7 +575,9 @@ export function PlanDeliveryCard({
                   .continueSubtask(st.id)
                   .catch((err) => {
                     setConflictActionError(
-                      err instanceof Error ? err.message : `重跑子任务「${st.title}」失败，请重试。`,
+                      err instanceof Error
+                        ? err.message
+                        : `重跑子任务「${st.title}」失败，请重试。`,
                     );
                   })
                   .finally(() => {
@@ -617,11 +625,15 @@ export function PlanDeliveryCard({
               type="button"
               className="btn btn-sm"
               disabled={askingConflict}
-              onClick={() => { void askAgentResolveConflict(); }}
+              onClick={() => {
+                void askAgentResolveConflict();
+              }}
             >
               {askingConflict ? '发送中…' : '让 agent 解冲突'}
             </button>
-            <button type="button" className="btn btn-sm" onClick={onOpenReview}>看冲突</button>
+            <button type="button" className="btn btn-sm" onClick={onOpenReview}>
+              看冲突
+            </button>
             <button
               type="button"
               className="btn btn-sm btn-danger"
@@ -684,7 +696,7 @@ export function PlanDeliveryCard({
           id="btn-delivery-merge"
           className={`btn${gate.canMerge ? ' btn--verify' : ''}`}
           disabled={!gate.canMerge || applying}
-          title={gate.canMerge ? undefined : gate.reason ?? undefined}
+          title={gate.canMerge ? undefined : (gate.reason ?? undefined)}
           onClick={handleOpenMergeDialogGuarded}
         >
           {isFolderDelivery ? '确认交付' : `合入到 ${targetBranch}`}
@@ -697,7 +709,9 @@ export function PlanDeliveryCard({
           <>本地目录工作区无 Git 分支回滚；确认后将把本次计划标记为已完成交付。</>
         ) : (
           <>
-            合入 = 在 {targetBranch} 上生成 1 个 merge commit。<b>合入前</b>可按 hunk 接受/拒绝（部分合入）；<b>合入后</b>只能整批 <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。
+            合入 = 在 {targetBranch} 上生成 1 个 merge commit。<b>合入前</b>可按 hunk
+            接受/拒绝（部分合入）；<b>合入后</b>只能整批{' '}
+            <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。
           </>
         )}
       </div>

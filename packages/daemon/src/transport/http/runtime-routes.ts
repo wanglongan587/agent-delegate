@@ -21,11 +21,7 @@ import { DaemonServiceError } from '../../application/workspaces/index.js';
 import type { ChannelQueueService } from '../../application/workspaces/channel-queue-service.js';
 import { DriverRunServiceError, type DriverRunService } from '../../application/runs/index.js';
 import { HttpRequestError } from './http-utils.js';
-import type {
-  DaemonRequestContext,
-  DaemonRouteDefinition,
-  DaemonRouteHandler,
-} from './types.js';
+import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 export interface V4RuntimeRouteDeps {
   readonly modelProbe: Pick<ModelProbeService, 'getModels'>;
@@ -138,25 +134,23 @@ function ensureUniqueQueryParams(searchParams: URLSearchParams, keys: readonly s
 /**
  * Registers V4 runtime REST routes (`auth: 'daemon_bearer'`).
  */
-export function createV4RuntimeRoutes(
-  deps: V4RuntimeRouteDeps,
-): readonly DaemonRouteDefinition[] {
+export function createV4RuntimeRoutes(deps: V4RuntimeRouteDeps): readonly DaemonRouteDefinition[] {
   const defaultMaxBytes = deps.defaultBodyMaxBytes ?? DEFAULT_V4_BODY_MAX_BYTES;
   const steerResumeWaitMs = deps.steerResumeWaitMs ?? DEFAULT_STEER_RESUME_WAIT_MS;
   const now = deps.now ?? (() => new Date().toISOString());
   const isStoreOpen = deps.isStoreOpen ?? (() => true);
 
   const channelSteerQueues = new Map<string, Promise<void>>();
-  const withChannelSteerLock = async <T>(
-    channelId: string,
-    fn: () => Promise<T>,
-  ): Promise<T> => {
+  const withChannelSteerLock = async <T>(channelId: string, fn: () => Promise<T>): Promise<T> => {
     const prev = channelSteerQueues.get(channelId) ?? Promise.resolve();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const tail = prev.then(() => gate, () => gate);
+    const tail = prev.then(
+      () => gate,
+      () => gate,
+    );
     channelSteerQueues.set(channelId, tail);
     await prev.catch(() => undefined);
     try {
@@ -293,10 +287,7 @@ export function createV4RuntimeRoutes(
             let mode: 'native' | 'abort_resume' = forceAbortResume ? 'abort_resume' : 'native';
             if (!forceAbortResume) {
               try {
-                const steerRes = await deps.driverRunService.steerRun(
-                  activeRun.runId,
-                  body.prompt,
-                );
+                const steerRes = await deps.driverRunService.steerRun(activeRun.runId, body.prompt);
                 if (steerRes.mode === 'unsupported') {
                   mode = 'abort_resume';
                 }
@@ -467,11 +458,7 @@ export function createV4RuntimeRoutes(
 
         const channel = deps.channelsRepo.findById(channelId);
         if (channel === null) {
-          throw new HttpRequestError(
-            404,
-            'CHANNEL_NOT_FOUND',
-            `Channel "${channelId}" not found.`,
-          );
+          throw new HttpRequestError(404, 'CHANNEL_NOT_FOUND', `Channel "${channelId}" not found.`);
         }
 
         if (body.roleId !== undefined && body.roleId !== null) {
@@ -505,9 +492,7 @@ export function createV4RuntimeRoutes(
           ...(body.mentionedSkillIds !== undefined
             ? { mentionedSkillIds: body.mentionedSkillIds }
             : {}),
-          ...(body.attachmentIds !== undefined
-            ? { attachmentIds: body.attachmentIds }
-            : {}),
+          ...(body.attachmentIds !== undefined ? { attachmentIds: body.attachmentIds } : {}),
           ...(body.adapterOverride !== undefined ? { adapterOverride: body.adapterOverride } : {}),
           ...(body.modelOverride !== undefined ? { modelOverride: body.modelOverride } : {}),
           ...(body.effortOverride !== undefined ? { effortOverride: body.effortOverride } : {}),
@@ -534,11 +519,7 @@ export function createV4RuntimeRoutes(
         const channelId = requireParamId(ctx, 'id', 'channel');
         const channel = deps.channelsRepo.findById(channelId);
         if (channel === null) {
-          throw new HttpRequestError(
-            404,
-            'CHANNEL_NOT_FOUND',
-            `Channel "${channelId}" not found.`,
-          );
+          throw new HttpRequestError(404, 'CHANNEL_NOT_FOUND', `Channel "${channelId}" not found.`);
         }
 
         const clearedQueueCount = deps.channelQueue.clear(channel.id, channel.workspaceId);

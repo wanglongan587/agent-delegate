@@ -86,7 +86,8 @@ async function createDomCtx() {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>)['PointerEvent'] ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -311,18 +312,26 @@ describe('Composer image input & message image rendering', () => {
       await dom.render(createElement(CenterStream));
 
       // Open unified '+' menu -> attach image button is accessible inside it and Send starts disabled.
-      const moreTrigger = dom.container.querySelector('[data-composer-overflow-trigger="true"]') as HTMLButtonElement | null;
+      const moreTrigger = dom.container.querySelector(
+        '[data-composer-overflow-trigger="true"]',
+      ) as HTMLButtonElement | null;
       assert.ok(moreTrigger !== null, 'Unified + menu trigger should be rendered');
       await dom.click(moreTrigger);
-      const attachBtn = globalThis.document.querySelector('#btn-composer-attach-image') as HTMLButtonElement | null;
+      const attachBtn = globalThis.document.querySelector(
+        '#btn-composer-attach-image',
+      ) as HTMLButtonElement | null;
       assert.ok(attachBtn !== null, 'Attach image button should be rendered inside + menu');
 
-      const sendBtn = dom.container.querySelector('.composer-primary-cta') as HTMLButtonElement | null;
+      const sendBtn = dom.container.querySelector(
+        '.composer-primary-cta',
+      ) as HTMLButtonElement | null;
       assert.ok(sendBtn !== null);
       assert.equal(sendBtn.disabled, true);
 
       // Select an unsupported file -> shows accessible error banner.
-      const fileInput = dom.container.querySelector('input[type="file"]') as HTMLInputElement | null;
+      const fileInput = dom.container.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement | null;
       assert.ok(fileInput !== null);
       const badFile = new File([new Uint8Array([1, 2, 3])], 'notes.txt', { type: 'text/plain' });
       Object.defineProperty(fileInput, 'files', {
@@ -412,7 +421,9 @@ describe('Composer image input & message image rendering', () => {
       assert.match(alertText, /empty\.png.*内容为空/);
 
       // Removing the valid image must NOT clear unrelated format/empty errors.
-      const removeBtn = dom.container.querySelector('.composer-attachment-remove') as HTMLButtonElement;
+      const removeBtn = dom.container.querySelector(
+        '.composer-attachment-remove',
+      ) as HTMLButtonElement;
       assert.ok(removeBtn);
       await dom.click(removeBtn);
       assert.equal(dom.container.querySelectorAll('.composer-attachment-item').length, 0);

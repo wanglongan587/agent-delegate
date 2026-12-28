@@ -111,7 +111,11 @@ async function createDomCtx(): Promise<DomCtx> {
     async pressKey(target, key) {
       await act(async () => {
         target.dispatchEvent(
-          new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }) as unknown as Event,
+          new win.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }) as unknown as Event,
         );
         await flushMicrotasks();
       });
@@ -288,8 +292,16 @@ describe('Audit Parity Regressions (Findings 1–6, HEAD Freshness, Esc & Revert
 
   it('Finding 1 (store): InboxView marks zero badge as 0? when scan is incomplete and daemon reports missing runs', async () => {
     useInboxStore.getState().reset();
-    useAppStore.setState({ authStatus: 'authenticated', workspaces: [gitWorkspace], selectedWorkspaceId: gitWorkspace.id, rosterAgents: [sampleAgent] });
-    useChatStore.setState({ channelsByWorkspace: { [gitWorkspace.id]: [sampleChannel] }, selectedChannelId: sampleChannel.id });
+    useAppStore.setState({
+      authStatus: 'authenticated',
+      workspaces: [gitWorkspace],
+      selectedWorkspaceId: gitWorkspace.id,
+      rosterAgents: [sampleAgent],
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { [gitWorkspace.id]: [sampleChannel] },
+      selectedChannelId: sampleChannel.id,
+    });
     useInboxStore.setState({
       activeRunsCoverage: {
         complete: false,
@@ -324,19 +336,39 @@ describe('Audit Parity Regressions (Findings 1–6, HEAD Freshness, Esc & Revert
     assert.equal(getVocab(gitWorkspace).standaloneTargetLabel, 'main');
 
     assert.equal(
-      resolveWorkspaceHead({ ...gitWorkspace, gitHeadState: 'detached', currentBranch: null, gitHeadSha: 'deadbeef' }).label,
+      resolveWorkspaceHead({
+        ...gitWorkspace,
+        gitHeadState: 'detached',
+        currentBranch: null,
+        gitHeadSha: 'deadbeef',
+      }).label,
       'HEAD@deadbeef',
     );
     assert.equal(
-      resolveWorkspaceHead({ ...gitWorkspace, gitHeadState: 'unborn', currentBranch: null, gitHeadSha: null }).label,
+      resolveWorkspaceHead({
+        ...gitWorkspace,
+        gitHeadState: 'unborn',
+        currentBranch: null,
+        gitHeadSha: null,
+      }).label,
       '未初始化分支',
     );
     assert.equal(
-      resolveWorkspaceHead({ ...gitWorkspace, gitHeadState: 'not_git', currentBranch: null, gitHeadSha: null }).isError,
+      resolveWorkspaceHead({
+        ...gitWorkspace,
+        gitHeadState: 'not_git',
+        currentBranch: null,
+        gitHeadSha: null,
+      }).isError,
       true,
     );
     assert.equal(
-      resolveWorkspaceHead({ ...gitWorkspace, gitHeadState: 'error', currentBranch: null, gitHeadSha: null }).label,
+      resolveWorkspaceHead({
+        ...gitWorkspace,
+        gitHeadState: 'error',
+        currentBranch: null,
+        gitHeadSha: null,
+      }).label,
       '分支读取失败',
     );
   });
@@ -356,7 +388,8 @@ describe('Audit Parity Regressions (Findings 1–6, HEAD Freshness, Esc & Revert
         category: 'search' as const,
         summary: 'normalizeLineEndings · src/parser.ts',
         targetPaths: ['src/parser.ts'],
-        outputPreview: 'src/parser.ts:10:normalizeLineEndings\nsrc/parser.ts:20:normalizeLineEndings',
+        outputPreview:
+          'src/parser.ts:10:normalizeLineEndings\nsrc/parser.ts:20:normalizeLineEndings',
         outputTruncated: true,
         isError: false,
         status: 'finished' as const,
@@ -419,9 +452,9 @@ describe('Audit Parity Regressions (Findings 1–6, HEAD Freshness, Esc & Revert
       assert.match(dom.container.textContent ?? '', /参数不可用/);
 
       // Expand Grep row and trigger 410 OUTPUT_EVICTED fallback
-      const grepRow = Array.from(dom.container.querySelectorAll('.turn-tool-row--interactive')).find((el) =>
-        (el.textContent ?? '').includes('2 hits'),
-      )!;
+      const grepRow = Array.from(
+        dom.container.querySelectorAll('.turn-tool-row--interactive'),
+      ).find((el) => (el.textContent ?? '').includes('2 hits'))!;
       await dom.click(grepRow);
       assert.ok(dom.container.querySelector('[data-testid="tool-detail-t_grep"]'));
       const fullBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
@@ -604,7 +637,10 @@ describe('Audit Parity Regressions (Findings 1–6, HEAD Freshness, Esc & Revert
       scopedDiffsByKey: {},
       scopedDiffFullByKey: {},
     });
-    useChatStore.setState({ channelsByWorkspace: { [gitWorkspace.id]: [sampleChannel] }, selectedChannelId: sampleChannel.id });
+    useChatStore.setState({
+      channelsByWorkspace: { [gitWorkspace.id]: [sampleChannel] },
+      selectedChannelId: sampleChannel.id,
+    });
     usePlanStore.setState({ plansByWorkspace: { [gitWorkspace.id]: [] }, planDetailsById: {} });
     useReviewStore.getState().closeReview();
     useWorkbenchStore.getState().openAllChangesTab(sampleChannel.id);
@@ -700,14 +736,26 @@ describe('Audit Parity Regressions (Findings 1–6, HEAD Freshness, Esc & Revert
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(CenterEditorialStream));
-      assert.equal(dom.container.querySelector('.v6-header-status'), null, 'Idle non-plan thread must hide redundant 已完成 chip');
+      assert.equal(
+        dom.container.querySelector('.v6-header-status'),
+        null,
+        'Idle non-plan thread must hide redundant 已完成 chip',
+      );
       const head = dom.container.querySelector('.v6-agent-turn-head')!;
-      assert.equal(head.querySelector('.turn-thinking-header'), null, 'Thinking + tools must merge into a single trigger');
+      assert.equal(
+        head.querySelector('.turn-thinking-header'),
+        null,
+        'Thinking + tools must merge into a single trigger',
+      );
       assert.equal(head.querySelectorAll('button.turn-tool-group-toggle').length, 1);
 
       // Copy button failure feedback when clipboard rejects
       Object.defineProperty(dom.win.navigator, 'clipboard', {
-        value: { writeText: async () => { throw new Error('denied'); } },
+        value: {
+          writeText: async () => {
+            throw new Error('denied');
+          },
+        },
         configurable: true,
       });
       const copyBtn = dom.container.querySelector('.turn-hover-action')!;
@@ -819,7 +867,10 @@ describe('Audit Parity Regressions (Findings 1–6, HEAD Freshness, Esc & Revert
       await dom.click(openBtn);
       assert.ok(dom.win.document.querySelector('[role="menu"][aria-label="外部打开菜单"]'));
       await dom.pressKey(dom.win.document as unknown as EventTarget, 'Escape');
-      assert.equal(dom.win.document.querySelector('[role="menu"][aria-label="外部打开菜单"]'), null);
+      assert.equal(
+        dom.win.document.querySelector('[role="menu"][aria-label="外部打开菜单"]'),
+        null,
+      );
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
       assert.equal(dom.win.document.activeElement, openBtn);
 

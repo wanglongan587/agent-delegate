@@ -7,11 +7,17 @@
     transition: background-color 130ms var(--ease-studio);
   }
 
-  .thread-row:hover { background: var(--bg-intent-hover); }
+  .thread-row:hover {
+    background: var(--bg-intent-hover);
+  }
 
-  .thread-row.is-active { background: var(--bg-intent-active); }
+  .thread-row.is-active {
+    background: var(--bg-intent-active);
+  }
 
-  .thread-row.is-active:hover { background: var(--bg-intent-active); }
+  .thread-row.is-active:hover {
+    background: var(--bg-intent-active);
+  }
 
   .thread-item {
     width: 100%;
@@ -116,7 +122,9 @@
     justify-content: center;
     color: var(--text-muted);
     background: transparent;
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .thread-pin-btn:hover {
@@ -226,7 +234,9 @@
     font-weight: 500;
     color: var(--text-secondary);
     white-space: nowrap;
-    transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio);
+    transition:
+      background-color 130ms var(--ease-studio),
+      color 130ms var(--ease-studio);
   }
 
   .sidebar-settings-trigger:hover,

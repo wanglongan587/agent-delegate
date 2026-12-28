@@ -11,32 +11,88 @@ const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, '../..');
 const DEFAULT_BASELINE_PATH = path.join(SCRIPT_DIR, 'hygiene-baseline.json');
 
 export const ALLOWED_ROOT_FILES = new Set([
-  '.depcruise-baseline.json', '.depcruise.cjs', '.editorconfig', '.gitattributes', '.gitignore',
-  '.prettierignore', '.prettierrc', '.prettierrc.json', '.stylelintrc.json', 'AGENTS.md',
-  'ARCHITECTURE.md', 'CLAUDE.md', 'GLOSSARY.md', 'README.md', 'commitlint.config.mjs',
-  'eslint.config.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
-  'stryker.config.mjs', 'tsconfig.base.json',
+  '.depcruise-baseline.json',
+  '.depcruise.cjs',
+  '.editorconfig',
+  '.git-blame-ignore-revs',
+  '.gitattributes',
+  '.gitignore',
+  '.prettierignore',
+  '.prettierrc',
+  '.prettierrc.json',
+  '.stylelintrc.json',
+  'AGENTS.md',
+  'ARCHITECTURE.md',
+  'CLAUDE.md',
+  'GLOSSARY.md',
+  'README.md',
+  'commitlint.config.mjs',
+  'eslint.config.mjs',
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'stryker.config.mjs',
+  'tsconfig.base.json',
 ]);
 
 export const ALLOWED_ROOT_DIRS = new Set([
-  '.agents', '.cache', '.claude', '.git', '.github', '.simple-git-hooks',
-  'coverage', 'docs', 'node_modules', 'packages', 'scripts', 'tests', 'tooling',
+  '.agents',
+  '.cache',
+  '.claude',
+  '.git',
+  '.github',
+  '.simple-git-hooks',
+  'coverage',
+  'docs',
+  'node_modules',
+  'packages',
+  'scripts',
+  'tests',
+  'tooling',
 ]);
 
 export const LEGACY_V1_FILES = [
-  'agent-delegate', 'delegate.py', 'adapters.py', 'quota.py', 'runner.py',
-  'smoke_test.py', 'test_pi.py', 'config.example.json', 'install.sh', 'install.ps1',
+  'agent-delegate',
+  'delegate.py',
+  'adapters.py',
+  'quota.py',
+  'runner.py',
+  'smoke_test.py',
+  'test_pi.py',
+  'config.example.json',
+  'install.sh',
+  'install.ps1',
 ];
 
 export const REMOVED_PROCESS_FILES = [
-  'docs/handoff/teamwork-state.tar.gz', 'scripts/restore-teamwork-state.sh',
-  'HANDOFF.md', 'PROJECT.md', 'TEST_INFRA.md', 'TEST_READY.md',
+  'docs/handoff/teamwork-state.tar.gz',
+  'scripts/restore-teamwork-state.sh',
+  'HANDOFF.md',
+  'PROJECT.md',
+  'TEST_INFRA.md',
+  'TEST_READY.md',
 ];
 
 export const FORBIDDEN_PACKAGES = [
-  'better-sqlite3', 'prisma', '@prisma/client', 'node-pty', 'sqlite3', 'libsql',
-  '@libsql/client', 'sql.js', 'bufferutil', 'utf-8-validate', 'hono', '@hono/node-server',
-  'knip', 'eslint-plugin-import-x', 'lefthook', 'vitest', 'vite', 'jest', 'mocha',
+  'better-sqlite3',
+  'prisma',
+  '@prisma/client',
+  'node-pty',
+  'sqlite3',
+  'libsql',
+  '@libsql/client',
+  'sql.js',
+  'bufferutil',
+  'utf-8-validate',
+  'hono',
+  '@hono/node-server',
+  'knip',
+  'eslint-plugin-import-x',
+  'lefthook',
+  'vitest',
+  'vite',
+  'jest',
+  'mocha',
 ];
 
 export const MILESTONE_NAMING_REGEX =
@@ -45,14 +101,32 @@ export const MILESTONE_NAMING_REGEX =
 export const PATCH_CSS_NAMING_REGEX = /(^|\/)fix-[^/]+\.css$/i;
 
 const PROCESS_DOC_PATTERNS = [
-  /(^|\/)[^/]*-REPORT\.md$/i, /(^|\/)[^/]*-ACCEPTANCE\.md$/i, /(^|\/)[^/]*-CHECKLIST\.md$/i,
-  /(^|\/)ICON-COUNCIL\.md$/i, /(^|\/)CODEX-[^/]*-MIGRATION\.md$/i,
-  /(^|\/)evidence\//i, /(^|\/)prototype\/dist\//i,
+  /(^|\/)[^/]*-REPORT\.md$/i,
+  /(^|\/)[^/]*-ACCEPTANCE\.md$/i,
+  /(^|\/)[^/]*-CHECKLIST\.md$/i,
+  /(^|\/)ICON-COUNCIL\.md$/i,
+  /(^|\/)CODEX-[^/]*-MIGRATION\.md$/i,
+  /(^|\/)evidence\//i,
+  /(^|\/)prototype\/dist\//i,
 ];
 
 const BINARY_EXTENSIONS = new Set([
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.icns',
-  '.pdf', '.zip', '.tar', '.gz', '.exe', '.dll', '.so', '.dylib', '.node',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.ico',
+  '.icns',
+  '.pdf',
+  '.zip',
+  '.tar',
+  '.gz',
+  '.exe',
+  '.dll',
+  '.so',
+  '.dylib',
+  '.node',
 ]);
 
 const MAX_TRACKED_FILE_BYTES = 200 * 1024;
@@ -61,14 +135,59 @@ const BARE_NODE_CORE_REGEX =
   /(?:from|import|require)\s*\(?\s*['"](?:fs|path|os|child_process|crypto|http|https|net|tls|sqlite|stream|url|util|events|worker_threads|zlib)(?:\/[^'"]*)?['"]/m;
 
 const FORBIDDEN_GLOSSARY_TERMS = [
-  '项目文件夹', '会话组', '机器人模板', '预设提示词', '子进程', '匿名智能体', '自由工人',
-  '插件脚本', '宏命令', '讨论串', '多开终端', '聊天主题', '群标签', '系统公告', '隐藏提示词',
-  '聊天记录转发', '会议纪要', '主线程', '管理员节点', '主聊天框', '命令控制台', '待办列表',
-  '批处理脚本', '步骤', '工单', '临时备份目录', '开发主干', '工人目录', '子分支副本', '报错弹窗',
-  '警告日志', '知识库索引', '历史缓存', '长期上下文向量', '隐式画像', '仓库标识位', '文件夹模式',
-  '仓库内配置注入', '项目目录配置', '非受管外部脚本', '浏览器爬虫桥接', '技能拷贝挂载',
-  '破坏性卸载', '伪造Git提交', '隐藏仓库', '硬编码场景', '杂项预设', '估算回执', '虚假Token统计',
-  '自由派工文本', '无约束并发', '自由聊天室', '无结构讨论串',
+  '项目文件夹',
+  '会话组',
+  '机器人模板',
+  '预设提示词',
+  '子进程',
+  '匿名智能体',
+  '自由工人',
+  '插件脚本',
+  '宏命令',
+  '讨论串',
+  '多开终端',
+  '聊天主题',
+  '群标签',
+  '系统公告',
+  '隐藏提示词',
+  '聊天记录转发',
+  '会议纪要',
+  '主线程',
+  '管理员节点',
+  '主聊天框',
+  '命令控制台',
+  '待办列表',
+  '批处理脚本',
+  '步骤',
+  '工单',
+  '临时备份目录',
+  '开发主干',
+  '工人目录',
+  '子分支副本',
+  '报错弹窗',
+  '警告日志',
+  '知识库索引',
+  '历史缓存',
+  '长期上下文向量',
+  '隐式画像',
+  '仓库标识位',
+  '文件夹模式',
+  '仓库内配置注入',
+  '项目目录配置',
+  '非受管外部脚本',
+  '浏览器爬虫桥接',
+  '技能拷贝挂载',
+  '破坏性卸载',
+  '伪造Git提交',
+  '隐藏仓库',
+  '硬编码场景',
+  '杂项预设',
+  '估算回执',
+  '虚假Token统计',
+  '自由派工文本',
+  '无约束并发',
+  '自由聊天室',
+  '无结构讨论串',
 ];
 
 function walkRealTree(rootDir, onEntry) {
@@ -600,9 +719,7 @@ export function checkRepoHygiene(options = {}) {
 
     if (
       /^tests\/e2e\/browser\/[^/]+\.mjs$/i.test(rel) &&
-      !['browser-smoke.mjs', 'executor-recovery.mjs'].includes(
-        path.posix.basename(rel),
-      )
+      !['browser-smoke.mjs', 'executor-recovery.mjs'].includes(path.posix.basename(rel))
     ) {
       pushViolation(
         'orphan-e2e-script',
@@ -704,10 +821,7 @@ export function formatHygieneReport(result) {
   if (result.ok) {
     return '[check-repo-hygiene] OK: Repository hygiene, zero-native policy, and contract purity verified.\n';
   }
-  const lines = [
-    `[check-repo-hygiene] FAILED with ${result.violations.length} violation(s):`,
-    '',
-  ];
+  const lines = [`[check-repo-hygiene] FAILED with ${result.violations.length} violation(s):`, ''];
   for (const [idx, v] of result.violations.entries()) {
     lines.push(`  ${idx + 1}. [${v.rule}] ${v.path}`);
     lines.push(`     Problem: ${v.message}`);

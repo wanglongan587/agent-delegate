@@ -16,11 +16,7 @@ import { WorkspaceImportDialog } from './WorkspaceImportDialog.js';
 import { ApiClient } from '../shared/api/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from '../shared/api/auth.js';
 import type { BriefFact, InboxModel } from '../shared/lib/inbox-model.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 import { usePaletteStore } from '../shared/state/palette-store.js';
@@ -590,14 +586,22 @@ function seedApi(options?: {
       if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
       if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
       if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
-      if (url.endsWith('/api/workspaces/ws_1/requirement-cards') || url.endsWith('/api/workspaces/ws_2/requirement-cards')) {
+      if (
+        url.endsWith('/api/workspaces/ws_1/requirement-cards') ||
+        url.endsWith('/api/workspaces/ws_2/requirement-cards')
+      ) {
         return makeJsonResponse(200, { cards: [] });
       }
-      if (url.endsWith('/api/workspaces/ws_1/plans') || url.endsWith('/api/workspaces/ws_2/plans')) {
+      if (
+        url.endsWith('/api/workspaces/ws_1/plans') ||
+        url.endsWith('/api/workspaces/ws_2/plans')
+      ) {
         return makeJsonResponse(200, { plans: [] as ExecutionPlan[] });
       }
-      if (url.includes('/api/workspaces/ws_1/diff')) return makeJsonResponse(200, makeEmptyDiff('ws_1'));
-      if (url.includes('/api/workspaces/ws_2/diff')) return makeJsonResponse(200, makeEmptyDiff('ws_2'));
+      if (url.includes('/api/workspaces/ws_1/diff'))
+        return makeJsonResponse(200, makeEmptyDiff('ws_1'));
+      if (url.includes('/api/workspaces/ws_2/diff'))
+        return makeJsonResponse(200, makeEmptyDiff('ws_2'));
       if (url.includes('/api/workspaces/') && url.endsWith('/worktrees')) {
         return makeJsonResponse(200, {
           workspaceId: 'ws_1',
@@ -688,9 +692,15 @@ describe('Wave B1 · Navigation, Shell, Sidebar & Dialog Fixes', () => {
       assert.ok(dom.container.querySelector('#stage-header #topbar-breadcrumb'));
 
       // Desktop settings keeps visible attend pill, activity pill, search button, and independent Esc return button
-      const attendPill = dom.container.querySelector('#stage-header [data-testid="header-attend-pill"]');
-      const activityPill = dom.container.querySelector('#stage-header [data-testid="header-activity-pill"]');
-      const searchBtn = dom.container.querySelector('#stage-header button[aria-label="打开搜索与命令面板"]');
+      const attendPill = dom.container.querySelector(
+        '#stage-header [data-testid="header-attend-pill"]',
+      );
+      const activityPill = dom.container.querySelector(
+        '#stage-header [data-testid="header-activity-pill"]',
+      );
+      const searchBtn = dom.container.querySelector(
+        '#stage-header button[aria-label="打开搜索与命令面板"]',
+      );
       const backBtn = dom.container.querySelector('#stage-header #btn-stage-back');
       assert.ok(attendPill);
       assert.equal(attendPill.classList.contains('split-only'), false);
@@ -881,9 +891,13 @@ describe('Wave B1 · Navigation, Shell, Sidebar & Dialog Fixes', () => {
       await dom.render(createElement(App));
 
       // M05-009: Click rename -> auto-focuses input, ignores IME Enter/Escape, resets on channel switch
-      const renameBtn = dom.container.querySelector('button[aria-label="重命名对话 主线线程 Alpha"]')!;
+      const renameBtn = dom.container.querySelector(
+        'button[aria-label="重命名对话 主线线程 Alpha"]',
+      )!;
       await dom.click(renameBtn);
-      const renameInput = dom.container.querySelector('.thread-inline-edit input') as HTMLInputElement;
+      const renameInput = dom.container.querySelector(
+        '.thread-inline-edit input',
+      ) as HTMLInputElement;
       assert.ok(renameInput);
       assert.equal(dom.window.document.activeElement, renameInput);
 
@@ -891,19 +905,24 @@ describe('Wave B1 · Navigation, Shell, Sidebar & Dialog Fixes', () => {
       await dom.key(renameInput, 'Enter', { isComposing: true });
       assert.equal(renamed.length, 0, 'IME 组合态 Enter 不得提前提交重命名');
       await dom.key(renameInput, 'Escape', { keyCode: 229 });
-      assert.ok(dom.container.querySelector('.thread-inline-edit'), 'IME 组合态 Esc 不得取消重命名');
+      assert.ok(
+        dom.container.querySelector('.thread-inline-edit'),
+        'IME 组合态 Esc 不得取消重命名',
+      );
 
       // Switch channel -> resets inline rename
       const wtBtn = [...dom.container.querySelectorAll('.thread-item')].find((el) =>
         el.textContent?.includes('工作树重构任务'),
       )!;
       await dom.click(wtBtn);
-      assert.equal(dom.container.querySelector('.thread-inline-edit'), null, '切换频道必须重置行内重命名');
+      assert.equal(
+        dom.container.querySelector('.thread-inline-edit'),
+        null,
+        '切换频道必须重置行内重命名',
+      );
 
       // M05-016: Delete worktree thread shows full consequence warning and does not delete until confirmed
-      const delBtn = dom.container.querySelector(
-        `button[aria-label="删除对话 ${ch1Wt.title}"]`,
-      )!;
+      const delBtn = dom.container.querySelector(`button[aria-label="删除对话 ${ch1Wt.title}"]`)!;
       await dom.click(delBtn);
       const strip = dom.container.querySelector('.thread-confirm-strip')!;
       assert.ok(strip);
@@ -1018,12 +1037,16 @@ describe('Wave B1 · Navigation, Shell, Sidebar & Dialog Fixes', () => {
       assert.equal(modalText.includes('claude-code'), false);
       assert.equal(modalText.includes('codex'), false);
 
-      const checkboxes = [...modal.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[];
+      const checkboxes = [
+        ...modal.querySelectorAll('input[type="checkbox"]'),
+      ] as HTMLInputElement[];
       assert.equal(checkboxes.length, 2);
       await dom.click(checkboxes[0]!);
       await dom.click(checkboxes[1]!);
 
-      const submitBtn = modal.querySelector('button[form="sidebar-create-group-form"]') as HTMLButtonElement;
+      const submitBtn = modal.querySelector(
+        'button[form="sidebar-create-group-form"]',
+      ) as HTMLButtonElement;
       assert.match(submitBtn.textContent ?? '', /创建群聊（2）/);
       assert.equal(submitBtn.disabled, false);
 

@@ -9,11 +9,7 @@ import {
   type StatePaths,
   writePrivateFileAtomic,
 } from '../../config/index.js';
-import {
-  type MountedSkill,
-  type OverlayMemoryBlock,
-  SandboxError,
-} from './types.js';
+import { type MountedSkill, type OverlayMemoryBlock, SandboxError } from './types.js';
 
 const MAX_MEMORY_FILE_BYTES = 1 * 1024 * 1024; // 1 MiB
 

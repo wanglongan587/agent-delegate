@@ -26,7 +26,9 @@
     align-items: center;
     justify-content: center;
     color: var(--text-secondary);
-    transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .wb-icon-btn:hover {
@@ -159,7 +161,10 @@
     font-size: var(--fs-code);
     font-weight: 500;
     white-space: nowrap;
-    transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .wb-pill-btn:hover {
@@ -249,7 +254,10 @@
     backdrop-filter: blur(4px);
     color: var(--text-secondary);
     font-size: var(--fs-code);
-    transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+    transition:
+      background-color 120ms var(--ease-studio),
+      border-color 120ms var(--ease-studio),
+      color 120ms var(--ease-studio);
   }
 
   .wb-floating-copy-btn:hover {
@@ -386,19 +394,35 @@
   }
 
   /* Lightweight Syntax Highlight Tokens — 颜色收口到 token（07 §3.2：不写裸 hex） */
-  .tok-kw { color: var(--tok-kw); font-weight: 500; }
+  .tok-kw {
+    color: var(--tok-kw);
+    font-weight: 500;
+  }
 
-  .tok-str { color: var(--tok-str); }
+  .tok-str {
+    color: var(--tok-str);
+  }
 
-  .tok-cmt { color: var(--tok-cmt); font-style: italic; }
+  .tok-cmt {
+    color: var(--tok-cmt);
+    font-style: italic;
+  }
 
-  .tok-num { color: var(--tok-num); }
+  .tok-num {
+    color: var(--tok-num);
+  }
 
-  .tok-type { color: var(--tok-type); }
+  .tok-type {
+    color: var(--tok-type);
+  }
 
-  .tok-fn { color: var(--tok-fn); }
+  .tok-fn {
+    color: var(--tok-fn);
+  }
 
-  .tok-attr { color: var(--tok-attr); }
+  .tok-attr {
+    color: var(--tok-attr);
+  }
 
   /* GFM Tables (Codex Borderless / No Vertical Lines), Code Cards & Clickable Local File Links */
   .md-table-wrapper {

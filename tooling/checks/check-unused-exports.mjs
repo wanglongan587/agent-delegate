@@ -8,14 +8,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, '../..');
 const DEFAULT_BASELINE_PATH = path.join(SCRIPT_DIR, 'unused-exports-baseline.json');
 
-const EXCLUDED_DIRS = new Set([
-  'dist',
-  'dist-test',
-  'node_modules',
-  'target',
-  'staging',
-  '.git',
-]);
+const EXCLUDED_DIRS = new Set(['dist', 'dist-test', 'node_modules', 'target', 'staging', '.git']);
 
 function isPublicEntrypoint(relPath) {
   if (/^packages\/[^/]+\/src\/index\.tsx?$/.test(relPath)) return true;
@@ -113,7 +106,10 @@ function buildWorkspacePackageEntryMap(repoRoot) {
     const pkgJsonPath = path.join(pkgsDir, ent.name, 'package.json');
     if (!fs.existsSync(pkgJsonPath)) continue;
     const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-    for (const candidate of [`packages/${ent.name}/src/index.ts`, `packages/${ent.name}/src/index.tsx`]) {
+    for (const candidate of [
+      `packages/${ent.name}/src/index.ts`,
+      `packages/${ent.name}/src/index.tsx`,
+    ]) {
       if (fs.existsSync(path.join(repoRoot, candidate))) {
         if (typeof pkg.name === 'string') {
           map.set(pkg.name, candidate);
@@ -314,10 +310,7 @@ function registerHoistedVarDeclarations(rootNode, targetScope, scopes) {
     if (node !== rootNode && isFunctionLikeScopeNode(node)) {
       return;
     }
-    if (
-      ts.isVariableDeclarationList(node) &&
-      (node.flags & ts.NodeFlags.BlockScoped) === 0
-    ) {
+    if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.BlockScoped) === 0) {
       for (const decl of node.declarations) {
         bindVariableDeclaration(decl, targetScope, scopes);
       }
@@ -359,10 +352,7 @@ function registerDirectStatementBindings(statements, targetScope, scopes, varSco
     ) {
       const isNodeMod = isNodeModuleSpecifier(stmt.moduleReference.expression.text);
       targetScope.set(stmt.name.text, isNodeMod ? 'moduleNs' : 'other');
-    } else if (
-      (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) &&
-      stmt.name
-    ) {
+    } else if ((ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) && stmt.name) {
       targetScope.set(stmt.name.text, 'other');
     }
   }
@@ -450,7 +440,12 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     for (const stmt of sf.statements) {
       if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
         markProdPackageUsed(prodPkgDir, stmt.moduleSpecifier.text);
-        const target = resolveImportTarget(relPath, stmt.moduleSpecifier.text, fileSet, pkgEntryMap);
+        const target = resolveImportTarget(
+          relPath,
+          stmt.moduleSpecifier.text,
+          fileSet,
+          pkgEntryMap,
+        );
         if (!target) continue;
         const clause = stmt.importClause;
         if (!clause) {
@@ -763,7 +758,12 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
     const reExpList = [];
     for (const stmt of sf.statements) {
       if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
-        const target = resolveImportTarget(relPath, stmt.moduleSpecifier.text, fileSet, pkgEntryMap);
+        const target = resolveImportTarget(
+          relPath,
+          stmt.moduleSpecifier.text,
+          fileSet,
+          pkgEntryMap,
+        );
         if (!target) continue;
         const clause = stmt.importClause;
         if (!clause) markDirect(target, '*');
@@ -778,8 +778,17 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
             }
           }
         }
-      } else if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
-        const target = resolveImportTarget(relPath, stmt.moduleSpecifier.text, fileSet, pkgEntryMap);
+      } else if (
+        ts.isExportDeclaration(stmt) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier)
+      ) {
+        const target = resolveImportTarget(
+          relPath,
+          stmt.moduleSpecifier.text,
+          fileSet,
+          pkgEntryMap,
+        );
         if (!target) continue;
         if (isBarrel && !isPublicEntrypoint(relPath)) {
           if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
@@ -792,7 +801,8 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
             }
           }
         } else {
-          if (!stmt.exportClause || ts.isNamespaceExport(stmt.exportClause)) markDirect(target, '*');
+          if (!stmt.exportClause || ts.isNamespaceExport(stmt.exportClause))
+            markDirect(target, '*');
           else if (ts.isNamedExports(stmt.exportClause)) {
             for (const el of stmt.exportClause.elements) {
               markDirect(target, (el.propertyName ?? el.name).text);
@@ -815,7 +825,12 @@ function parseModuleGraph(repoRoot, files, pkgEntryMap) {
         ts.isLiteralTypeNode(node.argument) &&
         ts.isStringLiteralLike(node.argument.literal)
       ) {
-        const target = resolveImportTarget(relPath, node.argument.literal.text, fileSet, pkgEntryMap);
+        const target = resolveImportTarget(
+          relPath,
+          node.argument.literal.text,
+          fileSet,
+          pkgEntryMap,
+        );
         markDirect(target, '*');
       }
       ts.forEachChild(node, visitDyn);

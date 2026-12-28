@@ -28,30 +28,37 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
     it('[T2][F1] F1-T2-01: deletes all 10 root legacy Python/installer files while keeping subreaper-wrapper.py', () => {
       const gitFilesRes = spawnSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' });
       assert.equal(gitFilesRes.status, 0);
-      const trackedSet = new Set(gitFilesRes.stdout.split('\n').map((s) => s.trim()).filter(Boolean));
+      const trackedSet = new Set(
+        gitFilesRes.stdout
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      );
 
       for (const legacyFile of REMOVED_LEGACY_FILES) {
         assert.equal(
           fs.existsSync(path.join(REPO_ROOT, legacyFile)),
           false,
-          `Legacy v1 file must be deleted from disk: ${legacyFile}`
+          `Legacy v1 file must be deleted from disk: ${legacyFile}`,
         );
         assert.equal(
           trackedSet.has(legacyFile),
           false,
-          `Legacy v1 file must not remain tracked in git ls-files: ${legacyFile}`
+          `Legacy v1 file must not remain tracked in git ls-files: ${legacyFile}`,
         );
       }
 
       // Ambiguity Guard #1: zero *.py at repo root, while packages/daemon/scripts/subreaper-wrapper.py exists
-      const rootPyFiles = fs
-        .readdirSync(REPO_ROOT)
-        .filter((name) => name.endsWith('.py'));
-      assert.deepEqual(rootPyFiles, [], `Unexpected *.py files at repo root: ${rootPyFiles.join(', ')}`);
+      const rootPyFiles = fs.readdirSync(REPO_ROOT).filter((name) => name.endsWith('.py'));
+      assert.deepEqual(
+        rootPyFiles,
+        [],
+        `Unexpected *.py files at repo root: ${rootPyFiles.join(', ')}`,
+      );
       assert.equal(
         fs.existsSync(SUBREAPER_SCRIPT),
         true,
-        'packages/daemon/scripts/subreaper-wrapper.py must exist for Linux Tier 2 supervision'
+        'packages/daemon/scripts/subreaper-wrapper.py must exist for Linux Tier 2 supervision',
       );
     });
 
@@ -59,42 +66,36 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
       const ignoreRes = spawnSync(
         'git',
         ['check-ignore', '-q', '.agents/teamwork/ORIGINAL_REQUEST.md'],
-        { cwd: REPO_ROOT, encoding: 'utf8' }
+        { cwd: REPO_ROOT, encoding: 'utf8' },
       );
-      assert.equal(
-        ignoreRes.status,
-        0,
-        '.gitignore must ignore .agents/teamwork/ state files'
-      );
+      assert.equal(ignoreRes.status, 0, '.gitignore must ignore .agents/teamwork/ state files');
 
-      const nycIgnoreRes = spawnSync(
-        'git',
-        ['check-ignore', '-q', '.nyc_output/probe.json'],
-        { cwd: REPO_ROOT, encoding: 'utf8' }
-      );
+      const nycIgnoreRes = spawnSync('git', ['check-ignore', '-q', '.nyc_output/probe.json'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      });
       assert.equal(
         nycIgnoreRes.status,
         0,
-        '.gitignore must ignore .nyc_output/ coverage artifacts'
+        '.gitignore must ignore .nyc_output/ coverage artifacts',
       );
 
-      const teamworkStatus = spawnSync(
-        'git',
-        ['status', '--porcelain', '.agents/teamwork'],
-        { cwd: REPO_ROOT, encoding: 'utf8' }
-      );
+      const teamworkStatus = spawnSync('git', ['status', '--porcelain', '.agents/teamwork'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      });
       assert.equal(teamworkStatus.status, 0);
       assert.equal(teamworkStatus.stdout.trim(), '');
 
       const envTracked = spawnSync(
         'git',
         ['ls-files', '--error-unmatch', '.agents/environment.json'],
-        { cwd: REPO_ROOT, encoding: 'utf8' }
+        { cwd: REPO_ROOT, encoding: 'utf8' },
       );
       assert.equal(
         envTracked.status,
         0,
-        '.agents/environment.json must NOT be ignored by overly broad .agents/* pattern'
+        '.agents/environment.json must NOT be ignored by overly broad .agents/* pattern',
       );
     });
 
@@ -124,7 +125,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
           assert.equal(
             content.includes(token),
             false,
-            `Found dangling legacy v1 reference "${token}" inside ${rel}`
+            `Found dangling legacy v1 reference "${token}" inside ${rel}`,
           );
         }
       }
@@ -150,7 +151,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
       assert.equal(
         Boolean(webAllDeps['@agent-delegate/daemon']),
         false,
-        '@agent-delegate/web must not depend on @agent-delegate/daemon'
+        '@agent-delegate/web must not depend on @agent-delegate/daemon',
       );
     });
 
@@ -174,20 +175,32 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         assert.equal(
           raw.includes(Buffer.from('\r\n')),
           false,
-          `CRLF (\\r\\n) forbidden in executable shim ${rel}`
+          `CRLF (\\r\\n) forbidden in executable shim ${rel}`,
         );
         const firstLine = raw.subarray(0, 80).toString('utf8').split('\n')[0];
-        assert.match(firstLine, /^#!\/usr\/bin\/env\s+(?:-S\s+)?(node|python3)\b/, `Valid shebang required on ${rel}`);
+        assert.match(
+          firstLine,
+          /^#!\/usr\/bin\/env\s+(?:-S\s+)?(node|python3)\b/,
+          `Valid shebang required on ${rel}`,
+        );
         if (process.platform !== 'win32') {
           const stat = fs.statSync(execFile);
-          assert.notEqual(stat.mode & 0o111, 0, `Executable permission bit (+x) must be set on ${rel}`);
+          assert.notEqual(
+            stat.mode & 0o111,
+            0,
+            `Executable permission bit (+x) must be set on ${rel}`,
+          );
         } else {
           const stageRes = spawnSync('git', ['ls-files', '--stage', rel.replace(/\\/g, '/')], {
             cwd: REPO_ROOT,
             encoding: 'utf8',
           });
           assert.equal(stageRes.status, 0);
-          assert.match(stageRes.stdout.trim(), /^100755\s+/, `Git index executable mode 100755 must be set on ${rel}`);
+          assert.match(
+            stageRes.stdout.trim(),
+            /^100755\s+/,
+            `Git index executable mode 100755 must be set on ${rel}`,
+          );
         }
       }
     });
@@ -203,7 +216,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         assert.equal(
           res.status,
           0,
-          `pnpm --filter @agent-delegate/web ${script} failed:\n${res.stderr || res.stdout}`
+          `pnpm --filter @agent-delegate/web ${script} failed:\n${res.stderr || res.stdout}`,
         );
       }
     });
@@ -226,7 +239,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         assert.equal(
           re.test(lockfile),
           false,
-          `Forbidden native C++ toolchain "${pkgName}" resolved in pnpm-lock.yaml`
+          `Forbidden native C++ toolchain "${pkgName}" resolved in pnpm-lock.yaml`,
         );
       }
     });
@@ -251,7 +264,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         assert.equal(
           re.test(lockfile),
           false,
-          `Forbidden native/platform binary package "${pkgName}" found in pnpm-lock.yaml`
+          `Forbidden native/platform binary package "${pkgName}" found in pnpm-lock.yaml`,
         );
       }
     });
@@ -280,11 +293,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
             return;
           }
           // Windows PE (.exe / .dll / .node)
-          if (
-            hdr[0] === 0x4d &&
-            hdr[1] === 0x5a &&
-            /\.(exe|dll|node)$/i.test(filePath)
-          ) {
+          if (hdr[0] === 0x4d && hdr[1] === 0x5a && /\.(exe|dll|node)$/i.test(filePath)) {
             nativeBinaries.push(path.relative(REPO_ROOT, filePath));
           }
         } catch {
@@ -311,19 +320,27 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
       assert.deepEqual(
         nativeBinaries,
         [],
-        `Smuggled compiled native binaries found inside node_modules/.pnpm: ${nativeBinaries.join(', ')}`
+        `Smuggled compiled native binaries found inside node_modules/.pnpm: ${nativeBinaries.join(', ')}`,
       );
     });
 
     it('[T2][F2] F2-T2-04: emits zero ExperimentalWarning: SQLite on CLI --help stderr (via node and direct shebang)', async () => {
       const viaNode = await runCli(['--help']);
       assert.equal(viaNode.exitCode, 0, `--help exited ${viaNode.exitCode}: ${viaNode.stderr}`);
-      assert.equal(viaNode.stderr, '', `Expected empty stderr on node agent-delegate.js --help, got: ${viaNode.stderr}`);
+      assert.equal(
+        viaNode.stderr,
+        '',
+        `Expected empty stderr on node agent-delegate.js --help, got: ${viaNode.stderr}`,
+      );
 
       if (process.platform !== 'win32') {
         const viaShebang = await runCli(['--help'], { directExec: true });
         assert.equal(viaShebang.exitCode, 0, `direct shebang --help exited ${viaShebang.exitCode}`);
-        assert.equal(viaShebang.stderr, '', `Expected empty stderr on ./agent-delegate.js --help, got: ${viaShebang.stderr}`);
+        assert.equal(
+          viaShebang.stderr,
+          '',
+          `Expected empty stderr on ./agent-delegate.js --help, got: ${viaShebang.stderr}`,
+        );
       } else {
         const cliHead = fs.readFileSync(CLI_BIN, 'utf8').split('\n', 1)[0];
         assert.equal(cliHead, '#!/usr/bin/env node');
@@ -344,7 +361,11 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
             !ent.name.includes('.test.')
           ) {
             const text = fs.readFileSync(full, 'utf8');
-            if (/(?:from|import\s*\()\s*['"](?:node:|fs|path|child_process|crypto|http|net|os|sqlite)['"]/.test(text)) {
+            if (
+              /(?:from|import\s*\()\s*['"](?:node:|fs|path|child_process|crypto|http|net|os|sqlite)['"]/.test(
+                text,
+              )
+            ) {
               hits.push(path.relative(REPO_ROOT, full));
             }
           }
@@ -375,9 +396,13 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
           console.log(JSON.stringify({ exported: Object.keys(mod).length }));
           `,
         ],
-        { cwd: REPO_ROOT, encoding: 'utf8' }
+        { cwd: REPO_ROOT, encoding: 'utf8' },
       );
-      assert.equal(hookProbe.status, 0, `@agent-delegate/contracts imported a Node built-in: ${hookProbe.stderr}`);
+      assert.equal(
+        hookProbe.status,
+        0,
+        `@agent-delegate/contracts imported a Node built-in: ${hookProbe.stderr}`,
+      );
     });
 
     it('[T2][F2] F2-T2-06: defines zero native compilation or remote binary download lifecycle hooks in package.json files', () => {
@@ -395,7 +420,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
           assert.doesNotMatch(
             val,
             /\b(node-gyp|gyp|make|gcc|g\+\+|clang|cmake|curl|wget)\b/,
-            `Forbidden native/download command in ${rel}#scripts.${hook}: "${val}"`
+            `Forbidden native/download command in ${rel}#scripts.${hook}: "${val}"`,
           );
         }
       }

@@ -32,7 +32,9 @@ function copyDirSync(src, dest) {
 
 describe('packages/desktop manifest & portable node staging', () => {
   it('validates the real packages/desktop manifest, capabilities, icons, and zero npm dependencies', () => {
-    const webDistExists = fs.existsSync(path.join(REPO_ROOT, 'packages/web/dist/client/index.html'));
+    const webDistExists = fs.existsSync(
+      path.join(REPO_ROOT, 'packages/web/dist/client/index.html'),
+    );
     const result = verifyDesktopManifest({
       desktopRoot: DESKTOP_ROOT,
       requireFrontendDist: webDistExists,
@@ -47,10 +49,16 @@ describe('packages/desktop manifest & portable node staging', () => {
       const tmpDesktop = path.join(tmpRoot, 'packages/desktop');
       fs.mkdirSync(tmpWeb, { recursive: true });
       fs.mkdirSync(tmpDesktop, { recursive: true });
-      fs.writeFileSync(path.join(tmpRoot, 'packages/web/package.json'), '{"name":"@agent-delegate/web"}');
+      fs.writeFileSync(
+        path.join(tmpRoot, 'packages/web/package.json'),
+        '{"name":"@agent-delegate/web"}',
+      );
       fs.writeFileSync(path.join(tmpWeb, 'index.html'), '<!doctype html><html></html>');
 
-      fs.copyFileSync(path.join(DESKTOP_ROOT, 'package.json'), path.join(tmpDesktop, 'package.json'));
+      fs.copyFileSync(
+        path.join(DESKTOP_ROOT, 'package.json'),
+        path.join(tmpDesktop, 'package.json'),
+      );
       fs.mkdirSync(path.join(tmpDesktop, 'src-tauri/src'), { recursive: true });
       fs.mkdirSync(path.join(tmpDesktop, 'src-tauri/capabilities'), { recursive: true });
       copyDirSync(
@@ -218,7 +226,10 @@ describe('packages/desktop manifest & portable node staging', () => {
           }
         };
         walkWeb(path.join(staged.runtimeDir, 'packages/web/dist/client'));
-        assert.ok(stagedWebFiles.includes('index.html'), 'staged web client must include index.html');
+        assert.ok(
+          stagedWebFiles.includes('index.html'),
+          'staged web client must include index.html',
+        );
         assert.equal(
           stagedWebFiles.some((f) => f.endsWith('.d.ts') || f.endsWith('.map')),
           false,
@@ -258,7 +269,13 @@ describe('packages/desktop manifest & portable node staging', () => {
         fs.mkdirSync(path.join(synShared, 'dist'), { recursive: true });
         fs.writeFileSync(
           path.join(synShared, 'package.json'),
-          JSON.stringify({ name: '@agent-delegate/contracts', version: '0.1.0', type: 'module', main: './dist/index.js', dependencies: { zod: '1.0.0' } }),
+          JSON.stringify({
+            name: '@agent-delegate/contracts',
+            version: '0.1.0',
+            type: 'module',
+            main: './dist/index.js',
+            dependencies: { zod: '1.0.0' },
+          }),
         );
         fs.writeFileSync(path.join(synShared, 'dist/index.js'), 'export const OK = true;\n');
 
@@ -299,13 +316,35 @@ describe('packages/desktop manifest & portable node staging', () => {
         fs.writeFileSync(path.join(sharedZodDir, 'index.js'), 'export {};\n');
 
         fs.mkdirSync(synWebDist, { recursive: true });
-        fs.writeFileSync(path.join(synRoot, 'packages/web/package.json'), '{"name":"@agent-delegate/web"}');
+        fs.writeFileSync(
+          path.join(synRoot, 'packages/web/package.json'),
+          '{"name":"@agent-delegate/web"}',
+        );
         fs.writeFileSync(path.join(synWebDist, 'index.html'), '<!doctype html><html></html>');
 
         fs.mkdirSync(path.join(synDesktop, 'src-tauri/src'), { recursive: true });
         fs.mkdirSync(path.join(synDesktop, 'src-tauri/capabilities'), { recursive: true });
-        copyDirSync(path.join(DESKTOP_ROOT, 'src-tauri/icons'), path.join(synDesktop, 'src-tauri/icons'));
-        for (const f of ['package.json', 'src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.bundle.conf.json', 'src-tauri/capabilities/default.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs', 'src-tauri/src/daemon_manager.rs', 'src-tauri/src/instance_lock.rs', 'src-tauri/src/window_focus.rs', 'src-tauri/src/spawn_paths.rs', 'src-tauri/src/process_lifecycle.rs', 'src-tauri/src/tray.rs', 'src-tauri/src/commands.rs']) {
+        copyDirSync(
+          path.join(DESKTOP_ROOT, 'src-tauri/icons'),
+          path.join(synDesktop, 'src-tauri/icons'),
+        );
+        for (const f of [
+          'package.json',
+          'src-tauri/Cargo.toml',
+          'src-tauri/build.rs',
+          'src-tauri/tauri.conf.json',
+          'src-tauri/tauri.bundle.conf.json',
+          'src-tauri/capabilities/default.json',
+          'src-tauri/src/main.rs',
+          'src-tauri/src/lib.rs',
+          'src-tauri/src/daemon_manager.rs',
+          'src-tauri/src/instance_lock.rs',
+          'src-tauri/src/window_focus.rs',
+          'src-tauri/src/spawn_paths.rs',
+          'src-tauri/src/process_lifecycle.rs',
+          'src-tauri/src/tray.rs',
+          'src-tauri/src/commands.rs',
+        ]) {
           fs.copyFileSync(path.join(DESKTOP_ROOT, f), path.join(synDesktop, f));
         }
 

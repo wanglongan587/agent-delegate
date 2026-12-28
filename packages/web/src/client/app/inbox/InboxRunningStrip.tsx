@@ -9,11 +9,7 @@ import {
 import type { ReactElement } from 'react';
 import type { RunningRow } from '../../shared/lib/inbox-model.js';
 import { PresenceMark } from '../../shared/ui/PresenceMark.js';
-import {
-  formatElapsedCompact,
-  monogramFor,
-  type ConfirmAction,
-} from './inbox-desk-helpers.js';
+import { formatElapsedCompact, monogramFor, type ConfirmAction } from './inbox-desk-helpers.js';
 import type { ActiveRunsCoverage } from './inbox-store.js';
 import { SteerInline } from './SteerInline.js';
 
@@ -50,8 +46,7 @@ export function InboxRunningStrip({
   onSteerRow,
   onRequestStop,
 }: InboxRunningStripProps): ReactElement | null {
-  const showCoverageNotice =
-    coverage !== null && !coverage.complete && coverage.reason !== null;
+  const showCoverageNotice = coverage !== null && !coverage.complete && coverage.reason !== null;
   if (rows.length === 0 && !showCoverageNotice) {
     return null;
   }

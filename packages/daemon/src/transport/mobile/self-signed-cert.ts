@@ -36,7 +36,8 @@ function integer(value: Buffer | number): Buffer {
     if ((bytes[0] ?? 0) & 0x80) bytes.unshift(0x00);
     return tlv(0x02, Buffer.from(bytes));
   }
-  const trimmed = value.length > 1 && value[0] === 0x00 && (value[1]! & 0x80) === 0 ? value.subarray(1) : value;
+  const trimmed =
+    value.length > 1 && value[0] === 0x00 && (value[1]! & 0x80) === 0 ? value.subarray(1) : value;
   const needsPad = (trimmed[0] ?? 0) & 0x80;
   return tlv(0x02, needsPad ? Buffer.concat([Buffer.from([0x00]), trimmed]) : trimmed);
 }
@@ -88,13 +89,15 @@ export interface SelfSignedCert {
  * 生成一张自签 X.509 v3 证书（basicConstraints CA:TRUE + keyUsage + SAN）。
  * SAN 覆盖传入的 IP / DNS 名；不传则只含 localhost 与 127.0.0.1。
  */
-export function generateSelfSignedCert(options: {
-  readonly commonName?: string;
-  readonly dnsNames?: readonly string[];
-  readonly ipAddresses?: readonly string[];
-  readonly validDays?: number;
-  readonly now?: Date;
-} = {}): SelfSignedCert {
+export function generateSelfSignedCert(
+  options: {
+    readonly commonName?: string;
+    readonly dnsNames?: readonly string[];
+    readonly ipAddresses?: readonly string[];
+    readonly validDays?: number;
+    readonly now?: Date;
+  } = {},
+): SelfSignedCert {
   const now = options.now ?? new Date();
   const notAfter = new Date(now.getTime() + (options.validDays ?? 365) * 24 * 60 * 60 * 1000);
   const commonName = options.commonName ?? 'agent-delegate-mobile';

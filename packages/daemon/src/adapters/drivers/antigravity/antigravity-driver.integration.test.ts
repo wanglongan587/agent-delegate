@@ -18,7 +18,10 @@ import {
   resolveAntigravityBinary,
 } from './antigravity-config-injector.js';
 import { AntigravityDriver } from './antigravity-driver.js';
-import { isAntigravityMcpSchemaReadPath, unwrapAntigravityMcpToolCall } from './antigravity-event-mapper.js';
+import {
+  isAntigravityMcpSchemaReadPath,
+  unwrapAntigravityMcpToolCall,
+} from './antigravity-event-mapper.js';
 
 const tempDirs: string[] = [];
 afterEach(() => {
@@ -53,7 +56,9 @@ function makeFakeEnv(root: string, extra: NodeJS.ProcessEnv = {}): NodeJS.Proces
   };
 }
 
-async function collectEvents(iter: AsyncIterable<CanonicalAgentEvent>): Promise<CanonicalAgentEvent[]> {
+async function collectEvents(
+  iter: AsyncIterable<CanonicalAgentEvent>,
+): Promise<CanonicalAgentEvent[]> {
   const out: CanonicalAgentEvent[] = [];
   for await (const ev of iter) {
     out.push(ev);
@@ -77,7 +82,10 @@ describe('AntigravityDriver helpers', () => {
     );
     assert.equal(
       resolveAntigravityBinary({
-        env: { AGENT_DELEGATE_ANTIGRAVITY_BIN: '/env/primary-agy', AGENT_DELEGATE_AGY_BIN: '/env/alias-agy' },
+        env: {
+          AGENT_DELEGATE_ANTIGRAVITY_BIN: '/env/primary-agy',
+          AGENT_DELEGATE_AGY_BIN: '/env/alias-agy',
+        },
         userHomeDir: home,
       }),
       '/env/primary-agy',
@@ -139,10 +147,7 @@ describe('AntigravityDriver helpers', () => {
       ),
       true,
     );
-    assert.equal(
-      isAntigravityMcpSchemaReadPath(path.join(home, '.ssh', 'id_rsa'), home),
-      false,
-    );
+    assert.equal(isAntigravityMcpSchemaReadPath(path.join(home, '.ssh', 'id_rsa'), home), false);
   });
 });
 
@@ -427,11 +432,16 @@ describe('AntigravityDriver integration with fake-agy', () => {
 
       const plan = await waitFor(async () => {
         const res = await api('GET', `/api/workspaces/${workspaceId}/plans`);
-        return (res.json['plans'] as any[] | undefined)?.find((p) => p.status === 'awaiting_approval') ?? null;
+        return (
+          (res.json['plans'] as any[] | undefined)?.find((p) => p.status === 'awaiting_approval') ??
+          null
+        );
       }, 20_000);
       assert.ok(plan);
 
-      const approve = await api('POST', `/api/plans/${plan.id}/approve`, { baselineMode: 'clean_head' });
+      const approve = await api('POST', `/api/plans/${plan.id}/approve`, {
+        baselineMode: 'clean_head',
+      });
       assert.equal(approve.status, 200);
 
       await waitFor(async () => {

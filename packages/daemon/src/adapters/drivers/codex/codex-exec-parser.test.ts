@@ -49,7 +49,12 @@ describe('codex-exec-parser (pure)', () => {
     assert.deepEqual(started.rawPointer, { filePath: F.filePath, byteOffset: 77, byteLength: 99 });
     assert.ok(finished && finished.type === 'tool_call_finished');
     assert.equal(finished.isError, false);
-    assert.deepEqual(finished.output, { exitCode: 0, status: 'completed', aggregatedOutput: 'README.md\n', command: 'ls -la' });
+    assert.deepEqual(finished.output, {
+      exitCode: 0,
+      status: 'completed',
+      aggregatedOutput: 'README.md\n',
+      command: 'ls -la',
+    });
     assert.ok(state.finishedTools.has('item_2'));
     assert.equal(state.text, 'Listed files and completed tool execution.');
   });
@@ -104,7 +109,12 @@ describe('codex-exec-parser (pure)', () => {
     let state = createCodexExecState();
     const parsed1 = parseCodexExecLine('[1,2]', state, F, CTX);
     assert.equal(parsed1.kind, 'ignored');
-    const parsed2 = parseCodexExecLine(JSON.stringify({ type: 'something.else', item: {} }), parsed1.state, F, CTX);
+    const parsed2 = parseCodexExecLine(
+      JSON.stringify({ type: 'something.else', item: {} }),
+      parsed1.state,
+      F,
+      CTX,
+    );
     assert.equal(parsed2.kind, 'ignored');
     state = parsed2.state;
     assert.equal(state.terminal, null);
@@ -118,7 +128,14 @@ describe('codex-exec-parser (pure)', () => {
       JSON.stringify({ type: 'turn.started' }),
       JSON.stringify({
         type: 'item.completed',
-        item: { id: 'cmd_1', type: 'command_execution', command: 'echo hi > out.txt', aggregated_output: '', exit_code: null, status: 'failed' },
+        item: {
+          id: 'cmd_1',
+          type: 'command_execution',
+          command: 'echo hi > out.txt',
+          aggregated_output: '',
+          exit_code: null,
+          status: 'failed',
+        },
       }),
       JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }),
     ]) {
@@ -153,7 +170,12 @@ describe('codex-exec-parser (pure)', () => {
     fileDeclined = parseCodexExecLine(
       JSON.stringify({
         type: 'item.completed',
-        item: { id: 'fc_1', type: 'file_change', changes: [{ path: 'a.txt', kind: 'add' }], status: 'declined' },
+        item: {
+          id: 'fc_1',
+          type: 'file_change',
+          changes: [{ path: 'a.txt', kind: 'add' }],
+          status: 'declined',
+        },
       }),
       fileDeclined,
       F,
@@ -185,7 +207,12 @@ describe('codex-exec-parser (pure)', () => {
 
 describe('codex-test-fixtures (exec line builder)', () => {
   it('builds the exact fake-codex exec --json line shapes', () => {
-    const lines: ExecLine[] = buildCodexExecLines('happy-chat').map((l) => JSON.parse(l) as ExecLine);
-    assert.deepEqual(lines.map((l) => l['type']), ['thread.started', 'turn.started', 'item.completed', 'item.completed', 'turn.completed']);
+    const lines: ExecLine[] = buildCodexExecLines('happy-chat').map(
+      (l) => JSON.parse(l) as ExecLine,
+    );
+    assert.deepEqual(
+      lines.map((l) => l['type']),
+      ['thread.started', 'turn.started', 'item.completed', 'item.completed', 'turn.completed'],
+    );
   });
 });

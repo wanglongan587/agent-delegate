@@ -118,7 +118,10 @@ export function createPlansRunsAndDiffApi(transport: DaemonHttpTransport) {
       );
     },
     getPlan(planId: string): Promise<PlanDetailResponse> {
-      return transport.request<PlanDetailResponse>('GET', `/api/plans/${encodeURIComponent(planId)}`);
+      return transport.request<PlanDetailResponse>(
+        'GET',
+        `/api/plans/${encodeURIComponent(planId)}`,
+      );
     },
     approvePlan(planId: string, body?: ApprovePlanRequest): Promise<ApprovePlanResponse> {
       return transport.request<ApprovePlanResponse>(
@@ -256,10 +259,7 @@ export function createPlansRunsAndDiffApi(transport: DaemonHttpTransport) {
         `/api/workspaces/${encodeURIComponent(workspaceId)}/diff${qs}`,
       );
     },
-    revertDiff(
-      workspaceId: string,
-      body: DiffRevertRequestInput,
-    ): Promise<DiffRevertResponse> {
+    revertDiff(workspaceId: string, body: DiffRevertRequestInput): Promise<DiffRevertResponse> {
       return transport.request<DiffRevertResponse>(
         'POST',
         `/api/workspaces/${encodeURIComponent(workspaceId)}/diff/revert`,
@@ -277,17 +277,28 @@ export function createPlansRunsAndDiffApi(transport: DaemonHttpTransport) {
       const qs = buildQueryString({
         workspaceId: workspaceId ?? undefined,
       });
-      return transport.request<ActiveRoutingGroupResponse>('GET', `/api/routing-groups/active${qs}`);
+      return transport.request<ActiveRoutingGroupResponse>(
+        'GET',
+        `/api/routing-groups/active${qs}`,
+      );
     },
     saveActiveRoutingGroup(
       body: UpsertRoutingGroupRequestInput,
     ): Promise<ActiveRoutingGroupResponse> {
-      return transport.request<ActiveRoutingGroupResponse>('PUT', '/api/routing-groups/active', body);
+      return transport.request<ActiveRoutingGroupResponse>(
+        'PUT',
+        '/api/routing-groups/active',
+        body,
+      );
     },
     compileNaturalLanguageRouting(
       body: CompileNaturalLanguageRoutingRequest,
     ): Promise<RoutingCompilationPreview> {
-      return transport.request<RoutingCompilationPreview>('POST', '/api/routing-groups/compile-nl', body);
+      return transport.request<RoutingCompilationPreview>(
+        'POST',
+        '/api/routing-groups/compile-nl',
+        body,
+      );
     },
     applyCompiledRouting(
       body: ApplyCompiledRoutingRequestInput,

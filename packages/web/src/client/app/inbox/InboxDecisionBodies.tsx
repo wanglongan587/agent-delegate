@@ -27,11 +27,7 @@ import {
   type StalledInboxCard,
 } from '../../shared/lib/inbox-model.js';
 import { Button } from '../../shared/ui/index.js';
-import {
-  cardQueueSubject,
-  monogramFor,
-  type ConfirmAction,
-} from './inbox-desk-helpers.js';
+import { cardQueueSubject, monogramFor, type ConfirmAction } from './inbox-desk-helpers.js';
 import type { PermissionLifecycleEntry } from './inbox-store.js';
 import { SteerInline } from './SteerInline.js';
 
@@ -94,7 +90,12 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
           </div>
           {resolvedCommand !== null ? (
             <div className="desk-shell">
-              <Terminal size={17} strokeWidth={1.7} className="desk-shell-icon" aria-hidden="true" />
+              <Terminal
+                size={17}
+                strokeWidth={1.7}
+                className="desk-shell-icon"
+                aria-hidden="true"
+              />
               <code className="mono">{resolvedCommand}</code>
               <button
                 type="button"
@@ -148,7 +149,12 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
         <>
           {perm.command !== null ? (
             <div className="desk-shell">
-              <Terminal size={17} strokeWidth={1.7} className="desk-shell-icon" aria-hidden="true" />
+              <Terminal
+                size={17}
+                strokeWidth={1.7}
+                className="desk-shell-icon"
+                aria-hidden="true"
+              />
               <code className="mono">{perm.command}</code>
               <button
                 type="button"
@@ -489,7 +495,12 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
           >
             放弃交付…
           </button>
-          <Button size="sm" data-act="desk-conflict-review" disabled={isBusy} onClick={() => ctx.onOpenReview(conf)}>
+          <Button
+            size="sm"
+            data-act="desk-conflict-review"
+            disabled={isBusy}
+            onClick={() => ctx.onOpenReview(conf)}
+          >
             查看改动
           </Button>
           <Button
@@ -545,7 +556,11 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
               停止…
             </button>
           ) : null}
-          <Button size="sm" data-act="stalled-dismiss" onClick={() => ctx.onDismissCard(stalled.id)}>
+          <Button
+            size="sm"
+            data-act="stalled-dismiss"
+            onClick={() => ctx.onDismissCard(stalled.id)}
+          >
             暂缓 30 分钟
           </Button>
           {stalled.channelId !== null ? (
@@ -563,7 +578,8 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
     body: (
       <>
         <p className="desk-lead">
-          事后事实：{esc.adapterLabel ?? '当前引擎'}不支持在越界写入前挂起等待批准，以下越界写入已经发生。该子任务已判失败，改动未合入主分支。
+          事后事实：{esc.adapterLabel ?? '当前引擎'}
+          不支持在越界写入前挂起等待批准，以下越界写入已经发生。该子任务已判失败，改动未合入主分支。
         </p>
         <div className="desk-changes-box">
           {esc.paths.map((p) => (

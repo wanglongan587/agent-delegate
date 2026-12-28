@@ -58,7 +58,9 @@
     border: 1px solid var(--border-subtle-emphasis);
     background: var(--bg-surface);
     box-shadow: var(--v6-composer-shadow);
-    transition: border-color 120ms var(--ease-studio), box-shadow 120ms var(--ease-studio);
+    transition:
+      border-color 120ms var(--ease-studio),
+      box-shadow 120ms var(--ease-studio);
   }
 
   .center-stream .composer-shell-main .ui-composer-shell__editor {
@@ -68,7 +70,9 @@
 
   .center-stream .composer-shell-main:focus-within {
     border-color: var(--sig-verify);
-    box-shadow: 0 0 0 3px var(--sig-verify-soft), var(--v6-composer-shadow);
+    box-shadow:
+      0 0 0 3px var(--sig-verify-soft),
+      var(--v6-composer-shadow);
   }
 
   /* Prototype uses a single clean blue focus halo, never a double outer outline */
@@ -132,7 +136,9 @@
     font-weight: 400;
     min-width: 0;
     max-width: min(360px, 100%);
-    transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      color 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .center-stream .capsule-btn.composer-context-trigger.composer-agent-pill:hover,
@@ -201,7 +207,10 @@
     border-radius: var(--r-xs);
     color: var(--text-muted);
     opacity: 0.75;
-    transition: opacity 120ms var(--ease-studio), color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      opacity 120ms var(--ease-studio),
+      color 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .center-stream .composer-shell-main:hover .composer-attach-btn:not(:disabled),
@@ -234,7 +243,10 @@
     border-color: transparent;
     color: var(--text-muted);
     opacity: 0.68;
-    transition: opacity 120ms var(--ease-studio), color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      opacity 120ms var(--ease-studio),
+      color 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .center-stream .composer-shell-main:hover .ui-composer-shell__more-trigger:not(:disabled),
@@ -311,7 +323,10 @@
     border-color: transparent;
     color: var(--bg-surface);
     box-shadow: none;
-    transition: transform 120ms var(--ease-studio), background-color 120ms var(--ease-studio), opacity 120ms var(--ease-studio);
+    transition:
+      transform 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio),
+      opacity 120ms var(--ease-studio);
   }
 
   .center-stream .ui-btn.composer-primary-cta:hover:not(:disabled) {

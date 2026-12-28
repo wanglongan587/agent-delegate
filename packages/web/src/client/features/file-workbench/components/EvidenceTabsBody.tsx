@@ -101,7 +101,8 @@ export function EvidencePlanTab({
           </div>
         ) : (
           subtasks.map((st) => {
-            const agent = st.assigneeRosterId !== null ? rosterMap.get(st.assigneeRosterId) : undefined;
+            const agent =
+              st.assigneeRosterId !== null ? rosterMap.get(st.assigneeRosterId) : undefined;
             const stRuns = runs
               .filter((r) => r.subtaskId === st.id)
               .sort((a, b) => a.attemptNumber - b.attemptNumber || a.id.localeCompare(b.id));
@@ -123,11 +124,7 @@ export function EvidencePlanTab({
 
             return (
               <div key={st.id} className="v6-dag-node-card">
-                <button
-                  type="button"
-                  className="v6-dag-node"
-                  onClick={() => onOpenSubtask(st.id)}
-                >
+                <button type="button" className="v6-dag-node" onClick={() => onOpenSubtask(st.id)}>
                   <div className="v6-dag-node-top">
                     <PresenceMark state={markState} showDone />
                     <span className="desk-mono-badge v6-dag-mono">
@@ -135,13 +132,16 @@ export function EvidencePlanTab({
                     </span>
                     <span className="v6-dag-node-name truncate">{st.title}</span>
                     <span className="v6-dag-spacer" />
-                    <span className={`chip${isFailed ? ' chip--del' : st.status === 'merged' ? ' chip--add' : ''}`}>
+                    <span
+                      className={`chip${isFailed ? ' chip--del' : st.status === 'merged' ? ' chip--add' : ''}`}
+                    >
                       {subtaskStatusWord(st.status)}
                     </span>
                   </div>
                   <div className="v6-dag-node-meta mono">
                     <span>
-                      负责人 {agent?.displayName ?? st.ephemeralSpec?.displayName ?? '未指派'} · 耗时 {dur}
+                      负责人 {agent?.displayName ?? st.ephemeralSpec?.displayName ?? '未指派'} ·
+                      耗时 {dur}
                     </span>
                     <span>
                       允许路径 {st.allowPaths.length > 0 ? st.allowPaths.join(' · ') : '未限定'}
@@ -150,7 +150,8 @@ export function EvidencePlanTab({
                     {st.verifyCommand ? <span>验收 {st.verifyCommand}</span> : null}
                     {isFailed ? (
                       <span className="v6-text-del">
-                        {latestRun?.verifyExitCode !== null && latestRun?.verifyExitCode !== undefined
+                        {latestRun?.verifyExitCode !== null &&
+                        latestRun?.verifyExitCode !== undefined
                           ? `exit ${latestRun.verifyExitCode}`
                           : '验证或执行失败'}
                         {failureNote ? ` · ${failureNote}` : ''}
@@ -234,10 +235,7 @@ export function EvidencePlanTab({
 
         <div className="v6-dag-node v6-dag-node--main">
           <div className="v6-dag-node-top">
-            <PresenceMark
-              state={plan.status === 'ready_to_merge' ? 'attend' : 'done'}
-              showDone
-            />
+            <PresenceMark state={plan.status === 'ready_to_merge' ? 'attend' : 'done'} showDone />
             <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
             <span className="v6-dag-node-name mono">{targetBranch}</span>
             <span className="v6-dag-spacer" />
@@ -255,11 +253,7 @@ export function EvidencePlanTab({
           </div>
           {plan.status === 'ready_to_merge' && onEnterFullReview !== undefined ? (
             <div className="v6-dag-node-actions">
-              <button
-                type="button"
-                className="btn btn--verify btn--sm"
-                onClick={onEnterFullReview}
-              >
+              <button type="button" className="btn btn--verify btn--sm" onClick={onEnterFullReview}>
                 全宽审阅并交付
               </button>
             </div>
@@ -382,12 +376,16 @@ function TerminalEntryCard({ entry }: { readonly entry: TerminalEntry }): ReactE
             onClick={handleCopy}
           >
             {copyState === 'copied' ? <Check size={12} /> : <Copy size={12} />}
-            <span>{copyState === 'copied' ? '已复制' : copyState === 'failed' ? '失败' : '复制'}</span>
+            <span>
+              {copyState === 'copied' ? '已复制' : copyState === 'failed' ? '失败' : '复制'}
+            </span>
           </button>
         </span>
       </div>
       {open ? (
-        <pre className={`v6-term-out v6-term-out--bounded mono${entry.uncollectedOutput ? ' muted' : ''}`}>
+        <pre
+          className={`v6-term-out v6-term-out--bounded mono${entry.uncollectedOutput ? ' muted' : ''}`}
+        >
           {entry.output}
         </pre>
       ) : null}
@@ -474,7 +472,10 @@ export function EvidenceTerminalTab({
               : run.verifyExitCode !== null || run.status === 'failed'
                 ? 'del'
                 : 'neutral',
-          output: rawOut.length > 0 ? (run.verifyOutputTail ?? run.errorMessage ?? '') : '未采集到命令输出',
+          output:
+            rawOut.length > 0
+              ? (run.verifyOutputTail ?? run.errorMessage ?? '')
+              : '未采集到命令输出',
           uncollectedOutput: rawOut.length === 0,
           defaultOpen: true,
         });
@@ -522,11 +523,7 @@ export function EvidenceTerminalTab({
                 ? '失败（退出码未采集）'
                 : '已结束（退出码未采集）',
           statusTone:
-            exitCode === 0
-              ? 'add'
-              : exitCode !== null || item.isError
-                ? 'del'
-                : 'neutral',
+            exitCode === 0 ? 'add' : exitCode !== null || item.isError ? 'del' : 'neutral',
           output: rawOut.length > 0 ? (item.outputPreview ?? '') : '未采集到命令输出',
           uncollectedOutput: rawOut.length === 0,
           defaultOpen: true,
@@ -555,16 +552,22 @@ export function EvidenceTerminalTab({
   );
 }
 
-function RequirementCardArtifactDetails({ card }: { readonly card: RequirementCard }): ReactElement {
+function RequirementCardArtifactDetails({
+  card,
+}: {
+  readonly card: RequirementCard;
+}): ReactElement {
   return (
     <>
       <div className="v6-artifact-title">需求卡：{card.title}</div>
       <div className="v6-artifact-desc">{card.backgroundGoal}</div>
       <div className="v6-artifact-desc">
-        已敲定决策：{card.agreedDecisions.length > 0 ? card.agreedDecisions.join('；') : '本轮未能从对话中确定'}
+        已敲定决策：
+        {card.agreedDecisions.length > 0 ? card.agreedDecisions.join('；') : '本轮未能从对话中确定'}
       </div>
       <div className="v6-artifact-desc">
-        排除范围：{card.excludedScope.length > 0 ? card.excludedScope.join('；') : '本轮未能从对话中确定'}
+        排除范围：
+        {card.excludedScope.length > 0 ? card.excludedScope.join('；') : '本轮未能从对话中确定'}
       </div>
       {card.relatedCodePaths.length > 0 ? (
         <div className="v6-artifact-desc mono">相关路径：{card.relatedCodePaths.join(' · ')}</div>
@@ -646,11 +649,7 @@ export function EvidenceArtifactsTab({
             <div className="v6-artifact-desc">{cardsError}</div>
             {onRetryLoadCards !== undefined ? (
               <div>
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={onRetryLoadCards}
-                >
+                <button type="button" className="btn btn--ghost btn--sm" onClick={onRetryLoadCards}>
                   <RotateCcw size={13} strokeWidth={1.6} aria-hidden="true" />
                   <span>重试</span>
                 </button>

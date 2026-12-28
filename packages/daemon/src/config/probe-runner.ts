@@ -79,7 +79,10 @@ function trackSignalTeardown(signal: AbortSignal, p: Promise<void>): void {
  * `signal` (bounded by `timeoutMs`). Used by `DoctorService.dispose()` and
  * `ModelProbeService.dispose()` so hung probes never outlive daemon shutdown.
  */
-export async function awaitAbortedProbes(signal: AbortSignal, timeoutMs: number = 2000): Promise<void> {
+export async function awaitAbortedProbes(
+  signal: AbortSignal,
+  timeoutMs: number = 2000,
+): Promise<void> {
   const entries = Array.from(activeProbesBySignal.get(signal) ?? []);
   const entryPromises = entries.map((entry) => entry.teardown());
   const inFlightTeardowns = Array.from(activeProbeTeardownsBySignal.get(signal) ?? []);
@@ -140,7 +143,9 @@ const PROBE_KILL_SETTLE_GRACE_MS = 1500;
  * process tree via `stopWin32ProcessTree` so `.cmd`/wrapper grandchildren never linger past
  * daemon shutdown; on POSIX, spawns a process group and kills `-pid` with `SIGKILL`.
  */
-export async function runProbeCommand(opts: RunProbeCommandOptions): Promise<RunProbeCommandResult> {
+export async function runProbeCommand(
+  opts: RunProbeCommandOptions,
+): Promise<RunProbeCommandResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const maxBytes = opts.maxBytes ?? DEFAULT_PROBE_MAX_BYTES;
   const abortSignal = opts.signal ?? probeAbortContext.getStore();
@@ -490,7 +495,10 @@ export async function runProbeCommand(opts: RunProbeCommandOptions): Promise<Run
           stdout,
           stderr,
           code: `EXIT_${exitNum}`,
-          error: tail.length > 0 ? `Command failed with exit code ${exitNum}: ${tail}` : `Command failed with exit code ${exitNum}.`,
+          error:
+            tail.length > 0
+              ? `Command failed with exit code ${exitNum}: ${tail}`
+              : `Command failed with exit code ${exitNum}.`,
         });
         return;
       }
@@ -510,7 +518,9 @@ export async function runProbeCommand(opts: RunProbeCommandOptions): Promise<Run
  * - Non-zero exit / signal / timeout → `code` = `'EXIT_<n>'` / `'SIGNAL_<sig>'` / `'TIMEOUT'`.
  * - Empty stdout → `code` = `'EMPTY_OUTPUT'`.
  */
-export async function probeCliVersion(opts: ProbeCliVersionOptions): Promise<ProbeCliVersionResult> {
+export async function probeCliVersion(
+  opts: ProbeCliVersionOptions,
+): Promise<ProbeCliVersionResult> {
   const res = await runProbeCommand({
     binary: opts.binary,
     args: opts.args ?? ['--version'],

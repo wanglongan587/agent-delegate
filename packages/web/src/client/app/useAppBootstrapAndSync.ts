@@ -1,10 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from '../shared/api/auth.js';
 import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
-import {
-  applyThemePreferenceToDocument,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { applyThemePreferenceToDocument, useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
 import { useReviewStore } from '../features/diff-review/model.js';
@@ -286,7 +283,10 @@ export function useAppBootstrapAndSync({
         return;
       }
       lastWsRefreshAt = now;
-      void useAppStore.getState().refreshWorkspaces().catch(() => {});
+      void useAppStore
+        .getState()
+        .refreshWorkspaces()
+        .catch(() => {});
     };
     const onVisibility = (): void => {
       useAppStore.getState().tickClock();
@@ -363,7 +363,10 @@ export function useAppBootstrapAndSync({
           useAppStore.getState().activeView === 'workspaces' &&
           useReviewStore.getState().pendingNavTarget === null
         ) {
-          void useChatStore.getState().selectChannel(channels[0]!.id).catch(() => {});
+          void useChatStore
+            .getState()
+            .selectChannel(channels[0]!.id)
+            .catch(() => {});
         }
         return channels;
       }),
@@ -489,8 +492,7 @@ export function useAppBootstrapAndSync({
       const prevChannelId = lastChannelIdRef.current;
       lastChannelIdRef.current = activeChannel.id;
       const wb = useWorkbenchStore.getState();
-      const preserveReviewTarget =
-        pendingIntentMatches || committedIntentMatches(activeChannel.id);
+      const preserveReviewTarget = pendingIntentMatches || committedIntentMatches(activeChannel.id);
 
       if (preserveReviewTarget) {
         wb.setQuickOpenPopoverOpen(false);

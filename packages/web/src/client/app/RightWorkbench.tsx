@@ -305,7 +305,13 @@ export function RightWorkbench({ className }: { readonly className?: string }): 
         plansByWorkspace,
         planDetailsById,
       }),
-    [selectedWorkspaceId, activeChannel?.id, channelsByWorkspace, plansByWorkspace, planDetailsById],
+    [
+      selectedWorkspaceId,
+      activeChannel?.id,
+      channelsByWorkspace,
+      plansByWorkspace,
+      planDetailsById,
+    ],
   );
   const effectivePlanId = resolvedPlan.planId;
   const activeDetail = resolvedPlan.detail;

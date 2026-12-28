@@ -4,13 +4,7 @@ import type { ReactElement } from 'react';
 export interface ChangedFileItem {
   readonly path: string;
   readonly status:
-    | 'added'
-    | 'modified'
-    | 'deleted'
-    | 'renamed'
-    | 'copied'
-    | 'untracked'
-    | 'unknown';
+    'added' | 'modified' | 'deleted' | 'renamed' | 'copied' | 'untracked' | 'unknown';
   readonly added: number;
   readonly removed: number;
   readonly roleCode?: string;
@@ -76,7 +70,12 @@ export function ChangedFilesStrip({
             style={isReverted ? { opacity: 0.55 } : undefined}
             onClick={() => onSelectFile(file.path)}
           >
-            <FileText size={15} strokeWidth={1.6} className="v6-filecard-ic shrink-0" aria-hidden="true" />
+            <FileText
+              size={15}
+              strokeWidth={1.6}
+              className="v6-filecard-ic shrink-0"
+              aria-hidden="true"
+            />
             <span className="v6-filecard-path mono truncate">{file.path}</span>
             <span className="v6-filecard-diff mono shrink-0">
               <span className="diff-stat-add">+{added}</span>{' '}

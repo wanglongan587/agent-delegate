@@ -52,6 +52,12 @@ export async function runAllStaticGates(options = {}) {
         stylelintConfigPath: fs.existsSync(path.join(repoRoot, '.stylelintrc.json'))
           ? path.join(repoRoot, '.stylelintrc.json')
           : path.join(DEFAULT_REPO_ROOT, '.stylelintrc.json'),
+        prettierConfigPath: fs.existsSync(path.join(repoRoot, '.prettierrc.json'))
+          ? path.join(repoRoot, '.prettierrc.json')
+          : undefined,
+        prettierIgnorePath: fs.existsSync(path.join(repoRoot, '.prettierignore'))
+          ? path.join(repoRoot, '.prettierignore')
+          : undefined,
       }),
     formatCodeQualityReport,
   );
@@ -66,11 +72,7 @@ export async function runAllStaticGates(options = {}) {
   const checkContractsPath = path.join(checksDir, 'check-contracts.mjs');
   if (fs.existsSync(checkContractsPath)) {
     const mod = await import(pathToFileURL(checkContractsPath).href);
-    await runStep(
-      'contracts',
-      () => mod.checkContracts({ repoRoot }),
-      mod.formatContractsReport,
-    );
+    await runStep('contracts', () => mod.checkContracts({ repoRoot }), mod.formatContractsReport);
   }
 
   const checkZeroBaselinesPath = path.join(checksDir, 'check-zero-baselines.mjs');

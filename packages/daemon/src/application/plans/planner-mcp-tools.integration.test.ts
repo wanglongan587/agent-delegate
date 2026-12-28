@@ -183,7 +183,12 @@ function makeFakeDriver(
           text,
           durationMs: 1,
           exitCode: status === 'completed' ? 0 : 1,
-          ...(status !== 'completed' ? { failureReason: status === 'aborted' ? 'aborted' : 'error', errorMessage: `${status} turn` } : {}),
+          ...(status !== 'completed'
+            ? {
+                failureReason: status === 'aborted' ? 'aborted' : 'error',
+                errorMessage: `${status} turn`,
+              }
+            : {}),
         });
       };
 
@@ -264,7 +269,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -272,7 +280,11 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const claude = makeFakeDriver('claude-code', async (req) => {
       if (req.sessionId.startsWith('sub_') && req.cwd) {
         if (req.sessionId.includes('st_2')) {
-          fs.writeFileSync(path.join(req.cwd, 'src', 'feature.ts'), 'export const feature = 2;\n', 'utf8');
+          fs.writeFileSync(
+            path.join(req.cwd, 'src', 'feature.ts'),
+            'export const feature = 2;\n',
+            'utf8',
+          );
         } else {
           fs.writeFileSync(path.join(req.cwd, 'src', 'index.ts'), 'export const v = 2;\n', 'utf8');
         }
@@ -465,7 +477,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       });
       const rosterParsed = ListRosterAgentsOutputSchema.parse(rosterRes.structuredContent);
       assert.equal(rosterParsed.agents.length, 2);
-      assert.equal(rosterParsed.agents.some((a) => a.id === disabledAgent.id), false);
+      assert.equal(
+        rosterParsed.agents.some((a) => a.id === disabledAgent.id),
+        false,
+      );
       const codexSummary = rosterParsed.agents.find((a) => a.id === devAgent.id)!;
       assert.equal(codexSummary.maxParallel, 3);
       assert.equal(codexSummary.quotaSummary?.windowMinutes, 300);
@@ -495,8 +510,20 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
           title: 'Cyclic Plan',
           summary: 'Bad DAG',
           subtasks: [
-            { id: 'st_a', title: 'A', prompt: 'Do A', dependsOn: ['st_b'], assigneeRosterId: plannerAgent.id },
-            { id: 'st_b', title: 'B', prompt: 'Do B', dependsOn: ['st_a'], assigneeRosterId: plannerAgent.id },
+            {
+              id: 'st_a',
+              title: 'A',
+              prompt: 'Do A',
+              dependsOn: ['st_b'],
+              assigneeRosterId: plannerAgent.id,
+            },
+            {
+              id: 'st_b',
+              title: 'B',
+              prompt: 'Do B',
+              dependsOn: ['st_a'],
+              assigneeRosterId: plannerAgent.id,
+            },
           ],
         },
       });
@@ -534,7 +561,9 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       assert.deepEqual(proposed.topologicalOrder, ['st_1', 'st_2']);
 
       // Approve plan via PlanService -> st_1 runs & finishes
-      const approved = await planService.approvePlan(proposed.planId, { baselineMode: 'clean_head' });
+      const approved = await planService.approvePlan(proposed.planId, {
+        baselineMode: 'clean_head',
+      });
       assert.deepEqual(approved.dispatchedSubtaskIds, ['st_1']);
       await waitUntil(() => store.repos.subtasks.findById('st_1')?.status === 'awaiting_review');
 
@@ -656,7 +685,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -840,12 +872,13 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
 
       // 2. Inject an out-of-scope file into st_1 worktree -> allow_paths_violation keeps worktree & returns merge_conflict status
       const st1Row = store.repos.subtasks.findById('st_1')!;
-      fs.writeFileSync(path.join(st1Row.subtaskWorktreePath!, 'rogue.txt'), 'out of scope\n', 'utf8');
+      fs.writeFileSync(
+        path.join(st1Row.subtaskWorktreePath!, 'rogue.txt'),
+        'out of scope\n',
+        'utf8',
+      );
       const violationOut = ReviewSubtaskOutputSchema.parse(
-        await handlers.reviewSubtask(
-          { subtaskId: 'st_1', verdict: 'accept_and_merge' },
-          session,
-        ),
+        await handlers.reviewSubtask({ subtaskId: 'st_1', verdict: 'accept_and_merge' }, session),
       );
       assert.equal(violationOut.outcome, 'allow_paths_violation');
       assert.equal(violationOut.subtaskStatus, 'merge_conflict');
@@ -854,15 +887,16 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
 
       // 3. Advance integration branch README.md directly to force merge_conflict on st_2
       const planRow = store.repos.executionPlans.findById(proposed.planId)!;
-      fs.writeFileSync(path.join(planRow.integrationWorktreePath!, 'README.md'), '# Integration Conflict\n', 'utf8');
+      fs.writeFileSync(
+        path.join(planRow.integrationWorktreePath!, 'README.md'),
+        '# Integration Conflict\n',
+        'utf8',
+      );
       gitSync(planRow.integrationWorktreePath!, ['add', 'README.md']);
       gitSync(planRow.integrationWorktreePath!, ['commit', '-m', 'integration conflict']);
 
       const conflictOut = ReviewSubtaskOutputSchema.parse(
-        await handlers.reviewSubtask(
-          { subtaskId: 'st_2', verdict: 'accept_and_merge' },
-          session,
-        ),
+        await handlers.reviewSubtask({ subtaskId: 'st_2', verdict: 'accept_and_merge' }, session),
       );
       assert.equal(conflictOut.outcome, 'merge_conflict');
       assert.equal(conflictOut.subtaskStatus, 'merge_conflict');
@@ -886,10 +920,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       assert.equal(store.repos.subtasks.findById('st_2')?.assigneeRosterId, ag2.id);
 
       const mergedSt2 = ReviewSubtaskOutputSchema.parse(
-        await handlers.reviewSubtask(
-          { subtaskId: 'st_2', verdict: 'accept_and_merge' },
-          session,
-        ),
+        await handlers.reviewSubtask({ subtaskId: 'st_2', verdict: 'accept_and_merge' }, session),
       );
       assert.equal(mergedSt2.outcome, 'merged');
     } finally {
@@ -908,7 +939,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1159,7 +1193,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
         },
       });
       assert.notEqual(togglePropose.isError, true);
-      store.repos.subtasks.update('t1_toggle', { cliSessionId: 'stale_sess_1', sandboxPath: '/tmp/old' });
+      store.repos.subtasks.update('t1_toggle', {
+        cliSessionId: 'stale_sess_1',
+        sandboxPath: '/tmp/old',
+      });
 
       const toEphRes = await plannerClient.callTool({
         name: PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
@@ -1190,7 +1227,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
         displayName: 'Second Roster Dev',
         adapterId: 'codex',
       });
-      store.repos.subtasks.update('t1_toggle', { cliSessionId: 'stale_sess_2', sandboxPath: '/tmp/old2' });
+      store.repos.subtasks.update('t1_toggle', {
+        cliSessionId: 'stale_sess_2',
+        sandboxPath: '/tmp/old2',
+      });
       const toRosterRes = await plannerClient.callTool({
         name: PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
         arguments: {
@@ -1228,7 +1268,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
     const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
@@ -1417,7 +1460,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       // New v2 plan links previousPlanId -> v1.planId and becomes channel.activePlanId
       const persistedV2 = store.repos.executionPlans.findById(v2.planId)!;
       assert.equal(persistedV2.previousPlanId, v1.planId);
-      assert.equal((store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId, v2.planId);
+      assert.equal(
+        (store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId,
+        v2.planId,
+      );
 
       // Verify plan.updated, plan.status_changed, and subtask.status_changed events emitted for superseded v1
       const v1PlanUpdated = capturedEvents.find(
@@ -1426,9 +1472,14 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
           (e.payload as { plan: { id: string } }).plan.id === v1.planId,
       );
       assert.ok(v1PlanUpdated !== undefined, 'Expected plan.updated for superseded plan v1');
-      assert.equal((v1PlanUpdated.payload as { plan: { status: string } }).plan.status, 'cancelled');
+      assert.equal(
+        (v1PlanUpdated.payload as { plan: { status: string } }).plan.status,
+        'cancelled',
+      );
       assert.deepEqual(
-        [...(v1PlanUpdated.payload as { cancelledSubtaskIds: string[] }).cancelledSubtaskIds].sort(),
+        [
+          ...(v1PlanUpdated.payload as { cancelledSubtaskIds: string[] }).cancelledSubtaskIds,
+        ].sort(),
         ['st_p01_v1_a', 'st_p01_v1_b'],
       );
       assert.ok(
@@ -1451,7 +1502,9 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
 
       // Approve & execute v2 -> ready_to_merge
       await planService.approvePlan(v2.planId, { baselineMode: 'clean_head' });
-      await waitUntil(() => store.repos.subtasks.findById('st_p01_v2_a')?.status === 'awaiting_review');
+      await waitUntil(
+        () => store.repos.subtasks.findById('st_p01_v2_a')?.status === 'awaiting_review',
+      );
 
       // While running, proposing another Tier-2 plan must still be rejected
       await assert.rejects(
@@ -1477,7 +1530,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
         /already has an active plan/,
       );
 
-      await handlers.reviewSubtask({ subtaskId: 'st_p01_v2_a', verdict: 'accept_and_merge' }, session);
+      await handlers.reviewSubtask(
+        { subtaskId: 'st_p01_v2_a', verdict: 'accept_and_merge' },
+        session,
+      );
       await handlers.submitFinalDelivery(
         { summary: 'V2 delivered', verificationNotes: 'Verified' },
         session,
@@ -1512,7 +1568,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       const prOut = await planService.createPlanPr(v2.planId, { cleanupWorktrees: false });
       assert.equal(prOut.prUrl, 'https://github.com/acme/repo/pull/101');
       assert.ok(prOut.plan.integrationWorktreePath !== null);
-      assert.equal((store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId, null);
+      assert.equal(
+        (store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId,
+        null,
+      );
 
       const plan3 = await handlers.proposePlan(
         {
@@ -1534,7 +1593,10 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       );
       assert.equal(plan3.status, 'awaiting_approval');
       assert.equal(store.repos.executionPlans.findById(plan3.planId)?.previousPlanId, null);
-      assert.equal((store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId, plan3.planId);
+      assert.equal(
+        (store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId,
+        plan3.planId,
+      );
       // Plan #2 remains intact
       const v2After = store.repos.executionPlans.findById(v2.planId)!;
       assert.equal(v2After.status, 'ready_to_merge');

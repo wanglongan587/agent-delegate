@@ -10,7 +10,10 @@ import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import type { StatePaths } from '../../config/index.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
 import type { DiffReviewMarksRepositoryPort as DiffReviewMarksRepository } from '../../ports/repositories.js';
-import type { ExecutionPlansRepositoryPort as ExecutionPlansRepository, SubtasksRepositoryPort as SubtasksRepository } from '../../ports/repositories.js';
+import type {
+  ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  SubtasksRepositoryPort as SubtasksRepository,
+} from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { TurnFsSnapshotsRepositoryPort as TurnFsSnapshotsRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';

@@ -69,11 +69,7 @@ export function fingerprintSingleGitSecurityFiles(
   }
 }
 
-function fingerprintHooksInDir(
-  dir: string,
-  prefix: string,
-  out: Map<string, string>,
-): void {
+function fingerprintHooksInDir(dir: string, prefix: string, out: Map<string, string>): void {
   const hooksDir = path.join(dir, 'hooks');
   let hooksStat: fs.Stats;
   try {
@@ -161,7 +157,10 @@ function fingerprintCoreNonRegularGuards(
   try {
     const objStat = fs.lstatSync(objectsAbs);
     if (objStat.isSymbolicLink()) {
-      out.set(`${prefix}objects`, JSON.stringify({ kind: 'symlink', target: safeReadlink(objectsAbs) }));
+      out.set(
+        `${prefix}objects`,
+        JSON.stringify({ kind: 'symlink', target: safeReadlink(objectsAbs) }),
+      );
     } else if (!objStat.isDirectory()) {
       out.set(`${prefix}objects`, JSON.stringify({ kind: objStat.isFile() ? 'file' : 'special' }));
     }
@@ -236,7 +235,10 @@ function fingerprintModulesInDir(
   }
 
   if (modulesStat.isSymbolicLink()) {
-    out.set(`${prefix}modules`, JSON.stringify({ kind: 'symlink', target: safeReadlink(modulesDir) }));
+    out.set(
+      `${prefix}modules`,
+      JSON.stringify({ kind: 'symlink', target: safeReadlink(modulesDir) }),
+    );
     return;
   }
   if (!modulesStat.isDirectory()) {

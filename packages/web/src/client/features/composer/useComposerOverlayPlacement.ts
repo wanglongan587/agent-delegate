@@ -1,10 +1,4 @@
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useState,
-} from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
   isElementFocusable,
   isNodeLike,
@@ -107,14 +101,7 @@ export function useComposerOverlayPlacement({
       doc.removeEventListener('mousedown', onPointerDown);
       layer.dispose();
     };
-  }, [
-    rolePopOpen,
-    composerRef,
-    roleMenuRef,
-    roleTriggerRef,
-    autocompleteOpenRef,
-    onCloseRolePop,
-  ]);
+  }, [rolePopOpen, composerRef, roleMenuRef, roleTriggerRef, autocompleteOpenRef, onCloseRolePop]);
 
   useEffect(() => {
     if (!rolePopOpen || !roleOpenFromKeyboardRef.current) {
@@ -181,7 +168,14 @@ export function useComposerOverlayPlacement({
         ? prev
         : { side, align, offsetX, maxHeight },
     );
-  }, [activeInlineOverlayOpen, autocompleteOpen, rolePopOpen, frameRef, autocompleteRef, roleMenuRef]);
+  }, [
+    activeInlineOverlayOpen,
+    autocompleteOpen,
+    rolePopOpen,
+    frameRef,
+    autocompleteRef,
+    roleMenuRef,
+  ]);
 
   useIsomorphicLayoutEffect(() => {
     if (!activeInlineOverlayOpen || typeof globalThis.window === 'undefined') {

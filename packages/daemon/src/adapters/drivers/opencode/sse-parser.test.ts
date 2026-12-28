@@ -20,12 +20,18 @@ describe('opencode sse-parser (pure)', () => {
       out.push(...p.push(full.slice(i, i + 3)));
     }
     assert.equal(out.length, 1);
-    assert.deepEqual(parseSseJson(out[0]!), { type: 'session.idle', properties: { sessionID: 'ses_1' } });
+    assert.deepEqual(parseSseJson(out[0]!), {
+      type: 'session.idle',
+      properties: { sessionID: 'ses_1' },
+    });
   });
 
   it('parses a giant (>64 KiB) frame split across many chunks intact', () => {
     const giant = 'y'.repeat(96 * 1024);
-    const payload = JSON.stringify({ type: 'message.part.updated', properties: { part: { type: 'text', text: giant }, delta: giant } });
+    const payload = JSON.stringify({
+      type: 'message.part.updated',
+      properties: { part: { type: 'text', text: giant }, delta: giant },
+    });
     const stream = `data: ${payload}\n\n`;
     const p = new SseFrameParser();
     const out: ReturnType<SseFrameParser['push']> = [];

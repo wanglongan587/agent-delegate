@@ -286,7 +286,10 @@ describe('M5 ① update_plan_dag · 不得绕过计划期拦截', () => {
         );
       },
       (err: unknown) => {
-        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
+        assert.ok(
+          err instanceof AllowPathOverlapError,
+          `期望 AllowPathOverlapError，实际 ${String(err)}`,
+        );
         assert.match(err.message, /整个工作区（含 src\/a\.ts）/);
         return true;
       },
@@ -434,7 +437,10 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
         await handlers.proposePlan(proposeInput([], []), session);
       },
       (err: unknown) => {
-        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
+        assert.ok(
+          err instanceof AllowPathOverlapError,
+          `期望 AllowPathOverlapError，实际 ${String(err)}`,
+        );
         assert.deepEqual(err.overlaps, [{ subtaskIds: ['st_a', 'st_b'], paths: [['.', '.']] }]);
         assert.match(err.message, /st_a 与 st_b 都会碰 整个工作区/);
         assert.doesNotMatch(err.message, /allow_paths_overlap|ALLOW_PATHS_OVERLAP/);
@@ -458,8 +464,13 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
         await handlers.proposePlan(proposeInput([], ['src/a.ts']), session);
       },
       (err: unknown) => {
-        assert.ok(err instanceof AllowPathOverlapError, `期望 AllowPathOverlapError，实际 ${String(err)}`);
-        assert.deepEqual(err.overlaps, [{ subtaskIds: ['st_a', 'st_b'], paths: [['.', 'src/a.ts']] }]);
+        assert.ok(
+          err instanceof AllowPathOverlapError,
+          `期望 AllowPathOverlapError，实际 ${String(err)}`,
+        );
+        assert.deepEqual(err.overlaps, [
+          { subtaskIds: ['st_a', 'st_b'], paths: [['.', 'src/a.ts']] },
+        ]);
         assert.match(err.message, /st_a 与 st_b 都会碰 整个工作区（含 src\/a\.ts）/);
         return true;
       },

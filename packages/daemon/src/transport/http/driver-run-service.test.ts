@@ -16,7 +16,12 @@ import { DriverRegistry } from '../../adapters/drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../../adapters/drivers/core/event-stream.js';
 import { McpPermissionServer } from '../../adapters/drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../../adapters/drivers/core/permission-broker.js';
-import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../../adapters/drivers/core/types.js';
+import type {
+  AgentDriver,
+  DriverTurnHandle,
+  DriverTurnRequest,
+  DriverTurnResult,
+} from '../../adapters/drivers/core/types.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
 import { DriverRunService, DriverRunServiceError } from '../../application/runs/index.js';
@@ -28,7 +33,13 @@ const CAPS = {
   persistentProcess: true,
 } as const;
 
-type Script = 'happy' | 'hang' | 'permission-hang' | 'fail-exit0' | 'out-of-scope' | 'never-settles-after-abort';
+type Script =
+  | 'happy'
+  | 'hang'
+  | 'permission-hang'
+  | 'fail-exit0'
+  | 'out-of-scope'
+  | 'never-settles-after-abort';
 
 interface StubDriver extends AgentDriver {
   readonly startCalls: DriverTurnRequest[];
@@ -42,15 +53,35 @@ function ts(): string {
 }
 
 function evTurnStarted(runId: string, sessionId: string): CanonicalAgentEvent {
-  return createCanonicalEvent({ type: 'turn_started', runId, sessionId, timestamp: ts(), adapterId: 'claude-code' });
+  return createCanonicalEvent({
+    type: 'turn_started',
+    runId,
+    sessionId,
+    timestamp: ts(),
+    adapterId: 'claude-code',
+  });
 }
 function evText(runId: string, sessionId: string, delta = 'hello'): CanonicalAgentEvent {
   return createCanonicalEvent({ type: 'text_delta', runId, sessionId, timestamp: ts(), delta });
 }
-function evTurnCompleted(runId: string, sessionId: string, nativeSessionId: string): CanonicalAgentEvent {
-  return createCanonicalEvent({ type: 'turn_completed', runId, sessionId, timestamp: ts(), nativeSessionId });
+function evTurnCompleted(
+  runId: string,
+  sessionId: string,
+  nativeSessionId: string,
+): CanonicalAgentEvent {
+  return createCanonicalEvent({
+    type: 'turn_completed',
+    runId,
+    sessionId,
+    timestamp: ts(),
+    nativeSessionId,
+  });
 }
-function evPermissionRequested(runId: string, sessionId: string, requestId: string): CanonicalAgentEvent {
+function evPermissionRequested(
+  runId: string,
+  sessionId: string,
+  requestId: string,
+): CanonicalAgentEvent {
   return createCanonicalEvent({
     type: 'permission_requested',
     runId,
@@ -62,8 +93,20 @@ function evPermissionRequested(runId: string, sessionId: string, requestId: stri
     description: 'run ls',
   });
 }
-function evPermissionResolved(runId: string, sessionId: string, requestId: string, decision: 'allow_once' | 'allow_session' | 'deny'): CanonicalAgentEvent {
-  return createCanonicalEvent({ type: 'permission_resolved', runId, sessionId, timestamp: ts(), requestId, decision });
+function evPermissionResolved(
+  runId: string,
+  sessionId: string,
+  requestId: string,
+  decision: 'allow_once' | 'allow_session' | 'deny',
+): CanonicalAgentEvent {
+  return createCanonicalEvent({
+    type: 'permission_resolved',
+    runId,
+    sessionId,
+    timestamp: ts(),
+    requestId,
+    decision,
+  });
 }
 function evTurnFailed(runId: string, sessionId: string, message: string): CanonicalAgentEvent {
   return createCanonicalEvent({
@@ -94,7 +137,15 @@ function makeStubDriver(adapterId: 'claude-code', script: Script): StubDriver {
       }
     },
     async probe() {
-      return { adapterId, installed: true, executablePath: '/bin/x', version: '1', authStatus: 'unknown', availableModels: [], capabilities: CAPS };
+      return {
+        adapterId,
+        installed: true,
+        executablePath: '/bin/x',
+        version: '1',
+        authStatus: 'unknown',
+        availableModels: [],
+        capabilities: CAPS,
+      };
     },
     startTurn(req) {
       startCalls.push(req);
@@ -190,7 +241,11 @@ function makeStubDriver(adapterId: 'claude-code', script: Script): StubDriver {
                 durationMs: 5,
                 exitCode: 0,
               },
-              [evTurnStarted(runId, sessionId), evText(runId, sessionId), evTurnCompleted(runId, sessionId, 'native_abc')],
+              [
+                evTurnStarted(runId, sessionId),
+                evText(runId, sessionId),
+                evTurnCompleted(runId, sessionId, 'native_abc'),
+              ],
             );
             break;
           case 'permission-hang': {
@@ -212,7 +267,14 @@ function makeStubDriver(adapterId: 'claude-code', script: Script): StubDriver {
               });
               pushEvent(evPermissionRequested(runId, sessionId, 'perm_hang_1'));
               const outcome = await outcomePromise;
-              pushEvent(evPermissionResolved(runId, sessionId, outcome.requestId ?? 'perm_1', outcome.decision));
+              pushEvent(
+                evPermissionResolved(
+                  runId,
+                  sessionId,
+                  outcome.requestId ?? 'perm_1',
+                  outcome.decision,
+                ),
+              );
               finish(
                 {
                   runId,
@@ -250,7 +312,10 @@ function makeStubDriver(adapterId: 'claude-code', script: Script): StubDriver {
                 failureReason: 'error',
                 errorMessage: 'result.is_error exit-0 failure',
               },
-              [evTurnStarted(runId, sessionId), evTurnFailed(runId, sessionId, 'result.is_error exit-0 failure')],
+              [
+                evTurnStarted(runId, sessionId),
+                evTurnFailed(runId, sessionId, 'result.is_error exit-0 failure'),
+              ],
             );
             break;
           case 'out-of-scope':
@@ -313,7 +378,10 @@ async function makeFixture(driver?: StubDriver): Promise<Fixture> {
   const { paths, daemonToken } = initializeStateRoot(tmp);
   const store = new SqliteStore({ dbPath: ':memory:' });
   const events: EventEnvelope[] = [];
-  const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+  const eventBus = new EventBus({
+    eventsLog: store.repos.eventsLog,
+    isStoreOpen: () => store.isOpen,
+  });
   eventBus.addListener((ev) => events.push(ev));
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   driverBroker = broker;
@@ -354,7 +422,11 @@ async function makeFixture(driver?: StubDriver): Promise<Fixture> {
   };
 }
 
-async function waitForTerminal(service: DriverRunService, runId: string, timeoutMs = 5000): Promise<void> {
+async function waitForTerminal(
+  service: DriverRunService,
+  runId: string,
+  timeoutMs = 5000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const d = service.get(runId);
@@ -371,7 +443,12 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     const driver = makeStubDriver('claude-code', 'happy');
     const fx = await makeFixture(driver);
     try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: 'hi', workspaceId: 'ws_1', channelId: 'ch_1' });
+      const created = await fx.service.create({
+        adapterId: 'claude-code',
+        prompt: 'hi',
+        workspaceId: 'ws_1',
+        channelId: 'ch_1',
+      });
       assert.equal(created.status, 'starting');
       assert.equal(created.adapterId, 'claude-code');
       await waitForTerminal(fx.service, created.runId);
@@ -386,13 +463,21 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       assert.equal(req.mcpEndpointUrl, 'http://127.0.0.1:45678/mcp');
       assert.equal(typeof req.sessionMcpToken, 'string');
       assert.equal((req.sessionMcpToken ?? '').length, 64);
-      assert.equal(req.env?.['AGENT_DELEGATE_CLAUDE_BIN'], process.env['AGENT_DELEGATE_CLAUDE_BIN'], 'env overrides pass through');
+      assert.equal(
+        req.env?.['AGENT_DELEGATE_CLAUDE_BIN'],
+        process.env['AGENT_DELEGATE_CLAUDE_BIN'],
+        'env overrides pass through',
+      );
       assert.equal(req.env?.['DAEMON_TOKEN'], undefined);
       assert.equal(req.workspaceId, 'ws_1');
       assert.equal(req.channelId, 'ch_1');
 
       // The session MCP registration used the SAME token the driver got (no second token).
-      assert.equal(fx.mcpServer.hasSession(created.sessionId), false, 'session revoked on terminal');
+      assert.equal(
+        fx.mcpServer.hasSession(created.sessionId),
+        false,
+        'session revoked on terminal',
+      );
       const mcpConfig = JSON.parse(fs.readFileSync(req.mcpConfigPath!, 'utf8')) as {
         mcpServers: Record<string, { url?: string; headers?: Record<string, string> }>;
       };
@@ -429,7 +514,12 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
         assert.equal(ev.channel_id, 'ch_1');
       }
       const completed = fx.events.find((e) => e.event_type === 'run.completed');
-      assert.deepEqual(completed?.payload, { runId: created.runId, sessionId: created.sessionId, adapterId: 'claude-code', status: 'completed' });
+      assert.deepEqual(completed?.payload, {
+        runId: created.runId,
+        sessionId: created.sessionId,
+        adapterId: 'claude-code',
+        status: 'completed',
+      });
     } finally {
       await fx.dispose();
     }
@@ -440,7 +530,8 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     try {
       await assert.rejects(
         () => fx.service.create({ adapterId: 'pi', prompt: 'hi' }),
-        (err: unknown) => err instanceof DriverRunServiceError && err.code === 'ADAPTER_UNAVAILABLE',
+        (err: unknown) =>
+          err instanceof DriverRunServiceError && err.code === 'ADAPTER_UNAVAILABLE',
       );
       await assert.rejects(
         () => fx.service.create({ adapterId: 'nope', prompt: '' }),
@@ -463,7 +554,10 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     const driver = makeStubDriver('claude-code', 'hang');
     const fx = await makeFixture(driver);
     try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: '[scenario:hang]' });
+      const created = await fx.service.create({
+        adapterId: 'claude-code',
+        prompt: '[scenario:hang]',
+      });
       await new Promise((r) => setTimeout(r, 50));
       assert.equal(fx.service.get(created.runId)?.status, 'running');
 
@@ -506,9 +600,15 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     const driver = makeStubDriver('claude-code', 'permission-hang');
     const fx = await makeFixture(driver);
     try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: '[scenario:permission-hang]' });
+      const created = await fx.service.create({
+        adapterId: 'claude-code',
+        prompt: '[scenario:permission-hang]',
+      });
       const deadline = Date.now() + 5000;
-      while (fx.service.get(created.runId)?.status !== 'awaiting_permission' && Date.now() < deadline) {
+      while (
+        fx.service.get(created.runId)?.status !== 'awaiting_permission' &&
+        Date.now() < deadline
+      ) {
         await new Promise((r) => setTimeout(r, 10));
       }
       assert.equal(fx.service.get(created.runId)?.status, 'awaiting_permission');
@@ -530,7 +630,13 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       assert.equal(fx.service.resolvePermission('perm_unknown', 'deny').status, 'not_found');
 
       const statuses = fx.events.map((e) => e.event_type).filter((t) => t.startsWith('run.'));
-      assert.deepEqual(statuses, ['run.starting', 'run.running', 'run.awaiting_permission', 'run.running', 'run.completed']);
+      assert.deepEqual(statuses, [
+        'run.starting',
+        'run.running',
+        'run.awaiting_permission',
+        'run.running',
+        'run.completed',
+      ]);
       assert.ok(fx.events.some((e) => e.event_type === 'agent.permission_requested'));
       assert.ok(fx.events.some((e) => e.event_type === 'agent.permission_resolved'));
     } finally {
@@ -542,7 +648,10 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     const failing = makeStubDriver('claude-code', 'fail-exit0');
     const fx1 = await makeFixture(failing);
     try {
-      const created = await fx1.service.create({ adapterId: 'claude-code', prompt: '[scenario:exit0-error]' });
+      const created = await fx1.service.create({
+        adapterId: 'claude-code',
+        prompt: '[scenario:exit0-error]',
+      });
       await waitForTerminal(fx1.service, created.runId);
       const detail = fx1.service.get(created.runId)!;
       assert.equal(detail.status, 'failed');
@@ -555,7 +664,11 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     const oos = makeStubDriver('claude-code', 'out-of-scope');
     const fx2 = await makeFixture(oos);
     try {
-      const created = await fx2.service.create({ adapterId: 'claude-code', prompt: 'x', allowPaths: ['src/'] });
+      const created = await fx2.service.create({
+        adapterId: 'claude-code',
+        prompt: 'x',
+        allowPaths: ['src/'],
+      });
       await waitForTerminal(fx2.service, created.runId);
       const detail = fx2.service.get(created.runId)!;
       assert.equal(detail.status, 'failed');
@@ -569,7 +682,11 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
     const driver = makeStubDriver('claude-code', 'hang');
     const fx = await makeFixture(driver);
     try {
-      const created = await fx.service.create({ adapterId: 'claude-code', prompt: 'x', timeoutMs: 150 });
+      const created = await fx.service.create({
+        adapterId: 'claude-code',
+        prompt: 'x',
+        timeoutMs: 150,
+      });
       await waitForTerminal(fx.service, created.runId);
       const detail = DriverRunDetailResponseSchema.parse(fx.service.get(created.runId));
       assert.equal(detail.status, 'timed_out');
@@ -577,7 +694,11 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       assert.deepEqual(driver.abortCalls, [created.runId], 'timeout aborts the driver handle');
       assert.ok(fx.events.some((e) => e.event_type === 'run.timed_out'));
       // Aborting an already timed_out run reports aborted:false with the terminal status.
-      assert.deepEqual(await fx.service.abort(created.runId), { runId: created.runId, aborted: false, status: 'timed_out' });
+      assert.deepEqual(await fx.service.abort(created.runId), {
+        runId: created.runId,
+        aborted: false,
+        status: 'timed_out',
+      });
     } finally {
       await fx.dispose();
     }
@@ -640,7 +761,10 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       await waitForTerminal(fx.service, roRun.runId);
       const roReq = driver.startCalls[0]!;
       const roSandboxDir = roReq.sandboxDir!;
-      const codexToml = fs.readFileSync(path.join(roSandboxDir, 'codex-home', 'config.toml'), 'utf8');
+      const codexToml = fs.readFileSync(
+        path.join(roSandboxDir, 'codex-home', 'config.toml'),
+        'utf8',
+      );
       assert.ok(codexToml.includes('approval_policy = "on-request"'));
       assert.ok(codexToml.includes('sandbox_mode = "read-only"'));
       const ocConfig = JSON.parse(
@@ -657,7 +781,10 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       });
       await waitForTerminal(fx.service, repolessRun.runId);
       const repolessSandboxDir = driver.startCalls[1]!.sandboxDir!;
-      const repolessToml = fs.readFileSync(path.join(repolessSandboxDir, 'codex-home', 'config.toml'), 'utf8');
+      const repolessToml = fs.readFileSync(
+        path.join(repolessSandboxDir, 'codex-home', 'config.toml'),
+        'utf8',
+      );
       assert.ok(repolessToml.includes('approval_policy = "on-request"'));
       assert.ok(repolessToml.includes('sandbox_mode = "read-only"'));
       const repolessOc = JSON.parse(

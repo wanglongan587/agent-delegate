@@ -1,4 +1,9 @@
-import type { CanonicalAgentEvent, PermissionDecision, RawLogPointer, ToolCategory } from '@agent-delegate/contracts';
+import type {
+  CanonicalAgentEvent,
+  PermissionDecision,
+  RawLogPointer,
+  ToolCategory,
+} from '@agent-delegate/contracts';
 import { categorizeTool } from '../../../domain/tools/tool-categorizer.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
 
@@ -56,7 +61,12 @@ type OpenCodeMappedResult =
 
 export type OpenCodeTerminal =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'error'; readonly errorName: string; readonly message: string; readonly statusCode: number | null }
+  | {
+      readonly kind: 'error';
+      readonly errorName: string;
+      readonly message: string;
+      readonly statusCode: number | null;
+    }
   | { readonly kind: 'aborted'; readonly errorName: string; readonly message: string };
 
 /** `permission.asked` payload (the `properties` object IS the record). */
@@ -100,7 +110,11 @@ function sessionMatches(evt: OpenCodeSseEvent, ctx: OpenCodeMapperContext): bool
 }
 
 /** Maps one parsed SSE event. */
-export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
+export function mapServeEvent(
+  raw: OpenCodeSseEvent,
+  rawPointer: RawLogPointer,
+  ctx: OpenCodeMapperContext,
+): OpenCodeMappedResult {
   const evt = normalizeSseEvent(raw);
   if (evt === null) {
     return { kind: 'ignored' };
@@ -134,7 +148,11 @@ export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, 
         }
         return { kind: 'ignored' };
       }
-      if (statusType === 'idle' && ctx.state !== undefined && (ctx.state.sawBusy || ctx.state.emittedAnyPart)) {
+      if (
+        statusType === 'idle' &&
+        ctx.state !== undefined &&
+        (ctx.state.sawBusy || ctx.state.emittedAnyPart)
+      ) {
         return { kind: 'terminal', terminal: { kind: 'idle' } };
       }
       return { kind: 'ignored' };
@@ -147,12 +165,16 @@ export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, 
       const error = isRecord(props['error']) ? props['error'] : {};
       const data = isRecord(error['data']) ? error['data'] : {};
       const name = str(error['name']) || 'UnknownError';
-      const message = str(data['message']) || str(props['message']) || `opencode session error (${name})`;
+      const message =
+        str(data['message']) || str(props['message']) || `opencode session error (${name})`;
       if (name === 'MessageAbortedError') {
         return { kind: 'terminal', terminal: { kind: 'aborted', errorName: name, message } };
       }
       const statusCode = num(data['statusCode']) ?? null;
-      return { kind: 'terminal', terminal: { kind: 'error', errorName: name, message, statusCode } };
+      return {
+        kind: 'terminal',
+        terminal: { kind: 'error', errorName: name, message, statusCode },
+      };
     }
 
     case 'message.part.updated': {
@@ -209,7 +231,10 @@ function isIgnoredMessageRole(msgId: string, ctx: OpenCodeMapperContext): boolea
   return role === 'user' || role === 'system';
 }
 
-function mapPartDelta(props: Record<string, unknown>, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
+function mapPartDelta(
+  props: Record<string, unknown>,
+  ctx: OpenCodeMapperContext,
+): OpenCodeMappedResult {
   const partId = str(props['partID']) || str(props['partId']);
   const msgId =
     str(props['messageID']) ||
@@ -244,7 +269,11 @@ function mapPartDelta(props: Record<string, unknown>, ctx: OpenCodeMapperContext
   return emitStreamingTextDelta(partType, delta, ctx);
 }
 
-function mapPartUpdated(props: Record<string, unknown>, rawPointer: RawLogPointer, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
+function mapPartUpdated(
+  props: Record<string, unknown>,
+  rawPointer: RawLogPointer,
+  ctx: OpenCodeMapperContext,
+): OpenCodeMappedResult {
   const part = props['part'];
   if (!isRecord(part)) {
     return { kind: 'ignored' };
@@ -393,7 +422,9 @@ const OPENCODE_PATH_METADATA_KEYS = [
   'files',
 ] as const;
 
-export function parsePermissionRecord(props: Record<string, unknown>): OpenCodePermissionRecord | null {
+export function parsePermissionRecord(
+  props: Record<string, unknown>,
+): OpenCodePermissionRecord | null {
   const id = str(props['id']);
   const sessionId = str(props['sessionID']);
   const permission = str(props['permission']);
@@ -405,9 +436,7 @@ export function parsePermissionRecord(props: Record<string, unknown>): OpenCodeP
   const metadata = isRecord(props['metadata']) ? props['metadata'] : {};
   const category = categorizeTool(permission);
   const command =
-    category === 'bash'
-      ? str(metadata['command']) || patterns.join(' ')
-      : str(metadata['command']);
+    category === 'bash' ? str(metadata['command']) || patterns.join(' ') : str(metadata['command']);
 
   const targetSet = new Set<string>();
   const addTrimmed = (v: unknown): void => {

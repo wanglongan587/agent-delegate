@@ -92,7 +92,8 @@ function detectImageMagicMime(buf: Buffer): AllowedImageMimeType | null {
 function decodeBase64Image(raw: string): Buffer {
   const trimmed = raw.trim();
   const dataUrlPrefixMatch = /^data:image\/[a-z0-9.+-]+;base64,/i.exec(trimmed);
-  const payload = dataUrlPrefixMatch !== null ? trimmed.slice(dataUrlPrefixMatch[0].length) : trimmed;
+  const payload =
+    dataUrlPrefixMatch !== null ? trimmed.slice(dataUrlPrefixMatch[0].length) : trimmed;
   const cleaned = payload.replace(/\s+/g, '');
   if (cleaned.length === 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || cleaned.length % 4 === 1) {
     throw new DaemonServiceError(400, 'INVALID_IMAGE_DATA', 'Image payload must be valid base64.');
@@ -125,7 +126,11 @@ export class ChannelAttachmentService {
       throw new DaemonServiceError(400, 'INVALID_ID', 'Invalid channel id.');
     }
     if (this.channelsRepo !== undefined && this.channelsRepo.findById(parsedId.data) === null) {
-      throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel "${parsedId.data}" not found.`);
+      throw new DaemonServiceError(
+        404,
+        'CHANNEL_NOT_FOUND',
+        `Channel "${parsedId.data}" not found.`,
+      );
     }
     return parsedId.data;
   }
@@ -232,7 +237,11 @@ export class ChannelAttachmentService {
       return null;
     }
     const attachment = parsedMeta.data;
-    const { binPath } = this.resolvePathsFor(validChannelId.data, attachment.id, attachment.mimeType);
+    const { binPath } = this.resolvePathsFor(
+      validChannelId.data,
+      attachment.id,
+      attachment.mimeType,
+    );
     if (!fs.existsSync(binPath)) {
       return null;
     }
@@ -262,7 +271,11 @@ export class ChannelAttachmentService {
     for (const rawId of attachmentIds) {
       const parsedId = EntityIdSchema.safeParse(rawId);
       if (!parsedId.success) {
-        throw new DaemonServiceError(400, 'INVALID_ID', `Invalid attachment id "${String(rawId)}".`);
+        throw new DaemonServiceError(
+          400,
+          'INVALID_ID',
+          `Invalid attachment id "${String(rawId)}".`,
+        );
       }
       if (seen.has(parsedId.data)) {
         continue;

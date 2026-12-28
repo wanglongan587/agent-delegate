@@ -40,7 +40,9 @@
     border-radius: var(--r-sm);
     background: var(--bg-canvas);
     text-align: left;
-    transition: border-color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+    transition:
+      border-color 120ms var(--ease-studio),
+      background-color 120ms var(--ease-studio);
   }
 
   .v6-dag-node:hover {
@@ -176,11 +178,18 @@
 
   .center-stream[data-channel-type='group'] .v6-speech-body .turn-thinking-header,
   .center-stream[data-channel-type='group'] .v6-speech-body .turn-tool-group-toggle,
-  .center-stream[data-channel-type='group'] .v6-speech-body .live-turn-spine-wrap .ui-execution-spine {
+  .center-stream[data-channel-type='group']
+    .v6-speech-body
+    .live-turn-spine-wrap
+    .ui-execution-spine {
     margin-left: -4px;
   }
 
-  .center-stream[data-channel-type='group'] .v6-speech-body .v6-fold > .v6-fold-inner > :is(.turn-thinking-body, .turn-tool-group-body, .live-turn-spine-detail) {
+  .center-stream[data-channel-type='group']
+    .v6-speech-body
+    .v6-fold
+    > .v6-fold-inner
+    > :is(.turn-thinking-body, .turn-tool-group-body, .live-turn-spine-detail) {
     margin-top: 6px;
   }
 

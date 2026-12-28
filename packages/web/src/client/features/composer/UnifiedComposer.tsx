@@ -19,10 +19,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  defaultEffortsForAdapter,
-  shortModelLabel,
-} from '../../shared/lib/composer-parser.js';
+import { defaultEffortsForAdapter, shortModelLabel } from '../../shared/lib/composer-parser.js';
 import {
   adapterDisplayName,
   defaultModelForEngine,
@@ -131,9 +128,7 @@ export function UnifiedComposer({
   );
   const vocab = useMemo(() => getVocab(workspace), [workspace]);
   const resolvedBranchLabel = branchLabel ?? (workspace !== null ? vocab.branchBadgeLabel : 'main');
-  const queuedItems = useChatStore(
-    (s) => s.queuedItemsByChannel[channel.id] ?? EMPTY_QUEUED_ITEMS,
-  );
+  const queuedItems = useChatStore((s) => s.queuedItemsByChannel[channel.id] ?? EMPTY_QUEUED_ITEMS);
   const pendingRoomMentionDraft = useChatStore(
     (s) => s.roomMentionDraftByChannelId[channel.id] ?? null,
   );
@@ -756,10 +751,7 @@ export function UnifiedComposer({
         onConfirm={handleConfirmStop}
       />
 
-      <QuickRoleDrawer
-        open={quickRoleDrawerOpen}
-        onClose={() => setQuickRoleDrawerOpen(false)}
-      />
+      <QuickRoleDrawer open={quickRoleDrawerOpen} onClose={() => setQuickRoleDrawerOpen(false)} />
     </div>
   );
 }

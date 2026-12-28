@@ -121,7 +121,8 @@ export function derivePermissionPathCheck(
   if (comparable.some((p) => p === null)) {
     return {
       relation: 'uncomparable',
-      summary: '目标路径无法与子任务允许路径直接比对，未推断触发原因；任务结束后会按允许路径复核改动范围。',
+      summary:
+        '目标路径无法与子任务允许路径直接比对，未推断触发原因；任务结束后会按允许路径复核改动范围。',
     };
   }
   const outsidePaths = targetPaths.filter((p) => !pathInsideAllowPaths(p, allowPaths, repoPath));

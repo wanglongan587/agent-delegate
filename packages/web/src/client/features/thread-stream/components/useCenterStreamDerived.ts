@@ -90,9 +90,9 @@ export function useCenterStreamDerived(params: {
 
   const activeRole =
     activeChannel !== null
-      ? (activeChannel.defaultRoleId !== null
+      ? ((activeChannel.defaultRoleId !== null
           ? rosterMap.get(activeChannel.defaultRoleId)
-          : plannerAgent) ?? rosterAgents.find((a) => a.enabled)
+          : plannerAgent) ?? rosterAgents.find((a) => a.enabled))
       : rosterAgents.find((a) => a.enabled);
 
   const allMessages = activeChannel !== null ? (messagesByChannel[activeChannel.id] ?? []) : [];
@@ -247,52 +247,53 @@ export function useCenterStreamDerived(params: {
     [messages],
   );
 
-  const { channelLiveStreams, runningChannelStreamCount, activeSubtaskStreamCount } = useMemo(() => {
-    if (activeChannel === null) {
+  const { channelLiveStreams, runningChannelStreamCount, activeSubtaskStreamCount } =
+    useMemo(() => {
+      if (activeChannel === null) {
+        return {
+          channelLiveStreams: [] as RunStreamBuffer[],
+          runningChannelStreamCount: 0,
+          activeSubtaskStreamCount: 0,
+        };
+      }
+      const candidateStreams: RunStreamBuffer[] = [];
+      let runningCount = 0;
+      let subtaskStreamCount = 0;
+      for (const stream of Object.values(liveStreamsByRunId)) {
+        if (stream.channelId !== activeChannel.id) continue;
+        const isSubtaskStream =
+          stream.subtaskId !== undefined ||
+          stream.sessionId.startsWith('sub_') ||
+          subtaskDriverRunMetaByRunId[stream.runId] !== undefined;
+        if (isSubtaskStream) {
+          if (stream.status === 'running') subtaskStreamCount += 1;
+          continue;
+        }
+        if (stream.status === 'running' || stream.status === 'completed_pending_persist') {
+          if (stream.status === 'running') runningCount += 1;
+          candidateStreams.push(stream);
+          continue;
+        }
+        if (stream.status === 'failed') {
+          const superseded = messages.some(
+            (m) =>
+              (m.senderType === 'user' &&
+                m.metadata.steered !== true &&
+                m.createdAt > stream.startedAt) ||
+              (m.senderType === 'system' &&
+                m.createdAt >= stream.startedAt &&
+                (isSystemFailureMessage(m) ||
+                  isUserStoppedReason(m.metadata.failureReason, m.content))),
+          );
+          if (!superseded) candidateStreams.push(stream);
+        }
+      }
       return {
-        channelLiveStreams: [] as RunStreamBuffer[],
-        runningChannelStreamCount: 0,
-        activeSubtaskStreamCount: 0,
+        channelLiveStreams: selectChannelLiveStreams(candidateStreams, activeChannel.id, messages),
+        runningChannelStreamCount: runningCount,
+        activeSubtaskStreamCount: subtaskStreamCount,
       };
-    }
-    const candidateStreams: RunStreamBuffer[] = [];
-    let runningCount = 0;
-    let subtaskStreamCount = 0;
-    for (const stream of Object.values(liveStreamsByRunId)) {
-      if (stream.channelId !== activeChannel.id) continue;
-      const isSubtaskStream =
-        stream.subtaskId !== undefined ||
-        stream.sessionId.startsWith('sub_') ||
-        subtaskDriverRunMetaByRunId[stream.runId] !== undefined;
-      if (isSubtaskStream) {
-        if (stream.status === 'running') subtaskStreamCount += 1;
-        continue;
-      }
-      if (stream.status === 'running' || stream.status === 'completed_pending_persist') {
-        if (stream.status === 'running') runningCount += 1;
-        candidateStreams.push(stream);
-        continue;
-      }
-      if (stream.status === 'failed') {
-        const superseded = messages.some(
-          (m) =>
-            (m.senderType === 'user' &&
-              m.metadata.steered !== true &&
-              m.createdAt > stream.startedAt) ||
-            (m.senderType === 'system' &&
-              m.createdAt >= stream.startedAt &&
-              (isSystemFailureMessage(m) ||
-                isUserStoppedReason(m.metadata.failureReason, m.content))),
-        );
-        if (!superseded) candidateStreams.push(stream);
-      }
-    }
-    return {
-      channelLiveStreams: selectChannelLiveStreams(candidateStreams, activeChannel.id, messages),
-      runningChannelStreamCount: runningCount,
-      activeSubtaskStreamCount: subtaskStreamCount,
-    };
-  }, [liveStreamsByRunId, subtaskDriverRunMetaByRunId, activeChannel, messages]);
+    }, [liveStreamsByRunId, subtaskDriverRunMetaByRunId, activeChannel, messages]);
 
   const hasActiveChannelRun = activeRunIds.length > 0 || runningChannelStreamCount > 0;
 
@@ -341,7 +342,13 @@ export function useCenterStreamDerived(params: {
         plansByWorkspace,
         planDetailsById,
       }),
-    [activeChannel?.workspaceId, activeChannel?.id, channelsByWorkspace, plansByWorkspace, planDetailsById],
+    [
+      activeChannel?.workspaceId,
+      activeChannel?.id,
+      channelsByWorkspace,
+      plansByWorkspace,
+      planDetailsById,
+    ],
   );
   const activePlannerPlan: ExecutionPlan | null = resolvedPlannerPlan.plan;
   const activePlannerPlanDetail = resolvedPlannerPlan.detail;
@@ -549,7 +556,8 @@ export function useCenterStreamDerived(params: {
           scopeLabel: '计划总计',
         };
       }
-      const rawPlan = planDiffsByKey[activePlannerPlan.id] ?? planDiffStatsByKey[activePlannerPlan.id];
+      const rawPlan =
+        planDiffsByKey[activePlannerPlan.id] ?? planDiffStatsByKey[activePlannerPlan.id];
       if (rawPlan !== undefined) {
         return {
           fileCount: rawPlan.files.length,
@@ -655,7 +663,14 @@ export function useCenterStreamDerived(params: {
       }
     }
     return { knownFiles: known, knownTopLevelDirs: topDirs };
-  }, [workspaceId, activeChannel?.id, rootEntriesByScope, scopedDiffsByKey, messages, channelLiveStreams]);
+  }, [
+    workspaceId,
+    activeChannel?.id,
+    rootEntriesByScope,
+    scopedDiffsByKey,
+    messages,
+    channelLiveStreams,
+  ]);
 
   const messageById = useMemo(() => {
     const map = new Map<number, Message>();

@@ -5,11 +5,7 @@ import { act, createElement, type ReactElement } from 'react';
 import type { DoctorReport, Workspace } from '@agent-delegate/contracts';
 import { FirstRunView } from './FirstRunView.js';
 import { ApiClient } from '../shared/api/api-client.js';
-import {
-  getSharedWsClient,
-  setSharedApiClient,
-  useAppStore,
-} from '../shared/state/app-store.js';
+import { getSharedWsClient, setSharedApiClient, useAppStore } from '../shared/state/app-store.js';
 import { useInboxStore } from './inbox/inbox-store.js';
 
 (globalThis as unknown as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
@@ -84,7 +80,8 @@ async function createDomTestContext(): Promise<DomTestContext> {
     MouseEvent: win.MouseEvent,
     PointerEvent: (win as unknown as Record<string, unknown>)['PointerEvent'] ?? win.MouseEvent,
     ResizeObserver: StubResizeObserver,
-    requestAnimationFrame: (cb: (t: number) => void) => globalThis.setTimeout(() => cb(Date.now()), 0),
+    requestAnimationFrame: (cb: (t: number) => void) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
@@ -187,7 +184,8 @@ function setupMockApi(): {
         const rawBody = typeof init?.body === 'string' ? init.body : '{}';
         const parsed = JSON.parse(rawBody) as Record<string, unknown>;
         importRequests.push(parsed);
-        const importedPath = typeof parsed['path'] === 'string' ? parsed['path'] : 'D:\\project\\o5-demo-repo';
+        const importedPath =
+          typeof parsed['path'] === 'string' ? parsed['path'] : 'D:\\project\\o5-demo-repo';
         return makeJsonResponse(201, { workspace: makeImportedWorkspace(importedPath) });
       }
       if (method === 'POST' && url.endsWith('/api/doctor/scan')) {
@@ -268,7 +266,11 @@ describe('Track 5 O5 · FirstRunView native folder picker cancel & fallback beha
       false,
       'paste path input must remain closed',
     );
-    assert.equal(importRequests.length, 0, 'cancelling folder picker must not trigger workspace import');
+    assert.equal(
+      importRequests.length,
+      0,
+      'cancelling folder picker must not trigger workspace import',
+    );
 
     // Manual "或粘贴路径" button still opens paste input normally
     const pasteBtn = dom.container.querySelector('#btn-firstrun-paste');
@@ -338,10 +340,7 @@ describe('Track 5 O5 · FirstRunView native folder picker cancel & fallback beha
 
     const note = dom.container.querySelector('[data-act="firstrun-pick-note"]');
     assert.ok(note, 'browser environment must display honest fallback note');
-    assert.equal(
-      note.textContent?.trim(),
-      '当前环境无法打开系统文件夹选择器，请粘贴项目路径。',
-    );
+    assert.equal(note.textContent?.trim(), '当前环境无法打开系统文件夹选择器，请粘贴项目路径。');
     assert.equal(
       Boolean(dom.container.querySelector('#firstrun-paste-form')),
       true,
@@ -352,7 +351,11 @@ describe('Track 5 O5 · FirstRunView native folder picker cancel & fallback beha
       true,
       'browser fallback must render paste input',
     );
-    assert.equal(importRequests.length, 0, 'browser fallback must not trigger import automatically');
+    assert.equal(
+      importRequests.length,
+      0,
+      'browser fallback must not trigger import automatically',
+    );
   });
 
   it('Tauri 环境中 pickLocalFolder 抛错时安全 catch，无未处理 rejection，给出不误导提示，再次取消时清空旧错误提示', async () => {
@@ -391,7 +394,11 @@ describe('Track 5 O5 · FirstRunView native folder picker cancel & fallback beha
       // 1) Error rejection
       await dom.click(pickBtn);
       await new Promise((r) => setTimeout(r, 20));
-      assert.equal(unhandled.length, 0, 'Error rejection from pickLocalFolder must not become unhandledRejection');
+      assert.equal(
+        unhandled.length,
+        0,
+        'Error rejection from pickLocalFolder must not become unhandledRejection',
+      );
       const noteAfterErr = dom.container.querySelector('[data-act="firstrun-pick-note"]');
       assert.ok(noteAfterErr, 'expected failure note when pickLocalFolder rejects');
       assert.match(noteAfterErr.textContent ?? '', /打开系统文件夹选择器失败/);
@@ -408,7 +415,11 @@ describe('Track 5 O5 · FirstRunView native folder picker cancel & fallback beha
       mode = 'string';
       await dom.click(pickBtn);
       await new Promise((r) => setTimeout(r, 20));
-      assert.equal(unhandled.length, 0, 'String rejection from pickLocalFolder must not become unhandledRejection');
+      assert.equal(
+        unhandled.length,
+        0,
+        'String rejection from pickLocalFolder must not become unhandledRejection',
+      );
       const noteAfterStr = dom.container.querySelector('[data-act="firstrun-pick-note"]');
       assert.ok(noteAfterStr, 'expected failure note on string rejection');
       assert.match(noteAfterStr.textContent ?? '', /打开系统文件夹选择器失败/);

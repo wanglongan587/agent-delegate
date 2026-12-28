@@ -6,16 +6,7 @@ import type {
   Workspace,
   WorktreeSnapshot,
 } from '@agent-delegate/contracts';
-import {
-  Check,
-  ChevronDown,
-  Expand,
-  ExternalLink,
-  History,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, ChevronDown, Expand, ExternalLink, History, Search, Trash2, X } from 'lucide-react';
 import type { ReactElement } from 'react';
 import type { ExternalEditorId } from '../../../shared/api/desktop-bridge.js';
 import type { ReviewTotals } from '../../../shared/lib/merge-gate.js';

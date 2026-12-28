@@ -26,7 +26,11 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       };
       for (const adapter of docRes.json.adapters) {
         assert.equal(adapter.installed, true, `Expected ${adapter.adapterId} installed`);
-        assert.equal(adapter.authStatus, 'authenticated', `Expected ${adapter.adapterId} authenticated`);
+        assert.equal(
+          adapter.authStatus,
+          'authenticated',
+          `Expected ${adapter.adapterId} authenticated`,
+        );
         assert.equal(
           fs.realpathSync(adapter.executablePath),
           fs.realpathSync(expectedFakePathByAdapter[adapter.adapterId]),
@@ -118,10 +122,7 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       assert.equal(syncToRes.status, 200);
       assert.equal(syncToRes.json.direction, 'to_repo');
       assert.ok(syncToRes.json.workspace.linkedRepoDocPaths.includes('AGENTS.md'));
-      assert.equal(
-        repo.readFile('AGENTS.md'),
-        '# Workspace Memory\nAlways use strict layering.\n',
-      );
+      assert.equal(repo.readFile('AGENTS.md'), '# Workspace Memory\nAlways use strict layering.\n');
 
       repo.writeFile('AGENTS.md', '# Updated From Repo\nVerify sandbox memory mount.\n');
       const syncFromRes = await d.api('POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
@@ -157,7 +158,11 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
         '---\nname: wave2-imported\ndescription: Imported wave2 skill\n---\n# Imported Wave2\nFollow this rule.\n',
         'utf8',
       );
-      fs.writeFileSync(path.join(validLocalSkillDir, 'templates', 'note.txt'), 'template-content\n', 'utf8');
+      fs.writeFileSync(
+        path.join(validLocalSkillDir, 'templates', 'note.txt'),
+        'template-content\n',
+        'utf8',
+      );
 
       const escapeSkillDir = path.join(d.fakeHome, '.claude', 'skills', 'wave2-escape');
       fs.mkdirSync(escapeSkillDir, { recursive: true });
@@ -185,7 +190,10 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       const validCand = scanSkillsRes.json.candidates.find((c) => c.name === 'wave2-imported');
       const escapeCand = scanSkillsRes.json.candidates.find((c) => c.name === 'wave2-escape');
       assert.ok(validCand && validCand.valid === true, 'Expected valid local skill candidate');
-      assert.ok(escapeCand && escapeCand.valid === false, 'Expected symlink-escape candidate flagged invalid');
+      assert.ok(
+        escapeCand && escapeCand.valid === false,
+        'Expected symlink-escape candidate flagged invalid',
+      );
 
       const escapeImportRes = await d.api('POST', '/api/skills/import', {
         items: [{ sourcePath: escapeCand.sourceDir }],
@@ -240,14 +248,19 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       const { runId, sessionId, adapterId } = runRes.json;
       assert.equal(adapterId, 'claude-code');
 
-      const completedRun = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/driver-runs/${encodeURIComponent(runId)}`);
-        assert.equal(res.status, 200);
-        if (['completed', 'failed', 'aborted', 'timed_out', 'stopped'].includes(res.json.status)) {
-          return res.json;
-        }
-        return null;
-      }, { message: 'M3 driver run completion' });
+      const completedRun = await d.waitUntil(
+        async () => {
+          const res = await d.api('GET', `/api/driver-runs/${encodeURIComponent(runId)}`);
+          assert.equal(res.status, 200);
+          if (
+            ['completed', 'failed', 'aborted', 'timed_out', 'stopped'].includes(res.json.status)
+          ) {
+            return res.json;
+          }
+          return null;
+        },
+        { message: 'M3 driver run completion' },
+      );
       assert.equal(completedRun.status, 'completed', completedRun.error ?? '');
 
       const sandboxDir = path.join(d.stateDir, 'sessions', sessionId);
@@ -260,8 +273,18 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       assert.match(sysPromptContent, /wave2-imported/);
 
       const mountedSkillMd = path.join(sandboxDir, 'skills', 'wave2-imported', 'SKILL.md');
-      const mountedTemplate = path.join(sandboxDir, 'skills', 'wave2-imported', 'templates', 'note.txt');
-      assert.equal(fs.existsSync(mountedSkillMd), true, 'Expected <sandbox>/skills/wave2-imported/SKILL.md');
+      const mountedTemplate = path.join(
+        sandboxDir,
+        'skills',
+        'wave2-imported',
+        'templates',
+        'note.txt',
+      );
+      assert.equal(
+        fs.existsSync(mountedSkillMd),
+        true,
+        'Expected <sandbox>/skills/wave2-imported/SKILL.md',
+      );
       assert.equal(fs.existsSync(mountedTemplate), true, 'Expected mounted skill template file');
 
       // Delete disposable agent to verify DELETE /api/roster-agents/:id

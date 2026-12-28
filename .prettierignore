@@ -7,3 +7,9 @@ pnpm-lock.yaml
 packages/desktop/src-tauri/target/
 packages/desktop/staging/
 tooling/prototype/
+packages/contracts/openapi.snapshot.json
+**/*.snapshot.json
+docs/adr/
+packages/daemon/src/adapters/drivers/core/mcp-stdio-bridge.mjs
+packages/daemon/src/adapters/drivers/pi/approval-hook.mjs
+packages/daemon/src/adapters/drivers/pi/selftest-extension.mjs

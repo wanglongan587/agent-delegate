@@ -159,7 +159,10 @@ describe('W2-M4 Channels & Sessions Repository Helpers', () => {
 
       // Non-finite limit rejected
       assert.throws(() => store.repos.messages.listRecent(roomA.id, Number.NaN), RangeError);
-      assert.throws(() => store.repos.messages.listRecent(roomA.id, Number.POSITIVE_INFINITY), RangeError);
+      assert.throws(
+        () => store.repos.messages.listRecent(roomA.id, Number.POSITIVE_INFINITY),
+        RangeError,
+      );
     } finally {
       store.close();
     }
@@ -217,7 +220,9 @@ describe('W2-M4 Channels & Sessions Repository Helpers', () => {
       assert.equal(full[0]?.metadata.timeline?.length, 1);
       assert.equal(full[1]?.metadata.thinking, 'secret thought');
 
-      const contentOnly = store.repos.messages.listAfterId(ch.id, 0, 500, { fields: 'content_only' });
+      const contentOnly = store.repos.messages.listAfterId(ch.id, 0, 500, {
+        fields: 'content_only',
+      });
       assert.equal(contentOnly.length, 2);
       assert.equal(contentOnly[0]?.id, m1.id);
       assert.equal(contentOnly[0]?.content, '已完成 2 项工具操作。');

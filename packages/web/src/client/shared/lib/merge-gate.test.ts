@@ -31,8 +31,18 @@ function makeFile(path: string, hunkCount: number, addPer: number, delPer: numbe
       newLines: 1,
       header: `@@ -1,1 +1,1 @@`,
       lines: [
-        ...Array.from({ length: addPer }, () => ({ kind: 'add' as const, oldLineNo: null, newLineNo: 1, content: 'x' })),
-        ...Array.from({ length: delPer }, () => ({ kind: 'remove' as const, oldLineNo: 1, newLineNo: null, content: 'y' })),
+        ...Array.from({ length: addPer }, () => ({
+          kind: 'add' as const,
+          oldLineNo: null,
+          newLineNo: 1,
+          content: 'x',
+        })),
+        ...Array.from({ length: delPer }, () => ({
+          kind: 'remove' as const,
+          oldLineNo: 1,
+          newLineNo: null,
+          content: 'y',
+        })),
       ],
       decision: null,
     })),
@@ -63,9 +73,15 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
     assert.equal(hunkDecisionState('legacy-src/a.ts-1', d1), 'pending');
     const d2 = { ...d1, 'legacy-src/a.ts-1': 'rejected' as const };
     assert.equal(fileDecisionState(f, d2), 'partial');
-    const dAll = { 'legacy-src/a.ts-0': 'accepted' as const, 'legacy-src/a.ts-1': 'accepted' as const };
+    const dAll = {
+      'legacy-src/a.ts-0': 'accepted' as const,
+      'legacy-src/a.ts-1': 'accepted' as const,
+    };
     assert.equal(fileDecisionState(f, dAll), 'accepted');
-    const dRej = { 'legacy-src/a.ts-0': 'rejected' as const, 'legacy-src/a.ts-1': 'rejected' as const };
+    const dRej = {
+      'legacy-src/a.ts-0': 'rejected' as const,
+      'legacy-src/a.ts-1': 'rejected' as const,
+    };
     assert.equal(fileDecisionState(f, dRej), 'rejected');
   });
 
@@ -90,12 +106,18 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
 
   it('gate 1: delivery merged/dropped blocks', () => {
     assert.equal(resolveFullMergeGate({ ...baseGate, delivery: 'merged' }).reason, '已合入 main');
-    assert.equal(resolveFullMergeGate({ ...baseGate, delivery: 'dropped' }).reason, '已放弃这次交付');
+    assert.equal(
+      resolveFullMergeGate({ ...baseGate, delivery: 'dropped' }).reason,
+      '已放弃这次交付',
+    );
   });
 
   it('gate 2: plan status blocks with honest reason', () => {
     assert.equal(resolveFullMergeGate({ ...baseGate, planStatus: 'running' }).canMerge, false);
-    assert.equal(resolveFullMergeGate({ ...baseGate, planStatus: 'awaiting_approval' }).reason, '计划待你批准');
+    assert.equal(
+      resolveFullMergeGate({ ...baseGate, planStatus: 'awaiting_approval' }).reason,
+      '计划待你批准',
+    );
     assert.equal(resolveFullMergeGate({ ...baseGate, planStatus: 'failed' }).canMerge, false);
   });
 
@@ -110,7 +132,10 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
       '与 main 有冲突（src/a.ts），main 已前进 2 个 commit，先解冲突',
     );
     assert.equal(resolveFullMergeGate({ ...baseGate, readinessKnown: false }).canMerge, false);
-    assert.equal(resolveFullMergeGate({ ...baseGate, conflictCheckSupported: false }).canMerge, false);
+    assert.equal(
+      resolveFullMergeGate({ ...baseGate, conflictCheckSupported: false }).canMerge,
+      false,
+    );
     // 反向：冲突解决后放行
     assert.equal(resolveFullMergeGate({ ...baseGate, conflictFiles: [] }).canMerge, true);
   });
@@ -131,16 +156,23 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
   });
 
   it('empty plan diff blocks merge', () => {
-    const empty = { ...baseGate, totals: { add: 0, del: 0, accepted: 0, rejected: 0, pending: 0, all: 0 } };
+    const empty = {
+      ...baseGate,
+      totals: { add: 0, del: 0, accepted: 0, rejected: 0, pending: 0, all: 0 },
+    };
     assert.equal(resolveFullMergeGate(empty).reason, '计划没有文件改动');
     const rejected = { ...empty, totals: { ...empty.totals, all: 1, rejected: 1 } };
     assert.deepEqual(resolveFullMergeGate({ ...rejected, forceMerge: true }), {
-      canMerge: false, reason: '没有可合入的改动',
+      canMerge: false,
+      reason: '没有可合入的改动',
     });
   });
 
   it('truncated diff blocks merge (P2-5 honest completeness)', () => {
-    assert.equal(resolveFullMergeGate({ ...baseGate, truncated: true }).reason, '变更内容被截断，无法完整审阅');
+    assert.equal(
+      resolveFullMergeGate({ ...baseGate, truncated: true }).reason,
+      '变更内容被截断，无法完整审阅',
+    );
     assert.equal(resolveFullMergeGate({ ...baseGate, truncated: false }).canMerge, true);
   });
 
@@ -203,7 +235,15 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
     );
     const execOnly = verifyStatusSummary(
       [{ id: 's1', status: 'failed', verifyCommand: 'pnpm test' }],
-      [{ subtaskId: 's1', attemptNumber: 1, status: 'failed', verifyExitCode: null, startedAt: '2026-01-01T00:00:00Z' }],
+      [
+        {
+          subtaskId: 's1',
+          attemptNumber: 1,
+          status: 'failed',
+          verifyExitCode: null,
+          startedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
     );
     assert.equal(execOnly.label, '1 个子任务执行失败');
     assert.equal(execOnly.execFailedCount, 1);
@@ -211,7 +251,15 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
 
     const verifyOnly = verifyStatusSummary(
       [{ id: 's1', status: 'failed', verifyCommand: 'pnpm test' }],
-      [{ subtaskId: 's1', attemptNumber: 1, status: 'failed', verifyExitCode: 2, startedAt: '2026-01-01T00:00:00Z' }],
+      [
+        {
+          subtaskId: 's1',
+          attemptNumber: 1,
+          status: 'failed',
+          verifyExitCode: 2,
+          startedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
     );
     assert.equal(verifyOnly.label, '1 个子任务验证失败');
     assert.equal(verifyOnly.execFailedCount, 0);
@@ -223,8 +271,20 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
         { id: 's2', status: 'failed', verifyCommand: 'pnpm test' },
       ],
       [
-        { subtaskId: 's1', attemptNumber: 1, status: 'failed', verifyExitCode: null, startedAt: '2026-01-01T00:00:00Z' },
-        { subtaskId: 's2', attemptNumber: 1, status: 'failed', verifyExitCode: 1, startedAt: '2026-01-01T00:00:00Z' },
+        {
+          subtaskId: 's1',
+          attemptNumber: 1,
+          status: 'failed',
+          verifyExitCode: null,
+          startedAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          subtaskId: 's2',
+          attemptNumber: 1,
+          status: 'failed',
+          verifyExitCode: 1,
+          startedAt: '2026-01-01T00:00:00Z',
+        },
       ],
     );
     assert.equal(mixed.label, '1 个子任务执行失败、1 个验证失败');
@@ -232,14 +292,20 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
     // Fallback (no verifyCommand field): must require ALL subtasks to have exitCode === 0
     assert.equal(
       verifyStatusSummary(
-        [{ id: 's1', status: 'merged' }, { id: 's2', status: 'pending' }],
+        [
+          { id: 's1', status: 'merged' },
+          { id: 's2', status: 'pending' },
+        ],
         [{ subtaskId: 's1', verifyExitCode: 0, startedAt: '2026-01-01T00:00:00Z' }],
       ).label,
       '尚未运行验证命令',
     );
     assert.equal(
       verifyStatusSummary(
-        [{ id: 's1', status: 'merged' }, { id: 's2', status: 'merged' }],
+        [
+          { id: 's1', status: 'merged' },
+          { id: 's2', status: 'merged' },
+        ],
         [{ subtaskId: 's1', verifyExitCode: 1, startedAt: '2026-01-01T00:00:00Z' }],
       ).label,
       '尚未运行验证命令',
@@ -258,7 +324,14 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
       computeDecisionSetFingerprint({
         planId: null,
         bulkAccepted: true,
-        decisions: [{ hunkKey: 'hk_1', decision: 'accepted', viaBulk: true, updatedAt: '2026-12-20T00:00:00.000Z' }],
+        decisions: [
+          {
+            hunkKey: 'hk_1',
+            decision: 'accepted',
+            viaBulk: true,
+            updatedAt: '2026-12-20T00:00:00.000Z',
+          },
+        ],
       }),
       null,
     );
@@ -275,16 +348,36 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
       planId: 'plan_1',
       bulkAccepted: true,
       decisions: [
-        { hunkKey: 'hk_b', decision: 'rejected', viaBulk: false, updatedAt: '2026-12-20T00:00:01.000Z' },
-        { hunkKey: 'hk_a', decision: 'accepted', viaBulk: true, updatedAt: '2026-12-20T00:00:00.000Z' },
+        {
+          hunkKey: 'hk_b',
+          decision: 'rejected',
+          viaBulk: false,
+          updatedAt: '2026-12-20T00:00:01.000Z',
+        },
+        {
+          hunkKey: 'hk_a',
+          decision: 'accepted',
+          viaBulk: true,
+          updatedAt: '2026-12-20T00:00:00.000Z',
+        },
       ],
     });
     const fp1Reordered = computeDecisionSetFingerprint({
       planId: 'plan_1',
       bulkAccepted: true,
       decisions: [
-        { hunkKey: 'hk_a', decision: 'accepted', viaBulk: true, updatedAt: '2026-12-20T00:00:00.000Z' },
-        { hunkKey: 'hk_b', decision: 'rejected', viaBulk: false, updatedAt: '2026-12-20T00:00:01.000Z' },
+        {
+          hunkKey: 'hk_a',
+          decision: 'accepted',
+          viaBulk: true,
+          updatedAt: '2026-12-20T00:00:00.000Z',
+        },
+        {
+          hunkKey: 'hk_b',
+          decision: 'rejected',
+          viaBulk: false,
+          updatedAt: '2026-12-20T00:00:01.000Z',
+        },
       ],
     });
     assert.ok(fp1 !== null);
@@ -297,8 +390,18 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
         planId: 'plan_2',
         bulkAccepted: true,
         decisions: [
-          { hunkKey: 'hk_a', decision: 'accepted', viaBulk: true, updatedAt: '2026-12-20T00:00:00.000Z' },
-          { hunkKey: 'hk_b', decision: 'rejected', viaBulk: false, updatedAt: '2026-12-20T00:00:01.000Z' },
+          {
+            hunkKey: 'hk_a',
+            decision: 'accepted',
+            viaBulk: true,
+            updatedAt: '2026-12-20T00:00:00.000Z',
+          },
+          {
+            hunkKey: 'hk_b',
+            decision: 'rejected',
+            viaBulk: false,
+            updatedAt: '2026-12-20T00:00:01.000Z',
+          },
         ],
       }),
     );
@@ -310,8 +413,18 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
         planId: 'plan_1',
         bulkAccepted: true,
         decisions: [
-          { hunkKey: 'hk_a', decision: 'rejected', viaBulk: false, updatedAt: '2026-12-20T00:00:00.000Z' },
-          { hunkKey: 'hk_b', decision: 'accepted', viaBulk: true, updatedAt: '2026-12-20T00:00:01.000Z' },
+          {
+            hunkKey: 'hk_a',
+            decision: 'rejected',
+            viaBulk: false,
+            updatedAt: '2026-12-20T00:00:00.000Z',
+          },
+          {
+            hunkKey: 'hk_b',
+            decision: 'accepted',
+            viaBulk: true,
+            updatedAt: '2026-12-20T00:00:01.000Z',
+          },
         ],
       }),
     );
@@ -323,8 +436,18 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
         planId: 'plan_1',
         bulkAccepted: true,
         decisions: [
-          { hunkKey: 'hk_c', decision: 'accepted', viaBulk: true, updatedAt: '2026-12-20T00:00:00.000Z' },
-          { hunkKey: 'hk_b', decision: 'rejected', viaBulk: false, updatedAt: '2026-12-20T00:00:01.000Z' },
+          {
+            hunkKey: 'hk_c',
+            decision: 'accepted',
+            viaBulk: true,
+            updatedAt: '2026-12-20T00:00:00.000Z',
+          },
+          {
+            hunkKey: 'hk_b',
+            decision: 'rejected',
+            viaBulk: false,
+            updatedAt: '2026-12-20T00:00:01.000Z',
+          },
         ],
       }),
     );
@@ -336,8 +459,18 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
         planId: 'plan_1',
         bulkAccepted: true,
         decisions: [
-          { hunkKey: 'hk_a', decision: 'accepted', viaBulk: false, updatedAt: '2026-12-20T00:00:00.000Z' },
-          { hunkKey: 'hk_b', decision: 'rejected', viaBulk: false, updatedAt: '2026-12-20T00:00:01.000Z' },
+          {
+            hunkKey: 'hk_a',
+            decision: 'accepted',
+            viaBulk: false,
+            updatedAt: '2026-12-20T00:00:00.000Z',
+          },
+          {
+            hunkKey: 'hk_b',
+            decision: 'rejected',
+            viaBulk: false,
+            updatedAt: '2026-12-20T00:00:01.000Z',
+          },
         ],
       }),
     );
@@ -349,39 +482,81 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
         planId: 'plan_1',
         bulkAccepted: true,
         decisions: [
-          { hunkKey: 'hk_a', decision: 'accepted', viaBulk: true, updatedAt: '2026-12-20T00:05:00.000Z' },
-          { hunkKey: 'hk_b', decision: 'rejected', viaBulk: false, updatedAt: '2026-12-20T00:00:01.000Z' },
+          {
+            hunkKey: 'hk_a',
+            decision: 'accepted',
+            viaBulk: true,
+            updatedAt: '2026-12-20T00:05:00.000Z',
+          },
+          {
+            hunkKey: 'hk_b',
+            decision: 'rejected',
+            viaBulk: false,
+            updatedAt: '2026-12-20T00:00:01.000Z',
+          },
         ],
       }),
     );
   });
 
   it('R2: isBulkAckSatisfied and resolveFullMergeGate fail closed on missing, empty, or mismatched fingerprint', () => {
-    const fpA = '{"v":1,"planId":"plan_1","bulkAccepted":true,"decisions":[{"hunkKey":"hk_1","decision":"accepted","viaBulk":true,"updatedAt":"t1"}]}';
-    const fpB = '{"v":1,"planId":"plan_1","bulkAccepted":true,"decisions":[{"hunkKey":"hk_1","decision":"accepted","viaBulk":true,"updatedAt":"t2"}]}';
+    const fpA =
+      '{"v":1,"planId":"plan_1","bulkAccepted":true,"decisions":[{"hunkKey":"hk_1","decision":"accepted","viaBulk":true,"updatedAt":"t1"}]}';
+    const fpB =
+      '{"v":1,"planId":"plan_1","bulkAccepted":true,"decisions":[{"hunkKey":"hk_1","decision":"accepted","viaBulk":true,"updatedAt":"t2"}]}';
 
     assert.equal(
-      isBulkAckSatisfied({ bulkAccepted: false, bulkAck: false, decisionFingerprint: null, bulkAckFingerprint: null }),
+      isBulkAckSatisfied({
+        bulkAccepted: false,
+        bulkAck: false,
+        decisionFingerprint: null,
+        bulkAckFingerprint: null,
+      }),
       true,
     );
     assert.equal(
-      isBulkAckSatisfied({ bulkAccepted: true, bulkAck: true, decisionFingerprint: fpA, bulkAckFingerprint: fpA }),
+      isBulkAckSatisfied({
+        bulkAccepted: true,
+        bulkAck: true,
+        decisionFingerprint: fpA,
+        bulkAckFingerprint: fpA,
+      }),
       true,
     );
     assert.equal(
-      isBulkAckSatisfied({ bulkAccepted: true, bulkAck: true, decisionFingerprint: fpA, bulkAckFingerprint: fpB }),
+      isBulkAckSatisfied({
+        bulkAccepted: true,
+        bulkAck: true,
+        decisionFingerprint: fpA,
+        bulkAckFingerprint: fpB,
+      }),
       false,
     );
     assert.equal(
-      isBulkAckSatisfied({ bulkAccepted: true, bulkAck: true, decisionFingerprint: fpA, bulkAckFingerprint: null }),
+      isBulkAckSatisfied({
+        bulkAccepted: true,
+        bulkAck: true,
+        decisionFingerprint: fpA,
+        bulkAckFingerprint: null,
+      }),
       false,
     );
     assert.equal(
-      isBulkAckSatisfied({ bulkAccepted: true, bulkAck: true, decisionFingerprint: null, bulkAckFingerprint: fpA }),
+      isBulkAckSatisfied({
+        bulkAccepted: true,
+        bulkAck: true,
+        decisionFingerprint: null,
+        bulkAckFingerprint: fpA,
+      }),
       false,
     );
     assert.equal(
-      isBulkAckSatisfied({ bulkAccepted: true, bulkAck: true, decisionFingerprint: '', bulkAckFingerprint: '' }),
+      isBulkAckSatisfied({
+        bulkAccepted: true,
+        bulkAck: true,
+        decisionFingerprint: '',
+        bulkAckFingerprint: '',
+      }),
       false,
     );
     assert.equal(

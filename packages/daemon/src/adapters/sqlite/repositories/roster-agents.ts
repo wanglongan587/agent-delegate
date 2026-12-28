@@ -305,7 +305,11 @@ export class RosterAgentsRepository {
     return row === null ? null : mapRosterAgentRow(row);
   }
 
-  list(options?: { enabledOnly?: boolean; adapterId?: AdapterId; domain?: AgentDomain }): RosterAgent[] {
+  list(options?: {
+    enabledOnly?: boolean;
+    adapterId?: AdapterId;
+    domain?: AgentDomain;
+  }): RosterAgent[] {
     const clauses: string[] = [];
     const params: Array<string | number> = [];
     if (options?.enabledOnly) {
@@ -348,9 +352,7 @@ export class RosterAgentsRepository {
         ...(patch.executionTarget !== undefined ? { executionTarget: patch.executionTarget } : {}),
         ...(patch.adapterId !== undefined ? { adapterId: patch.adapterId } : {}),
         ...(patch.model !== undefined ? { model: patch.model } : {}),
-        ...(patch.reasoningEffort !== undefined
-          ? { reasoningEffort: patch.reasoningEffort }
-          : {}),
+        ...(patch.reasoningEffort !== undefined ? { reasoningEffort: patch.reasoningEffort } : {}),
         ...(patch.personaPrompt !== undefined ? { personaPrompt: patch.personaPrompt } : {}),
         ...(patch.skillIds !== undefined ? { skillIds: patch.skillIds } : {}),
         ...(patch.mcpRefs !== undefined ? { mcpRefs: patch.mcpRefs } : {}),

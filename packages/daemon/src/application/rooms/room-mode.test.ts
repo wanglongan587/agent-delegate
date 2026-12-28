@@ -84,14 +84,8 @@ describe('M5 ④ 房间调性 · 域模型与 REST DTO（07 §7）', () => {
       CreateGroupRoomRequestSchema.parse({ title: 'x', roomMode: 'debate' }).roomMode,
       'debate',
     );
-    assert.equal(
-      UpdateGroupRoomRequestSchema.parse({ roomMode: 'roleplay' }).roomMode,
-      'roleplay',
-    );
-    assert.equal(
-      UpdateGroupRoomRequestSchema.safeParse({ roomMode: 'nope' }).success,
-      false,
-    );
+    assert.equal(UpdateGroupRoomRequestSchema.parse({ roomMode: 'roleplay' }).roomMode, 'roleplay');
+    assert.equal(UpdateGroupRoomRequestSchema.safeParse({ roomMode: 'nope' }).success, false);
   });
 });
 
@@ -102,7 +96,11 @@ describe('M5 ④ 房间调性 · 落库往返', () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
     try {
       store.repos.workspaces.create({ id: 'ws_1', name: 'WS' });
-      store.repos.rosterAgents.create({ id: 'ag_a', displayName: 'Alice', adapterId: 'claude-code' });
+      store.repos.rosterAgents.create({
+        id: 'ag_a',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
 
       const created = store.repos.channels.create({
         id: 'ch_debate',
@@ -124,7 +122,9 @@ describe('M5 ④ 房间调性 · 落库往返', () => {
       const reread = store.repos.channels.findById('ch_debate') as GroupRoom;
       assert.equal(reread.roomMode, 'debate');
 
-      const updated = store.repos.channels.update('ch_debate', { roomMode: 'roleplay' }) as GroupRoom;
+      const updated = store.repos.channels.update('ch_debate', {
+        roomMode: 'roleplay',
+      }) as GroupRoom;
       assert.equal(updated.roomMode, 'roleplay');
       assert.equal((store.repos.channels.findById('ch_debate') as GroupRoom).roomMode, 'roleplay');
 
@@ -201,10 +201,7 @@ describe('M5 ④ 房间调性 · 可区分性硬门禁（07 §4 S5）', () => {
       import.meta.dirname,
       '../../../src/application/rooms/__fixtures__/room-mode-distinguishability.results.json',
     );
-    assert.ok(
-      fs.existsSync(evidenceFile),
-      `缺少可区分性测量产物（${evidenceFile}）`,
-    );
+    assert.ok(fs.existsSync(evidenceFile), `缺少可区分性测量产物（${evidenceFile}）`);
     const measured = JSON.parse(fs.readFileSync(evidenceFile, 'utf8')) as {
       results: Record<string, { agreementRate: number; total: number }>;
       gate: { debateBelow30: boolean; distinguishable: boolean };

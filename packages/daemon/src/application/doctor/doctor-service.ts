@@ -11,7 +11,11 @@ import {
 } from '@agent-delegate/contracts';
 import type { ProbingDriverRegistryPort as DriverRegistry } from '../../ports/agent-driver.js';
 import { buildScrubbedEnv } from '../../config/env-sanitizer.js';
-import { awaitAbortedProbes, runProbeCommand, withProbeAbortSignal } from '../../config/probe-runner.js';
+import {
+  awaitAbortedProbes,
+  runProbeCommand,
+  withProbeAbortSignal,
+} from '../../config/probe-runner.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 
 export const DEFAULT_DOCTOR_PROBE_TIMEOUT_MS = 10_000;
@@ -38,7 +42,10 @@ export interface DoctorScanOptions {
   readonly timeoutMs?: number;
 }
 
-export function detectWsl(release: string = os.release(), platform: string = process.platform): boolean {
+export function detectWsl(
+  release: string = os.release(),
+  platform: string = process.platform,
+): boolean {
   return platform === 'linux' && /microsoft/i.test(release);
 }
 
@@ -205,7 +212,9 @@ export class DoctorService {
     const quotaController = new AbortController();
     this.activeScanSignals.add(quotaController.signal);
     const base =
-      this.inflight !== null && this.inflightTimeoutMs !== null && timeoutMs >= this.inflightTimeoutMs
+      this.inflight !== null &&
+      this.inflightTimeoutMs !== null &&
+      timeoutMs >= this.inflightTimeoutMs
         ? this.inflight
         : this.scan({ ...opts, includeQuota: false });
     const startedAt = this.now();
@@ -252,7 +261,11 @@ export class DoctorService {
    * This keeps a superseded looser-budget scan from clobbering the fresher report of the
    * stricter-budget scan that replaced it, while preserving sequential last-writer-wins.
    */
-  private publishCacheIfNewest(report: DoctorReport, startedAt: string, includesQuota: boolean): void {
+  private publishCacheIfNewest(
+    report: DoctorReport,
+    startedAt: string,
+    includesQuota: boolean,
+  ): void {
     if (
       this.cached !== null &&
       this.cachedStartedAt !== null &&
@@ -280,7 +293,9 @@ export class DoctorService {
     if (quota === null) {
       return report;
     }
-    const adapters = report.adapters.map((entry) => (entry.adapterId === 'codex' ? { ...entry, quota } : entry));
+    const adapters = report.adapters.map((entry) =>
+      entry.adapterId === 'codex' ? { ...entry, quota } : entry,
+    );
     return DoctorReportSchema.parse({ ...report, adapters });
   }
 
@@ -307,7 +322,9 @@ export class DoctorService {
       if (this.inflight !== null) {
         return this.inflight;
       }
-      return this.cached !== null ? Promise.resolve(this.cached) : this.scan({ includeQuota: false });
+      return this.cached !== null
+        ? Promise.resolve(this.cached)
+        : this.scan({ includeQuota: false });
     }
     this.startupScanStarted = true;
     const promise = this.inflight ?? this.scan({ includeQuota: false });
@@ -406,10 +423,7 @@ export class DoctorService {
       signal !== undefined
         ? withProbeAbortSignal(signal, () => this.registry.probeAll(probeOpts))
         : this.registry.probeAll(probeOpts);
-    const [adapters, git] = await Promise.all([
-      probeRound(),
-      this.probeGit(timeoutMs, signal),
-    ]);
+    const [adapters, git] = await Promise.all([probeRound(), this.probeGit(timeoutMs, signal)]);
 
     let enriched: AdapterDoctorStatus[] = adapters;
     if (opts.includeQuota && !signal?.aborted) {

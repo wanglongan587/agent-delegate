@@ -2,7 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type MergeStrategy, normalizeAllowPath } from '@agent-delegate/contracts';
-import { buildScrubbedEnv, getErrnoCode, resolveIntegrationWorktreeDir } from '../../config/index.js';
+import {
+  buildScrubbedEnv,
+  getErrnoCode,
+  resolveIntegrationWorktreeDir,
+} from '../../config/index.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import {
   assertExistingDirectory,

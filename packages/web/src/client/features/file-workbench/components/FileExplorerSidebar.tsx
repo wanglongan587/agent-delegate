@@ -1,13 +1,6 @@
 import type { FileSearchEntry, FileTreeEntry } from '@agent-delegate/contracts';
 import { ChevronDown, ChevronRight, Crosshair, Layers, Search, X } from 'lucide-react';
-import {
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSharedApiClient } from '../../../shared/state/app-store.js';
 import { useWorkbenchStore } from '../model.js';
 import {
@@ -22,7 +15,6 @@ import {
   renderWorkspaceTreeDir,
   SearchResultsList,
 } from './FileExplorerTreeRenderers.js';
-
 
 export function FileExplorerSidebar({
   workspaceId,
@@ -432,11 +424,17 @@ export function FileExplorerSidebar({
 
             {planTouchedSectionOpen ? (
               effectivePlanTouched.length === 0 ? (
-                <div className="fe-empty-row">这里会列出本轮改动过的文件；本计划还没有触碰文件。</div>
+                <div className="fe-empty-row">
+                  这里会列出本轮改动过的文件；本计划还没有触碰文件。
+                </div>
               ) : filteredPlanTouched.length === 0 ? (
                 <div className="fe-empty-row fe-empty-row--filter">
                   <span>没有匹配「{debouncedFilter}」的计划文件；清空筛选条件再看。</span>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearFilter}>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={handleClearFilter}
+                  >
                     清空筛选
                   </button>
                 </div>
@@ -501,7 +499,11 @@ export function FileExplorerSidebar({
               ) : filteredChangedFiles.length === 0 ? (
                 <div className="fe-empty-row fe-empty-row--filter">
                   <span>没有匹配「{debouncedFilter}」的改动文件；清空筛选条件再看。</span>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearFilter}>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={handleClearFilter}
+                  >
                     清空筛选
                   </button>
                 </div>
@@ -537,9 +539,7 @@ export function FileExplorerSidebar({
           {allFilesSectionOpen ? (
             workspaceKind === 'virtual' ? (
               externalSessionFiles.length === 0 ? (
-                <div className="fe-empty-row">
-                  这里会出现这个会话引用过的外部文件；现在还没有。
-                </div>
+                <div className="fe-empty-row">这里会出现这个会话引用过的外部文件；现在还没有。</div>
               ) : (
                 <div className="fe-tree-group">
                   {externalSessionFiles
@@ -588,7 +588,11 @@ export function FileExplorerSidebar({
               ) : searchEntries.length === 0 ? (
                 <div className="fe-empty-row fe-empty-row--filter">
                   <span>没有匹配的文件：换个关键词，或清空搜索框看全部。</span>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearFilter}>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={handleClearFilter}
+                  >
                     清空筛选
                   </button>
                 </div>

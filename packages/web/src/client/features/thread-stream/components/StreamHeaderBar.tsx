@@ -1,4 +1,9 @@
-import type { Channel, ExecutionPlan, GroupRoutingReasonCode, Workspace } from '@agent-delegate/contracts';
+import type {
+  Channel,
+  ExecutionPlan,
+  GroupRoutingReasonCode,
+  Workspace,
+} from '@agent-delegate/contracts';
 import {
   ArrowRight,
   CheckCircle2,

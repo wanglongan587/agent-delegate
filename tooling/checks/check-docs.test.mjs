@@ -97,10 +97,7 @@ describe('tooling/checks/check-docs', () => {
         path.join(root, 'docs/adr/0001-core.md'),
         '# Core\n\n- **Status**: Accepted\n- **Date**: 2026-03-01\n\nOriginal accepted body.\n',
       );
-      fs.writeFileSync(
-        path.join(root, 'docs/design/orphan.md'),
-        '# Orphan Design Spec\n',
-      );
+      fs.writeFileSync(path.join(root, 'docs/design/orphan.md'), '# Orphan Design Spec\n');
       fs.writeFileSync(
         path.join(root, 'docs/README.md'),
         '# Docs\n\n- [0001](./adr/0001-core.md)\n',
@@ -177,7 +174,10 @@ describe('tooling/checks/check-docs', () => {
       assert.equal(res.ok, false);
 
       const byPathRule = new Set(res.violations.map((v) => `${v.path}:${v.rule}`));
-      assert.equal(byPathRule.has('docs/adr/0001-missing-symbols.md:adr-missing-live-symbols'), true);
+      assert.equal(
+        byPathRule.has('docs/adr/0001-missing-symbols.md:adr-missing-live-symbols'),
+        true,
+      );
       assert.equal(
         byPathRule.has('docs/adr/0002-test-symbol.md:non-production-symbol-reference'),
         true,
@@ -262,14 +262,8 @@ describe('tooling/checks/check-docs', () => {
         false,
         `guide.md inline-code example must not fail: ${formatDocsReport(res)}`,
       );
-      assert.equal(
-        byPathRule.has('docs/adr/0001-inline-bypass.md:adr-missing-live-symbols'),
-        true,
-      );
-      assert.equal(
-        byPathRule.has('docs/adr/0002-empty-symbols.md:invalid-symbol-directive'),
-        true,
-      );
+      assert.equal(byPathRule.has('docs/adr/0001-inline-bypass.md:adr-missing-live-symbols'), true);
+      assert.equal(byPathRule.has('docs/adr/0002-empty-symbols.md:invalid-symbol-directive'), true);
       assert.equal(
         byPathRule.has('docs/adr/0003-test-dirs.md:non-production-symbol-reference'),
         true,
@@ -372,7 +366,9 @@ describe('tooling/checks/check-docs', () => {
       const res = checkDocs({ repoRoot: root, adrLockPath: null });
       assert.equal(res.ok, false);
       assert.equal(
-        res.violations.some((v) => v.path === 'docs/guide.md' || v.path === 'docs/adr/0001-valid.md'),
+        res.violations.some(
+          (v) => v.path === 'docs/guide.md' || v.path === 'docs/adr/0001-valid.md',
+        ),
         false,
         `guide.md and 0001-valid.md should pass: ${formatDocsReport(res)}`,
       );
@@ -480,7 +476,11 @@ describe('tooling/checks/check-docs', () => {
         'unsafe',
         'RawLiteralGhost',
       ]) {
-        assert.equal(exported.has(forbidden), false, `Test-only Rust symbol "${forbidden}" must not leak`);
+        assert.equal(
+          exported.has(forbidden),
+          false,
+          `Test-only Rust symbol "${forbidden}" must not leak`,
+        );
       }
       for (const expected of [
         'ProdConstUnsafe',
@@ -492,7 +492,11 @@ describe('tooling/checks/check-docs', () => {
         'ProdAfterCommentedCfg',
         'ProdAfterTestMod',
       ]) {
-        assert.equal(exported.has(expected), true, `Production Rust symbol "${expected}" must be recognized`);
+        assert.equal(
+          exported.has(expected),
+          true,
+          `Production Rust symbol "${expected}" must be recognized`,
+        );
       }
 
       fs.writeFileSync(
@@ -534,10 +538,7 @@ describe('tooling/checks/check-docs', () => {
         true,
         'Accepted ADR referencing only test-only Rust symbols must fail adr-missing-live-symbols',
       );
-      assert.equal(
-        leakViolations.filter((v) => v.rule === 'dead-code-symbol-reference').length,
-        2,
-      );
+      assert.equal(leakViolations.filter((v) => v.rule === 'dead-code-symbol-reference').length, 2);
       assert.equal(
         res.violations.some((v) => v.path === 'docs/adr/0002-rust-prod.md'),
         false,
@@ -652,9 +653,18 @@ describe('tooling/checks/check-docs', () => {
         `guide.md code examples and normal links should pass: ${formatDocsReport(res1)}`,
       );
       const byPathRule1 = new Set(res1.violations.map((v) => `${v.path}:${v.rule}`));
-      assert.equal(byPathRule1.has('docs/adr/0001-indented-example.md:adr-missing-live-symbols'), true);
-      assert.equal(byPathRule1.has('docs/adr/0002-backtick-trick.md:adr-missing-live-symbols'), true);
-      assert.equal(res1.violations.some((v) => v.path === 'docs/adr/0003-locked-valid.md'), false);
+      assert.equal(
+        byPathRule1.has('docs/adr/0001-indented-example.md:adr-missing-live-symbols'),
+        true,
+      );
+      assert.equal(
+        byPathRule1.has('docs/adr/0002-backtick-trick.md:adr-missing-live-symbols'),
+        true,
+      );
+      assert.equal(
+        res1.violations.some((v) => v.path === 'docs/adr/0003-locked-valid.md'),
+        false,
+      );
       assert.equal(byPathRule1.has('docs/adr/0004-bad-status.md:adr-invalid-status'), true);
 
       // Adding another valid standalone @symbols directive in header must NOT tamper locked body hash
@@ -838,7 +848,10 @@ describe('tooling/checks/check-docs', () => {
         "export * from './a.js';\nexport * from './named.js';\n",
       );
       fs.writeFileSync(path.join(srcDir, 're-default.ts'), "export { default } from './a.js';\n");
-      fs.writeFileSync(path.join(srcDir, 'alias-default.ts'), "export { default as Foo } from './a.js';\n");
+      fs.writeFileSync(
+        path.join(srcDir, 'alias-default.ts'),
+        "export { default as Foo } from './a.js';\n",
+      );
       fs.writeFileSync(
         path.join(srcDir, 'cyc-a.ts'),
         "export * from './cyc-b.js';\nexport const CycA = 1;\n",
@@ -848,9 +861,15 @@ describe('tooling/checks/check-docs', () => {
         "export * from './cyc-a.js';\nexport const CycB = 2;\n",
       );
 
-      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'a.ts'))].sort(), ['default']);
-      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'anon.ts'))].sort(), ['default']);
-      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'cls.ts'))].sort(), ['default']);
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'a.ts'))].sort(), [
+        'default',
+      ]);
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'anon.ts'))].sort(), [
+        'default',
+      ]);
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'cls.ts'))].sort(), [
+        'default',
+      ]);
       assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'mod.ts'))].sort(), []);
       assert.deepEqual(
         [...collectExportedSymbolsFromCode(path.join(srcDir, 'star-mixed.ts'))].sort(),
@@ -864,10 +883,10 @@ describe('tooling/checks/check-docs', () => {
         [...collectExportedSymbolsFromCode(path.join(srcDir, 'alias-default.ts'))].sort(),
         ['Foo'],
       );
-      assert.deepEqual(
-        [...collectExportedSymbolsFromCode(path.join(srcDir, 'cyc-a.ts'))].sort(),
-        ['CycA', 'CycB'],
-      );
+      assert.deepEqual([...collectExportedSymbolsFromCode(path.join(srcDir, 'cyc-a.ts'))].sort(), [
+        'CycA',
+        'CycB',
+      ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -879,7 +898,9 @@ describe('tooling/checks/check-docs', () => {
       fs.mkdirSync(path.join(root, 'packages/daemon/src/domain/plan'), { recursive: true });
       fs.mkdirSync(path.join(root, 'packages/daemon/src/adapters/bus'), { recursive: true });
       fs.mkdirSync(path.join(root, 'packages/web/src/client/shared'), { recursive: true });
-      fs.mkdirSync(path.join(root, 'packages/web/src/client/features/plan-dag'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'packages/web/src/client/features/plan-dag'), {
+        recursive: true,
+      });
       fs.mkdirSync(path.join(root, 'packages/test-kit/src'), { recursive: true });
 
       fs.writeFileSync(

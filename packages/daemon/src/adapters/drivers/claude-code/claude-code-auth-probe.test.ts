@@ -5,18 +5,25 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { probeClaudeAuth } from './claude-config-injector.js';
 
-function writeAuthStatusStub(tmpDir: string, name: string, payload: Record<string, unknown>): string {
+function writeAuthStatusStub(
+  tmpDir: string,
+  name: string,
+  payload: Record<string, unknown>,
+): string {
   const stubScript = path.join(tmpDir, `${name}.mjs`);
   fs.writeFileSync(
     stubScript,
     `process.stdout.write(JSON.stringify(${JSON.stringify(payload)}) + '\\n'); process.exit(0);\n`,
     'utf8',
   );
-  const stubBin = process.platform === 'win32' ? path.join(tmpDir, `${name}.cmd`) : path.join(tmpDir, name);
+  const stubBin =
+    process.platform === 'win32' ? path.join(tmpDir, `${name}.cmd`) : path.join(tmpDir, name);
   if (process.platform === 'win32') {
     fs.writeFileSync(stubBin, `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`, 'utf8');
   } else {
-    fs.writeFileSync(stubBin, `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(stubBin, `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, {
+      mode: 0o755,
+    });
   }
   return stubBin;
 }
@@ -50,13 +57,20 @@ process.exit(1);
 `,
         'utf8',
       );
-      const stubBin = process.platform === 'win32'
-        ? path.join(tmp, 'fake-claude-auth.cmd')
-        : path.join(tmp, 'fake-claude-auth');
+      const stubBin =
+        process.platform === 'win32'
+          ? path.join(tmp, 'fake-claude-auth.cmd')
+          : path.join(tmp, 'fake-claude-auth');
       if (process.platform === 'win32') {
-        fs.writeFileSync(stubBin, `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`, 'utf8');
+        fs.writeFileSync(
+          stubBin,
+          `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`,
+          'utf8',
+        );
       } else {
-        fs.writeFileSync(stubBin, `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, { mode: 0o755 });
+        fs.writeFileSync(stubBin, `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, {
+          mode: 0o755,
+        });
       }
 
       // Use isolated empty CLAUDE_CONFIG_DIR? No — pass default homedir with no env keys,
@@ -65,16 +79,12 @@ process.exit(1);
       // CLAUDE_CONFIG_DIR pointing to an empty temp dir with binary fallback allowed when binary is explicitly supplied.
       const emptyConfigDir = path.join(tmp, 'empty-claude-cfg');
       fs.mkdirSync(emptyConfigDir, { recursive: true });
-      const res = await probeClaudeAuth(
-        { CLAUDE_CONFIG_DIR: emptyConfigDir },
-        os.homedir(),
-        {
-          platform: 'win32',
-          binary: stubBin,
-          cwd: tmp,
-          timeoutMs: 5000,
-        },
-      );
+      const res = await probeClaudeAuth({ CLAUDE_CONFIG_DIR: emptyConfigDir }, os.homedir(), {
+        platform: 'win32',
+        binary: stubBin,
+        cwd: tmp,
+        timeoutMs: 5000,
+      });
       assert.equal(res.authStatus, 'authenticated');
       assert.equal(res.credentialSource, 'cli:oauth_token');
 
@@ -84,16 +94,12 @@ process.exit(1);
         `process.stdout.write(JSON.stringify({ loggedIn: false }) + '\\n'); process.exit(0);\n`,
         'utf8',
       );
-      const neg = await probeClaudeAuth(
-        { CLAUDE_CONFIG_DIR: emptyConfigDir },
-        os.homedir(),
-        {
-          platform: 'win32',
-          binary: stubBin,
-          cwd: tmp,
-          timeoutMs: 5000,
-        },
-      );
+      const neg = await probeClaudeAuth({ CLAUDE_CONFIG_DIR: emptyConfigDir }, os.homedir(), {
+        platform: 'win32',
+        binary: stubBin,
+        cwd: tmp,
+        timeoutMs: 5000,
+      });
       assert.equal(neg.authStatus, 'unauthenticated');
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -122,11 +128,12 @@ process.exit(1);
       assert.equal(hostControl.credentialSource, 'cli:oauth_token');
 
       // Isolation: synthetic home must NOT invoke the host-login stub even when binary is passed.
-      const res = await probeClaudeAuth(
-        { CLAUDE_CONFIG_DIR: emptyConfigDir },
-        syntheticHome,
-        { platform: 'win32', binary: stubBin, cwd: syntheticHome, timeoutMs: 5000 },
-      );
+      const res = await probeClaudeAuth({ CLAUDE_CONFIG_DIR: emptyConfigDir }, syntheticHome, {
+        platform: 'win32',
+        binary: stubBin,
+        cwd: syntheticHome,
+        timeoutMs: 5000,
+      });
       assert.equal(res.authStatus, 'unauthenticated');
     } finally {
       fs.rmSync(syntheticHome, { recursive: true, force: true });
