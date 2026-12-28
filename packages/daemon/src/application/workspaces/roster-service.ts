@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import {
   type AdapterId,
@@ -27,11 +26,11 @@ import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../..
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import { DEFAULT_DAEMON_MCP_SERVER_NAME } from '../../ports/mcp-bridge-paths.js';
 import {
-  initializeEmptyMarkdownMemory,
-  readMarkdownMemory,
-  removeMemoryFileIfPresent,
-  writeMarkdownMemory,
-} from './memory-files.js';
+  type LocalFsPort,
+  type MemoryFilesPort,
+  requireLocalFs,
+  requireMemoryFiles,
+} from '../../ports/local-fs.js';
 import {
   DaemonServiceError,
   isSqliteForeignKeyError,
@@ -40,6 +39,8 @@ import {
 
 export interface RosterServiceOptions {
   readonly statePaths: StatePaths;
+  readonly localFs?: LocalFsPort;
+  readonly memoryFiles?: MemoryFilesPort;
   readonly rosterRepo: RosterAgentsRepository;
   readonly skillsRepo: SkillsIndexRepository;
   readonly eventBus: EventBus;
@@ -86,10 +87,10 @@ function assertPlannerBindingCompatible(
   );
 }
 
-function ensureAgentMemoryDirectoryHierarchy(statePaths: StatePaths): void {
+function ensureAgentMemoryDirectoryHierarchy(statePaths: StatePaths, localFs: LocalFsPort): void {
   const stateParent = path.dirname(statePaths.stateDir);
   if (stateParent !== statePaths.stateDir) {
-    fs.mkdirSync(stateParent, { recursive: true });
+    localFs.mkdirRecursive(stateParent);
   }
   ensurePrivateDirectory(statePaths.stateDir);
   ensurePrivateDirectory(statePaths.memoriesDir);
@@ -125,6 +126,8 @@ function extractOversizedMemoError(
 
 export class RosterService {
   private readonly statePaths: StatePaths;
+  private readonly localFs: LocalFsPort;
+  private readonly memoryFiles: MemoryFilesPort;
   private readonly rosterRepo: RosterAgentsRepository;
   private readonly skillsRepo: SkillsIndexRepository;
   private readonly eventBus: EventBus;
@@ -134,6 +137,8 @@ export class RosterService {
 
   constructor(options: RosterServiceOptions) {
     this.statePaths = options.statePaths;
+    this.localFs = requireLocalFs(options.localFs, 'RosterService');
+    this.memoryFiles = requireMemoryFiles(options.memoryFiles, 'RosterService');
     this.rosterRepo = options.rosterRepo;
     this.skillsRepo = options.skillsRepo;
     this.eventBus = options.eventBus;
@@ -217,11 +222,11 @@ export class RosterService {
       );
     }
 
-    ensureAgentMemoryDirectoryHierarchy(this.statePaths);
+    ensureAgentMemoryDirectoryHierarchy(this.statePaths, this.localFs);
     const memoPath = resolveAgentMemoryPath(this.statePaths, id);
-    initializeEmptyMarkdownMemory(memoPath);
+    this.memoryFiles.initializeEmptyMarkdownMemory(memoPath);
     if (input.memoMarkdown !== undefined) {
-      writeMarkdownMemory(memoPath, input.memoMarkdown);
+      this.memoryFiles.writeMarkdownMemory(memoPath, input.memoMarkdown);
     }
 
     const createdAt = this.now();
@@ -327,8 +332,8 @@ export class RosterService {
     let memoWrittenAt: string | null = null;
     const memoFilePath = existing.memoPath ?? resolveAgentMemoryPath(this.statePaths, existing.id);
     if (patch.memoMarkdown !== undefined) {
-      ensureAgentMemoryDirectoryHierarchy(this.statePaths);
-      memoWrittenAt = writeMarkdownMemory(memoFilePath, patch.memoMarkdown);
+      ensureAgentMemoryDirectoryHierarchy(this.statePaths, this.localFs);
+      memoWrittenAt = this.memoryFiles.writeMarkdownMemory(memoFilePath, patch.memoMarkdown);
     }
 
     const updatedAt = this.now();
@@ -414,7 +419,7 @@ export class RosterService {
     }
 
     const memoPath = existing.memoPath ?? resolveAgentMemoryPath(this.statePaths, existing.id);
-    removeMemoryFileIfPresent(memoPath, this.statePaths.agentMemoriesDir);
+    this.memoryFiles.removeMemoryFileIfPresent(memoPath, this.statePaths.agentMemoriesDir);
 
     if (opts?.emitEvents !== false) {
       this.eventBus.publish({
@@ -431,7 +436,7 @@ export class RosterService {
   getAgentMemo(id: string): AgentMemo {
     const agent = this.getAgent(id);
     const filePath = agent.memoPath ?? resolveAgentMemoryPath(this.statePaths, agent.id);
-    const { contentMarkdown, updatedAt } = readMarkdownMemory(filePath);
+    const { contentMarkdown, updatedAt } = this.memoryFiles.readMarkdownMemory(filePath);
 
     return AgentMemoSchema.parse({
       rosterAgentId: agent.id,
@@ -455,9 +460,9 @@ export class RosterService {
       });
     }
 
-    ensureAgentMemoryDirectoryHierarchy(this.statePaths);
+    ensureAgentMemoryDirectoryHierarchy(this.statePaths, this.localFs);
     const filePath = agent.memoPath ?? resolveAgentMemoryPath(this.statePaths, agent.id);
-    const writtenAt = writeMarkdownMemory(filePath, parsed.data.contentMarkdown);
+    const writtenAt = this.memoryFiles.writeMarkdownMemory(filePath, parsed.data.contentMarkdown);
 
     const memo = AgentMemoSchema.parse({
       rosterAgentId: agent.id,

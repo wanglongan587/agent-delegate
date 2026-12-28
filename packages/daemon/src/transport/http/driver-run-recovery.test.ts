@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -66,6 +67,7 @@ function makeRecoveryFixture(): RecoveryFixture {
     now: () => string = () => new Date().toISOString(),
   ): DriverRunService =>
     new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,

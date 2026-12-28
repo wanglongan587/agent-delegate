@@ -33,6 +33,7 @@ import {
   extractThinkingText,
   isPolicyFailureCompletion,
 } from '../../domain/runs/turn-event-projection.js';
+import { type LocalFsPort, requireLocalFs } from '../../ports/local-fs.js';
 import type { DriverImageAttachment } from '../../ports/agent-driver.js';
 import {
   extractFallbackChangedFilesFromEvents,
@@ -48,6 +49,7 @@ export interface DeltaEnvelopeRunnerOptions {
   readonly messagesRepo: MessagesRepository;
   readonly driverRunService: DriverRunService;
   readonly statePaths: StatePaths;
+  readonly localFs?: LocalFsPort;
   readonly channelAttachments?: Pick<ChannelAttachmentService, 'getAttachment'>;
   readonly isStoreOpen?: () => boolean;
   readonly getLastTurnChangedFiles?: (input: {
@@ -99,6 +101,7 @@ export class DeltaEnvelopeRunner {
   private readonly messagesRepo: MessagesRepository;
   private readonly driverRunService: DriverRunService;
   private readonly statePaths: StatePaths;
+  private readonly localFs: LocalFsPort;
   private readonly channelAttachments: Pick<ChannelAttachmentService, 'getAttachment'> | undefined;
   private readonly isStoreOpen: () => boolean;
   private readonly getLastTurnChangedFiles: DeltaEnvelopeRunnerOptions['getLastTurnChangedFiles'];
@@ -108,6 +111,7 @@ export class DeltaEnvelopeRunner {
     this.messagesRepo = options.messagesRepo;
     this.driverRunService = options.driverRunService;
     this.statePaths = options.statePaths;
+    this.localFs = requireLocalFs(options.localFs, 'DeltaEnvelopeRunner');
     this.channelAttachments = options.channelAttachments;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
     this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
@@ -302,13 +306,13 @@ export class DeltaEnvelopeRunner {
       storedSession.sandboxPath !== null &&
       storedSession.sandboxPath !== defaultSandboxPath;
     if (switchedAdapterSandbox && effectiveAdapterId === 'pi') {
-      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir);
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir, this.localFs);
     }
     const existingSession = switchedAdapterSandbox ? null : storedSession;
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
     const hadPiSessionFile =
       effectiveAdapterId === 'pi' &&
-      hasPiSessionFile(knownSandboxPath, this.statePaths.sessionsDir);
+      hasPiSessionFile(knownSandboxPath, this.statePaths.sessionsDir, this.localFs);
     const effectiveResumeCliSessionId =
       effectiveAdapterId === 'pi' ? undefined : (existingSession?.cliSessionId ?? undefined);
     const hadPriorSession =
@@ -381,9 +385,13 @@ export class DeltaEnvelopeRunner {
       });
       await this.driverRunService.disposeSession(sessionId);
       if (existingSession?.sandboxPath) {
-        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sessionsDir);
+        safeUnlinkPiSessionFile(
+          existingSession.sandboxPath,
+          this.statePaths.sessionsDir,
+          this.localFs,
+        );
       }
-      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir);
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sessionsDir, this.localFs);
 
       if (!input.abortSignal?.aborted && this.isStoreOpen()) {
         recoveredFromStaleSession = true;

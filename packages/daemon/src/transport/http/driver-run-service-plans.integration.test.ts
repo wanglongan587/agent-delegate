@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -134,6 +135,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 120_00
     registry.register(driver);
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -267,6 +269,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 120_00
     registry.register(driver);
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,

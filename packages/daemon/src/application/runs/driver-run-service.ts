@@ -38,6 +38,7 @@ import type {
   SkillsIndexRepositoryPort,
   WorkspacesRepositoryPort,
 } from '../../ports/repositories.js';
+import { type LocalFsPort, requireLocalFs } from '../../ports/local-fs.js';
 import type { EventBusPort, McpSessionServerPort } from '../../ports/runtime.js';
 import type { SessionOverlayPort } from '../../ports/workspace-vcs.js';
 import { raceWithDeadline } from './run-cwd-and-skills.js';
@@ -84,6 +85,7 @@ export class DriverRunService {
   private readonly processRunsRepo: ProcessRunsRepositoryPort | undefined;
   private readonly eventsLogRepo: EventsLogRepositoryPort | undefined;
   private readonly statePaths: StatePaths | undefined;
+  private readonly localFs: LocalFsPort;
   private readonly defaultCwd: string | undefined;
   private readonly env: NodeJS.ProcessEnv | undefined;
   private readonly userHomeDir: string | undefined;
@@ -123,6 +125,7 @@ export class DriverRunService {
     this.processRunsRepo = options.processRunsRepo;
     this.eventsLogRepo = options.eventsLogRepo;
     this.statePaths = options.statePaths;
+    this.localFs = requireLocalFs(options.localFs, 'DriverRunService');
     this.defaultCwd = options.defaultCwd;
     this.env = options.env;
     this.userHomeDir = options.userHomeDir;
@@ -150,11 +153,12 @@ export class DriverRunService {
     this.onDriverProcessSpawned = options.onDriverProcessSpawned;
     this.onBeforeWritableTurn = options.onBeforeWritableTurn;
     this.onAfterWritableTurn = options.onAfterWritableTurn;
-    this.sessions = new SessionLifecycleRegistry(this.runs);
+    this.sessions = new SessionLifecycleRegistry(this.runs, this.localFs);
     this.workspaceChanges = new WorkspaceChangeNotifier(
       this.eventBus,
       () => this.runs.values(),
       () => this.disposed,
+      this.localFs,
     );
   }
 
@@ -172,6 +176,7 @@ export class DriverRunService {
       workspacesRepo: this.workspacesRepo,
       rosterAgentsRepo: this.rosterAgentsRepo,
       statePaths: this.statePaths,
+      localFs: this.localFs,
       defaultCwd: this.defaultCwd,
       idGenerator: this.idGenerator,
     });
@@ -192,6 +197,7 @@ export class DriverRunService {
         mcpServer: this.mcpServer,
         skillsIndexRepo: this.skillsIndexRepo,
         statePaths: this.statePaths,
+        localFs: this.localFs,
         sessionTokens: this.sessions.sessionTokens,
         keepCompletedSessions: this.keepCompletedSessions,
         getBaseUrl: this.getBaseUrl,

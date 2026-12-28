@@ -1,5 +1,5 @@
-import fs from 'node:fs';
 import path from 'node:path';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import {
   type IsolationMode,
   type Message,
@@ -47,23 +47,24 @@ import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 function consumePendingForkMarker(
   sessionsDir: string,
   sandboxDir: string,
+  localFs: LocalFsPort,
 ): { nativeSessionId?: string } | null {
   try {
-    const resolvedRoot = fs.realpathSync(path.resolve(sessionsDir));
+    const resolvedRoot = localFs.realpath(path.resolve(sessionsDir));
     const resolvedSandbox = path.resolve(sandboxDir);
-    const sbStat = fs.lstatSync(resolvedSandbox);
-    if (sbStat.isSymbolicLink() || !sbStat.isDirectory()) {
+    const sbStat = localFs.lstat(resolvedSandbox);
+    if (sbStat.isSymbolicLink || !sbStat.isDirectory) {
       return null;
     }
-    const realSandbox = fs.realpathSync(resolvedSandbox);
+    const realSandbox = localFs.realpath(resolvedSandbox);
     assertPathContained(resolvedRoot, realSandbox);
     const markerPath = path.join(realSandbox, 'pending-fork.json');
-    const markerStat = fs.lstatSync(markerPath);
-    if (markerStat.isSymbolicLink() || !markerStat.isFile()) {
+    const markerStat = localFs.lstat(markerPath);
+    if (markerStat.isSymbolicLink || !markerStat.isFile) {
       return null;
     }
-    const raw = fs.readFileSync(markerPath, 'utf8');
-    fs.unlinkSync(markerPath);
+    const raw = localFs.readFileUtf8(markerPath);
+    localFs.unlink(markerPath);
     const parsed = JSON.parse(raw) as unknown;
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
       const rec = parsed as Record<string, unknown>;
@@ -308,9 +309,9 @@ export async function executeDirectSpecialistTurnImpl(
 
   const pendingForkMarker = isFreshCleanSession
     ? null
-    : (consumePendingForkMarker(ctx.statePaths.sessionsDir, knownSandboxPath) ??
+    : (consumePendingForkMarker(ctx.statePaths.sessionsDir, knownSandboxPath, ctx.localFs) ??
       (knownSandboxPath !== defaultSandboxPath
-        ? consumePendingForkMarker(ctx.statePaths.sessionsDir, defaultSandboxPath)
+        ? consumePendingForkMarker(ctx.statePaths.sessionsDir, defaultSandboxPath, ctx.localFs)
         : null));
   const pendingFork = pendingForkMarker !== null;
   const effectiveInitialResumeId = isFreshCleanSession
@@ -321,7 +322,7 @@ export async function executeDirectSpecialistTurnImpl(
   const hadPriorSession =
     !isFreshCleanSession &&
     (Boolean(effectiveInitialResumeId) ||
-      hasPiSessionFile(knownSandboxPath, ctx.statePaths.sessionsDir));
+      hasPiSessionFile(knownSandboxPath, ctx.statePaths.sessionsDir, ctx.localFs));
 
   const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
   const unseenMessages = isFreshCleanSession
@@ -481,9 +482,9 @@ export async function executeDirectSpecialistTurnImpl(
     });
     await ctx.driverRunService.disposeSession(sessionId);
     if (existingSession?.sandboxPath) {
-      safeUnlinkPiSessionFile(existingSession.sandboxPath, ctx.statePaths.sessionsDir);
+      safeUnlinkPiSessionFile(existingSession.sandboxPath, ctx.statePaths.sessionsDir, ctx.localFs);
     }
-    safeUnlinkPiSessionFile(defaultSandboxPath, ctx.statePaths.sessionsDir);
+    safeUnlinkPiSessionFile(defaultSandboxPath, ctx.statePaths.sessionsDir, ctx.localFs);
 
     if (isCancelled()) {
       return;

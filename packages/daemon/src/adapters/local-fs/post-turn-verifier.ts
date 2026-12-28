@@ -7,8 +7,6 @@ import {
 } from '../../domain/allow-paths/path-policy.js';
 import { getErrnoCode } from '../../domain/paths/state-paths-policy.js';
 
-export type { AllowPathsVerifierLike } from '../../domain/allow-paths/path-policy.js';
-
 const nodePostTurnFsProbe: PostTurnFsProbe = {
   resolveRealDirectory(absPath: string): string | null {
     try {

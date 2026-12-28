@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../local-fs/memory-files.js';
+import { nodeLocalFs } from '../local-fs/node-local-fs.js';
 import { workspaceGitProbeAdapter } from './workspace-git-probe.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -304,6 +306,8 @@ describe('DiffRevertService', () => {
 
       let activeRunFlag = false;
       const wsSvc = new WorkspaceService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         gitProbe: workspaceGitProbeAdapter,
         statePaths: paths,
         workspacesRepo: store.repos.workspaces,
@@ -391,6 +395,8 @@ describe('DiffRevertService', () => {
 
       // silentGitInit maps 503 GIT_NOT_INSTALLED when git binary unavailable
       const wsNoGit = new WorkspaceService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         gitProbe: workspaceGitProbeAdapter,
         statePaths: paths,
         workspacesRepo: store.repos.workspaces,

@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -309,6 +310,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     registry.register(pi.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -442,6 +444,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -460,6 +463,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     let queueService!: ChannelQueueService;
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -483,6 +487,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     });
 
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -671,6 +676,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -688,6 +694,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     });
 
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -710,6 +717,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     });
 
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -904,6 +912,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -920,6 +929,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -941,6 +951,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       isStoreOpen: () => store.isOpen,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1103,6 +1114,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1119,6 +1131,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1140,6 +1153,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       isStoreOpen: () => store.isOpen,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -1351,6 +1365,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
 
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -1367,6 +1382,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       userHomeDir: root,
     });
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -1388,6 +1404,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       isStoreOpen: () => store.isOpen,
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,

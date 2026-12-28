@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -284,6 +285,7 @@ describe('W2-M6 Runtime Status Endpoint & Usage/Concurrency Tracking Suite', () 
     };
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker,

@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -293,6 +294,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     registry.register(makeMockDriver(() => mode));
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -365,6 +367,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     registry.register(makeMockDriver(() => mode));
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -461,6 +464,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     registry.register(makeMockDriver(() => mode));
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -575,6 +579,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
     );
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,

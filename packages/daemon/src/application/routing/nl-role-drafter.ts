@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import {
   type AdapterId,
   type DoctorReport,
@@ -570,6 +570,7 @@ export function tryImportLocalMagpieGroup(params: {
   readonly driversModels: DriversModelsResponse | null;
   readonly userHomeDir?: string;
   readonly env?: NodeJS.ProcessEnv;
+  readonly localFs?: LocalFsPort;
 }): RoutingCompilationPreview | null {
   const home = params.userHomeDir ?? os.homedir();
   const env = params.env ?? process.env;
@@ -585,10 +586,14 @@ export function tryImportLocalMagpieGroup(params: {
 
   for (const cfgPath of candidates) {
     try {
-      if (!fs.existsSync(cfgPath) || !fs.statSync(cfgPath).isFile()) {
+      if (
+        params.localFs === undefined ||
+        !params.localFs.exists(cfgPath) ||
+        !params.localFs.stat(cfgPath).isFile
+      ) {
         continue;
       }
-      const raw = fs.readFileSync(cfgPath, 'utf8');
+      const raw = params.localFs.readFileUtf8(cfgPath);
       const parsed = JSON.parse(stripJsoncCommentsAndTrailingCommas(raw)) as unknown;
       if (!isPlainObjectRecord(parsed)) {
         continue;

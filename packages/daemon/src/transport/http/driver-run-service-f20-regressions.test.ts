@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -220,6 +221,7 @@ async function makeFixture(
   registry.register(driver);
   const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const service = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker: broker,

@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import {
   ContinueSubtaskRequestSchema,
   type ExecutionPlan,
@@ -316,7 +315,7 @@ export async function reassignSubtaskImpl(
       plan.integrationWorktreePath !== null &&
       plan.integrationBranch !== null &&
       subtask.subtaskWorktreePath !== null &&
-      fs.existsSync(subtask.subtaskWorktreePath)
+      ctx.localFs.exists(subtask.subtaskWorktreePath)
     ) {
       try {
         const resetRes = await ctx.worktreeManager.resetSubtaskWorktree({

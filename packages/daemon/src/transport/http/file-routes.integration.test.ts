@@ -13,8 +13,8 @@ import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
-import { stripWindowsVerbatimPrefix } from '../../application/workspaces/workspace-file-security.js';
-import { WorkspaceFileService } from '../../application/workspaces/workspace-file-service.js';
+import { stripWindowsVerbatimPrefix } from '../../adapters/local-fs/workspace-file-security.js';
+import { WorkspaceFileService } from '../../adapters/local-fs/workspace-file-service.js';
 import {
   cleanupDir,
   createTempGitRepo,
@@ -459,7 +459,7 @@ describe('V4 File Workbench routes & WorkspaceFileService security', () => {
       // Test live active referencedPaths via WorkspaceFileService directly
       assert.ok(bundle);
       const { WorkspaceFileService } =
-        await import('../../application/workspaces/workspace-file-service.js');
+        await import('../../adapters/local-fs/workspace-file-service.js');
       const liveSet = new Set<string>([extFile]);
       const svc = new WorkspaceFileService({
         statePaths: runtime.paths,

@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -379,6 +381,8 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       isStoreOpen: () => store.isOpen,
     });
     const rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
@@ -389,6 +393,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
     const driversModels = makeDriversModels();
 
     const routingGroups = new RoutingGroupService({
+      localFs: nodeLocalFs,
       routingGroupsRepo: store.repos.routingGroups,
       rosterAgentsRepo: store.repos.rosterAgents,
       skillsIndexRepo: store.repos.skillsIndex,
@@ -845,6 +850,8 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       isStoreOpen: () => store.isOpen,
     });
     const rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
@@ -860,6 +867,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
     } as unknown as typeof store.repos.routingGroups;
 
     const svc = new RoutingGroupService({
+      localFs: nodeLocalFs,
       routingGroupsRepo: failingRepo,
       rosterAgentsRepo: store.repos.rosterAgents,
       skillsIndexRepo: store.repos.skillsIndex,
@@ -1250,6 +1258,8 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       isStoreOpen: () => store.isOpen,
     });
     const rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
@@ -1258,6 +1268,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
     const svcTriageRouter = new TaskTriageRouter();
     const svcNlCalls: Array<{ url: string; auth: string | null }> = [];
     const svc = new RoutingGroupService({
+      localFs: nodeLocalFs,
       routingGroupsRepo: store.repos.routingGroups,
       rosterAgentsRepo: store.repos.rosterAgents,
       skillsIndexRepo: store.repos.skillsIndex,

@@ -13,16 +13,12 @@ import {
   StateRootSecurityError,
   writePrivateFileAtomic,
 } from '../../config/index.js';
+import type {
+  MarkdownMemoryReadResult,
+  MemoryFilesPort,
+  WriteMarkdownMemoryOptions,
+} from '../../ports/local-fs.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
-
-export interface MarkdownMemoryReadResult {
-  readonly contentMarkdown: string;
-  readonly updatedAt: string | null;
-}
-
-export interface WriteMarkdownMemoryOptions {
-  readonly noOverwrite?: boolean;
-}
 
 /**
  * Reads a UTF-8 Markdown memory file without following symlinks (`O_NOFOLLOW`),
@@ -203,3 +199,10 @@ export function removeMemoryFileIfPresent(filePath: string, expectedParentDir: s
     }
   }
 }
+
+export const memoryFilesAdapter: MemoryFilesPort = {
+  readMarkdownMemory,
+  writeMarkdownMemory,
+  initializeEmptyMarkdownMemory,
+  removeMemoryFileIfPresent,
+};

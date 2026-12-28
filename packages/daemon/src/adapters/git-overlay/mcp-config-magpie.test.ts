@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../local-fs/memory-files.js';
+import { nodeLocalFs } from '../local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -310,6 +312,8 @@ describe('M1 Magpie SessionOverlay Compatibility, Multi-Slash Probe & Extended R
       assert.equal(clampEffortToSupported('ultra', ['low', 'medium', 'high', 'ultra']), 'ultra');
 
       const roster = new RosterService({
+        localFs: nodeLocalFs,
+        memoryFiles: memoryFilesAdapter,
         statePaths,
         rosterRepo: store.repos.rosterAgents,
         skillsRepo: store.repos.skillsIndex,

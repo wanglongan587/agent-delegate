@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -113,6 +115,8 @@ async function createContractHarness() {
   const daemonToken = crypto.randomBytes(32).toString('hex');
 
   const rosterService = new RosterService({
+    localFs: nodeLocalFs,
+    memoryFiles: memoryFilesAdapter,
     statePaths,
     rosterRepo: repos.rosterAgents,
     skillsRepo: repos.skillsIndex,
@@ -229,11 +233,13 @@ async function createContractHarness() {
   });
 
   const channelAttachments = new ChannelAttachmentService({
+    localFs: nodeLocalFs,
     statePaths,
     channelsRepo: repos.channels,
   });
 
   const routingGroups = new RoutingGroupService({
+    localFs: nodeLocalFs,
     routingGroupsRepo: repos.routingGroups,
     rosterAgentsRepo: repos.rosterAgents,
     skillsIndexRepo: repos.skillsIndex,

@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,6 +47,7 @@ describe('ChannelAttachmentService, unique channel titles & multimodal drivers',
         title: '新对话 2',
       });
       const svc = new ChannelAttachmentService({
+        localFs: nodeLocalFs,
         statePaths: paths,
         channelsRepo: store.repos.channels,
       });
@@ -94,6 +96,7 @@ describe('ChannelAttachmentService, unique channel titles & multimodal drivers',
     try {
       const ws = store.repos.workspaces.create({ id: 'ws_circus', name: 'circus' });
       const attachments = new ChannelAttachmentService({
+        localFs: nodeLocalFs,
         statePaths: paths,
         channelsRepo: store.repos.channels,
       });

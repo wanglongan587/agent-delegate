@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import {
   EntityIdSchema,
   type ExecutionPlan,
@@ -93,7 +92,7 @@ export async function startSubtaskExecutionImpl(
     currentSubtask.subtaskWorktreePath !== null &&
     currentSubtask.subtaskBranch !== null &&
     currentSubtask.baseCommit !== null &&
-    fs.existsSync(currentSubtask.subtaskWorktreePath);
+    ctx.localFs.exists(currentSubtask.subtaskWorktreePath);
 
   if (isWorktreeMode && !hasExistingWorktree) {
     try {

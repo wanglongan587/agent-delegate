@@ -19,6 +19,7 @@ import {
   type SubtaskLogsResponse,
   type SubtaskMutationResponse,
 } from '@agent-delegate/contracts';
+import { requireLocalFs } from '../../ports/local-fs.js';
 import type { PlanHunkDecisionsRepositoryPort as PlanHunkDecisionsRepository } from '../../ports/repositories.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
@@ -73,6 +74,7 @@ export class PlanService {
       subtaskRunsRepo: options.subtaskRunsRepo,
       eventBus: options.eventBus,
       worktreeManager: options.worktreeManager,
+      localFs: requireLocalFs(options.localFs, 'PlanService'),
       worktreeSnapshotService: options.worktreeSnapshotService,
       orchestrator: options.orchestrator,
       routingGroups: options.routingGroups,
@@ -159,8 +161,8 @@ export class PlanService {
     const workspace = requireWorkspace(this.ctx, plan.workspaceId);
     const subtasks = this.ctx.subtasksRepo.listByPlan(plan.id);
     const runs = subtasks.flatMap((st) => this.ctx.subtaskRunsRepo.listBySubtask(st.id));
-    const integrationWorktree = buildIntegrationWorktree(plan, workspace);
-    const subtaskWorktrees = buildSubtaskWorktrees(plan, subtasks);
+    const integrationWorktree = buildIntegrationWorktree(plan, workspace, this.ctx.localFs);
+    const subtaskWorktrees = buildSubtaskWorktrees(plan, subtasks, this.ctx.localFs);
 
     return PlanDetailResponseSchema.parse({
       plan,

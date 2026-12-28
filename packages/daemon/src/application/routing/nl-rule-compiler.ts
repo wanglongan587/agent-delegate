@@ -9,6 +9,7 @@ import {
   type TaskRoutingRule,
   TaskRoutingRuleSchema,
 } from '@agent-delegate/contracts';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import {
   resolveOpenAiChatCompletionsUrl,
   resolveOpenAiEndpointApiKey,
@@ -31,6 +32,7 @@ export interface NaturalLanguageCompilerOptions {
   readonly importMagpieGroupId?: string;
   readonly userHomeDir?: string;
   readonly env?: NodeJS.ProcessEnv;
+  readonly localFs?: LocalFsPort;
   readonly fetchImpl?: typeof fetch;
   readonly httpEndpointUrl?: string | null;
   readonly httpApiKey?: string | null;
@@ -157,6 +159,7 @@ export async function compileNaturalLanguageRouting(
       driversModels: options.driversModels,
       ...(options.userHomeDir !== undefined ? { userHomeDir: options.userHomeDir } : {}),
       ...(options.env !== undefined ? { env: options.env } : {}),
+      ...(options.localFs !== undefined ? { localFs: options.localFs } : {}),
     });
     if (imported !== null) {
       return imported;

@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +11,7 @@ import { ensureStateDirectories, resolveStatePaths, type StatePaths } from '../.
 import { SqliteStore } from '../../adapters/sqlite/index.js';
 import { PresetInitializer } from './preset-initializer.js';
 import { RosterService } from './roster-service.js';
-import { SkillService } from './skill-service.js';
+import { SkillService } from '../../adapters/local-fs/skill-service.js';
 
 function makeTempDir(prefix: string): string {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -80,12 +82,15 @@ describe('M1 PresetInitializer Pi binding safety & startup healing', () => {
       userHomeDir: homeDir,
     });
     rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
       eventBus,
     });
     initializer = new PresetInitializer({
+      localFs: nodeLocalFs,
       statePaths,
       skillsRepo: store.repos.skillsIndex,
       rosterRepo: store.repos.rosterAgents,

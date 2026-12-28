@@ -11,7 +11,7 @@ import {
   sanitizeChildEnv,
   StateRootSecurityError,
 } from '../../config/index.js';
-import { evaluatePostTurnAllowPaths } from '../../application/runs/post-turn-verifier.js';
+import { evaluatePostTurnAllowPaths } from '../local-fs/post-turn-verifier.js';
 import { buildClaudeConfigOverlay } from './claude-config-overlay.js';
 import { SessionOverlay } from './session-overlay.js';
 import { safeRemoveOverlayDir } from './skill-mounter.js';

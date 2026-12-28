@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -345,6 +347,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
     registry.register(codexMock.driver);
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -360,6 +363,8 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
     });
     const worktreeManager = new WorktreeManager({ statePaths: paths });
     const rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths: paths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
@@ -375,6 +380,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
     let handoffAvailable = true;
 
     const orchestrator = new DagOrchestrator({
+      localFs: nodeLocalFs,
       verifyCommandRunner: defaultVerifyCommandRunner,
       store,
       workspacesRepo: store.repos.workspaces,
@@ -416,6 +422,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
 
     const triageRouter = new TaskTriageRouter();
     const routingGroups = new RoutingGroupService({
+      localFs: nodeLocalFs,
       routingGroupsRepo: store.repos.routingGroups,
       rosterAgentsRepo: store.repos.rosterAgents,
       skillsIndexRepo: store.repos.skillsIndex,
@@ -428,6 +435,7 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
       getRateLimitedRoleIds: () => orchestrator.getRateLimitedRoleIds(),
     });
     const planService = new PlanService({
+      localFs: nodeLocalFs,
       store,
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
@@ -462,13 +470,18 @@ describe('M3 Two-Stage Hybrid Delegation, @Mention Queue, ReadOnly Main Planner,
     });
 
     const envelopeRunner = new DeltaEnvelopeRunner({
+      localFs: nodeLocalFs,
       roomAgentSessionsRepo: store.repos.roomAgentSessions,
       messagesRepo: store.repos.messages,
       driverRunService: runs,
       statePaths: paths,
       isStoreOpen: () => store.isOpen,
     });
-    const groupRouter = new GroupRouter({ driverRunService: runs, statePaths: paths });
+    const groupRouter = new GroupRouter({
+      localFs: nodeLocalFs,
+      driverRunService: runs,
+      statePaths: paths,
+    });
     const groupService = new GroupService({
       withTransaction: store.withTransaction.bind(store),
       workspacesRepo: store.repos.workspaces,

@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../local-fs/node-local-fs.js';
 import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -654,6 +655,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
       const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
       const runs = new DriverRunService({
+        localFs: nodeLocalFs,
         registry,
         mounter,
         permissionBroker: broker,
@@ -929,6 +931,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
       const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
       const runs = new DriverRunService({
+        localFs: nodeLocalFs,
         registry,
         mounter,
         permissionBroker: broker,
@@ -962,6 +965,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         isStoreOpen: () => store.isOpen,
       });
       const orchestrator = new DagOrchestrator({
+        localFs: nodeLocalFs,
         verifyCommandRunner: defaultVerifyCommandRunner,
         store,
         workspacesRepo: store.repos.workspaces,
@@ -984,6 +988,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         isStoreOpen: () => store.isOpen,
       });
       const planService = new PlanService({
+        localFs: nodeLocalFs,
         store,
         workspacesRepo: store.repos.workspaces,
         rosterAgentsRepo: store.repos.rosterAgents,

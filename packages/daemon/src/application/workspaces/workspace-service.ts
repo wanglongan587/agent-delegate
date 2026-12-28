@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import {
   CreateWorkspaceRequestSchema,
@@ -31,7 +30,12 @@ import {
   WorktreeManagerError,
   type WorkspaceWorktreePort,
 } from '../../ports/workspace-vcs.js';
-import { initializeEmptyMarkdownMemory, removeMemoryFileIfPresent } from './memory-files.js';
+import {
+  type LocalFsPort,
+  type MemoryFilesPort,
+  requireLocalFs,
+  requireMemoryFiles,
+} from '../../ports/local-fs.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { WorkspaceGitProbePort } from '../../ports/worktree.js';
 import {
@@ -43,6 +47,8 @@ import {
 
 export interface WorkspaceServiceOptions {
   readonly statePaths: StatePaths;
+  readonly localFs?: LocalFsPort;
+  readonly memoryFiles?: MemoryFilesPort;
   readonly workspacesRepo: WorkspacesRepository;
   readonly eventBus: EventBus;
   readonly executionPlansRepo?: ExecutionPlansRepository;
@@ -60,6 +66,8 @@ export interface WorkspaceServiceOptions {
 
 export class WorkspaceService {
   private readonly statePaths: StatePaths;
+  private readonly localFs: LocalFsPort;
+  private readonly memoryFiles: MemoryFilesPort;
   private readonly workspacesRepo: WorkspacesRepository;
   private readonly eventBus: EventBus;
   private readonly executionPlansRepo: ExecutionPlansRepository | undefined;
@@ -81,6 +89,8 @@ export class WorkspaceService {
 
   constructor(options: WorkspaceServiceOptions) {
     this.statePaths = options.statePaths;
+    this.localFs = requireLocalFs(options.localFs, 'WorkspaceService');
+    this.memoryFiles = requireMemoryFiles(options.memoryFiles, 'WorkspaceService');
     this.workspacesRepo = options.workspacesRepo;
     this.eventBus = options.eventBus;
     this.executionPlansRepo = options.executionPlansRepo;
@@ -109,6 +119,7 @@ export class WorkspaceService {
       workspacesRepo: this.workspacesRepo,
       eventBus: this.eventBus,
       gitProbe: this.gitProbe,
+      memoryFiles: this.memoryFiles,
       now: this.now,
     };
   }
@@ -225,7 +236,7 @@ export class WorkspaceService {
     const createdAt = this.now();
     this.gitProbe.ensureWorkspaceMemoryDirectoryHierarchy(this.statePaths);
     const memoryPath = resolveWorkspaceMemoryPath(this.statePaths, id);
-    initializeEmptyMarkdownMemory(memoryPath);
+    this.memoryFiles.initializeEmptyMarkdownMemory(memoryPath);
 
     let workspace: Workspace;
     try {
@@ -245,7 +256,10 @@ export class WorkspaceService {
       });
     } catch (err) {
       try {
-        removeMemoryFileIfPresent(memoryPath, this.statePaths.workspaceMemoriesDir);
+        this.memoryFiles.removeMemoryFileIfPresent(
+          memoryPath,
+          this.statePaths.workspaceMemoriesDir,
+        );
       } catch {
         // Best-effort cleanup if DB insert fails; rethrow primary DB error.
       }
@@ -561,7 +575,7 @@ export class WorkspaceService {
         this.gitProbe.isSameOrContainedDir(parentDir, resolved) &&
         resolved !== path.resolve(parentDir)
       ) {
-        fs.rmSync(resolved, { recursive: true, force: true });
+        this.localFs.rmRecursiveForce(resolved);
       }
     } catch {
       // Best-effort disk-only cleanup when source repository is missing.
@@ -590,7 +604,7 @@ export class WorkspaceService {
 
     if (this.executionPlansRepo !== undefined) {
       const plans = this.executionPlansRepo.listByWorkspace(existing.id);
-      const repoExistsOnDisk = existing.repoPath !== null && fs.existsSync(existing.repoPath);
+      const repoExistsOnDisk = existing.repoPath !== null && this.localFs.exists(existing.repoPath);
       for (const plan of plans) {
         const subtasks = this.subtasksRepo?.listByPlan(plan.id) ?? [];
         if (repoExistsOnDisk && this.worktreeManager !== undefined) {
@@ -649,7 +663,7 @@ export class WorkspaceService {
 
     const memoryPath =
       existing.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, existing.id);
-    removeMemoryFileIfPresent(memoryPath, this.statePaths.workspaceMemoriesDir);
+    this.memoryFiles.removeMemoryFileIfPresent(memoryPath, this.statePaths.workspaceMemoriesDir);
 
     const deletedAt = this.now();
     this.eventBus.publish({

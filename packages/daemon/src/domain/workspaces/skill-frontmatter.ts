@@ -1,4 +1,4 @@
-export interface ParsedSkillFrontmatter {
+interface ParsedSkillFrontmatter {
   readonly name: string | null;
   readonly description: string;
 }

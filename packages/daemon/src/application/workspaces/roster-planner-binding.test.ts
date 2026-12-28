@@ -1,3 +1,5 @@
+import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,6 +35,8 @@ describe('RosterService planner binding guard', () => {
       isStoreOpen: () => store.isOpen,
     });
     rosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,
@@ -301,6 +305,8 @@ describe('RosterService planner binding guard', () => {
 
   it('allows creating and updating delegating pi roles when live doctor reports Pi built-in MCP support', () => {
     const liveRosterService = new RosterService({
+      localFs: nodeLocalFs,
+      memoryFiles: memoryFilesAdapter,
       statePaths,
       rosterRepo: store.repos.rosterAgents,
       skillsRepo: store.repos.skillsIndex,

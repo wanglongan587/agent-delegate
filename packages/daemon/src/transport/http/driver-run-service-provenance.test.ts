@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -227,6 +228,7 @@ function makeFixture(driver: AgentDriver): M6Fixture {
   const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
   const observations: Array<{ runId: string; info: DriverProcessSpawnInfo }> = [];
   const service = new DriverRunService({
+    localFs: nodeLocalFs,
     registry,
     mounter,
     permissionBroker: broker,
@@ -743,6 +745,7 @@ describe(
         const registry = new DriverRegistry();
         const mounter = new SessionOverlay({ statePaths: paths, daemonToken });
         const service = new DriverRunService({
+          localFs: nodeLocalFs,
           registry,
           mounter,
           permissionBroker: broker,

@@ -32,13 +32,15 @@ import {
 import { RoutingGroupService, TaskTriageRouter } from '../application/routing/index.js';
 import { resolveConfiguredAgentAvailability } from '../application/workspaces/agent-availability.js';
 import { DaemonServiceError } from '../ports/service-errors.js';
+import { memoryFilesAdapter } from '../adapters/local-fs/memory-files.js';
+import { nodeLocalFs } from '../adapters/local-fs/node-local-fs.js';
+import { SkillService } from '../adapters/local-fs/skill-service.js';
+import { WorkspaceFileService } from '../adapters/local-fs/workspace-file-service.js';
 import {
   ChannelAttachmentService,
   ChannelQueueService,
   PresetInitializer,
   RosterService,
-  SkillService,
-  WorkspaceFileService,
 } from '../application/workspaces/index.js';
 import { registerRuntimeHttpRoutes, startMobileSurface } from './register-runtime-routes.js';
 import {
@@ -125,6 +127,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   });
   const roster = new RosterService({
     statePaths: ctx.paths,
+    localFs: nodeLocalFs,
+    memoryFiles: memoryFilesAdapter,
     rosterRepo: ctx.store.repos.rosterAgents,
     skillsRepo: ctx.store.repos.skillsIndex,
     eventBus: ctx.eventBus,
@@ -132,6 +136,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   });
   const presets = new PresetInitializer({
     statePaths: ctx.paths,
+    localFs: nodeLocalFs,
     skillsRepo: ctx.store.repos.skillsIndex,
     rosterRepo: ctx.store.repos.rosterAgents,
     skillService: skills,
@@ -168,6 +173,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     processRunsRepo: ctx.store.repos.processRuns,
     eventsLogRepo: ctx.store.repos.eventsLog,
     statePaths: ctx.paths,
+    localFs: nodeLocalFs,
     env: driverEnv,
     keepCompletedSessions: true,
     ...(ctx.globalMaxParallel !== undefined ? { globalMaxParallel: ctx.globalMaxParallel } : {}),
@@ -269,6 +275,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   });
   const channelAttachments = new ChannelAttachmentService({
     statePaths: ctx.paths,
+    localFs: nodeLocalFs,
     channelsRepo: ctx.store.repos.channels,
   });
   const orchestrator = new DagOrchestrator({
@@ -296,6 +303,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     doctorService: doctor,
     quotaClient,
     statePaths: ctx.paths,
+    localFs: nodeLocalFs,
     ...(ctx.globalMaxParallel !== undefined ? { globalMaxParallel: ctx.globalMaxParallel } : {}),
     ...(ctx.wakeupDebounceMs !== undefined ? { wakeupDebounceMs: ctx.wakeupDebounceMs } : {}),
     isStoreOpen: () => ctx.store.isOpen,
@@ -388,6 +396,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       .catch(() => null);
   const routingGroups = new RoutingGroupService({
     routingGroupsRepo: ctx.store.repos.routingGroups,
+    localFs: nodeLocalFs,
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
     skillsIndexRepo: ctx.store.repos.skillsIndex,
     workspacesRepo: ctx.store.repos.workspaces,
@@ -403,6 +412,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   });
   const plans = new PlanService({
     store: ctx.store,
+    localFs: nodeLocalFs,
     workspacesRepo: ctx.store.repos.workspaces,
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
     skillsIndexRepo: ctx.store.repos.skillsIndex,
@@ -529,6 +539,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
 
   const envelopeRunner = new DeltaEnvelopeRunner({
     roomAgentSessionsRepo: ctx.store.repos.roomAgentSessions,
+    localFs: nodeLocalFs,
     messagesRepo: ctx.store.repos.messages,
     driverRunService: runs,
     statePaths: ctx.paths,
@@ -539,6 +550,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   const l1EnvConfig = resolveL1ConfigFromEnv(env);
   const groupRouter = new GroupRouter({
     driverRunService: runs,
+    localFs: nodeLocalFs,
     doctorService: doctor,
     statePaths: ctx.paths,
     ...(l2Config !== undefined ? { l2Config } : {}),

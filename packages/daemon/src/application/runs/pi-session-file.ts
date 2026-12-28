@@ -1,5 +1,5 @@
-import fs from 'node:fs';
 import path from 'node:path';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 
 function isContainedNonRoot(parentDir: string, childPath: string): boolean {
   const resolvedParent = path.resolve(parentDir);
@@ -14,50 +14,58 @@ function isContainedNonRoot(parentDir: string, childPath: string): boolean {
   );
 }
 
-function isRegularNonSymlinkFile(filePath: string): boolean {
+function isRegularNonSymlinkFile(filePath: string, localFs: LocalFsPort): boolean {
   try {
-    const st = fs.lstatSync(filePath);
-    return !st.isSymbolicLink() && st.isFile();
+    const st = localFs.lstat(filePath);
+    return !st.isSymbolicLink && st.isFile;
   } catch {
     return false;
   }
 }
 
-export function hasPiSessionFile(sessionDir: string, sessionsRootDir: string): boolean {
+export function hasPiSessionFile(
+  sessionDir: string,
+  sessionsRootDir: string,
+  localFs: LocalFsPort,
+): boolean {
   return (
     isContainedNonRoot(sessionsRootDir, sessionDir) &&
-    isRegularNonSymlinkFile(path.join(sessionDir, 'pi-agent', 'session.jsonl'))
+    isRegularNonSymlinkFile(path.join(sessionDir, 'pi-agent', 'session.jsonl'), localFs)
   );
 }
 
-export function safeUnlinkPiSessionFile(sessionDir: string, sessionsRootDir: string): void {
+export function safeUnlinkPiSessionFile(
+  sessionDir: string,
+  sessionsRootDir: string,
+  localFs: LocalFsPort,
+): void {
   if (!isContainedNonRoot(sessionsRootDir, sessionDir)) {
     return;
   }
   try {
-    const realSessionsRoot = fs.realpathSync(path.resolve(sessionsRootDir));
+    const realSessionsRoot = localFs.realpath(path.resolve(sessionsRootDir));
     const resolvedSession = path.resolve(sessionDir);
-    const sbStat = fs.lstatSync(resolvedSession);
-    if (sbStat.isSymbolicLink() || !sbStat.isDirectory()) {
+    const sbStat = localFs.lstat(resolvedSession);
+    if (sbStat.isSymbolicLink || !sbStat.isDirectory) {
       return;
     }
-    const realSession = fs.realpathSync(resolvedSession);
+    const realSession = localFs.realpath(resolvedSession);
     if (!isContainedNonRoot(realSessionsRoot, realSession)) {
       return;
     }
 
     const piAgentDir = path.join(realSession, 'pi-agent');
-    const piDirStat = fs.lstatSync(piAgentDir);
-    if (piDirStat.isSymbolicLink() || !piDirStat.isDirectory()) {
+    const piDirStat = localFs.lstat(piAgentDir);
+    if (piDirStat.isSymbolicLink || !piDirStat.isDirectory) {
       return;
     }
 
     const sessionJsonlPath = path.join(piAgentDir, 'session.jsonl');
-    const fileStat = fs.lstatSync(sessionJsonlPath);
-    if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
+    const fileStat = localFs.lstat(sessionJsonlPath);
+    if (fileStat.isSymbolicLink || !fileStat.isFile) {
       return;
     }
-    fs.unlinkSync(sessionJsonlPath);
+    localFs.unlink(sessionJsonlPath);
   } catch {
     // ENOENT or already removed — safe no-op.
   }

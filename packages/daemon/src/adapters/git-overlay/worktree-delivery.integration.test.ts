@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../host-probe/command-probe-runner.js';
 import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import assert from 'node:assert/strict';
@@ -348,6 +349,7 @@ describe(
         sqliteWal: true,
       });
       const runs = new DriverRunService({
+        localFs: nodeLocalFs,
         registry,
         mounter,
         permissionBroker: broker,
@@ -360,6 +362,7 @@ describe(
       });
       const worktreeManager = new WorktreeManager({ statePaths: paths });
       const orchestrator = new DagOrchestrator({
+        localFs: nodeLocalFs,
         verifyCommandRunner: defaultVerifyCommandRunner,
         store,
         workspacesRepo: store.repos.workspaces,
@@ -656,6 +659,7 @@ describe(
           sqliteWal: true,
         });
         const runs = new DriverRunService({
+          localFs: nodeLocalFs,
           registry,
           mounter,
           permissionBroker: broker,
@@ -676,6 +680,7 @@ describe(
           },
         });
         const orchestrator = new DagOrchestrator({
+          localFs: nodeLocalFs,
           verifyCommandRunner: defaultVerifyCommandRunner,
           store,
           workspacesRepo: store.repos.workspaces,
@@ -697,6 +702,7 @@ describe(
           isStoreOpen: () => store.isOpen,
         });
         const planService = new PlanService({
+          localFs: nodeLocalFs,
           store,
           workspacesRepo: store.repos.workspaces,
           rosterAgentsRepo: store.repos.rosterAgents,
@@ -802,6 +808,7 @@ describe(
           sqliteWal: true,
         });
         const runs = new DriverRunService({
+          localFs: nodeLocalFs,
           registry,
           mounter,
           permissionBroker: broker,
@@ -814,6 +821,7 @@ describe(
         });
         const worktreeManager = new WorktreeManager({ statePaths: paths });
         const orchestrator = new DagOrchestrator({
+          localFs: nodeLocalFs,
           verifyCommandRunner: defaultVerifyCommandRunner,
           store,
           workspacesRepo: store.repos.workspaces,

@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../local-fs/node-local-fs.js';
 import { HARNESS_DIR } from '@agent-delegate/test-kit';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -598,6 +599,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
     );
 
     const runs = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,

@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import {
   type DoctorReport,
   type DriversModelsResponse,
@@ -47,6 +47,7 @@ export interface PlanServiceOptions {
   readonly subtaskRunsRepo: SubtaskRunsRepository;
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
+  readonly localFs?: LocalFsPort;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
   readonly orchestrator: DagOrchestrator;
   readonly routingGroups?: Pick<RoutingGroupService, 'findPersistedActiveGroup'>;
@@ -70,6 +71,7 @@ export interface PlanServiceContext {
   readonly subtaskRunsRepo: SubtaskRunsRepository;
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
+  readonly localFs: LocalFsPort;
   readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
   readonly orchestrator: DagOrchestrator;
   readonly routingGroups: Pick<RoutingGroupService, 'findPersistedActiveGroup'> | undefined;
@@ -146,6 +148,7 @@ export function requireWorkspace(ctx: PlanServiceContext, workspaceId: string): 
 export function buildIntegrationWorktree(
   plan: ExecutionPlan,
   workspace: Workspace,
+  localFs: LocalFsPort,
 ): IntegrationWorktree | null {
   if (
     workspace.repoPath === null ||
@@ -158,7 +161,7 @@ export function buildIntegrationWorktree(
     return null;
   }
 
-  const existsOnDisk = fs.existsSync(plan.integrationWorktreePath);
+  const existsOnDisk = localFs.exists(plan.integrationWorktreePath);
   let status: WorktreeStatus;
   if (plan.status === 'merged') {
     status = 'merged';
@@ -191,6 +194,7 @@ export function buildIntegrationWorktree(
 export function buildSubtaskWorktrees(
   plan: ExecutionPlan,
   subtasks: readonly Subtask[],
+  localFs: LocalFsPort,
 ): SubtaskWorktree[] {
   if (plan.integrationBranch === null) {
     return [];
@@ -200,7 +204,7 @@ export function buildSubtaskWorktrees(
     if (st.subtaskWorktreePath === null || st.subtaskBranch === null || st.baseCommit === null) {
       continue;
     }
-    const existsOnDisk = fs.existsSync(st.subtaskWorktreePath);
+    const existsOnDisk = localFs.exists(st.subtaskWorktreePath);
     let status: WorktreeStatus;
     if (!existsOnDisk) {
       status = 'cleaned';

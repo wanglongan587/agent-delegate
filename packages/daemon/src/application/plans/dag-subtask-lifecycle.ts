@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import {
   CanonicalAgentEventSchema,
   DEFAULT_TRUST_MODE,
@@ -417,7 +416,7 @@ export async function runSubtaskLifecycleImpl(
   const nextCliSessionId =
     parseSafeNativeSessionId(completion.nativeSessionId) ?? subtask.cliSessionId;
   const sandboxDir = resolveSessionOverlayDir(ctx.statePaths, exec.sessionId);
-  const nextSandboxPath = fs.existsSync(sandboxDir) ? sandboxDir : subtask.sandboxPath;
+  const nextSandboxPath = ctx.localFs.exists(sandboxDir) ? sandboxDir : subtask.sandboxPath;
 
   if (completion.status !== 'completed') {
     if (

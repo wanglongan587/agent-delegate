@@ -37,7 +37,7 @@ import {
   formatSkillMarkdown,
   parseSkillFrontmatter,
   updateSkillFrontmatterMetadata,
-} from './skill-frontmatter.js';
+} from '../../domain/workspaces/skill-frontmatter.js';
 import {
   ensureSkillsDirectoryHierarchy,
   inspectNestedSkillTree,
@@ -55,12 +55,12 @@ import {
   type SkillLocalDiscoveryDeps,
 } from './skill-local-discovery.js';
 
-export interface SkillServiceLifecycleHooks {
+interface SkillServiceLifecycleHooks {
   readonly onSkillChanged?: (skill: Skill) => void;
   readonly onBeforeDeleteSkill?: (skill: Skill) => void;
 }
 
-export interface SkillServiceOptions {
+interface SkillServiceOptions {
   readonly statePaths: StatePaths;
   readonly skillsRepo: SkillsIndexRepository;
   readonly rosterRepo?: RosterAgentsRepository;
@@ -74,7 +74,7 @@ export interface SkillServiceOptions {
   readonly now?: () => string;
 }
 
-export interface CreateSkillServiceOptions {
+interface CreateSkillServiceOptions {
   readonly id?: string;
   readonly source?: SkillSource;
   readonly originPath?: string | null;
@@ -82,7 +82,7 @@ export interface CreateSkillServiceOptions {
   readonly skipAutoSync?: boolean;
 }
 
-export interface MutateSkillServiceOptions {
+interface MutateSkillServiceOptions {
   readonly emitEvents?: boolean;
   readonly skipAutoSync?: boolean;
 }

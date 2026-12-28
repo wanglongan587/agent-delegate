@@ -24,6 +24,7 @@ import {
   type TaskRoutingRule,
   type UpsertRoutingGroupRequest,
 } from '@agent-delegate/contracts';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { TaskRoutingGroupsRepositoryPort as TaskRoutingGroupsRepository } from '../../ports/repositories.js';
@@ -55,6 +56,7 @@ export interface RoutingGroupServiceOptions {
   readonly getRateLimitedRoleIds?: () => ReadonlySet<string>;
   readonly l2Config?: TaskTriageL2Config;
   readonly fetchImpl?: typeof fetch;
+  readonly localFs?: LocalFsPort;
   readonly userHomeDir?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly now?: () => string;
@@ -79,6 +81,7 @@ export class RoutingGroupService {
   private readonly getRateLimitedRoleIds: () => ReadonlySet<string>;
   private readonly l2Config: TaskTriageL2Config | undefined;
   private readonly fetchImpl: typeof fetch | undefined;
+  private readonly localFs: LocalFsPort | undefined;
   private readonly userHomeDir: string | undefined;
   private readonly env: NodeJS.ProcessEnv | undefined;
   private readonly now: () => string;
@@ -96,6 +99,7 @@ export class RoutingGroupService {
     this.getRateLimitedRoleIds = options.getRateLimitedRoleIds ?? (() => new Set());
     this.l2Config = options.l2Config;
     this.fetchImpl = options.fetchImpl;
+    this.localFs = options.localFs;
     this.userHomeDir = options.userHomeDir;
     this.env = options.env;
     this.now = options.now ?? (() => new Date().toISOString());
@@ -238,6 +242,7 @@ export class RoutingGroupService {
       ...(this.l2Config?.apiKey !== undefined ? { httpApiKey: this.l2Config.apiKey } : {}),
       ...(httpModel !== null ? { httpModel } : {}),
       ...(this.fetchImpl !== undefined ? { fetchImpl: this.fetchImpl } : {}),
+      ...(this.localFs !== undefined ? { localFs: this.localFs } : {}),
       ...(input.importMagpieGroupId !== undefined
         ? { importMagpieGroupId: input.importMagpieGroupId }
         : {}),

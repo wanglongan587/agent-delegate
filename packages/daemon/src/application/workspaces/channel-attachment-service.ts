@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import {
   type AllowedImageMimeType,
@@ -19,6 +18,7 @@ import {
   type StatePaths,
   writePrivateFileAtomic,
 } from '../../config/index.js';
+import { type LocalFsPort, requireLocalFs } from '../../ports/local-fs.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 
@@ -33,6 +33,7 @@ export interface ChannelAttachmentBinary {
 
 export interface ChannelAttachmentServiceOptions {
   readonly statePaths: StatePaths;
+  readonly localFs?: LocalFsPort;
   readonly channelsRepo?: Pick<ChannelsRepository, 'findById'>;
   readonly idGenerator?: () => string;
 }
@@ -111,11 +112,13 @@ function decodeBase64Image(raw: string): Buffer {
 
 export class ChannelAttachmentService {
   private readonly statePaths: StatePaths;
+  private readonly localFs: LocalFsPort;
   private readonly channelsRepo: Pick<ChannelsRepository, 'findById'> | undefined;
   private readonly idGenerator: () => string;
 
   constructor(options: ChannelAttachmentServiceOptions) {
     this.statePaths = options.statePaths;
+    this.localFs = requireLocalFs(options.localFs, 'ChannelAttachmentService');
     this.channelsRepo = options.channelsRepo;
     this.idGenerator = options.idGenerator ?? (() => `att_${randomUUID().replace(/-/g, '')}`);
   }
@@ -224,7 +227,7 @@ export class ChannelAttachmentService {
 
     let rawMeta: string;
     try {
-      rawMeta = fs.readFileSync(metaPath, 'utf8');
+      rawMeta = this.localFs.readFileUtf8(metaPath);
     } catch (err) {
       if (getErrnoCode(err) === 'ENOENT') {
         return null;
@@ -242,7 +245,7 @@ export class ChannelAttachmentService {
       attachment.id,
       attachment.mimeType,
     );
-    if (!fs.existsSync(binPath)) {
+    if (!this.localFs.exists(binPath)) {
       return null;
     }
     return {
@@ -308,7 +311,7 @@ export class ChannelAttachmentService {
         `Attachment "${parsedAttId.data}" not found.`,
       );
     }
-    const buffer = fs.readFileSync(resolved.filePath);
+    const buffer = this.localFs.readFileBuffer(resolved.filePath);
     return {
       attachment: {
         id: resolved.id,
@@ -330,7 +333,7 @@ export class ChannelAttachmentService {
     }
     try {
       const channelDir = resolveChannelAttachmentsDir(this.statePaths, parsedId.data);
-      fs.rmSync(channelDir, { recursive: true, force: true });
+      this.localFs.rmRecursiveForce(channelDir);
     } catch {
       // Best-effort cleanup on channel deletion.
     }

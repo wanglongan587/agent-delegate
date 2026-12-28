@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import {
   type AdapterId,
@@ -26,7 +25,11 @@ import {
   resolvePresetAdapterBinding,
 } from './builtin-presets.js';
 import type { RosterService } from './roster-service.js';
-import type { SkillService } from './skill-service.js';
+import {
+  type LocalFsPort,
+  requireLocalFs,
+  type SkillServicePort as SkillService,
+} from '../../ports/local-fs.js';
 
 export const PRESETS_INITIALIZED_MARKER_FILENAME = 'presets_v1_initialized.json';
 export const PRESETS_V4_INITIALIZED_MARKER_FILENAME = 'presets_v4_initialized.json';
@@ -78,6 +81,7 @@ function isAdapterConfirmedUnusable(doctorReport: DoctorReport, adapterId: Adapt
 
 export interface PresetInitializerOptions {
   readonly statePaths: StatePaths;
+  readonly localFs?: LocalFsPort;
   readonly skillsRepo: SkillsIndexRepository;
   readonly rosterRepo: RosterAgentsRepository;
   readonly skillService: Pick<SkillService, 'createSkill' | 'listSkills'>;
@@ -94,6 +98,7 @@ export interface InitializePresetsOptions {
 
 export class PresetInitializer {
   private readonly statePaths: StatePaths;
+  private readonly localFs: LocalFsPort;
   private readonly skillsRepo: SkillsIndexRepository;
   private readonly rosterRepo: RosterAgentsRepository;
   private readonly skillService: Pick<SkillService, 'createSkill' | 'listSkills'>;
@@ -107,6 +112,7 @@ export class PresetInitializer {
 
   constructor(options: PresetInitializerOptions) {
     this.statePaths = options.statePaths;
+    this.localFs = requireLocalFs(options.localFs, 'PresetInitializer');
     this.skillsRepo = options.skillsRepo;
     this.rosterRepo = options.rosterRepo;
     this.skillService = options.skillService;
@@ -431,8 +437,8 @@ export class PresetInitializer {
 
   private hasMarkerFile(markerPath: string): boolean {
     try {
-      const lst = fs.lstatSync(markerPath);
-      return lst.isFile() && !lst.isSymbolicLink();
+      const lst = this.localFs.lstat(markerPath);
+      return lst.isFile && !lst.isSymbolicLink;
     } catch {
       return false;
     }
@@ -441,7 +447,7 @@ export class PresetInitializer {
   private writeMarkerIfAbsent(filename: string, version: number): void {
     const stateParent = path.dirname(this.statePaths.stateDir);
     if (stateParent !== this.statePaths.stateDir) {
-      fs.mkdirSync(stateParent, { recursive: true });
+      this.localFs.mkdirRecursive(stateParent);
     }
     ensurePrivateDirectory(this.statePaths.stateDir);
     const markerPath = this.getMarkerPath(filename);

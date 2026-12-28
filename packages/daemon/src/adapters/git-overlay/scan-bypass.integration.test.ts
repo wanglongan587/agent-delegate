@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../local-fs/node-local-fs.js';
 import { defaultCommandProbeRunner } from '../host-probe/command-probe-runner.js';
 import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import { FAKE_CLAUDE as FAKE_CLAUDE_BIN, FAKE_PI as FAKE_PI_BIN } from '@agent-delegate/test-kit';
@@ -222,6 +223,7 @@ describe(
         await doctor.scan();
 
         const runs = new DriverRunService({
+          localFs: nodeLocalFs,
           registry,
           mounter,
           permissionBroker: broker,
@@ -239,6 +241,7 @@ describe(
 
         const worktreeManager = new WorktreeManager({ statePaths: paths });
         const orchestrator = new DagOrchestrator({
+          localFs: nodeLocalFs,
           verifyCommandRunner: defaultVerifyCommandRunner,
           store,
           workspacesRepo: store.repos.workspaces,
@@ -261,6 +264,7 @@ describe(
           isStoreOpen: () => store.isOpen,
         });
         const planService = new PlanService({
+          localFs: nodeLocalFs,
           store,
           workspacesRepo: store.repos.workspaces,
           rosterAgentsRepo: store.repos.rosterAgents,
@@ -274,6 +278,7 @@ describe(
           worktreeManager,
         });
         const envelopeRunner = new DeltaEnvelopeRunner({
+          localFs: nodeLocalFs,
           roomAgentSessionsRepo: store.repos.roomAgentSessions,
           messagesRepo: store.repos.messages,
           driverRunService: runs,
@@ -281,6 +286,7 @@ describe(
           isStoreOpen: () => store.isOpen,
         });
         const router = new GroupRouter({
+          localFs: nodeLocalFs,
           driverRunService: runs,
           doctorService: doctor,
           statePaths: paths,

@@ -15,6 +15,7 @@ import {
   safeUnlinkPiSessionFile,
 } from '../runs/index.js';
 import { resolveSessionOverlayDir, type StatePaths } from '../../config/index.js';
+import { type LocalFsPort, requireLocalFs } from '../../ports/local-fs.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import {
   buildL1RouterSessionId,
@@ -46,6 +47,7 @@ export interface GroupRouterOptions {
   readonly driverRunService?: DriverRunService;
   readonly doctorService?: DoctorService;
   readonly statePaths?: StatePaths;
+  readonly localFs?: LocalFsPort;
   readonly l2Config?: GroupRouterL2Config;
   readonly fetchImpl?: typeof fetch;
   readonly l1AdapterId?: AdapterId;
@@ -89,6 +91,7 @@ export class GroupRouter {
   private readonly driverRunService: DriverRunService | undefined;
   private readonly doctorService: DoctorService | undefined;
   private readonly statePaths: StatePaths | undefined;
+  private readonly localFs: LocalFsPort | undefined;
   private readonly l2Config: GroupRouterL2Config | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly l1AdapterId: AdapterId | undefined;
@@ -108,6 +111,7 @@ export class GroupRouter {
     this.driverRunService = options.driverRunService;
     this.doctorService = options.doctorService;
     this.statePaths = options.statePaths;
+    this.localFs = options.localFs;
     this.l2Config = options.l2Config;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
     this.l1AdapterId = options.l1AdapterId;
@@ -331,7 +335,11 @@ export class GroupRouter {
     }
     if (state.adapterId === 'pi' && this.statePaths !== undefined) {
       const piSandboxDir = resolveSessionOverlayDir(this.statePaths, state.sessionId);
-      safeUnlinkPiSessionFile(piSandboxDir, this.statePaths.sessionsDir);
+      safeUnlinkPiSessionFile(
+        piSandboxDir,
+        this.statePaths.sessionsDir,
+        requireLocalFs(this.localFs, 'GroupRouter'),
+      );
     }
   }
 
@@ -456,7 +464,11 @@ export class GroupRouter {
       const hadPiSessionFile =
         piSandboxDir !== null &&
         this.statePaths !== undefined &&
-        hasPiSessionFile(piSandboxDir, this.statePaths.sessionsDir);
+        hasPiSessionFile(
+          piSandboxDir,
+          this.statePaths.sessionsDir,
+          requireLocalFs(this.localFs, 'GroupRouter'),
+        );
       const hadPriorSession = cachedNativeId !== undefined || hadPiSessionFile;
 
       const memberFallbackModel =

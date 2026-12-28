@@ -1,3 +1,4 @@
+import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -305,6 +306,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const mockHub = makeMockMcpHub();
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -440,6 +442,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const mockHub = makeMockMcpHub();
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -671,6 +674,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     registry.register(driver);
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -744,6 +748,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     registry.register(driver);
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
@@ -834,6 +839,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
     const mockHub = makeMockMcpHub();
 
     const service = new DriverRunService({
+      localFs: nodeLocalFs,
       registry,
       mounter,
       permissionBroker: broker,
