@@ -6,7 +6,7 @@ import {
   RuntimeStatusResponseSchema,
 } from '@agent-delegate/contracts';
 import type { DriverRunService } from '../../application/runs/index.js';
-import type { CodexQuotaClient } from '../../application/doctor/codex-quota-client.js';
+import type { CodexQuotaClientPort as CodexQuotaClient } from '../../ports/host-probe.js';
 import type { DoctorService } from '../../application/doctor/doctor-service.js';
 import { HttpRequestError } from './http-utils.js';
 import type { DaemonRouteDefinition, DaemonRouteHandler } from './types.js';

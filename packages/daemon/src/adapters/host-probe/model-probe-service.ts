@@ -8,8 +8,8 @@ import {
 } from '@agent-delegate/contracts';
 import { awaitAbortedProbes, withProbeAbortSignal } from '../../config/probe-runner.js';
 import type { AgentDriverRegistryPort as DriverRegistry } from '../../ports/agent-driver.js';
+import type { DoctorReportSourcePort as DoctorService } from '../../ports/host-probe.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
-import type { DoctorService } from './doctor-service.js';
 import { probeAdapterEngineEntry } from './model-probe-engines.js';
 import {
   probeAntigravityIntegration,
@@ -18,12 +18,12 @@ import {
 } from './model-probe-integrations.js';
 import { type ProbeResolvedPaths, resolveModelProbePaths } from './model-probe-parsers.js';
 
-export const DEFAULT_MODEL_PROBE_CACHE_TTL_MS = 120_000;
+const DEFAULT_MODEL_PROBE_CACHE_TTL_MS = 120_000;
 const MAX_MODEL_PROBE_CACHE_ENTRIES = 16;
-export const DEFAULT_MODEL_PROBE_TIMEOUT_MS = 4_000;
-export const DEFAULT_LOCAL_PROBE_TIMEOUT_MS = 800;
+const DEFAULT_MODEL_PROBE_TIMEOUT_MS = 4_000;
+const DEFAULT_LOCAL_PROBE_TIMEOUT_MS = 800;
 
-export interface ModelProbeServiceOptions {
+interface ModelProbeServiceOptions {
   readonly registry: DriverRegistry;
   readonly doctorService?: DoctorService;
   readonly quotaClient?: CodexQuotaClient;
@@ -37,7 +37,7 @@ export interface ModelProbeServiceOptions {
   readonly platform?: NodeJS.Platform;
 }
 
-export interface GetModelsOptions {
+interface GetModelsOptions {
   readonly refresh?: boolean;
   readonly workspacePath?: string | null;
   /** Prefer any fresh cached probe immediately and refresh the workspace key asynchronously. */

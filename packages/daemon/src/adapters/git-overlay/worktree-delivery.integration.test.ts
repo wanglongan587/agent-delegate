@@ -1,3 +1,4 @@
+import { defaultCommandProbeRunner } from '../host-probe/command-probe-runner.js';
 import { defaultVerifyCommandRunner } from './verify-command-runner.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +10,7 @@ import { type PlannerChannel } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../sqlite/sqlite-store.js';
-import { CodexQuotaClient } from '../../application/doctor/codex-quota-client.js';
+import { CodexQuotaClient } from '../host-probe/codex-quota-client.js';
 import { DoctorService } from '../../application/doctor/doctor-service.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import {
@@ -339,6 +340,7 @@ describe(
       const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
       const registry = new DriverRegistry();
       const doctor = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
         registry,
         quotaClient: new CodexQuotaClient({ env: {} }),
         stateDir: tmp,
@@ -646,6 +648,7 @@ describe(
         const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
         const registry = new DriverRegistry();
         const doctor = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry,
           quotaClient: new CodexQuotaClient({ env: {} }),
           stateDir: paths.stateDir,
@@ -791,6 +794,7 @@ describe(
         const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: tmp });
         const registry = new DriverRegistry();
         const doctor = new DoctorService({
+          probeRunner: defaultCommandProbeRunner,
           registry,
           quotaClient: new CodexQuotaClient({ env: {} }),
           stateDir: paths.stateDir,
