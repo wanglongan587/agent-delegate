@@ -29,8 +29,8 @@
 ## 3. 核心领域表驱动测试、属性测试与 StrykerJS 变异测试
 
 - **纯领域核心（`domain/`）与驱动 `event-mapper`**：由于完全剥离了文件系统、SQLite 与子进程 I/O，应优先编写毫秒级表驱动边界测试、`fast-check` 状态机不变量属性测试以及脱敏 CLI Transcript 录制回放测试。
-- **StrykerJS 变异猎杀（Node 22+ 必配 `--test-isolation=none`）**：
-  - `stryker.config.mjs` 使用 `@stryker-mutator/tap-runner` 并在 `tap.nodeArgs` 中显式配置 `["--test", "--test-isolation=none", "--test-reporter=tap"]`（规避 Node 22 默认子进程隔离导致 `perTest` 覆盖率钩子落盘在不同 PID 文件而误报 `0% [NoCoverage]`）。
+- **StrykerJS 变异猎杀（Node 22+ 必配无隔离模式）**：
+  - `stryker.config.mjs` 与 `check-coverage.mjs` 通过 `process.allowedNodeEnvironmentFlags` 自动选择 `--test-isolation=none`（Node 24+）或 `--experimental-test-isolation=none`（Node 22），规避默认子进程隔离导致 `perTest` 覆盖率钩子落盘在不同 PID 文件而误报 `0% [NoCoverage]`。
   - 执行命令：`pnpm run test:mutate`。核心纯逻辑新增或修改后，存活变异体必须通过补充真实边界断言予以猎杀，严禁靠删减断言凑绿灯。
 
 ---

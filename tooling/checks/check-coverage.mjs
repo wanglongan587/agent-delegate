@@ -136,6 +136,9 @@ export function checkCoverage(options = {}) {
   fs.rmSync(cacheDir, { recursive: true, force: true });
   fs.mkdirSync(v8TmpDir, { recursive: true });
 
+  const testIsolationFlag = process.allowedNodeEnvironmentFlags.has('--test-isolation')
+    ? '--test-isolation=none'
+    : '--experimental-test-isolation=none';
   const c8Bin = path.join(repoRoot, 'node_modules/c8/bin/c8.js');
   execFileSync(
     process.execPath,
@@ -154,7 +157,7 @@ export function checkCoverage(options = {}) {
       process.execPath,
       '--disable-warning=ExperimentalWarning',
       '--test',
-      '--test-isolation=none',
+      testIsolationFlag,
       ...testFiles,
     ],
     { cwd: repoRoot, stdio: 'inherit' },

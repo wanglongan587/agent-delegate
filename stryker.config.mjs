@@ -1,3 +1,7 @@
+const TEST_ISOLATION_FLAG = process.allowedNodeEnvironmentFlags.has('--test-isolation')
+  ? '--test-isolation=none'
+  : '--experimental-test-isolation=none';
+
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
   plugins: ['@stryker-mutator/tap-runner'],
@@ -31,7 +35,7 @@ export default {
     nodeArgs: [
       '--disable-warning=ExperimentalWarning',
       '--test',
-      '--test-isolation=none',
+      TEST_ISOLATION_FLAG,
       '--test-reporter=tap',
     ],
   },
