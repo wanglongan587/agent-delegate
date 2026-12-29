@@ -81,11 +81,52 @@
     background-color: var(--df-dot, var(--border-subtle-emphasis));
     flex-shrink: 0;
   }
-  .df-node.is-active .df-status-dot {
+  .df-mini-node.is-active .df-status-dot {
     animation: presence-pulse 1.5s ease-in-out infinite;
   }
-  .df-node.is-attend .df-status-dot {
+  .df-mini-node.is-attend .df-status-dot {
     animation: dot-pulse 1.6s ease-in-out infinite;
+  }
+  .df-node__anchor {
+    position: absolute;
+    top: calc(50% - 4px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--bg-surface);
+    border: 1.5px solid var(--border-subtle-emphasis);
+    pointer-events: none;
+    z-index: 2;
+    transition:
+      border-color var(--duration-base) var(--ease-out-rapid),
+      box-shadow var(--duration-base) var(--ease-out-rapid);
+  }
+  .df-node__anchor--left {
+    left: -4.5px;
+  }
+  .df-node__anchor--right {
+    right: -4.5px;
+  }
+  .df-node__anchor.is-connected {
+    border-color: var(--df-dot, var(--sig-verify));
+  }
+  .df-node.is-beat-pending .df-node__anchor.is-connected {
+    border-color: var(--border-hairline);
+    animation: none;
+  }
+  .df-node.is-active .df-node__anchor.is-connected,
+  .df-node.is-attend .df-node__anchor.is-connected,
+  .df-inbox.is-attend .df-node__anchor.is-connected {
+    animation: df-anchor-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes df-anchor-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 var(--df-anchor-ring, var(--sig-verify-soft));
+    }
+    50% {
+      box-shadow: 0 0 0 4px var(--df-anchor-ring, var(--sig-verify-soft));
+    }
   }
 
   :where(.df-canvas[data-canvas-mode='overview'][data-has-active='true']) .df-node.is-idle-dim,
@@ -122,12 +163,14 @@
 
   .df-inbox-rail {
     position: relative;
-    z-index: 5;
+    z-index: 3;
     margin-top: 24px;
     display: flex;
     justify-content: center;
   }
   .df-inbox {
+    position: relative;
+    overflow: visible;
     width: min(740px, 100%);
     display: flex;
     flex-wrap: wrap;
@@ -144,14 +187,18 @@
   .df-inbox.is-attend {
     border-color: var(--sig-attend-dot);
     box-shadow: var(--node-attend-shadow);
+    --df-dot: var(--sig-attend-dot);
+    --df-anchor-ring: var(--sig-attend-soft);
   }
   .df-inbox.is-add {
     border-color: var(--sig-add);
     box-shadow: var(--node-add-shadow);
+    --df-dot: var(--sig-add);
   }
   .df-inbox.is-del {
     border-color: var(--sig-del);
     box-shadow: var(--node-del-shadow);
+    --df-dot: var(--sig-del);
   }
   .df-inbox__info {
     display: flex;

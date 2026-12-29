@@ -26,6 +26,7 @@ import {
   remapEdgesForView,
 } from './trace-graph-ops.js';
 import {
+  ARROW_TIP_OVERHANG,
   collectObstacleRects,
   computeEdgeGeometry,
   findBestBadgePlacement,
@@ -1053,5 +1054,439 @@ describe('delegation-flow trace model & geometry', () => {
       chip.dispatchEvent(new globalThis.MouseEvent('mouseleave', { bubbles: false }));
     });
     assert.equal(modal.querySelector('.df-edge-chip[data-edge-id="dr-2"]'), chip);
+  });
+
+  it('compensates 0.98 modal transform scale and snaps forward edges to anchor outer edges', async () => {
+    const win = new Window({ url: 'http://127.0.0.1:4123/', width: 1440, height: 900 });
+    const prevHtmlEl = Object.getOwnPropertyDescriptor(globalThis, 'HTMLElement');
+    Object.defineProperty(globalThis, 'HTMLElement', {
+      configurable: true,
+      value: win.HTMLElement,
+    });
+    try {
+      const scale = 0.98;
+      const ox = 100;
+      const oy = 50;
+      const mkScaledRect = (x: number, y: number, w: number, h: number): DOMRect =>
+        ({
+          left: ox + x * scale,
+          top: oy + y * scale,
+          right: ox + (x + w) * scale,
+          bottom: oy + (y + h) * scale,
+          width: w * scale,
+          height: h * scale,
+          x: ox + x * scale,
+          y: oy + y * scale,
+          toJSON() {},
+        }) as DOMRect;
+      const vp = win.document.createElement('div') as unknown as HTMLElement;
+      Object.defineProperty(vp, 'offsetWidth', { value: 1200 });
+      Object.defineProperty(vp, 'offsetHeight', { value: 600 });
+      Object.defineProperty(vp, 'clientWidth', { value: 1200 });
+      Object.defineProperty(vp, 'clientHeight', { value: 600 });
+      Object.defineProperty(vp, 'scrollWidth', { value: 1200 });
+      Object.defineProperty(vp, 'scrollHeight', { value: 600 });
+      vp.getBoundingClientRect = () => mkScaledRect(0, 0, 1200, 600);
+
+      const grid = win.document.createElement('div') as unknown as HTMLElement;
+      grid.getBoundingClientRect = () => mkScaledRect(32, 104, 1136, 260);
+      const svg = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'svg',
+      ) as unknown as SVGSVGElement;
+
+      const mkNodeWithAnchors = (id: string, x: number, y: number, w: number, h: number) => {
+        const el = win.document.createElement('div') as unknown as HTMLElement;
+        el.className = 'df-node';
+        el.dataset['nodeId'] = id;
+        Object.defineProperty(el, 'offsetParent', { value: vp });
+        el.getBoundingClientRect = () => mkScaledRect(x, y, w, h);
+        const leftAnc = win.document.createElement('span') as unknown as HTMLElement;
+        leftAnc.dataset['anchorSide'] = 'left';
+        leftAnc.getBoundingClientRect = () => mkScaledRect(x - 4.5, y + h / 2 - 4, 8, 8);
+        const rightAnc = win.document.createElement('span') as unknown as HTMLElement;
+        rightAnc.dataset['anchorSide'] = 'right';
+        rightAnc.getBoundingClientRect = () => mkScaledRect(x + w - 3.5, y + h / 2 - 4, 8, 8);
+        el.append(leftAnc, rightAnc);
+        return el;
+      };
+
+      vp.appendChild(grid);
+      grid.appendChild(mkNodeWithAnchors('e_chat', 100, 200, 160, 60));
+      grid.appendChild(mkNodeWithAnchors('router', 340, 200, 160, 60));
+
+      const metrics = measureLayoutMetrics(vp, grid, svg, null);
+      const edge: FlowEdgeSpec = {
+        id: 'e-scale',
+        from: 'e_chat',
+        to: 'router',
+        route: 'forward',
+        tone: 'verify',
+      };
+      const baseGeom = computeEdgeGeometry(edge, vp, grid, metrics, 'focus', false, 0)!;
+      assert.equal(baseGeom.d, 'M 264.5 230.0 L 335.5 230.0');
+
+      const activeGeom = computeEdgeGeometry(
+        edge,
+        vp,
+        grid,
+        metrics,
+        'focus',
+        false,
+        ARROW_TIP_OVERHANG,
+      )!;
+      assert.equal(
+        activeGeom.d,
+        `M 264.5 230.0 L ${(335.5 - ARROW_TIP_OVERHANG).toFixed(1)} 230.0`,
+      );
+    } finally {
+      await win.happyDOM.close();
+      if (prevHtmlEl) Object.defineProperty(globalThis, 'HTMLElement', prevHtmlEl);
+      else Reflect.deleteProperty(globalThis, 'HTMLElement');
+    }
+  });
+
+  it('routes all non-horizontal edge kinds and stacked vertical mode strictly via left/right anchors', async () => {
+    const win = new Window({ url: 'http://127.0.0.1:4123/', width: 1200, height: 800 });
+    const prevHtmlEl = Object.getOwnPropertyDescriptor(globalThis, 'HTMLElement');
+    Object.defineProperty(globalThis, 'HTMLElement', {
+      configurable: true,
+      value: win.HTMLElement,
+    });
+    try {
+      const mkRect = (x: number, y: number, w: number, h: number): DOMRect =>
+        ({
+          left: x,
+          top: y,
+          right: x + w,
+          bottom: y + h,
+          width: w,
+          height: h,
+          x,
+          y,
+          toJSON() {},
+        }) as DOMRect;
+      const vp = win.document.createElement('div') as unknown as HTMLElement;
+      Object.defineProperty(vp, 'offsetWidth', { value: 1200 });
+      Object.defineProperty(vp, 'offsetHeight', { value: 800 });
+      Object.defineProperty(vp, 'clientWidth', { value: 1200 });
+      Object.defineProperty(vp, 'clientHeight', { value: 800 });
+      Object.defineProperty(vp, 'scrollWidth', { value: 1200 });
+      Object.defineProperty(vp, 'scrollHeight', { value: 800 });
+      vp.getBoundingClientRect = () => mkRect(0, 0, 1200, 800);
+
+      const grid = win.document.createElement('div') as unknown as HTMLElement;
+      grid.getBoundingClientRect = () => mkRect(32, 104, 1136, 400);
+      const svg = win.document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'svg',
+      ) as unknown as SVGSVGElement;
+
+      const nodeMap = new Map<
+        string,
+        {
+          leftX: number;
+          leftY: number;
+          rightX: number;
+          rightY: number;
+          top: number;
+          bottom: number;
+        }
+      >();
+      const addBox = (
+        parent: HTMLElement,
+        id: string,
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        cls = 'df-node',
+      ) => {
+        const el = win.document.createElement('div') as unknown as HTMLElement;
+        el.className = cls;
+        el.dataset['nodeId'] = id;
+        Object.defineProperty(el, 'offsetParent', { value: vp });
+        el.getBoundingClientRect = () => mkRect(x, y, w, h);
+        const leftAnc = win.document.createElement('span') as unknown as HTMLElement;
+        leftAnc.dataset['anchorSide'] = 'left';
+        leftAnc.getBoundingClientRect = () => mkRect(x - 4.5, y + h / 2 - 4, 8, 8);
+        const rightAnc = win.document.createElement('span') as unknown as HTMLElement;
+        rightAnc.dataset['anchorSide'] = 'right';
+        rightAnc.getBoundingClientRect = () => mkRect(x + w - 3.5, y + h / 2 - 4, 8, 8);
+        el.append(leftAnc, rightAnc);
+        parent.appendChild(el);
+        nodeMap.set(id, {
+          leftX: x - 4.5,
+          leftY: y + h / 2,
+          rightX: x + w + 4.5,
+          rightY: y + h / 2,
+          top: y,
+          bottom: y + h,
+        });
+      };
+
+      const laneRoles = win.document.createElement('div') as unknown as HTMLElement;
+      laneRoles.className = 'df-lane';
+      laneRoles.dataset['lane'] = 'roles';
+      Object.defineProperty(laneRoles, 'offsetParent', { value: vp });
+      laneRoles.getBoundingClientRect = () => mkRect(400, 104, 160, 400);
+      addBox(laneRoles, 'cr', 400, 120, 160, 60);
+      addBox(laneRoles, 'mp', 400, 220, 160, 60);
+      addBox(laneRoles, 'fe', 400, 320, 160, 60);
+
+      const laneEngines = win.document.createElement('div') as unknown as HTMLElement;
+      laneEngines.className = 'df-lane';
+      laneEngines.dataset['lane'] = 'engines';
+      Object.defineProperty(laneEngines, 'offsetParent', { value: vp });
+      laneEngines.getBoundingClientRect = () => mkRect(660, 104, 160, 400);
+      addBox(laneEngines, 'eng_cl', 660, 220, 160, 60);
+
+      const laneDelivery = win.document.createElement('div') as unknown as HTMLElement;
+      laneDelivery.className = 'df-lane';
+      laneDelivery.dataset['lane'] = 'delivery';
+      Object.defineProperty(laneDelivery, 'offsetParent', { value: vp });
+      laneDelivery.getBoundingClientRect = () => mkRect(920, 104, 160, 400);
+      addBox(laneDelivery, 'int', 920, 120, 160, 60);
+      addBox(laneDelivery, 'diff', 920, 260, 160, 60);
+
+      grid.append(laneRoles, laneEngines, laneDelivery);
+      vp.appendChild(grid);
+      addBox(vp, 'inbox', 240, 560, 720, 68, 'df-inbox');
+
+      const metrics = measureLayoutMetrics(vp, grid, svg, null);
+      const endpoints = (d: string) => {
+        const start = d.match(/^M ([\d.-]+) ([\d.-]+)/)!;
+        const end = d.match(/([\d.-]+) ([\d.-]+)$/)!;
+        return {
+          sx: Number(start[1]),
+          sy: Number(start[2]),
+          ex: Number(end[1]),
+          ey: Number(end[2]),
+        };
+      };
+
+      const cases: readonly {
+        readonly edge: FlowEdgeSpec;
+        readonly isVert: boolean;
+        readonly sx: number;
+        readonly sy: number;
+        readonly ex: number;
+        readonly ey: number;
+      }[] = [
+        {
+          edge: { id: 'r-top', from: 'int', to: 'cr', route: 'top-rail', tone: 'review' },
+          isVert: false,
+          sx: nodeMap.get('int')!.rightX,
+          sy: nodeMap.get('int')!.rightY,
+          ex: nodeMap.get('cr')!.leftX - ARROW_TIP_OVERHANG,
+          ey: nodeMap.get('cr')!.leftY,
+        },
+        {
+          edge: { id: 'r-vdown', from: 'int', to: 'diff', route: 'vertical-down', tone: 'add' },
+          isVert: false,
+          sx: nodeMap.get('int')!.rightX,
+          sy: nodeMap.get('int')!.rightY,
+          ex: nodeMap.get('diff')!.leftX - ARROW_TIP_OVERHANG,
+          ey: nodeMap.get('diff')!.leftY,
+        },
+        {
+          edge: {
+            id: 'r-arc',
+            from: 'mp',
+            to: 'fe',
+            route: 'col-arc',
+            arcSide: 'left',
+            tone: 'antigravity',
+          },
+          isVert: false,
+          sx: nodeMap.get('mp')!.leftX,
+          sy: nodeMap.get('mp')!.leftY,
+          ex: nodeMap.get('fe')!.leftX - ARROW_TIP_OVERHANG,
+          ey: nodeMap.get('fe')!.leftY,
+        },
+        {
+          edge: { id: 'r-bot', from: 'eng_cl', to: 'inbox', route: 'bottom-rail', tone: 'attend' },
+          isVert: false,
+          sx: nodeMap.get('eng_cl')!.rightX,
+          sy: nodeMap.get('eng_cl')!.rightY,
+          ex: nodeMap.get('inbox')!.rightX + ARROW_TIP_OVERHANG,
+          ey: nodeMap.get('inbox')!.rightY,
+        },
+        {
+          edge: { id: 'r-bret', from: 'inbox', to: 'mp', route: 'bottom-return', tone: 'attend' },
+          isVert: false,
+          sx: nodeMap.get('inbox')!.leftX,
+          sy: nodeMap.get('inbox')!.leftY,
+          ex: nodeMap.get('mp')!.leftX - ARROW_TIP_OVERHANG,
+          ey: nodeMap.get('mp')!.leftY,
+        },
+        {
+          edge: { id: 'r-top-v', from: 'int', to: 'cr', route: 'top-rail', tone: 'review' },
+          isVert: true,
+          sx: nodeMap.get('int')!.rightX,
+          sy: nodeMap.get('int')!.rightY,
+          ex: nodeMap.get('cr')!.leftX - ARROW_TIP_OVERHANG,
+          ey: nodeMap.get('cr')!.leftY,
+        },
+        {
+          edge: { id: 'r-fwd-v', from: 'mp', to: 'fe', route: 'forward', tone: 'verify' },
+          isVert: true,
+          sx: nodeMap.get('mp')!.rightX,
+          sy: nodeMap.get('mp')!.rightY,
+          ex: nodeMap.get('fe')!.leftX - ARROW_TIP_OVERHANG,
+          ey: nodeMap.get('fe')!.leftY,
+        },
+      ];
+
+      for (const c of cases) {
+        const g = computeEdgeGeometry(
+          c.edge,
+          vp,
+          grid,
+          metrics,
+          'focus',
+          c.isVert,
+          ARROW_TIP_OVERHANG,
+        );
+        assert.ok(g, `Expected geometry for ${c.edge.id}`);
+        const pt = endpoints(g.d);
+        assert.equal(pt.sx, c.sx, `${c.edge.id} start x`);
+        assert.equal(pt.sy, c.sy, `${c.edge.id} start y`);
+        assert.equal(pt.ex, c.ex, `${c.edge.id} end x`);
+        assert.equal(pt.ey, c.ey, `${c.edge.id} end y`);
+      }
+    } finally {
+      await win.happyDOM.close();
+      if (prevHtmlEl) Object.defineProperty(globalThis, 'HTMLElement', prevHtmlEl);
+      else Reflect.deleteProperty(globalThis, 'HTMLElement');
+    }
+  });
+
+  it('renders symmetrical border anchors without internal status dots on canvas nodes and preserves sidebar mini-node dots', async () => {
+    const dom = await mountDom();
+    await act(async () => {
+      useAppStore.setState({
+        rosterAgents: [...ROSTER],
+        theme: 'light',
+        activeRoutingGroupByScope: {
+          __global__: { persisted: true, inheritedFromGlobal: false, group: GROUP },
+        },
+        latestRoutingReceiptByChannelId: {},
+      });
+    });
+
+    const persistedMsg: Message = {
+      id: 77,
+      channelId: PLANNER_CHANNEL.id,
+      senderType: 'agent',
+      senderAgentId: 'preset_frontend_executor',
+      content: '已完成',
+      metadata: { routingReceipt: RECEIPT_FE },
+      createdAt: NOW,
+    };
+    await dom.render(
+      createElement(
+        'div',
+        null,
+        createElement(DelegationFlowPanel, {
+          mode: 'conversation',
+          variant: 'theater',
+          group: GROUP,
+          rosterAgents: ROSTER,
+          doctorReport: null,
+          driversModels: null,
+          initialReceipt: RECEIPT_FE,
+          turnStatus: 'completed',
+          isolationMode: 'local',
+        }),
+        createElement(DelegationLiveSidebar, {
+          activeChannel: PLANNER_CHANNEL,
+          messages: [persistedMsg],
+          channelLiveStreams: [],
+        }),
+      ),
+    );
+
+    const canvas = dom.container.querySelector('[data-testid="delegation-flow-canvas"]')!;
+    const nodes = Array.from(canvas.querySelectorAll<HTMLElement>('.df-node'));
+    assert.ok(nodes.length >= 5);
+    for (const node of nodes) {
+      assert.ok(node.querySelector('[data-anchor-side="left"]'), `${node.dataset['nodeId']} left`);
+      assert.ok(
+        node.querySelector('[data-anchor-side="right"]'),
+        `${node.dataset['nodeId']} right`,
+      );
+      assert.equal(node.querySelector('.df-status-dot'), null, `${node.dataset['nodeId']} dot`);
+    }
+
+    const isConn = (id: string, side: 'left' | 'right') =>
+      canvas
+        .querySelector(`[data-node-id="${id}"] [data-anchor-side="${side}"]`)
+        ?.classList.contains('is-connected');
+    assert.equal(isConn('e_chat', 'left'), false);
+    assert.equal(isConn('e_chat', 'right'), true);
+    assert.equal(isConn('router', 'left'), true);
+    assert.equal(isConn('router', 'right'), true);
+    assert.equal(isConn('fe', 'left'), true);
+    assert.equal(isConn('fe', 'right'), true);
+    assert.equal(isConn('diff', 'left'), true);
+    assert.equal(isConn('diff', 'right'), true);
+
+    const marker = canvas.querySelector('marker');
+    assert.ok(marker);
+    assert.equal(marker.getAttribute('markerUnits'), 'userSpaceOnUse');
+    assert.equal(marker.getAttribute('refX'), '4');
+
+    const activePath = canvas.querySelector('.df-edge-active');
+    assert.ok(activePath);
+    assert.equal(activePath.getAttribute('stroke-linecap'), 'butt');
+
+    await act(async () => {
+      useAppStore.setState({ topologySidebarOpen: true });
+    });
+    assert.ok(
+      dom.container.querySelector(
+        '[data-testid="df-sidebar-mini-topo"] .df-mini-node .df-status-dot',
+      ),
+    );
+
+    const noVerifyReceipt: TaskRoutingReceipt = {
+      ...RECEIPT_FE,
+      verifyReviewerRoleId: null,
+      verifyReviewerRoleName: null,
+    };
+    await dom.render(
+      createElement(TaskRoutingReceiptBar, {
+        receipt: noVerifyReceipt,
+        turnStatus: 'completed',
+        isolationMode: 'local',
+        startedAt: NOW,
+        channelId: PLANNER_CHANNEL.id,
+        messageId: 78,
+      }),
+    );
+    await dom.click(
+      dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-open-topology"]')!,
+    );
+    const modal = globalThis.document.querySelector<HTMLElement>('.df-theater-modal')!;
+    assert.equal(
+      modal
+        .querySelector('[data-node-id="diff"] [data-anchor-side="right"]')
+        ?.classList.contains('is-connected'),
+      false,
+    );
+    assert.equal(
+      modal
+        .querySelector('[data-node-id="diff"] [data-anchor-side="left"]')
+        ?.classList.contains('is-connected'),
+      true,
+    );
+
+    await act(async () => {
+      const ev = new globalThis.Event('transitionend', { bubbles: false });
+      Object.defineProperty(ev, 'propertyName', { value: 'transform' });
+      modal.dispatchEvent(ev);
+      await new Promise((r) => setTimeout(r, 0));
+    });
   });
 });

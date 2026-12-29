@@ -143,13 +143,13 @@
     display: flex;
     flex-direction: column;
     background-color: var(--bg-stage);
-    padding: 104px 24px 28px;
+    padding: 104px 32px 28px;
     overflow-x: auto;
     overflow-y: hidden;
     min-height: 420px;
   }
   .df-canvas[data-canvas-mode='focus'] {
-    padding: 104px 24px 36px;
+    padding: 104px 32px 36px;
     min-height: 360px;
   }
   .df-grid-svg,
@@ -346,6 +346,7 @@
 
   .df-node {
     position: relative;
+    overflow: visible;
     width: 100%;
     padding: 8px 10px;
     border-radius: var(--r-md);
@@ -366,7 +367,6 @@
   }
   .df-node:hover {
     border-color: var(--border-subtle-emphasis);
-    transform: translateY(-1px);
   }
   .df-node.is-selected,
   .df-node.is-active {
@@ -376,6 +376,7 @@
     --df-m-bd: var(--sig-verify);
     --df-m-fg: var(--sig-verify);
     --df-dot: var(--sig-verify);
+    --df-anchor-ring: var(--sig-verify-soft);
   }
   .df-node.is-review {
     border-style: dashed;
@@ -401,6 +402,7 @@
     --df-m-bd: var(--semantic-warn-border);
     --df-m-fg: var(--sig-attend-ink);
     --df-dot: var(--sig-attend-dot);
+    --df-anchor-ring: var(--sig-attend-soft);
   }
   .df-node.is-del {
     border-color: var(--sig-del);
@@ -424,7 +426,6 @@
   }
   .df-node.is-beat-pending {
     opacity: 0.24;
-    transform: scale(0.985);
     box-shadow: none;
     border-color: var(--border-hairline);
   }

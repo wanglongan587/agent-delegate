@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { Badge, Button, EngineBrandIcon } from '../../shared/ui/index.js';
 import { DelegationInspector, type InspectorTarget } from './DelegationInspector.js';
+import { resolveEdgeAnchorSides } from './topology-geometry.js';
 import {
   type ActivePathAnim,
   type HoverFocus,
@@ -162,14 +163,28 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
   );
   const showInbox = !focusSet || focusSet.has('inbox') || Boolean(frame.inboxState);
 
+  const activeEdges = useMemo(
+    () => remapEdgesForView(frame.edges, frame.nodes, nodeView, false),
+    [frame.edges, frame.nodes, nodeView],
+  );
+
+  const connectedAnchors = useMemo(() => {
+    const set = new Set<string>();
+    for (const e of activeEdges) {
+      const { fromSide, toSide } = resolveEdgeAnchorSides(e);
+      set.add(`${e.from}:${fromSide}`);
+      set.add(`${e.to}:${toSide}`);
+    }
+    return set;
+  }, [activeEdges]);
+
   const lineage = useMemo(() => {
     if (!hoverFocus) return null;
-    const allActive = remapEdgesForView(frame.edges, frame.nodes, nodeView, false);
     const res = computeLineage(
       hoverFocus.type === 'edge' && hoverFocus.from && hoverFocus.to
         ? [hoverFocus.from, hoverFocus.to]
         : [hoverFocus.id],
-      allActive,
+      activeEdges,
     );
     if (hoverFocus.type === 'edge') res.lineageEdgeIds.add(hoverFocus.id);
     if (hoverFocus.type === 'node' && res.lineageEdgeIds.size === 0) {
@@ -181,7 +196,7 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
       }
     }
     return res;
-  }, [hoverFocus, frame, nodeView]);
+  }, [hoverFocus, activeEdges, frame.nodes, nodeView]);
 
   const syncFocusOpacity = useCallback(() => {
     if (!baseRef.current || !activeRef.current || !labelRef.current || !partRef.current) return;
@@ -363,10 +378,19 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sched) : null;
     ro?.observe(viewportRef.current);
     ro?.observe(lanesGridRef.current);
+    const dialogHost = viewportRef.current.closest('.modal-dialog, .drawer-slide');
+    const onTransitionEnd = (ev: Event) => {
+      const prop = (ev as TransitionEvent).propertyName;
+      if (prop === 'transform' || prop === 'width' || prop === 'max-width') {
+        setResizeTick((t) => t + 1);
+      }
+    };
+    dialogHost?.addEventListener('transitionend', onTransitionEnd);
     globalThis.window?.addEventListener('resize', sched);
     return () => {
       if (raf) globalThis.cancelAnimationFrame(raf);
       ro?.disconnect();
+      dialogHost?.removeEventListener('transitionend', onTransitionEnd);
       globalThis.window?.removeEventListener('resize', sched);
     };
   }, []);
@@ -452,14 +476,15 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
                 <marker
                   key={k}
                   id={`${svgPrefix}-arrow-${k}`}
+                  markerUnits="userSpaceOnUse"
                   viewBox="0 0 10 10"
-                  refX="8.2"
+                  refX="4"
                   refY="5"
-                  markerWidth={k === 'review' || k === 'blocked' ? '5.2' : '5.5'}
-                  markerHeight={k === 'review' || k === 'blocked' ? '5.2' : '5.5'}
+                  markerWidth="10"
+                  markerHeight="10"
                   orient="auto-start-reverse"
                 >
-                  <path d="M1 1.5 8.5 5 1 8.5Z" fill={f} />
+                  <path d="M1 2 9 5 1 8 2.8 5Z" fill={f} />
                 </marker>
               ))}
             </defs>
@@ -525,6 +550,16 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
                           onBlur={() => setHoverFocus(null)}
                           onClick={() => onSelectTarget({ type: 'node', id: node.id, data: node })}
                         >
+                          <span
+                            className={`df-node__anchor df-node__anchor--left${connectedAnchors.has(`${node.id}:left`) ? ' is-connected' : ''}`}
+                            data-anchor-side="left"
+                            aria-hidden="true"
+                          />
+                          <span
+                            className={`df-node__anchor df-node__anchor--right${connectedAnchors.has(`${node.id}:right`) ? ' is-connected' : ''}`}
+                            data-anchor-side="right"
+                            aria-hidden="true"
+                          />
                           <div className="df-node__top">
                             <div className="df-node__ident">
                               {node.lane === 'engines' ? (
@@ -534,7 +569,6 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
                               )}
                               <span className="df-node__name">{node.name}</span>
                             </div>
-                            <span className="df-status-dot" aria-hidden="true" />
                           </div>
                           <div className="df-node__sub" title={displaySub}>
                             {displaySub}
@@ -578,6 +612,16 @@ export function TopologyStage(props: TopologyStageProps): ReactElement {
                   }
                 }}
               >
+                <span
+                  className={`df-node__anchor df-node__anchor--left${connectedAnchors.has('inbox:left') ? ' is-connected' : ''}`}
+                  data-anchor-side="left"
+                  aria-hidden="true"
+                />
+                <span
+                  className={`df-node__anchor df-node__anchor--right${connectedAnchors.has('inbox:right') ? ' is-connected' : ''}`}
+                  data-anchor-side="right"
+                  aria-hidden="true"
+                />
                 <div className="df-inbox__info">
                   <span className="df-inbox__badge" aria-hidden="true">
                     <Inbox size={17} strokeWidth={1.6} />
