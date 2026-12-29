@@ -12,6 +12,23 @@ import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { DagOrchestratorContext, WakeupChannelState } from './dag-orchestrator-types.js';
 
+function doesTier1SubtaskPassVerification(ctx: DagOrchestratorContext, st: Subtask): boolean {
+  if (st.status !== 'awaiting_review' && st.status !== 'merged') {
+    return false;
+  }
+  const runs = ctx.subtaskRunsRepo.listBySubtask(st.id);
+  const latestRun = runs[runs.length - 1] ?? null;
+  const hasVerifyCommand = st.verifyCommand !== null && st.verifyCommand.trim().length > 0;
+  if (hasVerifyCommand) {
+    return latestRun !== null && latestRun.verifyExitCode === 0 && latestRun.status !== 'failed';
+  }
+  return (
+    latestRun === null ||
+    (latestRun.status !== 'failed' &&
+      (latestRun.verifyExitCode === null || latestRun.verifyExitCode === 0))
+  );
+}
+
 export function finalizeLocalTier1PlansAfterWakeup(
   ctx: DagOrchestratorContext,
   rawChannel: PlannerChannel,
@@ -34,9 +51,7 @@ export function finalizeLocalTier1PlansAfterWakeup(
     );
     if (!hasPendingOrRunning && freshSubtasks.length > 0) {
       completedAnyTier1Plan = true;
-      const allSucceeded = freshSubtasks.every(
-        (st) => st.status === 'awaiting_review' || st.status === 'merged',
-      );
+      const allSucceeded = freshSubtasks.every((st) => doesTier1SubtaskPassVerification(ctx, st));
       const finishTs = ctx.now();
       const terminalStatus: ExecutionPlan['status'] = allSucceeded ? 'merged' : 'failed';
       const { updatedPlan, updatedSubtasks, updatedChannel } = ctx.store.withTransaction(() => {
@@ -92,6 +107,7 @@ export function finalizeLocalTier1PlansAfterWakeup(
           plannerChannelId: updatedPlan.plannerChannelId,
           previousStatus: freshPlan.status,
           status: updatedPlan.status,
+          ...(!allSucceeded ? { reason: 'Tier-1 verification failed or incomplete.' } : {}),
         },
       });
       if (updatedChannel !== null) {
