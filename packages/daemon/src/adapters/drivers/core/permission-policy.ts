@@ -362,11 +362,61 @@ const BASH_HEURISTICS: ReadonlyArray<readonly [string, RegExp, boolean]> = [
   ],
 ];
 
-const BARE_GIT_STASH_RE =
-  /(?:^|[;&|(\n])\s*(?:env\s+(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)?git(?:\.exe)?(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--\S+|-\S+))*\s+stash(?:\s|$|[;&|)])/i;
+const GIT_VAL_FLAGS = new Set([
+  '-c',
+  '-C',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--exec-path',
+  '--super-prefix',
+  '--config-env',
+]);
+const SHELL_WRAPPERS =
+  /^(?:sh|bash|zsh|dash|ash|ksh|cmd(?:\.exe)?|pwsh(?:\.exe)?|powershell(?:\.exe)?)$/;
+const SHELL_TOKEN_RE = /"((?:\\.|[^"])*)"|'([^']*)'|(\$\(|[;&|()`\n])|([^\s"'`;&|()\n]+)/g;
 
-function isBareGitStashCommand(cmd: string | undefined): boolean {
-  return typeof cmd === 'string' && cmd.trim().length > 0 && BARE_GIT_STASH_RE.test(cmd);
+function isBareGitStashCommand(cmd: string | undefined, depth = 0): boolean {
+  if (typeof cmd !== 'string' || depth > 4 || !cmd.trim()) return false;
+  const segs: string[][] = [[]];
+  for (const m of cmd.matchAll(SHELL_TOKEN_RE)) {
+    if (m[3]) segs.push([]);
+    else
+      segs[segs.length - 1]!.push(
+        m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[4] ?? ''),
+      );
+  }
+  for (const tokens of segs) {
+    let idx = 0;
+    while (idx < tokens.length) {
+      const b = tokens[idx]!.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+      if (b === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]!)) idx += 1;
+      else break;
+    }
+    const head = tokens[idx]?.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+    if (head === 'git' || head === 'git.exe') {
+      for (let i = idx + 1; i < tokens.length; i += 1) {
+        const tok = tokens[i]!;
+        if (GIT_VAL_FLAGS.has(tok) || GIT_VAL_FLAGS.has(tok.toLowerCase())) i += 1;
+        else if (!tok.startsWith('-')) {
+          if (tok.toLowerCase() === 'stash') return true;
+          break;
+        }
+      }
+    } else if (SHELL_WRAPPERS.test(head)) {
+      for (let i = idx + 1; i < tokens.length; i += 1) {
+        const low = tokens[i]!.toLowerCase();
+        if (/^-[a-z]*c$/.test(low) || low === '/c' || low === '/k' || low === '-command') {
+          const rest = tokens.slice(i + 1);
+          if (isBareGitStashCommand(rest.length === 1 ? rest[0] : rest.join(' '), depth + 1)) {
+            return true;
+          }
+          break;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 function inspectBashHeuristics(cmd: string | undefined) {

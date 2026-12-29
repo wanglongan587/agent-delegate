@@ -58,6 +58,14 @@ function commitFile(dir: string, rel: string, content: string, msg: string): str
   return gitSync(dir, ['rev-parse', 'HEAD']).trim();
 }
 
+function makeManager(prefix: string, extra?: { maxCompileConcurrencyPerWorkspace?: number }) {
+  const root = createTempDir(prefix);
+  const stateDir = path.join(root, 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  const statePaths = resolveStatePaths(stateDir);
+  return { root, statePaths, manager: new WorktreeManager({ statePaths, ...extra }) };
+}
+
 afterEach(() => {
   while (tempRoots.length > 0) {
     const dir = tempRoots.pop();
@@ -69,10 +77,7 @@ afterEach(() => {
 
 describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () => {
   it('preserves user refs/stash untouched and leaves zero refs/stash when absent during dirty_snapshot merge & conflict', async () => {
-    const root = createTempDir('pr1c-wip-');
-    const stateDir = path.join(root, 'state');
-    fs.mkdirSync(stateDir, { recursive: true });
-    const manager = new WorktreeManager({ statePaths: resolveStatePaths(stateDir) });
+    const { root, manager } = makeManager('pr1c-wip-');
 
     // Case 1: Pre-existing refs/stash + tracked/staged/untracked WIP
     const repoDir = createGitRepo(root, 'repo-existing-stash');
@@ -96,7 +101,7 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
       integ.integrationWorktreePath,
       'src/feature.ts',
       'export const f = 1;\n',
-      'plan feature',
+      'plan',
     );
     gitSync(repoDir, ['update-ref', 'refs/delegate/plans/plan_wip_priv/integration', integHead]);
 
@@ -133,7 +138,7 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
       integ2.integrationWorktreePath,
       'src/app.ts',
       'export const app = 999;\n',
-      'plan edits app',
+      'plan',
     );
     gitSync(repoNoStash, [
       'update-ref',
@@ -172,13 +177,8 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
   });
 
   it('allocates 0..14 worktree slots with AD_WORKTREE_SLOT, AD_PORT_OFFSET, isolated TMPDIR, and enforces configurable compile mutex', async () => {
-    const root = createTempDir('pr1c-slots-');
-    const stateDir = path.join(root, 'state');
-    fs.mkdirSync(stateDir, { recursive: true });
-    const statePaths = resolveStatePaths(stateDir);
+    const { root, statePaths, manager } = makeManager('pr1c-slots-');
     const repoDir = createGitRepo(root);
-    const manager = new WorktreeManager({ statePaths });
-
     const seenSlots = new Set<number>();
     const dirs: string[] = [];
     for (let i = 0; i < DEFAULT_WORKTREE_MAX_SLOTS; i += 1) {
@@ -203,8 +203,7 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
     fs.rmSync(dirs[0]!, { recursive: true, force: true });
     const wtRecycled = path.join(statePaths.worktreesDir, 'wt-slot-recycled');
     fs.mkdirSync(wtRecycled, { recursive: true });
-    const recycled = manager.getWorktreeSlotEnv(wtRecycled);
-    assert.ok(recycled.slot >= 0 && recycled.slot < DEFAULT_WORKTREE_MAX_SLOTS);
+    assert.ok(manager.getWorktreeSlotEnv(wtRecycled).slot < DEFAULT_WORKTREE_MAX_SLOTS);
 
     await manager.createIntegrationWorktree({
       planId: 'plan_slot_hook',
@@ -239,14 +238,15 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
     assert.equal(a2Acquired, false, 'ws_A second compile lock must wait while A1 holds mutex');
     releaseA1();
     releaseA1();
-    const releaseA2 = await pA2;
+    (await pA2)();
     assert.equal(a2Acquired, true);
-    releaseA2();
     assert.deepEqual(order, ['A1', 'B1', 'A2']);
 
     const semiManager = new WorktreeManager({ statePaths, maxCompileConcurrencyPerWorkspace: 2 });
-    const r1 = await semiManager.acquireWorkspaceCompileLock('ws_S');
-    const r2 = await semiManager.acquireWorkspaceCompileLock('ws_S');
+    const [r1, r2] = [
+      await semiManager.acquireWorkspaceCompileLock('ws_S'),
+      await semiManager.acquireWorkspaceCompileLock('ws_S'),
+    ];
     let thirdAcquired = false;
     const p3 = semiManager.acquireWorkspaceCompileLock('ws_S').then((rel) => {
       thirdAcquired = true;
@@ -262,10 +262,7 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
   });
 
   it('injects WorktreeSlotIsolationPort env vars into subtask DriverRunService turns', async () => {
-    const root = createTempDir('pr1c-drv-slot-');
-    const stateDir = path.join(root, 'state');
-    fs.mkdirSync(stateDir, { recursive: true });
-    const paths = resolveStatePaths(stateDir);
+    const { root, statePaths: paths, manager: worktreeManager } = makeManager('pr1c-drv-slot-');
     const daemonToken = 'tok_slot_test_1234567890';
     const store = new SqliteStore({ dbPath: ':memory:' });
     const eventBus = new EventBus({
@@ -273,7 +270,6 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
       isStoreOpen: () => store.isOpen,
     });
     const repoDir = createGitRepo(root);
-    const worktreeManager = new WorktreeManager({ statePaths: paths });
     const recordedEnvs = new Map<string, NodeJS.ProcessEnv | undefined>();
 
     const mockPi: AgentDriver = {
@@ -291,26 +287,25 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
       resolvePermission: async () => {},
       startTurn(req) {
         recordedEnvs.set(req.runId, req.env);
-        const result = Promise.resolve({
-          runId: req.runId,
-          sessionId: req.sessionId,
-          adapterId: 'pi' as const,
-          status: 'completed' as const,
-          text: 'ok',
-          nativeSessionId: null,
-          processRunId: null,
-          logPath: null,
-          stderrPath: null,
-          durationMs: 1,
-          exitCode: 0,
-        });
         return {
           runId: req.runId,
           sessionId: req.sessionId,
           adapterId: 'pi',
           events: { async *[Symbol.asyncIterator]() {} },
           abort: async () => {},
-          result,
+          result: Promise.resolve({
+            runId: req.runId,
+            sessionId: req.sessionId,
+            adapterId: 'pi' as const,
+            status: 'completed' as const,
+            text: 'ok',
+            nativeSessionId: null,
+            processRunId: null,
+            logPath: null,
+            stderrPath: null,
+            durationMs: 1,
+            exitCode: 0,
+          }),
         };
       },
       disposeSession: async () => {},
@@ -351,7 +346,7 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
           adapterId: 'pi',
           workspaceId: ws.id,
           cwd: subWtDir,
-          prompt: 'subtask turn',
+          prompt: 'sub',
           trustMode: 'full_trust',
           allowPaths: ['src'],
         },
@@ -369,7 +364,7 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
         adapterId: 'pi',
         workspaceId: ws.id,
         cwd: repoDir,
-        prompt: 'non-subtask turn',
+        prompt: 'plain',
         trustMode: 'full_trust',
       });
       await runs.waitForRun(plainRun.runId);
@@ -384,10 +379,7 @@ describe('PR-1C: Private-Ref WIP, Slot Isolation & Integration Verify Gate', () 
   });
 
   it('enforces runIntegrationVerifyGate: mainAhead merge, conflict abort, HighRiskDiffFuse against clean base, and verifyCommand execution', async () => {
-    const root = createTempDir('pr1c-gate-');
-    const stateDir = path.join(root, 'state');
-    fs.mkdirSync(stateDir, { recursive: true });
-    const manager = new WorktreeManager({ statePaths: resolveStatePaths(stateDir) });
+    const { root, manager } = makeManager('pr1c-gate-');
     const prep = async (name: string, planId: string) => {
       const repoPath = createGitRepo(root, name);
       const integ = await manager.createIntegrationWorktree({ planId, repoPath });

@@ -338,6 +338,12 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
       'git stash list',
       'git stash clear',
       'git -C . stash push',
+      'git --git-dir .git stash',
+      'git --work-tree . stash',
+      'sh -c "git stash"',
+      "bash -lc 'git stash -u'",
+      'cmd /c "git stash"',
+      'pwsh -Command "git stash"',
       'pnpm test && git stash',
     ];
     for (const command of blockedCommands) {
@@ -366,7 +372,7 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
 
     const safeGitRes = evaluatePermissionPolicy({
       toolName: 'Bash',
-      rawInput: { command: 'git status && git commit -m "avoid stash"' },
+      rawInput: { command: 'git status && git commit -m "avoid git stash"' },
       context: { cwd, trustMode: 'sandbox_smart', isSubtaskTurn: true } as Parameters<
         typeof evaluatePermissionPolicy
       >[0]['context'] & { isSubtaskTurn: boolean },
