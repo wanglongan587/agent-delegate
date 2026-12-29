@@ -19,6 +19,7 @@ import {
   resolveOpenAiChatCompletionsUrl,
   resolveOpenAiEndpointApiKey,
 } from '../../domain/routing/magpie-endpoint.js';
+import { inferModelFamily, type ModelFamily } from '../../domain/routing/model-family.js';
 import {
   classifyPromptHeuristically,
   estimateMessageTokens,
@@ -28,6 +29,7 @@ import {
   resolveTargetRoleFromChain,
 } from './rule-engine.js';
 
+const DEFAULT_L2_CLASSIFY_TIMEOUT_MS = 2800;
 export interface TaskTriageL2Config {
   readonly endpointUrl: string;
   readonly apiKey?: string;
@@ -130,6 +132,9 @@ export class TaskTriageRouter {
               treatAsBaseUrl: true,
             })
           : null;
+    const explicitEmptyGroupModel =
+      typeof group.classifierConfig.model === 'string' &&
+      group.classifierConfig.model.trim().length === 0;
     const configuredGroupModel =
       typeof group.classifierConfig.model === 'string' &&
       group.classifierConfig.model.trim().length > 0
@@ -143,7 +148,8 @@ export class TaskTriageRouter {
       configuredGroupModel ??
       configuredL2Model ??
       driversModels?.magpieCatalog?.models.find(
-        (m) => !m.isRoutingGroup && /flash|mini|haiku/i.test(m.id),
+        (m) =>
+          !m.isRoutingGroup && /(?:^|[/:_-])(?:flash|mini|haiku)(?:$|[/:_-]|[0-9])/i.test(m.id),
       )?.id ??
       null;
 
@@ -152,14 +158,14 @@ export class TaskTriageRouter {
       endpointBase.length === 0 ||
       model === null ||
       group.classifierConfig.mode === 'cli_rpc' ||
-      (this.l2Config === undefined && configuredGroupModel === null)
+      (this.l2Config === undefined && explicitEmptyGroupModel)
     ) {
       return null;
     }
 
     const ctl = new AbortController();
     this.activeControllers.add(ctl);
-    const timeoutMs = this.l2Config?.timeoutMs ?? 800;
+    const timeoutMs = this.l2Config?.timeoutMs ?? DEFAULT_L2_CLASSIFY_TIMEOUT_MS;
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
 
     try {
@@ -271,16 +277,37 @@ export class TaskTriageRouter {
 
     const resolveVerifyReviewer = (
       reviewerId: string | null | undefined,
-      primaryAgentId: string,
+      primaryAgent: RosterAgent,
     ): RosterAgent | null => {
-      if (!reviewerId || reviewerId === primaryAgentId) {
+      if (!reviewerId) {
         return null;
       }
-      const reviewer = rosterById.get(reviewerId);
-      if (reviewer === undefined || !reviewer.enabled) {
+      const configured = rosterById.get(reviewerId);
+      if (configured === undefined || !configured.enabled || configured.id === primaryAgent.id) {
         return null;
       }
-      return reviewer;
+      const primaryFamily: ModelFamily = inferModelFamily(
+        input.adapterOverride ?? primaryAgent.adapterId,
+        input.modelOverride ?? primaryAgent.model ?? null,
+      );
+      const configuredFamily = inferModelFamily(configured.adapterId, configured.model ?? null);
+      if (configuredFamily !== primaryFamily) {
+        return configured;
+      }
+      const crossFamilyCandidate =
+        enabledAgents.find(
+          (candidate) =>
+            candidate.id !== primaryAgent.id &&
+            (candidate.permissionMode ?? 'workspace_write') === 'readonly_review' &&
+            inferModelFamily(candidate.adapterId, candidate.model ?? null) !== primaryFamily,
+        ) ??
+        enabledAgents.find(
+          (candidate) =>
+            candidate.id !== primaryAgent.id &&
+            !candidate.canDelegate &&
+            inferModelFamily(candidate.adapterId, candidate.model ?? null) !== primaryFamily,
+        );
+      return crossFamilyCandidate ?? configured;
     };
 
     const buildDecision = (params: {
@@ -465,10 +492,7 @@ export class TaskTriageRouter {
           matchedRuleName: detMatch.rule.name,
           usedFallbackFromRoleId: resolved.usedFallbackFromRoleId,
           usedFallbackReason: resolved.usedFallbackReason,
-          verifyReviewer: resolveVerifyReviewer(
-            detMatch.rule.verifyReviewerRoleId,
-            resolved.agent.id,
-          ),
+          verifyReviewer: resolveVerifyReviewer(detMatch.rule.verifyReviewerRoleId, resolved.agent),
           classification: null,
           reason: `确定性条件命中规则 #${detMatch.ruleIndex}「${detMatch.rule.name}」`,
         });
@@ -531,10 +555,7 @@ export class TaskTriageRouter {
           matchedRuleName: matched.rule.name,
           usedFallbackFromRoleId: resolved.usedFallbackFromRoleId,
           usedFallbackReason: resolved.usedFallbackReason,
-          verifyReviewer: resolveVerifyReviewer(
-            matched.rule.verifyReviewerRoleId,
-            resolved.agent.id,
-          ),
+          verifyReviewer: resolveVerifyReviewer(matched.rule.verifyReviewerRoleId, resolved.agent),
           classification: effectiveClassification,
           reason: `${effectiveClassification.reason} → 命中规则 #${matched.ruleIndex}「${matched.rule.name}」`,
         });
