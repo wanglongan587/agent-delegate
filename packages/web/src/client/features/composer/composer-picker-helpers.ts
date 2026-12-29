@@ -1,4 +1,4 @@
-import type { AdapterId, ReasoningEffort, RosterAgent, TrustMode } from '@agent-delegate/contracts';
+import type { ReasoningEffort, RosterAgent, TrustMode } from '@agent-delegate/contracts';
 import { shortModelLabel } from '../../shared/lib/composer-parser.js';
 
 export function effortDisplayLabel(effort: ReasoningEffort | null | undefined): string {
@@ -28,21 +28,6 @@ export function trustModeDisplayLabel(mode: TrustMode): string {
       return '工作区内放行';
     case 'full_trust':
       return '完全信任';
-  }
-}
-
-export function shortEngineTabLabel(adapterId: AdapterId): string {
-  switch (adapterId) {
-    case 'claude-code':
-      return 'Claude';
-    case 'codex':
-      return 'Codex';
-    case 'opencode':
-      return 'OpenCode';
-    case 'pi':
-      return 'Pi';
-    case 'antigravity':
-      return 'Antigravity';
   }
 }
 

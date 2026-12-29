@@ -9,11 +9,10 @@ import {
   AtSign,
   ChevronDown,
   CornerDownLeft,
-  Folder,
-  GitBranch,
+  Pin,
+  Shuffle,
   ImagePlus,
   ListPlus,
-  MessageSquare,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -23,6 +22,10 @@ import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import type { WorkspaceVocab } from '../../shared/lib/vocab.js';
 import type { ComposerActionItem } from '../../shared/ui/ComposerShell.js';
 import { PillSelect, Popover } from '../../shared/ui/index.js';
+
+import { effortDisplayLabel } from './composer-picker-helpers.js';
+import { shortModelLabel } from '../../shared/lib/composer-parser.js';
+import { hasPinnedModel } from './composer-selection.js';
 
 interface BuildComposerActionsArgs {
   readonly channel: Channel;
@@ -125,20 +128,16 @@ export function buildComposerFooterAndOverflowActions({
         ? `直连 · ${activeRole.displayName}`
         : roleLabel;
     const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${fullRoleTitlePrefix} · ${summaryEngineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
-    const isAdapterOverridden =
-      activeRole !== undefined &&
-      activeAdapterId !== null &&
-      activeAdapterId !== activeRole.adapterId;
-    const hasAutoRoutingManualOverride =
-      isAutoRoutingActive &&
-      (channel.sessionAdapterOverride !== null ||
-        channel.sessionModelOverride !== null ||
-        channel.sessionEffortOverride !== null);
-    const overrideEngineLabel = hasAutoRoutingManualOverride
-      ? `手选 ${summaryEngineLabel}${shortModel ? ` · ${shortModel}` : ''}`
-      : isAdapterOverridden && activeAdapterId !== null
-        ? adapterDisplayName(activeAdapterId)
-        : null;
+    const pinned = channel.defaultRoleId !== null || hasPinnedModel(channel);
+    const pinnedEngine = channel.sessionAdapterOverride
+      ? adapterDisplayName(channel.sessionAdapterOverride)
+      : null;
+    const pinnedModel = [
+      shortModelLabel(channel.sessionModelOverride),
+      channel.sessionEffortOverride ? effortDisplayLabel(channel.sessionEffortOverride) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
     leftContextTrigger = (
       <button
         ref={roleTriggerRef}
@@ -148,6 +147,7 @@ export function buildComposerFooterAndOverflowActions({
         aria-expanded={rolePopOpen}
         title={fullRoleTitle}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             roleOpenFromKeyboardRef.current = true;
@@ -159,23 +159,26 @@ export function buildComposerFooterAndOverflowActions({
           setRoleMenuOpen((p) => !p);
         }}
       >
-        {vocab.isVirtual ? (
-          <MessageSquare size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-        ) : vocab.isFolder ? (
-          <Folder size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-        ) : (
-          <GitBranch size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-        )}
-        <span className="composer-context-branch">{resolvedBranchLabel}</span>
-        {channel.isolationMode === 'worktree' ? (
-          <span className="composer-env-worktree">· 工作树</span>
+        {pinned ? (
+          <Pin size={15} aria-label="已固定" />
+        ) : isAutoRoutingActive ? (
+          <Shuffle size={15} aria-hidden="true" />
         ) : null}
-        <span className="composer-context-sep" aria-hidden="true">
-          ·
+        <span className="visually-hidden">
+          <span className="composer-context-branch">{resolvedBranchLabel}</span>
         </span>
+        {channel.isolationMode === 'worktree' ? (
+          <span className="composer-env-worktree">工作树 ·</span>
+        ) : null}
         <span className="capsule-role-label">{roleLabel}</span>
-        {overrideEngineLabel ? (
-          <span className="capsule-engine-override-label">· {overrideEngineLabel}</span>
+        {pinnedEngine || pinnedModel ? (
+          <span className="capsule-engine-override-label">
+            ·{' '}
+            {pinnedEngine && pinnedModel ? (
+              <span className="capsule-engine-prefix">{pinnedEngine} · </span>
+            ) : null}
+            {pinnedModel || pinnedEngine}
+          </span>
         ) : null}
         {engineUnavailable ? (
           <span className="composer-agent-pill__alert-dot" aria-hidden="true" />

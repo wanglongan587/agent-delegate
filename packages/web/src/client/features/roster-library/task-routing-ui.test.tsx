@@ -645,16 +645,13 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
 
       // Selecting a specialist role in popover roles sub-view MUST only update defaultRoleId, NEVER overwrite plannerAgentId!
       await dom.click(capsule);
-      const roleViewTrigger = dom.container.querySelector(
-        '[data-testid="composer-role-view-trigger"]',
-      );
-      assert.ok(roleViewTrigger);
-      await dom.click(roleViewTrigger);
       const qkBtn = Array.from(dom.container.querySelectorAll('button.pop-item')).find((b) =>
         b.textContent?.includes('轻量快修助手'),
       );
       assert.ok(qkBtn);
       await dom.click(qkBtn);
+      assert.equal(channelPatches.length, 0);
+      await dom.click(dom.container.querySelector('[aria-label="固定角色"]')!);
       assert.equal(channelPatches.length, 1);
       assert.equal(channelPatches[0]?.['defaultRoleId'], 'ag_qk');
       assert.equal('plannerAgentId' in channelPatches[0]!, false);

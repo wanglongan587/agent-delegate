@@ -1,314 +1,142 @@
 import type {
   AdapterId,
   Channel,
-  ReasoningEffort,
-  TrustMode,
+  DriversModelsResponse,
+  RosterAgent,
   UpdateChannelRequest,
-  Workspace,
 } from '@agent-delegate/contracts';
-import { Check, ChevronRight, Plus, Search } from 'lucide-react';
-import type { KeyboardEvent, ReactElement, RefObject } from 'react';
+import { EngineBrandIcon } from '../../shared/ui/index.js';
+import { Check } from 'lucide-react';
+import type { ReactElement } from 'react';
 import {
-  effortDisplayLabel,
-  formatModelRowDisplay,
-  trustModeDisplayLabel,
-} from './composer-picker-helpers.js';
-
-interface ComposerPickerModelListProps {
-  readonly showListSection: boolean;
-  readonly showModelSearch: boolean;
-  readonly isAutoRoutingActive?: boolean;
-  readonly activeAdapterId?: AdapterId | null;
-  readonly modelQuery: string;
-  readonly trimmedQuery: string;
-  readonly modelListRef: RefObject<HTMLDivElement | null>;
-  readonly channel: Channel;
-  readonly workspace: Workspace | null;
-  readonly contextKindPrefix: string;
-  readonly resolvedBranchLabel: string;
-  readonly isHeadError: boolean;
-  readonly headDetail: string;
-  readonly boundaryChipLabel: string;
-  readonly effectiveTrustMode: TrustMode;
-  readonly summaryEngineLabel: string;
-  readonly defaultDisplayModel: string;
-  readonly defaultDisplayShort: string;
-  readonly engineDefaultModel: string | null;
-  readonly sharedProviderPrefix: string | null;
-  readonly filteredModels: readonly string[];
-  readonly canApplyCustomModel: boolean;
-  readonly supportedEfforts: readonly ReasoningEffort[];
-  readonly effectiveEffort: ReasoningEffort | null;
-  readonly configurationSaving: boolean;
-  readonly onChangeModelQuery: (next: string) => void;
-  readonly onSearchKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  readonly onUpdateConfiguration: (
-    patch: UpdateChannelRequest,
-    options?: { readonly closeAfter?: boolean },
-  ) => Promise<boolean>;
-}
+  adapterDisplayName,
+  defaultModelForEngine,
+  getEngineAvailability,
+} from '../../shared/lib/engine-availability.js';
+import { computeSharedProviderPrefix, formatModelRowDisplay } from './composer-picker-helpers.js';
+import { clearModel, type Selection } from './composer-selection.js';
 
 export function ComposerPickerModelList({
-  showListSection,
-  showModelSearch,
-  isAutoRoutingActive = false,
-  activeAdapterId = null,
-  modelQuery,
-  trimmedQuery,
-  modelListRef,
+  query,
+  auto,
+  custom,
+  drivers,
+  role,
+  adapterId,
   channel,
-  workspace,
-  contextKindPrefix,
-  resolvedBranchLabel,
-  isHeadError,
-  headDetail,
-  boundaryChipLabel,
-  effectiveTrustMode,
-  summaryEngineLabel,
-  defaultDisplayModel,
-  defaultDisplayShort,
-  engineDefaultModel,
-  sharedProviderPrefix,
-  filteredModels,
-  canApplyCustomModel,
-  supportedEfforts,
-  effectiveEffort,
-  configurationSaving,
-  onChangeModelQuery,
-  onSearchKeyDown,
-  onUpdateConfiguration,
-}: ComposerPickerModelListProps): ReactElement {
+  choice,
+  busy,
+  onChange,
+  onSave,
+}: {
+  readonly query: string;
+  readonly auto: boolean;
+  readonly custom: boolean;
+  readonly drivers: DriversModelsResponse | null;
+  readonly role: RosterAgent | undefined;
+  readonly adapterId: AdapterId | null;
+  readonly channel: Channel;
+  readonly choice: Selection;
+  readonly busy: boolean;
+  readonly onChange: (choice: Selection) => void;
+  readonly onSave: (patch: UpdateChannelRequest) => Promise<boolean>;
+}): ReactElement {
+  const text = query.trim(),
+    term = text.toLowerCase();
+  const selected = choice.model?.id ?? channel.sessionModelOverride;
+  const candidates = (drivers?.engines ?? [])
+    .filter((e) => getEngineAvailability(e).usable)
+    .flatMap((engine) => {
+      const adapter = engine.adapterId;
+      const engineName = adapterDisplayName(adapter);
+      const ids = new Set(engine.models);
+      const fallback = defaultModelForEngine(engine);
+      if (fallback) ids.add(fallback);
+      if (role?.adapterId === adapter && role.model) ids.add(role.model);
+      if (adapter === adapterId && selected) ids.add(selected);
+      const prefix = computeSharedProviderPrefix([...ids]);
+      const matches = custom
+        ? text && engine.supportsManualModel !== false
+          ? [text]
+          : []
+        : [...ids].filter((id) => [engineName, id].some((v) => v.toLowerCase().includes(term)));
+      return matches.map((id) => ({
+        id,
+        adapter,
+        engineName,
+        ...formatModelRowDisplay(id, prefix),
+      }));
+    });
+  const follow = async () => {
+    if (
+      (channel.sessionAdapterOverride ||
+        channel.sessionModelOverride ||
+        channel.sessionEffortOverride) &&
+      !(await onSave(clearModel))
+    )
+      return;
+    onChange(choice.role ? { role: choice.role } : {});
+  };
   return (
-    <>
-      {showListSection ? (
-        <>
-          {showModelSearch ? (
-            <div className="composer-model-search-wrap">
-              <Search
-                size={13}
-                strokeWidth={1.6}
-                className="composer-model-search__icon"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                className="composer-model-search"
-                value={modelQuery}
-                onChange={(e) => onChangeModelQuery(e.target.value)}
-                onKeyDown={onSearchKeyDown}
-                placeholder="搜索或输入模型 ID…"
-                aria-label="筛选或输入模型"
-                disabled={configurationSaving}
-              />
-            </div>
-          ) : null}
-
-          <div
-            ref={modelListRef}
-            role="group"
-            aria-label="本会话模型覆盖"
-            className="composer-model-list composer-picker-list"
-          >
-            {trimmedQuery.length === 0 ? (
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={channel.sessionModelOverride === null}
-                data-model-id=""
-                disabled={configurationSaving}
-                title={`跟随 ${summaryEngineLabel} 默认模型：${defaultDisplayModel}`}
-                className={`pop-item composer-model-item${channel.sessionModelOverride === null ? ' is-selected' : ''}`}
-                onClick={() => {
-                  void onUpdateConfiguration({ sessionModelOverride: null }, { closeAfter: true });
-                }}
-              >
-                <span className="composer-model-item__main">
-                  <span className="composer-model-item__name">跟随引擎默认</span>
-                  <span className="composer-model-item__meta">{defaultDisplayShort}</span>
-                </span>
-                <span className="composer-picker-check-slot" aria-hidden="true">
-                  {channel.sessionModelOverride === null ? (
-                    <Check size={14} strokeWidth={1.9} />
-                  ) : null}
-                </span>
-              </button>
-            ) : null}
-
-            {filteredModels.map((modelId) => {
-              const selected = channel.sessionModelOverride === modelId;
-              const { primary, routeMeta } = formatModelRowDisplay(modelId, sharedProviderPrefix);
-              const isDefault = modelId === engineDefaultModel;
-              const metaParts: string[] = [];
-              if (isDefault) {
-                metaParts.push('默认');
-              }
-              if (routeMeta !== null) {
-                metaParts.push(routeMeta);
-              }
-              return (
-                <button
-                  key={modelId}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  data-model-id={modelId}
-                  disabled={configurationSaving}
-                  title={modelId}
-                  className={`pop-item composer-model-item${selected ? ' is-selected' : ''}`}
-                  onClick={() => {
-                    void onUpdateConfiguration(
-                      {
-                        ...(isAutoRoutingActive &&
-                        activeAdapterId !== null &&
-                        channel.sessionAdapterOverride === null
-                          ? { sessionAdapterOverride: activeAdapterId }
-                          : {}),
-                        sessionModelOverride: modelId,
-                      },
-                      { closeAfter: true },
-                    );
-                  }}
-                >
-                  <span className="composer-model-item__main">
-                    <span className="composer-model-item__name">{primary}</span>
-                    {metaParts.length > 0 ? (
-                      <span className="composer-model-item__meta">{metaParts.join(' · ')}</span>
-                    ) : null}
-                  </span>
-                  <span className="composer-picker-check-slot" aria-hidden="true">
-                    {selected ? <Check size={14} strokeWidth={1.9} /> : null}
-                  </span>
-                </button>
-              );
-            })}
-
-            {canApplyCustomModel ? (
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={false}
-                data-custom-model={trimmedQuery}
-                disabled={configurationSaving}
-                className="pop-item composer-model-item composer-model-item--custom"
-                onClick={() => {
-                  void onUpdateConfiguration(
-                    {
-                      ...(isAutoRoutingActive &&
-                      activeAdapterId !== null &&
-                      channel.sessionAdapterOverride === null
-                        ? { sessionAdapterOverride: activeAdapterId }
-                        : {}),
-                      sessionModelOverride: trimmedQuery,
-                    },
-                    { closeAfter: true },
-                  );
-                }}
-              >
-                <span className="composer-model-item__main">
-                  <Plus size={13} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
-                  <span className="composer-model-item__name">
-                    使用自定义模型「{trimmedQuery}」
-                  </span>
-                </span>
-                <span className="composer-picker-check-slot" aria-hidden="true" />
-              </button>
-            ) : null}
-
-            {trimmedQuery.length > 0 && filteredModels.length === 0 && !canApplyCustomModel ? (
-              <div className="composer-role-menu__empty muted">
-                当前筛选条件下没有探测到的模型，请清空关键词重新筛选。
-              </div>
-            ) : null}
-          </div>
-        </>
-      ) : null}
-
-      {supportedEfforts.length > 0 ? (
-        <>
-          <hr className="composer-picker-divider" aria-hidden="true" />
-          <div className="composer-effort-row">
-            <span className="composer-effort-row__label">推理强度</span>
-            <div className="composer-effort-inline" role="group" aria-label="本会话推理强度覆盖">
-              {supportedEfforts.map((ef) => (
-                <button
-                  key={ef}
-                  type="button"
-                  data-effort={ef}
-                  className={`composer-effort-btn${effectiveEffort === ef ? ' is-active' : ''}`}
-                  aria-pressed={effectiveEffort === ef}
-                  title={`推理强度：${effortDisplayLabel(ef)}（${ef}）`}
-                  disabled={configurationSaving}
-                  onClick={() => {
-                    void onUpdateConfiguration(
-                      {
-                        sessionEffortOverride: channel.sessionEffortOverride === ef ? null : ef,
-                      },
-                      { closeAfter: false },
-                    );
-                  }}
-                >
-                  {effortDisplayLabel(ef)}
-                </button>
-              ))}
-            </div>
-          </div>
-        </>
-      ) : null}
-
-      <hr className="composer-picker-divider" aria-hidden="true" />
-      <details
-        className="composer-context-disclosure"
-        data-composer-readonly="true"
-        aria-label="当前会话上下文详情"
-      >
-        <summary className="composer-context-disclosure__summary" title={headDetail}>
-          <ChevronRight
-            size={12}
-            strokeWidth={1.8}
-            className="composer-context-disclosure__chev"
-            aria-hidden="true"
-          />
-          <span className="composer-context-disclosure__line">
-            仅当前会话 ·{' '}
-            <span className={isHeadError ? 'text-danger' : undefined}>{resolvedBranchLabel}</span> ·{' '}
-            {trustModeDisplayLabel(effectiveTrustMode)}
-          </span>
-        </summary>
-        <div className="composer-context-summary">
-          <div className="composer-context-summary__row">
-            <span className="composer-context-summary__label">当前分支</span>
-            <span
-              className={`composer-context-summary__value${isHeadError ? ' text-danger' : ''}`}
-              title={headDetail}
-            >
-              {workspace !== null ? `${workspace.name} · ` : ''}
-              {contextKindPrefix} · {resolvedBranchLabel}
-            </span>
-          </div>
-          {workspace !== null &&
-          workspace.kind === 'git' &&
-          workspace.defaultBranch &&
-          workspace.currentBranch &&
-          workspace.defaultBranch !== workspace.currentBranch ? (
-            <div className="composer-context-summary__row">
-              <span className="composer-context-summary__label">默认分支</span>
-              <span className="composer-context-summary__value">{workspace.defaultBranch}</span>
-            </div>
-          ) : null}
-          <div className="composer-context-summary__row">
-            <span className="composer-context-summary__label">边界</span>
-            <span className="composer-context-summary__value">
-              {boundaryChipLabel} · 权限：{trustModeDisplayLabel(effectiveTrustMode)}
-            </span>
-          </div>
-        </div>
-        <div
-          className="composer-role-menu__persist muted"
-          data-testid="composer-config-persist-note"
+    <div className="composer-model-list composer-picker-list" role="group" aria-label="选择模型">
+      {!custom && !term && (
+        <button
+          type="button"
+          role="menuitemradio"
+          className="pop-item composer-model-item"
+          aria-checked={!selected}
+          disabled={busy}
+          onClick={() => void follow()}
         >
-          以上配置仅对当前会话生效并自动保存
+          {auto ? '自动选择模型' : '跟随角色默认'}
+          {!selected && <Check size={15} />}
+        </button>
+      )}
+      {candidates.map(({ id, adapter, engineName, primary, routeMeta }) => {
+        const checked = id === selected && adapter === adapterId;
+        return (
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={checked}
+            key={adapter + ':' + id}
+            data-adapter-id={adapter}
+            data-candidate
+            data-model-id={id}
+            data-custom-model={custom ? id : undefined}
+            title={id + ' · ' + engineName}
+            disabled={busy}
+            className={'pop-item composer-model-item' + (checked ? ' is-selected' : '')}
+            onClick={() =>
+              onChange({
+                ...(choice.role ? { role: choice.role } : {}),
+                model: { adapterId: adapter, id },
+              })
+            }
+          >
+            <span className="composer-model-item__main">
+              <span className="composer-model-item__name">{custom ? id : primary}</span>
+              {routeMeta && !custom && (
+                <span className="composer-model-item__meta">{routeMeta}</span>
+              )}
+            </span>
+            <span className="composer-picker-row-tail">
+              {custom && <EngineBrandIcon adapterId={adapter} size={14} />}
+              <span className="composer-picker-row-meta">{engineName}</span>
+              {checked && <Check size={15} />}
+            </span>
+          </button>
+        );
+      })}
+      {!candidates.length && (
+        <div className="composer-role-menu__empty">
+          {custom && !term
+            ? '输入模型 ID 后选择执行引擎'
+            : term
+              ? '没有匹配的可用模型'
+              : '暂无可用模型'}
         </div>
-      </details>
-    </>
+      )}
+    </div>
   );
 }

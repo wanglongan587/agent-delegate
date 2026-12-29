@@ -4,6 +4,7 @@ import type {
   ExecutionPlan,
   Message,
   PermissionDecision,
+  QueueChannelMessageRequestInput,
   RosterAgent,
   Workspace,
 } from '@agent-delegate/contracts';
@@ -25,6 +26,29 @@ import { useWorkbenchStore } from '../../file-workbench/model.js';
 import { usePlanStore } from '../../plan-dag/model.js';
 import { useChatStore } from '../model/chat-store.js';
 import { formatSubmissionError, uploadPendingImages } from './stream-helpers.js';
+
+type TurnOptions = Pick<
+  QueueChannelMessageRequestInput,
+  'adapterOverride' | 'modelOverride' | 'effortOverride'
+>;
+
+function executionOptions(
+  channel: Channel,
+  turn: TurnOptions | undefined,
+  includePins: boolean,
+): TurnOptions {
+  if (channel.type !== 'planner') return {};
+  const adapter = turn?.adapterOverride ?? (includePins ? channel.sessionAdapterOverride : null);
+  const model = turn?.modelOverride ?? (includePins ? channel.sessionModelOverride : null);
+  const effort =
+    turn?.effortOverride ??
+    (includePins && !turn?.modelOverride ? channel.sessionEffortOverride : null);
+  return {
+    ...(adapter ? { adapterOverride: adapter } : {}),
+    ...(model ? { modelOverride: model } : {}),
+    ...(effort ? { effortOverride: effort } : {}),
+  };
+}
 
 export function useCenterStreamActions(params: {
   readonly activeChannel: Channel | null;
@@ -155,7 +179,7 @@ export function useCenterStreamActions(params: {
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
     images?: readonly PendingComposerImage[],
-    options?: {
+    options?: TurnOptions & {
       readonly clearDraftOnSuccess?: boolean;
       readonly existingAttachmentIds?: readonly string[];
     },
@@ -168,19 +192,14 @@ export function useCenterStreamActions(params: {
     isNearBottomRef.current = true;
     try {
       clearChannelRoutingReceipt(targetChannelId);
-      await ensureExecutionDefaults(targetChannel);
+      if (!options?.modelOverride) await ensureExecutionDefaults(targetChannel);
       const routingEntry =
         activeRoutingGroupByScope[targetChannel.workspaceId] ??
         activeRoutingGroupByScope['__global__'] ??
         null;
       if (targetChannel.type === 'planner' && activeRole === undefined) {
         const agent = await findOrCreatePlannerAgent();
-        await updateChannel(
-          targetChannelId,
-          routingEntry?.persisted === true
-            ? { plannerAgentId: agent.id }
-            : { defaultRoleId: agent.id, plannerAgentId: agent.id },
-        );
+        await updateChannel(targetChannelId, { plannerAgentId: agent.id });
       }
       const uploadedAttachmentIds = await uploadPendingImages(targetChannelId, images);
       const attachmentIds = [...(options?.existingAttachmentIds ?? []), ...uploadedAttachmentIds];
@@ -193,35 +212,14 @@ export function useCenterStreamActions(params: {
         routingEntry?.persisted === true &&
         latestCh.type === 'planner' &&
         latestCh.defaultRoleId === null;
-      const hasAutoManualOverride =
-        isAutoRoutingThread &&
-        mentionedAgentIds.length === 0 &&
-        (latestCh.sessionAdapterOverride !== null ||
-          latestCh.sessionModelOverride !== null ||
-          latestCh.sessionEffortOverride !== null);
       await sendMessage(targetChannelId, {
         content,
         senderType: 'user',
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
-        ...(hasAutoManualOverride && latestCh.sessionAdapterOverride !== null
-          ? { adapterOverride: latestCh.sessionAdapterOverride }
-          : {}),
-        ...(hasAutoManualOverride && latestCh.sessionModelOverride !== null
-          ? { modelOverride: latestCh.sessionModelOverride }
-          : {}),
-        ...(hasAutoManualOverride && latestCh.sessionEffortOverride !== null
-          ? { effortOverride: latestCh.sessionEffortOverride }
-          : {}),
+        ...executionOptions(latestCh, options, isAutoRoutingThread || mentionedAgentIds.length > 0),
       });
-      if (hasAutoManualOverride) {
-        void updateChannel(targetChannelId, {
-          sessionAdapterOverride: null,
-          sessionModelOverride: null,
-          sessionEffortOverride: null,
-        }).catch(() => {});
-      }
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
         clearDraftOnSuccess: options?.clearDraftOnSuccess ?? true,
@@ -241,6 +239,7 @@ export function useCenterStreamActions(params: {
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
     images?: readonly PendingComposerImage[],
+    options?: TurnOptions,
   ): Promise<ComposerSubmitOutcome> {
     if (activeChannel === null) return { ok: false, shouldClearReferences: false };
     const targetChannel = activeChannel;
@@ -248,7 +247,7 @@ export function useCenterStreamActions(params: {
     const submission = beginChannelSubmission(targetChannelId, 'queue');
     if (submission === null) return { ok: false, shouldClearReferences: false };
     try {
-      await ensureExecutionDefaults(targetChannel);
+      if (!options?.modelOverride) await ensureExecutionDefaults(targetChannel);
       const attachmentIds = await uploadPendingImages(targetChannelId, images);
       const routingEntry =
         activeRoutingGroupByScope[targetChannel.workspaceId] ??
@@ -265,37 +264,14 @@ export function useCenterStreamActions(params: {
         latestCh.defaultRoleId === null;
       const shouldPassDefaultRoleId =
         mentionedAgentIds.length === 0 && !isAutoRoutingThread && activeRole !== undefined;
-      const hasAutoManualOverride =
-        isAutoRoutingThread &&
-        mentionedAgentIds.length === 0 &&
-        (latestCh.sessionAdapterOverride !== null ||
-          latestCh.sessionModelOverride !== null ||
-          latestCh.sessionEffortOverride !== null);
-      const shouldPassChannelModelEffort =
-        mentionedAgentIds.length === 0 && (!isAutoRoutingThread || hasAutoManualOverride);
       await queueChannelMessage(targetChannelId, {
         content,
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         ...(shouldPassDefaultRoleId ? { roleId: activeRole.id } : {}),
-        ...(hasAutoManualOverride && latestCh.sessionAdapterOverride !== null
-          ? { adapterOverride: latestCh.sessionAdapterOverride }
-          : {}),
-        ...(shouldPassChannelModelEffort && latestCh.sessionModelOverride !== null
-          ? { modelOverride: latestCh.sessionModelOverride }
-          : {}),
-        ...(shouldPassChannelModelEffort && latestCh.sessionEffortOverride !== null
-          ? { effortOverride: latestCh.sessionEffortOverride }
-          : {}),
+        ...executionOptions(latestCh, options, true),
       });
-      if (hasAutoManualOverride) {
-        void updateChannel(targetChannelId, {
-          sessionAdapterOverride: null,
-          sessionModelOverride: null,
-          sessionEffortOverride: null,
-        }).catch(() => {});
-      }
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
       });

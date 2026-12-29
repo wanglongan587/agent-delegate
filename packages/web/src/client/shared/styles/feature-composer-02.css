@@ -26,9 +26,9 @@
   .composer-role-menu .pop-item.composer-model-item,
   .composer-role-menu .pop-item.composer-role-row {
     width: 100%;
-    height: 32px;
-    min-height: 32px;
-    padding: 0 8px;
+    height: auto;
+    min-height: 40px;
+    padding: 6px 9px;
     border-radius: var(--r-sm);
     display: flex;
     align-items: center;
@@ -67,8 +67,8 @@
     opacity: 0.72;
   }
 
-  .composer-role-menu .pop-item.composer-model-item--custom {
-    color: var(--text-primary);
+  .composer-role-menu .pop-item[aria-checked='true'] svg {
+    color: var(--accent);
   }
 
   .composer-model-item__main {
@@ -81,9 +81,8 @@
 
   .composer-model-item__name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .composer-model-item__meta {
@@ -93,73 +92,9 @@
     font-weight: 400;
     white-space: nowrap;
     flex-shrink: 0;
-    max-width: 152px;
+    max-width: 44%;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .composer-picker-check-slot {
-    width: 14px;
-    height: 14px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    color: var(--text-primary);
-  }
-
-  /* Pinned reasoning effort segmented row */
-  .composer-effort-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-height: 34px;
-    padding: 2px 6px 2px 8px;
-    flex-shrink: 0;
-  }
-
-  .composer-effort-row__label {
-    font-size: var(--fs-code);
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-
-  .composer-role-menu .composer-effort-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--r-sm);
-    background-color: var(--bg-sunken);
-  }
-
-  .composer-role-menu .composer-effort-btn {
-    min-width: 34px;
-    height: 24px;
-    padding: 0 8px;
-    border-radius: var(--r-xs);
-    border: 1px solid transparent;
-    background-color: transparent;
-    color: var(--text-secondary);
-    font-size: var(--fs-code);
-    white-space: nowrap;
-    transition:
-      background-color var(--duration-fast) var(--ease-out-rapid),
-      color var(--duration-fast) var(--ease-out-rapid),
-      box-shadow var(--duration-fast) var(--ease-out-rapid);
-  }
-
-  .composer-role-menu .composer-effort-btn:hover:not(:disabled) {
-    background-color: var(--bg-intent-hover);
-    color: var(--text-primary);
-  }
-
-  .composer-role-menu .composer-effort-btn.is-active {
-    background-color: var(--bg-surface);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-btn);
-    font-weight: 500;
   }
 
   /* Collapsed 1-line session context disclosure */
@@ -312,7 +247,9 @@
   }
 
   @container reading (max-width: 580px) {
-    .center-stream .composer-shell-main[data-streaming='false'] .ui-composer-shell__anchors-left {
+    .center-stream
+      .composer-shell-main[data-streaming='false']
+      .ui-composer-shell__anchors-left:not(:has(.composer-turn-tag)) {
       flex-wrap: nowrap;
       min-width: 0;
       gap: 4px;
@@ -341,6 +278,15 @@
       max-width: 96px;
     }
 
+    .center-stream .composer-agent-pill .capsule-engine-prefix {
+      display: none;
+    }
+
+    .center-stream .composer-agent-pill .capsule-role-label:has(+ .capsule-engine-override-label) {
+      flex-shrink: 0;
+      max-width: 42%;
+    }
+
     .center-stream .ui-composer-shell__more-trigger {
       min-width: 30px;
       padding: 0 6px;
@@ -348,7 +294,6 @@
   }
 
   @container reading (max-width: 440px) {
-    .center-stream .composer-agent-pill .capsule-engine-override-label,
     .center-stream .composer-agent-pill .capsule-model-label,
     .center-stream .composer-env-readonly {
       display: none;

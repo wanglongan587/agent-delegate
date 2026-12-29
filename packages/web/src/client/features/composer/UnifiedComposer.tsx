@@ -43,13 +43,14 @@ import {
   ComposerStopConfirmModal,
   ComposerTopStrips,
 } from './ComposerModalsAndAutocomplete.js';
+import { type SubmitMessage, useComposerSelection } from './composer-selection.js';
+import { ComposerSelectionTags } from './ComposerSelectionTags.js';
 import { effortDisplayLabel } from './composer-picker-helpers.js';
 import {
   collectChannelStopProgress,
   type ComposerSubmitOutcome,
   formatStopProgressCopy,
   IMAGE_FILE_ACCEPT,
-  type PendingComposerImage,
 } from './composer-stop-and-images.js';
 import { useComposerMentionsAndImages } from './useComposerMentionsAndImages.js';
 import { useComposerOverlayPlacement } from './useComposerOverlayPlacement.js';
@@ -81,18 +82,8 @@ interface UnifiedComposerProps {
     section: SettingsSection,
     options?: { readonly adapterId?: AdapterId },
   ) => void;
-  readonly onSendMessage: (
-    content: string,
-    mentionedAgentIds: readonly string[],
-    mentionedSkillIds: readonly string[],
-    images?: readonly PendingComposerImage[],
-  ) => Promise<ComposerSubmitOutcome | void>;
-  readonly onQueue: (
-    content: string,
-    mentionedAgentIds: readonly string[],
-    mentionedSkillIds: readonly string[],
-    images?: readonly PendingComposerImage[],
-  ) => Promise<ComposerSubmitOutcome | void>;
+  readonly onSendMessage: SubmitMessage;
+  readonly onQueue: SubmitMessage;
   readonly onSteer: (prompt: string) => Promise<ComposerSubmitOutcome | void>;
   readonly onAbort: () => Promise<boolean | void | { clearedQueueCount: number }>;
 }
@@ -241,7 +232,13 @@ export function UnifiedComposer({
     return queuedCount > 0 ? { kind: 'known_count', count: queuedCount } : { kind: 'known_zero' };
   }, [queueKnowledge, queuedCount, queuedCountUnknown]);
 
-  const activeAdapterId = channel.sessionAdapterOverride ?? activeRole?.adapterId ?? null;
+  const { choice, changeChoice, submitWithChoice } = useComposerSelection(channel.id, () => {
+    closeRolePop();
+    composerRef.current?.focus();
+  });
+  const selectedRole = enabledAgents.find((a) => a.id === choice.role) ?? activeRole;
+  const baseAdapter = channel.sessionAdapterOverride ?? selectedRole?.adapterId ?? null;
+  const activeAdapterId = choice.model?.adapterId ?? baseAdapter;
   const activeEngineProbe = useMemo(() => {
     if (activeAdapterId === null || !driversModels) return undefined;
     return driversModels.engines.find((e) => e.adapterId === activeAdapterId);
@@ -249,7 +246,6 @@ export function UnifiedComposer({
   const activeAvailability =
     activeEngineProbe !== undefined ? getEngineAvailability(activeEngineProbe) : null;
   const allEnginesUnavailable =
-    activeAdapterId === null &&
     driversModels !== null &&
     driversModels.engines.length > 0 &&
     driversModels.engines.every((e) => !getEngineAvailability(e).usable);
@@ -259,23 +255,6 @@ export function UnifiedComposer({
     engineUnavailable && driversModels !== null
       ? selectAvailableEngine(driversModels.engines, activeAdapterId)
       : null;
-
-  const availableModels: readonly string[] = useMemo(() => {
-    const models = activeEngineProbe?.models ?? [];
-    const roleModel =
-      activeRole !== undefined && activeRole.adapterId === activeAdapterId
-        ? activeRole.model
-        : null;
-    const current =
-      channel.sessionModelOverride ?? roleModel ?? defaultModelForEngine(activeEngineProbe);
-    return current && !models.includes(current) ? [current, ...models] : models;
-  }, [
-    activeEngineProbe,
-    channel.sessionModelOverride,
-    activeRole?.model,
-    activeRole?.adapterId,
-    activeAdapterId,
-  ]);
 
   const supportedEfforts: readonly ReasoningEffort[] = useMemo(() => {
     if (activeEngineProbe !== undefined) return activeEngineProbe.supportedEfforts;
@@ -316,7 +295,6 @@ export function UnifiedComposer({
     hasStructuredRefs,
     resolvedQueueKnowledge,
     userEditSeqRef,
-    roleTriggerRef,
     autocompleteOpen,
     autocompleteItems,
     activeAutocompleteIndex,
@@ -326,12 +304,11 @@ export function UnifiedComposer({
     applyAutocomplete,
     buildFinalPayloadText,
     applyPostSubmitCleanup,
-    onCloseRolePop: closeRolePop,
     onCloseRunActions: closeRunActions,
     onCloseAllPopovers: closeAllPopovers,
     onUpdateChannel,
-    onSendMessage,
-    onQueue,
+    onSendMessage: submitWithChoice(onSendMessage),
+    onQueue: submitWithChoice(onQueue),
     onSteer,
     onAbort,
   });
@@ -379,8 +356,22 @@ export function UnifiedComposer({
   useEffect(() => {
     const el = composerRef.current;
     if (el === null) return;
-    el.style.height = 'auto';
-    if (el.scrollHeight > 0) el.style.height = `${Math.min(el.scrollHeight, 170)}px`;
+    const resize = () => {
+      el.style.height = 'auto';
+      if (el.scrollHeight > 0) el.style.height = Math.min(el.scrollHeight, 170) + 'px';
+    };
+    resize();
+    let width = el.clientWidth;
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            if (width === el.clientWidth) return;
+            width = el.clientWidth;
+            resize();
+          });
+    observer?.observe(el);
+    return () => observer?.disconnect();
   }, [draft, channel.id, composerRef]);
 
   const activeRoutingGroupByScope = useAppStore((s) => s.activeRoutingGroupByScope);
@@ -408,14 +399,16 @@ export function UnifiedComposer({
   }, [activeRoutingEntry, rosterAgents]);
 
   const effectiveModel =
+    choice.model?.id ??
     channel.sessionModelOverride ??
-    (activeRole !== undefined && activeRole.adapterId === activeAdapterId
-      ? activeRole.model
+    (selectedRole !== undefined && selectedRole.adapterId === activeAdapterId
+      ? selectedRole.model
       : defaultModelForEngine(activeEngineProbe));
   const effectiveEffort =
-    channel.sessionEffortOverride ??
-    (activeRole !== undefined && activeRole.adapterId === activeAdapterId
-      ? activeRole.reasoningEffort
+    choice.effort ??
+    (choice.model ? null : channel.sessionEffortOverride) ??
+    (selectedRole !== undefined && selectedRole.adapterId === activeAdapterId
+      ? selectedRole.reasoningEffort
       : (activeEngineProbe?.defaultEffort ?? null));
   const shortModel = shortModelLabel(effectiveModel);
   const modEnterLabel = formatModShortcut('Enter');
@@ -441,7 +434,7 @@ export function UnifiedComposer({
             ? '工作树隔离'
             : '当前工作区';
   const effectiveTrustMode =
-    activeRole?.defaultTrustMode ?? workspace?.defaultTrustMode ?? 'sandbox_smart';
+    selectedRole?.defaultTrustMode ?? workspace?.defaultTrustMode ?? 'sandbox_smart';
   const summaryEngineLabel =
     activeAdapterId !== null
       ? adapterDisplayName(activeAdapterId)
@@ -501,16 +494,16 @@ export function UnifiedComposer({
         headDetail={vocab.headInfo.detail}
         boundaryChipLabel={boundaryChipLabel}
         effectiveTrustMode={effectiveTrustMode}
-        activeRole={activeRole}
+        activeRole={selectedRole}
         enabledAgents={enabledAgents}
         activeAdapterId={activeAdapterId}
         activeEngineProbe={activeEngineProbe}
         driversModels={driversModels}
-        availableModels={availableModels}
+        choice={choice}
+        onChange={changeChoice}
         supportedEfforts={supportedEfforts}
-        effectiveEffort={effectiveEffort}
-        summaryEngineLabel={summaryEngineLabel}
-        configurationSaving={configurationSaving}
+
+        configurationSaving={configurationSaving || submitting}
         configurationError={configurationError}
         onUpdateConfiguration={updateConfiguration}
         onOpenRosterSettings={() => {
@@ -521,7 +514,6 @@ export function UnifiedComposer({
         isAutoRoutingActive={isAutoRoutingActive}
         routingGroupName={activeRoutingEntry?.group.name}
         routingMainPlanner={routingMainPlanner}
-        routingGroupRulesEnabledCount={routingGroupRulesEnabledCount}
         onOpenRoutingStudio={() => {
           setRolePopOpen(false);
           openRoutingStudio();
@@ -620,7 +612,7 @@ export function UnifiedComposer({
         onDrop={handleDrop}
       >
         <ComposerTopStrips
-          resolvedMentionPreviewAgent={resolvedMentionPreviewAgent}
+          resolvedMentionPreviewAgent={choice.role ? null : resolvedMentionPreviewAgent}
           queueStripText={queueStripText}
         />
         <input
@@ -655,6 +647,20 @@ export function UnifiedComposer({
             ) : undefined
           }
           autocomplete={autocompleteOverlay ?? roleMenuOverlay ?? undefined}
+          draftChips={
+            channel.type === 'planner' && (
+              <div className="composer-turn-choices">
+                <ComposerSelectionTags
+                  choice={choice}
+                  roster={enabledAgents}
+                  busy={configurationSaving || submitting}
+                  onChange={changeChoice}
+                  onSave={updateConfiguration}
+                  error={rolePopOpen ? null : configurationError}
+                />
+              </div>
+            )
+          }
           actions={footerActions}
           overflowActions={overflowActions}
           overflowIcon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />}
@@ -734,6 +740,11 @@ export function UnifiedComposer({
             onPaste={handleComposerPaste}
             onKeyDown={handleKeyDown}
           />
+          {choice.model && baseAdapter && choice.model.adapterId !== baseAdapter && (
+            <div className="composer-switch-note">
+              本次用 {adapterDisplayName(choice.model.adapterId)}，可能无法沿用原上下文
+            </div>
+          )}
         </ComposerShell>
       </div>
 

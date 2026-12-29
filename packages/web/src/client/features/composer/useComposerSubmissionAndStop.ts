@@ -1,7 +1,6 @@
 import type { Channel, UpdateChannelRequest } from '@agent-delegate/contracts';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { AutocompleteItem } from '../../shared/lib/composer-parser.js';
-import { isElementFocusable } from '../../shared/ui/dialog-a11y.js';
 import type { ChannelQueueKnowledge } from '../thread-stream/model.js';
 import {
   collectChannelStopProgress,
@@ -30,7 +29,6 @@ interface UseComposerSubmissionAndStopArgs {
   readonly hasStructuredRefs: boolean;
   readonly resolvedQueueKnowledge: ChannelQueueKnowledge;
   readonly userEditSeqRef: RefObject<number>;
-  readonly roleTriggerRef: RefObject<HTMLButtonElement | null>;
   readonly autocompleteOpen: boolean;
   readonly autocompleteItems: readonly AutocompleteItem[];
   readonly activeAutocompleteIndex: number;
@@ -40,7 +38,6 @@ interface UseComposerSubmissionAndStopArgs {
   readonly applyAutocomplete: (item: AutocompleteItem) => void;
   readonly buildFinalPayloadText: () => FinalPayloadText | null;
   readonly applyPostSubmitCleanup: (outcome: ComposerSubmitOutcome | void) => void;
-  readonly onCloseRolePop: () => void;
   readonly onCloseRunActions: () => void;
   readonly onCloseAllPopovers: () => void;
   readonly onUpdateChannel: (patch: UpdateChannelRequest) => Promise<void>;
@@ -71,7 +68,6 @@ export function useComposerSubmissionAndStop({
   hasStructuredRefs,
   resolvedQueueKnowledge,
   userEditSeqRef,
-  roleTriggerRef,
   autocompleteOpen,
   autocompleteItems,
   activeAutocompleteIndex,
@@ -81,7 +77,6 @@ export function useComposerSubmissionAndStop({
   applyAutocomplete,
   buildFinalPayloadText,
   applyPostSubmitCleanup,
-  onCloseRolePop,
   onCloseRunActions,
   onCloseAllPopovers,
   onUpdateChannel,
@@ -109,6 +104,7 @@ export function useComposerSubmissionAndStop({
   }, []);
 
   useEffect(() => {
+    setConfigurationError(null);
     setStopConfirmOpen(false);
     setStopAttemptedInModal(false);
     setPostStopFeedback(null);
@@ -133,11 +129,13 @@ export function useComposerSubmissionAndStop({
   const hasSubmittableInput = hasDraftText || hasPendingImages;
   const primaryBlockedReason = engineUnavailable
     ? '当前引擎不可用，请先切换引擎'
-    : submitting
-      ? '正在提交上一条操作'
-      : !hasSubmittableInput
-        ? '请输入指令内容或添加图片'
-        : null;
+    : configurationSaving
+      ? '正在保存会话设置'
+      : submitting
+        ? '正在提交上一条操作'
+        : !hasSubmittableInput
+          ? '请输入指令内容或添加图片'
+          : null;
   const steerBlockedReason = engineUnavailable
     ? '当前引擎不可用，请先切换引擎'
     : submitting
@@ -150,24 +148,19 @@ export function useComposerSubmissionAndStop({
             ? '请先输入插话内容'
             : null;
 
-  async function updateConfiguration(
-    patch: UpdateChannelRequest,
-    options?: { readonly closeAfter?: boolean },
-  ): Promise<boolean> {
+  async function updateConfiguration(patch: UpdateChannelRequest): Promise<boolean> {
     if (configurationSaving) return false;
     setConfigurationSaving(true);
     setConfigurationError(null);
     try {
       await onUpdateChannel(patch);
-      if (options?.closeAfter === true) {
-        onCloseRolePop();
-        globalThis.queueMicrotask?.(() => {
-          if (isElementFocusable(roleTriggerRef.current)) roleTriggerRef.current.focus();
-        });
-      }
       return true;
     } catch (error) {
-      setConfigurationError(error instanceof Error ? error.message : '会话配置保存失败，请重试。');
+      if (channel.id === channelIdRef.current) {
+        setConfigurationError(
+          error instanceof Error ? error.message : '会话配置保存失败，请重试。',
+        );
+      }
       return false;
     } finally {
       setConfigurationSaving(false);

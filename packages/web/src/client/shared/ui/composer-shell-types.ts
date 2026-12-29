@@ -39,6 +39,8 @@ export interface ComposerShellProps extends HTMLAttributes<HTMLDivElement> {
   readonly primaryAction?: ReactNode;
   /** Read-only status/metadata (e.g. branch tag); never counts toward the action budget. */
   readonly readonlyMeta?: ReactNode;
+  /** Removable choices for the pending message, separate from persistent actions. */
+  readonly draftChips?: ReactNode;
   /** Legacy left slot; remains backward-compatible and overflows excess interactive items instead of slicing. */
   readonly primaryAnchorsLeft?: ReactNode;
   /** Legacy right slot; remains backward-compatible and keeps primary CTA pinned. */

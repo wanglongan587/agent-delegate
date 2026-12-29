@@ -183,7 +183,9 @@
     font-weight: 400;
     color: var(--text-muted);
     white-space: nowrap;
-    flex-shrink: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .center-stream .composer-agent-pill .capsule-model-label {

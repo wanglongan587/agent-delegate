@@ -27,6 +27,7 @@ export function ComposerShell({
   overflowActions,
   primaryAction,
   readonlyMeta,
+  draftChips,
   primaryAnchorsLeft,
   primaryAnchorsRight,
   maxPersistentActions = DEFAULT_MAX_PERSISTENT_ANCHORS,
@@ -231,6 +232,7 @@ export function ComposerShell({
               <Fragment key={entry.id}>{entry.node}</Fragment>
             ))}
 
+            {draftChips}
             {overflowPosition !== 'start' ? overflowNode : null}
 
             {readonlyMeta !== undefined && readonlyMeta !== null ? (

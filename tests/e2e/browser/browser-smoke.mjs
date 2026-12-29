@@ -331,32 +331,46 @@ async function runBrowserSmoke() {
     // UnifiedComposer selector hides xhigh on claude-code and shows xhigh on codex
     const roleCapsuleBtn = page.locator('#composer-mount button.capsule-btn').first();
     await roleCapsuleBtn.waitFor({ state: 'visible', timeout: 10_000 });
+    const roleMenu = page.getByRole('menu', { name: '选择角色与模型' });
+    const openModels = async () => {
+      await roleCapsuleBtn.click();
+      await roleMenu.getByRole('menuitem', { name: '指定模型' }).click();
+    };
+    const chooseAndInspectEffort = async (adapter, pin = false) => {
+      await openModels();
+      await roleMenu
+        .locator('[data-model-id][data-adapter-id="' + adapter + '"]')
+        .first()
+        .click();
+      const pinModel = page.getByRole('button', { name: '固定模型' });
+      await pinModel.waitFor({ state: 'visible' });
+      if (pin) {
+        await pinModel.click();
+        await pinModel.waitFor({ state: 'hidden' });
+        await roleCapsuleBtn.getByText(/Codex/).waitFor({ state: 'visible' });
+      }
+      await openModels();
+      await roleMenu
+        .locator('[data-adapter-id="' + adapter + '"][aria-checked="true"]')
+        .waitFor({ state: 'visible' });
+      await roleMenu.getByRole('menuitem', { name: /推理强度/ }).click();
+      const options = roleMenu.getByRole('group', { name: '推理强度' });
+      await options
+        .getByRole('menuitemradio', { name: '高', exact: true })
+        .waitFor({ state: 'visible' });
+      return options;
+    };
+    const claudeEfforts = await chooseAndInspectEffort('claude-code');
+    assert.equal(
+      await claudeEfforts.getByRole('menuitemradio', { name: '极高', exact: true }).count(),
+      0,
+    );
     await roleCapsuleBtn.click();
-    const roleMenu = page.locator('[role="menu"][aria-label="选择智能体与本会话模型"]');
-    await roleMenu.waitFor({ state: 'visible', timeout: 10_000 });
-    const claudeChoice = roleMenu.locator('button.engine-choice[data-adapter-id="claude-code"]');
-    await claudeChoice.click();
-    await roleMenu
-      .locator('button.engine-choice[data-adapter-id="claude-code"][aria-checked="true"]')
-      .waitFor({ state: 'visible', timeout: 10_000 });
-    const effortGroup = roleMenu.locator('[role="group"][aria-label="本会话推理强度覆盖"]');
-    await effortGroup
-      .getByRole('button', { name: '高', exact: true })
-      .waitFor({ state: 'visible', timeout: 10_000 });
-    await effortGroup
-      .getByRole('button', { name: '极高', exact: true })
-      .waitFor({ state: 'hidden', timeout: 10_000 });
-
-    // Select Codex engine explicitly — popover stays open and immediately updates efforts
-    await roleMenu.locator('button.engine-choice[data-adapter-id="codex"]').click();
-    await roleMenu
-      .locator('button.engine-choice[data-adapter-id="codex"][aria-checked="true"]')
-      .waitFor({ state: 'visible', timeout: 10_000 });
-    await effortGroup
-      .getByRole('button', { name: '极高', exact: true })
-      .waitFor({ state: 'visible', timeout: 10_000 });
-    await roleCapsuleBtn.click();
-    await roleMenu.waitFor({ state: 'hidden', timeout: 10_000 });
+    // Both edit scenarios use the Codex fixture. Only the first turn overrides effort.
+    const codexEfforts = await chooseAndInspectEffort('codex', true);
+    await codexEfforts.getByRole('menuitemradio', { name: '极高', exact: true }).click();
+    await roleMenu.waitFor({ state: 'hidden' });
+    assert.match(await page.locator('.composer-turn-tag').innerText(), /极高/);
 
     // 4. Edit file in worktree -> conditional 查看变更 -> collapsed-by-default 侧栏 diff 面板（RightWorkbench）-> expand -> Unified/Split -> 还原/撤销 -> 丢弃变更 & 合入主分支
     const composer = page.locator('#composer-input');
@@ -386,6 +400,8 @@ async function runBrowserSmoke() {
       .locator('#center-stream .turn-body')
       .getByText('Wrote src/smoke-m3.ts')
       .waitFor({ state: 'visible', timeout: 25_000 });
+    await page.locator('.composer-turn-tag').waitFor({ state: 'hidden' });
+    assert.match(await roleCapsuleBtn.innerText(), /Codex/);
     // Wait for turn completion & diff badge so the persisted message is stable before expanding the tool group
     const toggleDiffBtn = page.locator('#btn-toggle-diff');
     await toggleDiffBtn.waitFor({ state: 'visible', timeout: 15_000 });
