@@ -50,6 +50,9 @@ export function createReviewMergeDropActions(
         pendingHunkKeys,
         bulkAck,
         forceMerge,
+        forceMergeReason,
+        highRiskFuseAck,
+        highRiskFuseAckFingerprint,
       } = snap;
       if (applying) {
         throw new Error('正在合入中，请勿重复提交。');
@@ -122,6 +125,11 @@ export function createReviewMergeDropActions(
         const freshReadiness = freshReview?.mergeReadiness ?? null;
         const freshReadinessKnown = freshReadiness !== null;
         const freshBulkAccepted = freshReview?.bulkAccepted === true;
+        const freshFuse = freshReview?.highRiskFuse ?? null;
+        const freshFuseAckValid =
+          freshFuse?.triggered === true &&
+          highRiskFuseAck &&
+          highRiskFuseAckFingerprint === freshFuse.fingerprint;
         const freshFingerprint = computeDecisionSetFingerprint({
           planId,
           bulkAccepted: freshBulkAccepted,
@@ -147,10 +155,14 @@ export function createReviewMergeDropActions(
           totals: freshTotals,
           verifyFailedCount: freshVerifyFailedCount,
           forceMerge,
+          forceMergeReason,
+          requireForceMergeReason: true,
           bulkAccepted: freshBulkAccepted,
           bulkAck: freshBulkAckValid,
           decisionFingerprint: freshFingerprint,
           bulkAckFingerprint: prevBulkAckFingerprint,
+          highRiskFuseTriggered: freshFuse?.triggered === true,
+          highRiskFuseSignedOff: freshFuseAckValid,
           truncated: freshDiff?.truncated === true,
           pendingWriteCount:
             Object.keys(get().pendingHunkKeys).length + (get().bulkAccepting ? 1 : 0),
@@ -167,6 +179,9 @@ export function createReviewMergeDropActions(
           bulkAccepted: freshBulkAccepted,
           bulkAck: freshBulkAckValid,
           bulkAckFingerprint: freshBulkAckValid ? prevBulkAckFingerprint : null,
+          highRiskFuse: freshFuse,
+          highRiskFuseAck: freshFuseAckValid,
+          highRiskFuseAckFingerprint: freshFuseAckValid ? highRiskFuseAckFingerprint : null,
           readiness: freshReadiness,
           readinessKnown: freshReadinessKnown,
           delivery: freshDelivery,
@@ -207,6 +222,27 @@ export function createReviewMergeDropActions(
           {
             strategy: 'merge_commit',
             cleanupWorktrees: true,
+            ...(typeof freshReadiness?.integrationHeadSha === 'string'
+              ? { expectedIntegrationHeadSha: freshReadiness.integrationHeadSha }
+              : {}),
+            ...(typeof freshReadiness?.targetHeadSha === 'string'
+              ? { expectedTargetHeadSha: freshReadiness.targetHeadSha }
+              : {}),
+            ...(freshBulkAccepted
+              ? {
+                  bulkAck: freshBulkAckValid,
+                  ...(freshFingerprint !== null ? { bulkAckFingerprint: freshFingerprint } : {}),
+                }
+              : {}),
+            ...(freshVerifyFailedCount > 0 && forceMerge && forceMergeReason.trim().length > 0
+              ? { forceMergeReason: forceMergeReason.trim() }
+              : {}),
+            ...(freshFuse?.triggered === true
+              ? {
+                  highRiskFuseAck: freshFuseAckValid,
+                  highRiskFuseFingerprint: freshFuse.fingerprint,
+                }
+              : {}),
           },
           {
             targetBranch: freshDetail.plan.targetBranch,

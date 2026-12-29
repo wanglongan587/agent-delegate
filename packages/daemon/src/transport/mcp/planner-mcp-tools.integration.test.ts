@@ -15,6 +15,7 @@ import {
   DEFAULT_DRIVER_CAPABILITIES,
   InspectSubtaskOutputSchema,
   ListRosterAgentsOutputSchema,
+  parsePlanDiffToScopedDiff,
   PLANNER_MCP_TOOLS,
   type PlannerChannel,
   ProposePlanOutputSchema,
@@ -1147,7 +1148,17 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       assert.deepEqual(delivered.mergedSubtaskIds, ['b1_keep']);
 
       // 5. Merge plan to clear activePlanId, then verify all-cancelled plan cannot submit_final_delivery
-      await planService.mergePlan(proposed.planId, { cleanupWorktrees: true });
+      const diff5 = await planService.getPlanDiff(proposed.planId, { statOnly: false });
+      for (const f of parsePlanDiffToScopedDiff('ws', 'git', 'all_plan', diff5).files) {
+        for (const h of f.hunks)
+          await planService.setHunkDecision(proposed.planId, h.hunkKey, { decision: 'accepted' });
+      }
+      const rev5 = await planService.getPlanReviewState(proposed.planId);
+      await planService.mergePlan(proposed.planId, {
+        cleanupWorktrees: true,
+        expectedIntegrationHeadSha: rev5.mergeReadiness!.integrationHeadSha!,
+        expectedTargetHeadSha: rev5.mergeReadiness!.targetHeadSha!,
+      });
 
       const allCancelPropose = await plannerClient.callTool({
         name: PLANNER_MCP_TOOLS.PROPOSE_PLAN,
@@ -1585,7 +1596,17 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
 
       // P07: createPlanPr with cleanupWorktrees: false retains integrationWorktreePath
       // AND unblocks proposing Plan #2 (and delegateSubtask)!
-      const prOut = await planService.createPlanPr(v2.planId, { cleanupWorktrees: false });
+      const diffP07 = await planService.getPlanDiff(v2.planId, { statOnly: false });
+      for (const f of parsePlanDiffToScopedDiff('ws', 'git', 'all_plan', diffP07).files) {
+        for (const h of f.hunks)
+          await planService.setHunkDecision(v2.planId, h.hunkKey, { decision: 'accepted' });
+      }
+      const revP07 = await planService.getPlanReviewState(v2.planId);
+      const prOut = await planService.createPlanPr(v2.planId, {
+        cleanupWorktrees: false,
+        expectedIntegrationHeadSha: revP07.mergeReadiness!.integrationHeadSha!,
+        expectedTargetHeadSha: revP07.mergeReadiness!.targetHeadSha!,
+      });
       assert.equal(prOut.prUrl, 'https://github.com/acme/repo/pull/101');
       assert.ok(prOut.plan.integrationWorktreePath !== null);
       assert.equal(

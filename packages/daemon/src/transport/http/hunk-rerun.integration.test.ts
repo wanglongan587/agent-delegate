@@ -19,6 +19,7 @@ import {
   MergePlanResponseSchema,
   PlanDetailResponseSchema,
   PlanDiffResponseSchema,
+  PlanReviewStateResponseSchema,
   RosterAgentResponseSchema,
   WorkspaceResponseSchema,
   encodeHunkId,
@@ -224,11 +225,16 @@ describe('M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5
       );
 
       // ③ 合入（跳过被拒 hunk）：main 没有被拒 hunk，但工作树保留且仍可重跑。
+      const revRerun = PlanReviewStateResponseSchema.parse(
+        (await m3Api<unknown>(handle, 'GET', `/api/plans/${plan!.id}/review`)).body,
+      );
       const merged = MergePlanResponseSchema.parse(
         (
           await m3Api<unknown>(handle, 'POST', `/api/plans/${plan!.id}/merge`, {
             strategy: 'merge_commit',
             cleanupWorktrees: true,
+            expectedIntegrationHeadSha: revRerun.mergeReadiness!.integrationHeadSha,
+            expectedTargetHeadSha: revRerun.mergeReadiness!.targetHeadSha,
           })
         ).body,
       );

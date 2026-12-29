@@ -298,7 +298,9 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
       assert.equal(tier1Detail.subtasks[0].status, 'merged');
 
       // Merge Tier-1 worktree cleanly before Tier-2 test
+      const gateT1 = await d.preparePlanMergeGate(tier1ReadyPlan.id);
       const mergeTier1 = await d.api('POST', `/api/plans/${tier1ReadyPlan.id}/merge`, {
+        ...gateT1,
         strategy: 'merge_commit',
         cleanupWorktrees: true,
       });
@@ -378,7 +380,9 @@ describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Stee
 
       // Remove dirty file and verify autoApprovePlans approves automatically on clean repo
       fs.unlinkSync(path.join(repo.repoDir, 'uncommitted-note.txt'));
+      const gateT2 = await d.preparePlanMergeGate(awaitingPlan.id);
       const mergeT2Dirty = await d.api('POST', `/api/plans/${awaitingPlan.id}/merge`, {
+        ...gateT2,
         strategy: 'merge_commit',
         cleanupWorktrees: true,
       });

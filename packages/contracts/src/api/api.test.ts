@@ -1279,6 +1279,17 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
       strategy: 'merge_commit',
       cleanupWorktrees: true,
     });
+    const gatedMergeReq = MergePlanRequestSchema.parse({
+      expectedIntegrationHeadSha: '1111111',
+      expectedTargetHeadSha: '2222222',
+      bulkAck: true,
+      bulkAckFingerprint: 'fp_bulk',
+      forceMergeReason: 'Verified manually',
+      highRiskFuseAck: true,
+      highRiskFuseFingerprint: 'fp_fuse',
+    });
+    assert.equal(gatedMergeReq.expectedIntegrationHeadSha, '1111111');
+    assert.equal(gatedMergeReq.highRiskFuseAck, true);
     assert.equal(
       MergePlanResponseSchema.parse({
         plan: {

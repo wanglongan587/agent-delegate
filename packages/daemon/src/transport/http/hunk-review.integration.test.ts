@@ -30,7 +30,13 @@ import {
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
-import { cleanupDir, createTempGitRepo, m3Api, makeIsolatedEnv } from '@agent-delegate/test-kit';
+import {
+  cleanupDir,
+  createTempGitRepo,
+  m3Api,
+  makeIsolatedEnv,
+  preparePlanMergeGateHttp,
+} from '@agent-delegate/test-kit';
 
 interface ApiErrorBody {
   code: string;
@@ -269,9 +275,14 @@ describe('M1 hunk review contract (07 §7)', { timeout: 240_000 }, () => {
       );
 
       // 合入：跳过被拒 hunk1
+      const rev1 = PlanReviewStateResponseSchema.parse(
+        (await m3Api<unknown>(handle, 'GET', `/api/plans/${p1.plan.id}/review`)).body,
+      );
       const mergeRes = await m3Api<unknown>(handle, 'POST', `/api/plans/${p1.plan.id}/merge`, {
         strategy: 'merge_commit',
         cleanupWorktrees: true,
+        expectedIntegrationHeadSha: rev1.mergeReadiness!.integrationHeadSha,
+        expectedTargetHeadSha: rev1.mergeReadiness!.targetHeadSha,
       });
       assert.equal(mergeRes.status, 200);
       const merged = MergePlanResponseSchema.parse(mergeRes.body);
@@ -411,8 +422,18 @@ describe('M1 hunk review contract (07 §7)', { timeout: 240_000 }, () => {
           verifyCommand: 'node -e "process.exit(0)"',
         },
       ]);
+      const { expectedIntegrationHeadSha, expectedTargetHeadSha } = await preparePlanMergeGateHttp(
+        handle,
+        p3.plan.id,
+        ws.id,
+      );
       const merge3 = MergePlanResponseSchema.parse(
-        (await m3Api<unknown>(handle, 'POST', `/api/plans/${p3.plan.id}/merge`, {})).body,
+        (
+          await m3Api<unknown>(handle, 'POST', `/api/plans/${p3.plan.id}/merge`, {
+            expectedIntegrationHeadSha,
+            expectedTargetHeadSha,
+          })
+        ).body,
       );
       assert.equal(merge3.skippedHunkCount, 0);
       assert.equal(merge3.retainedIntegrationWorktreePath, null);

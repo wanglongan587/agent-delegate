@@ -10,6 +10,7 @@ import {
   type AdapterId,
   type CanonicalAgentEvent,
   DEFAULT_DRIVER_CAPABILITIES,
+  parsePlanDiffToScopedDiff,
 } from '@agent-delegate/contracts';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../../config/index.js';
@@ -1107,7 +1108,17 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       );
 
       // P07: createPlanPr(cleanupWorktrees=false) -> propose Plan 3 -> Plan 2 diff & merge still intact
-      await planService.createPlanPr(p2.planId, { cleanupWorktrees: false });
+      const p2Diff = await planService.getPlanDiff(p2.planId, { statOnly: false });
+      for (const f of parsePlanDiffToScopedDiff('ws', 'git', 'all_plan', p2Diff).files) {
+        for (const h of f.hunks)
+          await planService.setHunkDecision(p2.planId, h.hunkKey, { decision: 'accepted' });
+      }
+      const p2Rev = await planService.getPlanReviewState(p2.planId);
+      const p2Gate = {
+        expectedIntegrationHeadSha: p2Rev.mergeReadiness!.integrationHeadSha!,
+        expectedTargetHeadSha: p2Rev.mergeReadiness!.targetHeadSha!,
+      };
+      await planService.createPlanPr(p2.planId, { cleanupWorktrees: false, ...p2Gate });
       const p3 = await mcpTools.proposePlan(
         {
           title: 'P3 after PR',
@@ -1127,7 +1138,6 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         },
         plannerSession,
       );
-      const p2Diff = await planService.getPlanDiff(p2.planId);
       assert.equal(
         p2Diff.files.some((f) => f.path === 'src/work.ts'),
         true,
@@ -1135,6 +1145,7 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       const p2Merge = await planService.mergePlan(p2.planId, {
         strategy: 'merge_commit',
         cleanupWorktrees: true,
+        ...p2Gate,
       });
       assert.equal(p2Merge.plan.status, 'merged');
       const freshCh = store.repos.channels.findById(ch.id);

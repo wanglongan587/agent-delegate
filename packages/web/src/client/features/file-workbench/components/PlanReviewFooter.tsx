@@ -1,4 +1,8 @@
-import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
+import type {
+  ExecutionPlan,
+  HighRiskDiffFuseReport,
+  PlanDetailResponse,
+} from '@agent-delegate/contracts';
 import type { ReactElement } from 'react';
 import type { MergeGate } from '../../../shared/lib/merge-gate.js';
 import { isBulkAckSatisfied } from '../../../shared/lib/merge-gate.js';
@@ -33,6 +37,10 @@ interface PlanReviewFooterProps {
   readonly reviewDataFailed: boolean;
   readonly reviewError: string | null;
   readonly reviewForceMerge: boolean;
+  readonly reviewForceMergeReason: string;
+  readonly reviewHighRiskFuse: HighRiskDiffFuseReport | null;
+  readonly reviewHighRiskFuseAck: boolean;
+  readonly reviewHighRiskFuseAckFingerprint: string | null;
   readonly reviewBulkAccepted: boolean;
   readonly reviewBulkAck: boolean;
   readonly reviewDecisionFingerprint: string | null;
@@ -42,6 +50,8 @@ interface PlanReviewFooterProps {
   readonly onOpenMergeDialog: () => void;
   readonly onOpenDropDialog: () => void;
   readonly onSetForceMerge: (checked: boolean) => void;
+  readonly onSetForceMergeReason: (value: string) => void;
+  readonly onSetHighRiskFuseAck: (checked: boolean) => void;
   readonly onSetBulkAck: (checked: boolean) => void;
 }
 
@@ -60,6 +70,10 @@ export function PlanReviewFooter({
   reviewDataFailed,
   reviewError,
   reviewForceMerge,
+  reviewForceMergeReason,
+  reviewHighRiskFuse,
+  reviewHighRiskFuseAck,
+  reviewHighRiskFuseAckFingerprint,
   reviewBulkAccepted,
   reviewBulkAck,
   reviewDecisionFingerprint,
@@ -69,6 +83,8 @@ export function PlanReviewFooter({
   onOpenMergeDialog,
   onOpenDropDialog,
   onSetForceMerge,
+  onSetForceMergeReason,
+  onSetHighRiskFuseAck,
   onSetBulkAck,
 }: PlanReviewFooterProps): ReactElement {
   return (
@@ -164,14 +180,44 @@ export function PlanReviewFooter({
             ) : null}
           </div>
           {verifyFailedCount > 0 ? (
-            <label className="review-check muted">
+            <div className="review-foot-row">
+              <label className="review-check muted">
+                <input
+                  id="review-override-verify"
+                  type="checkbox"
+                  checked={reviewBindsActivePlan ? reviewForceMerge : false}
+                  onChange={(ev) => onSetForceMerge(ev.target.checked)}
+                />
+                我知道有 {verifyFailedCount} 个子任务验证失败，仍要合入
+              </label>
+              {reviewBindsActivePlan && reviewForceMerge ? (
+                <input
+                  id="review-force-merge-reason"
+                  type="text"
+                  className="input input-sm"
+                  placeholder="填写强制合入原因（必填）"
+                  aria-label="强制合入原因"
+                  value={reviewForceMergeReason}
+                  onChange={(ev) => onSetForceMergeReason(ev.target.value)}
+                />
+              ) : null}
+            </div>
+          ) : null}
+          {reviewBindsActivePlan && reviewHighRiskFuse?.triggered === true ? (
+            <label className="review-check text-del">
               <input
-                id="review-override-verify"
+                id="review-high-risk-fuse-ack"
                 type="checkbox"
-                checked={reviewBindsActivePlan ? reviewForceMerge : false}
-                onChange={(ev) => onSetForceMerge(ev.target.checked)}
+                disabled={reviewApplying}
+                checked={
+                  reviewHighRiskFuseAck &&
+                  reviewHighRiskFuseAckFingerprint === reviewHighRiskFuse.fingerprint
+                }
+                onChange={(ev) => onSetHighRiskFuseAck(ev.target.checked)}
               />
-              我知道有 {verifyFailedCount} 个子任务验证失败，仍要合入
+              高危 Diff 熔断（
+              {reviewHighRiskFuse.hits.map((h) => `${h.category}:${h.filePath}`).join('、')}
+              ），我已逐项核对并签字放行
             </label>
           ) : null}
           {reviewBindsActivePlan && reviewBulkAccepted ? (

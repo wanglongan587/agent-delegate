@@ -113,6 +113,7 @@ export class DagOrchestrator {
       subtaskRunsRepo: options.subtaskRunsRepo,
       requirementCardsRepo: options.requirementCardsRepo,
       processRunsRepo: options.processRunsRepo,
+      permissionRequestsRepo: options.permissionRequestsRepo,
       eventBus: options.eventBus,
       driverRunService: options.driverRunService,
       mounter: options.mounter,
@@ -138,7 +139,8 @@ export class DagOrchestrator {
       recordRateLimitedRole: (roleId) => this.recordRateLimitedRole(roleId),
       isPlannerCompatibleAdapter: (adapterId) => this.isPlannerCompatibleAdapter(adapterId),
       isSubtaskActive: (subtaskId) => this.isSubtaskActive(subtaskId),
-      runVerifyCommand: (cmd, cwd, signal) => this.runVerifyCommand(cmd, cwd, signal),
+      runVerifyCommand: (cmd, cwd, signal, fuseOpts) =>
+        this.runVerifyCommand(cmd, cwd, signal, fuseOpts),
       beginPlanCancellation: (id) => this.beginPlanCancellation(id),
       endPlanCancellation: (id) => this.endPlanCancellation(id),
       abortPlanExecutions: (id, mode) => this.abortPlanExecutions(id, mode),
@@ -566,12 +568,9 @@ export class DagOrchestrator {
   }
 
   private resolveSubtaskAdapterId(subtask: Subtask): AdapterId | null {
-    if (subtask.ephemeralSpec !== null) {
-      return subtask.ephemeralSpec.adapterId;
-    }
-    if (subtask.assigneeRosterId !== null) {
+    if (subtask.ephemeralSpec !== null) return subtask.ephemeralSpec.adapterId;
+    if (subtask.assigneeRosterId !== null)
       return this.opts.rosterAgentsRepo.findById(subtask.assigneeRosterId)?.adapterId ?? null;
-    }
     return null;
   }
 
@@ -586,7 +585,8 @@ export class DagOrchestrator {
     command: string,
     cwd: string,
     signal?: AbortSignal,
-  ): Promise<{ readonly exitCode: number; readonly outputTail: string }> {
+    fuseOpts?: Parameters<DagOrchestratorContext['runVerifyCommand']>[3],
+  ) {
     return this.requireVerifyRunner().runVerifyCommandProcess({
       command,
       cwd,
@@ -595,6 +595,9 @@ export class DagOrchestrator {
         ? { stopWin32ProcessTreeFn: this.stopWin32ProcessTreeFn }
         : {}),
       ...(signal !== undefined ? { signal } : {}),
+      ...(fuseOpts
+        ? { preVerifyFuse: { worktreeManager: this.opts.worktreeManager, ...fuseOpts } }
+        : {}),
     });
   }
 

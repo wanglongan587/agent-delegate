@@ -97,7 +97,25 @@ export const useReviewStore: UseBoundStore<StoreApi<ReviewStore>> = create<Revie
       });
     },
     setForceMerge(value) {
-      set({ forceMerge: value });
+      set({ forceMerge: value, ...(value ? {} : { forceMergeReason: '' }) });
+    },
+    setForceMergeReason(value) {
+      set({ forceMergeReason: value });
+    },
+    setHighRiskFuseAck(value) {
+      if (!value) {
+        set({ highRiskFuseAck: false, highRiskFuseAckFingerprint: null });
+        return;
+      }
+      set((s) => {
+        if (s.highRiskFuse?.triggered !== true || !s.highRiskFuse.fingerprint) {
+          return { highRiskFuseAck: false, highRiskFuseAckFingerprint: null };
+        }
+        return {
+          highRiskFuseAck: true,
+          highRiskFuseAckFingerprint: s.highRiskFuse.fingerprint,
+        };
+      });
     },
 
     openMergeDialog() {
@@ -184,6 +202,8 @@ function detachReviewOnContextSwitch(
     openGeneration: r.openGeneration + 1,
     bulkAck: false,
     bulkAckFingerprint: null,
+    highRiskFuseAck: false,
+    highRiskFuseAckFingerprint: null,
     mergeDialogOpen: false,
     dropDialogOpen: false,
     applying: false,

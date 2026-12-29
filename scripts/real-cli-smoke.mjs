@@ -1765,10 +1765,43 @@ async function runCheck5PlannerAndWorktree(ctx, adapterId, adapterStatus) {
       throw new Error('Plan total diff contains 0 changed files');
     }
 
+    const contractsMod = await import(
+      pathToFileURL(path.join(REPO_ROOT, 'packages/contracts/dist/index.js')).href
+    );
+    const scopedDiff = contractsMod.parsePlanDiffToScopedDiff(
+      'ws',
+      'git',
+      'all_plan',
+      diffRes.json,
+    );
+    for (const file of scopedDiff.files) {
+      for (const h of file.hunks) {
+        const decRes = await ctx.api(
+          'POST',
+          `/api/plans/${proposedPlan.id}/hunks/${contractsMod.encodeHunkId(h.hunkKey)}/decision`,
+          { decision: 'accepted' },
+        );
+        if (!decRes.ok)
+          throw new Error(`Accept hunk failed (${decRes.status}): ${JSON.stringify(decRes.json)}`);
+      }
+    }
+    const reviewRes = await ctx.api('GET', `/api/plans/${proposedPlan.id}/review`);
+    if (
+      !reviewRes.ok ||
+      !reviewRes.json?.mergeReadiness?.integrationHeadSha ||
+      !reviewRes.json?.mergeReadiness?.targetHeadSha
+    ) {
+      throw new Error(
+        `GET /api/plans/${proposedPlan.id}/review failed (${reviewRes.status}): ${JSON.stringify(reviewRes.json)}`,
+      );
+    }
+
     const tMergeStart = performance.now();
     const mergeRes = await ctx.api('POST', `/api/plans/${proposedPlan.id}/merge`, {
       strategy: 'merge_commit',
       cleanupWorktrees: true,
+      expectedIntegrationHeadSha: reviewRes.json.mergeReadiness.integrationHeadSha,
+      expectedTargetHeadSha: reviewRes.json.mergeReadiness.targetHeadSha,
     });
     if (!mergeRes.ok || mergeRes.json?.plan?.status !== 'merged') {
       throw new Error(`Merge plan failed (${mergeRes.status}): ${JSON.stringify(mergeRes.json)}`);

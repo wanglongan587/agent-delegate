@@ -1,9 +1,13 @@
 import {
+  countVerifyFailures,
+  type CreatePlanPrRequest,
   CreatePlanPrRequestSchema,
   type CreatePlanPrResponse,
   CreatePlanPrResponseSchema,
   extractRejectedHunksPatch,
   GetPlanDiffQuerySchema,
+  type HighRiskDiffFuseReport,
+  type MergePlanRequest,
   MergePlanRequestSchema,
   type MergePlanResponse,
   MergePlanResponseSchema,
@@ -17,6 +21,7 @@ import {
   SetHunkDecisionResponseSchema,
 } from '@agent-delegate/contracts';
 import { DaemonServiceError } from '../../ports/service-errors.js';
+import { computeFuse, enforceDeliveryGates, resolveHeadShas } from './plan-delivery-gates.js';
 import {
   assertPlanWorktreesAvailable,
   parsePlanEntityId,
@@ -183,23 +188,36 @@ export async function getPlanReviewStateImpl(
     plan.integrationWorktreePath !== null &&
     ctx.localFs.exists(plan.integrationWorktreePath);
   let mergeReadiness: PlanReviewStateResponse['mergeReadiness'] = null;
+  let highRiskFuse: HighRiskDiffFuseReport | null = null;
   if (isGitPlan) {
     try {
-      const readiness = await ctx.worktreeManager.getMergeReadiness({
-        planId: validPlanId,
-        repoPath: workspace!.repoPath!,
-        targetBranch: plan.targetBranch!,
-        integrationBranch: plan.integrationBranch!,
-        integrationWorktreePath: plan.integrationWorktreePath,
-      });
+      const [readiness, shas] = await Promise.all([
+        ctx.worktreeManager.getMergeReadiness({
+          planId: validPlanId,
+          repoPath: workspace!.repoPath!,
+          targetBranch: plan.targetBranch!,
+          integrationBranch: plan.integrationBranch!,
+          integrationWorktreePath: plan.integrationWorktreePath,
+        }),
+        resolveHeadShas(ctx, workspace!.repoPath!, plan),
+      ]);
       mergeReadiness = {
         mainAhead: readiness.mainAhead,
         conflictFiles: [...readiness.conflictFiles],
         conflictCheckSupported: readiness.conflictCheckSupported,
         checkedAt: ctx.now(),
+        integrationHeadSha: shas.integrationHeadSha,
+        targetHeadSha: shas.targetHeadSha,
       };
+      highRiskFuse = await computeFuse(
+        ctx,
+        workspace!.repoPath!,
+        plan.dirtySnapshotCommit ?? plan.baseRef,
+        shas.integrationHeadSha,
+      );
     } catch {
       mergeReadiness = null;
+      highRiskFuse = null;
     }
   }
   return PlanReviewStateResponseSchema.parse({
@@ -207,6 +225,7 @@ export async function getPlanReviewStateImpl(
     decisions,
     bulkAccepted: ctx.planHunkDecisionsRepo.hasBulkAccepted(validPlanId),
     mergeReadiness,
+    highRiskFuse,
   });
 }
 
@@ -216,23 +235,13 @@ export async function mergePlanImpl(
   rawInput?: unknown,
 ): Promise<MergePlanResponse> {
   const validPlanId = parsePlanEntityId(planId, 'plan');
-  let body: {
-    strategy: 'squash' | 'merge_commit' | 'ff_only';
-    commitMessage?: string;
-    cleanupWorktrees: boolean;
-  } = {
-    strategy: 'merge_commit',
-    cleanupWorktrees: true,
-  };
-  if (rawInput !== undefined) {
-    const parsed = MergePlanRequestSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid merge plan request.', {
-        details: parsed.error.issues,
-      });
-    }
-    body = parsed.data;
+  const parsed = MergePlanRequestSchema.safeParse(rawInput ?? {});
+  if (!parsed.success) {
+    throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid merge plan request.', {
+      details: parsed.error.issues,
+    });
   }
+  const body: MergePlanRequest = parsed.data;
 
   return ctx.withPlanLock(validPlanId, async () => {
     const plan = requirePlan(ctx, validPlanId);
@@ -250,7 +259,19 @@ export async function mergePlanImpl(
       plan.baseRef === null;
 
     if (isLocalFolderPlan) {
-      for (const st of ctx.subtasksRepo.listByPlan(plan.id)) {
+      const localSubs = ctx.subtasksRepo.listByPlan(plan.id);
+      const localFail = countVerifyFailures(
+        localSubs,
+        localSubs.flatMap((s) => ctx.subtaskRunsRepo.listBySubtask(s.id)),
+      );
+      if (localFail > 0 && !body.forceMergeReason?.trim()) {
+        throw new DaemonServiceError(
+          409,
+          'MERGE_GATE_BLOCKED',
+          `${localFail} 个子任务验证失败，必须填写 forceMergeReason。`,
+        );
+      }
+      for (const st of localSubs) {
         await ctx.orchestrator.disposeSubtaskSession(st);
       }
       const timestamp = ctx.now();
@@ -326,12 +347,13 @@ export async function mergePlanImpl(
       );
     }
 
-    const rejectedDecisions = ctx.planHunkDecisionsRepo
-      .listByPlan(plan.id)
-      .filter((d) => d.decision === 'rejected');
+    const allDecisions = ctx.planHunkDecisionsRepo.listByPlan(plan.id);
+    const rejectedDecisions = allDecisions.filter((d) => d.decision === 'rejected');
     let deliveryHeadSha: string | undefined;
     let skippedHunkCount = 0;
     let retainIntegrationWorktree = false;
+    let diff: PlanDiffResponse | undefined;
+    let patchText = '';
     if (rejectedDecisions.length > 0) {
       if (body.strategy !== 'merge_commit' || plan.dirtySnapshotCommit !== null) {
         throw new DaemonServiceError(
@@ -343,7 +365,7 @@ export async function mergePlanImpl(
           },
         );
       }
-      const diff = await getPlanDiffImpl(ctx, plan.id, { statOnly: false });
+      diff = await getPlanDiffImpl(ctx, plan.id, { statOnly: false });
       const scoped = parsePlanDiffToScopedDiff(plan.workspaceId, 'git', 'all_plan', diff);
       const allKeys = new Set(scoped.files.flatMap((f) => f.hunks.map((h) => h.hunkKey)));
       const orphaned = rejectedDecisions.filter((d) => !allKeys.has(d.hunkKey));
@@ -355,7 +377,7 @@ export async function mergePlanImpl(
           { details: { orphanedHunkKeys: orphaned.map((o) => o.hunkKey) } },
         );
       }
-      const patchText = extractRejectedHunksPatch(
+      patchText = extractRejectedHunksPatch(
         diff.unifiedDiff ?? '',
         new Set(rejectedDecisions.map((d) => d.hunkKey)),
       );
@@ -366,18 +388,35 @@ export async function mergePlanImpl(
           'Rejected hunks could not be extracted from the current diff. Re-review before merging.',
         );
       }
-      const integrationHeadSha = await ctx.worktreeManager.resolvePlanRefOrHead(
-        workspace.repoPath,
-        plan.integrationWorktreePath,
-        [`refs/delegate/plans/${plan.id}/integration`, `refs/heads/${plan.integrationBranch}`],
+    }
+    diff ??= await getPlanDiffImpl(ctx, plan.id, { statOnly: false });
+    const rd = await ctx.worktreeManager.getMergeReadiness({
+      planId: plan.id,
+      repoPath: workspace.repoPath,
+      targetBranch: plan.targetBranch,
+      integrationBranch: plan.integrationBranch,
+      integrationWorktreePath: plan.integrationWorktreePath,
+    });
+    if (!rd.conflictCheckSupported || rd.conflictFiles.length > 0) {
+      throw new DaemonServiceError(
+        409,
+        'MERGE_CONFLICT',
+        `Merge conflict with "${plan.targetBranch}": ${rd.conflictFiles.join(', ')}`,
+        {
+          details: { conflictFiles: rd.conflictFiles },
+        },
       );
-      if (integrationHeadSha === null) {
-        throw new DaemonServiceError(
-          409,
-          'WORKTREE_NOT_INITIALIZED',
-          `Cannot resolve integration head for plan "${plan.id}".`,
-        );
-      }
+    }
+    const integrationHeadSha = await enforceDeliveryGates(
+      ctx,
+      'pre_merge',
+      plan,
+      workspace.repoPath,
+      diff,
+      allDecisions,
+      body,
+    );
+    if (rejectedDecisions.length > 0) {
       const delivery = await ctx.worktreeManager.buildDeliveryCommitWithSkippedHunks({
         planId: plan.id,
         repoPath: workspace.repoPath,
@@ -508,27 +547,13 @@ export async function createPlanPrImpl(
   rawInput?: unknown,
 ): Promise<CreatePlanPrResponse> {
   const validPlanId = parsePlanEntityId(planId, 'plan');
-  let body: {
-    title?: string;
-    body?: string;
-    baseBranch?: string;
-    remote: string;
-    draft: boolean;
-    cleanupWorktrees: boolean;
-  } = {
-    remote: 'origin',
-    draft: false,
-    cleanupWorktrees: false,
-  };
-  if (rawInput !== undefined) {
-    const parsed = CreatePlanPrRequestSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid create PR request.', {
-        details: parsed.error.issues,
-      });
-    }
-    body = parsed.data;
+  const parsed = CreatePlanPrRequestSchema.safeParse(rawInput ?? {});
+  if (!parsed.success) {
+    throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid create PR request.', {
+      details: parsed.error.issues,
+    });
   }
+  const body: CreatePlanPrRequest = parsed.data;
 
   return ctx.withPlanLock(validPlanId, async () => {
     const plan = requirePlan(ctx, validPlanId);
@@ -554,6 +579,17 @@ export async function createPlanPrImpl(
         `Plan "${plan.id}" is missing Git repository or branch metadata.`,
       );
     }
+
+    const prDiff = await getPlanDiffImpl(ctx, plan.id, { statOnly: false });
+    await enforceDeliveryGates(
+      ctx,
+      'pre_pr',
+      plan,
+      workspace.repoPath,
+      prDiff,
+      ctx.planHunkDecisionsRepo.listByPlan(plan.id),
+      body,
+    );
 
     const prTitle = body.title ?? plan.title;
     const prBody =

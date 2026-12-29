@@ -854,10 +854,10 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
 });
 
 describe('W2-M5 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 16 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
-    // M5 ①（07 §7）：新增 plan.proposal_rejected（提案被拒：allowPaths 重叠），15 → 16
-    assert.equal(M5_DOMAIN_EVENT_TYPES.length, 16);
+  it('parses and narrows all 17 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(M5_DOMAIN_EVENT_TYPES.length, 17);
     assert.ok(M5_DOMAIN_EVENT_TYPES.includes('plan.proposal_rejected'));
+    assert.ok(M5_DOMAIN_EVENT_TYPES.includes('plan.high_risk_fuse_triggered'));
     for (const t of M5_DOMAIN_EVENT_TYPES) {
       assert.equal(M5DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
@@ -1005,6 +1005,28 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
         },
       },
       {
+        event_type: 'plan.high_risk_fuse_triggered',
+        payload: {
+          planId: 'plan_1',
+          workspaceId: 'ws_1',
+          subtaskId: 'st_1',
+          stage: 'pre_verify',
+          permissionRequestId: 'perm_1',
+          report: {
+            triggered: true,
+            fingerprint: 'fp_abc123',
+            hits: [
+              {
+                category: 'ci_workflow',
+                filePath: '.github/workflows/ci.yml',
+                detail: 'CI workflow modified',
+              },
+            ],
+            inspectedFilesCount: 1,
+          },
+        },
+      },
+      {
         event_type: 'subtask.status_changed',
         payload: {
           planId: 'plan_1',
@@ -1102,7 +1124,7 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
       });
       assert.equal(envelope.event_type, parsed.event_type);
     }
-    assert.equal(seen.size, 15);
+    assert.equal(seen.size, 16);
 
     // Rejects invalid PlannerWakeupTrigger, invalid status, bad IDs
     for (const badEvent of [
