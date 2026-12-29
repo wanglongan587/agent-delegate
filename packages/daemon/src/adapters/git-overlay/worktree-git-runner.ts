@@ -21,10 +21,12 @@ import {
   validateGitBranchName,
 } from './worktree-git-parsers.js';
 import {
+  DEFAULT_WORKTREE_MAX_SLOTS,
   type PrCommandInvocation,
   type PrCommandResult,
   type RepoStateInspection,
 } from '../../ports/worktree.js';
+import type { WorktreeSlotEnv } from '../../ports/worktree-isolation.js';
 import {
   DEFAULT_COMMAND_TIMEOUT_MS,
   DEFAULT_HOOK_TIMEOUT_MS,
@@ -165,7 +167,108 @@ export function createWorktreeRuntimeContext(
   const maxDiffBytes = options.maxDiffBytes ?? DEFAULT_MAX_DIFF_BYTES;
   const defaultPrRunner = options.prCommandRunner;
   const stopWin32ProcessTreeFn = options.stopWin32ProcessTreeFn ?? stopWin32ProcessTree;
+  const maxCompileConcurrency =
+    typeof options.maxCompileConcurrencyPerWorkspace === 'number' &&
+    Number.isSafeInteger(options.maxCompileConcurrencyPerWorkspace) &&
+    options.maxCompileConcurrencyPerWorkspace >= 1
+      ? options.maxCompileConcurrencyPerWorkspace
+      : 1;
   const planLocks = new Map<string, Promise<void>>();
+  const slotByPath = new Map<string, { readonly slot: number; readonly rawPath: string }>();
+  const compileSemaphores = new Map<
+    string,
+    { active: number; readonly waiters: Array<() => void> }
+  >();
+
+  const normalizeSlotKey = (worktreePath: string): string => {
+    const resolved = path.resolve(worktreePath);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  };
+
+  const hashSlotIndex = (key: string): number => {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < key.length; i += 1) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h % DEFAULT_WORKTREE_MAX_SLOTS;
+  };
+
+  const getWorktreeSlotEnv = (worktreePath: string): WorktreeSlotEnv => {
+    const resolved = path.resolve(worktreePath);
+    const key = normalizeSlotKey(resolved);
+    let slot = slotByPath.get(key)?.slot;
+    if (slot === undefined) {
+      if (slotByPath.size >= DEFAULT_WORKTREE_MAX_SLOTS) {
+        for (const [entryKey, entry] of slotByPath.entries()) {
+          if (!fs.existsSync(entry.rawPath)) {
+            slotByPath.delete(entryKey);
+          }
+        }
+      }
+      const usedSlots = new Set<number>();
+      for (const entry of slotByPath.values()) {
+        usedSlots.add(entry.slot);
+      }
+      const preferred = hashSlotIndex(key);
+      slot = preferred;
+      for (let offset = 0; offset < DEFAULT_WORKTREE_MAX_SLOTS; offset += 1) {
+        const candidate = (preferred + offset) % DEFAULT_WORKTREE_MAX_SLOTS;
+        if (!usedSlots.has(candidate)) {
+          slot = candidate;
+          break;
+        }
+      }
+      slotByPath.set(key, { slot, rawPath: resolved });
+    }
+    const portOffset = slot * 100;
+    const tmpDir = path.join(statePaths.worktreesDir, '.tmp-slots', `slot-${slot}`);
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return {
+      slot,
+      portOffset,
+      tmpDir,
+      env: {
+        AD_WORKTREE_SLOT: String(slot),
+        AD_PORT_OFFSET: String(portOffset),
+        TMPDIR: tmpDir,
+        TMP: tmpDir,
+        TEMP: tmpDir,
+      },
+    };
+  };
+
+  const acquireWorkspaceCompileLock = async (workspaceId: string): Promise<() => void> => {
+    const key = workspaceId.trim() || '_default';
+    let state = compileSemaphores.get(key);
+    if (state === undefined) {
+      state = { active: 0, waiters: [] };
+      compileSemaphores.set(key, state);
+    }
+    if (state.active < maxCompileConcurrency) {
+      state.active += 1;
+    } else {
+      await new Promise<void>((resolve) => {
+        state!.waiters.push(resolve);
+      });
+    }
+    let released = false;
+    return () => {
+      if (released) {
+        return;
+      }
+      released = true;
+      const next = state.waiters.shift();
+      if (next !== undefined) {
+        next();
+        return;
+      }
+      state.active = Math.max(0, state.active - 1);
+      if (state.active === 0 && state.waiters.length === 0) {
+        compileSemaphores.delete(key);
+      }
+    };
+  };
 
   const withPlanLock = async <T>(planId: string, fn: () => Promise<T>): Promise<T> => {
     const prev = planLocks.get(planId) ?? Promise.resolve();
@@ -281,21 +384,42 @@ export function createWorktreeRuntimeContext(
     return res.stdout;
   };
 
-  const runShellHookOrCommand: WorktreeRuntimeContext['runShellHookOrCommand'] = async (input) => {
-    const stdoutChunks: Buffer[] = [];
-    const stderrChunks: Buffer[] = [];
-    const stdoutBytes = { bytes: 0 };
-    const stderrBytes = { bytes: 0 };
+  const executeShellCommand = async (input: {
+    readonly command: string;
+    readonly cwd: string;
+    readonly timeoutMs: number;
+    readonly envOverrides?: Readonly<Record<string, string | undefined>>;
+  }): Promise<{
+    readonly exitCode: number | null;
+    readonly signal: NodeJS.Signals | null;
+    readonly timedOut: boolean;
+    readonly outputTail: string;
+    readonly spawnError?: Error;
+  }> => {
+    const outputChunks: Buffer[] = [];
+    const outputBytes = { bytes: 0 };
 
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn(input.command, {
-        cwd: input.cwd,
-        env: buildScrubbedEnv(),
-        shell: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        detached: process.platform !== 'win32',
-        windowsHide: true,
-      });
+    return new Promise((resolve) => {
+      let child: ReturnType<typeof spawn>;
+      try {
+        child = spawn(input.command, {
+          cwd: input.cwd,
+          env: buildScrubbedEnv(input.envOverrides),
+          shell: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          detached: process.platform !== 'win32',
+          windowsHide: true,
+        });
+      } catch (err) {
+        resolve({
+          exitCode: null,
+          signal: null,
+          timedOut: false,
+          outputTail: err instanceof Error ? err.message : String(err),
+          spawnError: err instanceof Error ? err : new Error(String(err)),
+        });
+        return;
+      }
 
       let resolveChildClosed!: () => void;
       const childClosedPromise = new Promise<void>((res) => {
@@ -328,13 +452,13 @@ export function createWorktreeRuntimeContext(
       const timer = setTimeout(() => {
         timedOut = true;
         killChild();
-      }, hookTimeoutMs);
+      }, input.timeoutMs);
 
       child.stdout?.on('data', (chunk: Buffer) =>
-        appendBoundedOutput(stdoutChunks, stdoutBytes, chunk),
+        appendBoundedOutput(outputChunks, outputBytes, chunk),
       );
       child.stderr?.on('data', (chunk: Buffer) =>
-        appendBoundedOutput(stderrChunks, stderrBytes, chunk),
+        appendBoundedOutput(outputChunks, outputBytes, chunk),
       );
 
       child.on('error', (err) => {
@@ -342,15 +466,13 @@ export function createWorktreeRuntimeContext(
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        reject(
-          new WorktreeManagerError(
-            input.statusCode,
-            input.errorCode,
-            `${input.label} failed to spawn: ${err.message}`,
-            { command: input.command, cwd: input.cwd },
-            { cause: err },
-          ),
-        );
+        resolve({
+          exitCode: null,
+          signal: null,
+          timedOut: false,
+          outputTail: formatTailOutput(outputChunks),
+          spawnError: err,
+        });
       });
 
       child.on('close', (exitCode, signal) => {
@@ -358,31 +480,73 @@ export function createWorktreeRuntimeContext(
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        if (!timedOut && exitCode === 0 && signal === null) {
-          resolve();
-          return;
-        }
-        const outputTail = formatTailOutput([...stdoutChunks, ...stderrChunks]);
-        const detailMsg = timedOut
-          ? `timed out after ${hookTimeoutMs}ms`
-          : `exited with code ${String(exitCode)}${signal !== null ? ` (signal ${signal})` : ''}`;
-        reject(
-          new WorktreeManagerError(
-            input.statusCode,
-            input.errorCode,
-            `${input.label} ${detailMsg}${outputTail.length > 0 ? `: ${outputTail}` : ''}`,
-            {
-              command: input.command,
-              cwd: input.cwd,
-              exitCode,
-              signal,
-              timedOut,
-              outputTail,
-            },
-          ),
-        );
+        resolve({
+          exitCode,
+          signal,
+          timedOut,
+          outputTail: formatTailOutput(outputChunks),
+        });
       });
     });
+  };
+
+  const runShellCommandCapture: WorktreeRuntimeContext['runShellCommandCapture'] = async (
+    input,
+  ) => {
+    const res = await executeShellCommand(input);
+    if (res.spawnError !== undefined) {
+      return {
+        exitCode: 1,
+        outputTail: res.outputTail || res.spawnError.message,
+      };
+    }
+    if (res.timedOut) {
+      return {
+        exitCode: res.exitCode !== null && res.exitCode !== 0 ? res.exitCode : -1,
+        outputTail: res.outputTail,
+      };
+    }
+    return {
+      exitCode: res.exitCode ?? 1,
+      outputTail: res.outputTail,
+    };
+  };
+
+  const runShellHookOrCommand: WorktreeRuntimeContext['runShellHookOrCommand'] = async (input) => {
+    const res = await executeShellCommand({
+      command: input.command,
+      cwd: input.cwd,
+      timeoutMs: hookTimeoutMs,
+      ...(input.envOverrides !== undefined ? { envOverrides: input.envOverrides } : {}),
+    });
+    if (res.spawnError !== undefined) {
+      throw new WorktreeManagerError(
+        input.statusCode,
+        input.errorCode,
+        `${input.label} failed to spawn: ${res.spawnError.message}`,
+        { command: input.command, cwd: input.cwd },
+        { cause: res.spawnError },
+      );
+    }
+    if (!res.timedOut && res.exitCode === 0 && res.signal === null) {
+      return;
+    }
+    const detailMsg = res.timedOut
+      ? `timed out after ${hookTimeoutMs}ms`
+      : `exited with code ${String(res.exitCode)}${res.signal !== null ? ` (signal ${res.signal})` : ''}`;
+    throw new WorktreeManagerError(
+      input.statusCode,
+      input.errorCode,
+      `${input.label} ${detailMsg}${res.outputTail.length > 0 ? `: ${res.outputTail}` : ''}`,
+      {
+        command: input.command,
+        cwd: input.cwd,
+        exitCode: res.exitCode,
+        signal: res.signal,
+        timedOut: res.timedOut,
+        outputTail: res.outputTail,
+      },
+    );
   };
 
   const runPrCommandDefault = async (invocation: PrCommandInvocation): Promise<PrCommandResult> => {
@@ -592,6 +756,9 @@ export function createWorktreeRuntimeContext(
     execGitOrThrow,
     execGitBuffer,
     runShellHookOrCommand,
+    runShellCommandCapture,
+    getWorktreeSlotEnv,
+    acquireWorkspaceCompileLock,
     runPrCommandDefault,
     resolvePlanRefOrHead,
     deleteRefBestEffort,

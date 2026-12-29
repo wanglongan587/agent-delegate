@@ -5,8 +5,9 @@ import {
   isPathAllowedByAllowPaths,
   normalizeAndValidateAllowPaths,
 } from '../../domain/allow-paths/path-policy.js';
+import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
-import { verifySubtaskAllowPathsImpl } from './diff-inspector.js';
+import { inspectPlanRefHighRiskInputImpl, verifySubtaskAllowPathsImpl } from './diff-inspector.js';
 import {
   assertExistingDirectory,
   parsePorcelainStatusZ,
@@ -21,6 +22,10 @@ import {
   type SyncSubtaskWorktreeWithIntegrationInput,
   type SyncSubtaskWorktreeWithIntegrationResult,
 } from '../../ports/worktree.js';
+import type {
+  RunIntegrationVerifyGateInput,
+  RunIntegrationVerifyGateResult,
+} from '../../ports/worktree-isolation.js';
 import { FALLBACK_GIT_IDENTITY_ARGS, type WorktreeRuntimeContext } from './worktree-types.js';
 import {
   loadSubtaskUntrackedBaseline,
@@ -376,5 +381,151 @@ export async function syncSubtaskWorktreeWithIntegrationImpl(
       conflictFiles,
       conflictDetails,
     };
+  });
+}
+
+export async function runIntegrationVerifyGateImpl(
+  ctx: WorktreeRuntimeContext,
+  input: RunIntegrationVerifyGateInput,
+): Promise<RunIntegrationVerifyGateResult> {
+  const validPlanId = validateSafeEntityId(input.planId, 'planId');
+  const targetBranch = validateGitBranchName(
+    input.targetBranch,
+    'targetBranch',
+    'INVALID_TARGET_BRANCH',
+  );
+  const integrationBranch = validateGitBranchName(
+    input.integrationBranch,
+    'integrationBranch',
+    'INVALID_PATH',
+  );
+
+  return ctx.withPlanLock(validPlanId, async () => {
+    const validRepoDir = assertExistingDirectory(
+      input.repoPath,
+      'NOT_GIT_BOUND',
+      'Repository path',
+    );
+    const validIntegrationDir = assertExistingDirectory(
+      input.integrationWorktreePath,
+      'NOT_GIT_BOUND',
+      'Integration worktree path',
+    );
+    const gitTopLevel = path.resolve(
+      (await ctx.execGitOrThrow(validRepoDir, ['rev-parse', '--show-toplevel'])).trim(),
+    );
+    const targetHeadSha = (
+      await ctx.execGitOrThrow(
+        gitTopLevel,
+        ['rev-parse', '--verify', '--end-of-options', `refs/heads/${targetBranch}^{commit}`],
+        'INVALID_TARGET_BRANCH',
+        400,
+      )
+    ).trim();
+
+    let integrationHeadSha = (
+      await ctx.execGitOrThrow(validIntegrationDir, ['rev-parse', '--verify', 'HEAD'])
+    ).trim();
+    const integrationRef = `refs/delegate/plans/${validPlanId}/integration`;
+
+    const aheadRes = await ctx.execGit(gitTopLevel, [
+      'rev-list',
+      '--count',
+      `${integrationHeadSha}..${targetHeadSha}`,
+    ]);
+    const mainAhead = aheadRes.ok ? Number.parseInt(aheadRes.stdout.trim(), 10) || 0 : 0;
+
+    let mainMerged = false;
+    if (mainAhead > 0) {
+      const mergeRes = await ctx.execGit(validIntegrationDir, [
+        ...FALLBACK_GIT_IDENTITY_ARGS,
+        'merge',
+        '--no-ff',
+        targetHeadSha,
+        '-m',
+        `merge(integration): sync ${targetBranch} (${targetHeadSha.slice(0, 12)}) into ${integrationBranch}`,
+      ]);
+      if (!mergeRes.ok) {
+        const conflictFiles = await ctx.collectConflictFiles(validIntegrationDir);
+        const conflictDetails = [mergeRes.stderr.trim(), mergeRes.stdout.trim()]
+          .filter((s) => s.length > 0)
+          .join('\n');
+        await ctx.execGit(validIntegrationDir, ['merge', '--abort']);
+        return {
+          outcome: 'merge_conflict',
+          conflictFiles,
+          conflictDetails:
+            conflictDetails.length > 0
+              ? conflictDetails
+              : `Git merge failed with exit code ${String(mergeRes.exitCode)}.`,
+        };
+      }
+      integrationHeadSha = (
+        await ctx.execGitOrThrow(validIntegrationDir, ['rev-parse', '--verify', 'HEAD'])
+      ).trim();
+      mainMerged = true;
+    }
+
+    const newBaseCommit = targetHeadSha;
+    await ctx.execGitOrThrow(gitTopLevel, ['update-ref', integrationRef, integrationHeadSha]);
+
+    const verifyCmd = input.integrationVerifyCommand?.trim() ?? '';
+    if (verifyCmd.length === 0) {
+      return {
+        outcome: 'passed',
+        newBaseCommit,
+        integrationHeadSha,
+        mainMerged,
+        verifyExitCode: null,
+        verifyOutputTail: '',
+      };
+    }
+
+    const highRiskInput = await inspectPlanRefHighRiskInputImpl(ctx, {
+      gitCwd: validIntegrationDir,
+      fromRef: newBaseCommit,
+      toRef: integrationHeadSha,
+    });
+    const fuseReport = evaluateHighRiskDiffFuse(highRiskInput);
+    if (fuseReport.triggered) {
+      return {
+        outcome: 'high_risk_blocked',
+        newBaseCommit,
+        integrationHeadSha,
+        fuseReport,
+      };
+    }
+
+    const releaseCompileLock = await ctx.acquireWorkspaceCompileLock(
+      input.workspaceId ?? gitTopLevel,
+    );
+    try {
+      const slotEnv = ctx.getWorktreeSlotEnv(validIntegrationDir);
+      const verifyRes = await ctx.runShellCommandCapture({
+        command: verifyCmd,
+        cwd: validIntegrationDir,
+        timeoutMs: input.commandTimeoutMs ?? ctx.hookTimeoutMs,
+        envOverrides: slotEnv.env,
+      });
+      if (verifyRes.exitCode !== 0) {
+        return {
+          outcome: 'verify_failed',
+          newBaseCommit,
+          integrationHeadSha,
+          exitCode: verifyRes.exitCode,
+          outputTail: verifyRes.outputTail,
+        };
+      }
+      return {
+        outcome: 'passed',
+        newBaseCommit,
+        integrationHeadSha,
+        mainMerged,
+        verifyExitCode: 0,
+        verifyOutputTail: verifyRes.outputTail,
+      };
+    } finally {
+      releaseCompileLock();
+    }
   });
 }

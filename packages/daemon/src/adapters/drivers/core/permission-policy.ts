@@ -20,6 +20,7 @@ export interface PermissionPolicyContext {
   readonly interactiveApproval?: boolean;
   readonly allowPaths?: readonly string[];
   readonly allowedMcpTools?: readonly string[];
+  readonly isSubtaskTurn?: boolean;
 }
 
 interface PermissionPolicyInput {
@@ -361,6 +362,73 @@ const BASH_HEURISTICS: ReadonlyArray<readonly [string, RegExp, boolean]> = [
   ],
 ];
 
+const GIT_VAL_FLAGS = new Set([
+  '-c',
+  '-C',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--exec-path',
+  '--super-prefix',
+  '--config-env',
+]);
+const SHELL_WRAPPERS =
+  /^(?:sh|bash|zsh|dash|ash|ksh|cmd(?:\.exe)?|pwsh(?:\.exe)?|powershell(?:\.exe)?)$/;
+const SHELL_TOKEN_RE = /"((?:\\.|[^"])*)"|'([^']*)'|(\$\(|[;&|()`\n])|([^\s"'`;&|()\n]+)/g;
+
+function isBareGitStashCommand(cmd: string | undefined, depth = 0): boolean {
+  if (typeof cmd !== 'string' || depth > 4 || !cmd.trim()) return false;
+  const segs: string[][] = [[]];
+  for (const m of cmd.matchAll(SHELL_TOKEN_RE)) {
+    if (m[3]) segs.push([]);
+    else
+      segs[segs.length - 1]!.push(
+        m[1] !== undefined ? m[1].replace(/\\(["\\])/g, '$1') : (m[2] ?? m[4] ?? ''),
+      );
+  }
+  for (const tokens of segs) {
+    let idx = 0;
+    let inEnv = false;
+    while (idx < tokens.length) {
+      const tok = tokens[idx]!;
+      const b = tok.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+      if (b === 'env') {
+        inEnv = true;
+        idx += 1;
+      } else if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+        idx += 1;
+      } else if (inEnv && tok.startsWith('-')) {
+        idx += /^-(?:[uCS]|-(?:unset|chdir|split-string))$/.test(tok) ? 2 : 1;
+      } else {
+        break;
+      }
+    }
+    const head = tokens[idx]?.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+    if (head === 'git' || head === 'git.exe') {
+      for (let i = idx + 1; i < tokens.length; i += 1) {
+        const tok = tokens[i]!;
+        if (GIT_VAL_FLAGS.has(tok) || GIT_VAL_FLAGS.has(tok.toLowerCase())) i += 1;
+        else if (!tok.startsWith('-')) {
+          if (tok.toLowerCase() === 'stash') return true;
+          break;
+        }
+      }
+    } else if (SHELL_WRAPPERS.test(head)) {
+      for (let i = idx + 1; i < tokens.length; i += 1) {
+        const low = tokens[i]!.toLowerCase();
+        if (/^-[a-z]*c$/.test(low) || low === '/c' || low === '/k' || low === '-command') {
+          const rest = tokens.slice(i + 1);
+          if (isBareGitStashCommand(rest.length === 1 ? rest[0] : rest.join(' '), depth + 1)) {
+            return true;
+          }
+          break;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function inspectBashHeuristics(cmd: string | undefined) {
   const warnings: string[] = [];
   let escalate = false;
@@ -531,6 +599,17 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
       'deny',
       category,
       'Editing protected .git metadata is strictly denied.',
+      interactiveApproval,
+      targetPaths,
+      command,
+    );
+  }
+
+  if (ctx.isSubtaskTurn === true && category === 'bash' && isBareGitStashCommand(command)) {
+    return finalizeDecision(
+      'deny',
+      category,
+      'Bare "git stash" is blocked during subtask turns because it mutates shared refs/stash.',
       interactiveApproval,
       targetPaths,
       command,

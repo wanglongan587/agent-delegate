@@ -600,6 +600,7 @@ export async function executePiRpcTurn(c: PiRpcTurnContext): Promise<void> {
       interactiveApproval: true,
       ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
       ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
+      ...(req.subtaskId != null ? { isSubtaskTurn: true } : {}),
     },
     workspaceId: req.workspaceId ?? null,
     channelId: req.channelId ?? null,
