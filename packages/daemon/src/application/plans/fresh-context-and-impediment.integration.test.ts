@@ -124,7 +124,7 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
       permissionRequestsRepo: r.permissionRequests,
       eventBus,
       driverRunService,
-      mounter: {} as never,
+      mounter: { captureWorkspaceBaseline: () => Promise.reject(new Error('boom')) } as never,
       worktreeManager: wm,
       verifyCommandRunner: defaultVerifyCommandRunner,
       statePaths: paths,
@@ -133,7 +133,7 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
     };
     const orchestrator = new DagOrchestrator(deps);
     const handlers = createPlannerMcpToolHandlers({ ...deps, orchestrator });
-    const adapterId = 'claude-code';
+    const adapterId = 'claude-code' as const;
     const workspaceId = r.workspaces.create({ id: 'w', name: 'R', kind: 'git', repoPath }).id;
     const agentId = r.rosterAgents.create({
       id: 'a',
@@ -265,6 +265,14 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
       await until(() => r.subtasks.findById('si')?.status === 'blocked_escalated');
       assert.equal(r.subtaskRuns.listBySubtask('si')[0]?.status, 'aborted');
       assert.equal(r.permissionRequests.list({ status: 'pending', subtaskId: 'si' }).length, 1);
+      r.executionPlans.update(pid, { integrationWorktreePath: null });
+      sub('sb', 'L');
+      r.subtasks.update('sb', { cliSessionId: 'stale_c', latestReviewFeedback: 'fix' });
+      const baseR0 = { id: 'sbr0', subtaskId: 'sb', attemptNumber: 1, adapterId };
+      r.subtaskRuns.create({ ...baseR0, status: 'completed', startedAt: ts, finishedAt: ts });
+      await orchestrator.scheduleReadySubtasks(pid);
+      await until(() => r.subtasks.findById('sb')?.status === 'failed');
+      assert.equal(r.subtasks.findById('sb')?.cliSessionId, null);
     } finally {
       orchestrator.abortAll();
       await orchestrator.whenIdle();

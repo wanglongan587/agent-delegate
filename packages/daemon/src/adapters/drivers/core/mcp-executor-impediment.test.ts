@@ -10,7 +10,7 @@ describe('MCP Executor report_subtask_impediment Role Isolation', () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const mk = () => crypto.randomBytes(8).toString('hex');
-    const [dTok, pTok, eTok, gTok] = [mk(), mk(), mk(), mk()] as const;
+    const [dTok, pTok, eTok, gTok, e0Tok] = [mk(), mk(), mk(), mk(), mk()] as const;
     let calls = 0;
     const mcp = new McpPermissionServer({ permissionBroker: broker, daemonToken: dTok });
     const out = {
@@ -23,56 +23,61 @@ describe('MCP Executor report_subtask_impediment Role Isolation', () => {
     };
     mcp.setPlannerToolHandlers({ reportSubtaskImpediment: async () => (++calls, out) } as never);
     const base = { adapterId: 'codex' as const, workspaceId: 'w' };
-    for (const [id, role, token] of [
+    const roles = [
       ['p', 'planner', pTok],
       ['e', 'executor', eTok],
       ['g', 'group_member', gTok],
-    ] as const) {
-      const scope = role === 'executor' ? { subtaskId: 's1' } : { channelId: id };
+      ['e0', 'executor', e0Tok],
+    ] as const;
+    for (const [id, role, token] of roles) {
+      const sc = id === 'e' ? { subtaskId: 's1' } : { channelId: id, subtaskId: null };
       mcp.registerSession({
         sessionId: id,
         runId: id,
         ...base,
         token,
         mcpSessionRole: role,
-        ...scope,
+        ...sc,
       });
     }
-    const rpc = async (tok: string, method: string, params: Record<string, unknown> = {}) => {
+    type Rpc = {
+      result?: { tools?: { name: string }[]; isError?: boolean };
+      error?: { code: number };
+    };
+    const rpc = async (tok: string, bodyObj: unknown) => {
       const headers = {
         Authorization: `Bearer ${tok}`,
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
       };
-      const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
-      const res = await mcp.handleWebRequest(
-        new Request('http://127.0.0.1/mcp', { method: 'POST', headers, body }),
-      );
-      return res.json() as Promise<{
-        result?: { tools?: { name: string }[]; isError?: boolean };
-        error?: { code: number };
-      }>;
+      const init = { method: 'POST', headers, body: JSON.stringify(bodyObj) };
+      const res = await mcp.handleWebRequest(new Request('http://127.0.0.1/mcp', init));
+      return res.json() as Promise<Rpc | Rpc[]>;
     };
+    const call = (tok: string, method: string, params: Record<string, unknown> = {}) =>
+      rpc(tok, { jsonrpc: '2.0', id: 1, method, params }) as Promise<Rpc>;
     try {
-      const eTools = (await rpc(eTok, 'tools/list')).result?.tools?.map((t) => t.name) ?? [];
+      const eTools = (await call(eTok, 'tools/list')).result?.tools?.map((t) => t.name) ?? [];
       assert.ok(eTools.includes('report_subtask_impediment') && !eTools.includes('propose_plan'));
       const args = { kind: 'missing_dependency', reason: 'Missing' };
-      const ok = await rpc(eTok, 'tools/call', {
+      const ok = await call(eTok, 'tools/call', {
         name: 'report_subtask_impediment',
         arguments: args,
       });
       assert.ok(ok.result?.isError !== true && calls === 1);
-      for (const [role, tok] of [
-        ['planner', pTok],
-        ['group_member', gTok],
-      ] as const) {
-        const names = (await rpc(tok, 'tools/list')).result?.tools?.map((t) => t.name) ?? [];
+      const blk = {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'report_subtask_impediment', arguments: { reason: 'B' } },
+      };
+      for (const [role, tok] of roles
+        .filter(([id]) => id !== 'e')
+        .map(([, r, t]) => [r, t] as const)) {
+        const names = (await call(tok, 'tools/list')).result?.tools?.map((t) => t.name) ?? [];
         assert.equal(names.includes('report_subtask_impediment'), false, role);
-        const c = await rpc(tok, 'tools/call', {
-          name: 'report_subtask_impediment',
-          arguments: { reason: 'B' },
-        });
-        assert.equal(c.error?.code, -32601, role);
+        assert.equal(((await rpc(tok, blk)) as Rpc).error?.code, -32601, role);
+        assert.equal(((await rpc(tok, [blk])) as Rpc[])[0]?.error?.code, -32601, `${role}_batch`);
       }
     } finally {
       mcp.close();

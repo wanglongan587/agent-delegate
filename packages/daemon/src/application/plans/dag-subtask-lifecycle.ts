@@ -253,7 +253,7 @@ export async function runSubtaskLifecycleImpl(
         runStatus: 'failed',
         failureReason: 'error',
         errorMessage: `Failed to capture workspace baseline: ${msg}`,
-        cliSessionId: subtask.cliSessionId,
+        cliSessionId: effectiveCliSessionId,
       });
       return;
     }

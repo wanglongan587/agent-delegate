@@ -465,7 +465,8 @@ export class McpPermissionServer {
       }
     }
     if (effectiveBody !== undefined) {
-      const guard = evaluateRestrictedPlannerToolGuard(effectiveBody, session.mcpSessionRole);
+      const { mcpSessionRole: role, subtaskId } = session;
+      const guard = evaluateRestrictedPlannerToolGuard(effectiveBody, role, subtaskId);
       if (guard.blocked) {
         const guardBody = JSON.stringify(guard.responsePayload);
         res.writeHead(200, {
@@ -574,7 +575,8 @@ export class McpPermissionServer {
       }
     }
     if (guardBody !== undefined) {
-      const guard = evaluateRestrictedPlannerToolGuard(guardBody, session.mcpSessionRole);
+      const { mcpSessionRole: role, subtaskId } = session;
+      const guard = evaluateRestrictedPlannerToolGuard(guardBody, role, subtaskId);
       if (guard.blocked) {
         return new Response(JSON.stringify(guard.responsePayload), {
           status: 200,

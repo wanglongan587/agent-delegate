@@ -28,6 +28,7 @@ const EXECUTOR_TOOL_NAME_SET = new Set<string>(EXECUTOR_MCP_TOOL_NAMES);
 function getRestrictedToolForRole(
   frame: unknown,
   role: McpSessionRole,
+  subtaskId: string | null,
 ): { readonly name: string; readonly allowedRole: 'planner' | 'executor' } | null {
   if (typeof frame !== 'object' || frame === null || Array.isArray(frame)) {
     return null;
@@ -47,7 +48,7 @@ function getRestrictedToolForRole(
   if (role !== 'planner' && PLANNER_TOOL_NAME_SET.has(toolName)) {
     return { name: toolName, allowedRole: 'planner' };
   }
-  if (role !== 'executor' && EXECUTOR_TOOL_NAME_SET.has(toolName)) {
+  if ((role !== 'executor' || subtaskId === null) && EXECUTOR_TOOL_NAME_SET.has(toolName)) {
     return { name: toolName, allowedRole: 'executor' };
   }
   return null;
@@ -56,11 +57,12 @@ function getRestrictedToolForRole(
 export function evaluateRestrictedPlannerToolGuard(
   body: unknown,
   role: McpSessionRole = 'executor',
+  subtaskId: string | null = null,
 ): { readonly blocked: false } | { readonly blocked: true; readonly responsePayload: unknown } {
   if (Array.isArray(body)) {
     let firstRestricted: { readonly name: string; readonly allowedRole: string } | null = null;
     for (const item of body) {
-      const restricted = getRestrictedToolForRole(item, role);
+      const restricted = getRestrictedToolForRole(item, role, subtaskId);
       if (restricted !== null) {
         firstRestricted = restricted;
         break;
@@ -80,7 +82,7 @@ export function evaluateRestrictedPlannerToolGuard(
       if (id === undefined) {
         continue;
       }
-      const restricted = getRestrictedToolForRole(item, role);
+      const restricted = getRestrictedToolForRole(item, role, subtaskId);
       const message =
         restricted !== null
           ? `Method not found: tool "${restricted.name}" is restricted to ${restricted.allowedRole} MCP sessions.`
@@ -107,7 +109,7 @@ export function evaluateRestrictedPlannerToolGuard(
     };
   }
 
-  const restricted = getRestrictedToolForRole(body, role);
+  const restricted = getRestrictedToolForRole(body, role, subtaskId);
   if (restricted === null) {
     return { blocked: false };
   }
