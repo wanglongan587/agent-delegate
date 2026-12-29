@@ -60,6 +60,7 @@ import {
 import type {
   AppStoreSnapshot,
   ClientNotification,
+  ConversationTopologyModalState,
   DiffViewMode,
   PinnedTopologySelection,
   RightWorkbenchTab,
@@ -109,6 +110,8 @@ export interface AppStoreActions {
   openTopologySidebar(selection?: PinnedTopologySelection | null): void;
   closeTopologySidebar(): void;
   clearPinnedTopologySelection(): void;
+  openTopologyModal(state: ConversationTopologyModalState): void;
+  closeTopologyModal(): void;
   loadWorkspaceDiff(
     workspaceId: string,
     opts?: GetWorkspaceDiffQueryInput & {
@@ -380,6 +383,7 @@ export function toInitialAppSnapshot(): AppStoreSnapshot {
     diffPaneWidth: DEFAULT_DIFF_PANE_WIDTH,
     topologySidebarOpen: false,
     pinnedTopologySelection: null,
+    topologyModalState: null,
     scopedDiffsByKey: {},
     scopedDiffStatsByKey: {},
     scopedDiffFullByKey: {},

@@ -12,11 +12,7 @@ import { type ReactElement, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Button } from '../../shared/ui/index.js';
-import {
-  DelegationFlowModal,
-  describeTopologyPattern,
-  type TurnTraceStatus,
-} from '../delegation-flow/index.js';
+import { describeTopologyPattern, type TurnTraceStatus } from '../delegation-flow/index.js';
 
 interface TaskRoutingReceiptProps {
   readonly receipt: TaskRoutingReceipt;
@@ -26,6 +22,8 @@ interface TaskRoutingReceiptProps {
   readonly startedAt?: string | null;
   readonly channelId?: string | null;
   readonly messageId?: number | null;
+  readonly runId?: string | null;
+  readonly baselineMessageId?: number | null;
   readonly hidePinAction?: boolean;
   readonly onOpenTopology?: () => void;
   readonly onEditRules?: () => void;
@@ -56,14 +54,16 @@ export function TaskRoutingReceiptBar({
   startedAt = null,
   channelId = null,
   messageId = null,
+  runId = null,
+  baselineMessageId = null,
   hidePinAction = false,
   onOpenTopology,
   onEditRules,
 }: TaskRoutingReceiptProps): ReactElement {
   const [expanded, setExpanded] = useState(false);
-  const [topologyOpen, setTopologyOpen] = useState(false);
   const openRoutingStudio = useAppStore((s) => s.openRoutingStudio);
   const openTopologySidebar = useAppStore((s) => s.openTopologySidebar);
+  const openTopologyModal = useAppStore((s) => s.openTopologyModal);
 
   const pattern = describeTopologyPattern(receipt);
   const adapterLabel = adapterDisplayName(receipt.selectedAdapterId);
@@ -139,8 +139,28 @@ export function TaskRoutingReceiptBar({
             className="task-routing-receipt__topo-btn"
             data-act="receipt-open-topology"
             onClick={() => {
-              if (onOpenTopology !== undefined) onOpenTopology();
-              else setTopologyOpen(true);
+              if (onOpenTopology !== undefined) {
+                onOpenTopology();
+                return;
+              }
+              const isDryRun = turnStatus === 'dryrun';
+              openTopologyModal({
+                mode: isDryRun ? 'studio' : 'conversation',
+                ...(group !== undefined ? { group } : {}),
+                channelId,
+                receipt,
+                turnStatus:
+                  turnStatus === 'running' || turnStatus === 'failed' || turnStatus === 'dryrun'
+                    ? turnStatus
+                    : 'completed',
+                isolationMode,
+                startedAt,
+                messageId,
+                hidePinAction,
+                followLive: !isDryRun && channelId !== null && messageId === null,
+                runId,
+                baselineMessageId,
+              });
             }}
           >
             <Maximize2 size={13} strokeWidth={1.5} />
@@ -231,21 +251,6 @@ export function TaskRoutingReceiptBar({
           </div>
         </div>
       ) : null}
-
-      <DelegationFlowModal
-        open={topologyOpen}
-        onClose={() => setTopologyOpen(false)}
-        mode={turnStatus === 'dryrun' ? 'studio' : 'conversation'}
-        {...(group !== undefined ? { group } : {})}
-        initialReceipt={turnStatus === 'dryrun' ? null : receipt}
-        {...(turnStatus === 'dryrun' ? { dryRunReceipt: receipt } : {})}
-        {...(turnStatus !== undefined ? { turnStatus } : {})}
-        isolationMode={isolationMode}
-        startedAt={startedAt}
-        channelId={channelId}
-        messageId={messageId}
-        hidePinAction={hidePinAction}
-      />
     </div>
   );
 }

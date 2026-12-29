@@ -7,6 +7,7 @@ import { restoreFocusToVisibleTarget } from '../shared/lib/viewport-focus.js';
 import { getSharedWsClient, useAppStore } from '../shared/state/app-store.js';
 import { Button } from '../shared/ui/index.js';
 import { useWorkbenchStore } from '../features/file-workbench/model.js';
+import { AppTopologyModal } from './AppTopologyModal.js';
 import { AppTopologySidebar } from './AppTopologySidebar.js';
 import { CenterStream } from './CenterStream.js';
 import { FirstRunView } from './FirstRunView.js';
@@ -209,6 +210,7 @@ export function App(): ReactElement {
       <UnsavedChangesDialog />
       <TodoDrawer />
       <WorkspaceCommandPalette />
+      <AppTopologyModal />
 
       {notificationStack}
     </div>
