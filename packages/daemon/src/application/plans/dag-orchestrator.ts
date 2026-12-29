@@ -27,6 +27,8 @@ import {
 } from '../../ports/host-probe.js';
 import { requireLocalFs } from '../../ports/local-fs.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
+import type { PermissionRequestsRepositoryPort } from '../../ports/repositories.js';
+import type { SubtaskRunLogPage } from '../../ports/worktree.js';
 import {
   type ActiveSubtaskExecution,
   buildSubtaskSessionId,
@@ -34,6 +36,7 @@ import {
   type DagOrchestratorOptions,
   DEFAULT_GLOBAL_MAX_PARALLEL,
   DEFAULT_QUOTA_CACHE_TTL_MS,
+  DEFAULT_SUBTASK_RUN_TIMEOUT_MS,
   DEFAULT_VERIFY_TIMEOUT_MS,
   DEFAULT_WAKEUP_DEBOUNCE_MS,
   type DirectSpecialistTurnInput,
@@ -57,6 +60,7 @@ export class DagOrchestrator {
   readonly globalMaxParallel: number;
   private readonly quotaCacheTtlMs: number;
   private readonly verifyTimeoutMs: number;
+  private readonly runTimeoutMs: number;
   private readonly isStoreOpen: () => boolean;
   private readonly now: () => string;
   private readonly stopWin32ProcessTreeFn: StopWin32ProcessTreePort | undefined;
@@ -91,6 +95,7 @@ export class DagOrchestrator {
     const wakeupDebounceMs = Math.max(0, options.wakeupDebounceMs ?? DEFAULT_WAKEUP_DEBOUNCE_MS);
     this.quotaCacheTtlMs = Math.max(0, options.quotaCacheTtlMs ?? DEFAULT_QUOTA_CACHE_TTL_MS);
     this.verifyTimeoutMs = Math.max(100, options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS);
+    this.runTimeoutMs = Math.max(10, options.runTimeoutMs ?? DEFAULT_SUBTASK_RUN_TIMEOUT_MS);
     this.isStoreOpen = options.isStoreOpen ?? (() => options.store.isOpen);
     this.now = options.now ?? (() => new Date().toISOString());
     const idGenerator = options.idGenerator ?? (() => crypto.randomUUID());
@@ -101,27 +106,14 @@ export class DagOrchestrator {
     this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
 
     this.context = {
-      store: options.store,
-      workspacesRepo: options.workspacesRepo,
-      rosterAgentsRepo: options.rosterAgentsRepo,
-      skillsIndexRepo: options.skillsIndexRepo,
-      channelsRepo: options.channelsRepo,
-      messagesRepo: options.messagesRepo,
-      roomAgentSessionsRepo: options.roomAgentSessionsRepo,
-      executionPlansRepo: options.executionPlansRepo,
-      subtasksRepo: options.subtasksRepo,
-      subtaskRunsRepo: options.subtaskRunsRepo,
+      ...options,
       requirementCardsRepo: options.requirementCardsRepo,
       processRunsRepo: options.processRunsRepo,
       permissionRequestsRepo: options.permissionRequestsRepo,
-      eventBus: options.eventBus,
-      driverRunService: options.driverRunService,
-      mounter: options.mounter,
-      worktreeManager: options.worktreeManager,
       worktreeSnapshotService: options.worktreeSnapshotService,
       channelAttachments: options.channelAttachments,
-      statePaths: options.statePaths,
       localFs: requireLocalFs(options.localFs, 'DagOrchestrator'),
+      runTimeoutMs: this.runTimeoutMs,
       activeSubtasks: this.activeSubtasks,
       cancellingPlans: this.cancellingPlans,
       isDisposed: () => this.disposed,
@@ -219,48 +211,39 @@ export class DagOrchestrator {
   }
 
   async getCodexQuotaSnapshot(forceRefresh = false): Promise<QuotaSnapshot | null> {
-    if (!forceRefresh && this.cachedCodexQuota !== null) {
-      if (Date.now() - this.cachedCodexQuota.fetchedAtMs <= this.quotaCacheTtlMs) {
-        return this.cachedCodexQuota.snapshot;
-      }
+    const doctorCodexQuota = () =>
+      this.opts.doctorService?.getCachedReport()?.adapters.find((a) => a.adapterId === 'codex')
+        ?.quota ?? null;
+    if (
+      !forceRefresh &&
+      this.cachedCodexQuota !== null &&
+      Date.now() - this.cachedCodexQuota.fetchedAtMs <= this.quotaCacheTtlMs
+    ) {
+      return this.cachedCodexQuota.snapshot;
     }
 
     if (this.opts.quotaClient !== undefined) {
       if (this.inflightCodexQuotaPromise !== null) {
         return this.inflightCodexQuotaPromise;
       }
-      const runQuotaFetch = async (): Promise<QuotaSnapshot | null> => {
-        try {
-          const snapshot = await this.opts.quotaClient!.fetchQuota();
-          const resolved =
-            snapshot ??
-            this.opts.doctorService
-              ?.getCachedReport()
-              ?.adapters.find((a) => a.adapterId === 'codex')?.quota ??
-            null;
+      const p = this.opts.quotaClient
+        .fetchQuota()
+        .then((snapshot) => snapshot ?? doctorCodexQuota())
+        .catch(() => doctorCodexQuota())
+        .then((resolved) => {
           this.cachedCodexQuota = { snapshot: resolved, fetchedAtMs: Date.now() };
           return resolved;
-        } catch {
-          const fallback =
-            this.opts.doctorService
-              ?.getCachedReport()
-              ?.adapters.find((a) => a.adapterId === 'codex')?.quota ?? null;
-          this.cachedCodexQuota = { snapshot: fallback, fetchedAtMs: Date.now() };
-          return fallback;
-        }
-      };
-      const p = runQuotaFetch().finally(() => {
-        if (this.inflightCodexQuotaPromise === p) {
-          this.inflightCodexQuotaPromise = null;
-        }
-      });
+        })
+        .finally(() => {
+          if (this.inflightCodexQuotaPromise === p) {
+            this.inflightCodexQuotaPromise = null;
+          }
+        });
       this.inflightCodexQuotaPromise = p;
       return p;
     }
 
-    const fromDoctor =
-      this.opts.doctorService?.getCachedReport()?.adapters.find((a) => a.adapterId === 'codex')
-        ?.quota ?? null;
+    const fromDoctor = doctorCodexQuota();
     this.cachedCodexQuota = { snapshot: fromDoctor, fetchedAtMs: Date.now() };
     return fromDoctor;
   }
@@ -587,18 +570,35 @@ export class DagOrchestrator {
     signal?: AbortSignal,
     fuseOpts?: Parameters<DagOrchestratorContext['runVerifyCommand']>[3],
   ) {
+    const { subtaskRunId, ...restFuse } = fuseOpts ?? {};
     return this.requireVerifyRunner().runVerifyCommandProcess({
       command,
       cwd,
       timeoutMs: this.verifyTimeoutMs,
+      ...(subtaskRunId !== undefined ? { subtaskRunId, statePaths: this.opts.statePaths } : {}),
       ...(this.stopWin32ProcessTreeFn !== undefined
         ? { stopWin32ProcessTreeFn: this.stopWin32ProcessTreeFn }
         : {}),
       ...(signal !== undefined ? { signal } : {}),
-      ...(fuseOpts
-        ? { preVerifyFuse: { worktreeManager: this.opts.worktreeManager, ...fuseOpts } }
+      ...(fuseOpts !== undefined
+        ? { preVerifyFuse: { worktreeManager: this.opts.worktreeManager, ...restFuse } }
         : {}),
     });
+  }
+
+  markSubtaskEscalated(subtaskId: string, reason: string): boolean {
+    const exec = this.activeSubtasks.get(subtaskId);
+    if (exec === undefined) return false;
+    exec.escalatedImpediment = true;
+    exec.escalatedReason = reason;
+    return true;
+  }
+
+  getPermissionRequestsRepo(): PermissionRequestsRepositoryPort | undefined {
+    type WithRepos = { repos?: { permissionRequests?: PermissionRequestsRepositoryPort } };
+    return (
+      this.opts.permissionRequestsRepo ?? (this.opts.store as WithRepos).repos?.permissionRequests
+    );
   }
 
   async disposeSubtaskSession(
@@ -741,57 +741,57 @@ export class DagOrchestrator {
   }
 
   readSubtaskRunLogEntries(run: SubtaskRun, tailLines: number): SubtaskLogEntry[] {
-    return this.requireVerifyRunner().readSubtaskRunLogEntriesFromDisk({
+    return this.readSubtaskRunLogPage(run, { tailLines }).entries;
+  }
+
+  readSubtaskRunLogPage(
+    run: SubtaskRun,
+    opts: { readonly tailLines: number; readonly offsetLines?: number },
+  ): SubtaskRunLogPage {
+    const runner = this.requireVerifyRunner();
+    const base = {
       statePaths: this.opts.statePaths,
       processRunsRepo: this.opts.processRunsRepo,
       run,
-      tailLines,
-    });
+      tailLines: opts.tailLines,
+    };
+    if (runner.readSubtaskRunLogPageFromDisk !== undefined) {
+      return runner.readSubtaskRunLogPageFromDisk({
+        ...base,
+        ...(opts.offsetLines !== undefined ? { offsetLines: opts.offsetLines } : {}),
+      });
+    }
+    const entries = runner.readSubtaskRunLogEntriesFromDisk(base);
+    return { entries, logPath: null, totalLines: entries.length, hasMore: false };
   }
 
   abortAll(): void {
     this.disposed = true;
     this.clearQuotaRescheduleTimer();
     this.wakeupCoordinator.abortAll();
-
     for (const starting of this.startingSubtasks.values()) {
       starting.aborted = true;
       starting.controlAction = 'cancel';
     }
-
     for (const exec of this.activeSubtasks.values()) {
       exec.controlAction = 'cancel';
       exec.abortController.abort(new Error('DagOrchestrator disposed.'));
       exec.verifyAbortController?.abort(new Error('DagOrchestrator disposed.'));
-      if (exec.runId !== null) {
-        void this.opts.driverRunService.abort(exec.runId).catch(() => {
-          // Ignore abort errors during orchestrator shutdown.
-        });
-      }
+      if (exec.runId !== null) void this.opts.driverRunService.abort(exec.runId).catch(() => {});
     }
   }
 
   async whenIdle(): Promise<void> {
     for (;;) {
-      const promises: Promise<unknown>[] = [...this.wakeupCoordinator.collectInFlightPromises()];
-      for (const starting of this.startingSubtasks.values()) {
-        promises.push(starting.promise);
-      }
-      for (const exec of this.activeSubtasks.values()) {
-        promises.push(exec.promise);
-      }
-      if (this.inflightCodexQuotaPromise !== null) {
-        promises.push(this.inflightCodexQuotaPromise);
-      }
-      for (const lock of this.scheduleLocks.values()) {
-        promises.push(lock);
-      }
-      for (const reschedule of this.pendingReschedules) {
-        promises.push(reschedule);
-      }
-      if (promises.length === 0) {
-        break;
-      }
+      const promises: Promise<unknown>[] = [
+        ...this.wakeupCoordinator.collectInFlightPromises(),
+        ...[...this.startingSubtasks.values()].map((s) => s.promise),
+        ...[...this.activeSubtasks.values()].map((e) => e.promise),
+        ...(this.inflightCodexQuotaPromise !== null ? [this.inflightCodexQuotaPromise] : []),
+        ...this.scheduleLocks.values(),
+        ...this.pendingReschedules,
+      ];
+      if (promises.length === 0) break;
       await Promise.allSettled(promises);
     }
   }

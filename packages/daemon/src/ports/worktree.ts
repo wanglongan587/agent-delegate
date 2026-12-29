@@ -556,11 +556,21 @@ export interface DiffRevertServicePort {
   ): Promise<DiscardChannelWorktreeResponse>;
 }
 
+export interface SubtaskRunLogPage {
+  readonly entries: SubtaskLogEntry[];
+  readonly logPath: string | null;
+  readonly totalLines: number;
+  readonly hasMore: boolean;
+}
+
 export interface VerifyCommandRunnerPort {
   runVerifyCommandProcess(input: {
     readonly command: string;
     readonly cwd: string;
     readonly timeoutMs: number;
+    readonly logFilePath?: string;
+    readonly subtaskRunId?: string;
+    readonly statePaths?: WorktreeStatePathsPort;
     readonly stopWin32ProcessTreeFn?: (
       pid: number,
       graceMs: number,
@@ -576,6 +586,7 @@ export interface VerifyCommandRunnerPort {
   }): Promise<{
     readonly exitCode: number;
     readonly outputTail: string;
+    readonly logPath?: string | null;
     readonly fuseReport?: HighRiskDiffFuseReport;
   }>;
   readSubtaskRunLogEntriesFromDisk(input: {
@@ -584,6 +595,13 @@ export interface VerifyCommandRunnerPort {
     readonly run: SubtaskRun;
     readonly tailLines: number;
   }): SubtaskLogEntry[];
+  readSubtaskRunLogPageFromDisk?(input: {
+    readonly statePaths: WorktreeStatePathsPort;
+    readonly processRunsRepo: ProcessRunsRepositoryPort | undefined;
+    readonly run: SubtaskRun;
+    readonly tailLines: number;
+    readonly offsetLines?: number;
+  }): SubtaskRunLogPage;
 }
 
 export interface WorkspaceGitProbePort {

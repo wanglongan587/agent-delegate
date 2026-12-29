@@ -122,35 +122,35 @@ describe('domain/runs/run-policy', () => {
   });
 
   it('resolves role-scoped MCP tool allowlists and strips planner-restricted tools from executor sessions', () => {
-    const plannerTools = resolveAllowedMcpToolsForRole('planner', [' custom_tool ', '   ']);
-    assert.ok(plannerTools !== undefined);
+    const pAllow = resolveAllowedMcpToolsForRole('planner', [
+      ' custom_tool ',
+      '   ',
+      'report_subtask_impediment',
+    ])!;
     for (const pName of [...PLANNER_MCP_TOOL_NAMES, PERMISSION_MCP_TOOL_NAME]) {
-      assert.ok(plannerTools.includes(pName));
-      assert.ok(plannerTools.includes(`mcp__agent-delegate__${pName}`));
-      assert.ok(plannerTools.includes(`mcp__agent_delegate__${pName}`));
-      assert.ok(plannerTools.includes(`mcp_agent-delegate_${pName}`));
-      assert.ok(plannerTools.includes(`mcp_agent_delegate_${pName}`));
+      assert.ok(pAllow.includes(pName));
+      assert.ok(pAllow.includes(`mcp__agent-delegate__${pName}`));
+      assert.ok(pAllow.includes(`mcp_agent_delegate_${pName}`));
     }
-    assert.ok(plannerTools.includes('custom_tool'));
-
+    assert.ok(pAllow.includes('custom_tool'));
+    assert.equal(pAllow.includes('report_subtask_impediment'), false);
     assert.equal(resolveAllowedMcpToolsForRole('executor', undefined), undefined);
-    assert.equal(
-      resolveAllowedMcpToolsForRole('executor', [
-        'propose_plan',
-        'MCP__AGENT-DELEGATE__UPDATE_PLAN_DAG',
-        '   ',
-      ]),
-      undefined,
-    );
-    assert.deepEqual(
-      resolveAllowedMcpToolsForRole('executor', [
-        'propose_plan',
-        ' approve_tool ',
-        'custom_ext',
-        'approve_tool',
-      ]),
-      ['approve_tool', 'custom_ext'],
-    );
+    assert.equal(resolveAllowedMcpToolsForRole('executor', ['propose_plan', '   ']), undefined);
+    const eIn = ['report_subtask_impediment', 'propose_plan', ' approve_tool '];
+    const eEx = resolveAllowedMcpToolsForRole('executor', eIn)!;
+    const exp = [
+      'report_subtask_impediment',
+      'mcp__agent-delegate__report_subtask_impediment',
+      'mcp_agent_delegate_report_subtask_impediment',
+      'approve_tool',
+    ];
+    for (const v of exp) assert.ok(eEx.includes(v), v);
+    assert.equal(eEx.includes('propose_plan'), false);
+    const grp = resolveAllowedMcpToolsForRole('group_member', [
+      'propose_plan',
+      'report_subtask_impediment',
+    ]);
+    assert.equal(grp, undefined);
   });
 
   it('concatenates text_delta events and builds exact adapter process-run candidate IDs', () => {

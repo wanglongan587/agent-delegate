@@ -2753,4 +2753,48 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       removeTempDirSync(tmp);
     }
   });
+
+  it('V15: upgrades v14 cleanly for blocked_escalated with FKs & idx_subtasks_plan', () => {
+    const tmp = makeTempDir('ad-v15-');
+    try {
+      const dbPath = path.join(tmp, 'v14-to-v15.sqlite');
+      const v14 = new SqliteStore({
+        dbPath,
+        migrations: DEFAULT_MIGRATIONS.filter((m) => m.version <= 14),
+      });
+      const ts = '2026-01-01T00:00:00.000Z';
+      try {
+        v14.repos.workspaces.create({ id: 'w15', name: 'V15' });
+        v14.repos.rosterAgents.create({ id: 'a15', displayName: 'W', adapterId: 'codex' });
+        v14.repos.channels.create({ id: 'c15', workspaceId: 'w15', type: 'planner', title: 'P' });
+        for (const sql of [
+          `INSERT INTO execution_plans (id,workspace_id,planner_channel_id,planner_agent_id,title,summary,status,created_at,updated_at) VALUES ('p15','w15','c15','a15','P','S','draft','${ts}','${ts}')`,
+          `INSERT INTO subtasks (id,plan_id,title,prompt,assignee_roster_id,status,created_at,updated_at) VALUES ('s15','p15','E','P','a15','running','${ts}','${ts}')`,
+          `INSERT INTO subtask_runs (id,subtask_id,attempt_number,adapter_id,status,started_at) VALUES ('r15','s15',1,'codex','running','${ts}')`,
+        ]) {
+          v14.run(sql);
+        }
+      } finally {
+        v14.close();
+      }
+      const up = new SqliteStore({ dbPath });
+      try {
+        assert.ok(up.listAppliedMigrations().some((m) => m.version === 15));
+        assert.equal(up.repos.subtaskRuns.findById('r15')?.subtaskId, 's15');
+        const q = "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_subtasks_plan'";
+        assert.equal(up.queryOne<{ name: string }>(q)?.name, 'idx_subtasks_plan');
+        up.run(
+          `UPDATE subtasks SET status = 'blocked_escalated', updated_at = '${ts}' WHERE id = 's15'`,
+        );
+        assert.equal(up.repos.subtasks.findById('s15')?.status, 'blocked_escalated');
+        assert.throws(() => up.run(`UPDATE subtasks SET status = 'invalid' WHERE id = 's15'`));
+        assert.deepEqual(up.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(up.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+      } finally {
+        up.close();
+      }
+    } finally {
+      removeTempDirSync(tmp);
+    }
+  });
 });

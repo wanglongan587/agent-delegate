@@ -7,6 +7,7 @@ import {
   DelegateSubtaskInputSchema,
   type DelegateSubtaskOutput,
   DelegateSubtaskOutputSchema,
+  EXECUTOR_MCP_TOOLS,
   type InspectSubtaskInput,
   InspectSubtaskInputSchema,
   type InspectSubtaskOutput,
@@ -22,6 +23,10 @@ import {
   ProposePlanInputSchema,
   type ProposePlanOutput,
   ProposePlanOutputSchema,
+  type ReportSubtaskImpedimentInput,
+  ReportSubtaskImpedimentInputSchema,
+  type ReportSubtaskImpedimentOutput,
+  ReportSubtaskImpedimentOutputSchema,
   type ReviewSubtaskInput,
   ReviewSubtaskInputSchema,
   type ReviewSubtaskOutput,
@@ -89,6 +94,10 @@ interface PlannerToolHandlersLike<TSession extends McpSessionContext> {
     input: DelegateSubtaskInput,
     session: TSession,
   ) => Promise<DelegateSubtaskOutput>;
+  readonly reportSubtaskImpediment?: (
+    input: ReportSubtaskImpedimentInput,
+    session: TSession,
+  ) => Promise<ReportSubtaskImpedimentOutput>;
 }
 
 async function runPlannerToolCall<TOutput extends Record<string, unknown>>(
@@ -365,6 +374,25 @@ export function buildSessionMcpServer<TSession extends McpSessionContext>(input:
         (args) => runPlannerToolCall(session, () => delegateHandler(args, session)),
       );
     }
+  }
+
+  if (
+    session.mcpSessionRole === 'executor' &&
+    session.subtaskId !== null &&
+    plannerToolHandlers?.reportSubtaskImpediment !== undefined
+  ) {
+    const reportHandler = plannerToolHandlers.reportSubtaskImpediment;
+    mcpServer.registerTool(
+      EXECUTOR_MCP_TOOLS.REPORT_SUBTASK_IMPEDIMENT,
+      {
+        title: 'Report Subtask Impediment',
+        description:
+          'Escalate an unresolvable blocker or missing requirement to the Planner / Inbox and pause this subtask.',
+        inputSchema: ReportSubtaskImpedimentInputSchema,
+        outputSchema: ReportSubtaskImpedimentOutputSchema,
+      },
+      (args) => runPlannerToolCall(session, () => reportHandler(args, session)),
+    );
   }
 
   return mcpServer;

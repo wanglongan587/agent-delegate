@@ -315,6 +315,7 @@ export const InspectSubtaskInputSchema = z.object({
   subtaskId: EntityIdSchema,
   includeDiff: z.boolean().optional().default(true),
   logTailLines: z.number().int().safe().min(0).max(2000).optional().default(100),
+  logOffsetLines: z.number().int().safe().min(0).optional(),
 });
 export type InspectSubtaskInput = z.infer<typeof InspectSubtaskInputSchema>;
 
@@ -349,6 +350,9 @@ export const InspectSubtaskOutputSchema = z.object({
   gitDiff: z.string().nullable(),
   diffTruncated: z.boolean(),
   logTail: z.array(z.string()),
+  logPath: NonEmptyStringSchema.nullable().optional(),
+  logTotalLines: NonNegativeSafeIntSchema.optional(),
+  logHasMore: z.boolean().optional(),
 });
 export type InspectSubtaskOutput = z.infer<typeof InspectSubtaskOutputSchema>;
 
@@ -634,6 +638,7 @@ export type ReviewSubtaskOutputVariant =
 export const SubmitFinalDeliveryInputSchema = z.object({
   summary: NonEmptyStringSchema,
   verificationNotes: NonEmptyStringSchema,
+  integrationVerifyCommand: NonEmptyStringSchema.optional(),
 });
 export type SubmitFinalDeliveryInput = z.infer<typeof SubmitFinalDeliveryInputSchema>;
 

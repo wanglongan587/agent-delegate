@@ -521,7 +521,8 @@ export function PlanDeliveryCard({
               st.status === 'failed' ||
               st.status === 'merge_conflict' ||
               st.status === 'changes_requested' ||
-              st.status === 'awaiting_review';
+              st.status === 'awaiting_review' ||
+              st.status === 'blocked_escalated';
             const staggerIndex =
               subtasks.length <= 13
                 ? index

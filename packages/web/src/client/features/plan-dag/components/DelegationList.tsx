@@ -36,6 +36,7 @@ function subtaskStatusDot(status: Subtask['status']): string {
     case 'awaiting_review':
     case 'changes_requested':
     case 'rate_limited':
+    case 'blocked_escalated':
       return 'status-dot--warn';
     case 'failed':
     case 'merge_conflict':
@@ -66,7 +67,8 @@ export function DelegationList({
       st.status === 'paused' ||
       st.status === 'awaiting_review' ||
       st.status === 'changes_requested' ||
-      st.status === 'rate_limited',
+      st.status === 'rate_limited' ||
+      st.status === 'blocked_escalated',
   );
   const [expanded, setExpanded] = useState<boolean>(defaultExpanded ?? hasAttentionOrActive);
 
@@ -122,7 +124,8 @@ export function DelegationList({
             const canContinue =
               item.status === 'paused' ||
               item.status === 'failed' ||
-              item.status === 'rate_limited';
+              item.status === 'rate_limited' ||
+              item.status === 'blocked_escalated';
             return (
               <div
                 key={item.id}
@@ -247,7 +250,8 @@ export function DelegationList({
                     </Button>
                   ) : sub.status === 'paused' ||
                     sub.status === 'failed' ||
-                    sub.status === 'rate_limited' ? (
+                    sub.status === 'rate_limited' ||
+                    sub.status === 'blocked_escalated' ? (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -291,7 +295,8 @@ export function DelegationList({
                       </Button>
                     ) : sub.status === 'paused' ||
                       sub.status === 'failed' ||
-                      sub.status === 'rate_limited' ? (
+                      sub.status === 'rate_limited' ||
+                      sub.status === 'blocked_escalated' ? (
                       <Button
                         size="sm"
                         variant="ghost"

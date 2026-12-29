@@ -59,6 +59,7 @@ export const DEFAULT_GLOBAL_MAX_PARALLEL = 4;
 export const DEFAULT_WAKEUP_DEBOUNCE_MS = 200;
 export const DEFAULT_QUOTA_CACHE_TTL_MS = 20_000;
 export const DEFAULT_VERIFY_TIMEOUT_MS = 120_000;
+export const DEFAULT_SUBTASK_RUN_TIMEOUT_MS = 15 * 60_000;
 export const PLANNER_NO_REPO_NOTICE_CODE = 'PLANNER_NO_REPO_WORKSPACE' as const;
 export const PLANNER_NO_REPO_NOTICE_CONTENT =
   '当前工作空间未绑定 Git 仓库（免仓库空间），无法使用 DAG 规划创建执行计划。请在工作空间设置中绑定 Git 仓库路径，或切换到已绑定 Git 仓库的工作空间后重试（DAG planning requires a Git repository workspace）。本次未创建任何计划。';
@@ -92,6 +93,7 @@ export interface DagOrchestratorOptions {
   readonly wakeupDebounceMs?: number;
   readonly quotaCacheTtlMs?: number;
   readonly verifyTimeoutMs?: number;
+  readonly runTimeoutMs?: number;
   readonly isStoreOpen?: () => boolean;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
@@ -158,6 +160,9 @@ export interface ActiveSubtaskExecution {
   runId: string | null;
   awaitingPermission: boolean;
   controlAction: 'pause' | 'cancel' | null;
+  timedOut?: boolean;
+  escalatedImpediment?: boolean;
+  escalatedReason?: string | null;
   readonly abortController: AbortController;
   verifyAbortController: AbortController | null;
   promise: Promise<void>;
@@ -221,6 +226,7 @@ export interface DagOrchestratorContext {
   readonly channelAttachments: Pick<ChannelAttachmentService, 'getAttachment'> | undefined;
   readonly statePaths: StatePaths;
   readonly localFs: LocalFsPort;
+  readonly runTimeoutMs?: number;
   readonly activeSubtasks: Map<string, ActiveSubtaskExecution>;
   readonly cancellingPlans: Set<string>;
   readonly isDisposed: () => boolean;
@@ -255,10 +261,12 @@ export interface DagOrchestratorContext {
       readonly baseCommit?: string;
       readonly planId?: string;
       readonly subtaskId?: string;
+      readonly subtaskRunId?: string;
     },
   ) => Promise<{
     readonly exitCode: number;
     readonly outputTail: string;
+    readonly logPath?: string | null;
     readonly fuseReport?: HighRiskDiffFuseReport;
   }>;
   readonly beginPlanCancellation: (planId: string) => void;

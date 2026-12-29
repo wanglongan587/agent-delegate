@@ -527,7 +527,10 @@ export async function resumePlanImpl(
       const hasAwaitingReview = subtasks.some((st) => st.status === 'awaiting_review');
       const hasErrorOrConflict = subtasks.some(
         (st) =>
-          st.status === 'merge_conflict' || st.status === 'failed' || st.status === 'rate_limited',
+          st.status === 'merge_conflict' ||
+          st.status === 'failed' ||
+          st.status === 'rate_limited' ||
+          st.status === 'blocked_escalated',
       );
       const allResolvedForDelivery = isPlanResolvedForDelivery(subtasks);
       if (hasAwaitingReview || hasErrorOrConflict || allResolvedForDelivery) {
