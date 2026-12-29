@@ -89,6 +89,7 @@ function buildTrustContext(rt: OpenCodeTurnRuntime): PermissionPolicyContext {
     interactiveApproval: true,
     allowPaths: rt.req.allowPaths,
     ...(rt.req.allowedMcpTools !== undefined ? { allowedMcpTools: rt.req.allowedMcpTools } : {}),
+    ...(rt.req.subtaskId != null ? { isSubtaskTurn: true } : {}),
   };
 }
 

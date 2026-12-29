@@ -177,50 +177,97 @@ async function mergeDirtySnapshotNetDelta(
     );
 
     if (overlapFiles.length === 0) {
-      const preStashRes = await ctx.execGit(input.gitTopLevel, [
-        'rev-parse',
-        '--verify',
-        '--quiet',
-        'refs/stash',
-      ]);
-      const preStashRef = preStashRes.ok ? preStashRes.stdout.trim() : '';
+      const wipRef = `refs/delegate/wip/${input.validPlanId}`;
+      const wipMsg = `agent-delegate: preserve WIP during plan ${input.validPlanId} merge`;
+      const git = (args: readonly string[], env?: Record<string, string>) =>
+        ctx.execGitOrThrow(input.gitTopLevel, args, 'GIT_COMMAND_FAILED', 500, env);
 
-      const stashRes = await ctx.execGit(input.gitTopLevel, [
+      const stashCreateRes = await ctx.execGit(input.gitTopLevel, [
         ...FALLBACK_GIT_IDENTITY_ARGS,
         'stash',
-        'push',
-        '--include-untracked',
-        '-m',
-        `agent-delegate: preserve WIP during plan ${input.validPlanId} merge`,
+        'create',
+        wipMsg,
       ]);
-      if (!stashRes.ok) {
+      if (!stashCreateRes.ok) {
         throw new WorktreeManagerError(
           409,
           'DIRTY_WORKING_TREE',
-          `Failed to preserve uncommitted WIP while merging plan "${input.validPlanId}": ${stashRes.stderr.trim() || stashRes.stdout.trim()}`,
+          `Failed to preserve uncommitted WIP while merging plan "${input.validPlanId}": ${stashCreateRes.stderr.trim() || stashCreateRes.stdout.trim()}`,
           { changedFiles: normalizedDirty },
         );
       }
+      const stashSha = stashCreateRes.stdout.trim();
+      const untracked = parseNullDelimitedStrings(
+        await git(['ls-files', '--others', '--exclude-standard', '-z']),
+      );
 
-      const postStashRes = await ctx.execGit(input.gitTopLevel, [
-        'rev-parse',
-        '--verify',
-        '--quiet',
-        'refs/stash',
-      ]);
-      const postStashRef = postStashRes.ok ? postStashRes.stdout.trim() : '';
-      const didStash = postStashRef.length > 0 && postStashRef !== preStashRef;
+      let hasWip = false;
+      if (stashSha.length > 0 || untracked.length > 0) {
+        let wipCommit = stashSha;
+        if (untracked.length > 0) {
+          const wipEnv = { GIT_INDEX_FILE: path.join(tmpDir, 'wip.index') };
+          await git(['read-tree', '--empty'], wipEnv);
+          for (let i = 0; i < untracked.length; i += 100) {
+            await git(['add', '--', ...untracked.slice(i, i + 100)], wipEnv);
+          }
+          const uTree = (await git(['write-tree'], wipEnv)).trim();
+          const uCommit = (
+            await git([...FALLBACK_GIT_IDENTITY_ARGS, 'commit-tree', uTree, '-m', 'untracked WIP'])
+          ).trim();
+          const parents = stashSha
+            ? (await git(['rev-list', '--parents', '-n', '1', stashSha])).trim().split(/\s+/)
+            : [];
+          const p1 = parents[1] ?? preHead;
+          const p2 =
+            parents[2] ??
+            (
+              await git([
+                ...FALLBACK_GIT_IDENTITY_ARGS,
+                'commit-tree',
+                `${preHead}^{tree}`,
+                '-p',
+                preHead,
+                '-m',
+                'index WIP',
+              ])
+            ).trim();
+          const wTree = stashSha ? `${stashSha}^{tree}` : `${preHead}^{tree}`;
+          wipCommit = (
+            await git([
+              ...FALLBACK_GIT_IDENTITY_ARGS,
+              'commit-tree',
+              wTree,
+              '-p',
+              p1,
+              '-p',
+              p2,
+              '-p',
+              uCommit,
+              '-m',
+              wipMsg,
+            ])
+          ).trim();
+        }
+        await git(['update-ref', wipRef, wipCommit]);
+        hasWip = true;
+        await git(['reset', '--hard', preHead]);
+        for (const rel of untracked) {
+          fs.rmSync(path.join(input.gitTopLevel, rel), { force: true });
+        }
+      }
 
       const restoreWip = async (): Promise<boolean> => {
-        if (!didStash) {
-          return true;
+        if (!hasWip) return true;
+        for (const args of [
+          ['stash', 'apply', '--index', wipRef],
+          ['stash', 'apply', wipRef],
+        ]) {
+          if ((await ctx.execGit(input.gitTopLevel, args)).ok) {
+            await ctx.deleteRefBestEffort(input.gitTopLevel, wipRef);
+            return true;
+          }
         }
-        const popIdx = await ctx.execGit(input.gitTopLevel, ['stash', 'pop', '--index']);
-        if (popIdx.ok) {
-          return true;
-        }
-        const popPlain = await ctx.execGit(input.gitTopLevel, ['stash', 'pop']);
-        return popPlain.ok;
+        return false;
       };
 
       const applyRes = await ctx.execGit(input.gitTopLevel, [
