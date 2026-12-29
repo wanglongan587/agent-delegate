@@ -103,6 +103,7 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
     activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
       ? 'worktree'
       : 'local';
+  const baselineMessageId = messages.reduce<number>((max, msg) => (msg.id > max ? msg.id : max), 0);
   const showPendingDispatchCard =
     !isGroupChannel && channelLiveStreams.length === 0 && liveChannelReceipt !== undefined;
   const pendingRoleName =
@@ -128,6 +129,8 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
               turnStatus="running"
               isolationMode={channelIsolation}
               channelId={activeChannel.id}
+              runId={null}
+              baselineMessageId={baselineMessageId}
             />
             <div className="v6-agent-byline">
               <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
@@ -291,6 +294,8 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                               isolationMode={channelIsolation}
                               startedAt={stream.startedAt}
                               channelId={activeChannel.id}
+                              runId={stream.runId}
+                              baselineMessageId={baselineMessageId}
                             />
                           ) : null}
                           <div className="v6-agent-byline">

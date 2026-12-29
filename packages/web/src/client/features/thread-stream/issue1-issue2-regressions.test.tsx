@@ -270,6 +270,7 @@ afterEach(async () => {
     latestRoutingReceiptByChannelId: {},
     topologySidebarOpen: false,
     pinnedTopologySelection: null,
+    topologyModalState: null,
   });
   useChatStore.setState({
     liveStreamsByRunId: {},

@@ -6,7 +6,7 @@ import type {
   TaskRoutingReceipt,
 } from '@agent-delegate/contracts';
 import { PanelRight } from 'lucide-react';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Button, Modal, SegmentedTabs } from '../../shared/ui/index.js';
@@ -76,8 +76,10 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
   const [localSeq, setLocalSeq] = useState(0);
   const [localRunning, setLocalRunning] = useState(false);
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setCanvasMode(
         mode === 'conversation' || initialReceipt || props.dryRunReceipt || hasPreviewRule
           ? 'focus'
@@ -86,6 +88,7 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
       setLocalPrompt(initialPrompt);
       setLocalReceipt(initialReceipt);
     }
+    wasOpenRef.current = open;
   }, [open, mode, initialReceipt, props.dryRunReceipt, hasPreviewRule, initialPrompt]);
 
   if (!open) return null;
