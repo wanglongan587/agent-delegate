@@ -1,5 +1,6 @@
 import type {
   RoutingCompilationPreview,
+  TaskRoutingGroup,
   TaskRoutingGroupRevision,
   TaskRoutingReceipt,
 } from '@agent-delegate/contracts';
@@ -15,6 +16,7 @@ import {
 import { TaskRoutingReceiptBar } from './TaskRoutingReceipt.js';
 
 interface RoutingModalsProps {
+  readonly group: TaskRoutingGroup;
   readonly nlModalOpen: boolean;
   readonly onCloseNlModal: () => void;
   readonly nlInstruction: string;
@@ -46,6 +48,7 @@ interface RoutingModalsProps {
 }
 
 export function RoutingModals({
+  group,
   nlModalOpen,
   onCloseNlModal,
   nlInstruction,
@@ -261,7 +264,13 @@ export function RoutingModals({
             onChange={(e) => onChangeDryRunPrompt(e.target.value)}
           />
           {dryRunReceipt !== null ? (
-            <TaskRoutingReceiptBar receipt={dryRunReceipt} onEditRules={onCloseDryRunModal} />
+            <TaskRoutingReceiptBar
+              receipt={dryRunReceipt}
+              group={group}
+              turnStatus="dryrun"
+              hidePinAction
+              onEditRules={onCloseDryRunModal}
+            />
           ) : null}
         </div>
       </Modal>

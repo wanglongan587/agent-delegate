@@ -14,7 +14,9 @@ import { Badge, Button } from '../../shared/ui/index.js';
 import { DelegationFlowModal, DelegationFlowPanel } from '../delegation-flow/index.js';
 import { QuickRoleDrawer } from './QuickRoleDrawer.js';
 import {
+  buildDryRunDraftGroupPayload,
   cloneRoutingRule,
+  reconcileDryRunReceiptWithDraftGroup,
   type RoutingGroupDraftBaseline,
   sameRoutingRuleList,
   sameStringList,
@@ -88,6 +90,8 @@ export function RoutingGroupEditor({
 
   const [dryRunModalOpen, setDryRunModalOpen] = useState(false);
   const [theaterModalOpen, setTheaterModalOpen] = useState(false);
+  const [studioPreviewSource, setStudioPreviewSource] = useState<'dryrun' | 'rule'>('dryrun');
+  const [theaterFocusRule, setTheaterFocusRule] = useState(false);
   const [dryRunPrompt, setDryRunPrompt] = useState('');
   const [dryRunning, setDryRunning] = useState(false);
   const [dryRunReceipt, setDryRunReceipt] = useState<TaskRoutingReceipt | null>(null);
@@ -142,6 +146,7 @@ export function RoutingGroupEditor({
   useEffect(() => {
     setBaseline(null);
     setHighlightedRuleId(null);
+    setDryRunReceipt(null);
     void loadActiveRoutingGroup(workspaceId);
   }, [workspaceId, loadActiveRoutingGroup]);
 
@@ -170,6 +175,18 @@ export function RoutingGroupEditor({
       draftPoolIds,
       draftRules,
     ],
+  );
+
+  const effectiveDryRunReceipt = useMemo(
+    () =>
+      reconcileDryRunReceiptWithDraftGroup(
+        dryRunReceipt,
+        liveDraftGroup,
+        rosterAgents,
+        doctorReport,
+        driversModels,
+      ),
+    [dryRunReceipt, liveDraftGroup, rosterAgents, doctorReport, driversModels],
   );
 
   const hydrateFromGroup = useCallback((group: TaskRoutingGroup): void => {
@@ -339,6 +356,8 @@ export function RoutingGroupEditor({
     try {
       const res = await applyRecommendedTeam(workspaceId);
       hydrateFromGroup(res.group);
+      setDryRunReceipt(null);
+      setHighlightedRuleId(null);
       pushNotification(
         'success',
         '已启用推荐团队与路由组',
@@ -394,6 +413,8 @@ export function RoutingGroupEditor({
         proposedRules: nlPreview.proposedRules,
       });
       hydrateFromGroup(res.group);
+      setDryRunReceipt(null);
+      setHighlightedRuleId(null);
       setNlModalOpen(false);
       setNlPreview(null);
       setNlInstruction('');
@@ -431,6 +452,8 @@ export function RoutingGroupEditor({
     try {
       const res = await rollbackRoutingGroup(effectiveGroup.id, targetRevision);
       hydrateFromGroup(res.group);
+      setDryRunReceipt(null);
+      setHighlightedRuleId(null);
       setHistoryModalOpen(false);
       pushNotification(
         'success',
@@ -454,9 +477,21 @@ export function RoutingGroupEditor({
     setDryRunPrompt(prompt);
     setDryRunning(true);
     try {
-      const res = await dryRunRouting({ workspaceId, prompt });
+      const res = await dryRunRouting({
+        workspaceId,
+        prompt,
+        ...(dirty
+          ? {
+              draftGroup: buildDryRunDraftGroupPayload(
+                liveDraftGroup,
+                orderedPoolAgents.map((a) => a.id),
+              ),
+            }
+          : {}),
+      });
       setDryRunReceipt(res.receipt);
       setDryRunSeq((n) => n + 1);
+      setStudioPreviewSource('dryrun');
       setHighlightedRuleId(res.receipt.matchedRuleId);
     } catch (err) {
       pushNotification(
@@ -556,18 +591,26 @@ export function RoutingGroupEditor({
         dryRunPrompt={dryRunPrompt}
         onChangeDryRunPrompt={setDryRunPrompt}
         dryRunning={dryRunning}
-        dryRunReceipt={dryRunReceipt}
+        dryRunReceipt={effectiveDryRunReceipt}
         dryRunSeq={dryRunSeq}
         onDryRun={(p) => handleDryRun(p)}
         previewRuleId={highlightedRuleId}
         previewRuleSeq={previewRuleSeq}
-        onOpenTheater={() => setTheaterModalOpen(true)}
+        onOpenTheater={() => {
+          setTheaterFocusRule(studioPreviewSource === 'rule');
+          setTheaterModalOpen(true);
+        }}
       />
-      {!dryRunModalOpen && dryRunReceipt !== null ? (
+      {!dryRunModalOpen && effectiveDryRunReceipt !== null ? (
         <TaskRoutingReceiptBar
-          receipt={dryRunReceipt}
+          receipt={effectiveDryRunReceipt}
+          group={liveDraftGroup}
           turnStatus="dryrun"
           hidePinAction
+          onOpenTopology={() => {
+            setTheaterFocusRule(false);
+            setTheaterModalOpen(true);
+          }}
           onEditRules={() => {
             globalThis.document
               ?.querySelector('[aria-label="有序派工规则列表"]')
@@ -622,6 +665,7 @@ export function RoutingGroupEditor({
         onUpdateRule={updateRule}
         onSelectRule={(ruleId) => {
           setHighlightedRuleId(ruleId);
+          setStudioPreviewSource('rule');
           setPreviewRuleSeq((n) => n + 1);
         }}
       />
@@ -636,9 +680,11 @@ export function RoutingGroupEditor({
         doctorReport={doctorReport}
         driversModels={driversModels}
         initialPrompt={dryRunPrompt}
-        dryRunReceipt={dryRunReceipt}
+        dryRunReceipt={effectiveDryRunReceipt}
         dryRunSeq={dryRunSeq}
         dryRunning={dryRunning}
+        previewRuleId={theaterFocusRule ? highlightedRuleId : null}
+        previewRuleSeq={theaterFocusRule ? previewRuleSeq : 0}
         onDryRun={(p) => handleDryRun(p)}
       />
 
@@ -657,6 +703,7 @@ export function RoutingGroupEditor({
       />
 
       <RoutingModals
+        group={liveDraftGroup}
         nlModalOpen={nlModalOpen}
         onCloseNlModal={() => setNlModalOpen(false)}
         nlInstruction={nlInstruction}
@@ -684,7 +731,7 @@ export function RoutingGroupEditor({
         dryRunPrompt={dryRunPrompt}
         onChangeDryRunPrompt={setDryRunPrompt}
         dryRunning={dryRunning}
-        dryRunReceipt={dryRunReceipt}
+        dryRunReceipt={effectiveDryRunReceipt}
         onDryRun={(p) => void handleDryRun(p)}
       />
     </section>

@@ -566,6 +566,14 @@ describe('HTTP, WebSocket & Streamable HTTP MCP Black-Box Protocol Contracts', (
       );
       assert.equal(
         (
+          await h.request('POST', '/api/routing-groups/dry-run', {
+            body: { prompt: '修复文档', draftGroup: { mainPlannerRoleId: '' } },
+          })
+        ).status,
+        400,
+      );
+      assert.equal(
+        (
           await h.request('POST', '/api/routing-groups/rg_missing/rollback', {
             body: { targetRevision: 0 },
           })
@@ -610,6 +618,19 @@ describe('HTTP, WebSocket & Streamable HTTP MCP Black-Box Protocol Contracts', (
       });
       assert.equal(dryRes.status, 200);
       DryRunRoutingResponseSchema.parse(dryRes.body);
+
+      const dryDraftRes = await h.request('POST', '/api/routing-groups/dry-run', {
+        body: {
+          prompt: '修复登录按钮文案',
+          draftGroup: {
+            mainPlannerRoleId: h.plannerRole.id,
+            candidateRolePoolIds: applied.group.candidateRolePoolIds,
+            rules: applied.group.rules,
+          },
+        },
+      });
+      assert.equal(dryDraftRes.status, 200);
+      DryRunRoutingResponseSchema.parse(dryDraftRes.body);
 
       const putRes = await h.request('PUT', '/api/routing-groups/active', {
         body: {

@@ -1,4 +1,4 @@
-import type { TaskRoutingReceipt } from '@agent-delegate/contracts';
+import type { TaskRoutingGroup, TaskRoutingReceipt } from '@agent-delegate/contracts';
 import {
   ChevronDown,
   ChevronRight,
@@ -20,12 +20,14 @@ import {
 
 interface TaskRoutingReceiptProps {
   readonly receipt: TaskRoutingReceipt;
+  readonly group?: TaskRoutingGroup | null;
   readonly turnStatus?: TurnTraceStatus;
   readonly isolationMode?: 'local' | 'worktree';
   readonly startedAt?: string | null;
   readonly channelId?: string | null;
   readonly messageId?: number | null;
   readonly hidePinAction?: boolean;
+  readonly onOpenTopology?: () => void;
   readonly onEditRules?: () => void;
 }
 
@@ -48,12 +50,14 @@ const CATEGORY_LABEL: Readonly<Record<string, string>> = {
 
 export function TaskRoutingReceiptBar({
   receipt,
+  group,
   turnStatus,
   isolationMode = 'local',
   startedAt = null,
   channelId = null,
   messageId = null,
   hidePinAction = false,
+  onOpenTopology,
   onEditRules,
 }: TaskRoutingReceiptProps): ReactElement {
   const [expanded, setExpanded] = useState(false);
@@ -134,7 +138,10 @@ export function TaskRoutingReceiptBar({
             variant="ghost"
             className="task-routing-receipt__topo-btn"
             data-act="receipt-open-topology"
-            onClick={() => setTopologyOpen(true)}
+            onClick={() => {
+              if (onOpenTopology !== undefined) onOpenTopology();
+              else setTopologyOpen(true);
+            }}
           >
             <Maximize2 size={13} strokeWidth={1.5} />
             <span>查看拓扑</span>
@@ -228,8 +235,10 @@ export function TaskRoutingReceiptBar({
       <DelegationFlowModal
         open={topologyOpen}
         onClose={() => setTopologyOpen(false)}
-        mode="conversation"
-        initialReceipt={receipt}
+        mode={turnStatus === 'dryrun' ? 'studio' : 'conversation'}
+        {...(group !== undefined ? { group } : {})}
+        initialReceipt={turnStatus === 'dryrun' ? null : receipt}
+        {...(turnStatus === 'dryrun' ? { dryRunReceipt: receipt } : {})}
         {...(turnStatus !== undefined ? { turnStatus } : {})}
         isolationMode={isolationMode}
         startedAt={startedAt}

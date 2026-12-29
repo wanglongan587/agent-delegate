@@ -350,7 +350,22 @@ export class RoutingGroupService {
   async dryRun(input: DryRunRoutingRequest): Promise<DryRunRoutingResponse> {
     const validWsId = this.validateWorkspaceIdOrNull(input.workspaceId ?? null);
     const ws = validWsId !== null ? this.workspacesRepo.findById(validWsId) : null;
-    const activeGroup = this.getActiveGroup(validWsId).group;
+    const persistedOrSynthGroup = this.getActiveGroup(validWsId).group;
+    const activeGroup: TaskRoutingGroup =
+      input.draftGroup !== undefined
+        ? TaskRoutingGroupSchema.parse({
+            ...persistedOrSynthGroup,
+            id: input.draftGroup.id ?? persistedOrSynthGroup.id,
+            name: input.draftGroup.name ?? persistedOrSynthGroup.name,
+            note: input.draftGroup.note ?? persistedOrSynthGroup.note,
+            mainPlannerRoleId: input.draftGroup.mainPlannerRoleId,
+            fallbackPlannerRoleIds: [...input.draftGroup.fallbackPlannerRoleIds],
+            classifierConfig:
+              input.draftGroup.classifierConfig ?? persistedOrSynthGroup.classifierConfig,
+            candidateRolePoolIds: [...input.draftGroup.candidateRolePoolIds],
+            rules: [...input.draftGroup.rules],
+          })
+        : persistedOrSynthGroup;
     const rosterAgents = this.rosterAgentsRepo.list();
     const doctorReport = this.getDoctorReport();
     const driversModels = await this.getDriversModels(ws?.repoPath ?? null);
