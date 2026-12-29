@@ -8,6 +8,7 @@ import {
   fileDecisionState,
   hunkDecisionState,
   isBulkAckSatisfied,
+  isSubtaskVerifyFailed,
   resolveFullMergeGate,
   verifyStatusSummary,
   type MergeGateInput,
@@ -308,7 +309,14 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
         ],
         [{ subtaskId: 's1', verifyExitCode: 1, startedAt: '2026-01-01T00:00:00Z' }],
       ).label,
-      '尚未运行验证命令',
+      '1 个子任务验证失败',
+    );
+    assert.equal(
+      isSubtaskVerifyFailed(
+        { id: 's1', status: 'merged' },
+        { subtaskId: 's1', verifyExitCode: 1, startedAt: '2026-01-01T00:00:00Z' },
+      ),
+      true,
     );
     assert.equal(
       verifyStatusSummary(

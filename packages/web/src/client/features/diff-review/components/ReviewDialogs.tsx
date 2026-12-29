@@ -28,6 +28,7 @@ export function ReviewDialogs(): ReactElement | null {
   const bulkAccepting = useReviewStore((s) => s.bulkAccepting);
   const pendingHunkKeys = useReviewStore((s) => s.pendingHunkKeys);
   const forceMerge = useReviewStore((s) => s.forceMerge);
+  const forceMergeReason = useReviewStore((s) => s.forceMergeReason);
   const delivery = useReviewStore((s) => s.delivery);
   const loadStatus = useReviewStore((s) => s.loadStatus);
   const loading = useReviewStore((s) => s.loading);
@@ -147,6 +148,7 @@ export function ReviewDialogs(): ReactElement | null {
         {...(readiness?.mainAhead !== undefined ? { mainAhead: readiness.mainAhead } : {})}
         verifyFailedCount={verifyFailedCount}
         forceMerge={forceMerge}
+        forceMergeReason={forceMergeReason}
         bulkAccepted={bulkAccepted}
         bulkAck={bulkAck}
         decisionFingerprint={decisionFingerprint}

@@ -182,7 +182,9 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
 
       // 7. Merge into main branch + verify worktree GC
       fs.unlinkSync(path.join(repo.repoDir, 'dirty-draft.txt'));
+      const gate = await d.preparePlanMergeGate(proposedPlan.id);
       const mergeRes = await d.api('POST', `/api/plans/${proposedPlan.id}/merge`, {
+        ...gate,
         strategy: 'merge_commit',
         cleanupWorktrees: true,
       });

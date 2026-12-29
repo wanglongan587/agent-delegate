@@ -255,7 +255,9 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
           { timeoutMs: 65_000, message: 'mutated plan ready_to_merge' },
         );
 
+        const gate1 = await d.preparePlanMergeGate(proposedPlan.id);
         const mergeRes = await d.api('POST', `/api/plans/${proposedPlan.id}/merge`, {
+          ...gate1,
           strategy: 'merge_commit',
           cleanupWorktrees: true,
         });
@@ -431,7 +433,9 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
       const finalSt2 = readyDetail.subtasks.find((s) => s.id === 'st_steer_2');
       assert.equal(finalSt2.assigneeRosterId, agPi.id);
 
+      const gate2 = await d.preparePlanMergeGate(plan.id);
       const mergeRes = await d.api('POST', `/api/plans/${plan.id}/merge`, {
+        ...gate2,
         strategy: 'merge_commit',
         cleanupWorktrees: true,
       });
@@ -680,7 +684,9 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
           'AUD-P1-04 must advance subtask baseCommit past initialHead after integration merge',
         );
 
+        const gate3 = await d.preparePlanMergeGate(plan.id);
         const mergeRes = await d.api('POST', `/api/plans/${plan.id}/merge`, {
+          ...gate3,
           strategy: 'merge_commit',
           cleanupWorktrees: true,
         });
@@ -835,7 +841,9 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/88\\n');
       );
       const intBranchSha = repo.git(['rev-parse', integrationRef]).trim();
 
+      const prGate = await d.preparePlanMergeGate(plan.id);
       const prRes = await d.api('POST', `/api/plans/${plan.id}/create-pr`, {
+        ...prGate,
         title: 'Wave2 Bare Remote PR',
         body: 'Created via real git push + fake gh in Wave2 E2E',
         draft: true,
@@ -1098,7 +1106,10 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/88\\n');
         assert.equal(byId.get('st_opt_cancel')?.status, 'cancelled');
         assert.equal(byId.get('st_after_opt')?.status, 'merged');
 
-        const mergeRes = await d.api('POST', `/api/plans/${proposedPlan.id}/merge`, {});
+        const gateOpt = await d.preparePlanMergeGate(proposedPlan.id, {
+          forceMergeReason: 'Optional subtask failed cleanly in DAG gate test',
+        });
+        const mergeRes = await d.api('POST', `/api/plans/${proposedPlan.id}/merge`, gateOpt);
         assert.equal(
           mergeRes.status,
           200,

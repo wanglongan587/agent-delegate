@@ -10,4 +10,5 @@ export * from './permissions.js';
 export * from './process-run.js';
 export * from './diff.js';
 export * from './plan-diff-parse.js';
+export * from './merge-gate.js';
 export * from './routing.js';

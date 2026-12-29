@@ -3,8 +3,12 @@ import http from 'node:http';
 import {
   type DriverRunDetailResponse,
   DriverRunDetailResponseSchema,
+  encodeHunkId,
   type EventEnvelope,
   EventEnvelopeSchema,
+  parsePlanDiffToScopedDiff,
+  PlanDiffResponseSchema,
+  PlanReviewStateResponseSchema,
   WsServerFrameSchema,
 } from '@agent-delegate/contracts';
 import { WebSocket } from 'ws';
@@ -111,6 +115,34 @@ export async function m3Api<T = unknown>(
   });
   assert.ok(res.text.trim().length > 0, `${method} ${apiPath} returned an empty body`);
   return { status: res.status, body: JSON.parse(res.text) as T };
+}
+
+export async function preparePlanMergeGateHttp(
+  handle: DaemonHandleLike,
+  planId: string,
+  workspaceId = 'ws',
+) {
+  const diffRes = await m3Api(handle, 'GET', `/api/plans/${planId}/diff`);
+  const diff = PlanDiffResponseSchema.parse(diffRes.body);
+  for (const f of parsePlanDiffToScopedDiff(workspaceId, 'git', 'all_plan', diff).files) {
+    for (const h of f.hunks) {
+      await m3Api(
+        handle,
+        'POST',
+        `/api/plans/${planId}/hunks/${encodeHunkId(h.hunkKey)}/decision`,
+        {
+          decision: 'accepted',
+        },
+      );
+    }
+  }
+  const rev = PlanReviewStateResponseSchema.parse(
+    (await m3Api(handle, 'GET', `/api/plans/${planId}/review`)).body,
+  );
+  return {
+    expectedIntegrationHeadSha: rev.mergeReadiness?.integrationHeadSha ?? '',
+    expectedTargetHeadSha: rev.mergeReadiness?.targetHeadSha ?? '',
+  };
 }
 
 export async function getRun(

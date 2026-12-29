@@ -22,6 +22,7 @@ interface MergeReceiptDialogProps {
   readonly mainAhead?: number;
   readonly verifyFailedCount: number;
   readonly forceMerge: boolean;
+  readonly forceMergeReason?: string;
   readonly bulkAccepted: boolean;
   readonly bulkAck?: boolean;
   readonly decisionFingerprint?: string | null;
@@ -52,6 +53,7 @@ export function MergeReceiptDialog({
   mainAhead,
   verifyFailedCount,
   forceMerge,
+  forceMergeReason,
   bulkAccepted,
   bulkAck,
   decisionFingerprint,
@@ -95,6 +97,7 @@ export function MergeReceiptDialog({
     totals,
     verifyFailedCount,
     forceMerge,
+    ...(forceMergeReason !== undefined ? { forceMergeReason, requireForceMergeReason: true } : {}),
     bulkAccepted,
     bulkAck: bulkAck ?? false,
     ...(decisionFingerprint !== undefined ? { decisionFingerprint } : {}),
@@ -183,7 +186,10 @@ export function MergeReceiptDialog({
             <li className="receipt-row" data-row="verify">
               <span>验证</span>
               <b className="text-del">
-                {verifyFailedCount} 个子任务验证失败{forceMerge ? '（你已勾选继续）' : '（未处理）'}
+                {verifyFailedCount} 个子任务验证失败
+                {forceMerge
+                  ? `（已勾选继续${forceMergeReason?.trim() ? `：${forceMergeReason.trim()}` : '，未填原因'}）`
+                  : '（未处理）'}
               </b>
             </li>
           ) : null}

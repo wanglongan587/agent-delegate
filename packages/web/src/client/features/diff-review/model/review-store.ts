@@ -97,7 +97,10 @@ export const useReviewStore: UseBoundStore<StoreApi<ReviewStore>> = create<Revie
       });
     },
     setForceMerge(value) {
-      set({ forceMerge: value });
+      set({ forceMerge: value, ...(value ? {} : { forceMergeReason: '' }) });
+    },
+    setForceMergeReason(value) {
+      set({ forceMergeReason: value });
     },
 
     openMergeDialog() {

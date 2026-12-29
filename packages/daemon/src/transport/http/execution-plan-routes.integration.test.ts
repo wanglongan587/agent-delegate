@@ -34,6 +34,7 @@ import {
   listEvents,
   m3Api,
   makeIsolatedEnv,
+  preparePlanMergeGateHttp,
   rawM3HttpRequest,
 } from '@agent-delegate/test-kit';
 
@@ -61,6 +62,17 @@ function gitSync(cwd: string, args: readonly string[]): string {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+}
+
+function seedPlanWt(wtDir: string, repoDir: string, planId: string, file: string) {
+  fs.writeFileSync(path.join(wtDir, file), `export const x = '${planId}';\n`, 'utf8');
+  gitSync(wtDir, ['add', '-A']);
+  gitSync(wtDir, ['-c', 'user.name=T', '-c', 'user.email=t@t.local', 'commit', '-m', planId]);
+  gitSync(repoDir, [
+    'update-ref',
+    `refs/delegate/plans/${planId}/integration`,
+    gitSync(wtDir, ['rev-parse', 'HEAD']).trim(),
+  ]);
 }
 
 describe(
@@ -392,6 +404,7 @@ describe(
         assert.equal(stLogs.subtaskId, 'st_feat');
         assert.ok(stLogs.entries.length > 0);
 
+        const gate1 = await preparePlanMergeGateHttp(handle, proposedPlan.id, ws.id);
         const prRes = await m3Api<unknown>(
           handle,
           'POST',
@@ -399,6 +412,7 @@ describe(
           {
             title: 'Feature PR',
             draft: true,
+            ...gate1,
           },
         );
         assert.equal(prRes.status, 200);
@@ -415,6 +429,7 @@ describe(
           {
             strategy: 'merge_commit',
             cleanupWorktrees: true,
+            ...gate1,
           },
         );
         assert.equal(mergeRes.status, 200);
@@ -687,7 +702,12 @@ describe(
         assert.ok(violDetail.runs[0]!.outOfScopePaths.length > 0);
         await m3Api(handle, 'POST', `/api/plans/${planViolation.id}/cancel`, {});
 
-        // 3. Test create-pr error mapping when branch/remote missing (400 PR_CREATION_FAILED)
+        // 3. Test create-pr error mapping when remote missing (400 PR_CREATION_FAILED)
+        const wtErr = await bundle!.worktreeManager.createIntegrationWorktree({
+          planId: 'plan_pr_err',
+          repoPath: repoDir,
+        });
+        seedPlanWt(wtErr.integrationWorktreePath, repoDir, 'plan_pr_err', 'err-pr.ts');
         const planPrErr = handle.store.repos.executionPlans.create({
           id: 'plan_pr_err',
           workspaceId: ws.id,
@@ -697,13 +717,17 @@ describe(
           summary: 'No origin remote',
           status: 'ready_to_merge',
           targetBranch: 'main',
-          integrationBranch: 'integration/plan_pr_err',
+          baseRef: wtErr.baseCommit,
+          baselineMode: 'clean_head',
+          integrationBranch: wtErr.integrationBranch,
+          integrationWorktreePath: wtErr.integrationWorktreePath,
         });
+        const gateErr = await preparePlanMergeGateHttp(handle, planPrErr.id, ws.id);
         const prErrRes = await m3Api<ApiErrorBody>(
           handle,
           'POST',
           `/api/plans/${planPrErr.id}/create-pr`,
-          {},
+          gateErr,
         );
         assert.equal(prErrRes.status, 400);
         assert.equal(prErrRes.body.code, 'PR_CREATION_FAILED');
@@ -967,6 +991,7 @@ describe(
         );
 
         // 4. Final merge into main repo succeeds
+        const gateClaude = await preparePlanMergeGateHttp(handle, proposedPlan.id, ws.id);
         const mergeRes = await m3Api<unknown>(
           handle,
           'POST',
@@ -974,6 +999,7 @@ describe(
           {
             strategy: 'merge_commit',
             cleanupWorktrees: true,
+            ...gateClaude,
           },
         );
         assert.equal(mergeRes.status, 200);
@@ -1113,6 +1139,7 @@ describe(
           planId: 'plan_m2_pr',
           repoPath: repoDir,
         });
+        seedPlanWt(wt.integrationWorktreePath, repoDir, 'plan_m2_pr', 'pr-m2.ts');
         const planPr = handle.store.repos.executionPlans.create({
           id: 'plan_m2_pr',
           workspaceId: ws.id,
@@ -1128,8 +1155,10 @@ describe(
           integrationWorktreePath: wt.integrationWorktreePath,
         });
 
+        const gatePr = await preparePlanMergeGateHttp(handle, planPr.id, ws.id);
         const prRes = await m3Api<unknown>(handle, 'POST', `/api/plans/${planPr.id}/create-pr`, {
           cleanupWorktrees: true,
+          ...gatePr,
         });
         assert.equal(prRes.status, 200);
         const prParsed = CreatePlanPrResponseSchema.parse(prRes.body);

@@ -50,6 +50,7 @@ export function createReviewMergeDropActions(
         pendingHunkKeys,
         bulkAck,
         forceMerge,
+        forceMergeReason,
       } = snap;
       if (applying) {
         throw new Error('正在合入中，请勿重复提交。');
@@ -147,6 +148,8 @@ export function createReviewMergeDropActions(
           totals: freshTotals,
           verifyFailedCount: freshVerifyFailedCount,
           forceMerge,
+          forceMergeReason,
+          requireForceMergeReason: true,
           bulkAccepted: freshBulkAccepted,
           bulkAck: freshBulkAckValid,
           decisionFingerprint: freshFingerprint,
@@ -207,6 +210,21 @@ export function createReviewMergeDropActions(
           {
             strategy: 'merge_commit',
             cleanupWorktrees: true,
+            ...(typeof freshReadiness?.integrationHeadSha === 'string'
+              ? { expectedIntegrationHeadSha: freshReadiness.integrationHeadSha }
+              : {}),
+            ...(typeof freshReadiness?.targetHeadSha === 'string'
+              ? { expectedTargetHeadSha: freshReadiness.targetHeadSha }
+              : {}),
+            ...(freshBulkAccepted
+              ? {
+                  bulkAck: freshBulkAckValid,
+                  ...(freshFingerprint !== null ? { bulkAckFingerprint: freshFingerprint } : {}),
+                }
+              : {}),
+            ...(freshVerifyFailedCount > 0 && forceMerge && forceMergeReason.trim().length > 0
+              ? { forceMergeReason: forceMergeReason.trim() }
+              : {}),
           },
           {
             targetBranch: freshDetail.plan.targetBranch,

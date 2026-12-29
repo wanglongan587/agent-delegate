@@ -451,8 +451,71 @@ describe('review-store hardening edges (O-2/CU-10)', () => {
       [hunkKey2]: 'accepted',
     });
     assert.equal(useReviewStore.getState().bulkAccepting, false);
-    // 收尾 refreshReadiness 拉回写回后完成的冲突检测，门禁同步解锁。
     assert.equal(useReviewStore.getState().readinessKnown, true);
     assert.equal(mergeGate().canMerge, true);
+  });
+
+  it('confirmMerge forwards forceMergeReason and CAS Head SHAs', async () => {
+    let mergeBody: unknown = null;
+    const runs = [
+      {
+        id: 'r1',
+        subtaskId: 's1',
+        attemptNumber: 1,
+        status: 'completed',
+        verifyExitCode: 2,
+        startedAt: '2026-12-17T00:00:00.000Z',
+      },
+    ];
+    const subtasks = [{ id: 's1', status: 'merged' }];
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_o2',
+      fetchImpl: async (url, init) => {
+        if (url.includes(`/api/plans/${planId}/diff`)) return makeJsonResponse(200, planDiff);
+        if (url.includes(`/api/plans/${planId}/review`)) {
+          return makeJsonResponse(200, {
+            planId,
+            decisions: [{ hunkKey, decision: 'accepted', updatedAt: '2026-12-17T00:00:00.000Z' }],
+            bulkAccepted: false,
+            mergeReadiness: {
+              ...readiness,
+              integrationHeadSha: 'sha_int_1',
+              targetHeadSha: 'sha_tgt_1',
+            },
+          });
+        }
+        if (url.includes(`/api/plans/${planId}/merge`)) {
+          mergeBody = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+          return makeJsonResponse(200, {
+            plan: { ...plan, status: 'merged' },
+            mergedCommit: 'm1',
+            skippedHunkCount: 0,
+            cleanedWorktreePaths: [],
+            retainedIntegrationWorktreePath: null,
+          });
+        }
+        return makeJsonResponse(200, { ...planDetail, runs, subtasks });
+      },
+    });
+    setSharedApiClient(api);
+    usePlanStore.setState((s) => ({
+      ...s,
+      planDetailsById: {
+        ...s.planDetailsById,
+        [planId]: { ...planDetail, subtasks: subtasks as never, runs: runs as never },
+      },
+    }));
+    await loadReview();
+    useReviewStore.getState().setForceMerge(true);
+    useReviewStore.getState().setForceMergeReason('Verified');
+    await useReviewStore.getState().confirmMerge();
+    assert.deepEqual(mergeBody, {
+      strategy: 'merge_commit',
+      cleanupWorktrees: true,
+      expectedIntegrationHeadSha: 'sha_int_1',
+      expectedTargetHeadSha: 'sha_tgt_1',
+      forceMergeReason: 'Verified',
+    });
   });
 });
