@@ -7,6 +7,7 @@ import {
   buildCodexQuotaResult,
   buildGiantPayload,
   buildGroupRouteReply,
+  buildMakerReviewReply,
   buildRequirementCardReply,
   buildRfcDebateSynthesizeReply,
   executePlannerMcpTurn,
@@ -910,6 +911,23 @@ async function runAppServer(opts) {
         return;
       }
 
+      if (scenario === 'maker-review') {
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: {
+            threadId,
+            turnId,
+            itemId: 'msg_maker',
+            delta: buildMakerReviewReply(promptText, scenarioCfg),
+          },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
       if (scenario === 'midflight-steer') {
         await sendRpc({
           method: 'item/agentMessage/delta',
@@ -1641,6 +1659,22 @@ async function runExec(opts) {
         id: 'item_card',
         type: 'agent_message',
         text: buildRequirementCardReply(promptText, scenarioCfg),
+      },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 90, cached_input_tokens: 0, output_tokens: 40 },
+    });
+    return;
+  }
+
+  if (scenario === 'maker-review') {
+    await writeJsonLine({
+      type: 'item.completed',
+      item: {
+        id: 'item_maker',
+        type: 'agent_message',
+        text: buildMakerReviewReply(promptText, scenarioCfg),
       },
     });
     await writeJsonLine({

@@ -14,8 +14,8 @@ import {
   type RosterAgent,
   type SubmitFinalDeliveryInput,
   type SubmitFinalDeliveryOutput,
-  validateFinalDeliveryReadiness,
 } from '@agent-delegate/contracts';
+import { executeSubmitFinalDelivery } from '../../application/plans/final-delivery-coordinator.js';
 import { reportSubtaskImpedimentImpl } from '../../application/plans/plan-subtask-actions.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
@@ -586,94 +586,8 @@ export async function handleSubmitFinalDelivery(
   input: SubmitFinalDeliveryInput,
   session: ActiveMcpSession,
 ): Promise<SubmitFinalDeliveryOutput> {
-  const { deps, now } = ctx;
-  const plan = resolveActivePlanForSession(deps, session);
-  if (plan.status !== 'running') {
-    throw new Error(
-      `Cannot submit final delivery for plan "${plan.id}" while in status "${plan.status}".`,
-    );
-  }
-  const workspace = deps.workspacesRepo.findById(plan.workspaceId);
-  if (workspace === null || workspace.repoPath === null) {
-    throw new Error(`Workspace "${plan.workspaceId}" has no bound directory.`);
-  }
-
-  const isWorktreePlan =
-    plan.integrationBranch !== null && plan.targetBranch !== null && plan.baseRef !== null;
-
-  const subtasks = deps.subtasksRepo.listByPlan(plan.id);
-  const readiness = validateFinalDeliveryReadiness(subtasks);
-  if (!readiness.ok) {
-    throw new Error(readiness.message);
-  }
-
-  const diff = isWorktreePlan
-    ? await deps.worktreeManager.getPlanDiff({
-        repoPath: workspace.repoPath,
-        integrationWorktreePath: plan.integrationWorktreePath,
-        baseRef: plan.baseRef!,
-        dirtySnapshotCommit: plan.dirtySnapshotCommit,
-        integrationBranch: plan.integrationBranch!,
-        statOnly: true,
-      })
-    : null;
-
-  const timestamp = now();
-  const updatedPlan =
-    deps.executionPlansRepo.update(plan.id, {
-      status: 'ready_to_merge',
-      deliverySummary: input.summary,
-      verificationNotes: input.verificationNotes,
-      updatedAt: timestamp,
-    }) ?? plan;
-
-  let eventReadiness:
-    { mainAhead: number; conflictFiles: string[]; conflictCheckSupported: boolean } | undefined;
-  if (isWorktreePlan && plan.integrationWorktreePath !== null) {
-    try {
-      const computed = await deps.worktreeManager.getMergeReadiness({
-        planId: plan.id,
-        repoPath: workspace.repoPath,
-        targetBranch: plan.targetBranch!,
-        integrationBranch: plan.integrationBranch!,
-        integrationWorktreePath: plan.integrationWorktreePath,
-      });
-      eventReadiness = {
-        mainAhead: computed.mainAhead,
-        conflictFiles: [...computed.conflictFiles],
-        conflictCheckSupported: computed.conflictCheckSupported,
-      };
-    } catch {
-      eventReadiness = undefined;
-    }
-  }
-
-  deps.eventBus.publish({
-    event_type: 'plan.status_changed',
-    workspace_id: updatedPlan.workspaceId,
-    channel_id: updatedPlan.plannerChannelId,
-    created_at: timestamp,
-    payload: {
-      planId: updatedPlan.id,
-      workspaceId: updatedPlan.workspaceId,
-      plannerChannelId: updatedPlan.plannerChannelId,
-      previousStatus: plan.status,
-      status: 'ready_to_merge',
-      ...(eventReadiness !== undefined ? { readiness: eventReadiness } : {}),
-    },
-  });
-
-  const mergedSubtaskIds = subtasks.filter((s) => s.status === 'merged').map((s) => s.id);
-
-  return {
-    planId: updatedPlan.id,
-    status: 'ready_to_merge',
-    integrationBranch: plan.integrationBranch ?? 'local',
-    targetBranch: plan.targetBranch ?? 'local',
-    mergedSubtaskIds,
-    totalChangedFiles: diff?.files.length ?? 0,
-    turnDirective: 'delivery_submitted',
-  };
+  const plan = resolveActivePlanForSession(ctx.deps, session);
+  return executeSubmitFinalDelivery(ctx.deps, plan, input, ctx.now, ctx.idGenerator);
 }
 
 export async function handleDelegateSubtask(

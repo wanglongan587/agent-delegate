@@ -7,6 +7,7 @@ import {
   applyConfinedWorktreeWrite,
   buildGiantPayload,
   buildGroupRouteReply,
+  buildMakerReviewReply,
   buildRequirementCardReply,
   buildRfcDebateSynthesizeReply,
   executePlannerMcpTurn,
@@ -862,6 +863,20 @@ async function runServe(opts) {
           type: 'message.part.updated',
           properties: { part: textPart, delta: reply },
         });
+      } else if (scenario === 'maker-review') {
+        const reply = buildMakerReviewReply(promptText, scenarioCfg);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: reply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: reply },
+        });
       } else if (scenario === 'rfc-debate-synthesize') {
         const reply = buildRfcDebateSynthesizeReply(promptText, scenarioCfg);
         const textPart = {
@@ -1645,6 +1660,27 @@ async function runBatch(opts) {
       timestamp: now(),
       sessionID: sessionId,
       part: { type: 'text', text: buildRequirementCardReply(promptText, scenarioCfg) },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0012,
+        tokens: { input: 90, output: 45, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'maker-review') {
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: buildMakerReviewReply(promptText, scenarioCfg) },
     });
     await writeJsonLine({
       type: 'step_finish',

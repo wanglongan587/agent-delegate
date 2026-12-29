@@ -550,6 +550,7 @@ export async function handleUpdatePlanDag(
           cur.status === 'rate_limited' ||
           cur.status === 'merge_conflict' ||
           cur.status === 'paused' ||
+          cur.status === 'blocked_escalated' ||
           cur.status === 'ready')
       ) {
         nextStatus = 'pending';

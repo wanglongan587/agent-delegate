@@ -333,6 +333,12 @@ export function resolveScenario({ adapterId, prompt = '', turnIndex = 0, env = p
         scenario = candidate;
         hasExplicitScenario = true;
       }
+    } else if (
+      prompt.startsWith('[MAKER Cold-Start Cross-Family Adversarial Review]') &&
+      (scenario === 'happy-chat' || scenario === 'worktree-edit' || scenario === 'planner-mcp')
+    ) {
+      scenario = 'maker-review';
+      hasExplicitScenario = true;
     }
   }
 
@@ -811,6 +817,16 @@ export function buildRequirementCardReply(prompt, scenarioCfg = {}) {
     excludedScope: ['Unrelated refactoring outside agreed scope'],
     relatedCodePaths: ['packages/daemon/src/index.ts'],
   });
+}
+
+export function buildMakerReviewReply(_prompt, scenarioCfg = {}) {
+  if (typeof scenarioCfg?.replyText === 'string' && scenarioCfg.replyText.trim().length > 0) {
+    return scenarioCfg.replyText;
+  }
+  if (scenarioCfg?.makerReview && typeof scenarioCfg.makerReview === 'object') {
+    return JSON.stringify(scenarioCfg.makerReview);
+  }
+  return JSON.stringify({ verdict: 'approved', blockers: [] });
 }
 
 export function buildRfcDebateSynthesizeReply(prompt, scenarioCfg = {}) {

@@ -13,6 +13,7 @@ import {
   applyConfinedWorktreeWrite,
   buildGiantPayload,
   buildGroupRouteReply,
+  buildMakerReviewReply,
   buildRequirementCardReply,
   buildRfcDebateSynthesizeReply,
   executePlannerMcpTurn,
@@ -893,6 +894,11 @@ async function main() {
 
       if (scenario === 'extract-requirement-card') {
         await emitTextResponse(buildRequirementCardReply(promptText, scenarioCfg), null);
+        return;
+      }
+
+      if (scenario === 'maker-review') {
+        await emitTextResponse(buildMakerReviewReply(promptText, scenarioCfg), null);
         return;
       }
 

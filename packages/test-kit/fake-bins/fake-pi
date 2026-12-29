@@ -6,6 +6,7 @@ import {
   applyConfinedWorktreeWrite,
   buildGiantPayload,
   buildGroupRouteReply,
+  buildMakerReviewReply,
   buildRequirementCardReply,
   buildRfcDebateSynthesizeReply,
   ensurePrivateDirSync,
@@ -842,6 +843,19 @@ async function main() {
 
   if (scenario === 'extract-requirement-card') {
     const reply = buildRequirementCardReply(promptText, scenarioCfg);
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  if (scenario === 'maker-review') {
+    const reply = buildMakerReviewReply(promptText, scenarioCfg);
     if (isJson) {
       await writeJsonLine({
         type: 'message_update',

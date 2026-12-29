@@ -21,6 +21,7 @@ import type {
 import type { ProcessRunsRepositoryPort } from './repositories.js';
 import type { DaemonServiceError } from './service-errors.js';
 import type { WorktreeManagerErrorCode } from './workspace-vcs.js';
+import type { WorktreeSlotIsolationPort } from './worktree-isolation.js';
 
 export const DEFAULT_WORKTREE_MAX_SLOTS = 15;
 const MAX_SUBTASK_SUMMARY_CHARS = 2000;
@@ -571,6 +572,8 @@ export interface VerifyCommandRunnerPort {
     readonly logFilePath?: string;
     readonly subtaskRunId?: string;
     readonly statePaths?: WorktreeStatePathsPort;
+    readonly workspaceId?: string;
+    readonly worktreeSlotIsolation?: WorktreeSlotIsolationPort;
     readonly stopWin32ProcessTreeFn?: (
       pid: number,
       graceMs: number,

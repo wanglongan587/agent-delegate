@@ -20,6 +20,7 @@ import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js'
 import type { FolderSnapshotService } from '../adapters/git-overlay/folder-snapshot-service.js';
 import type { WorktreeManager } from '../adapters/git-overlay/worktree-manager.js';
 import type { DagOrchestrator } from '../application/plans/index.js';
+import type { ColdStartReviewInvocation } from '../application/plans/adversarial-review-gate.js';
 import { DaemonServiceError } from '../ports/service-errors.js';
 import { type ChannelQueueService, WorkspaceService } from '../application/workspaces/index.js';
 import type { ConfigureM5ServerContext } from './runtime-types.js';
@@ -198,4 +199,42 @@ export function createWorkspaceServiceWithHooks(params: {
       }
     },
   });
+}
+
+export function createColdStartReviewerInvoker(runs: DriverRunService) {
+  return async (
+    inv: ColdStartReviewInvocation & {
+      readonly planId?: string;
+      readonly workspaceId?: string;
+      readonly channelId?: string;
+    },
+  ): Promise<{ readonly rawText: string; readonly runId?: string | null }> => {
+    const created = await runs.create(
+      {
+        ...(inv.workspaceId !== undefined ? { workspaceId: inv.workspaceId } : {}),
+        ...(inv.channelId !== undefined ? { channelId: inv.channelId } : {}),
+        rosterAgentId: inv.reviewer.id,
+        adapterId: inv.reviewer.adapterId,
+        sessionId: inv.sessionId,
+        prompt: inv.prompt,
+        ...(inv.reviewer.model !== null ? { model: inv.reviewer.model } : {}),
+        cwd: inv.cwd,
+        readOnly: true,
+        workspaceBound: true,
+      },
+      {
+        mcpSessionRole: 'executor',
+        allowWholeWorkspace: false,
+        isolationMode: 'worktree',
+        ...(inv.planId !== undefined ? { planId: inv.planId } : {}),
+        suppressBusEvents: true,
+      },
+    );
+    try {
+      const completion = await runs.waitForRun(created.runId);
+      return { rawText: completion.text, runId: completion.runId };
+    } finally {
+      await runs.disposeSession(inv.sessionId).catch(() => {});
+    }
+  };
 }

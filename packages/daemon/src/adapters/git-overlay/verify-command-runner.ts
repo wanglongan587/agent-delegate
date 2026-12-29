@@ -17,12 +17,13 @@ import {
 } from '../../config/index.js';
 import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
-import type { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
+import { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
 import type {
   SubtaskRunLogPage,
   VerifyCommandRunnerPort,
   WorktreeStatePathsPort,
 } from '../../ports/worktree.js';
+import type { WorktreeSlotIsolationPort } from '../../ports/worktree-isolation.js';
 
 const MAX_VERIFY_CAPTURE_BYTES = 64 * 1024;
 const VERIFY_OUTPUT_TAIL_CHARS = 2048;
@@ -99,7 +100,13 @@ async function runVerifyCommandProcess(input: {
   readonly logFilePath?: string;
   readonly subtaskRunId?: string;
   readonly statePaths?: WorktreeStatePathsPort;
-  readonly stopWin32ProcessTreeFn: typeof stopWin32ProcessTree;
+  readonly workspaceId?: string;
+  readonly worktreeSlotIsolation?: WorktreeSlotIsolationPort;
+  readonly stopWin32ProcessTreeFn?: (
+    pid: number,
+    graceMs: number,
+    childClosed: Promise<unknown>,
+  ) => Promise<unknown>;
   readonly signal?: AbortSignal;
   readonly preVerifyFuse?: {
     readonly worktreeManager: {
@@ -141,6 +148,25 @@ async function runVerifyCommandProcess(input: {
       };
     }
   }
+  if (input.signal?.aborted) {
+    return { exitCode: -1, outputTail: '', logPath: null };
+  }
+  const slotIsolation = input.worktreeSlotIsolation;
+  const releaseCompileLock = slotIsolation
+    ? await slotIsolation.acquireWorkspaceCompileLock(input.workspaceId ?? input.cwd)
+    : undefined;
+  if (input.signal?.aborted) {
+    releaseCompileLock?.();
+    return { exitCode: -1, outputTail: '', logPath: null };
+  }
+  let slotEnv: Readonly<Record<string, string>> | undefined;
+  try {
+    slotEnv = slotIsolation ? slotIsolation.getWorktreeSlotEnv(input.cwd).env : undefined;
+  } catch (err) {
+    releaseCompileLock?.();
+    throw err;
+  }
+  const spawnEnv = slotEnv ? { ...buildVerifyScrubbedEnv(), ...slotEnv } : buildVerifyScrubbedEnv();
 
   let resolvedLogPath: string | null = null;
   let logStream: fs.WriteStream | null = null;
@@ -169,12 +195,16 @@ async function runVerifyCommandProcess(input: {
         });
   };
 
-  return new Promise((resolve) => {
+  const childPromise = new Promise<{
+    readonly exitCode: number;
+    readonly outputTail: string;
+    readonly logPath?: string | null;
+  }>((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(input.command, {
         cwd: input.cwd,
-        env: buildVerifyScrubbedEnv(),
+        env: spawnEnv,
         shell: true,
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: process.platform !== 'win32',
@@ -215,7 +245,8 @@ async function runVerifyCommandProcess(input: {
         return;
       }
       if (process.platform === 'win32') {
-        void input.stopWin32ProcessTreeFn(child.pid, 0, childClosedPromise);
+        const stopTree = input.stopWin32ProcessTreeFn ?? stopWin32ProcessTree;
+        void stopTree(child.pid, 0, childClosedPromise);
         return;
       }
       try {
@@ -293,6 +324,11 @@ async function runVerifyCommandProcess(input: {
       finish(code ?? 1);
     });
   });
+  try {
+    return await childPromise;
+  } finally {
+    releaseCompileLock?.();
+  }
 }
 
 function readLogLinesSafe(logsDir: string, filePath: string): string[] {
@@ -429,13 +465,20 @@ function readSubtaskRunLogPageFromDisk(input: {
   return { entries: readSubtaskRunLogEntriesFromDisk(input, meta), ...meta };
 }
 
-export const defaultVerifyCommandRunner: VerifyCommandRunnerPort = {
-  runVerifyCommandProcess: (input) =>
-    runVerifyCommandProcess({
-      ...input,
-      stopWin32ProcessTreeFn: (input.stopWin32ProcessTreeFn ??
-        (async () => undefined)) as typeof stopWin32ProcessTree,
-    }),
-  readSubtaskRunLogEntriesFromDisk,
-  readSubtaskRunLogPageFromDisk,
-};
+export function createVerifyCommandRunner(deps?: {
+  readonly worktreeSlotIsolation?: WorktreeSlotIsolationPort;
+}): VerifyCommandRunnerPort {
+  return {
+    runVerifyCommandProcess: (input) =>
+      runVerifyCommandProcess({
+        ...input,
+        ...(input.worktreeSlotIsolation === undefined && deps?.worktreeSlotIsolation !== undefined
+          ? { worktreeSlotIsolation: deps.worktreeSlotIsolation }
+          : {}),
+      }),
+    readSubtaskRunLogEntriesFromDisk,
+    readSubtaskRunLogPageFromDisk,
+  };
+}
+
+export const defaultVerifyCommandRunner: VerifyCommandRunnerPort = createVerifyCommandRunner();

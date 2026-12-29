@@ -567,6 +567,7 @@ export async function runSubtaskLifecycleImpl(
         planId: plan.id,
         subtaskId: subtask.id,
         subtaskRunId: subtaskRun.id,
+        workspaceId: plan.workspaceId,
       },
     );
     exec.verifyAbortController = null;

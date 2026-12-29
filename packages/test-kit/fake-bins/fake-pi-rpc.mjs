@@ -12,6 +12,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  buildMakerReviewReply,
   ensurePrivateDirSync,
   executePlannerMcpTurn,
   extractMemoryFacts,
@@ -250,6 +251,12 @@ function defaultTurnForPrompt(promptText, sessionState) {
         },
         { type: 'text', text: `Updated ${spec.relPath}` },
       ],
+    };
+  }
+  if (scenario === 'maker-review') {
+    return {
+      promptResponse: 'started',
+      steps: [{ type: 'text', text: buildMakerReviewReply(promptText, resolved) }],
     };
   }
   if (scenario === 'happy-chat') {
