@@ -1489,4 +1489,37 @@ describe('delegation-flow trace model & geometry', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
   });
+
+  it('remaps writable custom codex executor off cr slot when post-verify review is enabled', () => {
+    const customRoster: readonly RosterAgent[] = [
+      ...ROSTER,
+      mkAgent('custom_cx_worker', 'Codex Worker', 'CW', 'codex', 'gpt-5.4', {
+        permissionMode: 'workspace_write',
+      }),
+    ];
+    const frame = buildDelegationTraceFrameFromReceipt(
+      {
+        ...RECEIPT_FE,
+        selectedRoleId: 'custom_cx_worker',
+        selectedRoleName: 'Codex Worker',
+        selectedRoleMonogram: 'CW',
+        selectedAdapterId: 'codex',
+        selectedModel: 'gpt-5.4',
+        readOnly: false,
+        verifyReviewerRoleId: 'preset_code_reviewer',
+        verifyReviewerRoleName: 'CR 独立复核',
+      },
+      {
+        group: GROUP,
+        rosterAgents: customRoster,
+        entryNodeId: 'e_dry',
+        turnStatus: 'dryrun',
+      },
+    );
+    assert.equal(frame.nodes['be'], 'active');
+    assert.equal(frame.nodes['cr'], 'review');
+    assert.equal(frame.roleOverrides?.['be']?.name, 'Codex Worker');
+    assert.equal(frame.roleOverrides?.['cr']?.name, 'CR 独立复核');
+    assert.ok(frame.edges.some((e) => e.id === 'dr-cr' && e.to === 'cr' && e.route === 'top-rail'));
+  });
 });

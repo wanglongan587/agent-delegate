@@ -102,6 +102,17 @@ export const ApplyCompiledRoutingResponseSchema = z.object({
 });
 export type ApplyCompiledRoutingResponse = z.infer<typeof ApplyCompiledRoutingResponseSchema>;
 
+const DryRunRoutingDraftGroupSchema = z.object({
+  id: EntityIdSchema.optional(),
+  name: NonEmptyStringSchema.optional(),
+  note: z.string().optional(),
+  mainPlannerRoleId: EntityIdSchema,
+  fallbackPlannerRoleIds: z.array(EntityIdSchema).default([]),
+  classifierConfig: TaskRoutingClassifierConfigSchema.optional(),
+  candidateRolePoolIds: z.array(EntityIdSchema).default([]),
+  rules: z.array(TaskRoutingRuleSchema).default([]),
+});
+
 export const DryRunRoutingRequestSchema = z.object({
   workspaceId: EntityIdSchema.nullable().optional(),
   prompt: NonEmptyStringSchema,
@@ -109,6 +120,7 @@ export const DryRunRoutingRequestSchema = z.object({
   hasImage: z.boolean().default(false),
   candidatePaths: z.array(z.string()).default([]),
   isSubtaskOrigin: z.boolean().default(false),
+  draftGroup: DryRunRoutingDraftGroupSchema.optional(),
 });
 export type DryRunRoutingRequest = z.infer<typeof DryRunRoutingRequestSchema>;
 export type DryRunRoutingRequestInput = z.input<typeof DryRunRoutingRequestSchema>;

@@ -13,6 +13,7 @@ import type {
   Workspace,
 } from '@agent-delegate/contracts';
 import { RoutingGroupEditor } from './RoutingGroupEditor.js';
+import { reconcileDryRunReceiptWithDraftGroup } from './routing-group-helpers.js';
 import { MemoryRulesView, TaskRoutingReceiptBar } from './index.js';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog.js';
 import { UnifiedComposer } from '../composer/index.js';
@@ -1251,6 +1252,327 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
         null,
         'Discarded memory draft must not resurrect when switching back to all',
       );
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('reconciles dry-run receipt with draft rule edits (verifyReviewer, executionMode, targetRoleIds, effort, order, name, and guards)', () => {
+    const baseReceipt: TaskRoutingReceipt = {
+      routingGroupId: 'rg_ui_1',
+      tier: 'L1',
+      matchedRuleId: 'rule_ui_simple',
+      matchedRuleIndex: 2,
+      matchedRuleName: '简单任务与轻量快修',
+      executionMode: 'direct_specialist',
+      selectedRoleId: 'ag_qk',
+      selectedRoleName: '轻量快修助手',
+      selectedRoleMonogram: 'QK',
+      selectedAdapterId: 'pi',
+      selectedModel: 'magpie/blue/volcengine/deepseek-v4.1-flash',
+      selectedEffort: 'medium',
+      readOnly: false,
+      usedFallbackFromRoleId: null,
+      usedFallbackReason: null,
+      verifyReviewerRoleId: null,
+      verifyReviewerRoleName: null,
+      isVerificationTurn: false,
+      difficulty: 'simple',
+      category: 'docs_ops',
+      isCrossDomainMultiStep: false,
+      reason: '命中简单快修规则',
+      latencyMs: 2,
+    };
+
+    const withReviewer = reconcileDryRunReceiptWithDraftGroup(
+      baseReceipt,
+      {
+        ...activeRoutingResp.group,
+        rules: activeRoutingResp.group.rules.map((r) =>
+          r.id === 'rule_ui_simple'
+            ? {
+                ...r,
+                name: '简单快修（含复核）',
+                priority: 5,
+                effortOverride: 'high',
+                verifyReviewerRoleId: 'ag_cr',
+              }
+            : r,
+        ),
+      },
+      sampleAgents,
+      null,
+      sampleDriversModels,
+    );
+    assert.equal(withReviewer?.matchedRuleIndex, 1);
+    assert.equal(withReviewer?.matchedRuleName, '简单快修（含复核）');
+    assert.equal(withReviewer?.selectedEffort, 'high');
+    assert.equal(withReviewer?.verifyReviewerRoleId, 'ag_cr');
+    assert.equal(withReviewer?.verifyReviewerRoleName, '方案与代码审核员');
+
+    const clearedReviewer = reconcileDryRunReceiptWithDraftGroup(
+      withReviewer,
+      activeRoutingResp.group,
+      sampleAgents,
+      null,
+      sampleDriversModels,
+    );
+    assert.equal(clearedReviewer?.verifyReviewerRoleId, null);
+    assert.equal(clearedReviewer?.verifyReviewerRoleName, null);
+
+    // Self-review guard
+    const selfReview = reconcileDryRunReceiptWithDraftGroup(
+      baseReceipt,
+      {
+        ...activeRoutingResp.group,
+        rules: activeRoutingResp.group.rules.map((r) =>
+          r.id === 'rule_ui_simple' ? { ...r, verifyReviewerRoleId: 'ag_qk' } : r,
+        ),
+      },
+      sampleAgents,
+      null,
+      sampleDriversModels,
+    );
+    assert.equal(selfReview?.verifyReviewerRoleId, null);
+
+    // Disabled reviewer guard
+    const disabledAgents = sampleAgents.map((a) =>
+      a.id === 'ag_cr' ? { ...a, enabled: false } : a,
+    );
+    const disabledReview = reconcileDryRunReceiptWithDraftGroup(
+      baseReceipt,
+      {
+        ...activeRoutingResp.group,
+        rules: activeRoutingResp.group.rules.map((r) =>
+          r.id === 'rule_ui_simple' ? { ...r, verifyReviewerRoleId: 'ag_cr' } : r,
+        ),
+      },
+      disabledAgents,
+      null,
+      sampleDriversModels,
+    );
+    assert.equal(disabledReview?.verifyReviewerRoleId, null);
+
+    // Changing targetRoleIds to readonly_review suppresses post-verify
+    const readonlyTarget = reconcileDryRunReceiptWithDraftGroup(
+      baseReceipt,
+      {
+        ...activeRoutingResp.group,
+        rules: activeRoutingResp.group.rules.map((r) =>
+          r.id === 'rule_ui_simple'
+            ? { ...r, targetRoleIds: ['ag_cr'], verifyReviewerRoleId: 'ag_cr' }
+            : r,
+        ),
+      },
+      sampleAgents,
+      null,
+      sampleDriversModels,
+    );
+    assert.equal(readonlyTarget?.selectedRoleId, 'ag_cr');
+    assert.equal(readonlyTarget?.readOnly, true);
+    assert.equal(readonlyTarget?.selectedModel, 'gpt-6.3-astra');
+    assert.equal(readonlyTarget?.verifyReviewerRoleId, null);
+
+    // Switching executionMode to planner_dag routes to main planner with post-verify
+    const dagTarget = reconcileDryRunReceiptWithDraftGroup(
+      baseReceipt,
+      {
+        ...activeRoutingResp.group,
+        rules: activeRoutingResp.group.rules.map((r) =>
+          r.id === 'rule_ui_simple'
+            ? { ...r, executionMode: 'planner_dag', verifyReviewerRoleId: 'ag_cr' }
+            : r,
+        ),
+      },
+      sampleAgents,
+      null,
+      sampleDriversModels,
+    );
+    assert.equal(dagTarget?.executionMode, 'planner_dag');
+    assert.equal(dagTarget?.selectedRoleId, 'ag_mp');
+    assert.equal(dagTarget?.readOnly, true);
+    assert.equal(dagTarget?.verifyReviewerRoleId, 'ag_cr');
+  });
+
+  it('shows added code review node immediately in embedded canvas, 查看拓扑 modal, dirty dry-run request, and after saving', async () => {
+    let persistedGroup = structuredClone(activeRoutingResp.group);
+    const dryRunBodies: Array<Record<string, unknown>> = [];
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_routing',
+      fetchImpl: async (url, init) => {
+        if (
+          url.includes('/api/routing-groups/active') &&
+          (!init?.method || init.method === 'GET')
+        ) {
+          return makeJsonResponse(200, {
+            inheritedFromGlobal: false,
+            persisted: true,
+            group: persistedGroup,
+          });
+        }
+        if (url.includes('/api/routing-groups/active') && init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body)) as {
+            name: string;
+            note: string;
+            mainPlannerRoleId: string;
+            fallbackPlannerRoleIds: string[];
+            candidateRolePoolIds: string[];
+            rules: typeof persistedGroup.rules;
+          };
+          persistedGroup = {
+            ...persistedGroup,
+            name: body.name,
+            note: body.note,
+            mainPlannerRoleId: body.mainPlannerRoleId,
+            fallbackPlannerRoleIds: body.fallbackPlannerRoleIds,
+            candidateRolePoolIds: body.candidateRolePoolIds,
+            rules: body.rules,
+            revision: persistedGroup.revision + 1,
+          };
+          return makeJsonResponse(200, {
+            inheritedFromGlobal: false,
+            persisted: true,
+            group: persistedGroup,
+          });
+        }
+        if (url.includes('/api/routing-groups/dry-run')) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            draftGroup?: { rules?: typeof persistedGroup.rules };
+          };
+          dryRunBodies.push(body as Record<string, unknown>);
+          const srcRules = body.draftGroup?.rules ?? persistedGroup.rules;
+          const simpleRule = srcRules.find((r) => r.id === 'rule_ui_simple');
+          const reviewer = simpleRule?.verifyReviewerRoleId
+            ? sampleAgents.find((a) => a.id === simpleRule.verifyReviewerRoleId)
+            : undefined;
+          const receipt: TaskRoutingReceipt = {
+            routingGroupId: persistedGroup.id,
+            tier: 'L1',
+            matchedRuleId: 'rule_ui_simple',
+            matchedRuleIndex: 2,
+            matchedRuleName: simpleRule?.name ?? '简单任务与轻量快修',
+            executionMode: 'direct_specialist',
+            selectedRoleId: 'ag_qk',
+            selectedRoleName: '轻量快修助手',
+            selectedRoleMonogram: 'QK',
+            selectedAdapterId: 'pi',
+            selectedModel: 'magpie/blue/volcengine/deepseek-v4.1-flash',
+            selectedEffort: 'medium',
+            readOnly: false,
+            usedFallbackFromRoleId: null,
+            usedFallbackReason: null,
+            verifyReviewerRoleId: reviewer?.id ?? null,
+            verifyReviewerRoleName: reviewer?.displayName ?? null,
+            isVerificationTurn: false,
+            difficulty: 'simple',
+            category: 'docs_ops',
+            isCrossDomainMultiStep: false,
+            reason: '短范围文档单点调整',
+            latencyMs: 1,
+          };
+          return makeJsonResponse(200, { receipt });
+        }
+        return makeJsonResponse(404, { code: 'NOT_FOUND', message: url });
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      authStatus: 'authenticated',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: sampleWs.id,
+      rosterAgents: [...sampleAgents],
+      driversModels: sampleDriversModels,
+      activeRoutingGroupByScope: {},
+    });
+
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement(RoutingGroupEditor, { workspaceId: sampleWs.id }));
+      await flush(10);
+
+      // 1. Click 简单快修 chip -> matches rule_ui_simple with no verify reviewer
+      const simpleChip = Array.from(dom.container.querySelectorAll('.df-sample-chip')).find(
+        (b) => b.textContent?.trim() === '简单快修',
+      );
+      assert.ok(simpleChip);
+      await dom.click(simpleChip);
+      await flush(10);
+
+      const embeddedCanvas = dom.container.querySelector('[data-testid="delegation-flow-canvas"]')!;
+      assert.equal(embeddedCanvas.querySelector('[data-node-id="cr"].is-review'), null);
+      const receiptBar = dom.container.querySelector('[data-testid="task-routing-receipt"]')!;
+      assert.match(receiptBar.textContent ?? '', /专职直派/);
+      assert.equal(dryRunBodies.length, 1);
+      assert.equal('draftGroup' in dryRunBodies[0]!, false);
+
+      // 2. Attach Code Reviewer to rule_ui_simple WITHOUT saving or re-running dry-run
+      const verifySelect = dom.container.querySelector(
+        '[data-rule-id="rule_ui_simple"] select[aria-label="完工后独立代码审核"]',
+      ) as HTMLSelectElement;
+      assert.ok(verifySelect);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(globalThis.HTMLSelectElement.prototype, 'value')?.set?.call(
+          verifySelect,
+          'ag_cr',
+        );
+        verifySelect.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+        await flush(8);
+      });
+
+      // 3. Embedded canvas and receipt bar immediately reflect the review node & edge
+      const crNode = embeddedCanvas.querySelector('[data-node-id="cr"].is-review');
+      assert.ok(crNode, 'Expected cr node with .is-review in embedded canvas');
+      assert.equal(crNode.classList.contains('is-focus-hidden'), false);
+      assert.match(crNode.textContent ?? '', /完工复核/);
+      assert.ok(embeddedCanvas.querySelector('[data-edge-id="dr-cr"]'));
+      assert.match(receiptBar.textContent ?? '', /直派 \+ 复核/);
+
+      // 4. Clicking 查看拓扑 opens theater modal with review node, edge, and inspector entry
+      await dom.click(dom.container.querySelector('[data-act="receipt-open-topology"]')!);
+      await flush(10);
+      const modal = globalThis.document.querySelector('.df-theater-modal');
+      assert.ok(modal);
+      const modalCr = modal.querySelector('[data-node-id="cr"].is-review');
+      assert.ok(modalCr, 'Expected cr node with .is-review inside 查看拓扑 modal');
+      assert.equal(modalCr.classList.contains('is-focus-hidden'), false);
+      assert.match(modalCr.textContent ?? '', /方案与代码审核员/);
+      assert.ok(modal.querySelector('[data-edge-id="dr-cr"]'));
+      assert.match(modal.querySelector('.df-inspector')?.textContent ?? '', /完工复核/);
+
+      // Close modal
+      await act(async () => {
+        globalThis.document.dispatchEvent(
+          new globalThis.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+        await flush(6);
+      });
+      assert.equal(globalThis.document.querySelector('.df-theater-modal'), null);
+
+      // 5. Re-click 简单快修 while dirty -> sends draftGroup with updated verifyReviewerRoleId
+      await dom.click(simpleChip);
+      await flush(10);
+      assert.equal(dryRunBodies.length, 2);
+      const sentDraft = dryRunBodies[1]?.['draftGroup'] as
+        { rules?: Array<{ id: string; verifyReviewerRoleId: string | null }> } | undefined;
+      assert.ok(sentDraft !== undefined, 'Expected dirty dry-run request to include draftGroup');
+      assert.equal(
+        sentDraft.rules?.find((r) => r.id === 'rule_ui_simple')?.verifyReviewerRoleId,
+        'ag_cr',
+      );
+
+      // 6. Save changes -> 查看拓扑 still displays cr review node
+      await dom.click(dom.container.querySelector('[data-act="routing-save"]')!);
+      await flush(10);
+      assert.equal(
+        persistedGroup.rules.find((r) => r.id === 'rule_ui_simple')?.verifyReviewerRoleId,
+        'ag_cr',
+      );
+      await dom.click(dom.container.querySelector('[data-act="receipt-open-topology"]')!);
+      await flush(10);
+      const modalAfterSave = globalThis.document.querySelector('.df-theater-modal');
+      assert.ok(modalAfterSave?.querySelector('[data-node-id="cr"].is-review'));
     } finally {
       await dom.cleanup();
     }

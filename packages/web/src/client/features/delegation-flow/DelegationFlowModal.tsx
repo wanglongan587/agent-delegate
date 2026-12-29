@@ -38,6 +38,8 @@ interface DelegationFlowModalProps {
   readonly dryRunReceipt?: TaskRoutingReceipt | null;
   readonly dryRunSeq?: number;
   readonly dryRunning?: boolean;
+  readonly previewRuleId?: string | null;
+  readonly previewRuleSeq?: number;
 }
 
 export function DelegationFlowModal(props: DelegationFlowModalProps): ReactElement | null {
@@ -63,8 +65,11 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
   const storeDryRun = useAppStore((s) => s.dryRunRouting);
   const openTopologySidebar = useAppStore((s) => s.openTopologySidebar);
 
+  const hasPreviewRule = Boolean(props.previewRuleId && (props.previewRuleSeq ?? 0) > 0);
   const [canvasMode, setCanvasMode] = useState<FlowCanvasMode>(
-    mode === 'conversation' || initialReceipt || props.dryRunReceipt ? 'focus' : 'overview',
+    mode === 'conversation' || initialReceipt || props.dryRunReceipt || hasPreviewRule
+      ? 'focus'
+      : 'overview',
   );
   const [localPrompt, setLocalPrompt] = useState(initialPrompt);
   const [localReceipt, setLocalReceipt] = useState<TaskRoutingReceipt | null>(initialReceipt);
@@ -74,12 +79,14 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
   useEffect(() => {
     if (open) {
       setCanvasMode(
-        mode === 'conversation' || initialReceipt || props.dryRunReceipt ? 'focus' : 'overview',
+        mode === 'conversation' || initialReceipt || props.dryRunReceipt || hasPreviewRule
+          ? 'focus'
+          : 'overview',
       );
       setLocalPrompt(initialPrompt);
       setLocalReceipt(initialReceipt);
     }
-  }, [open, mode, initialReceipt, props.dryRunReceipt, initialPrompt]);
+  }, [open, mode, initialReceipt, props.dryRunReceipt, hasPreviewRule, initialPrompt]);
 
   if (!open) return null;
 
@@ -201,6 +208,8 @@ export function DelegationFlowModal(props: DelegationFlowModalProps): ReactEleme
         dryRunReceipt={mode === 'studio' ? (props.dryRunReceipt ?? localReceipt) : null}
         dryRunSeq={props.dryRunSeq ?? localSeq}
         onDryRun={mode === 'studio' ? handleDryRun : undefined}
+        previewRuleId={props.previewRuleId ?? null}
+        previewRuleSeq={props.previewRuleSeq ?? 0}
         initialReceipt={initialReceipt}
         entryNodeId={mode === 'conversation' ? 'e_chat' : 'e_dry'}
         {...(turnStatus !== undefined ? { turnStatus } : {})}

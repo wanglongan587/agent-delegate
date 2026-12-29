@@ -586,6 +586,51 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
         rec.roles.some((r) => r.monogram === 'QK' && r.adapterId === 'pi' && !r.canDelegate),
       );
 
+      // 6.5 Dry-run with unsaved draftGroup evaluates modified verifyReviewerRoleId without mutating persisted group
+      const beforeDraftActive = ActiveRoutingGroupResponseSchema.parse(
+        (await api('GET', '/api/routing-groups/active')).body,
+      );
+      const simpleRuleBefore = beforeDraftActive.group.rules.find((r) =>
+        r.name.includes('简单任务'),
+      );
+      assert.ok(simpleRuleBefore !== undefined);
+      assert.equal(simpleRuleBefore.verifyReviewerRoleId, null);
+      const reviewerRole = rec.roles.find((r) => r.monogram === 'CR');
+      assert.ok(reviewerRole !== undefined);
+
+      const draftDryRes = await api('POST', '/api/routing-groups/dry-run', {
+        prompt: '把 README 里的端口号示例改成 4310',
+        draftGroup: {
+          id: beforeDraftActive.group.id,
+          name: beforeDraftActive.group.name,
+          note: beforeDraftActive.group.note,
+          mainPlannerRoleId: beforeDraftActive.group.mainPlannerRoleId,
+          fallbackPlannerRoleIds: beforeDraftActive.group.fallbackPlannerRoleIds,
+          classifierConfig: beforeDraftActive.group.classifierConfig,
+          candidateRolePoolIds: beforeDraftActive.group.candidateRolePoolIds,
+          rules: beforeDraftActive.group.rules.map((r) =>
+            r.id === simpleRuleBefore.id ? { ...r, verifyReviewerRoleId: reviewerRole.id } : r,
+          ),
+        },
+      });
+      assert.equal(draftDryRes.status, 200);
+      const draftDry = DryRunRoutingResponseSchema.parse(draftDryRes.body);
+      assert.equal(draftDry.receipt.verifyReviewerRoleId, reviewerRole.id);
+      assert.equal(draftDry.receipt.verifyReviewerRoleName, reviewerRole.displayName);
+
+      const afterDraftActive = ActiveRoutingGroupResponseSchema.parse(
+        (await api('GET', '/api/routing-groups/active')).body,
+      );
+      const simpleRuleAfter = afterDraftActive.group.rules.find(
+        (r) => r.id === simpleRuleBefore.id,
+      );
+      assert.equal(
+        simpleRuleAfter?.verifyReviewerRoleId,
+        null,
+        'dry-run with draftGroup must never mutate persisted routing group',
+      );
+      assert.equal(afterDraftActive.group.revision, beforeDraftActive.group.revision);
+
       // 7. Incremental disable-verify compilation preserves existing rules and clears verifyReviewerRoleId
       const disablePreview = await compileNaturalLanguageRouting({
         instruction: '关闭自动审核',

@@ -81,12 +81,15 @@ export function DelegationFlowPanel(props: DelegationFlowPanelProps): ReactEleme
 
   const storeTheme = useAppStore((s) => s.theme);
   const reducedMotion = useMemo(() => prefersReducedMotion(), []);
+  const initialPreviewRule = mode === 'studio' && previewRuleId !== null && previewRuleSeq > 0;
   const [innerMode, setInnerMode] = useState<FlowCanvasMode>(
-    mode === 'conversation' || initialReceipt || dryRunReceipt ? 'focus' : 'overview',
+    mode === 'conversation' || initialReceipt || dryRunReceipt || initialPreviewRule
+      ? 'focus'
+      : 'overview',
   );
   const [manualOverview, setManualOverview] = useState(false);
   const [sourceMode, setSourceMode] = useState<'overview' | 'dryrun' | 'rule_preview'>(
-    initialReceipt || dryRunReceipt ? 'dryrun' : 'overview',
+    initialPreviewRule ? 'rule_preview' : initialReceipt || dryRunReceipt ? 'dryrun' : 'overview',
   );
   const [rippleSeq, setRippleSeq] = useState(0);
   const [inspectorOpen, setInspectorOpen] = useState(defaultInspectorOpen);

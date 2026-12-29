@@ -198,6 +198,14 @@ export function buildDelegationTraceFrameFromReceipt(
     }
   }
 
+  const hasVerify =
+    Boolean(receipt.verifyReviewerRoleId || receipt.verifyReviewerRoleName) &&
+    !isIde &&
+    !(receipt.executionMode === 'direct_specialist' && receipt.readOnly);
+  if (hasVerify && selNode === 'cr') {
+    selNode = 'be';
+  }
+
   const entryTone: NodeVisualTone = isConversation ? 'add' : 'active';
   const routerTone: NodeVisualTone = isConversation ? 'add' : 'active';
   const execTone: NodeVisualTone =
@@ -295,11 +303,6 @@ export function buildDelegationTraceFrameFromReceipt(
       beat: 3,
     },
   ];
-
-  const hasVerify =
-    Boolean(receipt.verifyReviewerRoleId || receipt.verifyReviewerRoleName) &&
-    !isIde &&
-    !(receipt.executionMode === 'direct_specialist' && receipt.readOnly);
 
   const { maxBeat, usedReason: finalUsedReason } = appendDeliveryTopologyEdges({
     receipt,
