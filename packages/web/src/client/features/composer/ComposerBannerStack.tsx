@@ -161,7 +161,7 @@ export function ComposerBannerStack({
               variant={recoveryEngine !== null ? 'ghost' : 'default'}
               onClick={() => onOpenSettings('engines', { adapterId: activeEngineProbe.adapterId })}
             >
-              检查引擎
+              连接引擎
             </Button>
           </div>
         </section>
@@ -179,7 +179,7 @@ export function ComposerBannerStack({
               variant="default"
               onClick={() => onOpenSettings('engines')}
             >
-              检查引擎
+              连接引擎
             </Button>
           </div>
         </section>

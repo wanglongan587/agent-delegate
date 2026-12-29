@@ -423,7 +423,7 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
     );
   });
 
-  it('A4: sends per-message adapterOverride/modelOverride/effortOverride when manually overridden in auto-routing mode', async () => {
+  it('applies a role and cross-engine model for one turn, then resumes the pinned overrides', async () => {
     const postedBodies: Array<Record<string, unknown>> = [];
     const patchedBodies: Array<Record<string, unknown>> = [];
     const overriddenChannel: Channel = {
@@ -444,7 +444,7 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
             return new Response(
               JSON.stringify({
                 message: {
-                  id: 101,
+                  id: 100 + postedBodies.length,
                   channelId: AUTO_CHANNEL.id,
                   senderType: 'user',
                   senderAgentId: null,
@@ -495,30 +495,40 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
 
     await dom.render(createElement(CenterStream));
     assert.ok(
-      dom.container.textContent?.includes('手选 Codex · gpt-6.3-astra'),
+      dom.container.textContent?.includes('Codex · gpt-6.3-astra'),
       'Composer pill must explicitly display manual engine/model override in auto-routing mode',
     );
 
     const sendBtn = Array.from(dom.container.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === '发送',
     )!;
-    await act(async () => {
-      sendBtn.dispatchEvent(
-        new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }),
-      );
-      await new Promise((r) => setTimeout(r, 20));
-    });
+    const click = async (selector: string) => {
+      const button = globalThis.document.querySelector<HTMLButtonElement>(selector);
+      assert.ok(button, selector);
+      await act(async () => button.click());
+    };
+    await click('.composer-role-trigger');
+    await click('[data-role-id="ag_mp"]');
+    await click('.composer-role-trigger');
+    await click('[data-picker-target="models"]');
+    await click('[data-model-id="claude-sonnet-4-6"]');
+    await act(async () => sendBtn.click());
+    assert.deepEqual(postedBodies[0]!['mentionedAgentIds'], ['ag_mp']);
+    assert.equal(postedBodies[0]!['adapterOverride'], 'claude-code');
+    assert.equal(postedBodies[0]!['modelOverride'], 'claude-sonnet-4-6');
+    assert.equal(postedBodies[0]!['effortOverride'], undefined);
+    assert.equal(dom.container.querySelector('.composer-turn-tag'), null);
 
-    assert.equal(postedBodies.length, 1);
-    assert.equal(postedBodies[0]!['adapterOverride'], 'codex');
-    assert.equal(postedBodies[0]!['modelOverride'], 'gpt-6.3-astra');
-    assert.equal(postedBodies[0]!['effortOverride'], 'xhigh');
-    assert.equal(
-      patchedBodies.length,
-      1,
-      'One-turn manual override should clear back to auto-routing after send',
-    );
-    assert.equal(patchedBodies[0]!['sessionAdapterOverride'], null);
+    await act(async () => {
+      useChatStore.setState({ draftByChannelId: { [overriddenChannel.id]: '继续检查' } });
+    });
+    await act(async () => sendBtn.click());
+    assert.equal(postedBodies.length, 2);
+    assert.equal(postedBodies[1]!['mentionedAgentIds'], undefined);
+    assert.equal(postedBodies[1]!['adapterOverride'], 'codex');
+    assert.equal(postedBodies[1]!['modelOverride'], 'gpt-6.3-astra');
+    assert.equal(postedBodies[1]!['effortOverride'], 'xhigh');
+    assert.equal(patchedBodies.length, 0, 'A pinned channel model survives a successful send');
   });
 
   it('A4 + Issue 1 lifecycle: picking a model in auto-routing binds sessionAdapterOverride, run.completed prunes inbox running state immediately, and run.aborted clears live pending receipt', async () => {
@@ -579,6 +589,11 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
       await new Promise((r) => setTimeout(r, 10));
     });
 
+    await act(async () => {
+      globalThis.document
+        .querySelector<HTMLButtonElement>('[data-picker-target="models"]')!
+        .click();
+    });
     const astraBtn = globalThis.document.querySelector<HTMLButtonElement>(
       '[data-model-id="gpt-6.3-astra"]',
     )!;
@@ -587,6 +602,11 @@ describe('Issue 1 & Issue 2 regressions: zero empty composer banner, immediate d
       astraBtn.dispatchEvent(
         new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }),
       );
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(patches.length, 0);
+    await act(async () => {
+      globalThis.document.querySelector<HTMLButtonElement>('[aria-label="固定模型"]')!.click();
       await new Promise((r) => setTimeout(r, 20));
     });
     assert.equal(patches.length, 1);

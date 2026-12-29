@@ -75,9 +75,9 @@ async function sendHello(page) {
   await waitForTurnIdle(page);
 }
 
-async function openEngineMenu(page) {
+async function openRoleMenu(page) {
   await page.locator('#composer-mount button.capsule-btn').first().click();
-  const menu = page.locator('[role="menu"][aria-label="选择智能体与本会话模型"]');
+  const menu = page.locator('[role="menu"][aria-label="选择角色与模型"]');
   await menu.waitFor({ state: 'visible' });
   return menu;
 }
@@ -235,15 +235,24 @@ try {
       report.channelsAtFirstChannel[0].sessionModelOverride.length > 0,
     'New-chat engine fallback must pin an explicit model',
   );
-  let menu = await openEngineMenu(page);
-  const codexChoice = menu.locator('button.engine-choice[data-adapter-id="codex"]');
-  const piChoice = menu.locator('button.engine-choice[data-adapter-id="pi"]');
-  assert.equal(await codexChoice.isDisabled(), true);
-  assert.match(await codexChoice.innerText(), /额度耗尽/);
+  const menu = await openRoleMenu(page);
+  const codexRole = menu.locator('[data-role-id]', { hasText: 'Codex' }).first();
+  assert.equal(await codexRole.isDisabled(), true);
+  assert.match(await codexRole.innerText(), /额度耗尽/);
+  await menu.getByRole('menuitem', { name: '指定模型' }).click();
+  await menu.getByRole('group', { name: '选择模型' }).waitFor();
+  assert.equal(await menu.locator('[data-adapter-id="codex"]').count(), 0);
+  const piChoice = menu.locator('[data-adapter-id="pi"][aria-checked="true"]');
   assert.equal(await piChoice.isEnabled(), true);
-  assert.equal(await piChoice.getAttribute('aria-checked'), 'true');
+  assert.equal(
+    await piChoice.getAttribute('data-model-id'),
+    report.channelsAtFirstChannel[0].sessionModelOverride,
+  );
   await page.screenshot({ path: path.join(OUT_DIR, '01-new-chat-pi.png'), fullPage: true });
   await page.keyboard.press('Escape');
+  await codexRole.waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
   await sendHello(page);
   await waitForGlobalIdle(page);
   assert.equal(await page.locator('#center-stream .turn-entry--system').count(), 0);

@@ -805,7 +805,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
         {
           method: 'PATCH',
           path: '/api/channels/ch_unassigned',
-          body: { defaultRoleId: 'ag_new_planner', plannerAgentId: 'ag_new_planner' },
+          body: { plannerAgentId: 'ag_new_planner' },
         },
         {
           method: 'POST',
@@ -816,6 +816,10 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       assert.equal(composer.value, '');
       assert.match(dom.container.textContent ?? '', /你好/);
       assert.match(dom.container.textContent ?? '', /请先分析仓库结构/);
+      const trigger = dom.container.querySelector('.composer-role-trigger');
+      assert.ok(trigger);
+      assert.equal(trigger.querySelector('[aria-label="已固定"]'), null);
+      assert.equal(trigger.querySelector('.capsule-role-label')?.textContent, '默认智能体 (Codex)');
       assert.equal(scans, 2);
     } finally {
       await dom.cleanup();

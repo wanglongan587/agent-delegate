@@ -96,7 +96,7 @@
     color: var(--text-muted);
   }
 
-  /* 3. Ora Desktop–inspired Agent/Model pill & single-column layered picker */
+  /* 3. Composer role and model picker */
   .engine-brand-icon {
     display: block;
     flex-shrink: 0;
@@ -161,7 +161,7 @@
     display: flex;
     flex-direction: column;
     gap: 0;
-    overflow: hidden;
+    overflow-y: auto;
     overscroll-behavior: contain;
     transition:
       opacity var(--duration-fast) var(--ease-out-rapid),
@@ -238,8 +238,8 @@
   .composer-picker-mono {
     display: inline-grid;
     place-items: center;
-    min-width: 20px;
-    height: 20px;
+    min-width: 26px;
+    height: 26px;
     padding: 0 4px;
     border-radius: var(--r-xs);
     background-color: var(--bg-sunken);
@@ -269,115 +269,68 @@
     text-overflow: ellipsis;
   }
 
-  .composer-picker-chevron {
-    color: var(--text-muted);
-    flex-shrink: 0;
+  .composer-turn-choices {
+    display: contents;
   }
 
-  /* Single-row horizontal engine switcher */
-  .composer-role-menu .engine-choice-list.composer-engine-tabs {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    margin: 2px 2px 4px;
-    border-radius: var(--r-sm);
-    background-color: var(--bg-sunken);
-    flex-shrink: 0;
+  .center-stream .composer-shell-main .ui-composer-shell__anchors-left:has(.composer-turn-tag) {
+    flex-wrap: wrap;
   }
 
-  .composer-role-menu .pop-item.engine-choice.composer-engine-tab {
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 0;
-    height: 28px;
-    min-height: 28px;
-    padding: 0 5px;
-    gap: 4px;
+  .center-stream .composer-shell-main:has(.composer-turn-tag) .ui-composer-shell__anchors-right {
+    flex-shrink: 0;
+    align-self: flex-start;
+  }
+
+  .composer-turn-tag {
     display: inline-flex;
-    flex-direction: row;
     align-items: center;
-    justify-content: center;
-    border-radius: var(--r-xs);
-    border: 1px solid transparent;
-    background-color: transparent;
-    color: var(--text-secondary);
-    font-size: var(--fs-code);
-    line-height: 1;
-    white-space: nowrap;
-    transition:
-      background-color var(--duration-fast) var(--ease-out-rapid),
-      border-color var(--duration-fast) var(--ease-out-rapid),
-      color var(--duration-fast) var(--ease-out-rapid),
-      box-shadow var(--duration-fast) var(--ease-out-rapid);
-  }
-
-  .composer-role-menu .pop-item.engine-choice.composer-engine-tab:hover:not(:disabled) {
-    background-color: var(--bg-intent-hover);
-    color: var(--text-primary);
-  }
-
-  .composer-role-menu .pop-item.engine-choice.composer-engine-tab.is-selected {
-    background-color: var(--bg-surface);
-    border-color: var(--border-hairline);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-btn);
-    font-weight: 500;
-  }
-
-  .composer-role-menu .pop-item.engine-choice.composer-engine-tab:disabled {
-    opacity: 0.42;
-    cursor: not-allowed;
-  }
-
-  .composer-engine-tab__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* Conditional temporary adapter override notice */
-  .composer-picker-override-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    height: 24px;
-    padding: 2px 8px 4px;
-    font-size: var(--fs-code);
-    color: var(--text-muted);
-    flex-shrink: 0;
-  }
-
-  .composer-picker-override-text {
+    gap: 5px;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .composer-picker-inline-action {
-    padding: 0 4px;
-    border: none;
-    border-radius: var(--r-2xs);
-    background-color: transparent;
-    color: var(--text-secondary);
+    max-width: 100%;
+    border-radius: var(--r-md);
+    padding: 0 4px 0 9px;
+    background-color: var(--accent-soft);
+    color: var(--accent);
     font-size: var(--fs-code);
-    font-weight: 500;
-    white-space: nowrap;
-    flex-shrink: 0;
-    cursor: pointer;
-    transition:
-      color var(--duration-fast) var(--ease-out-rapid),
-      background-color var(--duration-fast) var(--ease-out-rapid);
+    line-height: 1.4;
   }
 
-  .composer-picker-inline-action:hover:not(:disabled) {
-    color: var(--text-primary);
+  .composer-turn-tag span {
+    overflow-wrap: anywhere;
+    min-width: 0;
+    padding: 5px 0;
+  }
+
+  .composer-turn-tag small,
+  .composer-turn-tag button {
+    font: inherit;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .composer-turn-tag button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 4px;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    border-radius: var(--r-xs);
+  }
+
+  .composer-turn-tag button:hover {
     background-color: var(--bg-intent-hover);
   }
 
-  /* Ghost search input */
+  .composer-switch-note {
+    padding: 4px 18px;
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
   .composer-model-search-wrap {
     position: relative;
     display: flex;
@@ -395,8 +348,8 @@
 
   .composer-model-search {
     width: 100%;
-    height: 30px;
-    padding: 0 8px 0 28px;
+    height: 36px;
+    padding: 0 8px 0 30px;
     border-radius: var(--r-sm);
     border: 1px solid transparent;
     background-color: var(--bg-sunken);
@@ -422,8 +375,8 @@
   .composer-model-list.composer-picker-list,
   .composer-picker-role-list {
     flex: 1 1 auto;
-    min-height: 0;
-    max-height: 236px;
+    min-height: 80px;
+    max-height: 270px;
     overflow-y: auto;
     overscroll-behavior: contain;
     display: flex;

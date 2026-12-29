@@ -1249,63 +1249,45 @@ describe('M2 Stream & Settings Components', () => {
       assert.ok(roleCapsule);
       await dom.click(roleCapsule);
 
-      const rolePopover = dom.container.querySelector('[aria-label="选择智能体与本会话模型"]');
-      assert.ok(rolePopover);
-      assert.equal((rolePopover.textContent ?? '').includes('主控委派角色'), false);
-      assert.equal((rolePopover.textContent ?? '').includes('专项直连角色'), false);
-      assert.equal(rolePopover.querySelector('input[type="text"]'), null);
-
-      const effortButtons = Array.from(
-        rolePopover.querySelectorAll('[aria-label="本会话推理强度覆盖"] button'),
-      ).map((b) => b.textContent?.trim());
-      assert.deepEqual(effortButtons, ['低', '中', '高']);
-
-      // Select Pi Fast Explorer from roles sub-view -> sets both defaultRoleId and plannerAgentId cleanly; returns to main & stays open
-      const roleViewTrigger1 = rolePopover.querySelector(
-        '[data-testid="composer-role-view-trigger"]',
+      const pick = async (selector: string) => {
+        const el = dom.container.querySelector(selector);
+        assert.ok(el, selector);
+        await dom.click(el);
+      };
+      const efforts = async () => {
+        await pick('[data-picker-target="models"]');
+        await pick('[data-picker-target="effort"]');
+        const result = Array.from(dom.container.querySelectorAll('[data-effort]'), (b) =>
+          b.textContent?.trim(),
+        );
+        await pick('[data-picker-back]');
+        await pick('[data-picker-back]');
+        return result;
+      };
+      assert.deepEqual(await efforts(), ['默认', '低', '中', '高']);
+      await pick('[data-role-id="ag_pi_spec"]');
+      assert.equal(
+        calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/api/channels/ch_comp')),
+        false,
       );
-      assert.ok(roleViewTrigger1);
-      await dom.click(roleViewTrigger1);
-      const piItem = Array.from(rolePopover.querySelectorAll('button.pop-item')).find((b) =>
-        b.textContent?.includes('Pi Fast Explorer'),
-      );
-      assert.ok(piItem);
-      await dom.click(piItem);
+      await pick('[aria-label="固定角色"]');
       assert.ok(
         calls.some(
           (c) =>
             c.method === 'PATCH' &&
             c.url.endsWith('/api/channels/ch_comp') &&
-            (c.body as { defaultRoleId?: string; plannerAgentId?: string | null })
-              ?.defaultRoleId === 'ag_pi_spec' &&
-            (c.body as { plannerAgentId?: string | null })?.plannerAgentId === 'ag_pi_spec',
+            (c.body as { defaultRoleId: string }).defaultRoleId === 'ag_pi_spec',
         ),
       );
-
-      // Popover remains open on main view after role click -> pi immediately shows 极高; switch back to Main Planner
-      const rolePopover2 = dom.container.querySelector('[aria-label="选择智能体与本会话模型"]')!;
-      assert.ok(rolePopover2, 'Popover stays open after selecting a role row');
-      const piEfforts = Array.from(
-        rolePopover2.querySelectorAll('[aria-label="本会话推理强度覆盖"] button'),
-      ).map((b) => b.textContent?.trim());
-      assert.deepEqual(piEfforts, ['低', '中', '高', '极高']);
-
-      const roleViewTrigger2 = rolePopover2.querySelector(
-        '[data-testid="composer-role-view-trigger"]',
-      );
-      assert.ok(roleViewTrigger2);
-      await dom.click(roleViewTrigger2);
-      const orchItem = Array.from(rolePopover2.querySelectorAll('button.pop-item')).find((b) =>
-        b.textContent?.includes('Main Planner'),
-      );
-      assert.ok(orchItem);
-      await dom.click(orchItem);
+      await pick('.composer-role-trigger');
+      assert.deepEqual(await efforts(), ['默认', '低', '中', '高', '极高']);
+      await pick('[data-role-id="ag_orch"]');
+      await pick('[aria-label="固定角色"]');
       assert.ok(
         calls.some(
           (c) =>
             c.method === 'PATCH' &&
-            c.url.endsWith('/api/channels/ch_comp') &&
-            (c.body as { plannerAgentId?: string | null })?.plannerAgentId === 'ag_orch',
+            (c.body as { defaultRoleId: string }).defaultRoleId === 'ag_orch',
         ),
       );
 

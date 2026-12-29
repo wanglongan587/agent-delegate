@@ -76,6 +76,11 @@ export function useComposerOverlayPlacement({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
+      const back = roleMenuRef.current?.querySelector<HTMLButtonElement>('[data-picker-back]');
+      if (back) {
+        back.click();
+        return;
+      }
       onCloseRolePop();
       if (isElementFocusable(roleTriggerRef.current)) {
         roleTriggerRef.current.focus();
@@ -109,7 +114,9 @@ export function useComposerOverlayPlacement({
     }
     roleOpenFromKeyboardRef.current = false;
     globalThis.requestAnimationFrame?.(() => {
-      roleMenuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+      roleMenuRef.current
+        ?.querySelector<HTMLElement>('input:not(:disabled),button:not(:disabled)')
+        ?.focus();
     });
   }, [rolePopOpen, roleMenuRef, roleOpenFromKeyboardRef]);
 
