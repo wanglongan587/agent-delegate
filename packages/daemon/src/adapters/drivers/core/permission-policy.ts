@@ -383,15 +383,25 @@ function isBareGitStashCommand(cmd: string | undefined, depth = 0): boolean {
     if (m[3]) segs.push([]);
     else
       segs[segs.length - 1]!.push(
-        m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[4] ?? ''),
+        m[1] !== undefined ? m[1].replace(/\\(["\\])/g, '$1') : (m[2] ?? m[4] ?? ''),
       );
   }
   for (const tokens of segs) {
     let idx = 0;
+    let inEnv = false;
     while (idx < tokens.length) {
-      const b = tokens[idx]!.split(/[\\/]/).pop()?.toLowerCase() ?? '';
-      if (b === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]!)) idx += 1;
-      else break;
+      const tok = tokens[idx]!;
+      const b = tok.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+      if (b === 'env') {
+        inEnv = true;
+        idx += 1;
+      } else if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+        idx += 1;
+      } else if (inEnv && tok.startsWith('-')) {
+        idx += /^-(?:[uCS]|-(?:unset|chdir|split-string))$/.test(tok) ? 2 : 1;
+      } else {
+        break;
+      }
     }
     const head = tokens[idx]?.split(/[\\/]/).pop()?.toLowerCase() ?? '';
     if (head === 'git' || head === 'git.exe') {
