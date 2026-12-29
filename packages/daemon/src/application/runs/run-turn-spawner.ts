@@ -31,6 +31,7 @@ import type {
 import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { McpSessionServerPort } from '../../ports/runtime.js';
 import type { MountedOverlayPortResult, SessionOverlayPort } from '../../ports/workspace-vcs.js';
+import type { WorktreeSlotIsolationPort } from '../../ports/worktree-isolation.js';
 import {
   assertRunCwdUsable,
   isSkillIdMountFault,
@@ -522,6 +523,7 @@ export function invokeDriverStartTurn(params: {
   readonly mounter: SessionOverlayPort;
   readonly onBeforeWritableTurn:
     ((context: BeforeWritableTurnContext) => Promise<void> | void) | undefined;
+  readonly worktreeSlotIsolation?: WorktreeSlotIsolationPort | undefined;
   readonly abortController: AbortController;
 }): DriverTurnHandle {
   const { setup, mounted, internalOpts } = params;
@@ -529,6 +531,19 @@ export function invokeDriverStartTurn(params: {
   const { sb, record } = mounted;
   const effectiveSystemPrompt =
     sb.systemPromptContent.length > 0 ? sb.systemPromptContent : req.systemPrompt;
+  const baseEnv = mergeOperatorBinaryOverrides(sb.env, process.env, [
+    params.daemonToken,
+    sb.sessionMcpToken,
+  ]);
+  const slotTarget =
+    internalOpts?.worktreePath ?? (setup.effectiveSubtaskId !== null ? effectiveCwd : undefined);
+  const turnEnv =
+    params.worktreeSlotIsolation !== undefined &&
+    workspaceBound &&
+    slotTarget !== undefined &&
+    (setup.effectiveSubtaskId !== null || internalOpts?.worktreePath != null)
+      ? { ...baseEnv, ...params.worktreeSlotIsolation.getWorktreeSlotEnv(slotTarget).env }
+      : baseEnv;
 
   return setup.driver.startTurn({
     runId,
@@ -574,10 +589,7 @@ export function invokeDriverStartTurn(params: {
     mcpConfigPath: sb.mcpConfigPath,
     ...(sb.mcpUrl !== undefined ? { mcpEndpointUrl: sb.mcpUrl } : {}),
     sessionMcpToken: sb.sessionMcpToken,
-    env: mergeOperatorBinaryOverrides(sb.env, process.env, [
-      params.daemonToken,
-      sb.sessionMcpToken,
-    ]),
+    env: turnEnv,
     persistentSession: setup.hasExplicitSession && params.keepCompletedSessions,
     signal: params.abortController.signal,
     sessionSlotReleaseGate: mounted.sessionGate,

@@ -325,4 +325,52 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
     }
     assert.ok((evalBash('npm pkg set scripts.test="node x.js"').warnings ?? []).length > 0);
   });
+
+  it('PR-1C: blocks bare git stash and subcommands when isSubtaskTurn === true while allowing planner/non-subtask turns', () => {
+    const cwd = 'D:\\project\\agent-delegate';
+    const blockedCommands = [
+      'git stash',
+      'git stash push -u',
+      'git stash pop',
+      'git stash save "wip"',
+      'git stash apply',
+      'git stash drop',
+      'git stash list',
+      'git stash clear',
+      'git -C . stash push',
+      'git --git-dir .git stash',
+      'git --work-tree . stash',
+      'sh -c "git stash"',
+      "bash -lc 'git stash -u'",
+      'cmd /c "git stash"',
+      'pwsh -Command "git stash"',
+      'env -i bash -c "git stash"',
+      'env -u HOME git stash',
+      '"C:\\Program Files\\Git\\cmd\\git.exe" stash',
+      'pnpm test && git stash',
+    ];
+    for (const command of blockedCommands) {
+      for (const trustMode of ['strict', 'sandbox_smart', 'full_trust'] as const) {
+        const res = evaluatePermissionPolicy({
+          toolName: 'Bash',
+          rawInput: { command },
+          context: { cwd, trustMode, isSubtaskTurn: true },
+        });
+        assert.equal(res.decision, 'deny', `isSubtaskTurn=true in ${trustMode}: ${command}`);
+      }
+      const plannerRes = evaluatePermissionPolicy({
+        toolName: 'Bash',
+        rawInput: { command },
+        context: { cwd, trustMode: 'sandbox_smart' },
+      });
+      assert.equal(plannerRes.decision, 'allow', `non-subtask turn must allow: ${command}`);
+    }
+
+    const safeGitRes = evaluatePermissionPolicy({
+      toolName: 'Bash',
+      rawInput: { command: 'git status && git commit -m "avoid git stash"' },
+      context: { cwd, trustMode: 'sandbox_smart', isSubtaskTurn: true },
+    });
+    assert.equal(safeGitRes.decision, 'allow');
+  });
 });

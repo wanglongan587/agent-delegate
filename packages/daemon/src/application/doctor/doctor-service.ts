@@ -15,6 +15,11 @@ import type {
   CodexQuotaClientPort as CodexQuotaClient,
   CommandProbeRunnerPort,
 } from '../../ports/host-probe.js';
+import {
+  type DoctorControlProbeResult,
+  type DoctorControlProbesReport,
+  runDoctorControlProbes,
+} from './doctor-control-probes.js';
 
 export const DEFAULT_DOCTOR_PROBE_TIMEOUT_MS = 10_000;
 
@@ -124,6 +129,13 @@ export class DoctorService {
   /** Latest completed report, or `null` before the first successful scan. */
   getCachedReport(): DoctorReport | null {
     return this.cached;
+  }
+
+  /** Executes deterministic zero-I/O empty-diff and planted-bug regression control probes. */
+  runControlProbes(): DoctorControlProbesReport {
+    const report: DoctorControlProbesReport = runDoctorControlProbes();
+    const _probeCheck: readonly DoctorControlProbeResult[] = report.probes;
+    return { ok: report.ok, probes: _probeCheck };
   }
 
   /** Signal aborted synchronously when `dispose()` is invoked (used to cascade shutdown to `ModelProbeService`). */
@@ -446,7 +458,8 @@ export class DoctorService {
 
     const readyAdapterCount = countReadyAdapters(enriched);
     const totalAdapterCount = enriched.length;
-    const ok = computeDoctorOk({ git, adapters: enriched });
+    const controlProbes = this.runControlProbes();
+    const ok = computeDoctorOk({ git, adapters: enriched }) && controlProbes.ok;
     return DoctorReportSchema.parse({
       ok,
       scannedAt: this.now(),

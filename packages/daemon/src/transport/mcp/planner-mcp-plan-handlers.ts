@@ -2,6 +2,8 @@ import {
   EntityIdSchema,
   type ExecutionPlan,
   findAllowPathOverlaps,
+  findSerializationGuidance,
+  formatSerializationGuidance,
   type ListRosterAgentsInput,
   type ListRosterAgentsOutput,
   type PlannerChannel,
@@ -144,23 +146,33 @@ export async function handleProposePlan(
   }
   deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
 
-  const overlaps = findAllowPathOverlaps(
-    input.subtasks.map((st) => ({
-      id: st.id,
-      allowPaths: st.allowPaths,
-      dependsOn: st.dependsOn,
-      readOnly: isSubtaskAssigneeReadOnly(deps.rosterAgentsRepo, st.assigneeRosterId),
-    })),
-  );
+  const overlapNodes = input.subtasks.map((st) => ({
+    id: st.id,
+    allowPaths: st.allowPaths,
+    dependsOn: st.dependsOn,
+    readOnly: isSubtaskAssigneeReadOnly(deps.rosterAgentsRepo, st.assigneeRosterId),
+  }));
+  const overlaps = findAllowPathOverlaps(overlapNodes);
   if (overlaps.length > 0) {
-    rejectProposalForAllowPathOverlap(deps, {
-      channelId: channel.id,
-      workspaceId: channel.workspaceId,
-      plannerAgentId,
-      overlaps,
-      planStillExists: false,
-      now,
-    });
+    const serializationGuidance = findSerializationGuidance(overlapNodes, overlaps);
+    try {
+      rejectProposalForAllowPathOverlap(deps, {
+        channelId: channel.id,
+        workspaceId: channel.workspaceId,
+        plannerAgentId,
+        overlaps,
+        planStillExists: false,
+        now,
+      });
+    } catch (err) {
+      if (err instanceof Error && serializationGuidance.length > 0) {
+        Object.assign(err, {
+          serializationGuidance,
+          serializationGuidanceSummary: formatSerializationGuidance(serializationGuidance),
+        });
+      }
+      throw err;
+    }
   }
 
   const existingPlans = deps.executionPlansRepo.listByChannel(channel.id);
@@ -457,14 +469,25 @@ export async function handleUpdatePlanDag(
   ];
   const dagOverlaps = findAllowPathOverlaps(resulting);
   if (dagOverlaps.length > 0) {
-    rejectProposalForAllowPathOverlap(deps, {
-      channelId: plan.plannerChannelId,
-      workspaceId: plan.workspaceId,
-      plannerAgentId: plan.plannerAgentId,
-      overlaps: dagOverlaps,
-      planStillExists: true,
-      now,
-    });
+    const serializationGuidance = findSerializationGuidance(resulting, dagOverlaps);
+    try {
+      rejectProposalForAllowPathOverlap(deps, {
+        channelId: plan.plannerChannelId,
+        workspaceId: plan.workspaceId,
+        plannerAgentId: plan.plannerAgentId,
+        overlaps: dagOverlaps,
+        planStillExists: true,
+        now,
+      });
+    } catch (err) {
+      if (err instanceof Error && serializationGuidance.length > 0) {
+        Object.assign(err, {
+          serializationGuidance,
+          serializationGuidanceSummary: formatSerializationGuidance(serializationGuidance),
+        });
+      }
+      throw err;
+    }
   }
 
   const workspace = deps.workspacesRepo.findById(plan.workspaceId);

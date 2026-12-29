@@ -8,6 +8,7 @@ import type {
   PrCommandRunner,
   RepoStateInspection,
 } from '../../ports/worktree.js';
+import type { WorktreeSlotEnv } from '../../ports/worktree-isolation.js';
 
 export const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
@@ -34,6 +35,7 @@ export interface WorktreeManagerOptions {
   readonly hookTimeoutMs?: number;
   readonly commandTimeoutMs?: number;
   readonly maxDiffBytes?: number;
+  readonly maxCompileConcurrencyPerWorkspace?: number;
   readonly prCommandRunner?: PrCommandRunner;
   readonly stopWin32ProcessTreeFn?: typeof stopWin32ProcessTree;
 }
@@ -95,7 +97,16 @@ export interface WorktreeRuntimeContext {
     readonly errorCode: 'WORKTREE_INIT_HOOK_FAILED' | 'VERIFY_COMMAND_FAILED';
     readonly statusCode: number;
     readonly label: string;
+    readonly envOverrides?: Readonly<Record<string, string | undefined>>;
   }) => Promise<void>;
+  readonly runShellCommandCapture: (input: {
+    readonly command: string;
+    readonly cwd: string;
+    readonly timeoutMs: number;
+    readonly envOverrides?: Readonly<Record<string, string | undefined>>;
+  }) => Promise<{ readonly exitCode: number; readonly outputTail: string }>;
+  readonly getWorktreeSlotEnv: (worktreePath: string) => WorktreeSlotEnv;
+  readonly acquireWorkspaceCompileLock: (workspaceId: string) => Promise<() => void>;
   readonly runPrCommandDefault: (invocation: PrCommandInvocation) => Promise<PrCommandResult>;
   readonly resolvePlanRefOrHead: (
     repoDir: string,
