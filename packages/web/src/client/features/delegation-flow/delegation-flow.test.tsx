@@ -10,6 +10,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
+import { AppTopologyModal } from '../../app/AppTopologyModal.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { TaskRoutingReceiptBar } from '../roster-library/index.js';
 import { DelegationFlowPanel, DelegationLiveSidebar } from './index.js';
@@ -256,6 +257,7 @@ async function mountDom() {
     useAppStore.setState({
       topologySidebarOpen: false,
       pinnedTopologySelection: null,
+      topologyModalState: null,
       latestRoutingReceiptByChannelId: {},
     });
   };
@@ -905,6 +907,7 @@ describe('delegation-flow trace model & geometry', () => {
           messages: [persistedMsg],
           channelLiveStreams: [],
         }),
+        createElement(AppTopologyModal),
       ),
     );
     assert.ok(dom.container.textContent?.includes('直派 + 复核'));
@@ -1028,14 +1031,19 @@ describe('delegation-flow trace model & geometry', () => {
       });
     });
     await dom.render(
-      createElement(TaskRoutingReceiptBar, {
-        receipt: RECEIPT_MANUAL_OVERRIDE,
-        turnStatus: 'running',
-        isolationMode: 'local',
-        startedAt: NOW,
-        channelId: PLANNER_CHANNEL.id,
-        messageId: 99,
-      }),
+      createElement(
+        'div',
+        null,
+        createElement(TaskRoutingReceiptBar, {
+          receipt: RECEIPT_MANUAL_OVERRIDE,
+          turnStatus: 'running',
+          isolationMode: 'local',
+          startedAt: NOW,
+          channelId: PLANNER_CHANNEL.id,
+          messageId: 99,
+        }),
+        createElement(AppTopologyModal),
+      ),
     );
     await dom.click(
       dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-open-topology"]')!,
@@ -1404,6 +1412,7 @@ describe('delegation-flow trace model & geometry', () => {
           messages: [persistedMsg],
           channelLiveStreams: [],
         }),
+        createElement(AppTopologyModal),
       ),
     );
 
@@ -1456,14 +1465,19 @@ describe('delegation-flow trace model & geometry', () => {
       verifyReviewerRoleName: null,
     };
     await dom.render(
-      createElement(TaskRoutingReceiptBar, {
-        receipt: noVerifyReceipt,
-        turnStatus: 'completed',
-        isolationMode: 'local',
-        startedAt: NOW,
-        channelId: PLANNER_CHANNEL.id,
-        messageId: 78,
-      }),
+      createElement(
+        'div',
+        null,
+        createElement(TaskRoutingReceiptBar, {
+          receipt: noVerifyReceipt,
+          turnStatus: 'completed',
+          isolationMode: 'local',
+          startedAt: NOW,
+          channelId: PLANNER_CHANNEL.id,
+          messageId: 78,
+        }),
+        createElement(AppTopologyModal),
+      ),
     );
     await dom.click(
       dom.container.querySelector<HTMLButtonElement>('[data-act="receipt-open-topology"]')!,

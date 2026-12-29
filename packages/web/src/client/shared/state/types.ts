@@ -24,6 +24,7 @@ import type {
   Skill,
   SkillDetail,
   SubtaskLogsResponse,
+  TaskRoutingGroup,
   TaskRoutingReceipt,
   ToolCategory,
   Workspace,
@@ -138,6 +139,21 @@ export interface PinnedTopologySelection {
   readonly messageId?: number | null;
 }
 
+export interface ConversationTopologyModalState {
+  readonly mode?: 'conversation' | 'studio';
+  readonly group?: TaskRoutingGroup | null;
+  readonly channelId: string | null;
+  readonly receipt: TaskRoutingReceipt;
+  readonly turnStatus: 'running' | 'completed' | 'failed' | 'dryrun';
+  readonly isolationMode: 'local' | 'worktree';
+  readonly startedAt: string | null;
+  readonly messageId: number | null;
+  readonly hidePinAction: boolean;
+  readonly followLive: boolean;
+  readonly runId: string | null;
+  readonly baselineMessageId: number | null;
+}
+
 export interface AppStoreSnapshot {
   readonly token: string | null;
   readonly authStatus: AuthStatus;
@@ -171,6 +187,7 @@ export interface AppStoreSnapshot {
   readonly diffPaneWidth: number;
   readonly topologySidebarOpen: boolean;
   readonly pinnedTopologySelection: PinnedTopologySelection | null;
+  readonly topologyModalState: ConversationTopologyModalState | null;
   readonly scopedDiffsByKey: Readonly<Record<string, ScopedDiffResponse>>;
   readonly scopedDiffStatsByKey: Readonly<Record<string, ScopedDiffResponse>>;
   readonly scopedDiffFullByKey: Readonly<Record<string, ScopedDiffResponse>>;

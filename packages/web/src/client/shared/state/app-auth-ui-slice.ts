@@ -42,6 +42,8 @@ type AppAuthUiSliceKeys =
   | 'openTopologySidebar'
   | 'closeTopologySidebar'
   | 'clearPinnedTopologySelection'
+  | 'openTopologyModal'
+  | 'closeTopologyModal'
   | 'setComposerDraft'
   | 'setFocusedDiffFilePath'
   | 'setWorkspaceImportOpen'
@@ -362,6 +364,14 @@ export function buildAppAuthUiSlice(
 
     clearPinnedTopologySelection() {
       set({ pinnedTopologySelection: null });
+    },
+
+    openTopologyModal(topologyModalState) {
+      set({ topologyModalState });
+    },
+
+    closeTopologyModal() {
+      set({ topologyModalState: null });
     },
 
     setComposerDraft(composerDraft) {
