@@ -107,6 +107,8 @@ export interface MergeGateInput {
   readonly bulkAck: boolean;
   readonly decisionFingerprint?: string | null;
   readonly bulkAckFingerprint?: string | null;
+  readonly highRiskFuseTriggered?: boolean;
+  readonly highRiskFuseSignedOff?: boolean;
   readonly truncated?: boolean;
   readonly pendingWriteCount?: number;
   readonly baselineMode?: 'clean_head' | 'dirty_snapshot' | null;
@@ -153,6 +155,8 @@ export function resolveFullMergeGate(input: MergeGateInput): MergeGate {
       return deny(`与 ${tb} 有冲突（${input.conflictFiles.join('、')}）${ahead}，先解冲突`);
     }
   }
+  if (input.highRiskFuseTriggered && !input.highRiskFuseSignedOff)
+    return deny('命中高危 Diff 熔断，需要人工逐项签字确认');
   if (input.totals.pending > 0) return deny(`还有 ${input.totals.pending} 个 hunk 未决定`);
   if (input.totals.accepted === 0) return deny('没有可合入的改动');
   if (input.verifyFailedCount > 0) {

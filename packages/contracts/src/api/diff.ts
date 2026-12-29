@@ -124,6 +124,8 @@ export const WorkspaceApplyRequestSchema = z.object({
   bulkAck: z.boolean().optional(),
   bulkAckFingerprint: NonEmptyStringSchema.optional(),
   forceMergeReason: NonEmptyStringSchema.optional(),
+  highRiskFuseAck: z.boolean().optional(),
+  highRiskFuseFingerprint: NonEmptyStringSchema.optional(),
 });
 export type WorkspaceApplyRequest = z.infer<typeof WorkspaceApplyRequestSchema>;
 export type WorkspaceApplyRequestInput = z.input<typeof WorkspaceApplyRequestSchema>;

@@ -142,6 +142,7 @@ export async function preparePlanMergeGateHttp(
   return {
     expectedIntegrationHeadSha: rev.mergeReadiness?.integrationHeadSha ?? '',
     expectedTargetHeadSha: rev.mergeReadiness?.targetHeadSha ?? '',
+    highRiskFuse: rev.highRiskFuse ?? null,
   };
 }
 

@@ -6,6 +6,7 @@ import {
   CreatePlanPrResponseSchema,
   extractRejectedHunksPatch,
   GetPlanDiffQuerySchema,
+  type HighRiskDiffFuseReport,
   type MergePlanRequest,
   MergePlanRequestSchema,
   type MergePlanResponse,
@@ -20,7 +21,7 @@ import {
   SetHunkDecisionResponseSchema,
 } from '@agent-delegate/contracts';
 import { DaemonServiceError } from '../../ports/service-errors.js';
-import { enforceDeliveryGates, resolveHeadShas } from './plan-delivery-gates.js';
+import { computeFuse, enforceDeliveryGates, resolveHeadShas } from './plan-delivery-gates.js';
 import {
   assertPlanWorktreesAvailable,
   parsePlanEntityId,
@@ -187,6 +188,7 @@ export async function getPlanReviewStateImpl(
     plan.integrationWorktreePath !== null &&
     ctx.localFs.exists(plan.integrationWorktreePath);
   let mergeReadiness: PlanReviewStateResponse['mergeReadiness'] = null;
+  let highRiskFuse: HighRiskDiffFuseReport | null = null;
   if (isGitPlan) {
     try {
       const [readiness, shas] = await Promise.all([
@@ -207,8 +209,15 @@ export async function getPlanReviewStateImpl(
         integrationHeadSha: shas.integrationHeadSha,
         targetHeadSha: shas.targetHeadSha,
       };
+      highRiskFuse = await computeFuse(
+        ctx,
+        workspace!.repoPath!,
+        plan.dirtySnapshotCommit ?? plan.baseRef,
+        shas.integrationHeadSha,
+      );
     } catch {
       mergeReadiness = null;
+      highRiskFuse = null;
     }
   }
   return PlanReviewStateResponseSchema.parse({
@@ -216,6 +225,7 @@ export async function getPlanReviewStateImpl(
     decisions,
     bulkAccepted: ctx.planHunkDecisionsRepo.hasBulkAccepted(validPlanId),
     mergeReadiness,
+    highRiskFuse,
   });
 }
 
@@ -399,6 +409,7 @@ export async function mergePlanImpl(
     }
     const integrationHeadSha = await enforceDeliveryGates(
       ctx,
+      'pre_merge',
       plan,
       workspace.repoPath,
       diff,
@@ -572,6 +583,7 @@ export async function createPlanPrImpl(
     const prDiff = await getPlanDiffImpl(ctx, plan.id, { statOnly: false });
     await enforceDeliveryGates(
       ctx,
+      'pre_pr',
       plan,
       workspace.repoPath,
       prDiff,

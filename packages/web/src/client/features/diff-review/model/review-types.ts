@@ -1,5 +1,6 @@
 import type {
   ExecutionPlanStatus,
+  HighRiskDiffFuseReport,
   MergePlanResponse,
   PlanMergeReadiness,
   ScopedDiffResponse,
@@ -44,6 +45,9 @@ export interface ReviewStore {
   readonly bulkAckFingerprint: string | null;
   readonly forceMerge: boolean;
   readonly forceMergeReason: string;
+  readonly highRiskFuse: HighRiskDiffFuseReport | null;
+  readonly highRiskFuseAck: boolean;
+  readonly highRiskFuseAckFingerprint: string | null;
   readonly commentsByFile: Readonly<Record<string, readonly string[]>>;
   readonly mergeDialogOpen: boolean;
   readonly dropDialogOpen: boolean;
@@ -80,6 +84,7 @@ export interface ReviewStore {
   setBulkAck(value: boolean): void;
   setForceMerge(value: boolean): void;
   setForceMergeReason(value: string): void;
+  setHighRiskFuseAck(value: boolean): void;
   addComment(filePath: string, text: string): Promise<void>;
   openMergeDialog(): void;
   closeMergeDialog(): void;
@@ -130,6 +135,9 @@ export const INITIAL_REVIEW_STATE = {
   bulkAckFingerprint: null as string | null,
   forceMerge: false,
   forceMergeReason: '',
+  highRiskFuse: null as HighRiskDiffFuseReport | null,
+  highRiskFuseAck: false,
+  highRiskFuseAckFingerprint: null as string | null,
   commentsByFile: {},
   mergeDialogOpen: false,
   dropDialogOpen: false,

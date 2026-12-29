@@ -4,6 +4,7 @@ import {
   type AdapterId,
   type DelegateSubtaskInput,
   EntityIdSchema,
+  type HighRiskDiffFuseReport,
   type Message,
   type MessageChangedFileRef,
   type PlannerChannel,
@@ -31,6 +32,7 @@ import type {
   SubtasksRepositoryPort as SubtasksRepository,
 } from '../../ports/repositories.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
+import type { PermissionRequestsRepositoryPort as PermissionRequestsRepository } from '../../ports/repositories.js';
 import type { RequirementCardsRepositoryPort as RequirementCardsRepository } from '../../ports/repositories.js';
 import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../../ports/repositories.js';
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
@@ -74,6 +76,7 @@ export interface DagOrchestratorOptions {
   readonly subtaskRunsRepo: SubtaskRunsRepository;
   readonly requirementCardsRepo?: RequirementCardsRepository;
   readonly processRunsRepo?: ProcessRunsRepository;
+  readonly permissionRequestsRepo?: PermissionRequestsRepository;
   readonly eventBus: EventBus;
   readonly driverRunService: DriverRunService;
   readonly mounter: SessionOverlay;
@@ -209,6 +212,7 @@ export interface DagOrchestratorContext {
   readonly subtaskRunsRepo: SubtaskRunsRepository;
   readonly requirementCardsRepo: RequirementCardsRepository | undefined;
   readonly processRunsRepo: ProcessRunsRepository | undefined;
+  readonly permissionRequestsRepo: PermissionRequestsRepository | undefined;
   readonly eventBus: EventBus;
   readonly driverRunService: DriverRunService;
   readonly mounter: SessionOverlay;
@@ -247,7 +251,16 @@ export interface DagOrchestratorContext {
     command: string,
     cwd: string,
     signal?: AbortSignal,
-  ) => Promise<{ readonly exitCode: number; readonly outputTail: string }>;
+    fuseOpts?: {
+      readonly baseCommit?: string;
+      readonly planId?: string;
+      readonly subtaskId?: string;
+    },
+  ) => Promise<{
+    readonly exitCode: number;
+    readonly outputTail: string;
+    readonly fuseReport?: HighRiskDiffFuseReport;
+  }>;
   readonly beginPlanCancellation: (planId: string) => void;
   readonly endPlanCancellation: (planId: string) => void;
   readonly abortPlanExecutions: (planId: string, mode: 'pause' | 'cancel') => Promise<string[]>;

@@ -23,6 +23,8 @@ interface MergeReceiptDialogProps {
   readonly verifyFailedCount: number;
   readonly forceMerge: boolean;
   readonly forceMergeReason?: string;
+  readonly highRiskFuseTriggered?: boolean;
+  readonly highRiskFuseSignedOff?: boolean;
   readonly bulkAccepted: boolean;
   readonly bulkAck?: boolean;
   readonly decisionFingerprint?: string | null;
@@ -54,6 +56,8 @@ export function MergeReceiptDialog({
   verifyFailedCount,
   forceMerge,
   forceMergeReason,
+  highRiskFuseTriggered = false,
+  highRiskFuseSignedOff = false,
   bulkAccepted,
   bulkAck,
   decisionFingerprint,
@@ -98,6 +102,8 @@ export function MergeReceiptDialog({
     verifyFailedCount,
     forceMerge,
     ...(forceMergeReason !== undefined ? { forceMergeReason, requireForceMergeReason: true } : {}),
+    highRiskFuseTriggered,
+    highRiskFuseSignedOff,
     bulkAccepted,
     bulkAck: bulkAck ?? false,
     ...(decisionFingerprint !== undefined ? { decisionFingerprint } : {}),
@@ -190,6 +196,16 @@ export function MergeReceiptDialog({
                 {forceMerge
                   ? `（已勾选继续${forceMergeReason?.trim() ? `：${forceMergeReason.trim()}` : '，未填原因'}）`
                   : '（未处理）'}
+              </b>
+            </li>
+          ) : null}
+          {highRiskFuseTriggered ? (
+            <li className="receipt-row" data-row="fuse">
+              <span>熔断</span>
+              <b className="text-del">
+                {highRiskFuseSignedOff
+                  ? '命中高危 Diff 熔断，你已签字确认'
+                  : '命中高危 Diff 熔断，尚未签字确认'}
               </b>
             </li>
           ) : null}

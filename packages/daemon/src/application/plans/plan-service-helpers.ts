@@ -19,6 +19,7 @@ import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/r
 import type { PlanHunkDecisionsRepositoryPort as PlanHunkDecisionsRepository } from '../../ports/repositories.js';
 import type {
   ExecutionPlansRepositoryPort as ExecutionPlansRepository,
+  PermissionRequestsRepositoryPort as PermissionRequestsRepository,
   SubtaskRunsRepositoryPort as SubtaskRunsRepository,
   SubtasksRepositoryPort as SubtasksRepository,
 } from '../../ports/repositories.js';
@@ -37,6 +38,7 @@ import type { WorktreeSnapshotServicePort as WorktreeSnapshotService } from '../
 export interface PlanServiceOptions {
   readonly store: SqliteStoreLike;
   readonly planHunkDecisionsRepo?: PlanHunkDecisionsRepository;
+  readonly permissionRequestsRepo?: PermissionRequestsRepository;
   readonly workspacesRepo: WorkspacesRepository;
   readonly rosterAgentsRepo: RosterAgentsRepository;
   readonly skillsIndexRepo: SkillsIndexRepository;
@@ -81,6 +83,7 @@ export interface PlanServiceContext {
     ((workspacePath?: string | null) => Promise<DriversModelsResponse | null>) | undefined;
   readonly now: () => string;
   readonly planHunkDecisionsRepo: PlanHunkDecisionsRepository;
+  readonly permissionRequestsRepo: PermissionRequestsRepository | undefined;
   readonly withPlanLock: <T>(planId: string, fn: () => Promise<T>) => Promise<T>;
   readonly getSubtaskDiff: (subtaskId: string, rawQuery?: unknown) => Promise<PlanDiffResponse>;
 }

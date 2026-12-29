@@ -19,6 +19,7 @@ import {
 } from '../../domain/plan/dag-reducer.js';
 import type { WorkspaceBaselinePort as WorkspaceBaseline } from '../../ports/session-overlay.js';
 import type { ActiveSubtaskExecution, DagOrchestratorContext } from './dag-orchestrator-types.js';
+import { emitHighRiskFuseInterrupt } from './high-risk-fuse-interrupt.js';
 import { summarizeCompletionText } from '../../ports/worktree.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
@@ -501,10 +502,62 @@ export async function runSubtaskLifecycleImpl(
       subtask.verifyCommand,
       effectiveCwd,
       combinedVerifySignal,
+      {
+        baseCommit: baseCommit ?? 'HEAD',
+        planId: plan.id,
+        subtaskId: subtask.id,
+      },
     );
     exec.verifyAbortController = null;
 
     if (ctx.isDisposed() || !ctx.isStoreOpen()) {
+      return;
+    }
+    if (verifyResult.fuseReport?.triggered === true) {
+      const fuseReport = verifyResult.fuseReport;
+      const desc = `[${fuseReport.fingerprint}] High-risk diff fuse blocked verifyCommand (${fuseReport.hits.map((h) => `${h.category}:${h.filePath}`).join(', ')}).`;
+      const permRepo =
+        ctx.permissionRequestsRepo ??
+        (
+          ctx.store as {
+            repos?: { permissionRequests?: DagOrchestratorContext['permissionRequestsRepo'] };
+          }
+        )?.repos?.permissionRequests;
+      emitHighRiskFuseInterrupt({
+        report: fuseReport,
+        stage: 'pre_verify',
+        planId: plan.id,
+        workspaceId: plan.workspaceId,
+        channelId: plan.plannerChannelId,
+        subtaskId: subtask.id,
+        runId: createdRunId,
+        sessionId: exec.sessionId,
+        processRunId: validProcessRunId,
+        agentId: subtask.assigneeRosterId ?? plan.plannerAgentId ?? null,
+        adapterId: exec.adapterId,
+        command: subtask.verifyCommand,
+        now: ctx.now(),
+        ...(permRepo !== undefined ? { permissionRequestsRepo: permRepo } : {}),
+        eventBus: ctx.eventBus,
+      });
+      finalizeSubtaskFailureImpl(ctx, {
+        plan,
+        subtask,
+        subtaskRun,
+        exec,
+        subtaskStatus: 'paused',
+        runStatus: 'failed',
+        failureReason: 'error',
+        errorMessage: desc,
+        cliSessionId: nextCliSessionId,
+        sandboxPath: nextSandboxPath,
+        processRunId: validProcessRunId,
+        outOfScopePaths: [],
+        verifyExitCode: verifyResult.exitCode,
+        verifyOutputTail: verifyResult.outputTail,
+        summary: summarizeCompletionText(completion.text),
+        suppressWakeup: false,
+      });
       return;
     }
     if (exec.controlAction !== null || exec.abortController.signal.aborted) {

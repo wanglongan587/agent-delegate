@@ -16,6 +16,18 @@ import {
   type ReviewStore,
 } from './review-types.js';
 
+function fuseAckPatch(nextFuse: ReviewStore['highRiskFuse'], s: ReviewStore) {
+  const keep =
+    nextFuse?.triggered === true &&
+    s.highRiskFuseAck &&
+    s.highRiskFuseAckFingerprint === nextFuse.fingerprint;
+  return {
+    highRiskFuse: nextFuse,
+    highRiskFuseAck: keep,
+    highRiskFuseAckFingerprint: keep ? s.highRiskFuseAckFingerprint : null,
+  };
+}
+
 type SetReview = StoreApi<ReviewStore>['setState'];
 type GetReview = StoreApi<ReviewStore>['getState'];
 
@@ -169,6 +181,9 @@ export function createReviewLoadActions(
         bulkAckFingerprint: null,
         forceMerge: false,
         forceMergeReason: '',
+        highRiskFuse: null,
+        highRiskFuseAck: false,
+        highRiskFuseAckFingerprint: null,
         commentsByFile: {},
         applying: false,
         bulkAccepting: false,
@@ -241,6 +256,7 @@ export function createReviewLoadActions(
         }
         const nextBulkAccepted = review.bulkAccepted === true;
         const nextReadiness = review.mergeReadiness ?? null;
+        const nextFuse = review.highRiskFuse ?? null;
         const hydratedComments: Record<string, string[]> = {};
         if (channelId !== null) {
           const msgs = useChatStore.getState().messagesByChannel[channelId] ?? [];
@@ -268,6 +284,7 @@ export function createReviewLoadActions(
               commentsByFile: hydratedComments,
               readiness: nextReadiness,
               readinessKnown: nextReadiness !== null,
+              ...fuseAckPatch(nextFuse, s),
               delivery: deliveryFromStatus(detail.plan.status),
               loadStatus: 'loaded',
               loading: false,
@@ -307,6 +324,7 @@ export function createReviewLoadActions(
             bulkAckFingerprint: nextBulkAck ? prevAckFp : null,
             readiness: nextReadiness,
             readinessKnown: nextReadiness !== null,
+            ...fuseAckPatch(nextFuse, s),
             delivery: deliveryFromStatus(detail.plan.status),
             loadStatus: 'loaded',
             loading: false,
@@ -336,11 +354,13 @@ export function createReviewLoadActions(
           if (!matchesContext(gen, planId, workspaceId, channelId)) {
             return s;
           }
-          const nextReadiness = review.mergeReadiness ?? null;
+          const nextReadiness = review.mergeReadiness ?? null,
+            nextFuse = review.highRiskFuse ?? null;
           if (ctx.hunkDecisionRevision !== revisionAtStart) {
             return {
               readiness: nextReadiness,
               readinessKnown: nextReadiness !== null,
+              ...fuseAckPatch(nextFuse, s),
             };
           }
           const serverList = Array.isArray(review.decisions) ? review.decisions : [];
@@ -372,6 +392,7 @@ export function createReviewLoadActions(
             bulkAckFingerprint: nextAckValid ? s.bulkAckFingerprint : null,
             readiness: nextReadiness,
             readinessKnown: nextReadiness !== null,
+            ...fuseAckPatch(nextFuse, s),
           };
         });
       } catch {

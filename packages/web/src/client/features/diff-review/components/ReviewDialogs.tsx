@@ -29,6 +29,9 @@ export function ReviewDialogs(): ReactElement | null {
   const pendingHunkKeys = useReviewStore((s) => s.pendingHunkKeys);
   const forceMerge = useReviewStore((s) => s.forceMerge);
   const forceMergeReason = useReviewStore((s) => s.forceMergeReason);
+  const highRiskFuse = useReviewStore((s) => s.highRiskFuse);
+  const highRiskFuseAck = useReviewStore((s) => s.highRiskFuseAck);
+  const highRiskFuseAckFingerprint = useReviewStore((s) => s.highRiskFuseAckFingerprint);
   const delivery = useReviewStore((s) => s.delivery);
   const loadStatus = useReviewStore((s) => s.loadStatus);
   const loading = useReviewStore((s) => s.loading);
@@ -149,6 +152,12 @@ export function ReviewDialogs(): ReactElement | null {
         verifyFailedCount={verifyFailedCount}
         forceMerge={forceMerge}
         forceMergeReason={forceMergeReason}
+        highRiskFuseTriggered={highRiskFuse?.triggered === true}
+        highRiskFuseSignedOff={
+          highRiskFuse?.triggered === true &&
+          highRiskFuseAck &&
+          highRiskFuseAckFingerprint === highRiskFuse.fingerprint
+        }
         bulkAccepted={bulkAccepted}
         bulkAck={bulkAck}
         decisionFingerprint={decisionFingerprint}

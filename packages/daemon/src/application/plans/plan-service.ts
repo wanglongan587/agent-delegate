@@ -20,7 +20,10 @@ import {
   type SubtaskMutationResponse,
 } from '@agent-delegate/contracts';
 import { requireLocalFs } from '../../ports/local-fs.js';
-import type { PlanHunkDecisionsRepositoryPort as PlanHunkDecisionsRepository } from '../../ports/repositories.js';
+import type {
+  PermissionRequestsRepositoryPort as PermissionRequestsRepository,
+  PlanHunkDecisionsRepositoryPort as PlanHunkDecisionsRepository,
+} from '../../ports/repositories.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   ensureDirectChannelWorktreeForChannelImpl,
@@ -86,6 +89,13 @@ export class PlanService {
         options.planHunkDecisionsRepo ??
         (options.store as unknown as { repos: { planHunkDecisions: PlanHunkDecisionsRepository } })
           .repos.planHunkDecisions,
+      permissionRequestsRepo:
+        options.permissionRequestsRepo ??
+        (
+          options.store as unknown as {
+            repos?: { permissionRequests?: PermissionRequestsRepository };
+          }
+        ).repos?.permissionRequests,
       withPlanLock: (planId, fn) => this.withPlanLock(planId, fn),
       getSubtaskDiff: (subtaskId, rawQuery) => this.getSubtaskDiff(subtaskId, rawQuery),
     };
