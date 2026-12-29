@@ -1030,15 +1030,44 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
 
-    // 1. Default unconfigured group (no l2Config, classifierConfig.model=null) stays non-networked even when Magpie is detected
-    let unexpectedCalls = 0;
-    const silentRouter = new TaskTriageRouter({
+    // 1. Auto-detected Magpie fast model (flash|mini|haiku) activates L2 out of the box when classifierConfig.model=null;
+    //    stays non-networked when no Magpie fast model or endpoint is available
+    let noFastCalls = 0;
+    const noFastRouter = new TaskTriageRouter({
       fetchImpl: async () => {
-        unexpectedCalls += 1;
+        noFastCalls += 1;
         return l2OkResponse();
       },
     });
-    const dSilent = await silentRouter.triage({
+    const noFastDrivers: DriversModelsResponse = {
+      ...makeDriversModels(),
+      magpieCatalog: {
+        ...makeDriversModels().magpieCatalog!,
+        models: makeDriversModels().magpieCatalog!.models.filter(
+          (m) => !/flash|mini|haiku/i.test(m.id),
+        ),
+      },
+    };
+    const dNoFast = await noFastRouter.triage({
+      workspaceId: null,
+      prompt: '优化前端按钮样式',
+      routingGroup: makeGroup('auto_fast', null),
+      rosterAgents: baseAgents,
+      doctorReport: null,
+      driversModels: noFastDrivers,
+    });
+    assert.equal(noFastCalls, 0);
+    assert.equal(dNoFast.receipt.tier, 'L1');
+    noFastRouter.dispose();
+
+    const autoFastBodies: Array<{ model?: string }> = [];
+    const autoFastRouter = new TaskTriageRouter({
+      fetchImpl: async (_input, init) => {
+        autoFastBodies.push(JSON.parse(String(init?.body ?? '{}')) as { model?: string });
+        return l2OkResponse();
+      },
+    });
+    const dAutoFast = await autoFastRouter.triage({
       workspaceId: null,
       prompt: '优化前端按钮样式',
       routingGroup: makeGroup('auto_fast', null),
@@ -1046,9 +1075,10 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       doctorReport: null,
       driversModels: makeDriversModels(),
     });
-    assert.equal(unexpectedCalls, 0);
-    assert.equal(dSilent.receipt.tier, 'L1');
-    silentRouter.dispose();
+    assert.equal(autoFastBodies.length, 1);
+    assert.equal(autoFastBodies[0]?.model, 'blue/volcengine/deepseek-v4.1-flash');
+    assert.equal(dAutoFast.receipt.tier, 'L2');
+    autoFastRouter.dispose();
 
     // 2. Detected loopback Magpie with Codex /backend-api/codex path -> normalizes to /v1/chat/completions + Bearer magpie
     const capturedCalls: Array<{ url: string; auth: string | null }> = [];
@@ -1486,6 +1516,117 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
     } finally {
       liveRouter.dispose();
       await new Promise<void>((resolve) => liveServer.close(() => resolve()));
+    }
+
+    // 12. Default L2 timeout >= 2500ms (900ms succeeds) & resolveVerifyReviewer prefers distinct inferModelFamily with safe fallback
+    const delayedRouter = new TaskTriageRouter({
+      fetchImpl: async (_input, init) => {
+        await new Promise<void>((resolve, reject) => {
+          const t = setTimeout(resolve, 900);
+          init?.signal?.addEventListener(
+            'abort',
+            () => (clearTimeout(t), reject(new Error('aborted'))),
+            { once: true },
+          );
+        });
+        return l2OkResponse();
+      },
+    });
+    const feTpl = baseAgents[1]!;
+    const primaryClaude = {
+      ...feTpl,
+      id: 'role_fe_claude',
+      adapterId: 'claude-code' as const,
+      model: 'claude-sonnet-4-5',
+    };
+    const sameFamilyRev = {
+      ...feTpl,
+      id: 'role_rev_oc_claude',
+      adapterId: 'opencode' as const,
+      model: 'magpie/anthropic/claude-opus-4-1',
+      permissionMode: 'readonly_review' as const,
+    };
+    const crossFamilyRev = {
+      ...feTpl,
+      id: 'role_rev_codex',
+      adapterId: 'codex' as const,
+      model: 'gpt-5.3-codex',
+      permissionMode: 'readonly_review' as const,
+    };
+    const baseGrp = makeGroup('auto_fast', null);
+    const crossGrp = {
+      ...baseGrp,
+      mainPlannerRoleId: primaryClaude.id,
+      candidateRolePoolIds: [primaryClaude.id],
+      rules: [
+        {
+          ...baseGrp.rules[0]!,
+          targetRoleIds: [primaryClaude.id],
+          verifyReviewerRoleId: sameFamilyRev.id,
+        },
+      ],
+    };
+    try {
+      const dCross = await delayedRouter.triage({
+        workspaceId: null,
+        prompt: '优化前端按钮样式',
+        routingGroup: crossGrp,
+        rosterAgents: [primaryClaude, sameFamilyRev, crossFamilyRev],
+        doctorReport: null,
+        driversModels: makeDriversModels(),
+      });
+      assert.equal(dCross.receipt.tier, 'L2');
+      assert.equal(dCross.verifyReviewerAgent?.id, crossFamilyRev.id);
+
+      const dFallback = await delayedRouter.triage({
+        workspaceId: null,
+        prompt: '优化前端按钮样式',
+        routingGroup: crossGrp,
+        rosterAgents: [primaryClaude, sameFamilyRev],
+        doctorReport: null,
+        driversModels: null,
+      });
+      assert.equal(dFallback.verifyReviewerAgent?.id, sameFamilyRev.id);
+
+      // 13. adapterOverride without modelOverride clears stale primaryAgent.model before inferModelFamily
+      const primaryCodex = {
+        ...feTpl,
+        id: 'role_fe_codex',
+        adapterId: 'codex' as const,
+        model: 'gpt-5',
+      };
+      const overrideGrp = {
+        ...crossGrp,
+        mainPlannerRoleId: primaryCodex.id,
+        candidateRolePoolIds: [primaryCodex.id],
+        rules: [{ ...crossGrp.rules[0]!, targetRoleIds: [primaryCodex.id] }],
+      };
+      const dOverride = await delayedRouter.triage({
+        workspaceId: null,
+        prompt: '优化前端按钮样式',
+        routingGroup: overrideGrp,
+        rosterAgents: [primaryCodex, sameFamilyRev, crossFamilyRev],
+        doctorReport: null,
+        driversModels: null,
+        adapterOverride: 'claude-code',
+      });
+      assert.equal(dOverride.verifyReviewerAgent?.id, crossFamilyRev.id);
+      const keepCodexGrp = {
+        ...overrideGrp,
+        rules: [{ ...overrideGrp.rules[0]!, verifyReviewerRoleId: crossFamilyRev.id }],
+      };
+      const dValidKeep = await delayedRouter.triage({
+        workspaceId: null,
+        prompt: '优化前端按钮样式',
+        routingGroup: keepCodexGrp,
+        rosterAgents: [primaryCodex, sameFamilyRev, crossFamilyRev],
+        doctorReport: null,
+        driversModels: null,
+        adapterOverride: 'claude-code',
+      });
+      assert.equal(dValidKeep.verifyReviewerAgent?.id, crossFamilyRev.id);
+    } finally {
+      delayedRouter.dispose();
     }
   });
 });

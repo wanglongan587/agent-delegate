@@ -588,4 +588,38 @@ describe('F20 DoctorService', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('runControlProbes executes deterministic empty-diff and planted-bug regression probes without I/O', () => {
+    const tmp = makeTempDir('ad-doctor-probes-');
+    try {
+      const registry = new DriverRegistry();
+      for (const id of ADAPTER_IDS) {
+        registry.register(makeStubDriver(id, { installed: true }));
+      }
+      const service = new DoctorService({
+        probeRunner: defaultCommandProbeRunner,
+        registry,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env: { PATH: process.env['PATH'] ?? '' },
+        userHomeDir: tmp,
+        probeCwd: tmp,
+      });
+
+      const probes = service.runControlProbes();
+      assert.equal(probes.ok, true);
+      assert.deepEqual(
+        probes.probes.map((p) => p.id),
+        ['empty_diff_probe', 'planted_bug_probe'],
+      );
+      assert.equal(
+        probes.probes.every((p) => p.ok),
+        true,
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
