@@ -273,6 +273,7 @@ export async function runAntigravityTurnImpl(
     interactiveApproval: true,
     ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
     ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
+    ...(req.subtaskId != null ? { isSubtaskTurn: true } : {}),
   };
 
   const allowMcpSchemaReads =

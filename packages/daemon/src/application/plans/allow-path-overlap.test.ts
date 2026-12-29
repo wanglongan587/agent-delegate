@@ -535,4 +535,69 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
       false,
     );
   });
+
+  it('PR-1C: lockfiles / migrations / barrel index.ts 并行冲突时在错误与卡片中输出串行化建议', async () => {
+    const published: unknown[] = [];
+    const handlers = makeHandlers(published);
+
+    await assert.rejects(
+      async () => {
+        await handlers.proposePlan(proposeInput(['pnpm-lock.yaml'], ['pnpm-lock.yaml']), session);
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof AllowPathOverlapError);
+        assert.match(err.message, /建议串行化/);
+        assert.match(err.message, /dependsOn/);
+        const guidance = (err as { serializationGuidance?: Array<{ kind: string }> })
+          .serializationGuidance;
+        assert.equal(guidance?.length, 1);
+        assert.equal(guidance?.[0]?.kind, 'lockfile');
+        return true;
+      },
+    );
+
+    const publishedUpdate: unknown[] = [];
+    const updateMessages: Message[] = [];
+    const updateHandlers = makeUpdateHandlers(publishedUpdate, updateMessages);
+    await assert.rejects(
+      async () => {
+        await updateHandlers.updatePlanDag(
+          {
+            add: [
+              {
+                id: 'st_idx',
+                title: 'Barrel edit',
+                prompt: 'update index',
+                dependsOn: [],
+                allowPaths: ['src/index.ts'],
+                optional: false,
+                assigneeRosterId: agent.id,
+              },
+              {
+                id: 'st_idx2',
+                title: 'Barrel edit 2',
+                prompt: 'update index 2',
+                dependsOn: [],
+                allowPaths: ['src/index.ts'],
+                optional: false,
+                assigneeRosterId: agent.id,
+              },
+            ],
+            update: [],
+            cancel: [],
+            reason: 'PR-1C serialization guidance check',
+          },
+          session,
+        );
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof AllowPathOverlapError);
+        const guidance = (err as { serializationGuidance?: Array<{ kind: string }> })
+          .serializationGuidance;
+        assert.equal(guidance?.[0]?.kind, 'barrel_index');
+        return true;
+      },
+    );
+    assert.match(updateMessages[0]?.content ?? '', /建议串行化/);
+  });
 });

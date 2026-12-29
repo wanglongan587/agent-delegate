@@ -20,6 +20,7 @@ export interface PermissionPolicyContext {
   readonly interactiveApproval?: boolean;
   readonly allowPaths?: readonly string[];
   readonly allowedMcpTools?: readonly string[];
+  readonly isSubtaskTurn?: boolean;
 }
 
 interface PermissionPolicyInput {
@@ -361,6 +362,13 @@ const BASH_HEURISTICS: ReadonlyArray<readonly [string, RegExp, boolean]> = [
   ],
 ];
 
+const BARE_GIT_STASH_RE =
+  /(?:^|[;&|(\n])\s*(?:env\s+(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)?git(?:\.exe)?(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--\S+|-\S+))*\s+stash(?:\s|$|[;&|)])/i;
+
+function isBareGitStashCommand(cmd: string | undefined): boolean {
+  return typeof cmd === 'string' && cmd.trim().length > 0 && BARE_GIT_STASH_RE.test(cmd);
+}
+
 function inspectBashHeuristics(cmd: string | undefined) {
   const warnings: string[] = [];
   let escalate = false;
@@ -531,6 +539,17 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
       'deny',
       category,
       'Editing protected .git metadata is strictly denied.',
+      interactiveApproval,
+      targetPaths,
+      command,
+    );
+  }
+
+  if (ctx.isSubtaskTurn === true && category === 'bash' && isBareGitStashCommand(command)) {
+    return finalizeDecision(
+      'deny',
+      category,
+      'Bare "git stash" is blocked during subtask turns because it mutates shared refs/stash.',
       interactiveApproval,
       targetPaths,
       command,
