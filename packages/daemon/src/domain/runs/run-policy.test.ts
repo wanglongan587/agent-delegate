@@ -134,12 +134,17 @@ describe('domain/runs/run-policy', () => {
     }
     assert.ok(pAllow.includes('custom_tool'));
     assert.equal(pAllow.includes('report_subtask_impediment'), false);
-    const eDef = resolveAllowedMcpToolsForRole('executor', undefined)!;
-    assert.ok(eDef.includes('report_subtask_impediment'));
-    assert.ok(eDef.includes('mcp__agent-delegate__report_subtask_impediment'));
-    assert.equal(eDef.includes(PLANNER_MCP_TOOL_NAMES[0]), false);
-    const eEx = resolveAllowedMcpToolsForRole('executor', ['propose_plan', ' approve_tool '])!;
-    assert.ok(eEx.includes('report_subtask_impediment') && eEx.includes('approve_tool'));
+    assert.equal(resolveAllowedMcpToolsForRole('executor', undefined), undefined);
+    assert.equal(resolveAllowedMcpToolsForRole('executor', ['propose_plan', '   ']), undefined);
+    const eIn = ['report_subtask_impediment', 'propose_plan', ' approve_tool '];
+    const eEx = resolveAllowedMcpToolsForRole('executor', eIn)!;
+    const exp = [
+      'report_subtask_impediment',
+      'mcp__agent-delegate__report_subtask_impediment',
+      'mcp_agent_delegate_report_subtask_impediment',
+      'approve_tool',
+    ];
+    for (const v of exp) assert.ok(eEx.includes(v), v);
     assert.equal(eEx.includes('propose_plan'), false);
     const grp = resolveAllowedMcpToolsForRole('group_member', [
       'propose_plan',

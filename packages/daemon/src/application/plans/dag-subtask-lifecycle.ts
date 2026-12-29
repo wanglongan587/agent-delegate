@@ -291,6 +291,7 @@ export async function runSubtaskLifecycleImpl(
       },
       {
         mcpSessionRole: 'executor',
+        allowedMcpTools: ['report_subtask_impediment'],
         subtaskId: subtask.id,
         planId: plan.id,
         roleCode,
