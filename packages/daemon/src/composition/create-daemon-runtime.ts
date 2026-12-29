@@ -1,7 +1,7 @@
 import { handoffToAntigravityCompanion } from '../adapters/host-probe/antigravity-companion.js';
 import { defaultStopWin32ProcessTree } from '../adapters/host-probe/command-probe-runner.js';
 import { defaultCommandProbeRunner } from '../adapters/host-probe/command-probe-runner.js';
-import { defaultVerifyCommandRunner } from '../adapters/git-overlay/verify-command-runner.js';
+import { createVerifyCommandRunner } from '../adapters/git-overlay/verify-command-runner.js';
 import path from 'node:path';
 import type { MessageChangedFileRef } from '@agent-delegate/contracts';
 import { DriverRunService } from '../application/runs/index.js';
@@ -27,6 +27,7 @@ import { WorktreeSnapshotService } from '../adapters/git-overlay/worktree-snapsh
 import {
   buildChannelSessionIds,
   DagOrchestrator,
+  DEFAULT_SUBTASK_RUN_TIMEOUT_MS,
   PlanService,
 } from '../application/plans/index.js';
 import { RoutingGroupService, TaskTriageRouter } from '../application/routing/index.js';
@@ -56,6 +57,7 @@ import type {
 } from './runtime-types.js';
 import { reconcileInterruptedChannelRunsOnStartup } from './startup-run-reconciler.js';
 import {
+  createColdStartReviewerInvoker,
   createRegisteredDriverRegistry,
   createWorkspaceServiceWithHooks,
 } from './wire-drivers-and-workspaces.js';
@@ -174,6 +176,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     eventsLogRepo: ctx.store.repos.eventsLog,
     statePaths: ctx.paths,
     localFs: nodeLocalFs,
+    worktreeSlotIsolation: worktreeManager,
     env: driverEnv,
     keepCompletedSessions: true,
     ...(ctx.globalMaxParallel !== undefined ? { globalMaxParallel: ctx.globalMaxParallel } : {}),
@@ -281,7 +284,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   const orchestrator = new DagOrchestrator({
     stopWin32ProcessTreeFn: defaultStopWin32ProcessTree,
     antigravityCompanionHandoff: handoffToAntigravityCompanion,
-    verifyCommandRunner: defaultVerifyCommandRunner,
+    verifyCommandRunner: createVerifyCommandRunner({ worktreeSlotIsolation: worktreeManager }),
+    runTimeoutMs: DEFAULT_SUBTASK_RUN_TIMEOUT_MS,
     store: ctx.store,
     workspacesRepo: ctx.store.repos.workspaces,
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
@@ -531,10 +535,14 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       subtasksRepo: ctx.store.repos.subtasks,
       subtaskRunsRepo: ctx.store.repos.subtaskRuns,
       requirementCardsRepo: ctx.store.repos.requirementCards,
+      eventsLogRepo: ctx.store.repos.eventsLog,
+      permissionRequestsRepo: ctx.store.repos.permissionRequests,
       eventBus: ctx.eventBus,
       worktreeManager,
+      integrationVerifyGate: worktreeManager,
       orchestrator,
       doctorService: doctor,
+      invokeColdStartReviewer: createColdStartReviewerInvoker(runs),
       onPlanProposed: (planId) => plans.handlePlanProposed(planId),
     }),
   );

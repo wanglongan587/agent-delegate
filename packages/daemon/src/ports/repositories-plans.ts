@@ -23,6 +23,10 @@ import type {
   WorktreeSnapshot,
   WorktreeSnapshotState,
 } from '@agent-delegate/contracts';
+import type {
+  EventsLogRepositoryPort,
+  PermissionRequestsRepositoryPort,
+} from './repositories-core.js';
 
 export interface CreateExecutionPlanInputPort {
   id: string;
@@ -325,5 +329,7 @@ export interface SqliteTransactionStorePort {
   withTransaction<T>(fn: () => T): T;
   readonly repos?: {
     readonly planHunkDecisions?: PlanHunkDecisionsRepositoryPort;
+    readonly eventsLog?: EventsLogRepositoryPort;
+    readonly permissionRequests?: PermissionRequestsRepositoryPort;
   };
 }

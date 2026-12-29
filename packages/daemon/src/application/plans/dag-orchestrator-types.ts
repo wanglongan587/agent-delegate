@@ -262,6 +262,7 @@ export interface DagOrchestratorContext {
       readonly planId?: string;
       readonly subtaskId?: string;
       readonly subtaskRunId?: string;
+      readonly workspaceId?: string;
     },
   ) => Promise<{
     readonly exitCode: number;

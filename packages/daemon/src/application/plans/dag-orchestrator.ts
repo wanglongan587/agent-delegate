@@ -570,12 +570,13 @@ export class DagOrchestrator {
     signal?: AbortSignal,
     fuseOpts?: Parameters<DagOrchestratorContext['runVerifyCommand']>[3],
   ) {
-    const { subtaskRunId, ...restFuse } = fuseOpts ?? {};
+    const { subtaskRunId, workspaceId, ...restFuse } = fuseOpts ?? {};
     return this.requireVerifyRunner().runVerifyCommandProcess({
       command,
       cwd,
       timeoutMs: this.verifyTimeoutMs,
       ...(subtaskRunId !== undefined ? { subtaskRunId, statePaths: this.opts.statePaths } : {}),
+      ...(workspaceId !== undefined ? { workspaceId } : {}),
       ...(this.stopWin32ProcessTreeFn !== undefined
         ? { stopWin32ProcessTreeFn: this.stopWin32ProcessTreeFn }
         : {}),

@@ -218,7 +218,10 @@ export function buildSessionMcpServer<TSession extends McpSessionContext>(input:
           rawInput: args.input,
           targetPaths: extracted.targetPaths,
           ...(extracted.command !== undefined ? { command: extracted.command } : {}),
-          context: session.trustContext,
+          context: {
+            ...session.trustContext,
+            ...(session.subtaskId != null ? { isSubtaskTurn: true } : {}),
+          },
         });
 
         if (policy.decision === 'allow') {

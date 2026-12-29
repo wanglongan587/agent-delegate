@@ -8,7 +8,11 @@ import {
 } from '@agent-delegate/contracts';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/repositories.js';
-import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
+import type {
+  EventsLogRepositoryPort as EventsLogRepository,
+  MessagesRepositoryPort as MessagesRepository,
+  PermissionRequestsRepositoryPort as PermissionRequestsRepository,
+} from '../../ports/repositories.js';
 import type {
   ExecutionPlansRepositoryPort as ExecutionPlansRepository,
   SubtaskRunsRepositoryPort as SubtaskRunsRepository,
@@ -19,12 +23,14 @@ import type { RosterAgentsRepositoryPort as RosterAgentsRepository } from '../..
 import type { SkillsIndexRepositoryPort as SkillsIndexRepository } from '../../ports/repositories.js';
 import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../ports/repositories.js';
 import type { SqliteTransactionStorePort as SqliteStoreLike } from '../../ports/repositories.js';
+import type { ColdStartReviewInvocation } from '../../application/plans/adversarial-review-gate.js';
 import type { DoctorService } from '../../application/doctor/doctor-service.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
 import type { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
+import type { IntegrationVerifyGatePort } from '../../ports/worktree-isolation.js';
 
 export class AllowPathOverlapError extends Error {
   readonly code = 'ALLOW_PATHS_OVERLAP';
@@ -46,10 +52,20 @@ export interface PlannerMcpToolsDeps {
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
   readonly requirementCardsRepo?: RequirementCardsRepository;
+  readonly eventsLogRepo?: EventsLogRepository;
+  readonly permissionRequestsRepo?: PermissionRequestsRepository;
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
+  readonly integrationVerifyGate?: IntegrationVerifyGatePort;
   readonly orchestrator: DagOrchestrator;
   readonly doctorService?: DoctorService;
+  readonly invokeColdStartReviewer?: (
+    inv: ColdStartReviewInvocation & {
+      readonly planId?: string;
+      readonly workspaceId?: string;
+      readonly channelId?: string;
+    },
+  ) => Promise<{ readonly rawText: string; readonly runId?: string | null }>;
   readonly onPlanProposed?: (
     planId: string,
     context: { readonly plan: ExecutionPlan; readonly channel: PlannerChannel },
