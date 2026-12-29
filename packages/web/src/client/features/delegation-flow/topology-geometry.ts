@@ -64,6 +64,44 @@ interface BadgePlacement {
   readonly needsLeader: boolean;
 }
 
+type AnchorSide = 'left' | 'right';
+
+export const ARROW_TIP_OVERHANG = 5;
+
+export function resolveEdgeAnchorSides(edge: FlowEdgeSpec): {
+  readonly fromSide: AnchorSide;
+  readonly toSide: AnchorSide;
+} {
+  if (edge.route === 'col-arc') {
+    const side: AnchorSide = edge.arcSide === 'right' ? 'right' : 'left';
+    return { fromSide: side, toSide: side };
+  }
+  if (edge.route === 'self-side' || edge.route === 'bottom-rail') {
+    return { fromSide: 'right', toSide: 'right' };
+  }
+  if (edge.route === 'bottom-return') {
+    return { fromSide: 'left', toSide: 'left' };
+  }
+  return { fromSide: 'right', toSide: 'left' };
+}
+
+interface ViewportCoordContext {
+  readonly sr: DOMRect;
+  readonly sx: number;
+  readonly sy: number;
+  readonly clientLeft: number;
+  readonly clientTop: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+}
+
+interface NodeAnchors {
+  readonly leftX: number;
+  readonly leftY: number;
+  readonly rightX: number;
+  readonly rightY: number;
+}
+
 const TONE_VARS: Readonly<Record<EdgeTone, string>> = {
   verify: 'var(--sig-verify)',
   review: 'var(--sig-review)',
@@ -79,19 +117,62 @@ const TONE_VARS: Readonly<Record<EdgeTone, string>> = {
 export const toneColorVar = (tone: EdgeTone): string => TONE_VARS[tone];
 export const toneArrowId = (svgPrefix: string, tone: EdgeTone): string =>
   `url(#${svgPrefix}-arrow-${tone})`;
-const toRelRect = (dom: Element, sr: DOMRect, sx: number, sy: number): RelRect => {
-  const r = dom.getBoundingClientRect();
+
+function getViewportCoordContext(vp: HTMLElement): ViewportCoordContext {
+  const sr = vp.getBoundingClientRect();
+  const ow = vp.offsetWidth;
+  const oh = vp.offsetHeight;
+  const rawScaleX = ow > 0 && sr.width > 0 ? sr.width / ow : 1;
+  const rawScaleY = oh > 0 && sr.height > 0 ? sr.height / oh : 1;
   return {
-    left: r.left - sr.left + sx,
-    right: r.right - sr.left + sx,
-    top: r.top - sr.top + sy,
-    bottom: r.bottom - sr.top + sy,
-    cx: r.left - sr.left + sx + r.width / 2,
-    cy: r.top - sr.top + sy + r.height / 2,
-    w: r.width,
-    h: r.height,
+    sr,
+    sx: vp.scrollLeft,
+    sy: vp.scrollTop,
+    clientLeft: vp.clientLeft || 0,
+    clientTop: vp.clientTop || 0,
+    scaleX: Number.isFinite(rawScaleX) && rawScaleX > 0.05 ? rawScaleX : 1,
+    scaleY: Number.isFinite(rawScaleY) && rawScaleY > 0.05 ? rawScaleY : 1,
+  };
+}
+
+const toRelRect = (dom: Element, ctx: ViewportCoordContext): RelRect => {
+  const r = dom.getBoundingClientRect();
+  const left = (r.left - ctx.sr.left) / ctx.scaleX - ctx.clientLeft + ctx.sx;
+  const right = (r.right - ctx.sr.left) / ctx.scaleX - ctx.clientLeft + ctx.sx;
+  const top = (r.top - ctx.sr.top) / ctx.scaleY - ctx.clientTop + ctx.sy;
+  const bottom = (r.bottom - ctx.sr.top) / ctx.scaleY - ctx.clientTop + ctx.sy;
+  const w = right - left;
+  const h = bottom - top;
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    cx: left + w / 2,
+    cy: top + h / 2,
+    w,
+    h,
   };
 };
+
+function measureNodeAnchors(
+  dom: HTMLElement,
+  rect: RelRect,
+  ctx: ViewportCoordContext,
+): NodeAnchors {
+  const leftEl = dom.querySelector<HTMLElement>('[data-anchor-side="left"]');
+  const rightEl = dom.querySelector<HTMLElement>('[data-anchor-side="right"]');
+  const leftRect = leftEl ? toRelRect(leftEl, ctx) : null;
+  const rightRect = rightEl ? toRelRect(rightEl, ctx) : null;
+  const useLeft = leftRect !== null && leftRect.w > 0 && leftRect.h > 0;
+  const useRight = rightRect !== null && rightRect.w > 0 && rightRect.h > 0;
+  return {
+    leftX: useLeft ? leftRect.left : rect.left,
+    leftY: useLeft ? leftRect.cy : rect.cy,
+    rightX: useRight ? rightRect.right : rect.right,
+    rightY: useRight ? rightRect.cy : rect.cy,
+  };
+}
 
 export function measureLayoutMetrics(
   vp: HTMLElement,
@@ -105,14 +186,14 @@ export function measureLayoutMetrics(
     gridSvg.style.width = '0px';
     gridSvg.style.height = '0px';
   }
-  const [sr, sx, sy] = [vp.getBoundingClientRect(), vp.scrollLeft, vp.scrollTop];
+  const ctx = getViewportCoordContext(vp);
   const [scrollW, scrollH] = [
     Math.max(vp.scrollWidth, vp.clientWidth, 1),
     Math.max(vp.scrollHeight, vp.clientHeight, 1),
   ];
   const visibleLanes = ['entry', 'triage', 'roles', 'engines', 'delivery'].flatMap((name) => {
     const dom = grid.querySelector<HTMLElement>(`.df-lane[data-lane="${name}"]`);
-    return dom && dom.offsetParent !== null ? [{ name, rect: toRelRect(dom, sr, sx, sy) }] : [];
+    return dom && dom.offsetParent !== null ? [{ name, rect: toRelRect(dom, ctx) }] : [];
   });
   const laneGutters: Record<
     string,
@@ -121,10 +202,10 @@ export function measureLayoutMetrics(
   visibleLanes.forEach((cur, i) => {
     const [prev, next] = [visibleLanes[i - 1] ?? null, visibleLanes[i + 1] ?? null];
     laneGutters[cur.name] = {
-      leftGutter: prev ? (prev.rect.right + cur.rect.left) / 2 : Math.max(18, cur.rect.left - 24),
+      leftGutter: prev ? (prev.rect.right + cur.rect.left) / 2 : Math.max(10, cur.rect.left - 18),
       rightGutter: next
         ? (cur.rect.right + next.rect.left) / 2
-        : Math.min(scrollW - 18, cur.rect.right + 24),
+        : Math.min(scrollW - 10, cur.rect.right + 18),
       leftGap: prev ? Math.max(18, cur.rect.left - prev.rect.right) : Math.max(24, cur.rect.left),
       rightGap: next
         ? Math.max(18, next.rect.left - cur.rect.right)
@@ -136,16 +217,15 @@ export function measureLayoutMetrics(
     visibleLanes
       .map((l) => grid.querySelector<HTMLElement>(`.df-lane[data-lane="${l.name}"] .df-lane__head`))
       .find((el) => el && el.offsetParent !== null) ?? null;
-  const topbarBottom =
-    topbar && topbar.offsetParent !== null ? toRelRect(topbar, sr, sx, sy).bottom : 42;
-  const headTop = firstHead ? toRelRect(firstHead, sr, sx, sy).top : topbarBottom + 44;
+  const topbarBottom = topbar && topbar.offsetParent !== null ? toRelRect(topbar, ctx).bottom : 42;
+  const headTop = firstHead ? toRelRect(firstHead, ctx).top : topbarBottom + 44;
   const topRailY =
     headTop - topbarBottom >= 28 ? (topbarBottom + headTop) / 2 : Math.max(58, headTop - 18);
   return {
     scrollW,
     scrollH,
     visibleH: Math.min(vp.clientHeight || scrollH, scrollH),
-    lanesBottom: grid.getBoundingClientRect().bottom - sr.top + sy,
+    lanesBottom: toRelRect(grid, ctx).bottom,
     topRailY,
     visibleLanes,
     laneGutters,
@@ -181,28 +261,18 @@ export function computeEdgeGeometry(
   vp: HTMLElement,
   grid: HTMLElement,
   m: LayoutMetrics,
-  mode: FlowCanvasMode,
+  _mode: FlowCanvasMode,
   isVert: boolean,
+  endInset = 0,
 ): ComputedEdgeGeom | null {
-  const [sr, sx, sy] = [vp.getBoundingClientRect(), vp.scrollLeft, vp.scrollTop];
+  const ctx = getViewportCoordContext(vp);
   const [domA, domB] = [
     vp.querySelector<HTMLElement>(`[data-node-id="${edge.from}"]`),
     vp.querySelector<HTMLElement>(`[data-node-id="${edge.to}"]`),
   ];
   if (!domA || !domB || domA.offsetParent === null || domB.offsetParent === null) return null;
-  const [a, b] = [toRelRect(domA, sr, sx, sy), toRelRect(domB, sr, sx, sy)];
-  const inLane = (id: string) => {
-    const l = BASE_FLOW_NODES[id]?.lane;
-    const el = l ? grid.querySelector<HTMLElement>(`.df-lane[data-lane="${l}"]`) : null;
-    return el ? Array.from(el.querySelectorAll<HTMLElement>('.df-node:not(.is-focus-hidden)')) : [];
-  };
-  const [isTop, isBot] = [
-    (id: string) => inLane(id)[0]?.dataset['nodeId'] === id,
-    (id: string) => {
-      const list = inLane(id);
-      return list[list.length - 1]?.dataset['nodeId'] === id;
-    },
-  ];
+  const [a, b] = [toRelRect(domA, ctx), toRelRect(domB, ctx)];
+  const [aAnc, bAnc] = [measureNodeAnchors(domA, a, ctx), measureNodeAnchors(domB, b, ctx)];
   const rowInfo = (id: string, rect: RelRect) => {
     const l = BASE_FLOW_NODES[id]?.lane;
     const el =
@@ -217,12 +287,12 @@ export function computeEdgeGeometry(
     let [aboveBot, belowTop] = [-Infinity, Infinity];
     for (const sib of el.querySelectorAll<HTMLElement>('.df-node:not(.is-focus-hidden)')) {
       if (sib.dataset['nodeId'] === id || sib.offsetParent === null) continue;
-      const r = toRelRect(sib, sr, sx, sy);
+      const r = toRelRect(sib, ctx);
       if (r.bottom < rect.top - 2 && r.bottom > aboveBot) aboveBot = r.bottom;
       if (r.top > rect.bottom + 2 && r.top < belowTop) belowTop = r.top;
     }
     const hd = el.querySelector<HTMLElement>('.df-lane__head');
-    const hBot = hd ? toRelRect(hd, sr, sx, sy).bottom : rect.top - 12;
+    const hBot = hd ? toRelRect(hd, ctx).bottom : rect.top - 12;
     return {
       hasAbove: aboveBot > -Infinity,
       hasBelow: belowTop < Infinity,
@@ -232,32 +302,30 @@ export function computeEdgeGeometry(
   };
 
   if (edge.route === 'top-self') {
-    if (isVert || isTop(edge.from)) {
-      const topY = Math.max(48, a.top - 46);
-      return {
-        d: `M ${a.cx + 26} ${a.top} C ${a.cx + 52} ${topY}, ${a.cx - 52} ${topY}, ${a.cx - 26} ${a.top}`,
-        labelT: 0.5,
-      };
-    }
-    const [railY, rG, lG] = [
-      m.topRailY,
-      getGutter(edge.from, 'right', m),
-      getGutter(edge.from, 'left', m),
-    ];
+    const targetX = aAnc.leftX - endInset;
+    const railY = isVert ? Math.max(18, rowInfo(edge.from, a).gapAboveY) : m.topRailY;
+    const rG = Math.min(
+      m.scrollW - 10,
+      Math.max(isVert ? aAnc.rightX + 12 : getGutter(edge.from, 'right', m), aAnc.rightX + 12),
+    );
+    const lG = Math.max(
+      10,
+      Math.min(isVert ? targetX - 12 : getGutter(edge.from, 'left', m), targetX - 12),
+    );
     return {
       d: roundedOrthPath(
         [
-          { x: a.right, y: a.cy - 6 },
-          { x: rG, y: a.cy - 6 },
+          { x: aAnc.rightX, y: aAnc.rightY },
+          { x: rG, y: aAnc.rightY },
           { x: rG, y: railY },
           { x: lG, y: railY },
-          { x: lG, y: a.cy - 6 },
-          { x: a.left, y: a.cy - 6 },
+          { x: lG, y: aAnc.leftY },
+          { x: targetX, y: aAnc.leftY },
         ],
-        14,
+        isVert ? 8 : 12,
       ),
       labelT: 0.5,
-      preferTopRail: true,
+      preferTopRail: !isVert,
       railY,
       railStartX: rG,
       railEndX: lG,
@@ -265,10 +333,14 @@ export function computeEdgeGeometry(
     };
   }
   if (edge.route === 'self-side') {
-    const [sIdx, yOff] = [edge.selfIndex ?? 0, (edge.selfIndex ?? 0) === 0 ? -10 : 12];
+    const sIdx = edge.selfIndex ?? 0;
     const gap = (isVert ? 20 : Math.min(28, m.col3GapRight * 0.52)) + sIdx * 8;
+    const xEnd = aAnc.rightX + endInset;
+    const y = aAnc.rightY;
+    const h = 18 + sIdx * 8;
+    const xLoop = Math.min(m.scrollW - 10, xEnd + gap);
     return {
-      d: `M ${a.right} ${a.cy + yOff - 9} C ${a.right + gap} ${a.cy + yOff - 17}, ${a.right + gap} ${a.cy + yOff + 17}, ${a.right} ${a.cy + yOff + 9}`,
+      d: `M ${aAnc.rightX.toFixed(1)} ${y.toFixed(1)} C ${(aAnc.rightX + gap * 0.25).toFixed(1)} ${(y - h).toFixed(1)}, ${xLoop.toFixed(1)} ${(y - h).toFixed(1)}, ${xLoop.toFixed(1)} ${y.toFixed(1)} L ${xEnd.toFixed(1)} ${y.toFixed(1)}`,
       labelT: 0.5,
     };
   }
@@ -277,85 +349,80 @@ export function computeEdgeGeometry(
     (!isVert && edge.route === 'forward' && Math.abs(a.cx - b.cx) < 40 && b.top > a.bottom)
   ) {
     if (isVert && Math.abs(a.cy - b.cy) < 24 && b.left > a.right) {
-      const dx = Math.min(12, Math.max(4, (b.left - a.right) * 0.45));
+      const rawGap = bAnc.leftX - aAnc.rightX;
+      const safeInset = Math.min(endInset, Math.max(0, rawGap - 2));
+      const targetX = bAnc.leftX - safeInset;
+      const dx = Math.min(12, Math.max(4, (targetX - aAnc.rightX) * 0.45));
       return {
-        d: `M ${a.right} ${a.cy} C ${a.right + dx} ${a.cy}, ${b.left - dx} ${b.cy}, ${b.left} ${b.cy}`,
+        d: `M ${aAnc.rightX.toFixed(1)} ${aAnc.rightY.toFixed(1)} C ${(aAnc.rightX + dx).toFixed(1)} ${aAnc.rightY.toFixed(1)}, ${(targetX - dx).toFixed(1)} ${bAnc.leftY.toFixed(1)}, ${targetX.toFixed(1)} ${bAnc.leftY.toFixed(1)}`,
         labelT: 0.5,
       };
     }
     const midY = (a.bottom + b.top) / 2;
+    const targetX = bAnc.leftX - endInset;
+    const rightX = Math.min(
+      m.scrollW - 10,
+      Math.max(isVert ? aAnc.rightX + 12 : getGutter(edge.from, 'right', m), aAnc.rightX + 12),
+    );
+    const leftX = Math.max(
+      10,
+      Math.min(isVert ? targetX - 12 : getGutter(edge.to, 'left', m), targetX - 12),
+    );
     return {
-      d: `M ${a.cx.toFixed(1)} ${a.bottom.toFixed(1)} C ${(a.cx + 2).toFixed(1)} ${midY.toFixed(1)}, ${(b.cx - 2).toFixed(1)} ${midY.toFixed(1)}, ${b.cx.toFixed(1)} ${b.top.toFixed(1)}`,
+      d: roundedOrthPath(
+        [
+          { x: aAnc.rightX, y: aAnc.rightY },
+          { x: rightX, y: aAnc.rightY },
+          { x: rightX, y: midY },
+          { x: leftX, y: midY },
+          { x: leftX, y: bAnc.leftY },
+          { x: targetX, y: bAnc.leftY },
+        ],
+        10,
+      ),
       labelT: 0.5,
       preferExactAnchor: true,
     };
   }
   if (edge.route === 'top-rail') {
+    const targetX = bAnc.leftX - endInset;
     if (isVert) {
-      const [iA, iB] = [rowInfo(edge.from, a), rowInfo(edge.to, b)];
-      const pts = [
-        ...(a.left > 36
-          ? [
-              { x: a.cx, y: a.top },
-              { x: a.cx, y: iA.gapAboveY },
-              { x: 10, y: iA.gapAboveY },
-            ]
-          : [
-              { x: a.left, y: a.cy },
-              { x: 10, y: a.cy },
-            ]),
-        ...(b.left > 36
-          ? [
-              { x: 10, y: iB.gapAboveY },
-              { x: b.cx, y: iB.gapAboveY },
-              { x: b.cx, y: b.top },
-            ]
-          : [
-              { x: 10, y: b.cy },
-              { x: b.left, y: b.cy },
-            ]),
-      ];
-      return { d: roundedOrthPath(pts, 8), labelT: 0.5 };
+      const rightX = Math.min(m.scrollW - 10, Math.max(aAnc.rightX + 12, m.scrollW - 10));
+      const leftX = Math.max(10, Math.min(targetX - 12, 10));
+      const railY = Math.max(18, rowInfo(edge.to, b).gapAboveY);
+      return {
+        d: roundedOrthPath(
+          [
+            { x: aAnc.rightX, y: aAnc.rightY },
+            { x: rightX, y: aAnc.rightY },
+            { x: rightX, y: railY },
+            { x: leftX, y: railY },
+            { x: leftX, y: bAnc.leftY },
+            { x: targetX, y: bAnc.leftY },
+          ],
+          8,
+        ),
+        labelT: 0.5,
+      };
     }
     const railY = m.topRailY + (edge.railOffset ?? 0) * 18;
-    const railStartX = isTop(edge.from)
-      ? a.cx
-      : getGutter(
-          edge.from,
-          Math.abs(a.cx - b.cx) < 40 ? 'right' : b.cx < a.cx ? 'left' : 'right',
-          m,
-        );
-    const railEndX = isTop(edge.to)
-      ? b.cx
-      : getGutter(
-          edge.to,
-          BASE_FLOW_NODES[edge.to]?.lane === 'roles' ? 'left' : a.cx > b.cx ? 'right' : 'left',
-          m,
-        );
-    const pts = [
-      ...(isTop(edge.from)
-        ? [
-            { x: a.cx, y: a.top },
-            { x: a.cx, y: railY },
-          ]
-        : [
-            { x: railStartX < a.cx ? a.left : a.right, y: a.cy - 6 },
-            { x: railStartX, y: a.cy - 6 },
-            { x: railStartX, y: railY },
-          ]),
-      ...(isTop(edge.to)
-        ? [
-            { x: b.cx, y: railY },
-            { x: b.cx, y: b.top },
-          ]
-        : [
-            { x: railEndX, y: railY },
-            { x: railEndX, y: b.cy - 6 },
-            { x: railEndX < b.cx ? b.left : b.right, y: b.cy - 6 },
-          ]),
-    ];
+    const railStartX = Math.min(
+      m.scrollW - 10,
+      Math.max(getGutter(edge.from, 'right', m), aAnc.rightX + 12),
+    );
+    const railEndX = Math.max(10, Math.min(getGutter(edge.to, 'left', m), targetX - 12));
     return {
-      d: roundedOrthPath(pts, 14),
+      d: roundedOrthPath(
+        [
+          { x: aAnc.rightX, y: aAnc.rightY },
+          { x: railStartX, y: aAnc.rightY },
+          { x: railStartX, y: railY },
+          { x: railEndX, y: railY },
+          { x: railEndX, y: bAnc.leftY },
+          { x: targetX, y: bAnc.leftY },
+        ],
+        12,
+      ),
       labelT: 0.45,
       preferTopRail: true,
       railY,
@@ -366,143 +433,145 @@ export function computeEdgeGeometry(
   }
   if (edge.route === 'bottom-rail' || edge.route === 'bottom-return') {
     const isOut = edge.route === 'bottom-rail';
-    if (isVert) {
-      const info = isOut ? rowInfo(edge.from, a) : rowInfo(edge.to, b);
-      if (info.hasBelow || (isOut ? b.top - a.bottom : a.top - b.bottom) > 120) {
-        const [sideX, railY] = [isOut ? m.scrollW - 10 : 10, (isOut ? b.top : a.top) - 16];
-        const pts = isOut
+    if (isOut) {
+      const targetX = bAnc.rightX + endInset;
+      const corridorY = Math.min(b.top - 14, Math.max(m.lanesBottom + 12, b.top - 18));
+      const gX = Math.min(
+        m.scrollW - 10,
+        Math.max(isVert ? m.scrollW - 10 : getGutter(edge.from, 'right', m), aAnc.rightX + 12),
+      );
+      const ibTurnX = Math.min(m.scrollW - 10, Math.max(gX, targetX + 14));
+      const pts =
+        Math.abs(ibTurnX - gX) < 2
           ? [
-              { x: a.cx, y: a.bottom },
-              { x: a.cx, y: info.gapBelowY },
-              { x: sideX, y: info.gapBelowY },
-              { x: sideX, y: railY },
-              { x: b.cx + 36, y: railY },
-              { x: b.cx + 36, y: b.top },
+              { x: aAnc.rightX, y: aAnc.rightY },
+              { x: gX, y: aAnc.rightY },
+              { x: gX, y: bAnc.rightY },
+              { x: targetX, y: bAnc.rightY },
             ]
           : [
-              { x: a.cx - 36, y: a.top },
-              { x: a.cx - 36, y: railY },
-              { x: sideX, y: railY },
-              { x: sideX, y: info.gapBelowY },
-              { x: b.cx, y: info.gapBelowY },
-              { x: b.cx, y: b.bottom },
+              { x: aAnc.rightX, y: aAnc.rightY },
+              { x: gX, y: aAnc.rightY },
+              { x: gX, y: corridorY },
+              { x: ibTurnX, y: corridorY },
+              { x: ibTurnX, y: bAnc.rightY },
+              { x: targetX, y: bAnc.rightY },
             ];
-        return { d: roundedOrthPath(pts, 10), labelT: 0.5 };
-      }
-      const [y1, y2, x1, x2] = isOut
-        ? [a.bottom, b.top, a.cx - 10, b.cx - 40]
-        : [a.top, b.bottom, a.cx + 42, b.cx + 12];
-      return {
-        d: `M ${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`,
-        labelT: 0.5,
-      };
+      return { d: roundedOrthPath(pts, isVert ? 10 : 12), labelT: 0.58 };
     }
-    const [ib, nr, nid] = isOut ? [b, a, edge.from] : [a, b, edge.to];
-    const corridorY = Math.min(ib.top - 14, Math.max(m.lanesBottom + 14, ib.top - 18));
-    if (isBot(nid) && (mode === 'focus' || (isOut && ib.top - nr.bottom < 120))) {
-      const cx = Math.max(ib.left + 44, Math.min(ib.right - 44, nr.cx));
-      const [y1, y2, x1, x2] = isOut ? [a.bottom, b.top, a.cx, cx] : [a.top, b.bottom, cx, b.cx];
-      return {
-        d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + 2).toFixed(1)} ${((y1 + y2) / 2).toFixed(1)}, ${(x2 - 2).toFixed(1)} ${((y1 + y2) / 2).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
-        labelT: 0.5,
-      };
-    }
-    const lane = BASE_FLOW_NODES[nid]?.lane ?? 'roles';
-    const useR =
-      lane === 'engines' || (lane === 'roles' && nid === 'be') || (!isOut && lane === 'entry');
-    const gX =
-      !isOut && lane === 'roles' && m.visibleLanes[0]?.name === 'roles'
-        ? Math.max(14, nr.left - 44)
-        : getGutter(nid, useR ? 'right' : 'left', m) + (isOut ? 0 : useR ? -5 : 5);
-    const [portX, ibX] = [
-      useR ? nr.right : nr.left,
-      lane === 'delivery'
-        ? ib.cx + 96
-        : lane === 'entry'
-          ? ib.cx - 88
-          : useR
-            ? ib.cx + (isOut ? 60 : 32)
-            : ib.cx - (isOut ? 60 : 24),
-    ];
-    const pts = isOut
-      ? [
-          { x: portX, y: nr.cy + 6 },
-          { x: gX, y: nr.cy + 6 },
-          { x: gX, y: corridorY },
-          { x: ibX, y: corridorY },
-          { x: ibX, y: ib.top },
-        ]
-      : [
-          { x: ibX, y: ib.top },
-          { x: ibX, y: corridorY },
-          { x: gX, y: corridorY },
-          { x: gX, y: nr.cy + 6 },
-          { x: portX, y: nr.cy + 6 },
-        ];
-    return { d: roundedOrthPath(pts, 14), labelT: isOut ? 0.58 : 0.34 };
+    const targetX = bAnc.leftX - endInset;
+    const corridorY = Math.min(a.top - 14, Math.max(m.lanesBottom + 12, a.top - 18));
+    const ibTurnX = Math.max(10, aAnc.leftX - 14);
+    const gX = Math.max(10, Math.min(isVert ? 10 : getGutter(edge.to, 'left', m), targetX - 12));
+    const pts =
+      Math.abs(ibTurnX - gX) < 2
+        ? [
+            { x: aAnc.leftX, y: aAnc.leftY },
+            { x: gX, y: aAnc.leftY },
+            { x: gX, y: bAnc.leftY },
+            { x: targetX, y: bAnc.leftY },
+          ]
+        : [
+            { x: aAnc.leftX, y: aAnc.leftY },
+            { x: ibTurnX, y: aAnc.leftY },
+            { x: ibTurnX, y: corridorY },
+            { x: gX, y: corridorY },
+            { x: gX, y: bAnc.leftY },
+            { x: targetX, y: bAnc.leftY },
+          ];
+    return { d: roundedOrthPath(pts, isVert ? 10 : 12), labelT: 0.34 };
   }
   if (edge.route === 'col-arc') {
+    const side = edge.arcSide === 'right' ? 1 : -1;
+    const off = edge.arcOffset ?? 0;
+    const x1 = side > 0 ? aAnc.rightX : aAnc.leftX;
+    const y1 = side > 0 ? aAnc.rightY : aAnc.leftY;
+    const x2Base = side > 0 ? bAnc.rightX : bAnc.leftX;
+    const y2 = side > 0 ? bAnc.rightY : bAnc.leftY;
+    const x2 = side > 0 ? x2Base + endInset : x2Base - endInset;
     if (isVert) {
-      if (Math.abs(a.cy - b.cy) < 24) {
-        const y =
-          Math.min(a.top, b.top) -
-          Math.min(18, Math.max(8, a.top - rowInfo(edge.from, a).gapAboveY));
-        return {
-          d: `M ${a.cx} ${a.top} C ${a.cx} ${y}, ${b.cx} ${y}, ${b.cx} ${b.top}`,
-          labelT: 0.5,
-        };
-      }
-      const [y1, y2] = b.cy > a.cy ? [a.bottom, b.top] : [a.top, b.bottom];
-      return {
-        d: `M ${a.cx} ${y1} C ${a.cx} ${(y1 + y2) / 2}, ${b.cx} ${(y1 + y2) / 2}, ${b.cx} ${y2}`,
-        labelT: 0.5,
-      };
-    }
-    const [side, off] = [edge.arcSide === 'right' ? 1 : -1, edge.arcOffset ?? 0];
-    const avail = side > 0 ? m.col3GapRight : m.col3GapLeft;
-    const bulge = (Math.min(avail * 0.28, 16) + off * Math.min(avail * 0.22, 14)) * side;
-    const [x1, x2] = side > 0 ? [a.right, b.right] : [a.left, b.left];
-    return {
-      d: `M ${x1} ${a.cy + 4 + off * 7} C ${x1 + bulge} ${a.cy + 4 + off * 7}, ${x2 + bulge} ${b.cy}, ${x2} ${b.cy}`,
-      labelT: off > 0 ? 0.78 : 0.42,
-    };
-  }
-  if (isVert) {
-    const [iA, iB] = [rowInfo(edge.from, a), rowInfo(edge.to, b)];
-    if (iA.hasBelow || iB.hasAbove || b.top - a.bottom > 130) {
-      const sideX = (a.cx + b.cx) / 2 < m.scrollW / 2 ? 10 : m.scrollW - 10;
+      const sameRow = Math.abs(a.cy - b.cy) < 24;
+      const laneY = sameRow
+        ? Math.max(12, Math.min(a.top, b.top) - 12 - off * 6)
+        : (a.bottom + b.top) / 2 + off * 4;
+      const startTurnX = side > 0 ? Math.min(m.scrollW - 8, x1 + 8) : Math.max(8, x1 - 8);
+      const endTurnX = side > 0 ? Math.min(m.scrollW - 8, x2 + 7) : Math.max(8, x2 - 7);
       return {
         d: roundedOrthPath(
           [
-            { x: a.cx, y: a.bottom },
-            { x: a.cx, y: iA.gapBelowY },
-            { x: sideX, y: iA.gapBelowY },
-            { x: sideX, y: iB.gapAboveY },
-            { x: b.cx, y: iB.gapAboveY },
-            { x: b.cx, y: b.top },
+            { x: x1, y: y1 },
+            { x: startTurnX, y: y1 },
+            { x: startTurnX, y: laneY },
+            { x: endTurnX, y: laneY },
+            { x: endTurnX, y: y2 },
+            { x: x2, y: y2 },
           ],
-          8,
+          6,
         ),
         labelT: 0.5,
       };
     }
-    const dy = Math.max(22, Math.abs(b.top - a.bottom) * 0.48);
+    const avail = side > 0 ? m.col3GapRight : m.col3GapLeft;
+    const bulge =
+      (Math.min(Math.max(avail * 0.34, 14), 22) + off * Math.min(Math.max(avail * 0.24, 10), 16)) *
+      side;
     return {
-      d: `M ${a.cx} ${a.bottom} C ${a.cx} ${a.bottom + dy}, ${b.cx} ${b.top - dy}, ${b.cx} ${b.top}`,
-      labelT: 0.5,
+      d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + bulge).toFixed(1)} ${y1.toFixed(1)}, ${(x2 + bulge).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+      labelT: off > 0 ? 0.78 : 0.42,
     };
   }
-  const gap = b.left - a.right;
+  if (isVert) {
+    const targetX = bAnc.leftX - endInset;
+    if (Math.abs(a.cy - b.cy) < 24 && b.left > a.right) {
+      const rawGap = bAnc.leftX - aAnc.rightX;
+      const safeInset = Math.min(endInset, Math.max(0, rawGap - 2));
+      const endX = bAnc.leftX - safeInset;
+      const dx = Math.min(12, Math.max(4, (endX - aAnc.rightX) * 0.45));
+      return {
+        d: `M ${aAnc.rightX.toFixed(1)} ${aAnc.rightY.toFixed(1)} C ${(aAnc.rightX + dx).toFixed(1)} ${aAnc.rightY.toFixed(1)}, ${(endX - dx).toFixed(1)} ${bAnc.leftY.toFixed(1)}, ${endX.toFixed(1)} ${bAnc.leftY.toFixed(1)}`,
+        labelT: 0.5,
+      };
+    }
+    const [iA, iB] = [rowInfo(edge.from, a), rowInfo(edge.to, b)];
+    const rightX = Math.min(m.scrollW - 10, aAnc.rightX + 12);
+    const leftX = Math.max(10, targetX - 12);
+    const skipRows = iA.hasBelow || iB.hasAbove || b.top - a.bottom > 130;
+    const pts = skipRows
+      ? [
+          { x: aAnc.rightX, y: aAnc.rightY },
+          { x: rightX, y: aAnc.rightY },
+          { x: rightX, y: iA.gapBelowY },
+          { x: m.scrollW - 10, y: iA.gapBelowY },
+          { x: m.scrollW - 10, y: iB.gapAboveY },
+          { x: leftX, y: iB.gapAboveY },
+          { x: leftX, y: bAnc.leftY },
+          { x: targetX, y: bAnc.leftY },
+        ]
+      : [
+          { x: aAnc.rightX, y: aAnc.rightY },
+          { x: rightX, y: aAnc.rightY },
+          { x: rightX, y: (a.bottom + b.top) / 2 },
+          { x: leftX, y: (a.bottom + b.top) / 2 },
+          { x: leftX, y: bAnc.leftY },
+          { x: targetX, y: bAnc.leftY },
+        ];
+    return { d: roundedOrthPath(pts, 8), labelT: 0.5 };
+  }
+  const startX = aAnc.rightX;
+  const rawGap = bAnc.leftX - startX;
+  const safeInset = Math.min(endInset, Math.max(0, rawGap - 2));
+  const endX = bAnc.leftX - safeInset;
+  const gap = endX - startX;
   if (gap <= 2) {
     const dx = Math.max(12, Math.abs(gap) * 0.4);
     return {
-      d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} C ${(a.right + dx).toFixed(1)} ${a.cy.toFixed(1)}, ${(b.left - dx).toFixed(1)} ${b.cy.toFixed(1)}, ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`,
+      d: `M ${startX.toFixed(1)} ${aAnc.rightY.toFixed(1)} C ${(startX + dx).toFixed(1)} ${aAnc.rightY.toFixed(1)}, ${(endX - dx).toFixed(1)} ${bAnc.leftY.toFixed(1)}, ${endX.toFixed(1)} ${bAnc.leftY.toFixed(1)}`,
       labelT: edge.labelT ?? 0.5,
     };
   }
-  if (Math.abs(b.cy - a.cy) < 1) {
+  if (Math.abs(bAnc.leftY - aAnc.rightY) < 1) {
     return {
-      d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} L ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`,
+      d: `M ${startX.toFixed(1)} ${aAnc.rightY.toFixed(1)} L ${endX.toFixed(1)} ${bAnc.leftY.toFixed(1)}`,
       labelT: edge.labelT ?? 0.5,
     };
   }
@@ -510,11 +579,11 @@ export function computeEdgeGeometry(
   // and clamp Bezier handles inside [x1, x2] so control points never fold backward.
   const leadOut = Math.min(12, gap * 0.22);
   const leadIn = Math.min(18, gap * 0.34);
-  const x1 = a.right + leadOut;
-  const x2 = b.left - leadIn;
+  const x1 = startX + leadOut;
+  const x2 = endX - leadIn;
   const ctrl = Math.max(0, x2 - x1) * 0.5;
   return {
-    d: `M ${a.right.toFixed(1)} ${a.cy.toFixed(1)} L ${x1.toFixed(1)} ${a.cy.toFixed(1)} C ${(x1 + ctrl).toFixed(1)} ${a.cy.toFixed(1)}, ${(x2 - ctrl).toFixed(1)} ${b.cy.toFixed(1)}, ${x2.toFixed(1)} ${b.cy.toFixed(1)} L ${b.left.toFixed(1)} ${b.cy.toFixed(1)}`,
+    d: `M ${startX.toFixed(1)} ${aAnc.rightY.toFixed(1)} L ${x1.toFixed(1)} ${aAnc.rightY.toFixed(1)} C ${(x1 + ctrl).toFixed(1)} ${aAnc.rightY.toFixed(1)}, ${(x2 - ctrl).toFixed(1)} ${bAnc.leftY.toFixed(1)}, ${x2.toFixed(1)} ${bAnc.leftY.toFixed(1)} L ${endX.toFixed(1)} ${bAnc.leftY.toFixed(1)}`,
     labelT: edge.labelT ?? 0.5,
   };
 }
@@ -523,20 +592,16 @@ export function collectObstacleRects(
   vp: HTMLElement,
   activeIds: ReadonlySet<string>,
 ): ObstacleRect[] {
-  const [sr, sx, sy, out] = [
-    vp.getBoundingClientRect(),
-    vp.scrollLeft,
-    vp.scrollTop,
-    [] as ObstacleRect[],
-  ];
+  const ctx = getViewportCoordContext(vp);
+  const out: ObstacleRect[] = [];
   const push = (el: Element | null, pad: number, weight: number, hard: boolean) => {
     if (!el || (el instanceof HTMLElement && el.offsetParent === null)) return;
-    const r = el.getBoundingClientRect();
+    const r = toRelRect(el, ctx);
     out.push({
-      left: r.left - sr.left + sx - pad,
-      right: r.right - sr.left + sx + pad,
-      top: r.top - sr.top + sy - pad,
-      bottom: r.bottom - sr.top + sy + pad,
+      left: r.left - pad,
+      right: r.right + pad,
+      top: r.top - pad,
+      bottom: r.bottom + pad,
       weight,
       hard,
     });
