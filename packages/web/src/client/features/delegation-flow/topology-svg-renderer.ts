@@ -1,4 +1,5 @@
 import {
+  ARROW_TIP_OVERHANG,
   collectObstacleRects,
   computeEdgeGeometry,
   findBestBadgePlacement,
@@ -210,7 +211,7 @@ export function renderTopologySvg(params: RenderTopologySvgParams): ActivePathAn
             fill: 'none',
             stroke: 'var(--edge-base-color)',
             'stroke-width': '1.4',
-            'stroke-linecap': 'round',
+            'stroke-linecap': 'butt',
             'data-from': e.from,
             'data-to': e.to,
           }),
@@ -233,7 +234,7 @@ export function renderTopologySvg(params: RenderTopologySvgParams): ActivePathAn
   }[] = [];
 
   remapEdgesForView(frame.edges, frame.nodes, nodeView, false).forEach((e, idx) => {
-    const geom = computeEdgeGeometry(e, vp, grid, metrics, canvasMode, isVert);
+    const geom = computeEdgeGeometry(e, vp, grid, metrics, canvasMode, isVert, ARROW_TIP_OVERHANG);
     if (!geom) return;
     const [color, isBlocked, isReview, isTrail, beatAttr, richLabel] = [
       toneColorVar(e.tone),
@@ -258,7 +259,7 @@ export function renderTopologySvg(params: RenderTopologySvgParams): ActivePathAn
           fill: 'none',
           stroke: color,
           'stroke-width': isReview ? '4.2' : '5.5',
-          'stroke-linecap': 'round',
+          'stroke-linecap': 'butt',
           opacity: isReview ? '0.14' : 'var(--beam-glow-opacity)',
           filter: `url(#${svgPrefix}-beamGlow)`,
         }),
@@ -270,7 +271,7 @@ export function renderTopologySvg(params: RenderTopologySvgParams): ActivePathAn
       fill: 'none',
       stroke: color,
       'stroke-width': isTrail ? '1.7' : isBlocked || isReview ? '1.8' : '2.35',
-      'stroke-linecap': 'round',
+      'stroke-linecap': 'butt',
       opacity: isTrail ? '0.45' : isReview ? '0.78' : '0.94',
       'marker-end': toneArrowId(svgPrefix, e.tone),
     };

@@ -282,8 +282,8 @@
   }
   @container (max-width: 1080px) and (min-width: 861px) {
     .df-canvas {
-      padding-left: 14px;
-      padding-right: 14px;
+      padding-left: 24px;
+      padding-right: 24px;
     }
     .df-lanes-grid {
       gap: 40px;
@@ -302,7 +302,7 @@
     }
     .df-canvas,
     .df-canvas[data-canvas-mode='focus'] {
-      padding: 16px 18px 20px;
+      padding: 16px 24px 20px;
       min-height: auto;
     }
     .df-canvas-topbar {
@@ -320,8 +320,8 @@
     .df-canvas[data-canvas-mode='focus'] .df-lane__stack {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-      row-gap: 22px;
-      column-gap: 10px;
+      row-gap: 28px;
+      column-gap: 24px;
     }
     .df-lane[data-lane='delivery'] .df-lane__stack {
       grid-template-columns: 1fr;
@@ -332,8 +332,11 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .df-node.is-active .df-status-dot,
-    .df-node.is-attend .df-status-dot,
+    .df-mini-node.is-active .df-status-dot,
+    .df-mini-node.is-attend .df-status-dot,
+    .df-node.is-active .df-node__anchor.is-connected,
+    .df-node.is-attend .df-node__anchor.is-connected,
+    .df-inbox.is-attend .df-node__anchor.is-connected,
     .df-inbox.is-attend .df-inbox__badge {
       animation: none;
     }
@@ -341,8 +344,11 @@
       transition: none;
     }
   }
-  .df-root[data-reduced-motion='true'] .df-node.is-active .df-status-dot,
-  .df-root[data-reduced-motion='true'] .df-node.is-attend .df-status-dot,
+  .df-root[data-reduced-motion='true'] .df-mini-node.is-active .df-status-dot,
+  .df-root[data-reduced-motion='true'] .df-mini-node.is-attend .df-status-dot,
+  .df-root[data-reduced-motion='true'] .df-node.is-active .df-node__anchor.is-connected,
+  .df-root[data-reduced-motion='true'] .df-node.is-attend .df-node__anchor.is-connected,
+  .df-root[data-reduced-motion='true'] .df-inbox.is-attend .df-node__anchor.is-connected,
   .df-root[data-reduced-motion='true'] .df-inbox.is-attend .df-inbox__badge {
     animation: none;
   }
