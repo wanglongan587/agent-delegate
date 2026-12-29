@@ -53,11 +53,13 @@ export function evaluatePrNumstat(numstatText, options = {}) {
     deleted += Number(delStr) || 0;
   }
 
-  const netChanged = added;
+  const grossAdded = added;
+  const netDelta = added - deleted;
+  const netChanged = netDelta;
   const hasBypass = labels.has(BYPASS_LABEL);
   const warning =
     netChanged > warnLimit
-      ? `[check-pr-size] WARNING: PR adds ${netChanged} non-generated lines (> ${warnLimit} Small-CL target across ${countedFiles} file(s)). Consider splitting structural refactors from feature logic.`
+      ? `[check-pr-size] WARNING: PR net delta is ${netChanged} non-generated lines (+${grossAdded} / -${deleted}, > ${warnLimit} Small-CL target across ${countedFiles} file(s)). Consider splitting structural refactors from feature logic.`
       : null;
 
   if (netChanged > hardLimit && !hasBypass) {
@@ -65,12 +67,14 @@ export function evaluatePrNumstat(numstatText, options = {}) {
       ok: false,
       added,
       deleted,
+      grossAdded,
+      netDelta,
       netChanged,
       countedFiles,
       skippedGeneratedFiles,
       warning,
       error:
-        `[check-pr-size] FAILED: PR adds ${netChanged} non-generated lines (> ${hardLimit} hard limit).\n` +
+        `[check-pr-size] FAILED: PR net delta is ${netChanged} non-generated lines (+${grossAdded} / -${deleted}, > ${hardLimit} hard limit).\n` +
         `How to fix: Split this PR into smaller atomic PRs (<= ${warnLimit} lines recommended), or have a maintainer attach the "${BYPASS_LABEL}" label for reviewed structural migrations.`,
     };
   }
@@ -79,6 +83,8 @@ export function evaluatePrNumstat(numstatText, options = {}) {
     ok: true,
     added,
     deleted,
+    grossAdded,
+    netDelta,
     netChanged,
     countedFiles,
     skippedGeneratedFiles,

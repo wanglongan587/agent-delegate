@@ -65,6 +65,7 @@ function subtaskStatusVariant(
     case 'awaiting_review':
     case 'changes_requested':
     case 'rate_limited':
+    case 'blocked_escalated':
       return 'warning';
     case 'failed':
     case 'merge_conflict':
@@ -443,7 +444,8 @@ export function SubtaskDetailDrawer({
                 </Button>
               ) : subtask.status === 'paused' ||
                 subtask.status === 'failed' ||
-                subtask.status === 'rate_limited' ? (
+                subtask.status === 'rate_limited' ||
+                subtask.status === 'blocked_escalated' ? (
                 <Button
                   size="sm"
                   variant="primary"

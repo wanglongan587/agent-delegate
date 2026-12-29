@@ -61,6 +61,11 @@ describe('status dictionary (07 §5.5 / §8.2 #8 · M0 状态中文化)', () => 
     assert.equal(subtaskStatusWord('merge_conflict'), '有冲突');
     assert.equal(subtaskStatusWord('merged'), '已完成');
     assert.equal(subtaskStatusWord('rate_limited'), '限流等待');
+    assert.ok((SUBTASK_STATUSES as readonly string[]).includes('blocked_escalated'));
+    assert.equal(
+      subtaskStatusWord('blocked_escalated' as (typeof SUBTASK_STATUSES)[number]),
+      '已阻塞上报',
+    );
   });
 
   it('maps every process run status to Chinese', () => {

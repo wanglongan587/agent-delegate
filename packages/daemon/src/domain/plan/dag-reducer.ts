@@ -137,6 +137,7 @@ type SubtaskLifecycleEvent =
       readonly failureReason: TurnFailureReason | null;
       readonly errorMessage: string | null;
       readonly controlAction: 'pause' | 'cancel' | null;
+      readonly timedOut?: boolean;
     }
   | {
       readonly kind: 'verify_aborted';
@@ -192,20 +193,25 @@ export function reduceSubtaskLifecycleOutcome(
         : event.controlAction === 'pause'
           ? 'paused'
           : 'failed';
+    const isTimedOut =
+      event.controlAction === null &&
+      (event.timedOut === true || event.completionStatus === 'timed_out');
     const runStatus: SubtaskRun['status'] =
-      event.controlAction !== null ||
-      event.completionStatus === 'aborted' ||
-      event.completionStatus === 'stopped'
+      event.controlAction !== null
         ? 'aborted'
-        : event.completionStatus === 'timed_out'
+        : isTimedOut
           ? 'timed_out'
-          : 'failed';
+          : event.completionStatus === 'aborted' || event.completionStatus === 'stopped'
+            ? 'aborted'
+            : 'failed';
 
     return {
       outcome: 'finalize_failure',
       subtaskStatus,
       runStatus,
-      failureReason: event.failureReason ?? (runStatus === 'aborted' ? 'aborted' : 'error'),
+      failureReason: isTimedOut
+        ? 'error'
+        : (event.failureReason ?? (runStatus === 'aborted' ? 'aborted' : 'error')),
       errorMessage: event.errorMessage,
       suppressWakeup: event.controlAction !== null,
     };

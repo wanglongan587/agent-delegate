@@ -47,6 +47,7 @@ const SUBTASK_STATUS_WORDS: Readonly<Record<SubtaskStatus, string>> = {
   merged: STATUS_DICT.done!.word,
   paused: '已暂停',
   rate_limited: '限流等待',
+  blocked_escalated: '已阻塞上报',
   failed: STATUS_DICT.failed!.word,
   cancelled: '已取消',
 };

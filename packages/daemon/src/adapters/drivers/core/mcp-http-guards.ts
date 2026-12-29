@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { PLANNER_MCP_TOOL_NAMES, type ToolCategory } from '@agent-delegate/contracts';
+import {
+  EXECUTOR_MCP_TOOL_NAMES,
+  type McpSessionRole,
+  PLANNER_MCP_TOOL_NAMES,
+  type ToolCategory,
+} from '@agent-delegate/contracts';
 import type { ExtractedToolTargets } from '../../../domain/tools/tool-categorizer.js';
 import { canonicalizeCwdPathForGrant } from './permission-grant-key.js';
 
@@ -18,8 +23,12 @@ export function constantTimeEqualStrings(a: string, b: string): boolean {
 }
 
 const PLANNER_TOOL_NAME_SET = new Set<string>(PLANNER_MCP_TOOL_NAMES);
+const EXECUTOR_TOOL_NAME_SET = new Set<string>(EXECUTOR_MCP_TOOL_NAMES);
 
-function getRestrictedPlannerToolName(frame: unknown): string | null {
+function getRestrictedToolForRole(
+  frame: unknown,
+  role: McpSessionRole,
+): { readonly name: string; readonly allowedRole: 'planner' | 'executor' } | null {
   if (typeof frame !== 'object' || frame === null || Array.isArray(frame)) {
     return null;
   }
@@ -32,25 +41,32 @@ function getRestrictedPlannerToolName(frame: unknown): string | null {
     return null;
   }
   const toolName = (params as Record<string, unknown>)['name'];
-  if (typeof toolName === 'string' && PLANNER_TOOL_NAME_SET.has(toolName)) {
-    return toolName;
+  if (typeof toolName !== 'string') {
+    return null;
+  }
+  if (role !== 'planner' && PLANNER_TOOL_NAME_SET.has(toolName)) {
+    return { name: toolName, allowedRole: 'planner' };
+  }
+  if (role !== 'executor' && EXECUTOR_TOOL_NAME_SET.has(toolName)) {
+    return { name: toolName, allowedRole: 'executor' };
   }
   return null;
 }
 
 export function evaluateRestrictedPlannerToolGuard(
   body: unknown,
+  role: McpSessionRole = 'executor',
 ): { readonly blocked: false } | { readonly blocked: true; readonly responsePayload: unknown } {
   if (Array.isArray(body)) {
-    let firstRestrictedTool: string | null = null;
+    let firstRestricted: { readonly name: string; readonly allowedRole: string } | null = null;
     for (const item of body) {
-      const restricted = getRestrictedPlannerToolName(item);
+      const restricted = getRestrictedToolForRole(item, role);
       if (restricted !== null) {
-        firstRestrictedTool = restricted;
+        firstRestricted = restricted;
         break;
       }
     }
-    if (firstRestrictedTool === null) {
+    if (firstRestricted === null) {
       return { blocked: false };
     }
 
@@ -64,11 +80,11 @@ export function evaluateRestrictedPlannerToolGuard(
       if (id === undefined) {
         continue;
       }
-      const restricted = getRestrictedPlannerToolName(item);
+      const restricted = getRestrictedToolForRole(item, role);
       const message =
         restricted !== null
-          ? `Method not found: tool "${restricted}" is restricted to planner MCP sessions.`
-          : `Method not found: batch contains restricted planner tool "${firstRestrictedTool}".`;
+          ? `Method not found: tool "${restricted.name}" is restricted to ${restricted.allowedRole} MCP sessions.`
+          : `Method not found: batch contains restricted ${firstRestricted.allowedRole} tool "${firstRestricted.name}".`;
       batchResponses.push({
         jsonrpc: '2.0',
         id,
@@ -85,13 +101,13 @@ export function evaluateRestrictedPlannerToolGuard(
               id: null,
               error: {
                 code: -32601,
-                message: `Method not found: tool "${firstRestrictedTool}" is restricted to planner MCP sessions.`,
+                message: `Method not found: tool "${firstRestricted.name}" is restricted to ${firstRestricted.allowedRole} MCP sessions.`,
               },
             },
     };
   }
 
-  const restricted = getRestrictedPlannerToolName(body);
+  const restricted = getRestrictedToolForRole(body, role);
   if (restricted === null) {
     return { blocked: false };
   }
@@ -104,7 +120,7 @@ export function evaluateRestrictedPlannerToolGuard(
       id,
       error: {
         code: -32601,
-        message: `Method not found: tool "${restricted}" is restricted to planner MCP sessions.`,
+        message: `Method not found: tool "${restricted.name}" is restricted to ${restricted.allowedRole} MCP sessions.`,
       },
     },
   };

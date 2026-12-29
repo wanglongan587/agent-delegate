@@ -7,6 +7,8 @@ import {
   formatAllowPathOverlaps,
   type InspectSubtaskInput,
   type InspectSubtaskOutput,
+  type ReportSubtaskImpedimentInput,
+  type ReportSubtaskImpedimentOutput,
   type ReviewSubtaskInput,
   type ReviewSubtaskOutput,
   type RosterAgent,
@@ -14,6 +16,7 @@ import {
   type SubmitFinalDeliveryOutput,
   validateFinalDeliveryReadiness,
 } from '@agent-delegate/contracts';
+import { reportSubtaskImpedimentImpl } from '../../application/plans/plan-subtask-actions.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
@@ -99,12 +102,13 @@ export async function handleInspectSubtask(
     diffTruncated = diff.truncated;
   }
 
-  const logTail =
-    latestRun !== null && input.logTailLines > 0
-      ? deps.orchestrator
-          .readSubtaskRunLogEntries(latestRun, input.logTailLines)
-          .map((entry) => entry.text)
-      : [];
+  const logPage =
+    latestRun !== null
+      ? deps.orchestrator.readSubtaskRunLogPage(latestRun, {
+          tailLines: input.logTailLines,
+          ...(input.logOffsetLines !== undefined ? { offsetLines: input.logOffsetLines } : {}),
+        })
+      : { entries: [], logPath: null, totalLines: 0, hasMore: false };
 
   return {
     subtaskId: subtask.id,
@@ -122,8 +126,27 @@ export async function handleInspectSubtask(
     outOfScopePaths: latestRun !== null ? [...latestRun.outOfScopePaths] : [],
     gitDiff,
     diffTruncated,
-    logTail,
+    logTail: logPage.entries.map((entry) => entry.text),
+    logPath: logPage.logPath,
+    logTotalLines: logPage.totalLines,
+    logHasMore: logPage.hasMore,
   };
+}
+
+export async function handleReportSubtaskImpediment(
+  ctx: PlannerMcpRuntimeContext,
+  input: ReportSubtaskImpedimentInput,
+  session: ActiveMcpSession,
+): Promise<ReportSubtaskImpedimentOutput> {
+  return reportSubtaskImpedimentImpl(
+    {
+      ...ctx.deps,
+      permissionRequestsRepo: ctx.deps.orchestrator.getPermissionRequestsRepo(),
+      now: ctx.now,
+    },
+    input,
+    session,
+  );
 }
 
 export async function handleReviewSubtask(

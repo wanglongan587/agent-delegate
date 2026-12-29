@@ -5,7 +5,6 @@ import {
   type IsolationMode,
   isTerminalDriverRunStatus,
   parseSafeNativeSessionId,
-  type RequirementCard,
   type Subtask,
   type SubtaskRun,
   type SubtaskStatus,
@@ -18,58 +17,14 @@ import {
   reduceSubtaskLifecycleOutcome,
 } from '../../domain/plan/dag-reducer.js';
 import type { WorkspaceBaselinePort as WorkspaceBaseline } from '../../ports/session-overlay.js';
-import type { ActiveSubtaskExecution, DagOrchestratorContext } from './dag-orchestrator-types.js';
+import {
+  type ActiveSubtaskExecution,
+  type DagOrchestratorContext,
+  DEFAULT_SUBTASK_RUN_TIMEOUT_MS,
+} from './dag-orchestrator-types.js';
 import { emitHighRiskFuseInterrupt } from './high-risk-fuse-interrupt.js';
-import { summarizeCompletionText } from '../../ports/worktree.js';
-import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
-
-function buildSubtaskExecutorPrompt(
-  subtask: Subtask,
-  requirementCard: RequirementCard | null = null,
-): string {
-  const sections: string[] = [
-    `Subtask ID: ${subtask.id}`,
-    `Title: ${subtask.title}`,
-    '',
-    '### Task Instructions',
-    subtask.prompt,
-    '',
-    '### Scope & Verification Constraints',
-    subtask.allowPaths.length > 0
-      ? `- You MUST only create, modify, or delete files within allowPaths: ${subtask.allowPaths.join(', ')}. Any edit outside these paths will fail verification.`
-      : subtask.subtaskWorktreePath !== null
-        ? '- No allowPaths restriction is set; keep all edits confined to this subtask worktree.'
-        : '- No allowPaths restriction is set; keep all edits confined to the workspace directory.',
-  ];
-
-  if (subtask.verifyCommand !== null) {
-    sections.push(
-      `- Verification command that will run on completion: \`${subtask.verifyCommand}\``,
-    );
-  }
-  if (
-    requirementCard !== null &&
-    (requirementCard.agreedDecisions.length > 0 || requirementCard.excludedScope.length > 0)
-  ) {
-    sections.push('', `### Linked Requirement Card Constraints (${requirementCard.title})`);
-    if (requirementCard.agreedDecisions.length > 0) {
-      sections.push('Agreed decisions (must preserve):');
-      for (const decision of requirementCard.agreedDecisions) {
-        sections.push(`- ${decision}`);
-      }
-    }
-    if (requirementCard.excludedScope.length > 0) {
-      sections.push('Excluded scope (do NOT implement or expand into):');
-      for (const item of requirementCard.excludedScope) {
-        sections.push(`- ${item}`);
-      }
-    }
-  }
-  if (subtask.latestReviewFeedback !== null && subtask.latestReviewFeedback.trim().length > 0) {
-    sections.push('', '### Reviewer Feedback to Address', subtask.latestReviewFeedback.trim());
-  }
-  return sections.join('\n');
-}
+import { buildSubtaskExecutorPrompt } from './planner-wakeup-prompt.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS, summarizeCompletionText } from '../../ports/worktree.js';
 
 function finalizeSubtaskFailureImpl(
   ctx: DagOrchestratorContext,
@@ -84,32 +39,30 @@ function finalizeSubtaskFailureImpl(
     readonly errorMessage: string | null;
     readonly cliSessionId: string | null;
     readonly sandboxPath?: string | null;
-    readonly processRunId: string | null;
-    readonly outOfScopePaths: string[];
-    readonly verifyExitCode: number | null;
-    readonly verifyOutputTail: string | null;
-    readonly summary: string | null;
+    readonly processRunId?: string | null;
+    readonly outOfScopePaths?: string[];
+    readonly verifyExitCode?: number | null;
+    readonly verifyOutputTail?: string | null;
+    readonly summary?: string | null;
     readonly suppressWakeup?: boolean;
   },
 ): void {
-  if (ctx.isDisposed() || !ctx.isStoreOpen()) {
-    return;
-  }
+  if (ctx.isDisposed() || !ctx.isStoreOpen()) return;
   const finishedAt = ctx.now();
+  const summary = input.summary ?? null;
   const updatedRun =
     ctx.subtaskRunsRepo.update(input.subtaskRun.id, {
-      processRunId: input.processRunId,
+      processRunId: input.processRunId ?? null,
       cliSessionId: input.cliSessionId,
       status: input.runStatus,
-      summary: input.summary,
-      verifyExitCode: input.verifyExitCode,
-      verifyOutputTail: input.verifyOutputTail,
-      outOfScopePaths: input.outOfScopePaths,
+      summary,
+      verifyExitCode: input.verifyExitCode ?? null,
+      verifyOutputTail: input.verifyOutputTail ?? null,
+      outOfScopePaths: input.outOfScopePaths ?? [],
       failureReason: input.failureReason,
       errorMessage: input.errorMessage,
       finishedAt,
     }) ?? input.subtaskRun;
-
   const latestSubtask = ctx.subtasksRepo.findById(input.subtask.id) ?? input.subtask;
   const prevStatus = latestSubtask.status;
   const updatedSubtask =
@@ -117,31 +70,21 @@ function finalizeSubtaskFailureImpl(
       status: input.subtaskStatus,
       cliSessionId: input.cliSessionId,
       ...(input.sandboxPath !== undefined ? { sandboxPath: input.sandboxPath } : {}),
-      ...(input.summary !== null ? { latestSummary: input.summary } : {}),
+      ...(summary !== null ? { latestSummary: summary } : {}),
       updatedAt: finishedAt,
     }) ?? latestSubtask;
-
   ctx.safePublish({
     event_type: 'subtask.status_changed',
     workspace_id: input.plan.workspaceId,
     channel_id: input.plan.plannerChannelId,
-    payload: {
-      planId: input.plan.id,
-      subtask: updatedSubtask,
-      previousStatus: prevStatus,
-    },
+    payload: { planId: input.plan.id, subtask: updatedSubtask, previousStatus: prevStatus },
   });
   ctx.safePublish({
     event_type: 'subtask_run.finished',
     workspace_id: input.plan.workspaceId,
     channel_id: input.plan.plannerChannelId,
-    payload: {
-      planId: input.plan.id,
-      subtaskId: updatedSubtask.id,
-      run: updatedRun,
-    },
+    payload: { planId: input.plan.id, subtaskId: updatedSubtask.id, run: updatedRun },
   });
-
   if (!input.suppressWakeup) {
     ctx.enqueueWakeup({
       plannerChannelId: input.plan.plannerChannelId,
@@ -229,11 +172,6 @@ export async function runSubtaskLifecycleImpl(
           failureReason: 'error',
           errorMessage: `Failed to prepare direct channel worktree: ${msg}`,
           cliSessionId: subtask.cliSessionId,
-          processRunId: null,
-          outOfScopePaths: [],
-          verifyExitCode: null,
-          verifyOutputTail: null,
-          summary: null,
         });
         return;
       }
@@ -241,11 +179,63 @@ export async function runSubtaskLifecycleImpl(
   }
 
   const baseCommit = subtask.baseCommit;
+  const priorRuns = ctx.subtaskRunsRepo
+    .listBySubtask(subtask.id)
+    .filter((r) => r.id !== subtaskRun.id);
+  const latestPriorRun = priorRuns.at(-1) ?? null;
+  const hasPriorFailure = Boolean(
+    latestPriorRun &&
+    (latestPriorRun.status === 'failed' ||
+      latestPriorRun.status === 'timed_out' ||
+      (latestPriorRun.verifyExitCode !== null && latestPriorRun.verifyExitCode !== 0)),
+  );
+  const isFreshContextReset =
+    priorRuns.length > 0 && (Boolean(subtask.latestReviewFeedback?.trim()) || hasPriorFailure);
+  let effectiveCliSessionId = subtask.cliSessionId;
+  let diffStatLines: string[] = [];
+  if (isFreshContextReset) {
+    effectiveCliSessionId = null;
+    ctx.subtasksRepo.update(subtask.id, { cliSessionId: null, updatedAt: ctx.now() });
+    ctx.subtaskRunsRepo.update(subtaskRun.id, { cliSessionId: null });
+    await ctx.driverRunService.disposeSession(exec.sessionId).catch(() => {});
+    if (
+      isSubtaskWorktreeMode &&
+      subtask.subtaskBranch &&
+      subtask.subtaskWorktreePath &&
+      baseCommit
+    ) {
+      try {
+        const diffStat = await ctx.worktreeManager.getSubtaskDiff({
+          repoPath: workspaceRepoPath,
+          subtaskId: subtask.id,
+          integrationWorktreePath: plan.integrationWorktreePath,
+          subtaskWorktreePath: subtask.subtaskWorktreePath,
+          subtaskBranch: subtask.subtaskBranch,
+          baseCommit,
+          mergedCommit: subtask.mergedCommit,
+          ...(plan.integrationBranch ? { integrationBranch: plan.integrationBranch } : {}),
+          statOnly: true,
+        });
+        diffStatLines = diffStat.files.map(
+          (f) => `- ${f.path} (${f.status}, +${f.additions} -${f.deletions})`,
+        );
+      } catch {
+        diffStatLines = [];
+      }
+    }
+  }
+
   const requirementCard =
     plan.requirementCardId !== null
       ? (ctx.requirementCardsRepo?.findById(plan.requirementCardId) ?? null)
       : null;
-  const prompt = buildSubtaskExecutorPrompt(subtask, requirementCard);
+  const prompt = buildSubtaskExecutorPrompt({
+    subtask,
+    requirementCard,
+    isFreshContextReset,
+    diffStatLines,
+    latestPriorRun,
+  });
   const isEphemeral = subtask.ephemeralSpec !== null;
 
   let localBaseline: WorkspaceBaseline | null = null;
@@ -264,11 +254,6 @@ export async function runSubtaskLifecycleImpl(
         failureReason: 'error',
         errorMessage: `Failed to capture workspace baseline: ${msg}`,
         cliSessionId: subtask.cliSessionId,
-        processRunId: null,
-        outOfScopePaths: [],
-        verifyExitCode: null,
-        verifyOutputTail: null,
-        summary: null,
       });
       return;
     }
@@ -302,7 +287,7 @@ export async function runSubtaskLifecycleImpl(
         trustMode: isEphemeral
           ? (ctx.workspacesRepo.findById(plan.workspaceId)?.defaultTrustMode ?? DEFAULT_TRUST_MODE)
           : undefined,
-        ...(subtask.cliSessionId !== null ? { resumeNativeSessionId: subtask.cliSessionId } : {}),
+        ...(effectiveCliSessionId !== null ? { resumeNativeSessionId: effectiveCliSessionId } : {}),
       },
       {
         mcpSessionRole: 'executor',
@@ -347,12 +332,7 @@ export async function runSubtaskLifecycleImpl(
       runStatus: exec.controlAction !== null ? 'aborted' : 'failed',
       failureReason: exec.controlAction !== null ? 'aborted' : 'error',
       errorMessage: msg,
-      cliSessionId: subtask.cliSessionId,
-      processRunId: null,
-      outOfScopePaths: [],
-      verifyExitCode: null,
-      verifyOutputTail: null,
-      summary: null,
+      cliSessionId: effectiveCliSessionId,
     });
     return;
   }
@@ -363,19 +343,64 @@ export async function runSubtaskLifecycleImpl(
     });
   }
 
-  const unsubscribe = ctx.eventBus.addListener((envelope) => {
-    if (envelope.run_id !== createdRunId) {
-      return;
+  const budgetMs = ctx.runTimeoutMs ?? DEFAULT_SUBTASK_RUN_TIMEOUT_MS;
+  let remMs = budgetMs;
+  let startedAtMs: number | null = null;
+  let runTimer: NodeJS.Timeout | null = null;
+  let settled = false;
+  const canTick = () =>
+    !settled &&
+    !exec.awaitingPermission &&
+    !exec.escalatedImpediment &&
+    exec.controlAction === null;
+  const pauseOrClearRunTimer = (): void => {
+    if (runTimer !== null) {
+      clearTimeout(runTimer);
+      runTimer = null;
     }
+    if (startedAtMs !== null) {
+      remMs = Math.max(0, remMs - (Date.now() - startedAtMs));
+      startedAtMs = null;
+    }
+  };
+  const onRunTimeout = (): void => {
+    if (!canTick()) return;
+    settled = true;
+    pauseOrClearRunTimer();
+    exec.timedOut = true;
+    void ctx.driverRunService.abort(createdRunId).catch(() => {});
+  };
+  const armRunTimer = (): void => {
+    if (!canTick()) return;
+    pauseOrClearRunTimer();
+    if (remMs <= 0) return onRunTimeout();
+    startedAtMs = Date.now();
+    runTimer = setTimeout(onRunTimeout, remMs);
+    runTimer.unref?.();
+  };
+  const onExecAbort = () => {
+    settled = true;
+    pauseOrClearRunTimer();
+  };
+  exec.abortController.signal.addEventListener('abort', onExecAbort, { once: true });
+  armRunTimer();
+
+  const unsubscribe = ctx.eventBus.addListener((envelope) => {
+    if (envelope.run_id !== createdRunId) return;
     if (envelope.event_type === 'run.awaiting_permission') {
       exec.awaitingPermission = true;
+      pauseOrClearRunTimer();
       return;
     }
-    if (
-      envelope.event_type === 'run.running' ||
+    if (envelope.event_type === 'run.running') {
+      exec.awaitingPermission = false;
+      armRunTimer();
+    } else if (
       isTerminalDriverRunStatus(envelope.event_type.replace(/^run\./, '') as 'completed')
     ) {
       exec.awaitingPermission = false;
+      settled = true;
+      pauseOrClearRunTimer();
     }
     if (envelope.event_type.startsWith('agent.')) {
       const parsedEv = CanonicalAgentEventSchema.safeParse(envelope.payload);
@@ -400,6 +425,9 @@ export async function runSubtaskLifecycleImpl(
   try {
     completion = await ctx.driverRunService.waitForRun(createdRunId);
   } finally {
+    settled = true;
+    pauseOrClearRunTimer();
+    exec.abortController.signal.removeEventListener('abort', onExecAbort);
     exec.awaitingPermission = false;
     unsubscribe();
   }
@@ -415,11 +443,36 @@ export async function runSubtaskLifecycleImpl(
       ? completion.processRunId
       : null;
   const nextCliSessionId =
-    parseSafeNativeSessionId(completion.nativeSessionId) ?? subtask.cliSessionId;
+    parseSafeNativeSessionId(completion.nativeSessionId) ?? effectiveCliSessionId;
   const sandboxDir = resolveSessionOverlayDir(ctx.statePaths, exec.sessionId);
   const nextSandboxPath = ctx.localFs.exists(sandboxDir) ? sandboxDir : subtask.sandboxPath;
 
-  if (completion.status !== 'completed') {
+  if (
+    exec.escalatedImpediment ||
+    ctx.subtasksRepo.findById(subtask.id)?.status === 'blocked_escalated'
+  ) {
+    const summary = completion.text.trim() ? summarizeCompletionText(completion.text) : null;
+    const err = exec.escalatedReason ?? 'Subtask escalated impediment.';
+    const run =
+      ctx.subtaskRunsRepo.update(subtaskRun.id, {
+        processRunId: validProcessRunId,
+        cliSessionId: null,
+        status: 'aborted',
+        summary,
+        failureReason: 'aborted',
+        errorMessage: err,
+        finishedAt: ctx.now(),
+      }) ?? subtaskRun;
+    ctx.safePublish({
+      event_type: 'subtask_run.finished',
+      workspace_id: plan.workspaceId,
+      channel_id: plan.plannerChannelId,
+      payload: { planId: plan.id, subtaskId: subtask.id, run },
+    });
+    return;
+  }
+
+  if (completion.status !== 'completed' || exec.timedOut === true) {
     if (
       completion.status === 'failed' &&
       completion.failureReason === 'rate_limited' &&
@@ -460,12 +513,18 @@ export async function runSubtaskLifecycleImpl(
       }
     }
 
+    const nonSuccessStatus = completion.status === 'completed' ? 'timed_out' : completion.status;
+    const errMsg =
+      exec.timedOut && !exec.controlAction
+        ? `Subtask run exceeded runTimeoutMs (${budgetMs}ms).`
+        : completion.error;
     const nonSuccessReduction = reduceSubtaskLifecycleOutcome({
       kind: 'completion_non_success',
-      completionStatus: completion.status,
+      completionStatus: nonSuccessStatus,
       failureReason: completion.failureReason,
-      errorMessage: completion.error,
+      errorMessage: errMsg,
       controlAction: exec.controlAction,
+      timedOut: exec.timedOut === true,
     });
     if (nonSuccessReduction.outcome === 'finalize_failure') {
       finalizeSubtaskFailureImpl(ctx, {
@@ -506,6 +565,7 @@ export async function runSubtaskLifecycleImpl(
         baseCommit: baseCommit ?? 'HEAD',
         planId: plan.id,
         subtaskId: subtask.id,
+        subtaskRunId: subtaskRun.id,
       },
     );
     exec.verifyAbortController = null;

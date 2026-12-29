@@ -111,6 +111,7 @@ export const SUBTASK_STATUSES = [
   'merged',
   'paused',
   'rate_limited',
+  'blocked_escalated',
   'failed',
   'cancelled',
 ] as const;
@@ -124,6 +125,7 @@ export const MUTABLE_DAG_SUBTASK_STATUSES = [
   'merge_conflict',
   'paused',
   'rate_limited',
+  'blocked_escalated',
   'failed',
 ] as const;
 
@@ -135,6 +137,7 @@ export const CANCELLABLE_DAG_SUBTASK_STATUSES = [
   'merge_conflict',
   'paused',
   'rate_limited',
+  'blocked_escalated',
   'failed',
 ] as const;
 

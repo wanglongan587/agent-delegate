@@ -505,7 +505,7 @@ export async function executePlannerWakeupImpl(
     !isCancelled()
   ) {
     ctx.roomAgentSessionsRepo.clearCliSession(rawChannel.id, plannerAgent.id, {
-      resetLastSeen: true,
+      resetLastSeen: false,
     });
     await ctx.driverRunService.disposeSession(sessionId);
     if (existingSession?.sandboxPath) {
@@ -518,8 +518,6 @@ export async function executePlannerWakeupImpl(
     }
 
     recoveredFromStaleSession = true;
-    const fullMessages = loadMessagesAfter(ctx.messagesRepo, rawChannel.id, 0);
-    maxInputMsgId = fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
     const freshPlan = plan !== null ? ctx.executionPlansRepo.findById(plan.id) : null;
     const freshSubtasks = freshPlan !== null ? ctx.subtasksRepo.listByPlan(freshPlan.id) : [];
     const fullPrompt = buildPlannerWakeupPrompt(ctx.subtaskRunsRepo, {
@@ -529,19 +527,20 @@ export async function executePlannerWakeupImpl(
       triggers: input.triggers,
       changedSubtaskIds: input.subtaskIds,
       notes: input.notes,
-      unseenMessages: fullMessages,
+      unseenMessages: promptMessages,
       agentNamesById,
       hasPlannerMcp,
       effectiveCwd: effectiveCwd ?? null,
       orchestratorReadOnly: effectiveOrchestratorReadOnly,
       routingGroup: input.routingGroup ?? null,
       rosterAgents: allRosterAgents,
+      staleSessionRecovery: true,
     });
 
     const fullPlannerImages = resolveTurnImagesFromAttachments(
       ctx.channelAttachments,
       rawChannel.id,
-      fullMessages,
+      promptMessages,
     );
     attempt = await executePlannerRunImpl(ctx, {
       channel: rawChannel,

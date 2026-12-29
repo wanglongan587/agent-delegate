@@ -9,6 +9,7 @@ import type { PlannerMcpRuntimeContext, PlannerMcpToolsDeps } from './planner-mc
 import {
   handleDelegateSubtask,
   handleInspectSubtask,
+  handleReportSubtaskImpediment,
   handleReviewSubtask,
   handleSubmitFinalDelivery,
 } from './planner-mcp-subtask-handlers.js';
@@ -28,5 +29,6 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
     reviewSubtask: (input, session) => handleReviewSubtask(ctx, input, session),
     submitFinalDelivery: (input, session) => handleSubmitFinalDelivery(ctx, input, session),
     delegateSubtask: (input, session) => handleDelegateSubtask(ctx, input, session),
+    reportSubtaskImpediment: (input, session) => handleReportSubtaskImpediment(ctx, input, session),
   };
 }

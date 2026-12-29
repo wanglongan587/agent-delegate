@@ -860,7 +860,7 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
           store.repos.subtasks.findById('st_2')?.status === 'awaiting_review',
       );
 
-      // 1. request_changes on st_1 reuses cliSessionId and runs second attempt
+      // 1. request_changes on st_1 resets to fresh context (no native resume, injects feedback)
       const st1FirstCliSessionId = store.repos.subtaskRuns.listBySubtask('st_1')[0]?.cliSessionId;
       assert.ok(typeof st1FirstCliSessionId === 'string' && st1FirstCliSessionId.length > 0);
       const reqChangesOut = ReviewSubtaskOutputSchema.parse(
@@ -881,7 +881,12 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
           store.repos.subtaskRuns.listBySubtask('st_1').length === 2,
       );
       const st1SecondTurn = claude.started.filter((r) => r.sessionId.includes('st_1'))[1]!;
-      assert.equal(st1SecondTurn.resumeNativeSessionId, st1FirstCliSessionId);
+      assert.equal(st1SecondTurn.resumeNativeSessionId, undefined);
+      assert.notEqual(
+        store.repos.subtaskRuns.listBySubtask('st_1')[1]?.cliSessionId,
+        st1FirstCliSessionId,
+      );
+      assert.match(st1SecondTurn.prompt, /Bump v to 11/);
 
       // 2. Inject an out-of-scope file into st_1 worktree -> allow_paths_violation keeps worktree & returns merge_conflict status
       const st1Row = store.repos.subtasks.findById('st_1')!;

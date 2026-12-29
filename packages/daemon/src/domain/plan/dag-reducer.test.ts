@@ -254,6 +254,29 @@ describe('domain/plan/dag-reducer', () => {
         suppressWakeup: false,
       },
     );
+    for (const [controlAction, subtaskStatus, runStatus, failureReason, suppressWakeup] of [
+      [null, 'failed', 'timed_out', 'error', false],
+      ['pause', 'paused', 'aborted', 'aborted', true],
+    ] as const) {
+      assert.deepEqual(
+        reduceSubtaskLifecycleOutcome({
+          kind: 'completion_non_success',
+          completionStatus: 'aborted',
+          failureReason: 'aborted',
+          errorMessage: 'to',
+          controlAction,
+          timedOut: true,
+        }),
+        {
+          outcome: 'finalize_failure',
+          subtaskStatus,
+          runStatus,
+          failureReason,
+          errorMessage: 'to',
+          suppressWakeup,
+        },
+      );
+    }
     assert.deepEqual(
       reduceSubtaskLifecycleOutcome({
         kind: 'completion_non_success',

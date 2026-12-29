@@ -256,7 +256,8 @@ export function derivePlanExecutionSpine(
       st.status === 'awaiting_review' ||
       st.status === 'changes_requested' ||
       st.status === 'paused' ||
-      st.status === 'rate_limited'
+      st.status === 'rate_limited' ||
+      st.status === 'blocked_escalated'
     ) {
       blocked += 1;
       firstBlocked ??= st;
