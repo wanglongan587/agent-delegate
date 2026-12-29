@@ -286,10 +286,11 @@ export class TaskTriageRouter {
       if (configured === undefined || !configured.enabled || configured.id === primaryAgent.id) {
         return null;
       }
-      const primaryFamily: ModelFamily = inferModelFamily(
-        input.adapterOverride ?? primaryAgent.adapterId,
-        input.modelOverride ?? primaryAgent.model ?? null,
-      );
+      const effectiveAdapter = input.adapterOverride ?? primaryAgent.adapterId;
+      const adapterChanged = effectiveAdapter !== primaryAgent.adapterId;
+      const effectiveModel =
+        input.modelOverride ?? (adapterChanged ? null : (primaryAgent.model ?? null));
+      const primaryFamily: ModelFamily = inferModelFamily(effectiveAdapter, effectiveModel);
       const configuredFamily = inferModelFamily(configured.adapterId, configured.model ?? null);
       if (configuredFamily !== primaryFamily) {
         return configured;

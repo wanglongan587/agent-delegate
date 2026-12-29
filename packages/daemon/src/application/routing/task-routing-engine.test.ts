@@ -1587,6 +1587,44 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
         driversModels: null,
       });
       assert.equal(dFallback.verifyReviewerAgent?.id, sameFamilyRev.id);
+
+      // 13. adapterOverride without modelOverride clears stale primaryAgent.model before inferModelFamily
+      const primaryCodex = {
+        ...feTpl,
+        id: 'role_fe_codex',
+        adapterId: 'codex' as const,
+        model: 'gpt-5',
+      };
+      const overrideGrp = {
+        ...crossGrp,
+        mainPlannerRoleId: primaryCodex.id,
+        candidateRolePoolIds: [primaryCodex.id],
+        rules: [{ ...crossGrp.rules[0]!, targetRoleIds: [primaryCodex.id] }],
+      };
+      const dOverride = await delayedRouter.triage({
+        workspaceId: null,
+        prompt: '优化前端按钮样式',
+        routingGroup: overrideGrp,
+        rosterAgents: [primaryCodex, sameFamilyRev, crossFamilyRev],
+        doctorReport: null,
+        driversModels: null,
+        adapterOverride: 'claude-code',
+      });
+      assert.equal(dOverride.verifyReviewerAgent?.id, crossFamilyRev.id);
+      const keepCodexGrp = {
+        ...overrideGrp,
+        rules: [{ ...overrideGrp.rules[0]!, verifyReviewerRoleId: crossFamilyRev.id }],
+      };
+      const dValidKeep = await delayedRouter.triage({
+        workspaceId: null,
+        prompt: '优化前端按钮样式',
+        routingGroup: keepCodexGrp,
+        rosterAgents: [primaryCodex, sameFamilyRev, crossFamilyRev],
+        doctorReport: null,
+        driversModels: null,
+        adapterOverride: 'claude-code',
+      });
+      assert.equal(dValidKeep.verifyReviewerAgent?.id, crossFamilyRev.id);
     } finally {
       delayedRouter.dispose();
     }
