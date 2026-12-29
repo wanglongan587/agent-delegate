@@ -7,7 +7,9 @@ import { describe, it } from 'node:test';
 import {
   allowPathsOverlap,
   findAllowPathOverlaps,
+  findSerializationGuidance,
   formatAllowPathOverlap,
+  formatSerializationGuidance,
 } from './allow-path-overlap.js';
 
 describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
@@ -232,6 +234,52 @@ describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
     assert.equal(
       formatAllowPathOverlap(pair),
       'st_a 与 st_b 都会碰 src/b.ts、src/engine（含 src/engine/parser.ts）',
+    );
+  });
+
+  it('PR-1C: emits structured serialization guidance for parallel lockfiles, DB migrations, and barrel index.ts', () => {
+    for (const lockfile of [
+      'package-lock.json',
+      'pnpm-lock.yaml',
+      'yarn.lock',
+      'Cargo.lock',
+      'go.sum',
+    ]) {
+      const subtasks = [
+        { id: 'st_a', allowPaths: [lockfile] },
+        { id: 'st_b', allowPaths: [lockfile] },
+      ];
+      const guidance = findSerializationGuidance(subtasks);
+      assert.equal(guidance.length, 1, `expected lockfile guidance for ${lockfile}`);
+      assert.equal(guidance[0]?.kind, 'lockfile');
+      assert.deepEqual(guidance[0]?.subtaskIds, ['st_a', 'st_b']);
+      assert.deepEqual(guidance[0]?.suggestedDependsOn, { subtaskId: 'st_b', dependsOn: 'st_a' });
+      const overlaps = findAllowPathOverlaps(subtasks);
+      assert.match(formatAllowPathOverlap(overlaps[0]!), /串行化/);
+      assert.match(formatSerializationGuidance(guidance), /dependsOn/);
+    }
+
+    const migrationGuidance = findSerializationGuidance([
+      { id: 'st_m1', allowPaths: ['packages/daemon/src/db/migrations/001_init.sql'] },
+      { id: 'st_m2', allowPaths: ['packages/daemon/src/db/migrations/002_next.sql'] },
+    ]);
+    assert.equal(migrationGuidance.length, 1);
+    assert.equal(migrationGuidance[0]?.kind, 'db_migration');
+
+    const barrelGuidance = findSerializationGuidance([
+      { id: 'st_i1', allowPaths: ['packages/contracts/src/index.ts'] },
+      { id: 'st_i2', allowPaths: ['packages/contracts/src/index.ts'] },
+    ]);
+    assert.equal(barrelGuidance.length, 1);
+    assert.equal(barrelGuidance[0]?.kind, 'barrel_index');
+
+    // Serialized subtasks (dependsOn) emit zero serialization guidance
+    assert.deepEqual(
+      findSerializationGuidance([
+        { id: 'st_a', allowPaths: ['pnpm-lock.yaml'] },
+        { id: 'st_b', allowPaths: ['pnpm-lock.yaml'], dependsOn: ['st_a'] },
+      ]),
+      [],
     );
   });
 });

@@ -41,6 +41,7 @@ import type {
 import { type LocalFsPort, requireLocalFs } from '../../ports/local-fs.js';
 import type { EventBusPort, McpSessionServerPort } from '../../ports/runtime.js';
 import type { SessionOverlayPort } from '../../ports/workspace-vcs.js';
+import type { WorktreeSlotIsolationPort } from '../../ports/worktree-isolation.js';
 import { raceWithDeadline } from './run-cwd-and-skills.js';
 import {
   awaitAndVerifyTurnResult,
@@ -86,6 +87,7 @@ export class DriverRunService {
   private readonly eventsLogRepo: EventsLogRepositoryPort | undefined;
   private readonly statePaths: StatePaths | undefined;
   private readonly localFs: LocalFsPort;
+  private readonly worktreeSlotIsolation: WorktreeSlotIsolationPort | undefined;
   private readonly defaultCwd: string | undefined;
   private readonly env: NodeJS.ProcessEnv | undefined;
   private readonly userHomeDir: string | undefined;
@@ -126,6 +128,7 @@ export class DriverRunService {
     this.eventsLogRepo = options.eventsLogRepo;
     this.statePaths = options.statePaths;
     this.localFs = requireLocalFs(options.localFs, 'DriverRunService');
+    this.worktreeSlotIsolation = options.worktreeSlotIsolation;
     this.defaultCwd = options.defaultCwd;
     this.env = options.env;
     this.userHomeDir = options.userHomeDir;
@@ -226,6 +229,7 @@ export class DriverRunService {
           keepCompletedSessions: this.keepCompletedSessions,
           mounter: this.mounter,
           onBeforeWritableTurn: this.onBeforeWritableTurn,
+          worktreeSlotIsolation: this.worktreeSlotIsolation,
           abortController,
         });
       } catch (err) {

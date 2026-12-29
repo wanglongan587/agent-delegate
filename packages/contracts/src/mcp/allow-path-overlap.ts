@@ -24,6 +24,64 @@ export interface AllowPathOverlapPair {
   readonly paths: readonly (readonly [string, string])[];
 }
 
+export type SerializationArtifactKind = 'lockfile' | 'db_migration' | 'barrel_index';
+
+export interface SerializationGuidanceItem {
+  readonly kind: SerializationArtifactKind;
+  readonly subtaskIds: readonly [string, string];
+  readonly paths: readonly string[];
+  readonly suggestedDependsOn: { readonly subtaskId: string; readonly dependsOn: string };
+  readonly guidance: string;
+}
+
+const LOCKFILE_BASENAMES = new Set([
+  'package-lock.json',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  'cargo.lock',
+  'go.sum',
+]);
+
+const SERIALIZATION_KIND_ORDER: readonly SerializationArtifactKind[] = [
+  'lockfile',
+  'db_migration',
+  'barrel_index',
+];
+
+function classifySerializationArtifact(rawPath: string): SerializationArtifactKind | null {
+  const norm = normalizeAllowPath(rawPath).toLowerCase();
+  if (!isValidRelativeAllowPath(norm) || norm === WHOLE_WORKSPACE_ALLOW_PATH) {
+    return null;
+  }
+  const slashIdx = norm.lastIndexOf('/');
+  const base = slashIdx >= 0 ? norm.slice(slashIdx + 1) : norm;
+  if (LOCKFILE_BASENAMES.has(base)) {
+    return 'lockfile';
+  }
+  if (
+    /(?:^|\/)(?:migrations?|db\/migrations?|prisma\/migrations|drizzle)(?:\/|$)/.test(norm) ||
+    /(?:^|[_-])migrations?(?:\.[a-z0-9]+)?$/.test(base) ||
+    /^schema-.*-migrations\./.test(base)
+  ) {
+    return 'db_migration';
+  }
+  if (base === 'index.ts') {
+    return 'barrel_index';
+  }
+  return null;
+}
+
+function serializationKindLabel(kind: SerializationArtifactKind): string {
+  switch (kind) {
+    case 'lockfile':
+      return 'lockfile 依赖锁文件';
+    case 'db_migration':
+      return '数据库迁移脚本';
+    case 'barrel_index':
+      return 'barrel index.ts 入口文件';
+  }
+}
+
 /** 两个 allowPath 在执行语义上是否重叠（段边界前缀，含相等）。 */
 export function allowPathsOverlap(a: string, b: string): boolean {
   const na = normalizeAllowPath(a);
@@ -140,7 +198,12 @@ export function findAllowPathOverlaps(
 
 /** 07 §6 失败态文案：「st_a 与 st_b 都会碰 X」。 */
 export function formatAllowPathOverlap(pair: AllowPathOverlapPair): string {
+  const kinds = new Set<SerializationArtifactKind>();
   const parts = pair.paths.map(([a, b]) => {
+    const ka = classifySerializationArtifact(a);
+    const kb = classifySerializationArtifact(b);
+    if (ka !== null) kinds.add(ka);
+    if (kb !== null) kinds.add(kb);
     if (a === WHOLE_WORKSPACE_ALLOW_PATH && b === WHOLE_WORKSPACE_ALLOW_PATH) {
       return '整个工作区';
     }
@@ -154,10 +217,95 @@ export function formatAllowPathOverlap(pair: AllowPathOverlapPair): string {
     const [prefix, longer] = a.length <= b.length ? [a, b] : [b, a];
     return `${prefix}（含 ${longer}）`;
   });
-  return `${pair.subtaskIds[0]} 与 ${pair.subtaskIds[1]} 都会碰 ${parts.join('、')}`;
+  const base = `${pair.subtaskIds[0]} 与 ${pair.subtaskIds[1]} 都会碰 ${parts.join('、')}`;
+  if (kinds.size === 0) {
+    return base;
+  }
+  const labels = SERIALIZATION_KIND_ORDER.filter((k) => kinds.has(k)).map(serializationKindLabel);
+  return `${base}（建议串行化：让 ${pair.subtaskIds[1]} 的 dependsOn 包含 ${pair.subtaskIds[0]}，避免并行修改 ${labels.join('、')}）`;
 }
 
 /** 多对冲突的汇总文案（工具错误 / 事件 message 用）。 */
 export function formatAllowPathOverlaps(pairs: readonly AllowPathOverlapPair[]): string {
   return pairs.map(formatAllowPathOverlap).join('；');
+}
+
+export function findSerializationGuidance(
+  subtasks: readonly AllowPathOverlapSubtask[],
+  overlaps?: readonly AllowPathOverlapPair[],
+): SerializationGuidanceItem[] {
+  const ancestors = collectAncestors(subtasks);
+  const overlapByPair = new Map<string, AllowPathOverlapPair>();
+  for (const pair of overlaps ?? []) {
+    overlapByPair.set(`${pair.subtaskIds[0]}\u0000${pair.subtaskIds[1]}`, pair);
+  }
+  const items: SerializationGuidanceItem[] = [];
+
+  for (let i = 0; i < subtasks.length; i += 1) {
+    const a = subtasks[i];
+    if (a === undefined || a.readOnly === true) continue;
+    for (let j = i + 1; j < subtasks.length; j += 1) {
+      const b = subtasks[j];
+      if (b === undefined || b.readOnly === true) continue;
+      if (ancestors.get(a.id)?.has(b.id) === true || ancestors.get(b.id)?.has(a.id) === true) {
+        continue;
+      }
+
+      const byKindA = new Map<SerializationArtifactKind, Set<string>>();
+      const byKindB = new Map<SerializationArtifactKind, Set<string>>();
+      const addClassified = (
+        map: Map<SerializationArtifactKind, Set<string>>,
+        raw: string,
+      ): void => {
+        const kind = classifySerializationArtifact(raw);
+        if (kind === null) return;
+        const norm = normalizeAllowPath(raw);
+        let set = map.get(kind);
+        if (set === undefined) {
+          set = new Set<string>();
+          map.set(kind, set);
+        }
+        set.add(norm);
+      };
+      for (const p of a.allowPaths) addClassified(byKindA, p);
+      for (const p of b.allowPaths) addClassified(byKindB, p);
+
+      const pairOverlap = overlapByPair.get(`${a.id}\u0000${b.id}`);
+      const overlapByKind = new Map<SerializationArtifactKind, Set<string>>();
+      if (pairOverlap !== undefined) {
+        for (const [pa, pb] of pairOverlap.paths) {
+          addClassified(overlapByKind, pa);
+          addClassified(overlapByKind, pb);
+        }
+      }
+
+      for (const kind of SERIALIZATION_KIND_ORDER) {
+        const pathsA = byKindA.get(kind);
+        const pathsB = byKindB.get(kind);
+        const overlapPaths = overlapByKind.get(kind);
+        const hasConcurrentTouch =
+          (pathsA !== undefined && pathsB !== undefined) || overlapPaths !== undefined;
+        if (!hasConcurrentTouch) continue;
+        const combined = new Set<string>([
+          ...(pathsA ?? []),
+          ...(pathsB ?? []),
+          ...(overlapPaths ?? []),
+        ]);
+        const sortedPaths = [...combined].sort();
+        items.push({
+          kind,
+          subtaskIds: [a.id, b.id],
+          paths: sortedPaths,
+          suggestedDependsOn: { subtaskId: b.id, dependsOn: a.id },
+          guidance: `建议串行化：让 ${b.id} 的 dependsOn 包含 ${a.id}，避免并行修改 ${serializationKindLabel(kind)}（${sortedPaths.join('、')}）`,
+        });
+      }
+    }
+  }
+
+  return items;
+}
+
+export function formatSerializationGuidance(items: readonly SerializationGuidanceItem[]): string {
+  return items.map((item) => item.guidance).join('；');
 }

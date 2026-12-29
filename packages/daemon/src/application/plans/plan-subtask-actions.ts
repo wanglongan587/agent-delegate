@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   ContinueSubtaskRequestSchema,
   type ExecutionPlan,
@@ -7,6 +8,8 @@ import {
   type PlanDiffResponse,
   PlanDiffResponseSchema,
   ReassignSubtaskRequestSchema,
+  type ReportSubtaskImpedimentInput,
+  type ReportSubtaskImpedimentOutput,
   type Subtask,
   type SubtaskLogsResponse,
   SubtaskLogsResponseSchema,
@@ -15,6 +18,7 @@ import {
   type SubtaskRun,
   type SubtaskStatus,
 } from '@agent-delegate/contracts';
+import type { ActiveMcpSessionPort } from '../../ports/runtime.js';
 import { computeContinueSubtaskTargetStatus } from '../../domain/plan/dag-reducer.js';
 import { isSubtaskReadyByDeps } from '../../domain/plan/plan-readiness.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
@@ -143,7 +147,8 @@ export async function continueSubtaskImpl(
       subtask.status !== 'rate_limited' &&
       subtask.status !== 'failed' &&
       subtask.status !== 'changes_requested' &&
-      subtask.status !== 'merge_conflict'
+      subtask.status !== 'merge_conflict' &&
+      subtask.status !== 'blocked_escalated'
     ) {
       throw new DaemonServiceError(
         409,
@@ -553,4 +558,102 @@ export function getSubtaskLogsImpl(
     entries,
     verifyOutputTail: targetRun?.verifyOutputTail ?? null,
   });
+}
+
+export function reportSubtaskImpedimentImpl(
+  ctx: Pick<
+    PlanServiceContext,
+    | 'executionPlansRepo'
+    | 'subtasksRepo'
+    | 'permissionRequestsRepo'
+    | 'eventBus'
+    | 'orchestrator'
+    | 'now'
+  >,
+  input: ReportSubtaskImpedimentInput,
+  session: ActiveMcpSessionPort,
+): ReportSubtaskImpedimentOutput {
+  if (session.mcpSessionRole !== 'executor')
+    throw new Error('report_subtask_impediment is restricted to executor MCP sessions.');
+  if (input.subtaskId && session.subtaskId && input.subtaskId !== session.subtaskId)
+    throw new Error(`Subtask "${input.subtaskId}" != session "${session.subtaskId}".`);
+  const sid = input.subtaskId ?? session.subtaskId;
+  const subtask = sid ? ctx.subtasksRepo.findById(sid) : null;
+  if (!subtask) throw new Error(`Subtask "${sid ?? ''}" was not found.`);
+  const plan = ctx.executionPlansRepo.findById(subtask.planId);
+  if (!plan || subtask.status !== 'running')
+    throw new Error(`Subtask "${subtask.id}" cannot report impediment in "${subtask.status}".`);
+  const ts = ctx.now();
+  const note = [
+    `[Impediment:${input.kind}] ${input.reason.trim()}`,
+    input.suggestedAction ? `Suggested: ${input.suggestedAction.trim()}` : '',
+    input.blockedPaths.length ? `BlockedPaths: ${input.blockedPaths.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
+  const chCtx = { workspace_id: plan.workspaceId, channel_id: plan.plannerChannelId };
+  ctx.orchestrator.markSubtaskEscalated(subtask.id, note);
+  const patch = {
+    status: 'blocked_escalated' as const,
+    cliSessionId: null,
+    latestReviewFeedback: note,
+    latestSummary: note,
+    updatedAt: ts,
+  };
+  const updated = ctx.subtasksRepo.update(subtask.id, patch) ?? subtask;
+  const payload = { planId: plan.id, subtask: updated, previousStatus: subtask.status };
+  ctx.eventBus.publish({ event_type: 'subtask.status_changed', ...chCtx, payload });
+  const permRepo = ctx.permissionRequestsRepo ?? ctx.orchestrator.getPermissionRequestsRepo();
+  const toInbox = input.needsHumanDecision || input.blockedPaths.length > 0;
+  let permissionRequestId: string | null = null;
+  if (toInbox && permRepo) {
+    const k = `imp_${subtask.id}`;
+    permissionRequestId = crypto.randomUUID();
+    const blocked = [...input.blockedPaths];
+    const base = {
+      runId: k,
+      sessionId: k,
+      toolName: 'report_subtask_impediment',
+      category: 'other' as const,
+      description: note,
+    };
+    const agentId = subtask.assigneeRosterId ?? session.agentId ?? plan.plannerAgentId ?? null;
+    permRepo.create({
+      id: permissionRequestId,
+      ...base,
+      processRunId: null,
+      workspaceId: plan.workspaceId,
+      channelId: plan.plannerChannelId,
+      subtaskId: subtask.id,
+      agentId,
+      adapterId: session.adapterId,
+      targetPaths: blocked,
+      command: null,
+      status: 'pending',
+      createdAt: ts,
+    });
+    const ev = {
+      type: 'permission_requested' as const,
+      ...base,
+      timestamp: ts,
+      requestId: permissionRequestId,
+      ...(blocked.length ? { targetPaths: blocked } : {}),
+    };
+    ctx.eventBus.publishCanonicalAgentEvent(ev, chCtx);
+  }
+  ctx.orchestrator.enqueueWakeup({
+    plannerChannelId: plan.plannerChannelId,
+    planId: plan.id,
+    subtaskId: subtask.id,
+    trigger: 'merge_conflict_or_error',
+    note: `Subtask "${subtask.title}" escalated (${input.kind}): ${input.reason.trim()}`,
+  });
+  return {
+    subtaskId: subtask.id,
+    planId: plan.id,
+    subtaskStatus: 'blocked_escalated',
+    escalatedTo: toInbox ? 'inbox' : 'planner',
+    permissionRequestId,
+    turnDirective: 'end_turn_and_await_resolution',
+  };
 }

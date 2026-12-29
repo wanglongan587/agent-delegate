@@ -1,6 +1,7 @@
 import {
   type AdapterId,
   type CanonicalAgentEvent,
+  EXECUTOR_MCP_TOOL_NAMES,
   type McpSessionRole,
   PERMISSION_MCP_TOOL_NAME,
   PLANNER_MCP_TOOL_NAMES,
@@ -138,6 +139,12 @@ const PLANNER_RESTRICTED_MCP_TOOL_SET: ReadonlySet<string> = new Set<string>(
   PLANNER_MCP_TOOL_NAMES.flatMap((name) => expandMcpToolVariants(name).map((v) => v.toLowerCase())),
 );
 
+const EXECUTOR_TOOL_VARIANT_MAP: ReadonlyMap<string, readonly string[]> = new Map(
+  EXECUTOR_MCP_TOOL_NAMES.flatMap((name) =>
+    expandMcpToolVariants(name).map((v, _, all) => [v.toLowerCase(), all] as const),
+  ),
+);
+
 export function resolveAllowedMcpToolsForRole(
   role: McpSessionRole,
   requestedAllowedMcpTools?: readonly string[],
@@ -151,11 +158,20 @@ export function resolveAllowedMcpToolsForRole(
     }
     for (const extra of requestedAllowedMcpTools ?? []) {
       const trimmed = extra.trim();
-      if (trimmed.length > 0) {
+      if (trimmed.length > 0 && !EXECUTOR_TOOL_VARIANT_MAP.has(trimmed.toLowerCase())) {
         tools.add(trimmed);
       }
     }
     return [...tools];
+  }
+
+  if (role === 'executor') {
+    if (requestedAllowedMcpTools === undefined) return undefined;
+    const expanded = requestedAllowedMcpTools
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0 && !PLANNER_RESTRICTED_MCP_TOOL_SET.has(t.toLowerCase()))
+      .flatMap((t) => EXECUTOR_TOOL_VARIANT_MAP.get(t.toLowerCase()) ?? [t]);
+    return expanded.length > 0 ? [...new Set(expanded)] : undefined;
   }
 
   if (requestedAllowedMcpTools === undefined) {
@@ -163,7 +179,12 @@ export function resolveAllowedMcpToolsForRole(
   }
   const filtered = requestedAllowedMcpTools
     .map((t) => t.trim())
-    .filter((t) => t.length > 0 && !PLANNER_RESTRICTED_MCP_TOOL_SET.has(t.toLowerCase()));
+    .filter(
+      (t) =>
+        t.length > 0 &&
+        !PLANNER_RESTRICTED_MCP_TOOL_SET.has(t.toLowerCase()) &&
+        !EXECUTOR_TOOL_VARIANT_MAP.has(t.toLowerCase()),
+    );
   return filtered.length > 0 ? [...new Set(filtered)] : undefined;
 }
 

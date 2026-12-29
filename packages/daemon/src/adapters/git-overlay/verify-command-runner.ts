@@ -18,10 +18,14 @@ import {
 import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
 import type { ProcessRunsRepositoryPort as ProcessRunsRepository } from '../../ports/repositories.js';
 import type { stopWin32ProcessTree } from '../../config/process-tree-stopper.js';
-import type { VerifyCommandRunnerPort, WorktreeStatePathsPort } from '../../ports/worktree.js';
+import type {
+  SubtaskRunLogPage,
+  VerifyCommandRunnerPort,
+  WorktreeStatePathsPort,
+} from '../../ports/worktree.js';
 
 const MAX_VERIFY_CAPTURE_BYTES = 64 * 1024;
-const VERIFY_OUTPUT_TAIL_CHARS = 8192;
+const VERIFY_OUTPUT_TAIL_CHARS = 2048;
 
 const SENSITIVE_VERIFY_ENV_KEYS = new Set<string>(['DAEMON_TOKEN', 'SESSION_MCP_TOKEN']);
 
@@ -73,10 +77,28 @@ function isRegularNonSymlinkFile(filePath: string): boolean {
   }
 }
 
+function resolveVerifyLogFilePath(input: {
+  readonly logFilePath?: string;
+  readonly subtaskRunId?: string;
+  readonly statePaths?: WorktreeStatePathsPort;
+}): string | null {
+  const logsDir = input.statePaths ? path.resolve(input.statePaths.logsDir) : null;
+  const resolved = input.logFilePath
+    ? path.resolve(input.logFilePath)
+    : logsDir && input.subtaskRunId
+      ? path.resolve(logsDir, `verify-${input.subtaskRunId.replace(/[^A-Za-z0-9_.-]/g, '_')}.log`)
+      : null;
+  if (resolved && logsDir) assertPathContained(logsDir, resolved);
+  return resolved;
+}
+
 async function runVerifyCommandProcess(input: {
   readonly command: string;
   readonly cwd: string;
   readonly timeoutMs: number;
+  readonly logFilePath?: string;
+  readonly subtaskRunId?: string;
+  readonly statePaths?: WorktreeStatePathsPort;
   readonly stopWin32ProcessTreeFn: typeof stopWin32ProcessTree;
   readonly signal?: AbortSignal;
   readonly preVerifyFuse?: {
@@ -95,6 +117,7 @@ async function runVerifyCommandProcess(input: {
 }): Promise<{
   readonly exitCode: number;
   readonly outputTail: string;
+  readonly logPath?: string | null;
   readonly fuseReport?: HighRiskDiffFuseReport;
 }> {
   const fuse = input.preVerifyFuse;
@@ -113,14 +136,38 @@ async function runVerifyCommandProcess(input: {
       return {
         exitCode: -2,
         outputTail: `[HIGH_RISK_DIFF_FUSE] Blocked verifyCommand before execution (${hits}).`,
+        logPath: null,
         fuseReport,
       };
     }
   }
 
-  const stdoutChunks: Buffer[] = [];
-  const stderrChunks: Buffer[] = [];
+  let resolvedLogPath: string | null = null;
+  let logStream: fs.WriteStream | null = null;
+  try {
+    resolvedLogPath = resolveVerifyLogFilePath(input);
+    if (resolvedLogPath) {
+      fs.mkdirSync(path.dirname(resolvedLogPath), { recursive: true });
+      logStream = fs.createWriteStream(resolvedLogPath, { flags: 'w', mode: 0o600 });
+      logStream.on('error', () => {
+        logStream = null;
+      });
+    }
+  } catch {
+    resolvedLogPath = null;
+    logStream = null;
+  }
+  const interleavedChunks: Buffer[] = [];
   const totalBytes = { bytes: 0 };
+  const closeLogStream = () => {
+    const s = logStream;
+    logStream = null;
+    return !s
+      ? Promise.resolve()
+      : new Promise<void>((r) => {
+          s.once('error', () => r()).end(() => r());
+        });
+  };
 
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
@@ -135,7 +182,9 @@ async function runVerifyCommandProcess(input: {
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      resolve({ exitCode: 1, outputTail: msg });
+      void closeLogStream().then(() => {
+        resolve({ exitCode: 1, outputTail: msg, logPath: resolvedLogPath });
+      });
       return;
     }
 
@@ -193,8 +242,10 @@ async function runVerifyCommandProcess(input: {
       if (onAbort !== undefined) {
         input.signal?.removeEventListener('abort', onAbort);
       }
-      const tail = formatVerifyTail([...stdoutChunks, ...stderrChunks]);
-      resolve({ exitCode, outputTail: tail });
+      const tail = formatVerifyTail(interleavedChunks);
+      void closeLogStream().then(() => {
+        resolve({ exitCode, outputTail: tail, logPath: resolvedLogPath });
+      });
     };
 
     onAbort = (): void => {
@@ -219,16 +270,17 @@ async function runVerifyCommandProcess(input: {
       timer.unref?.();
     }
 
-    child.stdout?.on('data', (chunk: Buffer) =>
-      appendBoundedBuffer(stdoutChunks, totalBytes, chunk),
-    );
-    child.stderr?.on('data', (chunk: Buffer) =>
-      appendBoundedBuffer(stderrChunks, totalBytes, chunk),
-    );
+    const recordChunk = (chunk: Buffer): void => {
+      appendBoundedBuffer(interleavedChunks, totalBytes, chunk);
+      logStream?.write(chunk);
+    };
+
+    child.stdout?.on('data', recordChunk);
+    child.stderr?.on('data', recordChunk);
 
     child.on('error', (err) => {
       resolveChildClosed();
-      appendBoundedBuffer(stderrChunks, totalBytes, Buffer.from(err.message, 'utf8'));
+      recordChunk(Buffer.from(err.message, 'utf8'));
       finish(1);
     });
 
@@ -271,20 +323,26 @@ function readLogLinesSafe(logsDir: string, filePath: string): string[] {
   }
 }
 
-function readSubtaskRunLogEntriesFromDisk(input: {
-  readonly statePaths: WorktreeStatePathsPort;
-  readonly processRunsRepo: ProcessRunsRepository | undefined;
-  readonly run: SubtaskRun;
-  readonly tailLines: number;
-}): SubtaskLogEntry[] {
+function readSubtaskRunLogEntriesFromDisk(
+  input: {
+    readonly statePaths: WorktreeStatePathsPort;
+    readonly processRunsRepo: ProcessRunsRepository | undefined;
+    readonly run: SubtaskRun;
+    readonly tailLines: number;
+    readonly offsetLines?: number;
+  },
+  metaOut?: { logPath: string | null; totalLines: number; startIndex: number; hasMore: boolean },
+): SubtaskLogEntry[] {
   const entries: Array<Omit<SubtaskLogEntry, 'seq'>> = [];
   const fallbackTs = input.run.finishedAt ?? input.run.startedAt;
+  let primaryLogPath: string | null = null;
 
   if (input.run.processRunId !== null) {
     const processRun = input.processRunsRepo?.findById(input.run.processRunId) ?? null;
     const defaultPaths = resolveRunLogPaths(input.statePaths as StatePaths, input.run.processRunId);
     const agentJsonlPath = processRun?.logPath ?? defaultPaths.agentJsonlPath;
     const stderrLogPath = processRun?.stderrPath ?? defaultPaths.stderrLogPath;
+    if (isRegularNonSymlinkFile(agentJsonlPath)) primaryLogPath = agentJsonlPath;
 
     for (const line of readLogLinesSafe(input.statePaths.logsDir, agentJsonlPath)) {
       let parsedEvent: CanonicalAgentEvent | undefined;
@@ -322,7 +380,15 @@ function readSubtaskRunLogEntriesFromDisk(input: {
     }
   }
 
-  if (input.run.verifyOutputTail !== null && input.run.verifyOutputTail.length > 0) {
+  const verifyPath = resolveVerifyLogFilePath({
+    statePaths: input.statePaths,
+    subtaskRunId: input.run.id,
+  });
+  if (verifyPath && isRegularNonSymlinkFile(verifyPath)) {
+    primaryLogPath = verifyPath;
+    for (const line of readLogLinesSafe(input.statePaths.logsDir, verifyPath))
+      entries.push({ ts: fallbackTs, stream: 'verify', text: line });
+  } else if (input.run.verifyOutputTail !== null && input.run.verifyOutputTail.length > 0) {
     for (const line of input.run.verifyOutputTail.split(/\r?\n/)) {
       if (line.length > 0) {
         entries.push({
@@ -334,26 +400,42 @@ function readSubtaskRunLogEntriesFromDisk(input: {
     }
   }
 
-  const sliced = input.tailLines > 0 ? entries.slice(-input.tailLines) : [];
-  return sliced.map((entry, idx) => ({
-    seq: idx + 1,
-    ts: entry.ts,
-    stream: entry.stream,
-    text: entry.text,
-    ...(entry.event !== undefined ? { event: entry.event } : {}),
-  }));
+  const total = entries.length;
+  const off = input.offsetLines;
+  const tail = input.tailLines;
+  const start =
+    tail <= 0
+      ? 0
+      : off !== undefined
+        ? Math.max(0, Math.min(total, off))
+        : Math.max(0, total - tail);
+  const end = tail <= 0 ? 0 : off !== undefined ? Math.min(total, start + tail) : total;
+  if (metaOut) {
+    metaOut.logPath = primaryLogPath;
+    metaOut.totalLines = total;
+    metaOut.hasMore = tail <= 0 ? total > 0 : off !== undefined ? end < total : start > 0;
+  }
+  return (tail <= 0 ? [] : entries.slice(start, end)).map((e, i) => ({ seq: start + i + 1, ...e }));
+}
+
+function readSubtaskRunLogPageFromDisk(input: {
+  readonly statePaths: WorktreeStatePathsPort;
+  readonly processRunsRepo: ProcessRunsRepository | undefined;
+  readonly run: SubtaskRun;
+  readonly tailLines: number;
+  readonly offsetLines?: number;
+}): SubtaskRunLogPage {
+  const meta = { logPath: null as string | null, totalLines: 0, startIndex: 0, hasMore: false };
+  return { entries: readSubtaskRunLogEntriesFromDisk(input, meta), ...meta };
 }
 
 export const defaultVerifyCommandRunner: VerifyCommandRunnerPort = {
   runVerifyCommandProcess: (input) =>
     runVerifyCommandProcess({
-      command: input.command,
-      cwd: input.cwd,
-      timeoutMs: input.timeoutMs,
+      ...input,
       stopWin32ProcessTreeFn: (input.stopWin32ProcessTreeFn ??
         (async () => undefined)) as typeof stopWin32ProcessTree,
-      ...(input.signal !== undefined ? { signal: input.signal } : {}),
-      ...(input.preVerifyFuse !== undefined ? { preVerifyFuse: input.preVerifyFuse } : {}),
     }),
   readSubtaskRunLogEntriesFromDisk,
+  readSubtaskRunLogPageFromDisk,
 };

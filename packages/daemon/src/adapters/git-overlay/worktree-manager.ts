@@ -26,6 +26,7 @@ import {
 } from './worktree-lifecycle.js';
 import {
   acceptAndMergeSubtaskImpl,
+  runIntegrationVerifyGateImpl,
   syncSubtaskWorktreeWithIntegrationImpl,
 } from './worktree-merge-integrator.js';
 import {
@@ -77,16 +78,37 @@ import type {
   VerifySubtaskAllowPathsResult,
 } from '../../ports/worktree.js';
 import type {
+  IntegrationVerifyGatePort,
+  RunIntegrationVerifyGateInput,
+  RunIntegrationVerifyGateResult,
+  WorktreeSlotEnv,
+  WorktreeSlotIsolationPort,
+} from '../../ports/worktree-isolation.js';
+import type {
   GitExecResult,
   WorktreeManagerOptions,
   WorktreeRuntimeContext,
 } from './worktree-types.js';
 
-export class WorktreeManager {
+export class WorktreeManager implements WorktreeSlotIsolationPort, IntegrationVerifyGatePort {
   private readonly ctx: WorktreeRuntimeContext;
 
   constructor(options: WorktreeManagerOptions) {
     this.ctx = createWorktreeRuntimeContext(options);
+  }
+
+  getWorktreeSlotEnv(worktreePath: string): WorktreeSlotEnv {
+    return this.ctx.getWorktreeSlotEnv(worktreePath);
+  }
+
+  async acquireWorkspaceCompileLock(workspaceId: string): Promise<() => void> {
+    return this.ctx.acquireWorkspaceCompileLock(workspaceId);
+  }
+
+  async runIntegrationVerifyGate(
+    input: RunIntegrationVerifyGateInput,
+  ): Promise<RunIntegrationVerifyGateResult> {
+    return runIntegrationVerifyGateImpl(this.ctx, input);
   }
 
   async withPlanLock<T>(planId: string, fn: () => Promise<T>): Promise<T> {

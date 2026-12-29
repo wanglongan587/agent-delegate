@@ -3,8 +3,10 @@ import type {
   Message,
   PlannerChannel,
   PlannerWakeupTrigger,
+  RequirementCard,
   RosterAgent,
   Subtask,
+  SubtaskRun,
   SubtaskStatus,
   TaskRoutingGroup,
 } from '@agent-delegate/contracts';
@@ -120,6 +122,7 @@ export function buildPlannerWakeupPrompt(
     readonly orchestratorReadOnly?: boolean;
     readonly routingGroup?: TaskRoutingGroup | null;
     readonly rosterAgents?: readonly RosterAgent[];
+    readonly staleSessionRecovery?: boolean;
   },
 ): string {
   const lines: string[] = [
@@ -149,6 +152,7 @@ export function buildPlannerWakeupPrompt(
         changedSet.has(s.id) ||
         s.status === 'awaiting_review' ||
         s.status === 'merge_conflict' ||
+        s.status === 'blocked_escalated' ||
         s.status === 'failed' ||
         s.status === 'rate_limited',
     );
@@ -171,8 +175,32 @@ export function buildPlannerWakeupPrompt(
         lines.push(parts.join(' | '));
       }
     }
+
+    if (input.staleSessionRecovery) {
+      const p = input.plan;
+      lines.push(
+        '',
+        '### Compact Plan State Snapshot (Stale-Session Recovery)',
+        `Plan: ${p.id} | title="${p.title}" | status=${p.status} | targetBranch=${p.targetBranch ?? 'local'} | integrationBranch=${p.integrationBranch ?? 'local'}${p.baseRef ? ` | baseRef=${p.baseRef}` : ''}`,
+      );
+      for (const st of input.subtasks) {
+        const lr = subtaskRunsRepo.listBySubtask(st.id).at(-1);
+        const runPart = lr
+          ? `attempt=${lr.attemptNumber}:${lr.status}${lr.verifyExitCode !== null ? `(exit=${lr.verifyExitCode})` : ''}`
+          : 'unrun';
+        lines.push(
+          `- [${st.status}] ${st.id} ("${st.title}") | deps=[${st.dependsOn.join(',') || 'none'}] | allowPaths=[${st.allowPaths.join(',') || '*'}] | ${runPart}`,
+        );
+      }
+    }
   } else {
     lines.push('Active Plan: none');
+    if (input.staleSessionRecovery) {
+      lines.push(
+        '### Compact Plan State Snapshot (Stale-Session Recovery)',
+        'No active execution plan.',
+      );
+    }
   }
 
   if (input.orchestratorReadOnly === true && input.hasPlannerMcp !== false) {
@@ -236,4 +264,65 @@ export function buildPlannerWakeupPrompt(
   );
 
   return lines.join('\n');
+}
+
+export function buildSubtaskExecutorPrompt(input: {
+  readonly subtask: Subtask;
+  readonly requirementCard?: RequirementCard | null;
+  readonly isFreshContextReset?: boolean;
+  readonly diffStatLines?: readonly string[];
+  readonly latestPriorRun?: SubtaskRun | null;
+}): string {
+  const { subtask: st, requirementCard: rc = null, isFreshContextReset: reset = false } = input;
+  const scope = st.allowPaths.length
+    ? `- You MUST only create, modify, or delete files within allowPaths: ${st.allowPaths.join(', ')}. Any edit outside these paths will fail verification.`
+    : `- No allowPaths restriction is set; keep all edits confined to ${st.subtaskWorktreePath ? 'this subtask worktree.' : 'the workspace directory.'}`;
+  const out = [
+    `Subtask ID: ${st.id}`,
+    `Title: ${st.title}`,
+    '',
+    '### Task Instructions',
+    st.prompt,
+    '',
+    '### Scope & Verification Constraints',
+    scope,
+  ];
+  if (st.verifyCommand) out.push(`- Verification command: \`${st.verifyCommand}\``);
+  if (rc && (rc.agreedDecisions.length || rc.excludedScope.length)) {
+    out.push('', `### Linked Requirement Card Constraints (${rc.title})`);
+    for (const [hdr, items] of [
+      ['Agreed decisions (must preserve):', rc.agreedDecisions],
+      ['Excluded scope (do NOT implement or expand into):', rc.excludedScope],
+    ] as const) {
+      if (items.length) out.push(hdr, ...items.map((x) => `- ${x}`));
+    }
+  }
+  if (input.diffStatLines?.length)
+    out.push('', '### Current Diff Stat (git diff --stat)', ...input.diffStatLines);
+  const p = input.latestPriorRun;
+  if (
+    reset &&
+    p &&
+    ((p.verifyExitCode !== null && p.verifyExitCode !== 0) ||
+      p.status === 'failed' ||
+      p.status === 'timed_out')
+  ) {
+    const raw = (p.verifyOutputTail ?? p.errorMessage ?? '').trim();
+    out.push(
+      '',
+      '### Prior Verification Failure Signature',
+      p.verifyExitCode !== null
+        ? `- Previous verifyExitCode: ${p.verifyExitCode}`
+        : `- Previous status: ${p.status}`,
+      ...(raw ? [raw.slice(-1500)] : []),
+    );
+  }
+  if (st.latestReviewFeedback?.trim())
+    out.push('', '### Reviewer Feedback to Address', st.latestReviewFeedback.trim());
+  if (reset)
+    out.push(
+      '',
+      'Fresh-context retry: prior CLI session was reset; rely on the contract, diff stat, failure signature, and feedback above.',
+    );
+  return out.join('\n');
 }

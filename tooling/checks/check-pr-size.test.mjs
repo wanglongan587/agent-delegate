@@ -30,4 +30,19 @@ describe('tooling/checks/check-pr-size', () => {
     });
     assert.equal(hugeApproved.ok, true);
   });
+
+  it('uses netDelta (added - deleted) so structural refactors stay unblocked while 1650 - 10 = 1640 > 1500 still blocks', () => {
+    const refactor = evaluatePrNumstat('450\t400\tpackages/daemon/src/moved.ts\n');
+    assert.equal(refactor.ok, true);
+    assert.equal(refactor.grossAdded, 450);
+    assert.equal(refactor.netDelta, 50);
+    assert.equal(refactor.netChanged, 50);
+    assert.equal(refactor.warning, null);
+
+    const netHuge = evaluatePrNumstat('1650\t10\tpackages/daemon/src/huge.ts\n');
+    assert.equal(netHuge.ok, false);
+    assert.equal(netHuge.grossAdded, 1650);
+    assert.equal(netHuge.netDelta, 1640);
+    assert.equal(netHuge.netChanged, 1640);
+  });
 });

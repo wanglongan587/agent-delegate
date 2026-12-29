@@ -424,3 +424,33 @@ export const V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION: SqliteMig
   sql: V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_SQL,
   apply: applyV14RetireNativeSessionAndAssetHubTables,
 };
+
+export const V15_SUBTASK_BLOCKED_ESCALATED_SQL = `
+CREATE TABLE subtasks_v15 (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0), plan_id TEXT NOT NULL REFERENCES execution_plans(id) ON DELETE CASCADE,
+  title TEXT NOT NULL CHECK (length(trim(title)) > 0), prompt TEXT NOT NULL CHECK (length(trim(prompt)) > 0),
+  depends_on_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(depends_on_json) AND json_type(depends_on_json) = 'array'),
+  assignee_roster_id TEXT REFERENCES roster_agents(id) ON DELETE RESTRICT,
+  ephemeral_spec_json TEXT CHECK (ephemeral_spec_json IS NULL OR (json_valid(ephemeral_spec_json) AND json_type(ephemeral_spec_json) = 'object')),
+  allow_paths_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(allow_paths_json) AND json_type(allow_paths_json) = 'array'),
+  verify_command TEXT CHECK (verify_command IS NULL OR length(trim(verify_command)) > 0), optional INTEGER NOT NULL DEFAULT 0 CHECK (optional IN (0, 1)),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'ready', 'running', 'awaiting_review', 'changes_requested', 'merge_conflict', 'merged', 'paused', 'rate_limited', 'blocked_escalated', 'failed', 'cancelled')),
+  base_commit TEXT CHECK (base_commit IS NULL OR length(trim(base_commit)) > 0), subtask_branch TEXT CHECK (subtask_branch IS NULL OR length(trim(subtask_branch)) > 0),
+  subtask_worktree_path TEXT CHECK (subtask_worktree_path IS NULL OR length(trim(subtask_worktree_path)) > 0),
+  cli_session_id TEXT CHECK (cli_session_id IS NULL OR (length(cli_session_id) BETWEEN 1 AND 256 AND substr(cli_session_id, 1, 1) != '-')),
+  sandbox_path TEXT CHECK (sandbox_path IS NULL OR length(trim(sandbox_path)) > 0), latest_summary TEXT, latest_review_feedback TEXT,
+  merged_commit TEXT CHECK (merged_commit IS NULL OR length(trim(merged_commit)) > 0),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0), updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0),
+  CHECK ((assignee_roster_id IS NOT NULL AND ephemeral_spec_json IS NULL) OR (assignee_roster_id IS NULL AND ephemeral_spec_json IS NOT NULL))
+);
+INSERT INTO subtasks_v15 SELECT id, plan_id, title, prompt, depends_on_json, assignee_roster_id, ephemeral_spec_json, allow_paths_json, verify_command, optional, status, base_commit, subtask_branch, subtask_worktree_path, cli_session_id, sandbox_path, latest_summary, latest_review_feedback, merged_commit, created_at, updated_at FROM subtasks;
+DROP TABLE subtasks;
+ALTER TABLE subtasks_v15 RENAME TO subtasks;
+CREATE INDEX idx_subtasks_plan ON subtasks (plan_id);`;
+
+export const V15_SUBTASK_BLOCKED_ESCALATED_MIGRATION: SqliteMigration = {
+  version: 15,
+  name: '0015_subtask_blocked_escalated',
+  sql: V15_SUBTASK_BLOCKED_ESCALATED_SQL,
+  disableForeignKeys: true,
+};

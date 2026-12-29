@@ -201,7 +201,10 @@ export function PlanDock({
                           Date.parse(latestRun.finishedAt) - Date.parse(latestRun.startedAt),
                         )
                       : null;
-                  const isFailed = st.status === 'failed' || st.status === 'merge_conflict';
+                  const isFailed =
+                    st.status === 'failed' ||
+                    st.status === 'merge_conflict' ||
+                    st.status === 'blocked_escalated';
                   const isRunning = st.status === 'running';
                   const isDone = st.status === 'merged';
                   const allowText =

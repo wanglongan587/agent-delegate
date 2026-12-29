@@ -5,6 +5,7 @@ import {
   type DelegateSubtaskInput,
   type DelegateSubtaskOutput,
   EntityIdSchema,
+  EXECUTOR_MCP_TOOL_NAMES,
   type InspectSubtaskInput,
   type InspectSubtaskOutput,
   type ListRosterAgentsInput,
@@ -15,6 +16,8 @@ import {
   PLANNER_MCP_TOOL_NAMES,
   type ProposePlanInput,
   type ProposePlanOutput,
+  type ReportSubtaskImpedimentInput,
+  type ReportSubtaskImpedimentOutput,
   type ReviewSubtaskInput,
   type ReviewSubtaskOutput,
   type SubmitFinalDeliveryInput,
@@ -78,6 +81,10 @@ export interface PlannerMcpToolHandlers {
     input: DelegateSubtaskInput,
     session: ActiveMcpSession,
   ) => Promise<DelegateSubtaskOutput>;
+  readonly reportSubtaskImpediment?: (
+    input: ReportSubtaskImpedimentInput,
+    session: ActiveMcpSession,
+  ) => Promise<ReportSubtaskImpedimentOutput>;
 }
 
 interface McpPermissionServerOptions {
@@ -437,38 +444,37 @@ export class McpPermissionServer {
 
     const session = authResult.session;
     let effectiveBody = parsedBody;
-    if (session.mcpSessionRole !== 'planner') {
-      if (effectiveBody === undefined) {
-        const contentType = (req.headers['content-type'] ?? '').toLowerCase();
-        if (contentType.includes('application/json')) {
-          try {
-            effectiveBody = await readNodeJsonBody(req, this.maxRequestBodySize);
-          } catch (err) {
-            if (err instanceof NodeJsonBodyError) {
-              writeNodeJsonError(res, err.status, err.rpcCode, err.message);
-              return;
-            }
-            writeNodeJsonError(
-              res,
-              400,
-              -32700,
-              'Bad Request: failed to process MCP JSON-RPC request.',
-            );
+    if (effectiveBody === undefined) {
+      const contentType = (req.headers['content-type'] ?? '').toLowerCase();
+      if (contentType.includes('application/json')) {
+        try {
+          effectiveBody = await readNodeJsonBody(req, this.maxRequestBodySize);
+        } catch (err) {
+          if (err instanceof NodeJsonBodyError) {
+            writeNodeJsonError(res, err.status, err.rpcCode, err.message);
             return;
           }
-        }
-      }
-      if (effectiveBody !== undefined) {
-        const guard = evaluateRestrictedPlannerToolGuard(effectiveBody);
-        if (guard.blocked) {
-          const guardBody = JSON.stringify(guard.responsePayload);
-          res.writeHead(200, {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(guardBody, 'utf8'),
-          });
-          res.end(guardBody);
+          writeNodeJsonError(
+            res,
+            400,
+            -32700,
+            'Bad Request: failed to process MCP JSON-RPC request.',
+          );
           return;
         }
+      }
+    }
+    if (effectiveBody !== undefined) {
+      const { mcpSessionRole: role, subtaskId } = session;
+      const guard = evaluateRestrictedPlannerToolGuard(effectiveBody, role, subtaskId);
+      if (guard.blocked) {
+        const guardBody = JSON.stringify(guard.responsePayload);
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(guardBody, 'utf8'),
+        });
+        res.end(guardBody);
+        return;
       }
     }
 
@@ -486,10 +492,7 @@ export class McpPermissionServer {
       maxRequestBodySize: this.maxRequestBodySize,
     });
 
-    const scopes =
-      session.mcpSessionRole === 'planner'
-        ? [PERMISSION_MCP_TOOL_NAME, ...PLANNER_MCP_TOOL_NAMES]
-        : [PERMISSION_MCP_TOOL_NAME];
+    const scopes = this.buildSessionScopes(session);
 
     req.auth = {
       token: '[redacted]',
@@ -557,29 +560,28 @@ export class McpPermissionServer {
     }
 
     const session = authResult.session;
-    if (session.mcpSessionRole !== 'planner') {
-      let guardBody = parsedBody;
-      if (guardBody === undefined) {
-        const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
-        if (contentType.includes('application/json')) {
-          try {
-            const rawText = await request.clone().text();
-            if (Buffer.byteLength(rawText, 'utf8') <= this.maxRequestBodySize) {
-              guardBody = JSON.parse(rawText) as unknown;
-            }
-          } catch {
-            // Defer malformed or unreadable JSON bodies to transport error handling below.
+    let guardBody = parsedBody;
+    if (guardBody === undefined) {
+      const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
+      if (contentType.includes('application/json')) {
+        try {
+          const rawText = await request.clone().text();
+          if (Buffer.byteLength(rawText, 'utf8') <= this.maxRequestBodySize) {
+            guardBody = JSON.parse(rawText) as unknown;
           }
+        } catch {
+          // Defer malformed or unreadable JSON bodies to transport error handling below.
         }
       }
-      if (guardBody !== undefined) {
-        const guard = evaluateRestrictedPlannerToolGuard(guardBody);
-        if (guard.blocked) {
-          return new Response(JSON.stringify(guard.responsePayload), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          });
-        }
+    }
+    if (guardBody !== undefined) {
+      const { mcpSessionRole: role, subtaskId } = session;
+      const guard = evaluateRestrictedPlannerToolGuard(guardBody, role, subtaskId);
+      if (guard.blocked) {
+        return new Response(JSON.stringify(guard.responsePayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
       }
     }
 
@@ -589,10 +591,7 @@ export class McpPermissionServer {
       maxRequestBodySize: this.maxRequestBodySize,
     });
 
-    const scopes =
-      session.mcpSessionRole === 'planner'
-        ? [PERMISSION_MCP_TOOL_NAME, ...PLANNER_MCP_TOOL_NAMES]
-        : [PERMISSION_MCP_TOOL_NAME];
+    const scopes = this.buildSessionScopes(session);
 
     const authInfo: AuthInfo = {
       token: '[redacted]',
@@ -636,5 +635,19 @@ export class McpPermissionServer {
       await transport.close().catch(() => {});
       await mcpServer.close().catch(() => {});
     }
+  }
+
+  private buildSessionScopes(session: ActiveMcpSession): string[] {
+    if (session.mcpSessionRole === 'planner') {
+      return [PERMISSION_MCP_TOOL_NAME, ...PLANNER_MCP_TOOL_NAMES];
+    }
+    if (
+      session.mcpSessionRole === 'executor' &&
+      session.subtaskId !== null &&
+      this.plannerToolHandlers?.reportSubtaskImpediment !== undefined
+    ) {
+      return [PERMISSION_MCP_TOOL_NAME, ...EXECUTOR_MCP_TOOL_NAMES];
+    }
+    return [PERMISSION_MCP_TOOL_NAME];
   }
 }

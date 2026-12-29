@@ -110,6 +110,7 @@ export function EvidencePlanTab({
             const isFailed =
               st.status === 'failed' ||
               st.status === 'merge_conflict' ||
+              st.status === 'blocked_escalated' ||
               (latestRun !== undefined &&
                 (latestRun.status === 'failed' ||
                   (latestRun.verifyExitCode !== null && latestRun.verifyExitCode !== 0)));

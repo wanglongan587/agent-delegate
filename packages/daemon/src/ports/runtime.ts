@@ -10,6 +10,8 @@ import type {
   ListRosterAgentsOutput,
   ProposePlanInput,
   ProposePlanOutput,
+  ReportSubtaskImpedimentInput,
+  ReportSubtaskImpedimentOutput,
   ReviewSubtaskInput,
   ReviewSubtaskOutput,
   SubmitFinalDeliveryInput,
@@ -229,4 +231,8 @@ export interface PlannerMcpToolHandlersPort {
     input: DelegateSubtaskInput,
     session: ActiveMcpSessionPort,
   ) => Promise<DelegateSubtaskOutput>;
+  readonly reportSubtaskImpediment?: (
+    input: ReportSubtaskImpedimentInput,
+    session: ActiveMcpSessionPort,
+  ) => Promise<ReportSubtaskImpedimentOutput>;
 }

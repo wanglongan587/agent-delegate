@@ -163,12 +163,14 @@ export async function createIntegrationWorktreeImpl(
         input.worktreeInitHook !== null &&
         input.worktreeInitHook.trim().length > 0
       ) {
+        const slotEnv = ctx.getWorktreeSlotEnv(integrationWorktreePath);
         await ctx.runShellHookOrCommand({
           command: input.worktreeInitHook,
           cwd: integrationWorktreePath,
           errorCode: 'WORKTREE_INIT_HOOK_FAILED',
           statusCode: 500,
           label: 'worktreeInitHook',
+          envOverrides: slotEnv.env,
         });
       }
     } catch (err) {
@@ -248,12 +250,14 @@ async function createSubtaskWorktreeUnlocked(
       input.worktreeInitHook !== null &&
       input.worktreeInitHook.trim().length > 0
     ) {
+      const slotEnv = ctx.getWorktreeSlotEnv(subtaskWorktreePath);
       await ctx.runShellHookOrCommand({
         command: input.worktreeInitHook,
         cwd: subtaskWorktreePath,
         errorCode: 'WORKTREE_INIT_HOOK_FAILED',
         statusCode: 500,
         label: 'worktreeInitHook',
+        envOverrides: slotEnv.env,
       });
     }
 

@@ -29,6 +29,7 @@ import type {
 import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { EventBusPort, McpSessionServerPort } from '../../ports/runtime.js';
 import type { SessionOverlayPort } from '../../ports/workspace-vcs.js';
+import type { WorktreeSlotIsolationPort } from '../../ports/worktree-isolation.js';
 
 export const ABORT_GRACE_MS = 5000;
 export const DEFAULT_SESSION_TEARDOWN_GRACE_MS = 1000;
@@ -152,6 +153,7 @@ export interface DriverRunServiceOptions {
   readonly eventsLogRepo?: EventsLogRepositoryPort;
   readonly statePaths?: StatePaths;
   readonly localFs?: LocalFsPort;
+  readonly worktreeSlotIsolation?: WorktreeSlotIsolationPort;
   readonly defaultCwd?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly userHomeDir?: string;
