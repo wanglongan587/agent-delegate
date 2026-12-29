@@ -1,4 +1,10 @@
 import {
+  clampEffortToSupported,
+  type DoctorReport,
+  type DriversModelsResponse,
+  type DryRunRoutingRequestInput,
+  getEngineAvailability,
+  type ReasoningEffort,
   type RosterAgent,
   type RoutingConditionChip,
   type RoutingExecutionMode,
@@ -6,6 +12,7 @@ import {
   type TaskCategory,
   type TaskDifficulty,
   type TaskRoutingGroup,
+  type TaskRoutingReceipt,
   type TaskRoutingRule,
 } from '@agent-delegate/contracts';
 
@@ -249,4 +256,161 @@ export function mergeRuleConditionChip(
     }
   }
   return { ...rule, conditions: [...nextConditions, chip] };
+}
+
+export function reconcileDryRunReceiptWithDraftGroup(
+  receipt: TaskRoutingReceipt | null,
+  draftGroup: TaskRoutingGroup,
+  rosterAgents: readonly RosterAgent[],
+  doctorReport: DoctorReport | null,
+  driversModels: DriversModelsResponse | null,
+): TaskRoutingReceipt | null {
+  if (receipt === null || receipt.matchedRuleId === null) {
+    return receipt;
+  }
+
+  const orderedEnabled = draftGroup.rules
+    .map((rule, idx) => ({ rule, idx }))
+    .filter(({ rule }) => rule.enabled)
+    .sort((a, b) =>
+      a.rule.priority !== b.rule.priority ? a.rule.priority - b.rule.priority : a.idx - b.idx,
+    );
+  const matchedPos = orderedEnabled.findIndex(({ rule }) => rule.id === receipt.matchedRuleId);
+  if (matchedPos < 0) {
+    return receipt;
+  }
+
+  const rule = orderedEnabled[matchedPos]!.rule;
+  const matchedRuleIndex = matchedPos + 1;
+  const agentById = new Map(rosterAgents.map((a) => [a.id, a]));
+  const wantPlannerDag =
+    rule.executionMode === 'planner_dag' ||
+    (rule.executionMode === 'auto_by_scope' && receipt.isCrossDomainMultiStep);
+  const targetChain = wantPlannerDag
+    ? [draftGroup.mainPlannerRoleId, ...draftGroup.fallbackPlannerRoleIds, ...rule.targetRoleIds]
+    : rule.targetRoleIds;
+
+  let resolvedAgent: RosterAgent | null = null;
+  let firstEnabledFallback: RosterAgent | null = null;
+  let skippedPrimaryId: string | null = null;
+  let skippedReason: string | null = null;
+  let usedFallbackFromRoleId: string | null = null;
+  let usedFallbackReason: string | null = null;
+
+  for (const roleId of targetChain) {
+    const agent = agentById.get(roleId);
+    if (agent === undefined || !agent.enabled) {
+      if (skippedPrimaryId === null) {
+        skippedPrimaryId = roleId;
+        skippedReason =
+          agent === undefined ? '首选角色不存在' : `首选角色「${agent.displayName}」已停用`;
+      }
+      continue;
+    }
+    if (firstEnabledFallback === null) {
+      firstEnabledFallback = agent;
+    }
+    if (doctorReport !== null) {
+      const adapterStatus = doctorReport.adapters.find((a) => a.adapterId === agent.adapterId);
+      if (adapterStatus !== undefined) {
+        const availability = getEngineAvailability(adapterStatus);
+        if (!availability.usable) {
+          if (skippedPrimaryId === null) {
+            skippedPrimaryId = agent.id;
+            skippedReason =
+              availability.reason === 'quota_blocked'
+                ? `首选角色「${agent.displayName}」额度耗尽，自动顺延至备选角色`
+                : `首选角色「${agent.displayName}」引擎当前不可用（${availability.reason}），自动顺延至备选角色`;
+          }
+          continue;
+        }
+      }
+    }
+    resolvedAgent = agent;
+    usedFallbackFromRoleId = skippedPrimaryId !== agent.id ? skippedPrimaryId : null;
+    usedFallbackReason = skippedPrimaryId !== agent.id ? skippedReason : null;
+    break;
+  }
+
+  if (resolvedAgent === null) {
+    resolvedAgent = firstEnabledFallback ?? agentById.get(receipt.selectedRoleId) ?? null;
+  }
+  if (resolvedAgent === null) {
+    return receipt;
+  }
+
+  const canRunPlannerDag =
+    resolvedAgent.canDelegate && supportsPlannerMcp(resolvedAgent.adapterId, doctorReport);
+  const executionMode: 'direct_specialist' | 'planner_dag' =
+    wantPlannerDag && canRunPlannerDag ? 'planner_dag' : 'direct_specialist';
+  const readOnly =
+    executionMode === 'planner_dag' ||
+    (resolvedAgent.permissionMode ?? 'workspace_write') === 'readonly_review';
+  const allowPostVerify = !(executionMode === 'direct_specialist' && readOnly);
+
+  const rawReviewer =
+    allowPostVerify &&
+    rule.verifyReviewerRoleId !== null &&
+    rule.verifyReviewerRoleId !== resolvedAgent.id
+      ? agentById.get(rule.verifyReviewerRoleId)
+      : undefined;
+  const verifyReviewer = rawReviewer?.enabled === true ? rawReviewer : null;
+
+  const probe = driversModels?.engines.find((e) => e.adapterId === resolvedAgent.adapterId);
+  const supportedEfforts: readonly ReasoningEffort[] =
+    probe !== undefined && probe.supportedEfforts.length > 0
+      ? probe.supportedEfforts
+      : resolvedAgent.adapterId === 'codex' || resolvedAgent.adapterId === 'pi'
+        ? ['low', 'medium', 'high', 'xhigh']
+        : ['low', 'medium', 'high'];
+  const selectedEffort = clampEffortToSupported(
+    rule.effortOverride ?? resolvedAgent.reasoningEffort ?? null,
+    supportedEfforts,
+  );
+  const sameRoleAndAdapter =
+    resolvedAgent.id === receipt.selectedRoleId &&
+    resolvedAgent.adapterId === receipt.selectedAdapterId;
+  const selectedModel = sameRoleAndAdapter ? receipt.selectedModel : (resolvedAgent.model ?? null);
+  const preserveFallback =
+    resolvedAgent.id === receipt.selectedRoleId && usedFallbackFromRoleId === null;
+
+  return {
+    ...receipt,
+    matchedRuleIndex,
+    matchedRuleName: rule.name,
+    executionMode,
+    selectedRoleId: resolvedAgent.id,
+    selectedRoleName: resolvedAgent.displayName,
+    selectedRoleMonogram: resolvedAgent.monogram ?? null,
+    selectedAdapterId: resolvedAgent.adapterId,
+    selectedModel,
+    selectedEffort,
+    readOnly,
+    usedFallbackFromRoleId: preserveFallback
+      ? receipt.usedFallbackFromRoleId
+      : usedFallbackFromRoleId,
+    usedFallbackReason: preserveFallback ? receipt.usedFallbackReason : usedFallbackReason,
+    verifyReviewerRoleId: verifyReviewer?.id ?? null,
+    verifyReviewerRoleName: verifyReviewer?.displayName ?? null,
+  };
+}
+
+export function buildDryRunDraftGroupPayload(
+  group: TaskRoutingGroup,
+  orderedPoolIds: readonly string[],
+): NonNullable<DryRunRoutingRequestInput['draftGroup']> {
+  return {
+    id: group.id,
+    name: group.name.trim() || '高低搭配智能路由组',
+    note: group.note.trim(),
+    mainPlannerRoleId: group.mainPlannerRoleId,
+    fallbackPlannerRoleIds: [...group.fallbackPlannerRoleIds],
+    classifierConfig: group.classifierConfig,
+    candidateRolePoolIds: [...orderedPoolIds],
+    rules: group.rules.map((r, i) => ({
+      ...r,
+      name: r.name.trim() || '未命名规则',
+      priority: (i + 1) * 10,
+    })),
+  };
 }

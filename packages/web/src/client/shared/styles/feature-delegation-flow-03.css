@@ -197,6 +197,9 @@
   .routing-editor {
     flex-shrink: 0;
   }
+  .routing-editor > .task-routing-receipt {
+    margin-bottom: 0;
+  }
   .routing-rule-row.is-previewable {
     cursor: pointer;
   }
