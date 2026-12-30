@@ -148,6 +148,8 @@ export class SessionOverlay {
         ? { extraInstructions: input.extraInstructions }
         : {}),
       mountedSkills,
+      ...(input.softBudgetBytes !== undefined ? { softBudgetBytes: input.softBudgetBytes } : {}),
+      ...(input.onDemandDocs !== undefined ? { onDemandDocs: input.onDemandDocs } : {}),
     });
 
     // 5. Generate/validate sessionMcpToken and write 0600 MCP configs for Claude, OpenCode, Codex.
@@ -252,6 +254,8 @@ export class SessionOverlay {
       mcpServerName: mcpConfigs.mcpServerName,
       ...(mcpConfigs.mcpUrl !== undefined ? { mcpUrl: mcpConfigs.mcpUrl } : {}),
       mountedSkills,
+      mountedSkillPaths: promptResult.budgetReport.mountedSkillPaths,
+      budgetReport: promptResult.budgetReport,
       symlinkedAuthFiles: authResult.symlinkedAuthFiles,
       skippedAuthFiles: authResult.skippedAuthFiles,
       env,
