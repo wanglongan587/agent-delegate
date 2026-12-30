@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { QuotaSnapshot } from '@agent-delegate/contracts';
+import type { EngineQuotaStatus, QuotaSnapshot } from '@agent-delegate/contracts';
+import { evaluateQuotaGovernorDecision } from '../../domain/runs/quota-governor-policy.js';
 import {
   computeAdapterMaxParallel,
   computeQuotaRescheduleTargetMs,
@@ -180,5 +181,37 @@ describe('application/plans/concurrency-admission', () => {
       ),
       Date.parse(tPlus10m),
     );
+  });
+
+  it('honors Eco QuotaGovernorDecision global throttling and per-engine headroom limits', () => {
+    const s = (
+      adapterId: 'claude-code' | 'opencode',
+      usedPercent5h: number,
+    ): EngineQuotaStatus => ({
+      adapterId,
+      usedPercent5h,
+      source: 'local_sliding_window',
+      resetsAt: null,
+      headroomPercent: 100 - usedPercent5h,
+      blocked: false,
+    });
+    const sts = [s('claude-code', 85), s('opencode', 20)];
+    const eco = evaluateQuotaGovernorDecision({ engineStatuses: sts });
+    const base = {
+      activeForAdapterCount: 1,
+      globalMaxParallel: 4,
+      codexQuota: null,
+      governorDecision: eco,
+      engineStatuses: sts,
+    };
+    const adm = (adapterId: 'claude-code' | 'opencode', totalActiveCount: number) =>
+      evaluateSubtaskConcurrencyAdmission({ adapterId, totalActiveCount, ...base });
+    assert.equal(adm('opencode', 2).action, 'stop_global_cap');
+    assert.deepEqual(adm('claude-code', 1), {
+      action: 'skip_adapter_cap',
+      blockedByCodexQuota: false,
+    });
+    assert.equal(adm('opencode', 1).action, 'admit');
+    assert.equal(computeAdapterMaxParallel({ adapterId: 'opencode', ...base }), 2);
   });
 });

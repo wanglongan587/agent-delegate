@@ -1,4 +1,11 @@
-import type { AdapterId, QuotaSnapshot, QuotaWindow } from '@agent-delegate/contracts';
+import type {
+  AdapterId,
+  EngineQuotaStatus,
+  QuotaGovernorDecision,
+  QuotaSnapshot,
+  QuotaWindow,
+} from '@agent-delegate/contracts';
+import { computeGovernorAdapterParallelLimit } from '../../domain/runs/quota-governor-policy.js';
 
 const DEFAULT_QUOTA_BLOCK_PERCENT = 95;
 
@@ -6,17 +13,28 @@ export function computeAdapterMaxParallel(input: {
   readonly adapterId: AdapterId;
   readonly globalMaxParallel: number;
   readonly codexQuota: QuotaSnapshot | null;
+  readonly governorDecision?: QuotaGovernorDecision | null;
+  readonly engineStatuses?: readonly EngineQuotaStatus[];
 }): number {
+  let limit = input.globalMaxParallel;
   if (input.adapterId === 'codex' && input.codexQuota !== null) {
     if (input.codexQuota.blocked === true) {
       return 0;
     }
-    return Math.min(
-      input.globalMaxParallel,
-      input.codexQuota.recommendedMaxParallel ?? input.globalMaxParallel,
+    limit = Math.min(limit, input.codexQuota.recommendedMaxParallel ?? limit);
+  }
+  if (input.governorDecision !== undefined && input.governorDecision !== null) {
+    limit = Math.min(
+      limit,
+      computeGovernorAdapterParallelLimit({
+        adapterId: input.adapterId,
+        requestedCap: limit,
+        decision: input.governorDecision,
+        engineStatuses: input.engineStatuses ?? [],
+      }),
     );
   }
-  return input.globalMaxParallel;
+  return limit;
 }
 
 type ConcurrencyAdmissionDecision =
@@ -31,8 +49,14 @@ export function evaluateSubtaskConcurrencyAdmission(input: {
   readonly activeForAdapterCount: number;
   readonly globalMaxParallel: number;
   readonly codexQuota: QuotaSnapshot | null;
+  readonly governorDecision?: QuotaGovernorDecision | null;
+  readonly engineStatuses?: readonly EngineQuotaStatus[];
 }): ConcurrencyAdmissionDecision {
-  if (input.totalActiveCount >= input.globalMaxParallel) {
+  const effectiveGlobalMax =
+    input.governorDecision !== undefined && input.governorDecision !== null
+      ? Math.min(input.globalMaxParallel, input.governorDecision.maxParallel)
+      : input.globalMaxParallel;
+  if (input.totalActiveCount >= effectiveGlobalMax) {
     return { action: 'stop_global_cap' };
   }
   if (input.adapterId === null) {
@@ -40,8 +64,10 @@ export function evaluateSubtaskConcurrencyAdmission(input: {
   }
   const maxForAdapter = computeAdapterMaxParallel({
     adapterId: input.adapterId,
-    globalMaxParallel: input.globalMaxParallel,
+    globalMaxParallel: effectiveGlobalMax,
     codexQuota: input.codexQuota,
+    ...(input.governorDecision !== undefined ? { governorDecision: input.governorDecision } : {}),
+    ...(input.engineStatuses !== undefined ? { engineStatuses: input.engineStatuses } : {}),
   });
   if (input.activeForAdapterCount >= maxForAdapter) {
     return {

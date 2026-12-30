@@ -5,6 +5,8 @@ mod process_lifecycle;
 mod spawn_paths;
 mod tray;
 mod window_focus;
+#[cfg(windows)]
+mod windows_daemon;
 
 use commands::{
     get_daemon_connection, open_external_editor, pick_local_folder, reveal_in_file_explorer,
@@ -17,11 +19,24 @@ use window_focus::focus_existing_desktop_window;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Manager, RunEvent, WindowEvent};
 
+fn startup_error(message: &str) {
+    eprintln!("[agent-delegate-desktop] {}", message);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
+        let title: Vec<u16> = "Agent Delegate 启动失败".encode_utf16().chain([0]).collect();
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR | MB_OK);
+        }
+    }
+}
+
 pub fn run() {
     let state_dir = match resolve_state_dir() {
         Ok(dir) => dir,
         Err(err) => {
-            eprintln!("[agent-delegate-desktop] failed to resolve stateDir: {}", err);
+            startup_error(&format!("无法定位数据目录。\n{err}"));
             std::process::exit(1);
         }
     };
@@ -37,10 +52,7 @@ pub fn run() {
             return;
         }
         Err(err) => {
-            eprintln!(
-                "[agent-delegate-desktop] failed to acquire single-instance lock: {}",
-                err
-            );
+            startup_error(&format!("无法获取桌面单实例锁。\n{err}"));
             std::process::exit(1);
         }
     };
@@ -58,7 +70,8 @@ pub fn run() {
                 lock_opt.take(),
             );
             if let Err(err) = daemon.start() {
-                eprintln!("[agent-delegate-desktop] daemon startup failed: {}", err);
+                let log = state_dir_for_setup.join("logs").join("desktop-daemon.log");
+                startup_error(&format!("后台服务启动失败。\n{err}\n\n日志位置\n{}", log.display()));
                 return Err(std::io::Error::other(err).into());
             }
 

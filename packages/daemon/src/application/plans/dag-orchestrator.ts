@@ -5,6 +5,7 @@ import {
   type DelegateSubtaskOutput,
   type DriverCapabilities,
   type MessageChangedFileRef,
+  type QuotaGovernorDecision,
   type QuotaSnapshot,
   type RosterAgent,
   type Subtask,
@@ -12,10 +13,8 @@ import {
   type SubtaskRun,
   type SubtaskStatus,
 } from '@agent-delegate/contracts';
-import {
-  computeQuotaRescheduleTargetMs,
-  evaluateSubtaskConcurrencyAdmission,
-} from './concurrency-admission.js';
+import { evaluateSubtaskConcurrencyAdmission } from './concurrency-admission.js';
+import { QuotaGovernorCoordinator } from './quota-governor-coordinator.js';
 import type { EventBusFullPort as EventBus } from '../../ports/runtime.js';
 import {
   computeReadySubtaskIds,
@@ -58,7 +57,6 @@ import { WakeupChannelCoordinator } from './wakeup-channel-coordinator.js';
 export class DagOrchestrator {
   private readonly opts: DagOrchestratorOptions;
   readonly globalMaxParallel: number;
-  private readonly quotaCacheTtlMs: number;
   private readonly verifyTimeoutMs: number;
   private readonly runTimeoutMs: number;
   private readonly isStoreOpen: () => boolean;
@@ -81,19 +79,16 @@ export class DagOrchestrator {
   private readonly cancellingPlans = new Set<string>();
   private readonly rateLimitedRoleUntilMs = new Map<string, number>();
 
-  private cachedCodexQuota: { snapshot: QuotaSnapshot | null; fetchedAtMs: number } | null = null;
-  private inflightCodexQuotaPromise: Promise<QuotaSnapshot | null> | null = null;
-  private quotaRescheduleTimer: NodeJS.Timeout | null = null;
-  private quotaRescheduleTargetMs: number | null = null;
   private disposed = false;
   private readonly context: DagOrchestratorContext;
+  private readonly quotaCoordinator: QuotaGovernorCoordinator;
   private readonly wakeupCoordinator: WakeupChannelCoordinator;
 
   constructor(options: DagOrchestratorOptions) {
     this.opts = options;
     this.globalMaxParallel = Math.max(1, options.globalMaxParallel ?? DEFAULT_GLOBAL_MAX_PARALLEL);
     const wakeupDebounceMs = Math.max(0, options.wakeupDebounceMs ?? DEFAULT_WAKEUP_DEBOUNCE_MS);
-    this.quotaCacheTtlMs = Math.max(0, options.quotaCacheTtlMs ?? DEFAULT_QUOTA_CACHE_TTL_MS);
+    const quotaCacheTtlMs = Math.max(0, options.quotaCacheTtlMs ?? DEFAULT_QUOTA_CACHE_TTL_MS);
     this.verifyTimeoutMs = Math.max(100, options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS);
     this.runTimeoutMs = Math.max(10, options.runTimeoutMs ?? DEFAULT_SUBTASK_RUN_TIMEOUT_MS);
     this.isStoreOpen = options.isStoreOpen ?? (() => options.store.isOpen);
@@ -104,6 +99,18 @@ export class DagOrchestrator {
       options.antigravityCompanionHandoff ?? unavailableAntigravityCompanionHandoff;
     this.rateLimitCooldownMs = Math.max(1000, options.rateLimitCooldownMs ?? 5 * 60_000);
     this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
+    this.quotaCoordinator = new QuotaGovernorCoordinator({
+      quotaCacheTtlMs,
+      ...(options.quotaClient !== undefined ? { quotaClient: options.quotaClient } : {}),
+      ...(options.doctorService !== undefined ? { doctorService: options.doctorService } : {}),
+      ...(options.quotaGovernor !== undefined ? { quotaGovernor: options.quotaGovernor } : {}),
+      ...(options.requestedGovernorMode !== undefined
+        ? { requestedGovernorMode: options.requestedGovernorMode }
+        : {}),
+      isDisposed: () => this.disposed,
+      isStoreOpen: this.isStoreOpen,
+      onAsyncReschedule: () => this.scheduleAsyncReschedule(),
+    });
 
     this.context = {
       ...options,
@@ -147,6 +154,16 @@ export class DagOrchestrator {
 
   recordRateLimitedRole(roleId: string): void {
     this.rateLimitedRoleUntilMs.set(roleId, Date.now() + this.rateLimitCooldownMs);
+    if (this.isStoreOpen()) {
+      const agent = this.opts.rosterAgentsRepo.findById(roleId);
+      if (agent !== null) {
+        this.opts.quotaGovernor?.recordRateLimitSignal({
+          adapterId: agent.adapterId,
+          usedPercent5h: 82,
+          blocked: false,
+        });
+      }
+    }
   }
 
   getRateLimitedRoleIds(): ReadonlySet<string> {
@@ -207,45 +224,19 @@ export class DagOrchestrator {
   }
 
   invalidateCodexQuotaCache(): void {
-    this.cachedCodexQuota = null;
+    this.quotaCoordinator.invalidateCache();
   }
 
   async getCodexQuotaSnapshot(forceRefresh = false): Promise<QuotaSnapshot | null> {
-    const doctorCodexQuota = () =>
-      this.opts.doctorService?.getCachedReport()?.adapters.find((a) => a.adapterId === 'codex')
-        ?.quota ?? null;
-    if (
-      !forceRefresh &&
-      this.cachedCodexQuota !== null &&
-      Date.now() - this.cachedCodexQuota.fetchedAtMs <= this.quotaCacheTtlMs
-    ) {
-      return this.cachedCodexQuota.snapshot;
-    }
+    return this.quotaCoordinator.getCodexQuotaSnapshot(forceRefresh);
+  }
 
-    if (this.opts.quotaClient !== undefined) {
-      if (this.inflightCodexQuotaPromise !== null) {
-        return this.inflightCodexQuotaPromise;
-      }
-      const p = this.opts.quotaClient
-        .fetchQuota()
-        .then((snapshot) => snapshot ?? doctorCodexQuota())
-        .catch(() => doctorCodexQuota())
-        .then((resolved) => {
-          this.cachedCodexQuota = { snapshot: resolved, fetchedAtMs: Date.now() };
-          return resolved;
-        })
-        .finally(() => {
-          if (this.inflightCodexQuotaPromise === p) {
-            this.inflightCodexQuotaPromise = null;
-          }
-        });
-      this.inflightCodexQuotaPromise = p;
-      return p;
-    }
-
-    const fromDoctor = doctorCodexQuota();
-    this.cachedCodexQuota = { snapshot: fromDoctor, fetchedAtMs: Date.now() };
-    return fromDoctor;
+  async getQuotaGovernorDecision(): Promise<QuotaGovernorDecision | null> {
+    if (!this.opts.quotaGovernor) return null;
+    const m = this.opts.requestedGovernorMode;
+    return this.opts.quotaGovernor.evaluateDecision(
+      m !== undefined ? { requestedMode: m } : undefined,
+    );
   }
 
   getActiveRunSummary(): {
@@ -369,42 +360,6 @@ export class DagOrchestrator {
     this.pendingReschedules.add(p);
   }
 
-  private clearQuotaRescheduleTimer(): void {
-    if (this.quotaRescheduleTimer !== null) {
-      clearTimeout(this.quotaRescheduleTimer);
-      this.quotaRescheduleTimer = null;
-    }
-    this.quotaRescheduleTargetMs = null;
-  }
-
-  private armQuotaRescheduleTimer(snapshot: QuotaSnapshot): void {
-    if (this.disposed || !this.isStoreOpen()) {
-      return;
-    }
-    const nowMs = Date.now();
-    const targetMs = computeQuotaRescheduleTargetMs(snapshot, nowMs);
-    if (targetMs === null) {
-      return;
-    }
-    if (this.quotaRescheduleTimer !== null && this.quotaRescheduleTargetMs === targetMs) {
-      return;
-    }
-
-    this.clearQuotaRescheduleTimer();
-    const delayMs = Math.min(2_147_483_647, Math.max(1, targetMs - nowMs));
-    this.quotaRescheduleTargetMs = targetMs;
-    this.quotaRescheduleTimer = setTimeout(() => {
-      this.quotaRescheduleTimer = null;
-      this.quotaRescheduleTargetMs = null;
-      if (this.disposed || !this.isStoreOpen()) {
-        return;
-      }
-      this.invalidateCodexQuotaCache();
-      this.scheduleAsyncReschedule();
-    }, delayMs);
-    this.quotaRescheduleTimer.unref?.();
-  }
-
   async scheduleAllRunningPlans(): Promise<string[]> {
     if (this.disposed || !this.isStoreOpen()) {
       return [];
@@ -459,11 +414,31 @@ export class DagOrchestrator {
         return [];
       }
 
-      const needsCodexQuota = candidates.some((s) => this.resolveSubtaskAdapterId(s) === 'codex');
-      const codexQuota = needsCodexQuota ? await this.getCodexQuotaSnapshot() : null;
+      const primaryAdapters = [
+        ...new Set(
+          candidates
+            .map((s) => this.resolveSubtaskAdapterId(s))
+            .filter((id): id is AdapterId => id !== null),
+        ),
+      ];
+      const enabledAdapters = [
+        ...new Set(
+          this.opts.rosterAgentsRepo
+            .list()
+            .filter((a) => a.enabled)
+            .map((a) => a.adapterId),
+        ),
+      ];
+      const { codexQuota, governorDecision, engineStatuses } =
+        await this.quotaCoordinator.evaluateForScheduling({
+          needsCodexQuota: primaryAdapters.includes('codex'),
+          globalMaxParallel: this.globalMaxParallel,
+          primaryAdapters,
+          enabledAdapters,
+        });
 
       const dispatchedIds: string[] = [];
-      let hasBlockedCodexCandidate = false;
+      let hasBlockedQuotaCandidate = false;
 
       for (const candidate of candidates) {
         if (this.disposed || !this.isStoreOpen() || this.cancellingPlans.has(plan.id)) {
@@ -481,6 +456,8 @@ export class DagOrchestrator {
           activeForAdapterCount: adapterId !== null ? this.countActiveForAdapter(adapterId) : 0,
           globalMaxParallel: this.globalMaxParallel,
           codexQuota,
+          governorDecision,
+          engineStatuses,
         });
 
         if (decision.action === 'stop_global_cap') {
@@ -490,8 +467,12 @@ export class DagOrchestrator {
           continue;
         }
         if (decision.action === 'skip_adapter_cap') {
-          if (decision.blockedByCodexQuota) {
-            hasBlockedCodexCandidate = true;
+          if (
+            decision.blockedByCodexQuota ||
+            (adapterId !== null &&
+              engineStatuses.some((s) => s.adapterId === adapterId && s.blocked))
+          ) {
+            hasBlockedQuotaCandidate = true;
           }
           continue;
         }
@@ -527,8 +508,8 @@ export class DagOrchestrator {
         }
       }
 
-      if (hasBlockedCodexCandidate && codexQuota !== null) {
-        this.armQuotaRescheduleTimer(codexQuota);
+      if (hasBlockedQuotaCandidate) {
+        this.quotaCoordinator.armRescheduleTimer(codexQuota, engineStatuses);
       }
 
       return dispatchedIds;
@@ -768,7 +749,7 @@ export class DagOrchestrator {
 
   abortAll(): void {
     this.disposed = true;
-    this.clearQuotaRescheduleTimer();
+    this.quotaCoordinator.clearRescheduleTimer();
     this.wakeupCoordinator.abortAll();
     for (const starting of this.startingSubtasks.values()) {
       starting.aborted = true;
@@ -788,7 +769,7 @@ export class DagOrchestrator {
         ...this.wakeupCoordinator.collectInFlightPromises(),
         ...[...this.startingSubtasks.values()].map((s) => s.promise),
         ...[...this.activeSubtasks.values()].map((e) => e.promise),
-        ...(this.inflightCodexQuotaPromise !== null ? [this.inflightCodexQuotaPromise] : []),
+        ...this.quotaCoordinator.collectInFlightPromises(),
         ...this.scheduleLocks.values(),
         ...this.pendingReschedules,
       ];

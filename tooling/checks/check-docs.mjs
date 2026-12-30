@@ -22,6 +22,7 @@ const EXCLUDED_DIRS = new Set([
 ]);
 
 const ROOT_AGENTS_MAX_LINES = 75;
+const LESSONS_MD_MAX_LINES = 100;
 const MODULE_AGENTS_MAX_LINES = 30;
 const MODULE_README_MAX_LINES = 60;
 const MODULE_README_REQUIRED_SECTIONS = ['职责', '非职责', '核心不变量'];
@@ -1185,6 +1186,20 @@ export function checkDocs(options = {}) {
           path: rel,
           message: `Root AGENTS.md is ${lineCount} lines (hard limit <= ${ROOT_AGENTS_MAX_LINES})`,
           fix: `Keep root AGENTS.md as a <=${ROOT_AGENTS_MAX_LINES}-line navigation map and move detailed guides into ARCHITECTURE.md or docs/.`,
+        });
+      }
+    } else if (rel === 'LESSONS.md') {
+      const lineCount = fs
+        .readFileSync(path.join(repoRoot, rel), 'utf8')
+        .replace(/\r\n/g, '\n')
+        .trimEnd()
+        .split('\n').length;
+      if (lineCount > LESSONS_MD_MAX_LINES) {
+        violations.push({
+          rule: 'lessons-md-line-budget',
+          path: rel,
+          message: `Root LESSONS.md is ${lineCount} lines (hard limit <= ${LESSONS_MD_MAX_LINES})`,
+          fix: `Graduate repeated pitfalls (Seen 3x across distinct calendar days) into deterministic AST/static checks under tooling/checks/ and prune LESSONS.md to <= ${LESSONS_MD_MAX_LINES} lines.`,
         });
       }
     } else if (rel.startsWith('packages/') && path.basename(rel) === 'AGENTS.md') {
