@@ -118,7 +118,7 @@ const BASH_RISKS = [
   /[;|&`$\r\n><()?*\[]/,
   /\b(?:eval|exec|env|printenv|nc|ncat|socat|curl|wget|chmod|chown|rm|perl|ruby|python[\d.]*|node|sh|bash|zsh|dash|pwsh|powershell|cmd)\b/i,
   /(?:^|[\s"'`/\\])(?:\.github[/\\]|\.env(?=$|[\s.'"`/\\])|(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b)/i,
-  /\b(?:npm\s+pkg\s+set|git\s+(?:config\b|-c\b|push\b[^\r\n]*(?:--force|-f)\b))/i,
+  /\b(?:npm\s+pkg\s+set|git\b[^\r\n]*(?:\bconfig\b|-c\b|push\b[^\r\n]*(?:--force|-f)\b))/i,
 ];
 const GIT_CMD_RE = /(?:^|[\\/'"`\s])\.git(?:[\\/$:'"`\s]|$)/i;
 const isWin = (v: string) => /^[A-Za-z]:(?:[\\/]|$)/.test(v) || v.startsWith('\\\\');
@@ -137,8 +137,12 @@ function relPosix(cwd: string, tgt: string): { ok: boolean; rel: string } {
 }
 
 function badBashCmd(cmd: string, cwd: string): boolean {
-  const bin = cmd.trimStart().split(/\s+/)[0]!;
-  if (!isWin(bin) && bin.includes('\\')) return true;
+  const bin =
+    cmd
+      .trim()
+      .split(/\s+/)
+      .find((t) => !/^[A-Za-z_]\w*=/.test(t)) ?? '';
+  if (!bin || (!isWin(bin) && bin.includes('\\'))) return true;
   return cmd.split(/[\s'"`=]+/).some((t) => badSeg(t) || !relPosix(cwd, t).ok);
 }
 
@@ -156,7 +160,7 @@ function isHighRiskEdit(tps: readonly string[], cwd?: string): boolean {
 const unsafePath = (p: string, cwd?: string) =>
   badTxt(p) || isGitMetadataPath(p) || (cwd !== undefined && !relPosix(cwd, p).ok);
 
-function inspectRaw(val: unknown, cwd?: string, depth = 0): string | null {
+function inspectRaw(val: unknown, cwd?: string, cat?: C.ToolCategory, depth = 0): string | null {
   if (depth > 4) return null;
   if (typeof val === 'string')
     return val.includes('\0') ? 'NUL.' : SENSITIVE_RE.test(val) ? 'Sensitive.' : null;
@@ -164,18 +168,23 @@ function inspectRaw(val: unknown, cwd?: string, depth = 0): string | null {
   for (const [k, fv] of Object.entries(val as Record<string, unknown>)) {
     if (PATH_KEY_RE.test(k)) {
       for (const s of typeof fv === 'string' ? [fv] : Array.isArray(fv) ? fv : []) {
-        if (typeof s === 'string' && unsafePath(s, cwd)) return 'Unsafe raw path.';
+        if (
+          typeof s === 'string' &&
+          (unsafePath(s, cwd) || (cat === 'edit' && isHighRiskEdit([s], cwd)))
+        )
+          return 'Unsafe raw path.';
       }
     }
-    if (/^(?:patch|diff)$/i.test(k) && typeof fv === 'string') {
-      for (const m of fv.matchAll(/^(?:\+\+\+|---)\s+([^\r\n]+)/gm)) {
-        const raw = m[1]!.trim();
-        const hp = raw.replace(/^[ab]\//, '');
-        if (raw !== '/dev/null' && (unsafePath(hp, cwd) || isHighRiskEdit([hp], cwd)))
+    if (/^(?:patch|diff|input)$/i.test(k) && typeof fv === 'string') {
+      const re =
+        /^(?:(?:\+\+\+|---)\s+([^\r\n]+)|\*\*\*\s+(?:(?:Update|Add|Delete)\s+File|Move\s+to):\s*([^\r\n]+))/gm;
+      for (const m of fv.matchAll(re)) {
+        const hp = m[1] ? m[1].trim().replace(/^[ab]\//, '') : m[2]!.trim();
+        if (hp !== '/dev/null' && (unsafePath(hp, cwd) || isHighRiskEdit([hp], cwd)))
           return 'Unsafe raw patch.';
       }
     }
-    const err = inspectRaw(fv, cwd, depth + 1);
+    const err = inspectRaw(fv, cwd, cat, depth + 1);
     if (err !== null) return err;
   }
   return null;
@@ -193,18 +202,21 @@ export function isGuardianAutoReviewEligible(i: GuardianAutoReviewEligibilityInp
   const { cwd } = i;
   if (cwd !== undefined ? badTxt(cwd) : i.category !== 'mcp' && i.category !== 'other')
     return deny('Invalid cwd.');
-  const rawErr = inspectRaw(i.rawInput, cwd);
+  const rawErr = inspectRaw(i.rawInput, cwd, i.category);
   if (rawErr !== null) return deny(rawErr);
   const tps = i.targetPaths ?? [];
   for (const p of [...tps, ...(i.cwdPaths ?? [])]) {
     if (!p.length || unsafePath(p, cwd)) return deny('Unsafe path.');
   }
   const cmd = i.command ?? null;
-  if (cmd !== null && (cmd.includes('\0') || SENSITIVE_RE.test(cmd) || GIT_CMD_RE.test(cmd)))
+  const cmds = cmd !== null ? [cmd, cmd.replace(/['"]/g, '')] : [];
+  if (cmds.some((c) => c.includes('\0') || SENSITIVE_RE.test(c) || GIT_CMD_RE.test(c)))
     return deny('Protected command.');
   if (
     i.category === 'bash' &&
-    (!tps.length || !cmd?.trim() || BASH_RISKS.some((r) => r.test(cmd)) || badBashCmd(cmd, cwd!))
+    (!tps.length ||
+      !cmd?.trim() ||
+      cmds.some((c) => BASH_RISKS.some((r) => r.test(c)) || badBashCmd(c, cwd!)))
   )
     return deny('Ineligible bash.');
   if (i.category === 'edit' && (!tps.length || isHighRiskEdit(tps, cwd)))

@@ -3,17 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import {
-  ADAPTER_IDS,
-  EngineQuotaStatusSchema,
-  QuotaGovernorDecisionSchema,
-} from '@agent-delegate/contracts';
+import * as C from '@agent-delegate/contracts';
 import { SLIDING_WINDOW_5H_MS } from '../../domain/runs/quota-governor-policy.js';
-import {
-  detectLocalAdapterAuthSignal as hasAuth,
-  MultiEngineQuotaAdapter,
-  parseMagpieGatewayHeaders as parseHdr,
-} from './multi-engine-quota-adapter.js';
+import * as M from './multi-engine-quota-adapter.js';
+
+const { detectLocalAdapterAuthSignal: hasAuth, parseMagpieGatewayHeaders: parseHdr } = M;
 
 const eq: typeof assert.equal = assert.equal;
 const deq: typeof assert.deepEqual = assert.deepEqual;
@@ -38,7 +32,7 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-mq-'));
     try {
-      ADAPTER_IDS.forEach((id) => eq(hasAuth(id, {}, tmp), false));
+      C.ADAPTER_IDS.forEach((id) => eq(hasAuth(id, {}, tmp), false));
       eq(hasAuth('claude-code', { ANTHROPIC_API_KEY: 'k' }, tmp), true);
       eq(hasAuth('codex', { OPENAI_API_KEY: 'k' }, tmp), true);
       eq(hasAuth('antigravity', { GEMINI_API_KEY: 'k' }, tmp), true);
@@ -72,7 +66,7 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
       blockedReason: null,
       blockPercent: 95,
     };
-    const a = new MultiEngineQuotaAdapter({
+    const a = new M.MultiEngineQuotaAdapter({
       nowMs: () => clk,
       turnBudget5h: 10,
       tokenBudget5h: 1000,
@@ -83,7 +77,7 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
     a.recordTurnUsage({ adapterId: 'opencode', inputTokens: 100, outputTokens: 100 });
     const sts = await a.probeAllEngines();
     eq(sts.length, 5);
-    sts.forEach((s) => EngineQuotaStatusSchema.parse(s));
+    sts.forEach((s) => C.EngineQuotaStatusSchema.parse(s));
     const by = (id: string) => sts.find((s) => s.adapterId === id);
     deq(
       [
@@ -99,7 +93,7 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
       enabledAdapters: ['codex', 'claude-code', 'pi'],
       requestedMaxParallel: 4,
     });
-    QuotaGovernorDecisionSchema.parse(dec);
+    C.QuotaGovernorDecisionSchema.parse(dec);
     deq([dec.mode, dec.offloadReadOnlyReviewTo], ['eco', 'pi']);
     blocked = true;
     a.recordRateLimitSignal({ adapterId: 'codex', usedPercent5h: 82, blocked: false });
