@@ -1,6 +1,7 @@
 import type { AdapterId, McpServerRef, McpSessionRole, TrustMode } from '@agent-delegate/contracts';
 import type { AllowPathsVerifierLike } from '../domain/allow-paths/path-policy.js';
 import type { SessionOverlayRootKind, StatePaths } from '../domain/paths/state-paths-policy.js';
+import type { PromptBudgetReport } from '../domain/workspaces/prompt-budget-policy.js';
 
 export type OverlaySkillInputPort =
   | string
@@ -77,6 +78,8 @@ export interface MountOverlayInputPort {
   readonly userHomeDir?: string;
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly extraEnv?: NodeJS.ProcessEnv;
+  readonly softBudgetBytes?: number;
+  readonly onDemandDocs?: readonly string[];
 }
 
 export interface MountedOverlayPort {
@@ -102,6 +105,8 @@ export interface MountedOverlayPort {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
   readonly mountedSkills: readonly MountedSkillPort[];
+  readonly mountedSkillPaths: readonly string[];
+  readonly budgetReport: PromptBudgetReport;
   readonly symlinkedAuthFiles: readonly SymlinkedAuthFilePort[];
   readonly skippedAuthFiles: readonly SkippedAuthFilePort[];
   readonly env: NodeJS.ProcessEnv;

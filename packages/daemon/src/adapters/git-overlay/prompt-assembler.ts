@@ -9,6 +9,12 @@ import {
   type StatePaths,
   writePrivateFileAtomic,
 } from '../../config/index.js';
+import {
+  capInlineMarkdownProse,
+  evaluatePromptBudget,
+  formatOnDemandRoutingIndexMarkdown,
+  type PromptBudgetReport,
+} from '../../domain/workspaces/prompt-budget-policy.js';
 import { type MountedSkill, type OverlayMemoryBlock, SandboxError } from './types.js';
 
 const MAX_MEMORY_FILE_BYTES = 1 * 1024 * 1024; // 1 MiB
@@ -27,12 +33,15 @@ interface AssembleSystemPromptOptions {
   readonly memoryBlocks?: readonly OverlayMemoryBlock[];
   readonly extraInstructions?: readonly string[];
   readonly mountedSkills: readonly MountedSkill[];
+  readonly softBudgetBytes?: number;
+  readonly onDemandDocs?: readonly string[];
 }
 
 interface AssembledSystemPromptResult {
   readonly systemPromptPath: string;
   readonly systemPromptContent: string;
   readonly systemPromptBytes: number;
+  readonly budgetReport: PromptBudgetReport;
 }
 
 /**
@@ -73,44 +82,37 @@ function joinNonEmptyBlocks(parts: readonly (string | undefined)[]): string {
   return cleaned.join('\n\n');
 }
 
+function sectionText(heading: string, body: string): string {
+  return body.length > 0 ? `## ${heading}\n\n${body}` : '';
+}
+
 /**
  * Assembles persona/system prompt, workspace memory, agent memo, scenario memory blocks,
- * mounted skills manifest, and session constraints deterministically into
- * `<overlayDir>/system-prompt.md` (`0600`).
+ * mounted skills manifest, session constraints, soft-budget guardrails, and on-demand
+ * reference index deterministically into `<overlayDir>/system-prompt.md` (`0600`).
  */
 export function assembleSystemPrompt(
   options: AssembleSystemPromptOptions,
 ): AssembledSystemPromptResult {
-  const sections: string[] = [];
+  const roleBody = joinNonEmptyBlocks([options.personaPrompt, options.systemPrompt]);
 
-  const roleSection = joinNonEmptyBlocks([options.personaPrompt, options.systemPrompt]);
-  if (roleSection.length > 0) {
-    sections.push(`## Role & Persona\n\n${roleSection}`);
-  }
+  const wsDiskPath =
+    options.workspaceMemoryPath !== undefined
+      ? options.workspaceMemoryPath
+      : options.workspaceId !== undefined
+        ? resolveWorkspaceMemoryPath(options.statePaths, options.workspaceId)
+        : undefined;
+  const wsDiskContent = wsDiskPath !== undefined ? readMemoryFileSafely(wsDiskPath) : '';
+  const rawWorkspaceBody = joinNonEmptyBlocks([wsDiskContent, options.workspaceMemory]);
 
-  const wsDiskPaths: string[] = [];
-  if (options.workspaceMemoryPath !== undefined) {
-    wsDiskPaths.push(options.workspaceMemoryPath);
-  } else if (options.workspaceId !== undefined) {
-    wsDiskPaths.push(resolveWorkspaceMemoryPath(options.statePaths, options.workspaceId));
-  }
-  const wsDiskContent = wsDiskPaths.map((p) => readMemoryFileSafely(p));
-  const workspaceSection = joinNonEmptyBlocks([...wsDiskContent, options.workspaceMemory]);
-  if (workspaceSection.length > 0) {
-    sections.push(`## Workspace Memory\n\n${workspaceSection}`);
-  }
-
-  const agentDiskPaths: string[] = [];
-  if (options.agentMemoPath !== undefined) {
-    agentDiskPaths.push(options.agentMemoPath);
-  } else if (options.rosterAgentId !== undefined) {
-    agentDiskPaths.push(resolveAgentMemoryPath(options.statePaths, options.rosterAgentId));
-  }
-  const agentDiskContent = agentDiskPaths.map((p) => readMemoryFileSafely(p));
-  const agentSection = joinNonEmptyBlocks([...agentDiskContent, options.agentMemo]);
-  if (agentSection.length > 0) {
-    sections.push(`## Agent Memo\n\n${agentSection}`);
-  }
+  const agentDiskPath =
+    options.agentMemoPath !== undefined
+      ? options.agentMemoPath
+      : options.rosterAgentId !== undefined
+        ? resolveAgentMemoryPath(options.statePaths, options.rosterAgentId)
+        : undefined;
+  const agentDiskContent = agentDiskPath !== undefined ? readMemoryFileSafely(agentDiskPath) : '';
+  const rawAgentBody = joinNonEmptyBlocks([agentDiskContent, options.agentMemo]);
 
   const memoryBlockEntries: string[] = [];
   for (const block of options.memoryBlocks ?? []) {
@@ -120,31 +122,110 @@ export function assembleSystemPrompt(
       memoryBlockEntries.push(heading.length > 0 ? `### ${heading}\n\n${body}` : body);
     }
   }
-  if (memoryBlockEntries.length > 0) {
-    sections.push(`## Scenario Memory\n\n${memoryBlockEntries.join('\n\n')}`);
-  }
+  const rawScenarioBody = memoryBlockEntries.join('\n\n');
 
-  if (options.mountedSkills.length > 0) {
-    const skillLines = options.mountedSkills.map(
-      (skill) => `- ${skill.name}: ${skill.sandboxSkillMdPath}`,
-    );
-    sections.push(`## Mounted Skills\n\n${skillLines.join('\n')}`);
-  }
+  const mountedSkillsBody =
+    options.mountedSkills.length > 0
+      ? options.mountedSkills
+          .map((skill) => `- ${skill.name}: ${skill.sandboxSkillMdPath}`)
+          .join('\n')
+      : '';
 
   const constraints = (options.extraInstructions ?? [])
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
-  if (constraints.length > 0) {
-    const constraintLines = constraints.map((item) => `- ${item}`);
-    sections.push(`## Session Constraints\n\n${constraintLines.join('\n')}`);
+  const constraintsBody =
+    constraints.length > 0 ? constraints.map((item) => `- ${item}`).join('\n') : '';
+
+  const rawRoleSection = sectionText('Role & Persona', roleBody);
+  const rawWorkspaceSection = sectionText('Workspace Memory', rawWorkspaceBody);
+  const rawAgentSection = sectionText('Agent Memo', rawAgentBody);
+  const rawScenarioSection = sectionText('Scenario Memory', rawScenarioBody);
+  const rawMountedSkillsSection = sectionText('Mounted Skills', mountedSkillsBody);
+  const rawConstraintsSection = sectionText('Session Constraints', constraintsBody);
+
+  const initialBudget = evaluatePromptBudget({
+    sectionBytes: {
+      role: Buffer.byteLength(rawRoleSection, 'utf8'),
+      workspaceMemory: Buffer.byteLength(rawWorkspaceSection, 'utf8'),
+      agentMemo: Buffer.byteLength(rawAgentSection, 'utf8'),
+      scenarioMemory: Buffer.byteLength(rawScenarioSection, 'utf8'),
+      mountedSkills: Buffer.byteLength(rawMountedSkillsSection, 'utf8'),
+      sessionConstraints: Buffer.byteLength(rawConstraintsSection, 'utf8'),
+    },
+    ...(options.softBudgetBytes !== undefined ? { softBudgetBytes: options.softBudgetBytes } : {}),
+    mountedSkills: options.mountedSkills,
+    ...(options.onDemandDocs !== undefined ? { onDemandDocs: options.onDemandDocs } : {}),
+    ...(wsDiskPath !== undefined && wsDiskContent.trim().length > 0
+      ? { workspaceMemoryPath: wsDiskPath }
+      : {}),
+    ...(agentDiskPath !== undefined && agentDiskContent.trim().length > 0
+      ? { agentMemoPath: agentDiskPath }
+      : {}),
+  });
+
+  const offloadedSet = new Set(initialBudget.offloadedSections);
+  const finalWorkspaceBody = offloadedSet.has('workspaceMemory')
+    ? capInlineMarkdownProse(rawWorkspaceBody)
+    : rawWorkspaceBody;
+  const finalAgentBody = offloadedSet.has('agentMemo')
+    ? capInlineMarkdownProse(rawAgentBody)
+    : rawAgentBody;
+  const finalScenarioBody = offloadedSet.has('scenarioMemory')
+    ? capInlineMarkdownProse(rawScenarioBody)
+    : rawScenarioBody;
+
+  const sections: string[] = [];
+  if (rawRoleSection.length > 0) {
+    sections.push(rawRoleSection);
+  }
+  const finalWorkspaceSection = sectionText('Workspace Memory', finalWorkspaceBody);
+  if (finalWorkspaceSection.length > 0) {
+    sections.push(finalWorkspaceSection);
+  }
+  const finalAgentSection = sectionText('Agent Memo', finalAgentBody);
+  if (finalAgentSection.length > 0) {
+    sections.push(finalAgentSection);
+  }
+  const finalScenarioSection = sectionText('Scenario Memory', finalScenarioBody);
+  if (finalScenarioSection.length > 0) {
+    sections.push(finalScenarioSection);
+  }
+  if (rawMountedSkillsSection.length > 0) {
+    sections.push(rawMountedSkillsSection);
+  }
+  if (rawConstraintsSection.length > 0) {
+    sections.push(rawConstraintsSection);
+  }
+
+  const shouldAppendRoutingIndex =
+    initialBudget.overBudget ||
+    initialBudget.onDemandDocPaths.length > 0 ||
+    options.mountedSkills.length > 0;
+  if (shouldAppendRoutingIndex) {
+    const fallbackNote = initialBudget.overBudget
+      ? `Prompt exceeded soft budget (${initialBudget.softBudgetBytes} bytes); offloaded sections: ${initialBudget.offloadedSections.join(', ') || 'none'}`
+      : undefined;
+    const routingSection = formatOnDemandRoutingIndexMarkdown(
+      initialBudget.routingIndexEntries,
+      fallbackNote,
+    );
+    if (routingSection.length > 0) {
+      sections.push(routingSection);
+    }
   }
 
   const content = sections.length > 0 ? `${sections.join('\n\n')}\n` : '';
   writePrivateFileAtomic(options.systemPromptPath, content, { mode: PRIVATE_FILE_MODE });
+  const systemPromptBytes = Buffer.byteLength(content, 'utf8');
 
   return {
     systemPromptPath: options.systemPromptPath,
     systemPromptContent: content,
-    systemPromptBytes: Buffer.byteLength(content, 'utf8'),
+    systemPromptBytes,
+    budgetReport: {
+      ...initialBudget,
+      systemPromptBytes,
+    },
   };
 }

@@ -1,6 +1,7 @@
 import { SandboxError } from '../../ports/workspace-vcs.js';
 import type { AdapterId, McpServerRef, McpSessionRole, TrustMode } from '@agent-delegate/contracts';
 import type { SessionOverlayRootKind, StatePaths } from '../../config/index.js';
+import type { PromptBudgetReport } from '../../domain/workspaces/prompt-budget-policy.js';
 
 export { SandboxError };
 
@@ -94,6 +95,8 @@ export interface MountOverlayInput {
   readonly userHomeDir?: string;
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly extraEnv?: NodeJS.ProcessEnv;
+  readonly softBudgetBytes?: number;
+  readonly onDemandDocs?: readonly string[];
 }
 
 export interface MountedOverlay {
@@ -119,6 +122,8 @@ export interface MountedOverlay {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
   readonly mountedSkills: readonly MountedSkill[];
+  readonly mountedSkillPaths: readonly string[];
+  readonly budgetReport: PromptBudgetReport;
   readonly symlinkedAuthFiles: readonly SymlinkedAuthFile[];
   readonly skippedAuthFiles: readonly SkippedAuthFile[];
   readonly env: NodeJS.ProcessEnv;

@@ -1,4 +1,5 @@
 import { PERMISSION_MCP_TOOL_NAME } from '@agent-delegate/contracts';
+import type { PromptBudgetReport } from '../domain/workspaces/prompt-budget-policy.js';
 import { type DaemonMcpTransport, resolveMcpStdioBridgePath } from './mcp-bridge-paths.js';
 import type { VerifyReadonlyPathsOptions } from './verification.js';
 import type {
@@ -127,6 +128,8 @@ export interface MountOverlayPortInput {
   readonly daemonToken?: string;
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly userHomeDir?: string;
+  readonly softBudgetBytes?: number;
+  readonly onDemandDocs?: readonly string[];
 }
 
 export interface MountedOverlayPortResult {
@@ -138,6 +141,8 @@ export interface MountedOverlayPortResult {
   readonly sessionMcpToken: string;
   readonly mcpUrl?: string;
   readonly env: NodeJS.ProcessEnv;
+  readonly budgetReport?: PromptBudgetReport;
+  readonly mountedSkillPaths?: readonly string[];
 }
 
 export interface AllowPathsVerificationPortResult {

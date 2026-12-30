@@ -198,6 +198,7 @@ export class DriverRunService {
         internalOpts,
         mounter: this.mounter,
         mcpServer: this.mcpServer,
+        eventBus: this.eventBus,
         skillsIndexRepo: this.skillsIndexRepo,
         statePaths: this.statePaths,
         localFs: this.localFs,
