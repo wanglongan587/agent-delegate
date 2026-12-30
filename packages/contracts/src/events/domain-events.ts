@@ -32,6 +32,7 @@ import {
   PositiveSafeIntSchema,
   SafeSessionIdSchema,
 } from '../domain/primitives.js';
+import { LessonPromotionInboxCardSchema, WorkspaceLessonSchema } from '../api/workspace-lessons.js';
 import { HighRiskDiffFuseReportSchema } from '../domain/high-risk-diff.js';
 import { WorkspaceMemorySchema, WorkspaceSchema } from '../domain/workspace.js';
 import { TaskRoutingGroupSchema, TaskRoutingReceiptSchema } from '../domain/routing.js';
@@ -499,6 +500,7 @@ export const V4_DOMAIN_EVENT_TYPES = [
   'workspace.files_changed',
   'workspace.prompt_budget_evaluated',
   'workspace.prompt_budget_exceeded',
+  'workspace.lesson_promotion_ready',
   'channel.queue_updated',
   'worktree.snapshot_updated',
 ] as const;
@@ -548,6 +550,17 @@ export type WorkspacePromptBudgetExceededPayload = z.infer<
   typeof WorkspacePromptBudgetExceededPayloadSchema
 >;
 
+export const WorkspaceLessonPromotionReadyPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  lesson: WorkspaceLessonSchema,
+  inboxCardDraft: LessonPromotionInboxCardSchema,
+  suggestedCheckScript: NonEmptyStringSchema,
+  howToFix: NonEmptyStringSchema,
+});
+export type WorkspaceLessonPromotionReadyPayload = z.infer<
+  typeof WorkspaceLessonPromotionReadyPayloadSchema
+>;
+
 export const ChannelQueueUpdatedPayloadSchema = z.object({
   workspaceId: EntityIdSchema,
   channelId: EntityIdSchema,
@@ -576,6 +589,10 @@ const V4_DOMAIN_EVENT_VARIANTS = [
   z.object({
     event_type: z.literal('workspace.prompt_budget_exceeded'),
     payload: WorkspacePromptBudgetExceededPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('workspace.lesson_promotion_ready'),
+    payload: WorkspaceLessonPromotionReadyPayloadSchema,
   }),
   z.object({
     event_type: z.literal('channel.queue_updated'),
@@ -644,6 +661,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'workspace.files_changed': WorkspaceFilesChangedPayloadSchema,
   'workspace.prompt_budget_evaluated': WorkspacePromptBudgetEvaluatedPayloadSchema,
   'workspace.prompt_budget_exceeded': WorkspacePromptBudgetExceededPayloadSchema,
+  'workspace.lesson_promotion_ready': WorkspaceLessonPromotionReadyPayloadSchema,
   'channel.queue_updated': ChannelQueueUpdatedPayloadSchema,
   'worktree.snapshot_updated': WorktreeSnapshotUpdatedPayloadSchema,
 };

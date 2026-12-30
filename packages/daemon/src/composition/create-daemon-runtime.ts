@@ -63,6 +63,7 @@ import {
   wireQuotaAndGuardian,
 } from './wire-quota-and-guardian.js';
 import { wireSpecDecisions } from './wire-spec-decisions.js';
+import { wireWorkspaceLessons } from './wire-workspace-lessons.js';
 
 export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundle {
   const env = ctx.env ?? process.env;
@@ -587,6 +588,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     groups,
     orchestrator,
   });
+  const workspaceLessons = wireWorkspaceLessons(ctx);
 
   const bundleServices: Omit<M5RuntimeBundle, 'dispose'> = {
     registry,
@@ -621,6 +623,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     env,
     l1EnvConfig,
     bundle: bundleServices,
+    workspaceLessons: workspaceLessons.service,
     channelAttachments,
     getSecrets,
     awaitStartupRebind: async () => {
@@ -654,6 +657,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     }
     disposed = true;
     unsubscribeWorktreeCleaned();
+    workspaceLessons.dispose();
     quotaGuardian.dispose();
     disposePromise = (async () => {
       taskTriageRouter.dispose();

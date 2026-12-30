@@ -1168,8 +1168,8 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
 });
 
 describe('v4 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 5 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
-    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 5);
+  it('parses and narrows all 6 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 6);
     for (const t of V4_DOMAIN_EVENT_TYPES) {
       assert.equal(V4DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
@@ -1222,6 +1222,41 @@ describe('v4 Domain Event discriminated union contracts', () => {
         },
       },
       {
+        event_type: 'workspace.lesson_promotion_ready',
+        payload: {
+          workspaceId: 'ws_1',
+          lesson: {
+            id: 'les_1',
+            workspaceId: 'ws_1',
+            patternKey: 'unref_timer',
+            title: 'T',
+            category: 'c',
+            ruleSummary: 'R',
+            rootCause: 'X',
+            suggestedCheckScript: 'P',
+            howToFix: 'F',
+            distinctDays: ['2026-12-27', '2026-12-28', '2026-12-29'],
+            observationCount: 3,
+            status: 'promotion_ready',
+            samples: [],
+            promotedAt: now,
+            hardenedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          inboxCardDraft: {
+            title: 'Seen 3x',
+            summary: '3d',
+            distinctDaysCount: 3,
+            observationCount: 3,
+            suggestedCheckScript: 'P',
+            howToFix: 'F',
+          },
+          suggestedCheckScript: 'P',
+          howToFix: 'F',
+        },
+      },
+      {
         event_type: 'channel.queue_updated',
         payload: {
           workspaceId: 'ws_1',
@@ -1261,7 +1296,7 @@ describe('v4 Domain Event discriminated union contracts', () => {
       });
       assert.equal(envelope.event_type, parsed.event_type);
     }
-    assert.equal(seen.size, 5);
+    assert.equal(seen.size, 6);
 
     // Rejects invalid snapshot state, negative counts, and malformed prompt budget events
     for (const badEvent of [
@@ -1313,6 +1348,12 @@ describe('v4 Domain Event discriminated union contracts', () => {
           excessBytes: 0,
           offloadedSections: [],
           onDemandRoutingCount: 0,
+        },
+      },
+      {
+        event_type: 'workspace.lesson_promotion_ready',
+        payload: {
+          workspaceId: '../bad',
         },
       },
     ]) {

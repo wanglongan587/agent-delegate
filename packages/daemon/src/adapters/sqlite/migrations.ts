@@ -21,6 +21,7 @@ import {
   V15_SUBTASK_BLOCKED_ESCALATED_MIGRATION,
 } from './schema-routing-adapter-migrations.js';
 import { V17_SPEC_TRACE_TOURNAMENTS_AND_DECISIONS_MIGRATION } from './schema-spec-tournament-migrations.js';
+import { V18_WORKSPACE_LESSONS_MIGRATION } from './schema-lessons-migrations.js';
 
 export interface AppliedMigrationRecord {
   readonly version: number;
@@ -98,6 +99,7 @@ CREATE INDEX delegation_steps_channel ON delegation_steps(channel_id);
 `,
   },
   V17_SPEC_TRACE_TOURNAMENTS_AND_DECISIONS_MIGRATION,
+  V18_WORKSPACE_LESSONS_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

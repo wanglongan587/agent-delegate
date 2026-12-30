@@ -15,6 +15,7 @@ import { SkillsIndexRepository } from './skills-index.js';
 import { TurnFsSnapshotsRepository } from './turn-snapshots.js';
 import { TaskRoutingGroupsRepository } from './routing-groups.js';
 import { WorkspacesRepository } from './workspaces.js';
+import { WorkspaceLessonsRepository } from './workspace-lessons.js';
 import { WorktreeSnapshotsRepository } from './worktree-snapshots.js';
 
 export * from './events-log.js';
@@ -22,6 +23,7 @@ export * from './process-runs.js';
 export * from './requirement-cards.js';
 export * from './permission-requests.js';
 export * from './workspaces.js';
+export * from './workspace-lessons.js';
 export * from './roster-agents.js';
 export * from './skills-index.js';
 export * from './channels.js';
@@ -57,6 +59,7 @@ export interface SqliteRepositories {
   readonly worktreeSnapshots: WorktreeSnapshotsRepository;
   readonly diffMarks: DiffReviewMarksRepository;
   readonly routingGroups: TaskRoutingGroupsRepository;
+  readonly workspaceLessons: WorkspaceLessonsRepository;
 }
 
 export function createRepositories(store: SqliteStoreLike): SqliteRepositories {
@@ -82,5 +85,6 @@ export function createRepositories(store: SqliteStoreLike): SqliteRepositories {
     worktreeSnapshots: new WorktreeSnapshotsRepository(store),
     diffMarks: new DiffReviewMarksRepository(store),
     routingGroups: new TaskRoutingGroupsRepository(store),
+    workspaceLessons: new WorkspaceLessonsRepository(store),
   };
 }
