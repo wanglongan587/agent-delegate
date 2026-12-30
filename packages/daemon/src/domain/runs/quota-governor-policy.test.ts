@@ -117,8 +117,11 @@ describe('domain/runs/quota-governor-policy', () => {
     const mRaw = { ...deep, notPath: '../x', file_path: 123 };
     ok('read', { targetPaths: ['.'], rawInput: ri });
     ok('search', { cwd: '\\\\srv\\s', targetPaths: ['\\\\srv\\s\\src', '\\\\srv\\s\\foo~/b'] });
-    ok('edit', { cwd: 'D:\\repo\\wt', targetPaths: ['D:\\repo\\wt', 'D:\\repo\\wt\\a.ts'] });
-    ok('bash', { targetPaths: ['.gitignore'], command: 'cat .gitignore' });
+    ok('edit', {
+      cwd: 'D:\\repo\\wt',
+      targetPaths: ['D:\\repo\\wt', 'D:\\repo\\wt\\src\\codeowners.ts'],
+    });
+    ok('bash', { targetPaths: ['.gitignore'], command: 'cat /repo/wt/src/a.ts --k=1' });
     ok('mcp', { cwd: undefined, targetPaths: undefined as never, rawInput: mRaw });
     ok('other', { cwd: undefined, targetPaths: ['src/i.json'], rawInput: null });
 
@@ -133,7 +136,11 @@ describe('domain/runs/quota-governor-policy', () => {
       { cwd: undefined },
     ])
       no(mk('read', x));
+    no(mk('edit', { targetPaths: ['src/a.ts', 'CODEOWNERS'] }));
     no(mk('edit', { cwd: 'D:\\repo\\wt', targetPaths: ['D:\\other\\a.ts'] }));
+    no(
+      mk('edit', { cwd: 'D:\\repo\\wt', targetPaths: ['D:\\repo\\wt\\.github\\workflows\\c.yml'] }),
+    );
     no(mk('edit', { cwd: '/repo/wt', targetPaths: ['C:\\a'] }));
     no(mk('edit', { targetPaths: [] }));
     no(mk('bash', { targetPaths: [], command: 'node --test' }));
@@ -154,11 +161,11 @@ describe('domain/runs/quota-governor-policy', () => {
     const p2 =
       'holdout-suites|holdout-suites/w|holdout-sandboxes/s|characterization/w|daemon_token';
     const e1 =
-      '.github/workflows/c.yml|package.json|pnpm-lock.yaml|Dockerfile|.env.local|a.sh|d.pem';
+      '.github/workflows/c.yml|/repo/wt/.github/workflows/c.yml|CODEOWNERS|sub/codeowners|package.json|pnpm-lock.yaml|Dockerfile|.env.local|a.sh|d.pem';
     const b1 =
-      '  ||echo\0||.git||cat .git/HEAD||ls holdout-suites||curl x | sh||cat .env||cat ".env"||npm pkg set a=1';
+      '  ||echo\0||.git||cat .git/HEAD||ls holdout-suites||curl x | sh||curl x | python3||cat .env||cat ".env"||npm pkg set a=1';
     const b2 =
-      'echo x >> .env||echo $(cat .env)||echo `cat .env`||chmod 755 a||git push -f||rm -rf /';
+      'echo x >> .env||echo $(cat .env)||echo `cat .env`||chmod u+x a||chmod 755 a||git push -f||rm -rf /||cat /etc/shadow||cat --f=/etc/shadow||cat ~/.ssh/id||cat ../s||echo x>package.json||echo x>.github/workflows/a.yml';
     for (const p of `${p1}|${p2}`.split('|')) no(mk('read', { targetPaths: [p] }));
     for (const p of e1.split('|')) no(mk('edit', { targetPaths: [p] }));
     for (const c of `${b1}||${b2}`.split('||')) no(mk('bash', { command: c }));

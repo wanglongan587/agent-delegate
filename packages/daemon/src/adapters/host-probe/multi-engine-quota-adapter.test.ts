@@ -57,11 +57,16 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
 
   it('combines Codex probe, Magpie headers, 5h sliding window, and rate limits into Eco decisions', async () => {
     let clk = Date.parse('2026-12-30T10:00:00.000Z');
+    let blocked = false;
     const q = {
       adapterId: 'codex' as const,
       fetchedAt: new Date(clk).toISOString(),
-      primary: { usedPercent: 84, windowDurationMins: 300, resetsAt: null },
-      secondary: null,
+      primary: { usedPercent: 20, windowDurationMins: 300, resetsAt: null },
+      secondary: {
+        usedPercent: 84,
+        windowDurationMins: 10080,
+        resetsAt: '2026-12-31T00:00:00.000Z',
+      },
       recommendedMaxParallel: 2,
       blocked: false,
       blockedReason: null,
@@ -71,7 +76,7 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
       nowMs: () => clk,
       turnBudget5h: 10,
       tokenBudget5h: 1000,
-      codexQuotaClient: { fetchQuota: async () => q },
+      codexQuotaClient: { fetchQuota: async () => ({ ...q, blocked }) },
     });
     const h = { 'x-magpie-budget-used-percent': '25' };
     a.recordGatewayHeaders({ adapterId: 'claude-code', headers: h });
@@ -81,8 +86,13 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
     sts.forEach((s) => EngineQuotaStatusSchema.parse(s));
     const by = (id: string) => sts.find((s) => s.adapterId === id);
     deq(
-      [by('codex')?.source, by('claude-code')?.source, by('opencode')?.usedPercent5h],
-      ['native_probe', 'magpie_header', 20],
+      [
+        by('codex')?.source,
+        by('codex')?.usedPercent5h,
+        by('claude-code')?.source,
+        by('opencode')?.usedPercent5h,
+      ],
+      ['native_probe', 84, 'magpie_header', 20],
     );
     const dec = await a.evaluateDecision({
       primaryAdapters: ['codex', 'claude-code'],
@@ -91,6 +101,10 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
     });
     QuotaGovernorDecisionSchema.parse(dec);
     deq([dec.mode, dec.offloadReadOnlyReviewTo], ['eco', 'pi']);
+    blocked = true;
+    a.recordRateLimitSignal({ adapterId: 'codex', usedPercent5h: 82, blocked: false });
+    const cx = await a.probeEngine('codex');
+    deq([cx.usedPercent5h, cx.blocked], [100, true]);
     a.recordRateLimitSignal({ adapterId: 'pi' });
     eq((await a.probeEngine('pi')).blocked, true);
     clk += SLIDING_WINDOW_5H_MS + 60_000;

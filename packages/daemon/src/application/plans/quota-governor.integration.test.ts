@@ -48,19 +48,19 @@ describe('application/plans/quota-governor integration', () => {
         disposeSession: nop,
         startTurn: (p) => {
           sawToolless = Boolean(p.readOnly && p.workspaceBound === false && p.disableAllTools);
-          const result = Promise.resolve({
+          const r = {
             ...base,
             runId: p.runId,
             sessionId: p.sessionId,
             adapterId: 'claude-code' as const,
-          });
+          };
           return {
             runId: p.runId,
             sessionId: p.sessionId,
             adapterId: 'claude-code',
             abort: nop,
             events: empty(),
-            result,
+            result: Promise.resolve(r),
           };
         },
       };
@@ -71,9 +71,11 @@ describe('application/plans/quota-governor integration', () => {
       pub('agent.usage_updated', 'r1', { runId: 'r1', inputTokens: 7e5, outputTokens: 15e4 });
       pub('run.failed', 'r2', { runId: 'r2', adapterId: 'codex', status: 'failed', error: '429' });
 
-      const dec = await bundle.orchestrator.getQuotaGovernorDecision();
+      const [dec, doc] = await Promise.all([
+        bundle.orchestrator.getQuotaGovernorDecision(),
+        bundle.doctor.scan({ includeQuota: true }),
+      ]);
       assert.deepEqual([dec?.mode, dec?.maxParallel, dec?.allowMultiVoteReview], ['eco', 2, false]);
-      const doc = await bundle.doctor.scan({ includeQuota: true });
       const cc = doc.adapters.find((a) => a.adapterId === 'claude-code');
       assert.equal(cc?.quota?.primary?.usedPercent, 85);
 
@@ -88,9 +90,8 @@ describe('application/plans/quota-governor integration', () => {
         targetPaths: ['src/app.ts'],
         trustMode: 'strict',
       });
-      assert.equal(perm.decision, 'allow_once');
+      assert.deepEqual([perm.decision, sawToolless], ['allow_once', true]);
       assert.match(perm.reason ?? '', /^\[GuardianAutoReviewer\] Safe/);
-      assert.equal(sawToolless, true);
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);

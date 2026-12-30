@@ -149,24 +149,29 @@ export class MultiEngineQuotaAdapter implements QG.MultiEngineQuotaProbePort, QG
     const win = list.length ? P.estimateSlidingWindowUsagePercent(list, wOpts) : 0;
     const rawSig = this.signals.get(id);
     const sig = rawSig && rawSig.at > now ? rawSig : (this.signals.delete(id), null);
-    detectLocalAdapterAuthSignal(id, env, home);
     const cq = id === 'codex' ? this.opts.codexQuotaClient : undefined;
     const codex = await cq?.fetchQuota({ env, userHomeDir: home, ...o }).catch(() => null);
     let u = win;
     let source: C.EngineQuotaStatus['source'] = 'local_sliding_window';
     let resetsAt: string | null = null;
     let blocked = win >= 95;
-    if (sig?.k === 'rl' || (sig?.k === 'hdr' && !codex)) {
-      u = Math.max(sig.u, win);
-      if (sig.k === 'hdr') source = 'magpie_header';
-      resetsAt = sig.r;
-      blocked = sig.b || u >= 95;
-    } else if (codex) {
-      const p0 = codex.primary?.usedPercent ?? codex.secondary?.usedPercent;
-      u = Math.max(p0 ?? (codex.blocked ? 100 : 0), win);
+    if (codex) {
+      const p0 = codex.primary?.usedPercent ?? -1;
+      const s0 = codex.secondary?.usedPercent ?? -1;
+      u = Math.max(u, p0, s0, codex.blocked ? 100 : 0);
       source = 'native_probe';
-      resetsAt = codex.primary?.resetsAt ?? codex.secondary?.resetsAt ?? null;
-      blocked = codex.blocked === true;
+      resetsAt =
+        (s0 > p0 ? codex.secondary?.resetsAt : codex.primary?.resetsAt) ??
+        codex.primary?.resetsAt ??
+        codex.secondary?.resetsAt ??
+        null;
+      blocked = blocked || codex.blocked === true;
+    }
+    if (sig?.k === 'rl' || (sig?.k === 'hdr' && !codex)) {
+      u = Math.max(u, sig.u);
+      if (sig.k === 'hdr') source = 'magpie_header';
+      resetsAt = resetsAt ?? sig.r;
+      blocked = blocked || sig.b || u >= 95;
     }
     const usedPercent5h = Math.min(100, Math.max(0, u));
     const headroomPercent = Math.max(0, Math.round((100 - usedPercent5h) * 100) / 100);

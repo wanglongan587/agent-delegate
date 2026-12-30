@@ -17,24 +17,14 @@ export interface EvaluateQuotaGovernorPortInput {
   forceRefresh?: boolean;
 }
 
-type TurnUsage = {
-  adapterId: C.AdapterId;
-  inputTokens: number;
-  outputTokens: number;
-  timestampMs?: number;
-};
-type RlSignal = {
-  adapterId: C.AdapterId;
-  resetsAt?: string | null;
-  usedPercent5h?: number;
-  blocked?: boolean;
-  timestampMs?: number;
-};
+type BaseSig = { adapterId: C.AdapterId; timestampMs?: number };
 
 export interface QuotaGovernorPort {
-  recordTurnUsage(i: TurnUsage): void;
-  recordRateLimitSignal(i: RlSignal): void;
-  recordGatewayHeaders(i: { adapterId: C.AdapterId; headers: Hdr; timestampMs?: number }): void;
+  recordTurnUsage(i: BaseSig & { inputTokens: number; outputTokens: number }): void;
+  recordRateLimitSignal(
+    i: BaseSig & { resetsAt?: string | null; usedPercent5h?: number; blocked?: boolean },
+  ): void;
+  recordGatewayHeaders(i: BaseSig & { headers: Hdr }): void;
   getEngineStatuses(o?: { forceRefresh?: boolean }): Promise<readonly C.EngineQuotaStatus[]>;
   evaluateDecision(input?: EvaluateQuotaGovernorPortInput): Promise<C.QuotaGovernorDecision>;
   invalidateCache(): void;

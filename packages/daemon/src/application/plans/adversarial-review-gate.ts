@@ -272,7 +272,11 @@ export async function runAdversarialReviewGate(
   for (const e of doctorReport?.adapters ?? []) {
     const q = e.quota;
     if (!q) continue;
-    const u = q.primary?.usedPercent ?? q.secondary?.usedPercent ?? (q.blocked ? 100 : 0);
+    const u = Math.max(
+      q.primary?.usedPercent ?? -1,
+      q.secondary?.usedPercent ?? -1,
+      q.blocked ? 100 : 0,
+    );
     const resetsAt = q.primary?.resetsAt ?? q.secondary?.resetsAt ?? null;
     engSts.push({
       adapterId: e.adapterId,

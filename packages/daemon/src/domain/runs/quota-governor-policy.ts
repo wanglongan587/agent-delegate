@@ -115,9 +115,9 @@ const SENSITIVE_RE =
 const PATH_KEY_RE =
   /^(?:file_?path|paths?|target_?(?:file|path)|absolute_?path|directory_?path|search_?path|notebook_?path|(?:old|new)_?path|source|dest(?:ination)?|dir(?:ectory)?|cwd|workdir|working_?directory)$/i;
 const BASH_RISKS = [
-  /\b(?:curl|wget)\b[^|\r\n]*\|\s*(?:sh|bash|zsh|dash|pwsh|powershell)\b/i,
-  /(?:^|[\s"'`/\\])(?:\.github\/|\.env(?=$|[\s.'"`/\\])|(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b)|\bnpm\s+pkg\s+set\b/i,
-  /\bchmod\s+(?:\+x|[0-7]*[1357][0-7]{0,2})\b|\bgit\s+push\b[^\r\n]*(?:--force|-f)\b|\brm\s+-[rRfF]*[rR][rRfF]*\s+(?:\/|~\/|\$HOME\b)/,
+  /\b(?:curl|wget)\b[^|\r\n]*\|\s*(?:sh|bash|zsh|dash|pwsh|powershell|python|python3|node|perl|ruby)\b/i,
+  /(?:^|[\s"'`/\\>])(?:\.github\/|\.env(?=$|[\s.'"`/\\])|(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b)|\bnpm\s+pkg\s+set\b/i,
+  /\bchmod\s+(?:[ugoa]*\+x|[0-7]*[1357][0-7]{0,2})\b|\bgit\s+push\b[^\r\n]*(?:--force|-f)\b|\brm\s+-[rRfF]*[rR][rRfF]*\s+(?:\/|~\/|\$HOME\b)/,
   /(?:>|>>)\s*[^\s]*(?:\.env|\.git)\b|\$\([^)]*(?:\.env|\.git)[^)]*\)|`[^`]*(?:\.env|\.git)[^`]*`/i,
 ];
 const GIT_CMD_RE = /(?:^|[\\/'"`\s])\.git(?:[\\/$:'"`\s]|$)/i;
@@ -127,13 +127,17 @@ const badSeg = (p: string) =>
 const badTxt = (s: string) =>
   s.includes('\0') || s.trim() !== s || badSeg(s) || SENSITIVE_RE.test(s);
 
-function inCwd(cwd: string, tgt: string): boolean {
+function relPosix(cwd: string, tgt: string): { ok: boolean; rel: string } {
   const ops = isWin(cwd) || isWin(tgt) ? path.win32 : path.posix;
   const ac = ops.resolve(cwd);
   const abs = ops.isAbsolute(tgt) || isWin(tgt) ? ops.resolve(tgt) : ops.resolve(ac, tgt);
-  const rel = ops.relative(ac, abs);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${ops.sep}`) && !ops.isAbsolute(rel));
+  const r = ops.relative(ac, abs);
+  const ok = r === '' || (r !== '..' && !r.startsWith(`..${ops.sep}`) && !ops.isAbsolute(r));
+  return { ok, rel: r.split(ops.sep).join('/') };
 }
+
+const badCmdTok = (cmd: string, cwd: string) =>
+  cmd.split(/[\s|;&<>()'"`=]+/).some((t) => badSeg(t) || !relPosix(cwd, t).ok);
 
 function inspectRaw(val: unknown, depth = 0): string | null {
   if (depth > 4) return null;
@@ -169,18 +173,27 @@ export function isGuardianAutoReviewEligible(i: GuardianAutoReviewEligibilityInp
   const tps = i.targetPaths ?? [];
   for (const p of [...tps, ...(i.cwdPaths ?? [])]) {
     if (!p.length || badTxt(p) || isGitMetadataPath(p)) return deny('Unsafe path.');
-    if (cwd !== undefined && !inCwd(cwd, p)) return deny('Path outside cwd.');
+    if (cwd !== undefined && !relPosix(cwd, p).ok) return deny('Path outside cwd.');
   }
   const cmd = i.command ?? null;
   if (cmd !== null && (cmd.includes('\0') || SENSITIVE_RE.test(cmd) || GIT_CMD_RE.test(cmd)))
     return deny('Protected command.');
-  if (i.category === 'bash' && (!tps.length || !cmd?.trim() || BASH_RISKS.some((r) => r.test(cmd))))
-    return deny('Ineligible bash.');
-  const ef = tps.map((p) => ({ path: p }));
   if (
-    i.category === 'edit' &&
-    (!tps.length || evaluateHighRiskDiffFuse({ diffRevisionKey: 'g', files: ef }).triggered)
+    i.category === 'bash' &&
+    (!tps.length || !cmd?.trim() || BASH_RISKS.some((r) => r.test(cmd)) || badCmdTok(cmd, cwd!))
   )
-    return deny('Ineligible edit.');
+    return deny('Ineligible bash.');
+  if (i.category === 'edit') {
+    const ef = tps.flatMap((p) => [
+      { path: p.replace(/\\/g, '/') },
+      { path: relPosix(cwd!, p).rel },
+    ]);
+    if (
+      !tps.length ||
+      ef.some((f) => /(?:^|\/)codeowners$/i.test(f.path)) ||
+      evaluateHighRiskDiffFuse({ diffRevisionKey: 'g', files: ef }).triggered
+    )
+      return deny('Ineligible edit.');
+  }
   return { eligible: true };
 }
