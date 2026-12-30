@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { assertConversationTypography } from '../harness/conversation-typography.mjs';
 import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
@@ -668,6 +669,7 @@ async function runBrowserSmoke() {
     );
 
     await context.close();
+    await assertConversationTypography(browser);
     process.stdout.write(
       '[browser-smoke] PASS: TokenGate, WS LIVE, 2-tab Settings, Git/Folder import, + 3-in-1 creation, Worktree diff/revert/merge/discard, OpenMaus Group Chat + RoomMembersModal + @所有人, and zero horizontal overflow (1440x900 & 900x800) verified.\n',
     );

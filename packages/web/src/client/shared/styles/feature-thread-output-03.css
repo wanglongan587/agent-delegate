@@ -42,9 +42,9 @@
     font-size: var(--fs-code);
     font-weight: 400;
     line-height: 1.65;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     white-space: pre-wrap;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     transition:
       opacity 180ms var(--ease-studio),
       transform 180ms var(--ease-studio);
@@ -296,7 +296,9 @@
     font-family: var(--font-mono);
     font-weight: 400;
     color: var(--text-primary);
-    white-space: nowrap;
+    max-inline-size: 18ch;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .center-stream .turn-tool-row-left {
@@ -306,7 +308,7 @@
   .center-stream .turn-tool-row-args {
     font-family: var(--font-mono);
     font-weight: 400;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

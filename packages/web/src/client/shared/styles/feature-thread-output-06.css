@@ -20,26 +20,22 @@
       align-items: flex-end;
     }
     .center-stream .stream-inner {
+      --reading-section-size: 17px;
+      --reading-section-gap: 18px;
       gap: 27px;
     }
     .center-stream .turn-entry--user {
       max-width: 92%;
-      font-size: 15px;
+      padding: 10px 14px;
     }
-    .center-stream .turn-entry--user .turn-body,
-    .center-stream .turn-entry--user .markdown-view {
-      font-size: 15px;
+    .center-stream:not([data-channel-type='group']) .turn-entry--user {
+      --v6-reading-fs: 15px;
+    }
+    .center-stream .turn-entry--user .turn-user-text-bubble {
+      padding: 10px 14px;
     }
     .v6-agent-turn-head {
       column-gap: 6px;
-      margin-bottom: 14px;
-    }
-    .v6-agent-turn-head
-      > :is(.turn-tool-group, .turn-thinking-wrap, .live-turn-spine-wrap)
-      > .v6-fold
-      > .v6-fold-inner
-      > * {
-      margin-top: 14px;
     }
     .v6-agent-turn-head > .turn-tool-group > .turn-tool-group-toggle,
     .v6-agent-turn-head > .turn-thinking-wrap > .turn-thinking-header,
@@ -57,7 +53,6 @@
     }
     .center-stream .delivery-title {
       font-size: 17px;
-      overflow-wrap: anywhere;
     }
     .center-stream .delivery-head {
       display: grid;
@@ -74,11 +69,6 @@
     }
     .center-stream .delivery-evidence {
       gap: 6px 12px;
-    }
-    .center-stream .markdown-view h2,
-    .center-stream .markdown-view h3 {
-      margin-top: 26px;
-      font-size: 19px;
     }
     .center-stream .md-table {
       font-size: 14px;
