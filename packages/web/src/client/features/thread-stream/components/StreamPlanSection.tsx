@@ -7,11 +7,13 @@ import type {
 import { ArrowRight } from 'lucide-react';
 import { Fragment, type ReactElement } from 'react';
 import { useAppStore } from '../../../shared/state/app-store.js';
+import { useInboxBridgeStore } from '../../../shared/state/inbox-bridge.js';
 import type { SubtaskDrawerFocusIntent } from '../../../shared/state/types.js';
 import { Button } from '../../../shared/ui/index.js';
 import { useReviewStore } from '../../diff-review/model.js';
 import { DelegationList, PlanApprovalCard, PlanDeliveryCard } from '../../plan-dag/index.js';
 import type { SubtaskActionKind } from '../../plan-dag/model.js';
+import { useRoomCardsStore } from '../../rfc-room/index.js';
 
 interface StreamPlanSectionProps {
   readonly activeChannel: Channel;
@@ -90,6 +92,22 @@ export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {
     openSubtaskDrawer,
   } = props;
 
+  const pendingPermissions = useAppStore((s) => s.pendingPermissions);
+  const permLifecycle = useInboxBridgeStore((s) => s.permissionLifecycleById);
+  const cards = useRoomCardsStore((s) => s.cardsByChannelId)[activeChannel.id] ?? [];
+  const planSubIds = new Set(activePlannerPlanDetail?.subtasks.map((st) => st.id) ?? []);
+  const planHasPendingPermission = Boolean(
+    activePlannerPlan &&
+    pendingPermissions.some(
+      (p) =>
+        permLifecycle[p.requestId]?.status !== 'resolved' &&
+        (p.channelId === activeChannel.id || (p.subtaskId != null && planSubIds.has(p.subtaskId))),
+    ),
+  );
+  const awaitingRequirementCard = awaitingPlan?.requirementCardId
+    ? (cards.find((c) => c.id === awaitingPlan.requirementCardId) ?? cards.at(-1) ?? null)
+    : null;
+
   return (
     <Fragment>
       {activePlannerPlan !== null && activePlannerPlan.status !== 'awaiting_approval' ? (
@@ -127,6 +145,8 @@ export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {
           runs={activePlannerPlanDetail.runs}
           rosterMap={rosterMap}
           selectedSubtaskId={selectedSubtaskId}
+          potetoMode={activePlannerPlan.status === 'running'}
+          hasPendingPermission={planHasPendingPermission}
           pendingSubtaskActionById={pendingSubtaskActionById}
           subtaskActionErrorById={subtaskActionErrorById}
           onPauseSubtask={async (subId) => {
@@ -209,6 +229,8 @@ export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {
           plan={awaitingPlan}
           subtasks={awaitingPlanDetail?.subtasks ?? []}
           rosterMap={rosterMap}
+          requirementCard={awaitingRequirementCard}
+          clauseTrace={awaitingPlan.clauseTraceMatrix ?? null}
           autoApprovePlans={activeChannel.autoApprovePlans}
           autoApproveSaving={autoApproveSaving}
           autoApproveError={autoApproveErrorByChannel[activeChannel.id] ?? null}

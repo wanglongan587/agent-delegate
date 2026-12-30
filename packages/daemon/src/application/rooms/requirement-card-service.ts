@@ -22,6 +22,7 @@ import {
   DEFAULT_L1_ADAPTER_PREFERENCE,
   resolveL1RouterModel,
 } from '../../domain/room/openmaus-routing-policy.js';
+import { buildRequirementClauses } from '../../domain/plan/spec-trace-policy.js';
 import {
   buildRequirementCardExtractionPrompt,
   capRequirementCardList,
@@ -432,9 +433,11 @@ export class RequirementCardService {
       title: baseline.channel.title,
       backgroundGoal: baseline.backgroundGoal,
       agreedDecisions: [],
+      acceptanceCriteria: [],
       excludedScope: [],
       unresolved: cappedUnresolved,
       relatedCodePaths: cappedPaths,
+      clauses: [],
       createdAt: this.now(),
     });
   }
@@ -471,6 +474,18 @@ export class RequirementCardService {
       (extra) => `（另有 ${extra} 个相关路径未列出）`,
     );
 
+    const agreedDecisions = extracted !== null ? [...extracted.agreedDecisions] : [];
+    const acceptanceCriteria =
+      extracted?.acceptanceCriteria !== undefined ? [...extracted.acceptanceCriteria] : [];
+    const excludedScope = extracted !== null ? [...extracted.excludedScope] : [];
+    const clauses = buildRequirementClauses({
+      agreedDecisions,
+      acceptanceCriteria,
+      excludedScope,
+      ...(extracted?.clauses !== undefined ? { clauses: extracted.clauses } : {}),
+      defaultMessageIds: baseline.sourceMessageIds,
+    });
+
     try {
       return this.options.requirementCardsRepo.create({
         id: `card_${this.idGenerator()}`,
@@ -479,10 +494,12 @@ export class RequirementCardService {
         sourceMessageIds: [...baseline.sourceMessageIds],
         title: baseline.channel.title,
         backgroundGoal: extracted?.backgroundGoal ?? baseline.backgroundGoal,
-        agreedDecisions: extracted !== null ? [...extracted.agreedDecisions] : [],
-        excludedScope: extracted !== null ? [...extracted.excludedScope] : [],
+        agreedDecisions,
+        acceptanceCriteria,
+        excludedScope,
         unresolved: cappedUnresolved,
         relatedCodePaths: cappedPaths,
+        clauses,
         createdAt: this.now(),
       });
     } catch (err) {

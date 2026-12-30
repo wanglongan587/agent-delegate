@@ -358,4 +358,25 @@
   .df-root[data-reduced-motion='true'] * {
     transition: none;
   }
+  .plan-restatement-card {
+    padding: 10px 12px;
+    background: var(--bg-sidebar);
+    font-size: var(--fs-code);
+  }
+  .plan-restatement-list {
+    margin: 2px 0 0;
+    padding-left: 16px;
+    color: var(--text-secondary);
+  }
+  .plan-restatement-refs {
+    margin-left: 6px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+  .plan-restatement-excluded {
+    padding: 6px 8px;
+    border-radius: var(--r-sm);
+    background: var(--sig-del-soft);
+    border: 1px solid var(--semantic-danger-border);
+  }
 }

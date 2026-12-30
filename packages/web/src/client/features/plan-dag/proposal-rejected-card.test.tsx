@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
+import type * as C from '@agent-delegate/contracts';
 import type { PlanProposalRejectedMetadata } from '@agent-delegate/contracts';
-import { PlanProposalRejectedCard } from './index.js';
+import { DelegationList, PlanApprovalCard, PlanProposalRejectedCard } from './index.js';
 
 async function flushMicrotasks(ticks = 6): Promise<void> {
   for (let i = 0; i < ticks; i += 1) {
@@ -263,6 +264,40 @@ describe('M5 ① 提案被拦卡', () => {
       assert.match(text, /已经有新的计划提案，这张卡是历史记录/);
       assert.equal(dom.container.querySelectorAll('button').length, 0);
       assert.doesNotMatch(text, /需要你/);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('PlanApprovalCard renders restatement & DelegationList /poteto-mode collapses healthy subtasks', async () => {
+    const dom = await createDomCtx();
+    const plan = { id: 'p', title: 'P', summary: 'S', status: 'awaiting_approval' };
+    const sub = { id: 's', title: 'U', dependsOn: [], allowPaths: [], verifyCommand: 'pnpm test' };
+    const c1 = { id: 'c', title: 'S', sourceMessageIds: [2], agreedDecisions: ['Keep pure'] };
+    const c2 = { acceptanceCriteria: ['Return 400 [#2]'], excludedScope: ['No cache'] };
+    const rosterMap = new Map<string, C.RosterAgent>();
+    const ap = { plan, subtasks: [sub], rosterMap, requirementCard: { ...c1, ...c2 } };
+    const rPlan = { ...plan, status: 'running', approvedAt: '2026-12-30T00:00:00.000Z' };
+    const rSub = { ...sub, status: 'running' };
+    try {
+      await dom.render(createElement(PlanApprovalCard, ap as never));
+      const cardText = dom.container.querySelector('.plan-restatement-card')?.textContent ?? '';
+      assert.match(cardText, /开工前契约复述与删改确认.*Keep pure.*Return 400.*#2.*No cache/);
+      assert.match(cardText, /pnpm test/);
+      for (const hasPendingPermission of [false, true]) {
+        const dl = {
+          plan: rPlan,
+          subtasks: [rSub],
+          rosterMap,
+          potetoMode: true,
+          hasPendingPermission,
+        };
+        await dom.render(createElement(DelegationList, dl as never));
+        assert.equal(
+          Boolean(dom.container.querySelector('.delegation-list')),
+          hasPendingPermission,
+        );
+      }
     } finally {
       await dom.cleanup();
     }

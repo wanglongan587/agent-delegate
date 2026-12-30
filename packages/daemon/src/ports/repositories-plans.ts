@@ -1,5 +1,8 @@
 import type {
   AdapterId,
+  ClauseTraceMatrix,
+  DeliberateDecision,
+  DeliberateDecisionStatus,
   DiffReviewDecision,
   DiffReviewMark,
   DiffScope,
@@ -19,6 +22,7 @@ import type {
   TaskRoutingRule,
   TurnFailureReason,
   TurnFsSnapshot,
+  VerificationEvidenceBundle,
   WorktreeBaselineMode,
   WorktreeSnapshot,
   WorktreeSnapshotState,
@@ -27,6 +31,7 @@ import type {
   EventsLogRepositoryPort,
   PermissionRequestsRepositoryPort,
 } from './repositories-core.js';
+import type { RequirementCardsRepositoryPort } from './repositories-channels.js';
 
 export interface CreateExecutionPlanInputPort {
   id: string;
@@ -45,6 +50,8 @@ export interface CreateExecutionPlanInputPort {
   integrationWorktreePath?: string | null;
   deliverySummary?: string | null;
   verificationNotes?: string | null;
+  verificationEvidence?: VerificationEvidenceBundle | null;
+  clauseTraceMatrix?: ClauseTraceMatrix | null;
   prUrl?: string | null;
   prNumber?: number | null;
   previousPlanId?: string | null;
@@ -66,6 +73,8 @@ export interface UpdateExecutionPlanInputPort {
   integrationWorktreePath?: string | null;
   deliverySummary?: string | null;
   verificationNotes?: string | null;
+  verificationEvidence?: VerificationEvidenceBundle | null;
+  clauseTraceMatrix?: ClauseTraceMatrix | null;
   prUrl?: string | null;
   prNumber?: number | null;
   previousPlanId?: string | null;
@@ -91,6 +100,8 @@ export interface CreateSubtaskInputPort {
   assigneeRosterId?: string | null;
   ephemeralSpec?: EphemeralAgentSpec | null;
   allowPaths?: string[];
+  readonlyPaths?: string[];
+  clauseIds?: string[];
   verifyCommand?: string | null;
   optional?: boolean;
   status?: SubtaskStatus;
@@ -112,6 +123,8 @@ export interface UpdateSubtaskInputPort {
   assigneeRosterId?: string | null;
   ephemeralSpec?: EphemeralAgentSpec | null;
   allowPaths?: string[];
+  readonlyPaths?: string[];
+  clauseIds?: string[];
   verifyCommand?: string | null;
   optional?: boolean;
   status?: SubtaskStatus;
@@ -324,6 +337,27 @@ export interface TaskRoutingGroupsRepositoryPort {
   findRevision(routingGroupId: string, revision: number): TaskRoutingGroupRevision | null;
 }
 
+export type UpsertDeliberateDecisionInputPort = Partial<
+  Omit<
+    DeliberateDecision,
+    'workspaceId' | 'decisionKey' | 'title' | 'rejectedAlternatives' | 'sourceMessageIds'
+  >
+> & {
+  readonly workspaceId: string;
+  readonly decisionKey: string;
+  readonly title: string;
+  readonly rejectedAlternatives?: readonly string[];
+  readonly sourceMessageIds?: readonly number[];
+};
+
+export interface DeliberateDecisionsRepositoryPort {
+  upsert(input: UpsertDeliberateDecisionInputPort): DeliberateDecision;
+  listByWorkspace(
+    wsId: string,
+    opts?: { readonly status?: DeliberateDecisionStatus },
+  ): DeliberateDecision[];
+}
+
 export interface SqliteTransactionStorePort {
   readonly isOpen: boolean;
   withTransaction<T>(fn: () => T): T;
@@ -331,5 +365,7 @@ export interface SqliteTransactionStorePort {
     readonly planHunkDecisions?: PlanHunkDecisionsRepositoryPort;
     readonly eventsLog?: EventsLogRepositoryPort;
     readonly permissionRequests?: PermissionRequestsRepositoryPort;
+    readonly requirementCards?: RequirementCardsRepositoryPort;
+    readonly deliberateDecisions?: DeliberateDecisionsRepositoryPort;
   };
 }

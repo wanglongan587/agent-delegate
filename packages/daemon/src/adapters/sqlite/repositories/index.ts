@@ -2,6 +2,7 @@ import type { SqliteStoreLike } from '../row-normalizer.js';
 import { ChannelMembersRepository, ChannelsRepository } from './channels.js';
 import { MessagesRepository, RoomAgentSessionsRepository } from './messages.js';
 import { ChannelQueueRepository } from './channel-queue.js';
+import { DeliberateDecisionsRepository } from './deliberate-decisions.js';
 import { DiffReviewMarksRepository } from './diff-marks.js';
 import { EventsLogRepository } from './events-log.js';
 import { PermissionRequestsRepository } from './permission-requests.js';
@@ -28,6 +29,7 @@ export * from './messages.js';
 export * from './channel-queue.js';
 export * from './plans.js';
 export * from './plan-hunk-decisions.js';
+export * from './deliberate-decisions.js';
 export * from './turn-snapshots.js';
 export * from './worktree-snapshots.js';
 export * from './diff-marks.js';
@@ -50,6 +52,7 @@ export interface SqliteRepositories {
   readonly subtasks: SubtasksRepository;
   readonly subtaskRuns: SubtaskRunsRepository;
   readonly planHunkDecisions: PlanHunkDecisionsRepository;
+  readonly deliberateDecisions: DeliberateDecisionsRepository;
   readonly turnSnapshots: TurnFsSnapshotsRepository;
   readonly worktreeSnapshots: WorktreeSnapshotsRepository;
   readonly diffMarks: DiffReviewMarksRepository;
@@ -74,6 +77,7 @@ export function createRepositories(store: SqliteStoreLike): SqliteRepositories {
     subtasks: new SubtasksRepository(store),
     subtaskRuns: new SubtaskRunsRepository(store),
     planHunkDecisions: new PlanHunkDecisionsRepository(store),
+    deliberateDecisions: new DeliberateDecisionsRepository(store),
     turnSnapshots: new TurnFsSnapshotsRepository(store),
     worktreeSnapshots: new WorktreeSnapshotsRepository(store),
     diffMarks: new DiffReviewMarksRepository(store),

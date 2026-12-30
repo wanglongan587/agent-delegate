@@ -3,12 +3,15 @@ import { EphemeralAgentSpecSchema } from '../domain/agents.js';
 import { ExecutionPlanStatusSchema, WorktreeBaselineModeSchema } from '../domain/enums.js';
 import { HighRiskDiffFuseReportSchema } from '../domain/high-risk-diff.js';
 import {
+  DeliberateDecisionSchema,
+  DeliberateDecisionStatusSchema,
   ExecutionPlanSchema,
   IntegrationWorktreeSchema,
   SubtaskRunSchema,
   SubtaskSchema,
   SubtaskWorktreeSchema,
 } from '../domain/plans.js';
+import { ClauseTraceMatrixSchema, RequirementCardSchema } from '../domain/requirement-card.js';
 import {
   EntityIdSchema,
   IsoDateTimeSchema,
@@ -334,3 +337,43 @@ export const SubtaskLogsResponseSchema = z.object({
   verifyOutputTail: z.string().nullable(),
 });
 export type SubtaskLogsResponse = z.infer<typeof SubtaskLogsResponseSchema>;
+
+export const PlanTraceResponseSchema = z.object({
+  planId: EntityIdSchema,
+  requirementCard: RequirementCardSchema.nullable(),
+  clauseTraceMatrix: ClauseTraceMatrixSchema.nullable(),
+  deliberateDecisions: z.array(DeliberateDecisionSchema).default([]),
+});
+export type PlanTraceResponse = z.infer<typeof PlanTraceResponseSchema>;
+
+export const ListDeliberateDecisionsQuerySchema = z.object({
+  status: DeliberateDecisionStatusSchema.optional(),
+});
+export type ListDeliberateDecisionsQuery = z.infer<typeof ListDeliberateDecisionsQuerySchema>;
+
+export const ListDeliberateDecisionsResponseSchema = z.object({
+  workspaceId: EntityIdSchema,
+  decisions: z.array(DeliberateDecisionSchema),
+});
+export type ListDeliberateDecisionsResponse = z.infer<typeof ListDeliberateDecisionsResponseSchema>;
+
+export const UpsertDeliberateDecisionRequestSchema = z.object({
+  decisionKey: NonEmptyStringSchema,
+  title: NonEmptyStringSchema,
+  rationale: z.string().default(''),
+  rejectedAlternatives: z.array(NonEmptyStringSchema).default([]),
+  sourceMessageIds: z.array(PositiveSafeIntSchema).default([]),
+  planId: EntityIdSchema.nullable().optional(),
+  requirementCardId: EntityIdSchema.nullable().optional(),
+  status: DeliberateDecisionStatusSchema.default('active'),
+});
+export type UpsertDeliberateDecisionRequestInput = z.input<
+  typeof UpsertDeliberateDecisionRequestSchema
+>;
+
+export const UpsertDeliberateDecisionResponseSchema = z.object({
+  decision: DeliberateDecisionSchema,
+});
+export type UpsertDeliberateDecisionResponse = z.infer<
+  typeof UpsertDeliberateDecisionResponseSchema
+>;

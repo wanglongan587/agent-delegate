@@ -4,8 +4,6 @@ import { handoffToAntigravityCompanion } from '../adapters/host-probe/antigravit
 import { defaultStopWin32ProcessTree } from '../adapters/host-probe/command-probe-runner.js';
 import { defaultCommandProbeRunner } from '../adapters/host-probe/command-probe-runner.js';
 import { createVerifyCommandRunner } from '../adapters/git-overlay/verify-command-runner.js';
-import path from 'node:path';
-import type { MessageChangedFileRef } from '@agent-delegate/contracts';
 import { DriverRunService } from '../application/runs/index.js';
 import type {
   DaemonServeConfigureContext,
@@ -20,7 +18,6 @@ import { PermissionBroker } from '../adapters/drivers/core/permission-broker.js'
 import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../application/rooms/index.js';
 import type { RunningMobileServer } from '../transport/mobile/mobile-server.js';
 import { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
-import { createPlannerMcpToolHandlers } from '../transport/mcp/planner-mcp-tools.js';
 import { DiffRevertService } from '../adapters/git-overlay/diff-revert-service.js';
 import { FolderSnapshotService } from '../adapters/git-overlay/folder-snapshot-service.js';
 import { TurnSnapshotService } from '../adapters/git-overlay/turn-snapshot-service.js';
@@ -58,7 +55,6 @@ import type {
 } from './runtime-types.js';
 import { reconcileInterruptedChannelRunsOnStartup } from './startup-run-reconciler.js';
 import {
-  createColdStartReviewerInvoker,
   createRegisteredDriverRegistry,
   createWorkspaceServiceWithHooks,
 } from './wire-drivers-and-workspaces.js';
@@ -66,6 +62,7 @@ import {
   createIdleWorktreeSessionDisposer,
   wireQuotaAndGuardian,
 } from './wire-quota-and-guardian.js';
+import { wireSpecDecisions } from './wire-spec-decisions.js';
 
 export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundle {
   const env = ctx.env ?? process.env;
@@ -319,6 +316,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     subtasksRepo: ctx.store.repos.subtasks,
     subtaskRunsRepo: ctx.store.repos.subtaskRuns,
     requirementCardsRepo: ctx.store.repos.requirementCards,
+    deliberateDecisionsRepo: ctx.store.repos.deliberateDecisions,
     processRunsRepo: ctx.store.repos.processRuns,
     permissionRequestsRepo: ctx.store.repos.permissionRequests,
     eventBus: ctx.eventBus,
@@ -408,6 +406,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     executionPlansRepo: ctx.store.repos.executionPlans,
     subtasksRepo: ctx.store.repos.subtasks,
     subtaskRunsRepo: ctx.store.repos.subtaskRuns,
+    requirementCardsRepo: ctx.store.repos.requirementCards,
+    deliberateDecisionsRepo: ctx.store.repos.deliberateDecisions,
     permissionRequestsRepo: ctx.store.repos.permissionRequests,
     eventBus: ctx.eventBus,
     worktreeManager,
@@ -451,86 +451,18 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     getActiveReferencedPaths: (input) => runs.getActiveReferencedPaths(input),
     ...homeOpt,
   });
-  const getLastTurnChangedFiles = async ({
-    workspaceId,
-    channelId,
-    runId,
-    roleCode,
-  }: {
-    readonly workspaceId: string;
-    readonly channelId: string;
-    readonly runId: string;
-    readonly roleCode: string | null;
-  }): Promise<readonly MessageChangedFileRef[]> => {
-    const diff = await diffRevert.getScopedDiff(workspaceId, {
-      scope: 'last_turn',
-      channelId,
-      ...(runId ? { runId } : {}),
-      statOnly: true,
-    });
-    if (diff.truncated) throw new Error('差异超出可审阅范围。');
-    return diff.files.map((f): MessageChangedFileRef => ({
-      path: f.filePath,
-      status: f.status === 'renamed' ? 'modified' : f.status === 'untracked' ? 'added' : f.status,
-      added: f.additions,
-      removed: f.deletions,
-      ...(roleCode ? { roleCode } : {}),
-    }));
-  };
-  orchestrator.setGetLastTurnChangedFiles(getLastTurnChangedFiles);
-  const unsubscribeWorktreeCleaned = ctx.eventBus.addListener((envelope) => {
-    if (!ctx.store.isOpen || envelope.event_type !== 'worktree.cleaned') {
-      return;
-    }
-    const payload = envelope.payload as {
-      readonly subtaskId?: string | null;
-      readonly worktreePath?: string | null;
-    } | null;
-    if (!payload || !payload.subtaskId || !payload.worktreePath || !envelope.workspace_id) {
-      return;
-    }
-    try {
-      const existing = ctx.store.repos.worktreeSnapshots.findByWorktreePath(
-        path.resolve(payload.worktreePath),
-      );
-      if (existing !== null && existing.state === 'active') {
-        const subtask = ctx.store.repos.subtasks.findById(payload.subtaskId);
-        const nextState = subtask?.status === 'merged' ? 'merged' : 'abandoned';
-        worktreeSnapshots.markWorktreeStateByPath(
-          envelope.workspace_id,
-          payload.worktreePath,
-          nextState,
-        );
-      }
-    } catch {
-      // Best-effort snapshot reconciliation.
-    }
+  const { getLastTurnChangedFiles, unsubscribeWorktreeCleaned } = wireSpecDecisions({
+    ctx,
+    runs,
+    mounter,
+    mcpServer,
+    doctor,
+    worktreeManager,
+    worktreeSnapshots,
+    diffRevert,
+    orchestrator,
+    plans,
   });
-  mcpServer.setPlannerToolHandlers(
-    createPlannerMcpToolHandlers({
-      store: ctx.store,
-      workspacesRepo: ctx.store.repos.workspaces,
-      rosterAgentsRepo: ctx.store.repos.rosterAgents,
-      skillsIndexRepo: ctx.store.repos.skillsIndex,
-      channelsRepo: ctx.store.repos.channels,
-      messagesRepo: ctx.store.repos.messages,
-      executionPlansRepo: ctx.store.repos.executionPlans,
-      subtasksRepo: ctx.store.repos.subtasks,
-      subtaskRunsRepo: ctx.store.repos.subtaskRuns,
-      requirementCardsRepo: ctx.store.repos.requirementCards,
-      eventsLogRepo: ctx.store.repos.eventsLog,
-      permissionRequestsRepo: ctx.store.repos.permissionRequests,
-      eventBus: ctx.eventBus,
-      worktreeManager,
-      integrationVerifyGate: worktreeManager,
-      reviewMounter: mounter,
-      orchestrator,
-      doctorService: doctor,
-      currentGroup: (id) => ctx.store.repos.routingGroups.findActive(id).group,
-      invokeColdStartReviewer: createColdStartReviewerInvoker(runs),
-      onPlanProposed: (planId) => plans.handlePlanProposed(planId),
-    }),
-  );
 
   const envelopeRunner = new DeltaEnvelopeRunner({
     roomAgentSessionsRepo: ctx.store.repos.roomAgentSessions,

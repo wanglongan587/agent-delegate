@@ -56,6 +56,7 @@ const KNOWN_OPERATIONS: ReadonlySet<string> = new Set<DaemonApiOperationName>([
   'getPlan',
   'getPlanDiff',
   'getPlanReviewState',
+  'getPlanTrace',
   'getRosterAgent',
   'getRuntimeStatus',
   'getSkill',
@@ -73,6 +74,7 @@ const KNOWN_OPERATIONS: ReadonlySet<string> = new Set<DaemonApiOperationName>([
   'initPresets',
   'listChannelMembers',
   'listChannels',
+  'listDeliberateDecisions',
   'listMessages',
   'listPermissions',
   'listPlans',
@@ -111,6 +113,7 @@ const KNOWN_OPERATIONS: ReadonlySet<string> = new Set<DaemonApiOperationName>([
   'updateWorkspace',
   'updateWorkspaceMemory',
   'uploadChannelAttachment',
+  'upsertDeliberateDecision',
 ]);
 
 /**

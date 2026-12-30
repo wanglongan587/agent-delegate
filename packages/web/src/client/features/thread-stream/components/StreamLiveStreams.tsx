@@ -20,6 +20,7 @@ import { buildLiveStreamSegments } from '../../../shared/lib/stream-model.js';
 import type { ChannelRoutingStatus, RunStreamBuffer } from '../../../shared/state/types.js';
 import { Button, MarkdownView } from '../../../shared/ui/index.js';
 import type { ComposerSubmitOutcome } from '../../composer/index.js';
+import { usePlanStore } from '../../plan-dag/model.js';
 import { TaskRoutingReceiptBar } from '../../roster-library/index.js';
 import { LiveTurnExecutionSpine } from './LiveTurnExecutionSpine.js';
 import {
@@ -53,6 +54,7 @@ interface StreamLiveStreamsProps {
   readonly internalStreamThinkingRunIds: ReadonlySet<string>;
   readonly activeComposerSubmitting: boolean;
   readonly hasActiveChannelRun: boolean;
+  readonly potetoMode?: boolean;
   readonly openSystemLogDockFromStream: () => void;
   readonly handleOpenContentFile: (rawPath: string) => void;
   readonly handleRetryWithEngine: (message: Message, adapterId: AdapterId) => Promise<void>;
@@ -90,11 +92,23 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
     internalStreamThinkingRunIds,
     activeComposerSubmitting,
     hasActiveChannelRun,
+    potetoMode,
     openSystemLogDockFromStream,
     handleOpenContentFile,
     handleRetryWithEngine,
     handleSendRegular,
   } = props;
+
+  const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
+  const activeChannelHasRunningPlan =
+    activeChannel.type === 'planner' &&
+    (plansByWorkspace[activeChannel.workspaceId] ?? []).some(
+      (p) =>
+        p.plannerChannelId === activeChannel.id &&
+        (activeChannel.activePlanId === null || p.id === activeChannel.activePlanId) &&
+        p.status === 'running',
+    );
+  const effectivePotetoMode = potetoMode ?? activeChannelHasRunningPlan;
 
   const liveChannelReceipt = !isGroupChannel
     ? latestRoutingReceiptByChannelId[activeChannel.id]
@@ -366,6 +380,7 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                             isRunning={chunkHasRunning}
                             hasError={chunkHasError}
                             hasPendingPermission={chunkHasPerm}
+                            potetoMode={effectivePotetoMode}
                             channelId={activeChannel.id}
                             workspaceId={workspaceId}
                             effectiveRoot={channelEffectiveRoot}

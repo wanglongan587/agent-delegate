@@ -11,6 +11,7 @@ import {
 } from '@agent-delegate/contracts';
 import { isTier1ExecutionPlan, TIER1_PLAN_SUMMARY_PREFIX } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
+import { evaluateClauseTraceMatrix } from '../../domain/plan/spec-trace-policy.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   type DagOrchestratorContext,
@@ -156,13 +157,31 @@ export async function startTier1DelegationImpl(
         updatedAt: timestamp,
       });
 
+      const linkedCard =
+        requirementCardId !== null
+          ? (ctx.requirementCardsRepo?.findById(requirementCardId) ?? null)
+          : null;
+      const traceMatrix = evaluateClauseTraceMatrix({
+        card: linkedCard,
+        subtasks: [subtask],
+        runs: [],
+        evaluatedAt: timestamp,
+      });
+      const finalPlan =
+        traceMatrix !== null
+          ? (ctx.executionPlansRepo.update(plan.id, {
+              clauseTraceMatrix: traceMatrix,
+              updatedAt: timestamp,
+            }) ?? plan)
+          : plan;
+
       const ch = ctx.channelsRepo.update(channel.id, {
-        activePlanId: plan.id,
+        activePlanId: finalPlan.id,
         updatedAt: timestamp,
       });
 
       return {
-        plan,
+        plan: finalPlan,
         subtask,
         updatedChannel: ch !== null && ch.type === 'planner' ? ch : null,
       };

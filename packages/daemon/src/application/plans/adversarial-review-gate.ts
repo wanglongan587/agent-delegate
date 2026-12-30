@@ -13,9 +13,11 @@ import {
   type Subtask,
 } from '@agent-delegate/contracts';
 import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
+import { formatDeliberateDecisionsPromptBlock } from '../../domain/plan/spec-trace-policy.js';
 import { evaluateQuotaGovernorDecision } from '../../domain/runs/quota-governor-policy.js';
 import { inferModelFamily, type ModelFamily } from '../../domain/routing/model-family.js';
 import type {
+  DeliberateDecisionsRepositoryPort,
   EventsLogRepositoryPort,
   ExecutionPlansRepositoryPort,
   PermissionRequestsRepositoryPort,
@@ -76,6 +78,7 @@ interface RunGateDeps {
   readonly subtasksRepo: SubtasksRepositoryPort;
   readonly subtaskRunsRepo: SubtaskRunsRepositoryPort;
   readonly requirementCardsRepo?: RequirementCardsRepositoryPort;
+  readonly deliberateDecisionsRepo?: DeliberateDecisionsRepositoryPort;
   readonly rosterAgentsRepo: RosterAgentsRepositoryPort;
   readonly eventsLogRepo: EventsLogRepositoryPort;
   readonly permissionRequestsRepo?: PermissionRequestsRepositoryPort;
@@ -338,6 +341,9 @@ export async function runAdversarialReviewGate(
         `- [${st.id}] ${st.title} (${st.status}, verifyExitCode=${String(deps.subtaskRunsRepo.listBySubtask(st.id).at(-1)?.verifyExitCode ?? null)})`,
     )
     .join('\n');
+  const decisionsText = formatDeliberateDecisionsPromptBlock(
+    deps.deliberateDecisionsRepo?.listByWorkspace(plan.workspaceId, { status: 'active' }),
+  );
   const prompt = [
     '[MAKER Cold-Start Cross-Family Adversarial Review]',
     'Output ONLY JSON: {"verdict":"approved"|"blocked","blockers":[{"category":string,"file":string,"line":number,"narrowFix":string}]}.',
@@ -345,6 +351,7 @@ export async function runAdversarialReviewGate(
     input.deliverySummary ? `Delivery Summary: ${input.deliverySummary.slice(0, 1200)}` : '',
     input.verificationNotes ? `Verification Notes: ${input.verificationNotes.slice(0, 800)}` : '',
     `### RequirementCard\n${cardText}`,
+    decisionsText,
     `### Subtask Verification\n${verifyText || '(None)'}`,
     `### Changed Files\n${diff.files.map((f) => `- ${f.path} (+${String(f.additions)}/-${String(f.deletions)})`).join('\n') || '(None)'}`,
     `### Git Diff (baseRef...HEAD)\n${(diff.unifiedDiff ?? '(diff unavailable)').slice(0, 24_000)}`,

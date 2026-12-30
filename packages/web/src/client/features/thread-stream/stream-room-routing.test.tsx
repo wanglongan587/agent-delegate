@@ -1150,7 +1150,10 @@ describe('Step 2B-2 · 对话共轴流、ExecutionSpine 摘要、同源状态、
         '.delegation-spine-section .ui-execution-spine',
       ) as HTMLButtonElement;
       assert.ok(spineBtn);
-      // 折叠
+      // /poteto-mode 默认折叠运行态；先展开再手动折叠以锁定用户折叠偏好
+      if (spineBtn.getAttribute('aria-expanded') === 'false') {
+        await dom.click(spineBtn);
+      }
       await dom.click(spineBtn);
       assert.equal(spineBtn.getAttribute('aria-expanded'), 'false');
       assert.equal(dom.container.querySelector('.delegation-folded-attention'), null);

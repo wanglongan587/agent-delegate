@@ -9,7 +9,10 @@ import { scheduleLocalReview } from './local-delegation-review.js';
 import { finalizeSubtaskFailureImpl } from './subtask-failure.js';
 import { isExecutionSource } from '../routing/delegation-policy.js';
 import { materials, taskBrief } from './task-context.js';
-import { resolveTurnImagesFromAttachments } from './planner-wakeup-prompt.js';
+import {
+  buildSubtaskExecutorPrompt,
+  resolveTurnImagesFromAttachments,
+} from './planner-wakeup-prompt.js';
 import { planReferences } from './executor-record.js';
 import {
   CanonicalAgentEventSchema,
@@ -35,7 +38,6 @@ import {
   DEFAULT_SUBTASK_RUN_TIMEOUT_MS,
 } from './dag-orchestrator-types.js';
 import { emitHighRiskFuseInterrupt } from './high-risk-fuse-interrupt.js';
-import { buildSubtaskExecutorPrompt } from './planner-wakeup-prompt.js';
 import { resolveUpstreamReadonlyPaths, verifySubtaskScopePaths } from './subtask-readonly-paths.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS, summarizeCompletionText } from '../../ports/worktree.js';
 
@@ -168,10 +170,9 @@ export async function runSubtaskLifecycleImpl(
     }
   }
 
-  const requirementCard =
-    plan.requirementCardId !== null
-      ? (ctx.requirementCardsRepo?.findById(plan.requirementCardId) ?? null)
-      : null;
+  const requirementCard = plan.requirementCardId
+    ? (ctx.requirementCardsRepo?.findById(plan.requirementCardId) ?? null)
+    : null;
   const references = ctx.currentGroup?.(plan.workspaceId)?.classifierConfig.sources
     ? planReferences(ctx.messagesRepo, plan)
     : [];
@@ -180,10 +181,14 @@ export async function runSubtaskLifecycleImpl(
     plan.plannerChannelId,
     references,
   );
+  const deliberateDecisions = ctx.deliberateDecisionsRepo?.listByWorkspace(plan.workspaceId, {
+    status: 'active',
+  });
   const prompt =
     buildSubtaskExecutorPrompt({
       subtask,
       requirementCard,
+      ...(deliberateDecisions ? { deliberateDecisions } : {}),
       isFreshContextReset,
       diffStatLines,
       latestPriorRun,
@@ -273,18 +278,14 @@ export async function runSubtaskLifecycleImpl(
         planId: plan.id,
         roleCode,
         worktreeSnapshotId: effectiveWorktreeSnapshotId,
-        ...(effectiveWorktreeSnapshotId !== null
-          ? { snapshotId: effectiveWorktreeSnapshotId }
-          : {}),
+        ...(effectiveWorktreeSnapshotId ? { snapshotId: effectiveWorktreeSnapshotId } : {}),
         allowWholeWorkspace: subtask.allowPaths.length === 0,
         ...(readonlyPaths.length > 0 ? { readonlyPaths } : {}),
         isolationMode: effectiveIsolationMode,
         worktreePath: effectiveWorktreePath,
         ...(isEphemeral ? { personaPromptOverride: subtask.ephemeralSpec!.personaPrompt } : {}),
         onProcessSpawned: (info) => {
-          if (!ctx.isStoreOpen()) {
-            return;
-          }
+          if (!ctx.isStoreOpen()) return;
           try {
             if (step) ctx.ledger?.advance(step, { processId: info.processRunId });
             ctx.subtaskRunsRepo.update(subtaskRun.id, { processRunId: info.processRunId });
