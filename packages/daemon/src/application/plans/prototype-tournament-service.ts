@@ -6,12 +6,8 @@ import type * as R from '../../ports/repositories.js';
 import type { EventBusFullPort } from '../../ports/runtime.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
-import {
-  DEFAULT_WORKTREE_MAX_SLOTS,
-  type PrototypeTournamentWorktreePort,
-  type TournamentWorktreeSlot,
-  type WorktreeSnapshotServicePort,
-} from '../../ports/worktree.js';
+import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
+import type * as W from '../../ports/worktree.js';
 import type { DriverRunService } from '../runs/index.js';
 
 interface PrototypeTournamentServiceDeps {
@@ -24,43 +20,40 @@ interface PrototypeTournamentServiceDeps {
     prototypeTournaments: R.PrototypeTournamentsRepositoryPort;
     worktreeSnapshots?: R.WorktreeSnapshotsRepositoryPort;
   };
-  worktreeSnapshotService?: WorktreeSnapshotServicePort;
-  tournamentWorktree: PrototypeTournamentWorktreePort;
+  worktreeSnapshotService?: W.WorktreeSnapshotServicePort;
+  tournamentWorktree: W.PrototypeTournamentWorktreePort;
   driverRunService: DriverRunService;
   eventBus: EventBusFullPort;
   isStoreOpen?: () => boolean;
 }
-
 type Active = {
   ctrl: AbortController;
   runs: Set<string>;
   done?: Promise<void>;
-  discardRequested?: boolean;
   discardPromise?: Promise<C.DiscardTournamentResponse>;
   finalizePromise?: Promise<{ tournament: C.PrototypeTournament }>;
 };
 function fail(status: number, code: string, msg: string): never {
   throw new DaemonServiceError(status, code, msg);
 }
-const rethrowWorktreeError = (e: unknown): never => {
+const rethrowWt = (e: unknown): never => {
   if (e instanceof WorktreeManagerError)
     throw new DaemonServiceError(e.statusCode, e.code, e.message, { details: e.details, cause: e });
   throw e;
 };
 function parse<T>(
-  s: { safeParse: (v: unknown) => { success: boolean; data?: T; error?: { issues?: unknown } } },
+  s: { safeParse: (v: unknown) => { success: boolean; data?: T } },
   raw: unknown,
   code: string,
 ): T {
   const p = s.safeParse(raw);
-  if (p.success && p.data !== undefined) return p.data;
-  throw new DaemonServiceError(400, code, `Invalid ${code.toLowerCase()}.`, {
-    details: p.error?.issues,
-  });
+  if (!p.success || p.data === undefined) fail(400, code, code);
+  return p.data;
 }
 const fmt = (c: C.TournamentCandidate) =>
   `${c.displayName} (${c.modelFamily}, net ${c.netLines}, ${c.durationMs ?? 0}ms, verify=${c.verifyExitCode ?? 'n/a'})`;
 const iso = () => new Date().toISOString();
+const noop = () => undefined;
 
 export class PrototypeTournamentService {
   private readonly active = new Map<string, Active>();
@@ -70,20 +63,19 @@ export class PrototypeTournamentService {
   private disposed = false;
   constructor(private readonly d: PrototypeTournamentServiceDeps) {}
 
-  private withWsSlotQueue<T>(wsId: string, fn: () => Promise<T>): Promise<T> {
-    const run = (this.wsSlotQueue.get(wsId) ?? Promise.resolve()).then(fn, fn);
-    const tail = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.wsSlotQueue.set(wsId, tail);
-    return run.finally(() => this.wsSlotQueue.get(wsId) === tail && this.wsSlotQueue.delete(wsId));
+  private chk() {
+    if (this.disposed) fail(503, 'TOURNAMENT_DISPOSED', 'Service disposed.');
+  }
+  private withWsSlotQueue<T>(id: string, fn: () => Promise<T>): Promise<T> {
+    const run = (this.wsSlotQueue.get(id) ?? Promise.resolve()).then(fn, fn);
+    const tail = run.then(noop, noop);
+    this.wsSlotQueue.set(id, tail);
+    return run.finally(() => this.wsSlotQueue.get(id) === tail && this.wsSlotQueue.delete(id));
   }
   private track<T>(p: Promise<T>): Promise<T> {
     this.inflightCreates.add(p);
     return p.finally(() => this.inflightCreates.delete(p));
   }
-
   private open = () => this.d.isStoreOpen?.() ?? true;
   private emit(t: C.PrototypeTournament) {
     try {
@@ -103,11 +95,17 @@ export class PrototypeTournamentService {
     if (t) this.emit(t);
     return t ?? fb;
   }
+  private get(id: string) {
+    return (
+      this.d.repos.prototypeTournaments.findById(id) ??
+      fail(404, 'TOURNAMENT_NOT_FOUND', 'Not found.')
+    );
+  }
   private patchCand(tid: string, cid: string, p: Partial<C.TournamentCandidate>) {
-    const cur = this.open() ? this.d.repos.prototypeTournaments.findById(tid) : null;
-    if (cur)
+    const t = this.open() ? this.d.repos.prototypeTournaments.findById(tid) : null;
+    if (t)
       this.save(tid, {
-        candidates: cur.candidates.map((c) => (c.candidateId === cid ? { ...c, ...p } : c)),
+        candidates: t.candidates.map((c) => (c.candidateId === cid ? { ...c, ...p } : c)),
       });
   }
   private ws(id: string, git = false) {
@@ -118,7 +116,6 @@ export class PrototypeTournamentService {
       fail(400, 'NOT_GIT_BOUND', 'Workspace is not Git-bound.');
     return ws;
   }
-
   private pickAgents(ids: readonly string[]) {
     if (new Set(ids).size !== ids.length)
       fail(400, 'SAME_FAMILY_TOURNAMENT_NOT_ALLOWED', 'Duplicate candidate.');
@@ -141,35 +138,34 @@ export class PrototypeTournamentService {
   private async runCand(
     trn: C.PrototypeTournament,
     body: C.CreateTournamentRequestInput,
-    slot: TournamentWorktreeSlot,
+    slot: W.TournamentWorktreeSlot,
     ag: C.RosterAgent,
     entry: Active,
   ) {
     const tid = trn.id,
       cid = slot.candidateId,
       sid = `trn_${tid}_${cid}`,
-      t0 = Date.now();
-    const runs = this.d.driverRunService,
-      wt = this.d.tournamentWorktree,
-      cwd = slot.worktreePath;
+      t0 = Date.now(),
+      runs = this.d.driverRunService,
+      cwd = slot.worktreePath,
+      sig = entry.ctrl.signal;
     let runId: string | null = null,
       patch: Partial<C.TournamentCandidate> = { status: 'failed' };
     try {
-      if (entry.ctrl.signal.aborted || this.disposed) throw new Error('Aborted.');
-      const { channelId, prompt, timeoutMs, verifyCommand: cmd } = body;
+      if (sig.aborted || this.disposed) throw new Error('Aborted.');
       const req = {
         workspaceId: trn.workspaceId,
-        channelId,
+        channelId: body.channelId,
         rosterAgentId: ag.id,
         adapterId: ag.adapterId,
         model: ag.model ?? undefined,
         sessionId: sid,
-        prompt,
+        prompt: body.prompt,
         cwd,
         workspaceBound: true,
         readOnly: false,
         allowPaths: [] as string[],
-        timeoutMs,
+        timeoutMs: body.timeoutMs,
       };
       const opts = {
         mcpSessionRole: 'executor',
@@ -181,24 +177,30 @@ export class PrototypeTournamentService {
       runId = (await runs.create(req, opts)).runId;
       entry.runs.add(runId);
       this.patchCand(tid, cid, { status: 'running', runId });
-      if (entry.ctrl.signal.aborted || this.disposed) await runs.abort(runId).catch(() => {});
+      if (sig.aborted || this.disposed) await runs.abort(runId).catch(noop);
+      const ev = this.d.tournamentWorktree;
       const c = await runs.waitForRun(runId),
         sum = c.text.trim() || null,
-        sig = entry.ctrl.signal;
-      const st = c.status === 'aborted' ? 'aborted' : 'failed';
-      if (c.status === 'completed') {
-        const ev = await wt.evaluateCandidate(tid, slot, cmd, timeoutMs, sig);
-        patch = { status: 'completed', summary: sum, ...ev };
-      } else patch = { status: st, summary: sum, errorMessage: c.error ?? `Run ${c.status}` };
+        res =
+          c.status === 'completed'
+            ? await ev.evaluateCandidate(tid, slot, body.verifyCommand, body.timeoutMs, sig)
+            : null;
+      patch = res
+        ? { status: 'completed', summary: sum, ...res }
+        : {
+            status: c.status === 'aborted' ? 'aborted' : 'failed',
+            summary: sum,
+            errorMessage: c.error ?? `Run ${c.status}`,
+          };
     } catch (e) {
       patch = {
-        status: entry.ctrl.signal.aborted ? 'aborted' : 'failed',
+        status: sig.aborted ? 'aborted' : 'failed',
         errorMessage: e instanceof Error ? e.message : String(e),
       };
     } finally {
       this.patchCand(tid, cid, { ...patch, durationMs: Math.max(0, Date.now() - t0) });
       if (runId) entry.runs.delete(runId);
-      await runs.disposeSession(sid).catch(() => {});
+      await runs.disposeSession(sid).catch(noop);
     }
   }
 
@@ -211,13 +213,14 @@ export class PrototypeTournamentService {
   }
 
   async createAndRunTournament(workspaceId: string, rawInput: unknown) {
-    if (this.disposed) fail(503, 'TOURNAMENT_DISPOSED', 'Service disposed.');
+    this.chk();
     const r = this.d.repos,
+      pt = r.prototypeTournaments,
       ws = this.ws(workspaceId, true),
-      repoPath = ws.repoPath!;
+      rp = ws.repoPath!;
     const body = parse(C.CreateTournamentRequestSchema, rawInput, 'INVALID_BODY'),
       ch = r.channels.findById(body.channelId);
-    if (!ch || ch.workspaceId !== ws.id) return fail(404, 'CHANNEL_NOT_FOUND', 'Channel missing.');
+    if (!ch || ch.workspaceId !== ws.id) fail(404, 'CHANNEL_NOT_FOUND', 'Channel missing.');
     if (body.planId != null && r.executionPlans.findById(body.planId)?.workspaceId !== ws.id)
       fail(404, 'PLAN_NOT_FOUND', 'ExecutionPlan not found.');
     const picked = this.pickAgents(body.candidateAgentIds),
@@ -227,13 +230,13 @@ export class PrototypeTournamentService {
     return this.track(
       (async () => {
         const { slots, trn, entry } = await this.withWsSlotQueue(ws.id, async () => {
-          if (this.disposed) fail(503, 'TOURNAMENT_DISPOSED', 'Service disposed.');
-          const liveSlots = r.prototypeTournaments
-            .listByWorkspace(ws.id)
-            .filter((t) => t.status === 'running' || t.status === 'ready')
-            .reduce((n, t) => n + t.candidates.length, 0);
-          const cap = DEFAULT_WORKTREE_MAX_SLOTS - picked.length - liveSlots;
-          if (snap) await snap.enforceRollingRetentionLimit(ws.id, Math.max(0, cap), { repoPath });
+          this.chk();
+          let live = 0;
+          for (const t of pt.listByWorkspace(ws.id))
+            if (t.status === 'running' || t.status === 'ready') live += t.candidates.length;
+          const cap = DEFAULT_WORKTREE_MAX_SLOTS - picked.length - live;
+          if (snap)
+            await snap.enforceRollingRetentionLimit(ws.id, Math.max(0, cap), { repoPath: rp });
           const prot = snap
             ? (r.worktreeSnapshots?.listActiveLru(ws.id) ?? []).filter(
                 (s) => snap.isSnapshotProtected(s).protected,
@@ -241,25 +244,15 @@ export class PrototypeTournamentService {
             : 0;
           if (prot > cap) fail(409, 'WORKTREE_SLOTS_EXHAUSTED', 'Worktree slots exhausted.');
           const cids = picked.map((_, i) => `cand_${i + 1}`),
-            branch = body.targetBranch ?? ws.defaultBranch ?? undefined;
-          const slots = await wt
-            .prepareCandidateWorktrees(tid, repoPath, cids, branch, ws.worktreeInclude)
-            .catch(rethrowWorktreeError);
+            br = body.targetBranch ?? ws.defaultBranch ?? undefined,
+            slots = await wt
+              .prepareCandidateWorktrees(tid, rp, cids, br, ws.worktreeInclude)
+              .catch(rethrowWt);
           if (this.disposed) {
-            await wt.cleanupTournamentWorktrees(tid, repoPath, slots).catch(() => []);
-            fail(503, 'TOURNAMENT_DISPOSED', 'Service disposed.');
+            await wt.cleanupTournamentWorktrees(tid, rp, slots).catch(() => []);
+            this.chk();
           }
-          const candidates = slots.map((s, i) =>
-            C.TournamentCandidateSchema.parse({
-              ...s,
-              rosterAgentId: picked[i]!.ag.id,
-              displayName: picked[i]!.ag.displayName,
-              adapterId: picked[i]!.ag.adapterId,
-              model: picked[i]!.ag.model ?? null,
-              modelFamily: picked[i]!.fam,
-            }),
-          );
-          const trn = r.prototypeTournaments.create({
+          const trn = pt.create({
             id: tid,
             workspaceId: ws.id,
             channelId: ch.id,
@@ -268,7 +261,16 @@ export class PrototypeTournamentService {
             prompt: body.prompt,
             baseRef: slots[0]!.baseCommit,
             status: 'running',
-            candidates,
+            candidates: slots.map((s, i) =>
+              C.TournamentCandidateSchema.parse({
+                ...s,
+                rosterAgentId: picked[i]!.ag.id,
+                displayName: picked[i]!.ag.displayName,
+                adapterId: picked[i]!.ag.adapterId,
+                model: picked[i]!.ag.model ?? null,
+                modelFamily: picked[i]!.fam,
+              }),
+            ),
           });
           this.emit(trn);
           const entry: Active = { ctrl: new AbortController(), runs: new Set() };
@@ -277,19 +279,16 @@ export class PrototypeTournamentService {
         });
         entry.done = Promise.allSettled(
           slots.map((s, i) => this.runCand(trn, body, s, picked[i]!.ag, entry)),
-        ).then(() => undefined);
+        ).then(noop);
         try {
           await entry.done;
-          if (entry.discardRequested && entry.discardPromise)
-            return { tournament: (await entry.discardPromise).tournament };
+          if (entry.discardPromise) return { tournament: (await entry.discardPromise).tournament };
           entry.finalizePromise = this.lock(tid, async () => {
-            const cur = this.open() ? r.prototypeTournaments.findById(tid) : null;
+            const cur = this.open() ? pt.findById(tid) : null;
             if (!cur || cur.status === 'discarded') return { tournament: cur ?? trn };
-            const aborted = this.disposed || entry.ctrl.signal.aborted;
-            if (aborted) await this.cleanWt(repoPath, cur);
-            return {
-              tournament: this.save(tid, { status: aborted ? 'discarded' : 'ready' }, cur) ?? cur,
-            };
+            const status = this.disposed || entry.ctrl.signal.aborted ? 'discarded' : 'ready';
+            if (status === 'discarded') await this.cleanWt(rp, cur);
+            return { tournament: this.save(tid, { status }, cur) ?? cur };
           });
           return await entry.finalizePromise;
         } finally {
@@ -307,11 +306,7 @@ export class PrototypeTournamentService {
   private async lock<T>(tid: string, fn: () => Promise<T>): Promise<T> {
     if (this.mutating.has(tid)) fail(409, 'TOURNAMENT_BUSY', 'Tournament operation in progress.');
     this.mutating.add(tid);
-    try {
-      return await fn();
-    } finally {
-      this.mutating.delete(tid);
-    }
+    return fn().finally(() => this.mutating.delete(tid));
   }
 
   async promoteCandidate(tournamentId: string, rawInput: unknown) {
@@ -319,8 +314,7 @@ export class PrototypeTournamentService {
       body = parse(C.PromoteTournamentRequestSchema, rawInput, 'INVALID_BODY');
     return this.lock(tid, async () => {
       const r = this.d.repos,
-        trn =
-          r.prototypeTournaments.findById(tid) ?? fail(404, 'TOURNAMENT_NOT_FOUND', 'Not found.');
+        trn = this.get(tid);
       if (trn.status !== 'ready')
         fail(409, 'INVALID_TOURNAMENT_STATUS', `Tournament is "${trn.status}".`);
       const win =
@@ -331,12 +325,11 @@ export class PrototypeTournamentService {
       const ws = this.ws(trn.workspaceId, true),
         rp = ws.repoPath!,
         br = ws.defaultBranch ?? undefined,
-        wt = this.d.tournamentWorktree;
-      const merge = await wt
-        .promoteCandidateToTarget(trn.id, win, rp, trn.baseRef, br, body)
-        .catch(rethrowWorktreeError);
+        merge = await this.d.tournamentWorktree
+          .promoteCandidateToTarget(trn.id, win, rp, trn.baseRef, br, body)
+          .catch(rethrowWt);
       const rej = trn.candidates.filter((c) => c.candidateId !== win.candidateId),
-        rec = r.deliberateDecisions && rej.length > 0 ? 1 : 0;
+        rec = r.deliberateDecisions && rej.length ? 1 : 0;
       if (rec)
         r.deliberateDecisions!.upsert({
           workspaceId: ws.id,
@@ -349,10 +342,9 @@ export class PrototypeTournamentService {
           updatedAt: iso(),
         });
       await this.cleanWt(rp, trn);
-      const wId = win.candidateId;
-      const tournament =
-        this.save(trn.id, { status: 'promoted', winnerCandidateId: wId }, trn) ?? trn;
-      return { tournament, promotedCandidateId: wId, ...merge, recordedDecisionCount: rec };
+      const wId = win.candidateId,
+        t = this.save(trn.id, { status: 'promoted', winnerCandidateId: wId }, trn) ?? trn;
+      return { tournament: t, promotedCandidateId: wId, ...merge, recordedDecisionCount: rec };
     });
   }
 
@@ -365,32 +357,29 @@ export class PrototypeTournamentService {
       if (cur) {
         cur.ctrl.abort();
         await Promise.allSettled([...cur.runs].map((rid) => this.d.driverRunService.abort(rid)));
-        await cur.done?.catch(() => {});
-        await cur.finalizePromise?.catch(() => {});
+        await cur.done?.catch(noop);
+        await cur.finalizePromise?.catch(noop);
       }
       return this.lock(tid, async () => {
-        const r = this.d.repos,
-          trn =
-            r.prototypeTournaments.findById(tid) ?? fail(404, 'TOURNAMENT_NOT_FOUND', 'Not found.');
+        const trn = this.get(tid);
         if (trn.status === 'promoted' || trn.status === 'discarded')
           fail(409, 'INVALID_TOURNAMENT_STATUS', `Tournament is "${trn.status}".`);
-        const cleaned = await this.cleanWt(r.workspaces.findById(trn.workspaceId)?.repoPath, trn);
+        const rp = this.d.repos.workspaces.findById(trn.workspaceId)?.repoPath;
+        const cleaned = await this.cleanWt(rp, trn);
         return {
           tournament: this.save(trn.id, { status: 'discarded' }, trn) ?? trn,
           cleanedWorktreePaths: [...cleaned],
         };
       });
     };
-    if (!cur) return work();
-    cur.discardRequested = true;
-    return (cur.discardPromise = work());
+    return cur ? (cur.discardPromise = work()) : work();
   }
 
   abortAll() {
     this.disposed = true;
     for (const e of this.active.values()) {
       e.ctrl.abort();
-      for (const r of e.runs) void this.d.driverRunService.abort(r).catch(() => {});
+      for (const r of e.runs) void this.d.driverRunService.abort(r).catch(noop);
     }
   }
   async dispose() {

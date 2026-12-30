@@ -1,10 +1,7 @@
 import type * as C from '@agent-delegate/contracts';
 import { type ReactElement, useEffect, useState } from 'react';
 import { ApiClientError } from '../../../shared/api/api-client.js';
-import {
-  getSharedApiClient,
-  registerDomainEventListener,
-} from '../../../shared/state/app-store.js';
+import * as S from '../../../shared/state/app-store.js';
 import { Button } from '../../../shared/ui/index.js';
 
 interface Props {
@@ -29,15 +26,15 @@ const meta = (c: C.TournamentCandidate) => {
   const v =
     c.verifyExitCode === null
       ? '未运行'
-      : c.verifyExitCode === 0
-        ? '通过 (0)'
-        : `失败 (${c.verifyExitCode})`;
+      : c.verifyExitCode
+        ? `失败 (${c.verifyExitCode})`
+        : '通过 (0)';
   return `净增行: ${n} (+${c.additions}/-${c.deletions}, ${c.filesChanged}文件) · 耗时: ${c.durationMs ?? '—'}ms · 测试: ${v}`;
 };
 
 export function PrototypeTournamentPanel(p: Props): ReactElement {
   const enabled = p.rosterAgents.filter((a) => a.enabled);
-  const api = getSharedApiClient();
+  const api = S.getSharedApiClient();
   const [trns, setTrns] = useState(p.initialTournaments ?? []);
   const [f, setF] = useState({ title: '', prompt: '', verify: '' });
   const [sel, setSel] = useState<readonly string[]>(() => enabled.slice(0, 2).map((a) => a.id));
@@ -48,21 +45,17 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
 
   useEffect(() => {
     let dead = false;
-    if (p.autoFetch) {
-      api
-        .listTournaments(p.workspaceId)
-        .then((r) => !dead && setTrns(r.tournaments))
-        .catch((e) => !dead && setErr(String(e)));
-    }
-    const off = registerDomainEventListener((ev) => {
+    if (p.autoFetch)
+      api.listTournaments(p.workspaceId).then(
+        (r) => !dead && setTrns(r.tournaments),
+        (e) => !dead && setErr(String(e)),
+      );
+    const off = S.registerDomainEventListener((ev) => {
       const t = (ev.payload as { tournament?: C.PrototypeTournament } | null)?.tournament;
       if (ev.event_type === 'tournament.updated' && t?.workspaceId === p.workspaceId)
         setTrns((q) => upsert(q, t));
     });
-    return () => {
-      dead = true;
-      off();
-    };
+    return () => ((dead = true), off());
   }, [p.workspaceId, p.autoFetch]);
 
   const run = (
@@ -73,14 +66,12 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
     setBusy((q) => ({ ...q, [key]: true }));
     setErr(null);
     void fn()
-      .then((r) => {
-        setFuse(null);
-        setTrns((q) => upsert(q, r.tournament));
-      })
-      .catch((e) => {
-        if (!(e instanceof ApiClientError && onFuse?.(e)))
-          setErr(e instanceof Error ? e.message : '操作失败。');
-      })
+      .then(
+        (r) => (setFuse(null), setTrns((q) => upsert(q, r.tournament))),
+        (e) =>
+          !(e instanceof ApiClientError && onFuse?.(e)) &&
+          setErr(e instanceof Error ? e.message : '操作失败。'),
+      )
       .finally(() => setBusy((q) => ({ ...q, [key]: false })));
   };
   const b = (t: string, fn: () => void, v: 'primary' | 'danger' | 'ghost' = 'ghost', d = false) => (
@@ -88,33 +79,23 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
       {t}
     </Button>
   );
-  const field = (k: 'title' | 'verify', label: string, ph: string, cls = '') => (
-    <input
-      aria-label={label}
-      className={`text-input${cls}`}
-      placeholder={ph}
-      value={f[k]}
-      onChange={(e) => setF({ ...f, [k]: e.target.value })}
-    />
-  );
   const launch = () => {
     const title = f.title.trim(),
       prompt = f.prompt.trim();
     if (sel.length < 2 || sel.length > 3 || !title || !prompt)
       return setErr('请填写标题、提示词并选择 2–3 个不同模型族的执行者。');
-    const body = {
-      channelId: p.channelId,
-      planId: p.planId ?? null,
-      title,
-      prompt,
-      candidateAgentIds: [...sel],
-      verifyCommand: f.verify.trim() || null,
-    };
-    run('launch', async () => {
-      const r = await api.createTournament(p.workspaceId, body);
-      setF((q) => ({ ...q, title: '', prompt: '' }));
-      return r;
-    });
+    run('launch', () =>
+      api
+        .createTournament(p.workspaceId, {
+          channelId: p.channelId,
+          planId: p.planId ?? null,
+          title,
+          prompt,
+          candidateAgentIds: [...sel],
+          verifyCommand: f.verify.trim() || null,
+        })
+        .then((r) => (setF((q) => ({ ...q, title: '', prompt: '' })), r)),
+    );
   };
   const promote = (tid: string, cid: string, fp?: string) =>
     run(
@@ -130,18 +111,21 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
         return e.code === 'HIGH_RISK_DIFF_FUSE' && hr ? (setFuse([tid, cid, hr]), true) : false;
       },
     );
-  const toggle = (id: string) =>
-    setSel((q) => (q.includes(id) ? q.filter((x) => x !== id) : q.length >= 3 ? q : [...q, id]));
-  const onP = (e: { target: { value: string } }) => setF({ ...f, prompt: e.target.value });
-
+  const field = (k: 'title' | 'verify', label: string, ph: string, cls = '') => (
+    <input
+      aria-label={label}
+      className={`text-input${cls}`}
+      placeholder={ph}
+      value={f[k]}
+      onChange={(e) => setF({ ...f, [k]: e.target.value })}
+    />
+  );
   const cand = (t: C.PrototypeTournament, c: C.TournamentCandidate) => {
     const k = `${t.id}:${c.candidateId}`,
       win = t.winnerCandidateId === c.candidateId,
-      open = openDiff === k;
-    const pre = open && c.unifiedDiff ? c.unifiedDiff : c.diffSummary;
-    const warn = c.highRiskFuseTriggered
-      ? `触发高风险熔断 ${c.errorMessage ?? ''}`
-      : c.errorMessage;
+      open = openDiff === k,
+      pre = open && c.unifiedDiff ? c.unifiedDiff : c.diffSummary,
+      warn = c.highRiskFuseTriggered ? `触发高风险熔断 ${c.errorMessage ?? ''}` : c.errorMessage;
     return (
       <div key={c.candidateId} className={`tournament-candidate-col${win ? ' is-winner' : ''}`}>
         <div>
@@ -158,8 +142,11 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
       </div>
     );
   };
-  const ackFuse = () => fuse && promote(fuse[0], fuse[1], fuse[2].fingerprint);
-  const noLaunch = Boolean(busy['launch']) || sel.length < 2 || sel.length > 3;
+  const ack = () => fuse && promote(fuse[0], fuse[1], fuse[2].fingerprint);
+  const drop = (id: string) => () => run(id, () => api.discardTournament(id, {}));
+  const noGo = Boolean(busy['launch']) || sel.length < 2 || sel.length > 3;
+  const toggle = (id: string) =>
+    setSel((q) => (q.includes(id) ? q.filter((x) => x !== id) : q.length >= 3 ? q : [...q, id]));
 
   return (
     <section className="flat-section" role="region" aria-label="跨模型原型锦标赛">
@@ -182,7 +169,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
         rows={2}
         placeholder="描述待并发探索的原型需求……"
         value={f.prompt}
-        onChange={onP}
+        onChange={(e) => setF({ ...f, prompt: e.target.value })}
       />
       <div className="row-wrap">
         {enabled.map((a) => (
@@ -191,7 +178,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
             {a.displayName} ({a.model ?? a.adapterId})
           </label>
         ))}
-        {b(`发起 2–3 路竞速 (${sel.length})`, launch, 'primary', noLaunch)}
+        {b(`发起 2–3 路竞速 (${sel.length})`, launch, 'primary', noGo)}
       </div>
       {fuse && (
         <div role="alert" className="surface-card warning">
@@ -200,7 +187,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
             {fuse[2].hits.map((h) => `${h.category}:${h.filePath}`).join(', ')}
           </div>
           <div className="row-wrap">
-            {b('确认风险并合入', ackFuse, 'danger', Boolean(busy[fuse[0]]))}
+            {b('确认风险并合入', ack, 'danger', Boolean(busy[fuse[0]]))}
             {b('取消', () => setFuse(null))}
           </div>
         </div>
@@ -212,12 +199,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
               <strong>{t.title}</strong> <span className="chip">{LBL[t.status]}</span>
             </span>
             {(t.status === 'running' || t.status === 'ready') &&
-              b(
-                '全部丢弃',
-                () => run(t.id, () => api.discardTournament(t.id, {})),
-                'danger',
-                Boolean(busy[t.id]),
-              )}
+              b('全部丢弃', drop(t.id), 'danger', Boolean(busy[t.id]))}
           </div>
           <div className="tournament-compare-grid">{t.candidates.map((c) => cand(t, c))}</div>
         </div>

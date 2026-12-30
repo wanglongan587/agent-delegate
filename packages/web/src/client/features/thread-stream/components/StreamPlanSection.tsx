@@ -99,9 +99,8 @@ export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {
   } = props;
 
   const pendingPermissions = useAppStore((s) => s.pendingPermissions);
-  const wsKind = useAppStore(
-    (s) => s.workspaces.find((w) => w.id === activeChannel.workspaceId)?.kind,
-  );
+  const wid = activeChannel.workspaceId;
+  const wsKind = useAppStore((s) => s.workspaces.find((w) => w.id === wid)?.kind);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const permLifecycle = useInboxBridgeStore((s) => s.permissionLifecycleById);
   const cards = useRoomCardsStore((s) => s.cardsByChannelId)[activeChannel.id] ?? [];
@@ -109,11 +108,9 @@ export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {
   useEffect(() => {
     setTrn(null);
     return registerDomainEventListener((e) => {
-      const t =
-        e.event_type === 'tournament.updated'
-          ? (e.payload as { tournament?: PrototypeTournament } | null)?.tournament
-          : null;
-      if (t?.channelId === activeChannel.id) setTrn((q) => (q === 'off' ? 'off' : t));
+      const t = (e.payload as { tournament?: PrototypeTournament } | null)?.tournament;
+      if (e.event_type === 'tournament.updated' && t?.channelId === activeChannel.id)
+        setTrn((q) => (q === 'off' ? 'off' : t));
     });
   }, [activeChannel.id]);
   const showTrn = trn !== null && trn !== 'off';

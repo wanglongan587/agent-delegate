@@ -3,7 +3,6 @@ import type * as P from '../../../ports/repositories-plans.js';
 import { parseJsonColumn, type SqliteStoreLike } from '../row-normalizer.js';
 
 type Row = Record<string, unknown>;
-const TBL = 'prototype_tournaments';
 const COLS =
   'id, workspace_id, channel_id, plan_id, title, prompt, base_ref, status, candidates_json, winner_candidate_id, created_at, updated_at';
 
@@ -33,33 +32,27 @@ export class PrototypeTournamentsRepository implements P.PrototypeTournamentsRep
       createdAt: t,
       updatedAt: inp.updatedAt ?? t,
     });
-    const q = `INSERT INTO ${TBL} (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-    this.store.run(
-      q,
-      p.id,
-      p.workspaceId,
-      p.channelId,
-      p.planId,
-      p.title,
-      p.prompt,
-      p.baseRef,
+    const q = `INSERT INTO prototype_tournaments (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const a = [p.id, p.workspaceId, p.channelId, p.planId, p.title, p.prompt, p.baseRef];
+    const b = [
       p.status,
       JSON.stringify(p.candidates),
       p.winnerCandidateId,
       p.createdAt,
       p.updatedAt,
-    );
+    ];
+    this.store.run(q, ...a, ...b);
     return p;
   }
 
   findById(id: string) {
-    const q = `SELECT ${COLS} FROM ${TBL} WHERE id = ?`;
+    const q = `SELECT ${COLS} FROM prototype_tournaments WHERE id = ?`;
     const r = this.store.queryOne<Row>(q, C.EntityIdSchema.parse(id));
     return r ? row(r) : null;
   }
 
   listByWorkspace(wsId: string) {
-    const q = `SELECT ${COLS} FROM ${TBL} WHERE workspace_id = ? ORDER BY created_at DESC, id ASC`;
+    const q = `SELECT ${COLS} FROM prototype_tournaments WHERE workspace_id = ? ORDER BY created_at DESC, id ASC`;
     return this.store.queryAll<Row>(q, C.EntityIdSchema.parse(wsId)).map(row);
   }
 
@@ -68,14 +61,12 @@ export class PrototypeTournamentsRepository implements P.PrototypeTournamentsRep
       const cur = this.findById(id);
       if (!cur) return null;
       const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-      const p = C.PrototypeTournamentSchema.parse({
-        ...cur,
-        ...clean,
-        updatedAt: patch.updatedAt ?? new Date().toISOString(),
-      });
-      const q = `UPDATE ${TBL} SET status = ?, candidates_json = ?, winner_candidate_id = ?, updated_at = ? WHERE id = ?`;
-      const cj = JSON.stringify(p.candidates);
-      this.store.run(q, p.status, cj, p.winnerCandidateId, p.updatedAt, p.id);
+      const updatedAt = patch.updatedAt ?? new Date().toISOString();
+      const p = C.PrototypeTournamentSchema.parse({ ...cur, ...clean, updatedAt });
+      const q =
+        'UPDATE prototype_tournaments SET status = ?, candidates_json = ?, winner_candidate_id = ?, updated_at = ? WHERE id = ?';
+      const args = [p.status, JSON.stringify(p.candidates), p.winnerCandidateId, p.updatedAt, p.id];
+      this.store.run(q, ...args);
       return p;
     });
   }

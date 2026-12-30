@@ -5,17 +5,11 @@ import { assertPathContained } from '../../config/index.js';
 import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import { WorktreeManagerError, type WorktreeManagerErrorCode } from '../../ports/workspace-vcs.js';
-import type {
-  PrototypeTournamentWorktreePort,
-  TournamentWorktreeSlot,
-} from '../../ports/worktree.js';
+import type * as W from '../../ports/worktree.js';
 import { inspectPlanRefHighRiskInputImpl } from './diff-inspector.js';
 import * as P from './worktree-git-parsers.js';
 import { createWorktreeRuntimeContext } from './worktree-git-runner.js';
-import {
-  removeWorktreeAndBranchBestEffort,
-  syncWorktreeIncludesSync,
-} from './worktree-snapshot-gc.js';
+import * as GC from './worktree-snapshot-gc.js';
 import { FALLBACK_GIT_IDENTITY_ARGS, type WorktreeManagerOptions } from './worktree-types.js';
 
 const vid = P.validateSafeEntityId;
@@ -23,7 +17,7 @@ function wtErr(code: WorktreeManagerErrorCode, msg: string, d: Record<string, un
   throw new WorktreeManagerError(409, code, msg, d);
 }
 
-export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWorktreePort {
+export class PrototypeTournamentWorktreeAdapter implements W.PrototypeTournamentWorktreePort {
   private readonly ctx;
   constructor(opts: WorktreeManagerOptions) {
     this.ctx = createWorktreeRuntimeContext(opts);
@@ -49,17 +43,17 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
   ) {
     const tid = vid(tidRaw, 'tournamentId'),
       s = await this.ctx.inspectRepoState(repoPath, targetBranch),
-      root = this.rootDir(tid);
+      root = this.rootDir(tid),
+      slots: W.TournamentWorktreeSlot[] = [];
     fs.mkdirSync(root, { recursive: true });
-    const slots: TournamentWorktreeSlot[] = [];
     try {
       for (const raw of cids) {
         const cid = vid(raw, 'candidateId'),
-          wt = path.join(root, cid);
-        const branchName = P.validateGitBranchName(`tournament/${tid}/${cid}`, 'b', 'INVALID_PATH');
+          wt = path.join(root, cid),
+          branchName = P.validateGitBranchName(`tournament/${tid}/${cid}`, 'b', 'INVALID_PATH');
         assertPathContained(root, wt);
         await this.git(s.gitTopLevel, 'worktree', 'add', '--detach', wt, s.baseCommit);
-        syncWorktreeIncludesSync(s.gitTopLevel, wt, include);
+        GC.syncWorktreeIncludesSync(s.gitTopLevel, wt, include);
         slots.push({ candidateId: cid, worktreePath: wt, branchName, baseCommit: s.baseCommit });
       }
       return slots;
@@ -71,7 +65,7 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
 
   async evaluateCandidate(
     tidRaw: string,
-    slot: TournamentWorktreeSlot,
+    slot: W.TournamentWorktreeSlot,
     command?: string | null,
     timeoutMs?: number,
     signal?: AbortSignal,
@@ -84,22 +78,24 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
       if (!(await this.run(wt, 'diff', '--cached', '--quiet')).ok)
         await this.git(wt, ...FALLBACK_GIT_IDENTITY_ARGS, 'commit', '-m', `chore(trn): ${cid}`);
     }
-    const headCommit = (await this.git(wt, 'rev-parse', '--verify', 'HEAD')).trim();
-    const st = P.parseDiffNumstatZ(
-      await this.git(wt, 'diff', '--numstat', '-z', slot.baseCommit, headCommit),
-    );
+    const headCommit = (await this.git(wt, 'rev-parse', '--verify', 'HEAD')).trim(),
+      st = P.parseDiffNumstatZ(
+        await this.git(wt, 'diff', '--numstat', '-z', slot.baseCommit, headCommit),
+      );
     let additions = 0,
       deletions = 0;
-    const sum = [...st].map(([fp, c]) => {
-      additions += c.additions;
-      deletions += c.deletions;
-      return `${fp} (+${c.additions} -${c.deletions})`;
-    });
-    const raw = await this.git(wt, 'diff', '--no-color', slot.baseCommit, headCommit);
-    const fuse = await this.fuse(wt, slot.baseCommit, headCommit);
-    const envOverrides = { ...this.ctx.getWorktreeSlotEnv(wt).env, NODE_TEST_CONTEXT: undefined };
-    const hits = fuse.hits.map((h) => `${h.category}:${h.filePath}`).join(', ');
-    const ms = timeoutMs ?? this.ctx.hookTimeoutMs;
+    const sum = [...st].map(
+      ([fp, c]) => (
+        (additions += c.additions),
+        (deletions += c.deletions),
+        `${fp} (+${c.additions} -${c.deletions})`
+      ),
+    );
+    const raw = await this.git(wt, 'diff', '--no-color', slot.baseCommit, headCommit),
+      fuse = await this.fuse(wt, slot.baseCommit, headCommit),
+      envOverrides = { ...this.ctx.getWorktreeSlotEnv(wt).env, NODE_TEST_CONTEXT: undefined },
+      hits = fuse.hits.map((h) => `${h.category}:${h.filePath}`).join(', '),
+      ms = timeoutMs ?? this.ctx.hookTimeoutMs;
     const v = fuse.triggered
       ? { exitCode: -2, outputTail: `[HIGH_RISK_DIFF_FUSE] Blocked (${hits}).` }
       : command?.trim()
@@ -135,15 +131,14 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
   ) {
     const tid = vid(tidRaw, 'tournamentId'),
       cid = vid(win.candidateId, 'candidateId'),
-      head = win.headCommit!;
-    const rs = await this.ctx.inspectRepoState(repoPath, targetBranch),
-      top = rs.gitTopLevel;
-    const fuse = await this.fuse(top, win.baseCommit ?? baseRef, head);
-    const ack = opts?.highRiskFuseAck && opts.highRiskFuseFingerprint === fuse.fingerprint;
+      head = win.headCommit!,
+      rs = await this.ctx.inspectRepoState(repoPath, targetBranch),
+      top = rs.gitTopLevel,
+      fuse = await this.fuse(top, win.baseCommit ?? baseRef, head);
+    const fErr = { details: { highRiskFuse: fuse } },
+      ack = opts?.highRiskFuseAck && opts.highRiskFuseFingerprint === fuse.fingerprint;
     if (fuse.triggered && !ack)
-      throw new DaemonServiceError(409, 'HIGH_RISK_DIFF_FUSE', 'Fuse triggered.', {
-        details: { highRiskFuse: fuse },
-      });
+      throw new DaemonServiceError(409, 'HIGH_RISK_DIFF_FUSE', 'Fuse triggered.', fErr);
     if (rs.changedFiles.length > 0)
       wtErr('DIRTY_WORKING_TREE', 'Working tree dirty.', { changedFiles: rs.changedFiles });
     const sym = await this.run(top, 'symbolic-ref', '--short', 'HEAD');
@@ -151,14 +146,15 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
       await this.git(top, 'checkout', rs.targetBranch);
     const msg = opts?.commitMessage ?? `merge(tournament): promote ${cid} from ${tid}`;
     const mArgs = [...FALLBACK_GIT_IDENTITY_ARGS, 'merge', '--no-ff', head, '-m', msg];
-    const res = await this.run(top, ...mArgs);
-    if (!res.ok) {
-      const f = await this.ctx.collectConflictFiles(top);
+    if (!(await this.run(top, ...mArgs)).ok) {
+      const conflictFiles = await this.ctx.collectConflictFiles(top);
       await this.run(top, 'merge', '--abort');
-      wtErr('MERGE_CONFLICT', `Conflict promoting "${cid}".`, { conflictFiles: f });
+      wtErr('MERGE_CONFLICT', `Conflict promoting "${cid}".`, { conflictFiles });
     }
-    const mergedCommit = (await this.git(top, 'rev-parse', '--verify', 'HEAD')).trim();
-    return { mergedCommit, targetBranch: rs.targetBranch };
+    return {
+      mergedCommit: (await this.git(top, 'rev-parse', '--verify', 'HEAD')).trim(),
+      targetBranch: rs.targetBranch,
+    };
   }
 
   async cleanupTournamentWorktrees(
@@ -168,14 +164,14 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
   ) {
     const tid = vid(tidRaw, 'tournamentId'),
       root = this.rootDir(tid),
-      cleaned: string[] = [],
-      rm = removeWorktreeAndBranchBestEffort;
+      cleaned: string[] = [];
     for (const c of cands) {
       const cid = vid(c.candidateId, 'candidateId'),
         wt = c.worktreePath ?? path.join(root, cid),
         br = c.branchName ?? `tournament/${tid}/${cid}`;
       try {
-        if (await rm(this.ctx, repoPath, wt, br)) cleaned.push(path.resolve(wt));
+        if (await GC.removeWorktreeAndBranchBestEffort(this.ctx, repoPath, wt, br))
+          cleaned.push(path.resolve(wt));
       } catch {}
     }
     fs.rmSync(root, { recursive: true, force: true });

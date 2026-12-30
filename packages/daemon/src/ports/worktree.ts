@@ -646,34 +646,33 @@ export interface TournamentWorktreeSlot {
   branchName: string;
   baseCommit: string;
 }
+type CandRef = Pick<TournamentCandidate, 'candidateId' | 'worktreePath' | 'branchName'>;
 export interface PrototypeTournamentWorktreePort {
   prepareCandidateWorktrees(
     tid: string,
-    repoPath: string,
-    candidateIds: readonly string[],
-    targetBranch?: string,
-    worktreeInclude?: readonly string[],
+    repo: string,
+    cids: readonly string[],
+    branch?: string,
+    inc?: readonly string[],
   ): Promise<readonly TournamentWorktreeSlot[]>;
   evaluateCandidate(
     tid: string,
     slot: TournamentWorktreeSlot,
-    verifyCommand?: string | null,
-    commandTimeoutMs?: number,
+    cmd?: string | null,
+    ms?: number,
     signal?: AbortSignal,
   ): Promise<Partial<TournamentCandidate> & { headCommit: string }>;
   promoteCandidateToTarget(
     tid: string,
     win: Pick<TournamentCandidate, 'candidateId' | 'baseCommit' | 'headCommit'>,
-    repoPath: string,
+    repo: string,
     baseRef: string,
-    targetBranch?: string,
+    branch?: string,
     opts?: Omit<PromoteTournamentRequest, 'candidateId'>,
   ): Promise<{ mergedCommit: string; targetBranch: string }>;
   cleanupTournamentWorktrees(
     tid: string,
-    repoPath: string,
-    candidates: ReadonlyArray<
-      Pick<TournamentCandidate, 'candidateId' | 'worktreePath' | 'branchName'>
-    >,
+    repo: string,
+    cands: readonly CandRef[],
   ): Promise<readonly string[]>;
 }

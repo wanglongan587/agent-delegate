@@ -151,18 +151,17 @@ async function readValidatedOptionalBody<T>(
 export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteDefinition[] {
   const defaultMaxBytes = deps.defaultBodyMaxBytes ?? DEFAULT_M5_PLAN_BODY_MAX_BYTES;
   const smallMaxBytes = deps.smallBodyMaxBytes ?? DEFAULT_SMALL_BODY_MAX_BYTES;
-  const trnHandler = (
-    fn: (id: string, body: unknown) => Promise<unknown>,
+  const trnH = (
+    fn: keyof M5PlanRouteDeps['plans'],
     k = 'id',
-    maxBytes = smallMaxBytes,
+    maxBytes = 0,
     allowEmpty = false,
   ): DaemonRouteHandler =>
-    wrapHandler(async (c) =>
-      c.sendJson(
-        200,
-        await fn(requireParamId(c, k, k), await c.readJsonBody<unknown>({ allowEmpty, maxBytes })),
-      ),
-    );
+    wrapHandler(async (c) => {
+      const id = requireParamId(c, k, k);
+      const b = maxBytes ? await c.readJsonBody<unknown>({ allowEmpty, maxBytes }) : undefined;
+      c.sendJson(200, await (deps.plans[fn] as (i: string, body?: unknown) => unknown)(id, b));
+    });
 
   return [
     {
@@ -490,39 +489,25 @@ export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteD
       method: 'GET',
       path: '/api/workspaces/:workspaceId/tournaments',
       auth: 'daemon_bearer',
-      handler: wrapHandler((c) =>
-        c.sendJson(
-          200,
-          deps.plans.listTournaments(requireParamId(c, 'workspaceId', 'workspaceId')),
-        ),
-      ),
+      handler: trnH('listTournaments', 'workspaceId'),
     },
     {
       method: 'POST',
       path: '/api/workspaces/:workspaceId/tournaments',
       auth: 'daemon_bearer',
-      handler: trnHandler(
-        (id, b) => deps.plans.createTournament(id, b),
-        'workspaceId',
-        defaultMaxBytes,
-      ),
+      handler: trnH('createTournament', 'workspaceId', defaultMaxBytes),
     },
     {
       method: 'POST',
       path: '/api/tournaments/:id/promote',
       auth: 'daemon_bearer',
-      handler: trnHandler((id, b) => deps.plans.promoteTournamentCandidate(id, b)),
+      handler: trnH('promoteTournamentCandidate', 'id', smallMaxBytes),
     },
     {
       method: 'POST',
       path: '/api/tournaments/:id/discard',
       auth: 'daemon_bearer',
-      handler: trnHandler(
-        (id, b) => deps.plans.discardTournament(id, b),
-        'id',
-        smallMaxBytes,
-        true,
-      ),
+      handler: trnH('discardTournament', 'id', smallMaxBytes, true),
     },
   ];
 }
