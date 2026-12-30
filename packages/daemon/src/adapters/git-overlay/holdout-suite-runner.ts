@@ -2,149 +2,104 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { HoldoutSuiteReceipt } from '@agent-delegate/contracts';
-import {
-  assertPathContained,
-  ensurePrivateDirectory,
-  getErrnoCode,
-  resolveHoldoutSandboxDir,
-  resolveHoldoutSuitesDir,
-} from '../../config/index.js';
+import * as cfg from '../../config/index.js';
 import type { RunHoldoutSuiteInput } from '../../ports/verification.js';
 import type { WorktreeRuntimeContext } from './worktree-types.js';
 
-function copyRegularTreeNoSymlinks(srcDir: string, dstDir: string): void {
-  ensurePrivateDirectory(dstDir);
+function copyRegularTree(srcDir: string, dstDir: string): void {
+  cfg.ensurePrivateDirectory(dstDir);
   for (const entry of fs.readdirSync(srcDir)) {
-    const srcPath = path.join(srcDir, entry);
-    const dstPath = path.join(dstDir, entry);
-    assertPathContained(dstDir, dstPath);
-    const lst = fs.lstatSync(srcPath);
-    if (lst.isSymbolicLink()) {
-      throw new Error(`Symlink rejected in holdout suite: ${entry}`);
-    }
-    if (lst.isDirectory()) {
-      copyRegularTreeNoSymlinks(srcPath, dstPath);
-    } else if (lst.isFile()) {
-      fs.copyFileSync(srcPath, dstPath);
-    }
+    const src = path.join(srcDir, entry);
+    const dst = path.join(dstDir, entry);
+    cfg.assertPathContained(dstDir, dst);
+    const lst = fs.lstatSync(src);
+    if (lst.isSymbolicLink()) throw new Error(`Symlink rejected in holdout suite: ${entry}`);
+    if (lst.isDirectory()) copyRegularTree(src, dst);
+    else if (lst.isFile()) fs.copyFileSync(src, dst);
   }
 }
 
-function detectHoldoutCommand(sandboxDir: string): string | null {
-  const entries = fs.readdirSync(sandboxDir);
-  if (entries.includes('run.mjs')) return 'node run.mjs';
-  if (entries.some((e) => /\.test\.(?:mjs|js)$/i.test(e))) return 'node --test';
-  if (entries.includes('package.json')) {
+function detectCommand(dir: string): string | null {
+  const es = fs.readdirSync(dir);
+  if (es.includes('run.mjs')) return 'node run.mjs';
+  if (es.some((e) => /\.test\.(?:mjs|js)$/i.test(e))) return 'node --test';
+  if (es.includes('package.json')) {
     try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(sandboxDir, 'package.json'), 'utf8')) as {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as {
         scripts?: { test?: string };
       };
-      if (typeof pkg.scripts?.test === 'string' && pkg.scripts.test.trim().length > 0) {
-        return 'npm test';
-      }
+      if (pkg.scripts?.test?.trim()) return 'npm test';
     } catch {
       return null;
     }
   }
-  if (process.platform !== 'win32' && entries.includes('run.sh')) return 'sh run.sh';
-  if (process.platform === 'win32' && entries.includes('run.cmd')) return 'run.cmd';
-  return null;
+  if (process.platform !== 'win32' && es.includes('run.sh')) return 'sh run.sh';
+  return process.platform === 'win32' && es.includes('run.cmd') ? 'run.cmd' : null;
 }
 
 export async function runHoldoutSuiteImpl(
   ctx: WorktreeRuntimeContext,
   input: RunHoldoutSuiteInput,
 ): Promise<HoldoutSuiteReceipt> {
-  const suiteDir = resolveHoldoutSuitesDir(ctx.statePaths, input.workspaceId);
-  let lst: fs.Stats;
+  const suiteDir = cfg.resolveHoldoutSuitesDir(ctx.statePaths, input.workspaceId);
+  const mk = (
+    status: HoldoutSuiteReceipt['status'],
+    reason: string,
+    extra: Partial<HoldoutSuiteReceipt> = {},
+  ): HoldoutSuiteReceipt => ({
+    status,
+    suiteDir,
+    exitCode: null,
+    reason,
+    outputTail: '',
+    ...extra,
+  });
+
   try {
-    lst = fs.lstatSync(suiteDir);
-  } catch (err) {
-    if (getErrnoCode(err) === 'ENOENT') {
-      return {
-        status: 'not_run',
-        suiteDir: null,
-        exitCode: null,
-        reason: 'No holdout suite configured for workspace.',
-        outputTail: '',
-      };
-    }
-    throw err;
+    const lst = fs.lstatSync(suiteDir);
+    if (lst.isSymbolicLink() || !lst.isDirectory())
+      return mk('failed', 'Holdout security check failed.');
+  } catch (e) {
+    if (cfg.getErrnoCode(e) === 'ENOENT')
+      return mk('not_run', 'No holdout suite configured.', { suiteDir: null });
+    throw e;
   }
+  if (fs.readdirSync(suiteDir).length === 0) return mk('not_run', 'Holdout suite is empty.');
 
-  if (lst.isSymbolicLink() || !lst.isDirectory()) {
-    return {
-      status: 'failed',
-      suiteDir,
-      exitCode: null,
-      reason: 'Holdout suite path failed security check (symlink or non-directory).',
-      outputTail: '',
-    };
-  }
-  if (fs.readdirSync(suiteDir).length === 0) {
-    return {
-      status: 'not_run',
-      suiteDir,
-      exitCode: null,
-      reason: 'Holdout suite directory is empty.',
-      outputTail: '',
-    };
-  }
-
-  ensurePrivateDirectory(ctx.statePaths.holdoutSandboxesDir);
-  const sandboxId = `hs_${crypto.randomUUID().replace(/-/g, '')}`;
-  const sandboxDir = resolveHoldoutSandboxDir(ctx.statePaths, sandboxId);
-
+  cfg.ensurePrivateDirectory(ctx.statePaths.holdoutSandboxesDir);
+  const sb = cfg.resolveHoldoutSandboxDir(
+    ctx.statePaths,
+    `hs_${crypto.randomUUID().replace(/-/g, '')}`,
+  );
   try {
     try {
-      copyRegularTreeNoSymlinks(suiteDir, sandboxDir);
-    } catch (err) {
-      return {
-        status: 'failed',
-        suiteDir,
-        exitCode: null,
-        reason: err instanceof Error ? err.message : String(err),
-        outputTail: '',
-      };
+      copyRegularTree(suiteDir, sb);
+    } catch (e) {
+      return mk('failed', e instanceof Error ? e.message : String(e));
     }
-
-    const command = detectHoldoutCommand(sandboxDir);
-    if (command === null) {
-      return {
-        status: 'not_run',
-        suiteDir,
-        exitCode: null,
-        reason: 'No runnable holdout entrypoint (run.mjs, *.test.mjs, or package.json test) found.',
-        outputTail: '',
-      };
-    }
-
-    const slotEnv = ctx.getWorktreeSlotEnv(sandboxDir);
-    const targetNodeModules = path.join(input.integrationWorktreePath, 'node_modules');
+    const command = detectCommand(sb);
+    if (!command) return mk('not_run', 'No runnable holdout entrypoint found.');
+    const wt = input.integrationWorktreePath;
+    const nm = path.join(wt, 'node_modules');
     const res = await ctx.runShellCommandCapture({
       command,
-      cwd: sandboxDir,
+      cwd: sb,
       timeoutMs: input.commandTimeoutMs ?? ctx.hookTimeoutMs,
       envOverrides: {
-        ...slotEnv.env,
+        ...ctx.getWorktreeSlotEnv(sb).env,
         NODE_TEST_CONTEXT: undefined,
-        AD_TARGET_DIR: input.integrationWorktreePath,
-        AD_INTEGRATION_WORKTREE: input.integrationWorktreePath,
-        ...(fs.existsSync(targetNodeModules) ? { NODE_PATH: targetNodeModules } : {}),
+        AD_TARGET_DIR: wt,
+        AD_INTEGRATION_WORKTREE: wt,
+        ...(fs.existsSync(nm) ? { NODE_PATH: nm } : {}),
       },
     });
-
-    return {
-      status: res.exitCode === 0 ? 'passed' : 'failed',
-      suiteDir,
+    const ok = res.exitCode === 0;
+    const msg = ok ? 'Holdout suite passed.' : `Holdout exit=${res.exitCode}`;
+    return mk(ok ? 'passed' : 'failed', msg, {
       exitCode: res.exitCode,
-      reason:
-        res.exitCode === 0
-          ? 'Holdout suite passed.'
-          : `Holdout suite failed with exitCode=${String(res.exitCode)}.`,
       outputTail: res.outputTail,
-    };
+    });
   } finally {
-    fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.rmSync(sb, { recursive: true, force: true });
   }
 }

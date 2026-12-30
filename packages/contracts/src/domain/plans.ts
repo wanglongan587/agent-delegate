@@ -20,25 +20,23 @@ import {
   SafeIntSchema,
 } from './primitives.js';
 
-export const VERIFICATION_GATE_STATUSES = ['passed', 'failed', 'skipped', 'not_run'] as const;
-export const VerificationGateStatusSchema = z.enum(VERIFICATION_GATE_STATUSES);
+export const VerificationGateStatusSchema = z.enum(['passed', 'failed', 'skipped', 'not_run']);
 export type VerificationGateStatus = z.infer<typeof VerificationGateStatusSchema>;
-
-export const VERIFICATION_TASK_KINDS = [
+export const VerificationTaskKindSchema = z.enum([
   'bugfix',
   'feature',
   'refactor_untested',
   'docs_or_config',
-] as const;
-export const VerificationTaskKindSchema = z.enum(VERIFICATION_TASK_KINDS);
+]);
 export type VerificationTaskKind = z.infer<typeof VerificationTaskKindSchema>;
 
+const StrArr = () => z.array(RepoRelativeAllowPathSchema).default([]);
 export const RedCheckReceiptSchema = z.object({
   status: VerificationGateStatusSchema,
   taskKind: VerificationTaskKindSchema,
   baseRef: NonEmptyStringSchema.nullable().default(null),
-  testFiles: z.array(RepoRelativeAllowPathSchema).default([]),
-  inlineSkippedFiles: z.array(RepoRelativeAllowPathSchema).default([]),
+  testFiles: StrArr(),
+  inlineSkippedFiles: StrArr(),
   exitCode: SafeIntSchema.nullable().default(null),
   reason: z.string(),
   outputTail: z.string().default(''),

@@ -231,23 +231,17 @@ export function resolveChannelAttachmentsDir(paths: StatePaths, channelId: strin
   return channelDir;
 }
 
-export function resolveHoldoutSuitesDir(paths: StatePaths, workspaceId: string): string {
-  const validWorkspaceId = EntityIdSchema.parse(workspaceId);
-  const suiteDir = path.join(paths.holdoutSuitesDir, validWorkspaceId);
-  assertPathContained(paths.holdoutSuitesDir, suiteDir);
-  return suiteDir;
+function resolveContainedIdDir(baseDir: string, rawId: string): string {
+  const dir = path.join(baseDir, EntityIdSchema.parse(rawId));
+  assertPathContained(baseDir, dir);
+  return dir;
 }
 
-export function resolveHoldoutSandboxDir(paths: StatePaths, sandboxId: string): string {
-  const validSandboxId = EntityIdSchema.parse(sandboxId);
-  const sandboxDir = path.join(paths.holdoutSandboxesDir, validSandboxId);
-  assertPathContained(paths.holdoutSandboxesDir, sandboxDir);
-  return sandboxDir;
-}
+export const resolveHoldoutSuitesDir = (paths: StatePaths, workspaceId: string): string =>
+  resolveContainedIdDir(paths.holdoutSuitesDir, workspaceId);
 
-export function resolveCharacterizationDir(paths: StatePaths, workspaceId: string): string {
-  const validWorkspaceId = EntityIdSchema.parse(workspaceId);
-  const charDir = path.join(paths.characterizationDir, validWorkspaceId);
-  assertPathContained(paths.characterizationDir, charDir);
-  return charDir;
-}
+export const resolveHoldoutSandboxDir = (paths: StatePaths, sandboxId: string): string =>
+  resolveContainedIdDir(paths.holdoutSandboxesDir, sandboxId);
+
+export const resolveCharacterizationDir = (paths: StatePaths, workspaceId: string): string =>
+  resolveContainedIdDir(paths.characterizationDir, workspaceId);

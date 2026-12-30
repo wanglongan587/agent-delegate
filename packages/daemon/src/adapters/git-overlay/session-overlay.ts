@@ -381,19 +381,14 @@ export class SessionOverlay {
     const baseVerifier =
       opts.verifier ??
       (this.verifyAllowPaths.bind(this) as unknown as AllowPathsVerifierLike<TBaseline>);
-    const readonlyPaths = opts.readonlyPaths;
-    const verifier: AllowPathsVerifierLike<TBaseline> =
-      readonlyPaths !== undefined && readonlyPaths.length > 0
-        ? (cwd, baseline, allowPaths, vOpts) =>
-            (
-              baseVerifier as (
-                c: string | null | undefined,
-                b: TBaseline,
-                a: readonly string[],
-                o?: VerifyAllowPathsOptions,
-              ) => ReturnType<AllowPathsVerifierLike<TBaseline>>
-            )(cwd, baseline, allowPaths, { ...vOpts, readonlyPaths })
-        : baseVerifier;
+    const ro = opts.readonlyPaths;
+    const verifier: AllowPathsVerifierLike<TBaseline> = ro?.length
+      ? (cwd, b, ap, vOpts) =>
+          (baseVerifier as never as typeof verifyAllowPaths)(cwd, b as never, ap, {
+            ...vOpts,
+            readonlyPaths: ro,
+          }) as never
+      : baseVerifier;
     return evaluatePostTurnAllowPathsWithFs(
       {
         cwd: opts.cwd,

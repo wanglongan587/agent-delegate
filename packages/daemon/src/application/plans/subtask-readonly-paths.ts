@@ -6,123 +6,80 @@ import type { SessionOverlayPort } from '../../ports/workspace-vcs.js';
 import type { WorktreeManagerPort } from '../../ports/worktree.js';
 
 export async function resolveUpstreamReadonlyPaths(input: {
-  readonly plan: ExecutionPlan;
-  readonly subtask: Subtask;
-  readonly subtasksRepo: SubtasksRepositoryPort;
-  readonly worktreeManager: Pick<WorktreeManagerPort, 'getSubtaskDiff'>;
-  readonly repoPath: string | null;
+  plan: ExecutionPlan;
+  subtask: Subtask;
+  subtasksRepo: SubtasksRepositoryPort;
+  worktreeManager: Pick<WorktreeManagerPort, 'getSubtaskDiff'>;
+  repoPath: string | null;
 }): Promise<string[]> {
-  const allSubtasks = input.subtasksRepo.listByPlan(input.plan.id);
-  const byId = new Map(allSubtasks.map((st) => [st.id, st]));
-  const visited = new Set<string>();
-  const queue = [...input.subtask.dependsOn];
-  const collected = new Set<string>(input.subtask.readonlyPaths ?? []);
-
-  while (queue.length > 0) {
-    const depId = queue.shift()!;
-    if (visited.has(depId)) {
-      continue;
-    }
-    visited.add(depId);
-    const up = byId.get(depId);
-    if (up === undefined) {
-      continue;
-    }
-    for (const parentId of up.dependsOn) {
-      if (!visited.has(parentId)) {
-        queue.push(parentId);
-      }
-    }
-    if (up.status !== 'merged') {
-      continue;
-    }
-
-    let candidatePaths: readonly string[] = up.allowPaths;
-    if (
-      input.repoPath !== null &&
-      up.baseCommit !== null &&
-      up.subtaskBranch !== null &&
-      up.subtaskWorktreePath !== null
-    ) {
+  const { plan, subtask, subtasksRepo, worktreeManager, repoPath } = input;
+  const byId = new Map(subtasksRepo.listByPlan(plan.id).map((st) => [st.id, st]));
+  const seen = new Set<string>();
+  const q = [...subtask.dependsOn];
+  const out = new Set<string>(subtask.readonlyPaths ?? []);
+  const ib = plan.integrationBranch ? { integrationBranch: plan.integrationBranch } : {};
+  while (q.length > 0) {
+    const up = byId.get(q.shift()!);
+    if (!up || seen.has(up.id)) continue;
+    seen.add(up.id);
+    for (const p of up.dependsOn) if (!seen.has(p)) q.push(p);
+    if (up.status !== 'merged') continue;
+    let paths: readonly string[] = up.allowPaths;
+    if (repoPath && up.baseCommit && up.subtaskBranch && up.subtaskWorktreePath) {
       try {
-        const diff = await input.worktreeManager.getSubtaskDiff({
-          repoPath: input.repoPath,
+        const diff = await worktreeManager.getSubtaskDiff({
+          repoPath,
           subtaskId: up.id,
-          integrationWorktreePath: input.plan.integrationWorktreePath,
+          integrationWorktreePath: plan.integrationWorktreePath,
           subtaskWorktreePath: up.subtaskWorktreePath,
           subtaskBranch: up.subtaskBranch,
           baseCommit: up.baseCommit,
           mergedCommit: up.mergedCommit,
-          ...(input.plan.integrationBranch !== null
-            ? { integrationBranch: input.plan.integrationBranch }
-            : {}),
           statOnly: true,
+          ...ib,
         });
-        candidatePaths = diff.files.map((f) => f.path);
+        paths = diff.files.map((f) => f.path);
       } catch {
-        candidatePaths = up.allowPaths;
+        paths = up.allowPaths;
       }
     }
-    for (const testPath of partitionChangedTestFiles(candidatePaths).testFiles) {
-      collected.add(testPath);
-    }
+    for (const t of partitionChangedTestFiles(paths).testFiles) out.add(t);
   }
-
-  return normalizeAndValidateAllowPaths([...collected]);
+  return normalizeAndValidateAllowPaths([...out]);
 }
 
 export async function verifySubtaskScopePaths(input: {
-  readonly isSubtaskWorktreeMode: boolean;
-  readonly effectiveCwd: string;
-  readonly baseCommit: string | null;
-  readonly plan: ExecutionPlan;
-  readonly subtask: Subtask;
-  readonly readonlyPaths: readonly string[];
-  readonly localBaseline: unknown;
-  readonly worktreeManager: Pick<WorktreeManagerPort, 'verifySubtaskAllowPaths'>;
-  readonly mounter: Pick<SessionOverlayPort, 'verifyAllowPaths'>;
-}): Promise<{
-  readonly ok: boolean;
-  readonly outOfScopePaths: readonly string[];
-  readonly effectiveBaseCommit: string | null;
-}> {
-  if (input.isSubtaskWorktreeMode && input.baseCommit !== null) {
-    const res = await input.worktreeManager.verifySubtaskAllowPaths({
-      subtaskWorktreePath: input.effectiveCwd,
-      baseCommit: input.baseCommit,
-      allowPaths: input.subtask.allowPaths,
-      ...(input.readonlyPaths.length > 0 ? { readonlyPaths: input.readonlyPaths } : {}),
-      ...(input.plan.integrationBranch !== null
-        ? { integrationBranch: input.plan.integrationBranch }
-        : {}),
-      planId: input.plan.id,
-      subtaskId: input.subtask.id,
+  isSubtaskWorktreeMode: boolean;
+  effectiveCwd: string;
+  baseCommit: string | null;
+  plan: ExecutionPlan;
+  subtask: Subtask;
+  readonlyPaths: readonly string[];
+  localBaseline: unknown;
+  worktreeManager: Pick<WorktreeManagerPort, 'verifySubtaskAllowPaths'>;
+  mounter: Pick<SessionOverlayPort, 'verifyAllowPaths'>;
+}) {
+  const { plan, subtask, readonlyPaths: rp, baseCommit: bc, effectiveCwd: cwd } = input;
+  const ro = rp.length > 0 ? { readonlyPaths: rp } : {};
+  if (input.isSubtaskWorktreeMode && bc !== null) {
+    const ib = plan.integrationBranch ? { integrationBranch: plan.integrationBranch } : {};
+    return input.worktreeManager.verifySubtaskAllowPaths({
+      subtaskWorktreePath: cwd,
+      baseCommit: bc,
+      allowPaths: subtask.allowPaths,
+      ...ro,
+      ...ib,
+      planId: plan.id,
+      subtaskId: subtask.id,
     });
-    return {
-      ok: res.ok,
-      outOfScopePaths: res.outOfScopePaths,
-      effectiveBaseCommit: res.effectiveBaseCommit,
-    };
   }
-  if (
-    input.localBaseline !== null &&
-    (input.subtask.allowPaths.length > 0 || input.readonlyPaths.length > 0)
-  ) {
-    const res = await input.mounter.verifyAllowPaths(
-      input.effectiveCwd,
-      input.localBaseline,
-      input.subtask.allowPaths,
-      {
-        readOnly: false,
-        allowWholeWorkspace: input.subtask.allowPaths.length === 0,
-        ...(input.readonlyPaths.length > 0 ? { readonlyPaths: input.readonlyPaths } : {}),
-      },
-    );
-    return {
-      ok: res.ok,
-      outOfScopePaths: res.outOfScopePaths,
-      effectiveBaseCommit: input.baseCommit,
-    };
+  if (input.localBaseline !== null && (subtask.allowPaths.length > 0 || rp.length > 0)) {
+    const r = await input.mounter.verifyAllowPaths(cwd, input.localBaseline, subtask.allowPaths, {
+      readOnly: false,
+      allowWholeWorkspace: subtask.allowPaths.length === 0,
+      ...ro,
+    });
+    return { ...r, effectiveBaseCommit: bc };
   }
-  return { ok: true, outOfScopePaths: [], effectiveBaseCommit: input.baseCommit };
+  return { ok: true, outOfScopePaths: [] as readonly string[], effectiveBaseCommit: bc };
 }

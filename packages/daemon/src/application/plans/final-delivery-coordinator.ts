@@ -112,44 +112,104 @@ function hasIntegrationVerifyGate(
   );
 }
 
-function hasVerificationRunner(
-  wm: WorktreeManagerPort,
-): wm is WorktreeManagerPort & VerificationRunnerPort {
-  const candidate = wm as unknown as Partial<VerificationRunnerPort>;
-  return (
-    typeof candidate.runRedCheck === 'function' &&
-    typeof candidate.runHoldoutSuite === 'function' &&
-    typeof candidate.runCharacterization === 'function'
+async function runPlanVerificationGates(
+  deps: FinalDeliveryCoordinatorDeps,
+  plan: ExecutionPlan,
+  repoPath: string,
+  isWt: boolean,
+  verifyCommand: string | null,
+  worktreeInclude: readonly string[],
+  now: () => string,
+): Promise<VerificationEvidenceBundle | undefined> {
+  const wm = deps.worktreeManager as unknown as Partial<VerificationRunnerPort>;
+  const runner =
+    deps.verificationRunner ??
+    (typeof wm.runRedCheck === 'function' ? (wm as VerificationRunnerPort) : undefined);
+  if (!runner) return undefined;
+  const {
+    id: planId,
+    title,
+    summary,
+    workspaceId,
+    integrationWorktreePath: iw,
+    integrationBranch: ib,
+  } = plan;
+  const failIf = <T extends { status: string; reason: string }>(
+    r: T,
+    c: FinalDeliveryBlockedCode,
+    outcome: string,
+    msg: string,
+  ): T => {
+    if (r.status === 'failed')
+      throw new FinalDeliveryBlockedError(
+        c,
+        { outcome, planId, receipt: r },
+        `${msg}: ${r.reason}`,
+      );
+    return r;
+  };
+  const baseRef = plan.dirtySnapshotCommit ?? plan.baseRef;
+  let redRes: Awaited<ReturnType<VerificationRunnerPort['runRedCheck']>>;
+  if (isWt && iw && baseRef && ib) {
+    const stat = await deps.worktreeManager.getPlanDiff({
+      repoPath,
+      integrationWorktreePath: iw,
+      baseRef: plan.baseRef!,
+      dirtySnapshotCommit: plan.dirtySnapshotCommit,
+      integrationBranch: ib,
+      statOnly: true,
+    });
+    const changedPaths = stat.files.map((f) => f.path);
+    redRes = await runner.runRedCheck({
+      planId,
+      title,
+      summary,
+      repoPath,
+      integrationWorktreePath: iw,
+      baseRef,
+      headRef: ib,
+      changedPaths,
+      verifyCommand,
+      worktreeInclude,
+      workspaceId,
+    });
+    failIf(redRes.receipt, 'RED_CHECK_FAILED', 'red_check_failed', 'Red Check blocked');
+  } else {
+    const taskKind = classifyVerificationTask({ title, summary, changedPaths: [] });
+    redRes = {
+      taskKind,
+      receipt: {
+        status: 'not_run',
+        taskKind,
+        baseRef: null,
+        testFiles: [],
+        inlineSkippedFiles: [],
+        exitCode: null,
+        reason: 'Non-worktree plan.',
+        outputTail: '',
+      },
+    };
+  }
+  const req = { planId, workspaceId, integrationWorktreePath: isWt && iw ? iw : repoPath };
+  const holdoutSuite = failIf(
+    await runner.runHoldoutSuite(req),
+    'HOLDOUT_SUITE_FAILED',
+    'holdout_suite_failed',
+    'Holdout failed',
   );
-}
-
-function formatVerificationNotesWithEvidence(
-  userNotes: string,
-  evidence: VerificationEvidenceBundle,
-): string {
-  const summary = JSON.stringify({
-    taskKind: evidence.taskKind,
-    redCheck: {
-      status: evidence.redCheck.status,
-      exitCode: evidence.redCheck.exitCode,
-      reason: evidence.redCheck.reason,
-    },
-    holdoutSuite: {
-      status: evidence.holdoutSuite.status,
-      exitCode: evidence.holdoutSuite.exitCode,
-      reason: evidence.holdoutSuite.reason,
-    },
-    characterization: {
-      status: evidence.characterization.status,
-      totalSnapshots: evidence.characterization.totalSnapshots,
-      mismatches: evidence.characterization.mismatches,
-    },
-    recordedAt: evidence.recordedAt,
-  });
-  const base = userNotes.trim();
-  return base.length > 0
-    ? `${base}\n\n[verification_evidence]\n${summary}`
-    : `[verification_evidence]\n${summary}`;
+  const characterization = failIf(
+    await runner.runCharacterization(req),
+    'CHARACTERIZATION_MISMATCH',
+    'characterization_mismatch',
+    'Characterization mismatch',
+  );
+  return {
+    taskKind: redRes.taskKind,
+    redCheck: redRes.receipt,
+    holdoutSuite,
+    characterization,
+    recordedAt: now(),
+  };
 }
 
 const SHA_HEX_RE = /^[0-9a-f]{40}$/i;
@@ -300,106 +360,15 @@ export async function executeSubmitFinalDelivery(
     }
   }
 
-  let evidenceBundle: VerificationEvidenceBundle | undefined;
-  const verificationRunner =
-    deps.verificationRunner ??
-    (hasVerificationRunner(deps.worktreeManager) ? deps.worktreeManager : undefined);
-  if (verificationRunner !== undefined) {
-    const effectiveBase = plan.dirtySnapshotCommit ?? plan.baseRef;
-    let redRes: Awaited<ReturnType<VerificationRunnerPort['runRedCheck']>>;
-    if (
-      isWorktreePlan &&
-      plan.integrationWorktreePath !== null &&
-      effectiveBase !== null &&
-      plan.integrationBranch !== null
-    ) {
-      const planStat = await deps.worktreeManager.getPlanDiff({
-        repoPath: workspace.repoPath,
-        integrationWorktreePath: plan.integrationWorktreePath,
-        baseRef: plan.baseRef!,
-        dirtySnapshotCommit: plan.dirtySnapshotCommit,
-        integrationBranch: plan.integrationBranch,
-        statOnly: true,
-      });
-      redRes = await verificationRunner.runRedCheck({
-        planId: plan.id,
-        title: plan.title,
-        summary: plan.summary,
-        repoPath: workspace.repoPath,
-        integrationWorktreePath: plan.integrationWorktreePath,
-        baseRef: effectiveBase,
-        headRef: plan.integrationBranch,
-        changedPaths: planStat.files.map((f) => f.path),
-        verifyCommand: integrationVerifyCommand,
-        worktreeInclude: workspace.worktreeInclude,
-        workspaceId: plan.workspaceId,
-      });
-      if (redRes.receipt.status === 'failed') {
-        throw new FinalDeliveryBlockedError(
-          'RED_CHECK_FAILED',
-          { outcome: 'red_check_failed', planId: plan.id, receipt: redRes.receipt },
-          `Red Check blocked delivery: ${redRes.receipt.reason}`,
-        );
-      }
-    } else {
-      const taskKind = classifyVerificationTask({
-        title: plan.title,
-        summary: plan.summary,
-        changedPaths: [],
-      });
-      redRes = {
-        taskKind,
-        receipt: {
-          status: 'not_run',
-          taskKind,
-          baseRef: null,
-          testFiles: [],
-          inlineSkippedFiles: [],
-          exitCode: null,
-          reason: 'Red Check skipped for non-worktree plan.',
-          outputTail: '',
-        },
-      };
-    }
-
-    const targetDir =
-      isWorktreePlan && plan.integrationWorktreePath !== null
-        ? plan.integrationWorktreePath
-        : workspace.repoPath;
-    const holdoutReceipt = await verificationRunner.runHoldoutSuite({
-      planId: plan.id,
-      workspaceId: plan.workspaceId,
-      integrationWorktreePath: targetDir,
-    });
-    if (holdoutReceipt.status === 'failed') {
-      throw new FinalDeliveryBlockedError(
-        'HOLDOUT_SUITE_FAILED',
-        { outcome: 'holdout_suite_failed', planId: plan.id, receipt: holdoutReceipt },
-        `Holdout suite blocked delivery: ${holdoutReceipt.reason}`,
-      );
-    }
-
-    const charReceipt = await verificationRunner.runCharacterization({
-      planId: plan.id,
-      workspaceId: plan.workspaceId,
-      integrationWorktreePath: targetDir,
-    });
-    if (charReceipt.status === 'failed') {
-      throw new FinalDeliveryBlockedError(
-        'CHARACTERIZATION_MISMATCH',
-        { outcome: 'characterization_mismatch', planId: plan.id, receipt: charReceipt },
-        `Characterization baseline mismatch: ${charReceipt.reason}`,
-      );
-    }
-
-    evidenceBundle = {
-      taskKind: redRes.taskKind,
-      redCheck: redRes.receipt,
-      holdoutSuite: holdoutReceipt,
-      characterization: charReceipt,
-      recordedAt: now(),
-    };
-  }
+  const evidenceBundle = await runPlanVerificationGates(
+    deps,
+    plan,
+    workspace.repoPath,
+    isWorktreePlan,
+    integrationVerifyCommand,
+    workspace.worktreeInclude,
+    now,
+  );
 
   if (deps.invokeColdStartReviewer !== undefined) {
     const eventsLogRepo = deps.eventsLogRepo ?? deps.store.repos?.eventsLog;
@@ -486,7 +455,9 @@ export async function executeSubmitFinalDelivery(
   const timestamp = now();
   const persistedNotes =
     evidenceBundle !== undefined
-      ? formatVerificationNotesWithEvidence(input.verificationNotes, evidenceBundle)
+      ? [input.verificationNotes.trim(), '[verification_evidence]', JSON.stringify(evidenceBundle)]
+          .filter(Boolean)
+          .join('\n')
       : input.verificationNotes;
   const updatedPlan =
     deps.executionPlansRepo.update(plan.id, {

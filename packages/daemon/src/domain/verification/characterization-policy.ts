@@ -5,60 +5,39 @@ export interface CharacterizationSnapshot {
   readonly body: unknown;
 }
 
-interface CharacterizationCompareResult {
-  readonly matched: boolean;
-  readonly mismatches: readonly string[];
-}
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function diffValues(
-  prefix: string,
-  expected: unknown,
-  actual: unknown,
-  mismatches: string[],
-): void {
-  if (Object.is(expected, actual)) {
-    return;
-  }
-  if (Array.isArray(expected) && Array.isArray(actual)) {
-    if (expected.length !== actual.length) {
-      mismatches.push(`${prefix}: array length expected ${expected.length} got ${actual.length}`);
+function diffValues(prefix: string, exp: unknown, act: unknown, out: string[]): void {
+  if (Object.is(exp, act)) return;
+  if (Array.isArray(exp) && Array.isArray(act)) {
+    if (exp.length !== act.length) {
+      out.push(`${prefix}: array length expected ${exp.length} got ${act.length}`);
       return;
     }
-    for (let i = 0; i < expected.length; i += 1) {
-      diffValues(`${prefix}[${i}]`, expected[i], actual[i], mismatches);
+    for (let i = 0; i < exp.length; i += 1) diffValues(`${prefix}[${i}]`, exp[i], act[i], out);
+    return;
+  }
+  if (isObj(exp) && isObj(act)) {
+    for (const k of [...new Set([...Object.keys(exp), ...Object.keys(act)])].sort()) {
+      if (!(k in exp)) out.push(`${prefix}.${k}: unexpected key`);
+      else if (!(k in act)) out.push(`${prefix}.${k}: missing key`);
+      else diffValues(`${prefix}.${k}`, exp[k], act[k], out);
     }
     return;
   }
-  if (isPlainObject(expected) && isPlainObject(actual)) {
-    const keys = new Set([...Object.keys(expected), ...Object.keys(actual)]);
-    for (const key of [...keys].sort()) {
-      if (!(key in expected)) {
-        mismatches.push(`${prefix}.${key}: unexpected key`);
-      } else if (!(key in actual)) {
-        mismatches.push(`${prefix}.${key}: missing key`);
-      } else {
-        diffValues(`${prefix}.${key}`, expected[key], actual[key], mismatches);
-      }
-    }
-    return;
-  }
-  mismatches.push(`${prefix}: expected ${JSON.stringify(expected)} got ${JSON.stringify(actual)}`);
+  out.push(`${prefix}: expected ${JSON.stringify(exp)} got ${JSON.stringify(act)}`);
 }
 
 export function compareCharacterizationSnapshots(
   baseline: readonly CharacterizationSnapshot[],
   candidate: readonly CharacterizationSnapshot[],
-): CharacterizationCompareResult {
+) {
   const mismatches: string[] = [];
-  const candidateById = new Map(candidate.map((snap) => [snap.id, snap]));
-
+  const byId = new Map(candidate.map((s) => [s.id, s]));
   for (const base of baseline) {
-    const cand = candidateById.get(base.id);
-    if (cand === undefined) {
+    const cand = byId.get(base.id);
+    if (!cand) {
       mismatches.push(`${base.id}: missing candidate snapshot`);
       continue;
     }
@@ -66,16 +45,9 @@ export function compareCharacterizationSnapshots(
       mismatches.push(`${base.id}: kind expected ${base.kind} got ${cand.kind}`);
       continue;
     }
-    if (base.statusCode !== undefined && base.statusCode !== cand.statusCode) {
-      mismatches.push(
-        `${base.id}: statusCode expected ${String(base.statusCode)} got ${String(cand.statusCode)}`,
-      );
-    }
+    if (base.statusCode !== undefined && base.statusCode !== cand.statusCode)
+      mismatches.push(`${base.id}: statusCode expected ${base.statusCode} got ${cand.statusCode}`);
     diffValues(`${base.id}.body`, base.body, cand.body, mismatches);
   }
-
-  return {
-    matched: mismatches.length === 0,
-    mismatches,
-  };
+  return { matched: mismatches.length === 0, mismatches };
 }

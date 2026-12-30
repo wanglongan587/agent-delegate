@@ -374,41 +374,29 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
     assert.equal(safeGitRes.decision, 'allow');
   });
 
-  it('PR-2A: blocks holdout-suites, holdout-sandboxes, and characterization paths across readOnly, sandbox_smart, and strict modes', () => {
+  it('blocks holdout-suites, holdout-sandboxes, and characterization paths across all trust modes', () => {
     const cwd = 'D:\\project\\agent-delegate';
-    for (const protectedPath of [
-      '/tmp/state/holdout-suites/ws_1/test.mjs',
-      'C:\\state\\holdout-sandboxes\\sb_1\\run.mjs',
-      '/tmp/state/characterization/ws_1/snapshots.json',
-    ]) {
-      for (const trustMode of ['strict', 'sandbox_smart', 'full_trust'] as const) {
-        const res = evaluatePermissionPolicy({
-          toolName: 'Read',
-          rawInput: { file_path: protectedPath },
-          context: { cwd, trustMode },
-        });
-        assert.equal(res.decision, 'deny', `${trustMode} must deny ${protectedPath}`);
+    type Mode = 'strict' | 'sandbox_smart' | 'full_trust';
+    const evalPol = (
+      toolName: string,
+      rawInput: Record<string, unknown>,
+      trustMode: Mode,
+      readOnly?: boolean,
+    ) => evaluatePermissionPolicy({ toolName, rawInput, context: { cwd, trustMode, readOnly } });
+    const paths = [
+      '/tmp/state/holdout-suites/ws_1/t.mjs',
+      'C:\\state\\holdout-sandboxes\\sb_1\\r.mjs',
+      '/tmp/state/characterization/ws_1/s.json',
+    ];
+    for (const file_path of paths) {
+      for (const m of ['strict', 'sandbox_smart', 'full_trust'] as const) {
+        assert.equal(evalPol('Read', { file_path }, m).decision, 'deny');
       }
-      const roRes = evaluatePermissionPolicy({
-        toolName: 'Read',
-        rawInput: { file_path: protectedPath },
-        context: { cwd, trustMode: 'sandbox_smart', readOnly: true },
-      });
-      assert.equal(roRes.decision, 'deny');
+      assert.equal(evalPol('Read', { file_path }, 'sandbox_smart', true).decision, 'deny');
     }
-    const bashRes = evaluatePermissionPolicy({
-      toolName: 'Bash',
-      rawInput: { command: 'cat /var/state/holdout-suites/ws_1/secret.test.js' },
-      context: { cwd, trustMode: 'sandbox_smart' },
-    });
-    assert.equal(bashRes.decision, 'deny');
-    const legitRes = evaluatePermissionPolicy({
-      toolName: 'Read',
-      rawInput: {
-        file_path: 'packages/daemon/src/adapters/git-overlay/characterization-runner.ts',
-      },
-      context: { cwd, trustMode: 'sandbox_smart', readOnly: true },
-    });
-    assert.equal(legitRes.decision, 'allow');
+    const bash = { command: 'cat /var/state/holdout-suites/ws_1/secret.test.js' };
+    assert.equal(evalPol('Bash', bash, 'sandbox_smart').decision, 'deny');
+    const okPath = 'packages/daemon/src/adapters/git-overlay/characterization-runner.ts';
+    assert.equal(evalPol('Read', { file_path: okPath }, 'sandbox_smart', true).decision, 'allow');
   });
 });

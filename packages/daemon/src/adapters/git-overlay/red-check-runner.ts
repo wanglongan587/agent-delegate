@@ -6,13 +6,7 @@ import {
   type RedCheckReceipt,
   type VerificationTaskKind,
 } from '@agent-delegate/contracts';
-import {
-  assertPathContained,
-  getErrnoCode,
-  resolveCharacterizationDir,
-  resolveHoldoutSuitesDir,
-  resolveIntegrationWorktreeDir,
-} from '../../config/index.js';
+import * as cfg from '../../config/index.js';
 import { evaluateRedCheckOutcome } from '../../domain/verification/red-check-policy.js';
 import {
   classifyVerificationTask,
@@ -23,14 +17,8 @@ import { parseNullDelimitedStrings } from './worktree-git-parsers.js';
 import { syncWorktreeIncludesSync } from './worktree-snapshot-gc.js';
 import type { WorktreeRuntimeContext } from './worktree-types.js';
 
-function hasNonEmptyDirectory(dirPath: string): boolean {
-  try {
-    const lst = fs.lstatSync(dirPath);
-    return !lst.isSymbolicLink() && lst.isDirectory() && fs.readdirSync(dirPath).length > 0;
-  } catch {
-    return false;
-  }
-}
+const hasDir = (p: string) =>
+  fs.existsSync(p) && !fs.lstatSync(p).isSymbolicLink() && fs.readdirSync(p).length > 0;
 
 export async function runRedCheckImpl(
   ctx: WorktreeRuntimeContext,
@@ -39,174 +27,114 @@ export async function runRedCheckImpl(
   const { testFiles, inlineSkippedFiles, productionFiles } = partitionChangedTestFiles(
     input.changedPaths,
   );
-  const hasCharacterizationBaseline =
-    input.hasCharacterizationBaseline ??
-    (input.workspaceId !== undefined
-      ? hasNonEmptyDirectory(resolveCharacterizationDir(ctx.statePaths, input.workspaceId))
-      : false);
-  const hasHoldoutSuite =
-    input.hasHoldoutSuite ??
-    (input.workspaceId !== undefined
-      ? hasNonEmptyDirectory(resolveHoldoutSuitesDir(ctx.statePaths, input.workspaceId))
-      : false);
-
+  const { repoPath: rp, baseRef: br, workspaceId: ws } = input;
+  const sp = ctx.statePaths;
   const taskKind = classifyVerificationTask({
     title: input.title,
     summary: input.summary,
     changedPaths: input.changedPaths,
-    hasCharacterizationBaseline,
-    hasHoldoutSuite,
+    hasCharacterizationBaseline:
+      input.hasCharacterizationBaseline ??
+      (ws !== undefined && hasDir(cfg.resolveCharacterizationDir(sp, ws))),
+    hasHoldoutSuite:
+      input.hasHoldoutSuite ?? (ws !== undefined && hasDir(cfg.resolveHoldoutSuitesDir(sp, ws))),
+  });
+  const done = (
+    status: RedCheckReceipt['status'],
+    reason: string,
+    exitCode: number | null = null,
+    outputTail = '',
+  ) => ({
+    taskKind,
+    receipt: {
+      status,
+      taskKind,
+      baseRef: br,
+      testFiles: [...testFiles],
+      inlineSkippedFiles: [...inlineSkippedFiles],
+      exitCode,
+      reason,
+      outputTail,
+    },
   });
 
-  if (testFiles.length === 0) {
-    const outcome = evaluateRedCheckOutcome({
+  if (!testFiles.length) {
+    const o = evaluateRedCheckOutcome({
       taskKind,
       exitCode: null,
       outputTail: '',
       testFiles,
       inlineSkippedFiles,
     });
-    return {
-      taskKind,
-      receipt: {
-        status: outcome.status,
-        taskKind,
-        baseRef: input.baseRef,
-        testFiles: [...testFiles],
-        inlineSkippedFiles: [...inlineSkippedFiles],
-        exitCode: null,
-        reason: outcome.reason,
-        outputTail: '',
-      },
-    };
+    return done(o.status, o.reason);
   }
+  const cmd = input.verifyCommand?.trim() ?? '';
+  if (!cmd) return done('not_run', 'No verifyCommand configured for Red Check.');
 
-  const verifyCmd = input.verifyCommand?.trim() ?? '';
-  if (verifyCmd.length === 0) {
-    return {
-      taskKind,
-      receipt: {
-        status: 'not_run',
-        taskKind,
-        baseRef: input.baseRef,
-        testFiles: [...testFiles],
-        inlineSkippedFiles: [...inlineSkippedFiles],
-        exitCode: null,
-        reason: 'No verifyCommand configured for Red Check.',
-        outputTail: '',
-      },
-    };
-  }
-
-  const preferredHeadWorktree =
-    input.integrationWorktreePath ?? resolveIntegrationWorktreeDir(ctx.statePaths, input.planId);
-  const resolvedHeadRef =
-    (await ctx.resolvePlanRefOrHead(input.repoPath, preferredHeadWorktree, [
+  const wtDir =
+    input.integrationWorktreePath ?? cfg.resolveIntegrationWorktreeDir(sp, input.planId);
+  const headRef =
+    (await ctx.resolvePlanRefOrHead(rp, wtDir, [
       `refs/delegate/plans/${input.planId}/integration`,
       `refs/heads/${input.headRef}`,
       input.headRef,
     ])) ?? input.headRef;
-
-  fs.mkdirSync(ctx.statePaths.worktreesDir, { recursive: true });
-  const tempDir = path.join(ctx.statePaths.worktreesDir, `.tmp-red-${crypto.randomUUID()}`);
-  const dstNodeModules = path.join(tempDir, 'node_modules');
-  let linkedNodeModules = false;
+  fs.mkdirSync(sp.worktreesDir, { recursive: true });
+  const tempDir = path.join(sp.worktreesDir, `.tmp-red-${crypto.randomUUID()}`);
+  const dstNm = path.join(tempDir, 'node_modules');
+  let linkedNm = false;
 
   try {
     await ctx.execGitOrThrow(
-      input.repoPath,
-      ['worktree', 'add', '--detach', tempDir, input.baseRef],
+      rp,
+      ['worktree', 'add', '--detach', tempDir, br],
       'GIT_COMMAND_FAILED',
       500,
     );
+    const baseTree = await ctx.execGitOrThrow(rp, ['ls-tree', '-r', '--name-only', '-z', br]);
+    const baseSet = new Set(parseNullDelimitedStrings(baseTree).map(normalizeAllowPath));
+    const newModulePaths = productionFiles.filter((p) => !baseSet.has(p));
 
-    const baseTreeOut = await ctx.execGitOrThrow(input.repoPath, [
-      'ls-tree',
-      '-r',
-      '--name-only',
-      '-z',
-      input.baseRef,
-    ]);
-    const baseFileSet = new Set(parseNullDelimitedStrings(baseTreeOut).map(normalizeAllowPath));
-    const newModulePaths = productionFiles.filter((p) => !baseFileSet.has(p));
-
-    for (const relTest of testFiles) {
-      const dest = path.join(tempDir, relTest);
-      assertPathContained(tempDir, dest);
-      const existsInHead = await ctx.execGit(input.repoPath, [
-        'cat-file',
-        '-e',
-        `${resolvedHeadRef}:${relTest}`,
-      ]);
-      if (existsInHead.ok) {
-        const content = await ctx.execGitBuffer(input.repoPath, [
-          'show',
-          `${resolvedHeadRef}:${relTest}`,
-        ]);
+    for (const rel of testFiles) {
+      const dest = path.join(tempDir, rel);
+      cfg.assertPathContained(tempDir, dest);
+      if ((await ctx.execGit(rp, ['cat-file', '-e', `${headRef}:${rel}`])).ok) {
         fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.writeFileSync(dest, content);
-      } else {
-        fs.rmSync(dest, { force: true });
-      }
+        fs.writeFileSync(dest, await ctx.execGitBuffer(rp, ['show', `${headRef}:${rel}`]));
+      } else fs.rmSync(dest, { force: true });
     }
-
-    syncWorktreeIncludesSync(input.repoPath, tempDir, input.worktreeInclude);
-
-    const srcNodeModules = path.join(input.repoPath, 'node_modules');
-    if (fs.existsSync(srcNodeModules) && !fs.existsSync(dstNodeModules)) {
-      fs.symlinkSync(
-        srcNodeModules,
-        dstNodeModules,
-        process.platform === 'win32' ? 'junction' : 'dir',
-      );
-      linkedNodeModules = true;
+    syncWorktreeIncludesSync(rp, tempDir, input.worktreeInclude);
+    const srcNm = path.join(rp, 'node_modules');
+    if (fs.existsSync(srcNm) && !fs.existsSync(dstNm)) {
+      fs.symlinkSync(srcNm, dstNm, process.platform === 'win32' ? 'junction' : 'dir');
+      linkedNm = true;
     }
-
-    const slotEnv = ctx.getWorktreeSlotEnv(tempDir);
-    const cmdRes = await ctx.runShellCommandCapture({
-      command: verifyCmd,
+    const res = await ctx.runShellCommandCapture({
+      command: cmd,
       cwd: tempDir,
       timeoutMs: input.commandTimeoutMs ?? ctx.hookTimeoutMs,
-      envOverrides: { ...slotEnv.env, NODE_TEST_CONTEXT: undefined },
+      envOverrides: { ...ctx.getWorktreeSlotEnv(tempDir).env, NODE_TEST_CONTEXT: undefined },
     });
-    const outcome = evaluateRedCheckOutcome({
+    const out = evaluateRedCheckOutcome({
       taskKind,
-      exitCode: cmdRes.exitCode,
-      outputTail: cmdRes.outputTail,
+      exitCode: res.exitCode,
+      outputTail: res.outputTail,
       testFiles,
       inlineSkippedFiles,
       newModulePaths,
     });
-
-    return {
-      taskKind,
-      receipt: {
-        status: outcome.status,
-        taskKind,
-        baseRef: input.baseRef,
-        testFiles: [...testFiles],
-        inlineSkippedFiles: [...inlineSkippedFiles],
-        exitCode: cmdRes.exitCode,
-        reason: outcome.reason,
-        outputTail: cmdRes.outputTail,
-      },
-    };
+    return done(out.status, out.reason, res.exitCode, res.outputTail);
   } finally {
-    if (linkedNodeModules) {
+    if (linkedNm)
       try {
-        fs.rmSync(dstNodeModules, { force: true });
-      } catch (err) {
-        if (getErrnoCode(err) !== 'ENOENT') {
-          try {
-            fs.rmdirSync(dstNodeModules);
-          } catch {
-            // Best-effort cleanup.
-          }
-        }
+        fs.unlinkSync(dstNm);
+      } catch {
+        try {
+          fs.rmdirSync(dstNm);
+        } catch {}
       }
-    }
-    await ctx.execGit(input.repoPath, ['worktree', 'remove', '--force', tempDir]).catch(() => {});
+    await ctx.execGit(rp, ['worktree', 'remove', '--force', tempDir]).catch(() => {});
     fs.rmSync(tempDir, { recursive: true, force: true });
-    await ctx.execGit(input.repoPath, ['worktree', 'prune']).catch(() => {});
+    await ctx.execGit(rp, ['worktree', 'prune']).catch(() => {});
   }
 }

@@ -26,19 +26,14 @@ export interface RunRedCheckInput {
   readonly commandTimeoutMs?: number;
 }
 
-export interface RunHoldoutSuiteInput {
+interface RunWorkspaceVerificationInput {
   readonly planId: string;
   readonly workspaceId: string;
   readonly integrationWorktreePath: string;
   readonly commandTimeoutMs?: number;
 }
-
-export interface RunCharacterizationInput {
-  readonly planId: string;
-  readonly workspaceId: string;
-  readonly integrationWorktreePath: string;
-  readonly commandTimeoutMs?: number;
-}
+export type RunHoldoutSuiteInput = RunWorkspaceVerificationInput;
+export type RunCharacterizationInput = RunWorkspaceVerificationInput;
 
 export interface VerificationRunnerPort {
   runRedCheck(input: RunRedCheckInput): Promise<{
