@@ -11,6 +11,9 @@ import {
   inspectWorkingTreeHighRiskInputImpl,
   verifySubtaskAllowPathsImpl,
 } from './diff-inspector.js';
+import { runCharacterizationImpl } from './characterization-runner.js';
+import { runHoldoutSuiteImpl } from './holdout-suite-runner.js';
+import { runRedCheckImpl } from './red-check-runner.js';
 import {
   createDirectChannelPrImpl,
   ensureDirectChannelWorktreeImpl,
@@ -85,12 +88,20 @@ import type {
   WorktreeSlotIsolationPort,
 } from '../../ports/worktree-isolation.js';
 import type {
+  RunCharacterizationInput,
+  RunHoldoutSuiteInput,
+  RunRedCheckInput,
+  VerificationRunnerPort,
+} from '../../ports/verification.js';
+import type {
   GitExecResult,
   WorktreeManagerOptions,
   WorktreeRuntimeContext,
 } from './worktree-types.js';
 
-export class WorktreeManager implements WorktreeSlotIsolationPort, IntegrationVerifyGatePort {
+export class WorktreeManager
+  implements WorktreeSlotIsolationPort, IntegrationVerifyGatePort, VerificationRunnerPort
+{
   private readonly ctx: WorktreeRuntimeContext;
 
   constructor(options: WorktreeManagerOptions) {
@@ -109,6 +120,18 @@ export class WorktreeManager implements WorktreeSlotIsolationPort, IntegrationVe
     input: RunIntegrationVerifyGateInput,
   ): Promise<RunIntegrationVerifyGateResult> {
     return runIntegrationVerifyGateImpl(this.ctx, input);
+  }
+
+  async runRedCheck(input: RunRedCheckInput) {
+    return runRedCheckImpl(this.ctx, input);
+  }
+
+  async runHoldoutSuite(input: RunHoldoutSuiteInput) {
+    return runHoldoutSuiteImpl(this.ctx, input);
+  }
+
+  async runCharacterization(input: RunCharacterizationInput) {
+    return runCharacterizationImpl(this.ctx, input);
   }
 
   async withPlanLock<T>(planId: string, fn: () => Promise<T>): Promise<T> {

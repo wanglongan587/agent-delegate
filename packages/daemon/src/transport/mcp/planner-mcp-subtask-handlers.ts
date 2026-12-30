@@ -17,6 +17,7 @@ import {
 } from '@agent-delegate/contracts';
 import { executeSubmitFinalDelivery } from '../../application/plans/final-delivery-coordinator.js';
 import { reportSubtaskImpedimentImpl } from '../../application/plans/plan-subtask-actions.js';
+import { resolveUpstreamReadonlyPaths } from '../../application/plans/subtask-readonly-paths.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
@@ -268,6 +269,14 @@ export async function handleReviewSubtask(
       throw new Error(`Subtask "${subtask.id}" has no worktree metadata to merge.`);
     }
 
+    const readonlyPaths = await resolveUpstreamReadonlyPaths({
+      plan,
+      subtask,
+      subtasksRepo: deps.subtasksRepo,
+      worktreeManager: deps.worktreeManager,
+      repoPath: workspace.repoPath,
+    });
+
     const mergeResult = await deps.worktreeManager.acceptAndMergeSubtask({
       planId: plan.id,
       subtaskId: subtask.id,
@@ -278,6 +287,7 @@ export async function handleReviewSubtask(
       subtaskBranch: subtask.subtaskBranch,
       baseCommit: subtask.baseCommit,
       allowPaths: subtask.allowPaths,
+      ...(readonlyPaths.length > 0 ? { readonlyPaths } : {}),
       cleanupSubtaskWorktree: false,
     });
 

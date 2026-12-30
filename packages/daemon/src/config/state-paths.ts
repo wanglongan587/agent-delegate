@@ -7,7 +7,10 @@ import {
   resolveAgentMemoryPath,
   resolveAttachmentsRootDir,
   resolveChannelAttachmentsDir,
+  resolveCharacterizationDir,
   resolveFolderSnapshotDir,
+  resolveHoldoutSandboxDir,
+  resolveHoldoutSuitesDir,
   resolveIntegrationWorktreeDir,
   resolveRunLogPaths,
   resolveSessionOverlayDir,
@@ -34,7 +37,10 @@ export {
   resolveAgentMemoryPath,
   resolveAttachmentsRootDir,
   resolveChannelAttachmentsDir,
+  resolveCharacterizationDir,
   resolveFolderSnapshotDir,
+  resolveHoldoutSandboxDir,
+  resolveHoldoutSuitesDir,
   resolveIntegrationWorktreeDir,
   resolveRunLogPaths,
   resolveSessionOverlayDir,
@@ -107,12 +113,15 @@ export function resolveStatePaths(
     worktreesDir,
     integrationWorktreesDir: path.join(worktreesDir, 'integration'),
     subtaskWorktreesDir: path.join(worktreesDir, 'subtasks'),
+    holdoutSuitesDir: path.join(baseDir, 'holdout-suites'),
+    holdoutSandboxesDir: path.join(baseDir, 'holdout-sandboxes'),
+    characterizationDir: path.join(baseDir, 'characterization'),
     logsDir: path.join(baseDir, 'logs'),
   };
 }
 
 /**
- * Creates (if absent) and enforces `0o700` permissions on `stateDir` and all 16 managed
+ * Creates (if absent) and enforces `0o700` permissions on `stateDir` and all 19 managed
  * subdirectories without modifying permissions of ancestor directories outside `stateDir`.
  */
 export function ensureStateDirectories(paths: StatePaths): StatePaths {

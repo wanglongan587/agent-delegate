@@ -77,6 +77,7 @@ export async function acceptAndMergeSubtaskImpl(
       subtaskWorktreePath: validSubtaskDir,
       baseCommit: input.baseCommit,
       allowPaths: input.allowPaths,
+      ...(input.readonlyPaths !== undefined ? { readonlyPaths: input.readonlyPaths } : {}),
       integrationBranch: input.integrationBranch,
       planId: validPlanId,
       subtaskId: validSubtaskId,

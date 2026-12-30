@@ -26,7 +26,10 @@ import {
   removeDaemonInfo,
   removeDaemonInfoIfMatches,
   resolveAgentMemoryPath,
+  resolveCharacterizationDir,
   resolveFolderSnapshotDir,
+  resolveHoldoutSandboxDir,
+  resolveHoldoutSuitesDir,
   resolveIntegrationWorktreeDir,
   resolveRunLogPaths,
   resolveSessionOverlayDir,
@@ -90,6 +93,9 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       envPaths.subtaskWorktreesDir,
       path.join(envPaths.stateDir, 'worktrees', 'subtasks'),
     );
+    assert.equal(envPaths.holdoutSuitesDir, path.join(envPaths.stateDir, 'holdout-suites'));
+    assert.equal(envPaths.holdoutSandboxesDir, path.join(envPaths.stateDir, 'holdout-sandboxes'));
+    assert.equal(envPaths.characterizationDir, path.join(envPaths.stateDir, 'characterization'));
     assert.equal(envPaths.logsDir, path.join(envPaths.stateDir, 'logs'));
 
     // Explicit override beats AGENT_DELEGATE_STATE_DIR
@@ -154,6 +160,18 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       resolveSubtaskWorktreeDir(overridePaths, 'plan_01', 'sub_02'),
       path.join(overridePaths.subtaskWorktreesDir, 'plan_01', 'sub_02'),
     );
+    assert.equal(
+      resolveHoldoutSuitesDir(overridePaths, 'ws_01'),
+      path.join(overridePaths.holdoutSuitesDir, 'ws_01'),
+    );
+    assert.equal(
+      resolveHoldoutSandboxDir(overridePaths, 'sb_01'),
+      path.join(overridePaths.holdoutSandboxesDir, 'sb_01'),
+    );
+    assert.equal(
+      resolveCharacterizationDir(overridePaths, 'ws_01'),
+      path.join(overridePaths.characterizationDir, 'ws_01'),
+    );
 
     // Path traversal / flag-injection rejection on entity helpers
     for (const badId of ['../escape', '-leading-dash', 'a/b', 'a\\b', '..', 'bad\0id', '']) {
@@ -164,13 +182,16 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       assert.throws(() => resolveAgentMemoryPath(overridePaths, badId));
       assert.throws(() => resolveIntegrationWorktreeDir(overridePaths, badId));
       assert.throws(() => resolveSubtaskWorktreeDir(overridePaths, 'plan_01', badId));
+      assert.throws(() => resolveHoldoutSuitesDir(overridePaths, badId));
+      assert.throws(() => resolveHoldoutSandboxDir(overridePaths, badId));
+      assert.throws(() => resolveCharacterizationDir(overridePaths, badId));
     }
     assert.throws(() =>
       resolveSessionOverlayDir(overridePaths, 'sess_01', 'invalid-root' as never),
     );
   });
 
-  it('creates all 16 managed dirs at 0700 under umask 0000 and 0077, repairs loose & 0000 modes, and idempotently migrates legacy <stateDir>/sandboxes to sessions', () => {
+  it('creates all 19 managed dirs at 0700 under umask 0000 and 0077, repairs loose & 0000 modes, and idempotently migrates legacy <stateDir>/sandboxes to sessions', () => {
     const outerTmp = makeTempDir('ad-f4-dirs-');
     try {
       const externalAncestor = path.join(outerTmp, 'ancestor');
@@ -194,7 +215,7 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
 
         const paths = resolveStatePaths(targetStateDir);
         const managedDirs = getManagedStateDirectories(paths);
-        assert.equal(managedDirs.length, 16);
+        assert.equal(managedDirs.length, 19);
         for (const dir of managedDirs) {
           assert.equal(fs.lstatSync(dir).isDirectory(), true, `Expected directory at ${dir}`);
           if (isPosixPlatform()) {

@@ -278,6 +278,7 @@ export class DriverRunService {
         req: setup.req,
         eventsDrained,
         allowWholeWorkspace: internalOpts?.allowWholeWorkspace === true,
+        readonlyPaths: internalOpts?.readonlyPaths ?? [],
         skipNestedGitScan: mounted.skipNestedGitScan,
         mounter: this.mounter,
         onAfterWritableTurn: this.onAfterWritableTurn,

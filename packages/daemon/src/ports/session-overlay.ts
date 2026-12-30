@@ -152,7 +152,11 @@ export interface WorkspaceBaselinePort {
 }
 
 export type AllowPathViolationReasonPort =
-  'outside_allow_paths' | 'read_only_violation' | 'git_metadata_protected' | 'symlink_escape';
+  | 'outside_allow_paths'
+  | 'read_only_violation'
+  | 'git_metadata_protected'
+  | 'symlink_escape'
+  | 'readonly_path_locked';
 
 export interface AllowPathViolationPort {
   readonly path: string;
@@ -164,6 +168,7 @@ export interface AllowPathViolationPort {
 export interface VerifyAllowPathsOptionsPort {
   readonly readOnly?: boolean;
   readonly allowWholeWorkspace?: boolean;
+  readonly readonlyPaths?: readonly string[];
   readonly skipNestedGitScan?: boolean;
   readonly requireGitRepo?: boolean;
   readonly maxSnapshotFiles?: number;
@@ -222,6 +227,7 @@ export interface SessionOverlayFullPort {
     readonly cwd: string | null | undefined;
     readonly baseline: TBaseline;
     readonly allowPaths: readonly string[];
+    readonly readonlyPaths?: readonly string[];
     readonly readOnly?: boolean;
     readonly disableAllTools?: boolean;
     readonly verifier?: AllowPathsVerifierLike<TBaseline>;

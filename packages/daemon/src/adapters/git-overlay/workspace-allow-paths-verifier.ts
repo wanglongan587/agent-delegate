@@ -60,8 +60,9 @@ export async function verifyAllowPaths(
   allowPaths: readonly string[],
   opts?: VerifyAllowPathsOptions,
 ): Promise<AllowPathsVerificationResult> {
-  // Always validate allowPaths upfront regardless of workspace mode.
+  // Always validate allowPaths and readonlyPaths upfront regardless of workspace mode.
   const normalizedAllowPaths = normalizeAndValidateAllowPaths(allowPaths);
+  const normalizedReadonlyPaths = normalizeAndValidateAllowPaths(opts?.readonlyPaths ?? []);
 
   if (cwd === undefined || cwd === null) {
     if (baseline.mode !== 'none') {
@@ -552,6 +553,19 @@ export async function verifyAllowPaths(
         path: normalizedPath,
         reason: 'git_metadata_protected',
         message: `Path "${normalizedPath}" targets protected .git metadata.`,
+      });
+      continue;
+    }
+
+    // Check 1b: readonlyPaths lock (overrides allowPaths and allowWholeWorkspace).
+    if (
+      normalizedReadonlyPaths.length > 0 &&
+      isPathAllowedByAllowPaths(normalizedPath, normalizedReadonlyPaths)
+    ) {
+      addViolation({
+        path: normalizedPath,
+        reason: 'readonly_path_locked',
+        message: `Path "${normalizedPath}" is locked by readonlyPaths and cannot be modified.`,
       });
       continue;
     }

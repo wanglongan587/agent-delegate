@@ -9,7 +9,10 @@ import {
   resolveAgentMemoryPath,
   resolveAttachmentsRootDir,
   resolveChannelAttachmentsDir,
+  resolveCharacterizationDir,
   resolveFolderSnapshotDir,
+  resolveHoldoutSandboxDir,
+  resolveHoldoutSuitesDir,
   resolveIntegrationWorktreeDir,
   resolveRunLogPaths,
   resolveSessionOverlayDir,
@@ -46,6 +49,9 @@ function makeFixturePaths(root: string): StatePaths {
     worktreesDir,
     integrationWorktreesDir: path.join(worktreesDir, 'integration'),
     subtaskWorktreesDir: path.join(worktreesDir, 'subtasks'),
+    holdoutSuitesDir: path.join(baseDir, 'holdout-suites'),
+    holdoutSandboxesDir: path.join(baseDir, 'holdout-sandboxes'),
+    characterizationDir: path.join(baseDir, 'characterization'),
     logsDir: path.join(baseDir, 'logs'),
   };
 }
@@ -111,12 +117,12 @@ describe('domain/paths/state-paths-policy', () => {
     }
   });
 
-  it('lists all 16 managed directories and resolves entity subpaths deterministically', () => {
+  it('lists all 19 managed directories and resolves entity subpaths deterministically', () => {
     const p = makeFixturePaths('/tmp/ad-policy-test');
     const dirs = getManagedStateDirectories(p);
-    assert.equal(dirs.length, 16);
+    assert.equal(dirs.length, 19);
     assert.equal(dirs[0], p.stateDir);
-    assert.equal(dirs[15], p.logsDir);
+    assert.equal(dirs[18], p.logsDir);
 
     const logs = resolveRunLogPaths(p, 'run_1');
     assert.equal(logs.runLogDir, path.join(p.logsDir, 'run_1'));
@@ -164,5 +170,11 @@ describe('domain/paths/state-paths-policy', () => {
       resolveChannelAttachmentsDir(p, 'ch_1'),
       path.join(p.stateDir, 'attachments', 'ch_1'),
     );
+    assert.equal(resolveHoldoutSuitesDir(p, 'ws_1'), path.join(p.holdoutSuitesDir, 'ws_1'));
+    assert.equal(resolveHoldoutSandboxDir(p, 'sb_1'), path.join(p.holdoutSandboxesDir, 'sb_1'));
+    assert.equal(resolveCharacterizationDir(p, 'ws_1'), path.join(p.characterizationDir, 'ws_1'));
+    assert.equal(p.holdoutSuitesDir.startsWith(p.worktreesDir), false);
+    assert.equal(p.holdoutSandboxesDir.startsWith(p.worktreesDir), false);
+    assert.equal(p.characterizationDir.startsWith(p.worktreesDir), false);
   });
 });

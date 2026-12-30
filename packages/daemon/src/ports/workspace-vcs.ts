@@ -1,5 +1,6 @@
 import { PERMISSION_MCP_TOOL_NAME } from '@agent-delegate/contracts';
 import { type DaemonMcpTransport, resolveMcpStdioBridgePath } from './mcp-bridge-paths.js';
+import type { VerifyReadonlyPathsOptions } from './verification.js';
 import type {
   AdapterId,
   McpServerRef,
@@ -155,7 +156,7 @@ export interface SessionOverlayPort<TBaseline = unknown> {
     cwd: string,
     baseline: TBaseline,
     allowPaths: readonly string[],
-    options?: {
+    options?: VerifyReadonlyPathsOptions & {
       readonly readOnly?: boolean;
       readonly allowWholeWorkspace?: boolean;
       readonly skipNestedGitScan?: boolean;

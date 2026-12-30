@@ -74,6 +74,7 @@ export interface DriverRunInternalOptions {
   readonly personaPromptOverride?: string;
   readonly allowedMcpTools?: readonly string[];
   readonly allowWholeWorkspace?: boolean;
+  readonly readonlyPaths?: readonly string[];
   readonly suppressBusEvents?: boolean;
   readonly isolationMode?: IsolationMode;
   readonly effort?: ReasoningEffort | null;

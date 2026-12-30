@@ -51,43 +51,12 @@ interface StartupToolPolicy {
 export const AMBIGUOUS_RAW_PATH_OPERAND_REASON =
   'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.';
 
-const RAW_PATH_OPERAND_KEYS: readonly string[] = [
-  'file_path',
-  'filePath',
-  'FilePath',
-  'path',
-  'Path',
-  'paths',
-  'Paths',
-  'target_file',
-  'targetFile',
-  'TargetFile',
-  'target_path',
-  'targetPath',
-  'TargetPath',
-  'absolute_path',
-  'absolutePath',
-  'AbsolutePath',
-  'directory_path',
-  'directoryPath',
-  'DirectoryPath',
-  'search_path',
-  'searchPath',
-  'SearchPath',
-  'notebook_path',
-  'notebookPath',
-  'old_path',
-  'new_path',
-  'oldPath',
-  'newPath',
-  'OldPath',
-  'NewPath',
-  'source',
-  'destination',
-  'dest',
-  'directory',
-  'dir',
-];
+const RAW_PATH_OPERAND_KEYS: readonly string[] = (
+  'file_path,filePath,FilePath,path,Path,paths,Paths,target_file,targetFile,TargetFile,' +
+  'target_path,targetPath,TargetPath,absolute_path,absolutePath,AbsolutePath,directory_path,' +
+  'directoryPath,DirectoryPath,search_path,searchPath,SearchPath,notebook_path,notebookPath,' +
+  'old_path,new_path,oldPath,newPath,OldPath,NewPath,source,destination,dest,directory,dir'
+).split(',');
 const RAW_CWD_OPERAND_KEYS: readonly string[] = [
   'cwd',
   'Cwd',
@@ -311,9 +280,16 @@ function inspectWorkspacePath(cwd: string | undefined, rawPath: string): PathIns
   }
 }
 
+const PROTECTED_VERIFICATION_ASSET_RE =
+  /(?:^|[\\/\s'"`])(?:holdout-suites|holdout-sandboxes|characterization)(?:[\\/\s'"`]|$)/i;
+
 function targetsSensitiveRuntimeSecret(value: string): boolean {
   const trimmed = value.trim();
   return trimmed.includes('daemon_token') || trimmed.includes('AGENT_DELEGATE_STATE_DIR');
+}
+
+function targetsProtectedVerificationAsset(value: string): boolean {
+  return PROTECTED_VERIFICATION_ASSET_RE.test(value);
 }
 
 function matchesAllowedMcpTool(toolName: string, allowedPatterns: readonly string[]): boolean {
@@ -593,6 +569,21 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
   const anyOutsideWorkspace = allInspections.some((r) => !r.insideWorkspace);
   const anyTargetsDaemonToken =
     targetPaths.some(targetsSensitiveRuntimeSecret) || cwdPaths.some(targetsSensitiveRuntimeSecret);
+  const anyTargetsProtectedAsset =
+    targetPaths.some(targetsProtectedVerificationAsset) ||
+    cwdPaths.some(targetsProtectedVerificationAsset) ||
+    (typeof command === 'string' && targetsProtectedVerificationAsset(command));
+
+  if (anyTargetsProtectedAsset) {
+    return finalizeDecision(
+      'deny',
+      category,
+      'Access to protected holdout-suites, holdout-sandboxes, or characterization assets is strictly denied.',
+      interactiveApproval,
+      targetPaths,
+      command,
+    );
+  }
 
   if (category === 'edit' && anyTargetsGit) {
     return finalizeDecision(

@@ -13,11 +13,64 @@ import {
   EntityIdSchema,
   IsoDateTimeSchema,
   NonEmptyStringSchema,
+  NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
   RepoRelativeAllowPathSchema,
   SafeCliSessionIdSchema,
   SafeIntSchema,
 } from './primitives.js';
+
+export const VERIFICATION_GATE_STATUSES = ['passed', 'failed', 'skipped', 'not_run'] as const;
+export const VerificationGateStatusSchema = z.enum(VERIFICATION_GATE_STATUSES);
+export type VerificationGateStatus = z.infer<typeof VerificationGateStatusSchema>;
+
+export const VERIFICATION_TASK_KINDS = [
+  'bugfix',
+  'feature',
+  'refactor_untested',
+  'docs_or_config',
+] as const;
+export const VerificationTaskKindSchema = z.enum(VERIFICATION_TASK_KINDS);
+export type VerificationTaskKind = z.infer<typeof VerificationTaskKindSchema>;
+
+export const RedCheckReceiptSchema = z.object({
+  status: VerificationGateStatusSchema,
+  taskKind: VerificationTaskKindSchema,
+  baseRef: NonEmptyStringSchema.nullable().default(null),
+  testFiles: z.array(RepoRelativeAllowPathSchema).default([]),
+  inlineSkippedFiles: z.array(RepoRelativeAllowPathSchema).default([]),
+  exitCode: SafeIntSchema.nullable().default(null),
+  reason: z.string(),
+  outputTail: z.string().default(''),
+});
+export type RedCheckReceipt = z.infer<typeof RedCheckReceiptSchema>;
+
+export const HoldoutSuiteReceiptSchema = z.object({
+  status: VerificationGateStatusSchema,
+  suiteDir: z.string().nullable().default(null),
+  exitCode: SafeIntSchema.nullable().default(null),
+  reason: z.string(),
+  outputTail: z.string().default(''),
+});
+export type HoldoutSuiteReceipt = z.infer<typeof HoldoutSuiteReceiptSchema>;
+
+export const CharacterizationReceiptSchema = z.object({
+  status: VerificationGateStatusSchema,
+  baselineDir: z.string().nullable().default(null),
+  totalSnapshots: NonNegativeSafeIntSchema.default(0),
+  mismatches: z.array(z.string()).default([]),
+  reason: z.string(),
+});
+export type CharacterizationReceipt = z.infer<typeof CharacterizationReceiptSchema>;
+
+export const VerificationEvidenceBundleSchema = z.object({
+  taskKind: VerificationTaskKindSchema,
+  redCheck: RedCheckReceiptSchema,
+  holdoutSuite: HoldoutSuiteReceiptSchema,
+  characterization: CharacterizationReceiptSchema,
+  recordedAt: IsoDateTimeSchema,
+});
+export type VerificationEvidenceBundle = z.infer<typeof VerificationEvidenceBundleSchema>;
 
 /**
  * IntegrationWorktree — isolated convergence worktree (`integration/<plan-id>`) belonging to an ExecutionPlan.
@@ -76,6 +129,7 @@ export const ExecutionPlanSchema = z
     integrationWorktreePath: NonEmptyStringSchema.nullable(),
     deliverySummary: z.string().nullable(),
     verificationNotes: z.string().nullable(),
+    verificationEvidence: VerificationEvidenceBundleSchema.nullable().optional(),
     prUrl: NonEmptyStringSchema.nullable().optional(),
     prNumber: PositiveSafeIntSchema.nullable().optional(),
     previousPlanId: EntityIdSchema.nullable().optional(),
@@ -132,6 +186,7 @@ export const SubtaskSchema = z
     assigneeRosterId: EntityIdSchema.nullable(),
     ephemeralSpec: EphemeralAgentSpecSchema.nullable(),
     allowPaths: z.array(RepoRelativeAllowPathSchema).default([]),
+    readonlyPaths: z.array(RepoRelativeAllowPathSchema).default([]).optional(),
     verifyCommand: NonEmptyStringSchema.nullable(),
     optional: z.boolean().default(false),
     status: SubtaskStatusSchema,

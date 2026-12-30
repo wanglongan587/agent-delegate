@@ -53,6 +53,9 @@ export interface StatePaths {
   readonly worktreesDir: string;
   readonly integrationWorktreesDir: string;
   readonly subtaskWorktreesDir: string;
+  readonly holdoutSuitesDir: string;
+  readonly holdoutSandboxesDir: string;
+  readonly characterizationDir: string;
   readonly logsDir: string;
 }
 
@@ -112,6 +115,9 @@ export function getManagedStateDirectories(paths: StatePaths): readonly string[]
     paths.worktreesDir,
     paths.integrationWorktreesDir,
     paths.subtaskWorktreesDir,
+    paths.holdoutSuitesDir,
+    paths.holdoutSandboxesDir,
+    paths.characterizationDir,
     paths.logsDir,
   ];
 }
@@ -223,4 +229,25 @@ export function resolveChannelAttachmentsDir(paths: StatePaths, channelId: strin
   const channelDir = path.join(rootDir, validChannelId);
   assertPathContained(rootDir, channelDir);
   return channelDir;
+}
+
+export function resolveHoldoutSuitesDir(paths: StatePaths, workspaceId: string): string {
+  const validWorkspaceId = EntityIdSchema.parse(workspaceId);
+  const suiteDir = path.join(paths.holdoutSuitesDir, validWorkspaceId);
+  assertPathContained(paths.holdoutSuitesDir, suiteDir);
+  return suiteDir;
+}
+
+export function resolveHoldoutSandboxDir(paths: StatePaths, sandboxId: string): string {
+  const validSandboxId = EntityIdSchema.parse(sandboxId);
+  const sandboxDir = path.join(paths.holdoutSandboxesDir, validSandboxId);
+  assertPathContained(paths.holdoutSandboxesDir, sandboxDir);
+  return sandboxDir;
+}
+
+export function resolveCharacterizationDir(paths: StatePaths, workspaceId: string): string {
+  const validWorkspaceId = EntityIdSchema.parse(workspaceId);
+  const charDir = path.join(paths.characterizationDir, validWorkspaceId);
+  assertPathContained(paths.characterizationDir, charDir);
+  return charDir;
 }

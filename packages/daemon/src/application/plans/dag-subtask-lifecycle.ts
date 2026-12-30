@@ -24,6 +24,7 @@ import {
 } from './dag-orchestrator-types.js';
 import { emitHighRiskFuseInterrupt } from './high-risk-fuse-interrupt.js';
 import { buildSubtaskExecutorPrompt } from './planner-wakeup-prompt.js';
+import { resolveUpstreamReadonlyPaths, verifySubtaskScopePaths } from './subtask-readonly-paths.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS, summarizeCompletionText } from '../../ports/worktree.js';
 
 function finalizeSubtaskFailureImpl(
@@ -238,8 +239,16 @@ export async function runSubtaskLifecycleImpl(
   });
   const isEphemeral = subtask.ephemeralSpec !== null;
 
+  const readonlyPaths = await resolveUpstreamReadonlyPaths({
+    plan,
+    subtask,
+    subtasksRepo: ctx.subtasksRepo,
+    worktreeManager: ctx.worktreeManager,
+    repoPath: workspaceRepoPath,
+  });
+
   let localBaseline: WorkspaceBaseline | null = null;
-  if (!isSubtaskWorktreeMode && subtask.allowPaths.length > 0) {
+  if (!isSubtaskWorktreeMode && (subtask.allowPaths.length > 0 || readonlyPaths.length > 0)) {
     try {
       localBaseline = await ctx.mounter.captureWorkspaceBaseline(effectiveCwd);
     } catch (err) {
@@ -300,6 +309,7 @@ export async function runSubtaskLifecycleImpl(
           ? { snapshotId: effectiveWorktreeSnapshotId }
           : {}),
         allowWholeWorkspace: subtask.allowPaths.length === 0,
+        ...(readonlyPaths.length > 0 ? { readonlyPaths } : {}),
         isolationMode: effectiveIsolationMode,
         worktreePath: effectiveWorktreePath,
         ...(isEphemeral ? { personaPromptOverride: subtask.ephemeralSpec!.personaPrompt } : {}),
@@ -488,27 +498,18 @@ export async function runSubtaskLifecycleImpl(
       completion.policyFailureKind === 'allow_paths_violation'
     ) {
       try {
-        if (isSubtaskWorktreeMode && baseCommit !== null) {
-          const check = await ctx.worktreeManager.verifySubtaskAllowPaths({
-            subtaskWorktreePath: effectiveCwd,
-            baseCommit,
-            allowPaths: subtask.allowPaths,
-            ...(plan.integrationBranch !== null
-              ? { integrationBranch: plan.integrationBranch }
-              : {}),
-            planId: plan.id,
-            subtaskId: subtask.id,
-          });
-          outOfScopePaths = [...check.outOfScopePaths];
-        } else if (localBaseline !== null && subtask.allowPaths.length > 0) {
-          const check = await ctx.mounter.verifyAllowPaths(
-            effectiveCwd,
-            localBaseline,
-            subtask.allowPaths,
-            { readOnly: false, allowWholeWorkspace: false },
-          );
-          outOfScopePaths = [...check.outOfScopePaths];
-        }
+        const check = await verifySubtaskScopePaths({
+          isSubtaskWorktreeMode,
+          effectiveCwd,
+          baseCommit,
+          plan,
+          subtask,
+          readonlyPaths,
+          localBaseline,
+          worktreeManager: ctx.worktreeManager,
+          mounter: ctx.mounter,
+        });
+        outOfScopePaths = [...check.outOfScopePaths];
       } catch {
         // Best-effort collection of outOfScopePaths.
       }
@@ -653,38 +654,27 @@ export async function runSubtaskLifecycleImpl(
     verifyOutputTail = verifyResult.outputTail;
   }
 
-  let allowCheckOk = true;
+  let allowCheckOk: boolean;
   let outOfScopePaths: string[] = [];
   let allowErrorMessage: string | null = null;
   let effectiveBaseCommit = baseCommit;
   try {
-    if (isSubtaskWorktreeMode && baseCommit !== null) {
-      const allowResult = await ctx.worktreeManager.verifySubtaskAllowPaths({
-        subtaskWorktreePath: effectiveCwd,
-        baseCommit,
-        allowPaths: subtask.allowPaths,
-        ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
-        planId: plan.id,
-        subtaskId: subtask.id,
-      });
-      effectiveBaseCommit = allowResult.effectiveBaseCommit;
-      allowCheckOk = allowResult.ok;
-      outOfScopePaths = [...allowResult.outOfScopePaths];
-      if (!allowCheckOk) {
-        allowErrorMessage = `Out-of-scope edits detected: ${outOfScopePaths.join(', ')}`;
-      }
-    } else if (subtask.allowPaths.length > 0 && localBaseline !== null) {
-      const allowResult = await ctx.mounter.verifyAllowPaths(
-        effectiveCwd,
-        localBaseline,
-        subtask.allowPaths,
-        { readOnly: false, allowWholeWorkspace: false },
-      );
-      allowCheckOk = allowResult.ok;
-      outOfScopePaths = [...allowResult.outOfScopePaths];
-      if (!allowCheckOk) {
-        allowErrorMessage = `Out-of-scope edits detected: ${outOfScopePaths.join(', ')}`;
-      }
+    const allowResult = await verifySubtaskScopePaths({
+      isSubtaskWorktreeMode,
+      effectiveCwd,
+      baseCommit,
+      plan,
+      subtask,
+      readonlyPaths,
+      localBaseline,
+      worktreeManager: ctx.worktreeManager,
+      mounter: ctx.mounter,
+    });
+    effectiveBaseCommit = allowResult.effectiveBaseCommit;
+    allowCheckOk = allowResult.ok;
+    outOfScopePaths = [...allowResult.outOfScopePaths];
+    if (!allowCheckOk) {
+      allowErrorMessage = `Out-of-scope edits detected: ${outOfScopePaths.join(', ')}`;
     }
   } catch (err) {
     allowCheckOk = false;

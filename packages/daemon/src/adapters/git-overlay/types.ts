@@ -169,7 +169,11 @@ export interface WorkspaceBaseline {
 }
 
 type AllowPathViolationReason =
-  'outside_allow_paths' | 'read_only_violation' | 'git_metadata_protected' | 'symlink_escape';
+  | 'outside_allow_paths'
+  | 'read_only_violation'
+  | 'git_metadata_protected'
+  | 'symlink_escape'
+  | 'readonly_path_locked';
 
 export interface AllowPathViolation {
   readonly path: string;
@@ -181,6 +185,7 @@ export interface AllowPathViolation {
 export interface VerifyAllowPathsOptions {
   readonly readOnly?: boolean;
   readonly allowWholeWorkspace?: boolean;
+  readonly readonlyPaths?: readonly string[];
   readonly skipNestedGitScan?: boolean;
   readonly requireGitRepo?: boolean;
   readonly maxSnapshotFiles?: number;
