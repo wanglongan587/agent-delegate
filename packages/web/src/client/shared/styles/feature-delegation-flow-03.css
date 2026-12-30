@@ -402,9 +402,7 @@
     padding: 6px 8px;
     max-height: 160px;
     overflow: auto;
-    border-radius: var(--r-xs);
     background: var(--bg-sidebar);
-    font-size: var(--fs-code);
     white-space: pre-wrap;
   }
 }

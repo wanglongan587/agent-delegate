@@ -26,9 +26,12 @@ const upsert = (xs: readonly C.PrototypeTournament[], n: C.PrototypeTournament) 
   xs.some((t) => t.id === n.id) ? xs.map((t) => (t.id === n.id ? n : t)) : [n, ...xs];
 const meta = (c: C.TournamentCandidate) => {
   const n = c.netLines >= 0 ? `+${c.netLines}` : c.netLines;
-  let v = '未运行';
-  if (c.verifyExitCode !== null)
-    v = c.verifyExitCode === 0 ? '通过 (0)' : `失败 (${c.verifyExitCode})`;
+  const v =
+    c.verifyExitCode === null
+      ? '未运行'
+      : c.verifyExitCode === 0
+        ? '通过 (0)'
+        : `失败 (${c.verifyExitCode})`;
   return `净增行: ${n} (+${c.additions}/-${c.deletions}, ${c.filesChanged}文件) · 耗时: ${c.durationMs ?? '—'}ms · 测试: ${v}`;
 };
 
@@ -98,7 +101,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
       prompt = f.prompt.trim();
     if (sel.length < 2 || sel.length > 3 || !title || !prompt)
       return setErr('请填写标题、提示词并选择 2–3 个不同模型族的执行者。');
-    const req = {
+    const body = {
       channelId: p.channelId,
       planId: p.planId ?? null,
       title,
@@ -107,23 +110,24 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
       verifyCommand: f.verify.trim() || null,
     };
     run(async () => {
-      const r = await api.createTournament(p.workspaceId, req);
+      const r = await api.createTournament(p.workspaceId, body);
       setF((q) => ({ ...q, title: '', prompt: '' }));
       return r;
     });
   };
-  const promote = (tid: string, cid: string, fp?: string) => {
-    const req = {
-      candidateId: cid,
-      highRiskFuseAck: fp ? true : undefined,
-      highRiskFuseFingerprint: fp,
-    };
-    const onFuse = (e: ApiClientError) => {
-      const hr = (e.details as { highRiskFuse?: C.HighRiskDiffFuseReport } | null)?.highRiskFuse;
-      return e.code === 'HIGH_RISK_DIFF_FUSE' && hr ? (setFuse([tid, cid, hr]), true) : false;
-    };
-    run(() => api.promoteTournamentCandidate(tid, req), onFuse);
-  };
+  const promote = (tid: string, cid: string, fp?: string) =>
+    run(
+      () =>
+        api.promoteTournamentCandidate(tid, {
+          candidateId: cid,
+          highRiskFuseAck: fp ? true : undefined,
+          highRiskFuseFingerprint: fp,
+        }),
+      (e) => {
+        const hr = (e.details as { highRiskFuse?: C.HighRiskDiffFuseReport } | null)?.highRiskFuse;
+        return e.code === 'HIGH_RISK_DIFF_FUSE' && hr ? (setFuse([tid, cid, hr]), true) : false;
+      },
+    );
   const toggle = (id: string) =>
     setSel((q) => (q.includes(id) ? q.filter((x) => x !== id) : q.length >= 3 ? q : [...q, id]));
   const onP = (e: { target: { value: string } }) => setF({ ...f, prompt: e.target.value });

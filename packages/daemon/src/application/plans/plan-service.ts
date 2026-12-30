@@ -323,22 +323,16 @@ export class PlanService {
     this.tournamentService = service;
   }
 
-  private get tournaments(): PrototypeTournamentService {
-    if (!this.tournamentService)
-      throw new DaemonServiceError(
-        503,
-        'TOURNAMENT_UNAVAILABLE',
-        'Tournament service unavailable.',
-      );
-    return this.tournamentService;
+  private trn() {
+    const t = this.tournamentService;
+    if (!t) throw new DaemonServiceError(503, 'TOURNAMENT_UNAVAILABLE', 'Unavailable.');
+    return t;
   }
 
-  listTournaments = (workspaceId: string) => this.tournaments.listTournaments(workspaceId);
-  createTournament = (workspaceId: string, raw: unknown) =>
-    this.tournaments.createAndRunTournament(workspaceId, raw);
-  promoteTournamentCandidate = (id: string, raw: unknown) =>
-    this.tournaments.promoteCandidate(id, raw);
-  discardTournament = (id: string, raw?: unknown) => this.tournaments.discardTournament(id, raw);
+  listTournaments = (wsId: string) => this.trn().listTournaments(wsId);
+  createTournament = (wsId: string, raw: unknown) => this.trn().createAndRunTournament(wsId, raw);
+  promoteTournamentCandidate = (id: string, raw: unknown) => this.trn().promoteCandidate(id, raw);
+  discardTournament = (id: string, raw?: unknown) => this.trn().discardTournament(id, raw);
 
   handoffAfterStep(channel: PlannerChannel) {
     const group = this.ctx.routingGroups?.findPersistedActiveGroup(channel.workspaceId);

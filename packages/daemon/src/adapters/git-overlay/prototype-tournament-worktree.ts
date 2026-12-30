@@ -140,10 +140,8 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
     const rs = await this.ctx.inspectRepoState(repoPath, targetBranch),
       top = rs.gitTopLevel;
     const fuse = await this.fuse(top, win.baseCommit ?? baseRef, head);
-    if (
-      fuse.triggered &&
-      (!opts?.highRiskFuseAck || opts.highRiskFuseFingerprint !== fuse.fingerprint)
-    )
+    const ack = opts?.highRiskFuseAck && opts.highRiskFuseFingerprint === fuse.fingerprint;
+    if (fuse.triggered && !ack)
       throw new DaemonServiceError(409, 'HIGH_RISK_DIFF_FUSE', 'Fuse triggered.', {
         details: { highRiskFuse: fuse },
       });
@@ -153,24 +151,15 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
     if (!sym.ok || sym.stdout.trim() !== rs.targetBranch)
       await this.git(top, 'checkout', rs.targetBranch);
     const msg = opts?.commitMessage ?? `merge(tournament): promote ${cid} from ${tid}`;
-    const res = await this.run(
-      top,
-      ...FALLBACK_GIT_IDENTITY_ARGS,
-      'merge',
-      '--no-ff',
-      head,
-      '-m',
-      msg,
-    );
+    const mArgs = [...FALLBACK_GIT_IDENTITY_ARGS, 'merge', '--no-ff', head, '-m', msg];
+    const res = await this.run(top, ...mArgs);
     if (!res.ok) {
       const f = await this.ctx.collectConflictFiles(top);
       await this.run(top, 'merge', '--abort');
       wtErr('MERGE_CONFLICT', `Conflict promoting "${cid}".`, { conflictFiles: f });
     }
-    return {
-      mergedCommit: (await this.git(top, 'rev-parse', '--verify', 'HEAD')).trim(),
-      targetBranch: rs.targetBranch,
-    };
+    const mergedCommit = (await this.git(top, 'rev-parse', '--verify', 'HEAD')).trim();
+    return { mergedCommit, targetBranch: rs.targetBranch };
   }
 
   async cleanupTournamentWorktrees(
@@ -180,14 +169,14 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
   ) {
     const tid = vid(tidRaw, 'tournamentId'),
       root = this.rootDir(tid),
-      cleaned: string[] = [];
+      cleaned: string[] = [],
+      rm = removeWorktreeAndBranchBestEffort;
     for (const c of cands) {
       const cid = vid(c.candidateId, 'candidateId'),
-        wt = c.worktreePath ?? path.join(root, cid);
-      const br = c.branchName ?? `tournament/${tid}/${cid}`;
+        wt = c.worktreePath ?? path.join(root, cid),
+        br = c.branchName ?? `tournament/${tid}/${cid}`;
       try {
-        if (await removeWorktreeAndBranchBestEffort(this.ctx, repoPath, wt, br))
-          cleaned.push(path.resolve(wt));
+        if (await rm(this.ctx, repoPath, wt, br)) cleaned.push(path.resolve(wt));
       } catch {}
     }
     fs.rmSync(root, { recursive: true, force: true });

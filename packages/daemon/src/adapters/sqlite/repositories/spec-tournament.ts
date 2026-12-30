@@ -74,14 +74,8 @@ export class PrototypeTournamentsRepository implements P.PrototypeTournamentsRep
         updatedAt: patch.updatedAt ?? new Date().toISOString(),
       });
       const q = `UPDATE ${TBL} SET status = ?, candidates_json = ?, winner_candidate_id = ?, updated_at = ? WHERE id = ?`;
-      this.store.run(
-        q,
-        p.status,
-        JSON.stringify(p.candidates),
-        p.winnerCandidateId,
-        p.updatedAt,
-        p.id,
-      );
+      const cj = JSON.stringify(p.candidates);
+      this.store.run(q, p.status, cj, p.winnerCandidateId, p.updatedAt, p.id);
       return p;
     });
   }
