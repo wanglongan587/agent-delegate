@@ -115,15 +115,15 @@ const SENSITIVE_RE =
 const PATH_KEY_RE =
   /^(?:file_?path|paths?|target_?(?:file|path)|absolute_?path|directory_?path|search_?path|notebook_?path|(?:old|new)_?path|source|dest(?:ination)?|dir(?:ectory)?|cwd|workdir|working_?directory)$/i;
 const BASH_RISKS = [
-  /[;|&`$\r\n><()]/,
+  /[;|&`$\r\n><()?*\[]/,
   /\b(?:eval|exec|env|printenv|nc|ncat|socat|curl|wget|chmod|chown|rm|perl|ruby|python[\d.]*|node|sh|bash|zsh|dash|pwsh|powershell|cmd)\b/i,
-  /(?:^|[\s"'`/\\])(?:\.github\/|\.env(?=$|[\s.'"`/\\])|(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b)/i,
-  /\b(?:npm\s+pkg\s+set|git\s+push\b[^\r\n]*(?:--force|-f))\b/i,
+  /(?:^|[\s"'`/\\])(?:\.github[/\\]|\.env(?=$|[\s.'"`/\\])|(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b)/i,
+  /\b(?:npm\s+pkg\s+set|git\s+(?:config\b|-c\b|push\b[^\r\n]*(?:--force|-f)\b))/i,
 ];
 const GIT_CMD_RE = /(?:^|[\\/'"`\s])\.git(?:[\\/$:'"`\s]|$)/i;
 const isWin = (v: string) => /^[A-Za-z]:(?:[\\/]|$)/.test(v) || v.startsWith('\\\\');
 const badSeg = (p: string) =>
-  p === '~' || /^~[\\/]/.test(p) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(p);
+  /^~[^/\\]*(?:$|[/\\])/.test(p) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(p);
 const badTxt = (s: string) =>
   s.includes('\0') || s.trim() !== s || badSeg(s) || SENSITIVE_RE.test(s);
 
@@ -136,10 +136,27 @@ function relPosix(cwd: string, tgt: string): { ok: boolean; rel: string } {
   return { ok, rel: r.split(ops.sep).join('/') };
 }
 
-const badCmdTok = (cmd: string, cwd: string) =>
-  cmd.split(/[\s'"`=]+/).some((t) => t.startsWith('~') || badSeg(t) || !relPosix(cwd, t).ok);
+function badBashCmd(cmd: string, cwd: string): boolean {
+  const bin = cmd.trimStart().split(/\s+/)[0]!;
+  if (!isWin(bin) && bin.includes('\\')) return true;
+  return cmd.split(/[\s'"`=]+/).some((t) => badSeg(t) || !relPosix(cwd, t).ok);
+}
 
-function inspectRaw(val: unknown, depth = 0): string | null {
+function isHighRiskEdit(tps: readonly string[], cwd?: string): boolean {
+  const ef = tps.flatMap((p) => {
+    const raw = p.replace(/\\/g, '/');
+    return cwd !== undefined ? [{ path: raw }, { path: relPosix(cwd, p).rel }] : [{ path: raw }];
+  });
+  return (
+    ef.some((f) => /(?:^|\/)codeowners$/i.test(f.path)) ||
+    evaluateHighRiskDiffFuse({ diffRevisionKey: 'g', files: ef }).triggered
+  );
+}
+
+const unsafePath = (p: string, cwd?: string) =>
+  badTxt(p) || isGitMetadataPath(p) || (cwd !== undefined && !relPosix(cwd, p).ok);
+
+function inspectRaw(val: unknown, cwd?: string, depth = 0): string | null {
   if (depth > 4) return null;
   if (typeof val === 'string')
     return val.includes('\0') ? 'NUL.' : SENSITIVE_RE.test(val) ? 'Sensitive.' : null;
@@ -147,10 +164,18 @@ function inspectRaw(val: unknown, depth = 0): string | null {
   for (const [k, fv] of Object.entries(val as Record<string, unknown>)) {
     if (PATH_KEY_RE.test(k)) {
       for (const s of typeof fv === 'string' ? [fv] : Array.isArray(fv) ? fv : []) {
-        if (typeof s === 'string' && (badTxt(s) || isGitMetadataPath(s))) return 'Unsafe raw path.';
+        if (typeof s === 'string' && unsafePath(s, cwd)) return 'Unsafe raw path.';
       }
     }
-    const err = inspectRaw(fv, depth + 1);
+    if (/^(?:patch|diff)$/i.test(k) && typeof fv === 'string') {
+      for (const m of fv.matchAll(/^(?:\+\+\+|---)\s+([^\r\n]+)/gm)) {
+        const raw = m[1]!.trim();
+        const hp = raw.replace(/^[ab]\//, '');
+        if (raw !== '/dev/null' && (unsafePath(hp, cwd) || isHighRiskEdit([hp], cwd)))
+          return 'Unsafe raw patch.';
+      }
+    }
+    const err = inspectRaw(fv, cwd, depth + 1);
     if (err !== null) return err;
   }
   return null;
@@ -165,35 +190,24 @@ export function isGuardianAutoReviewEligible(i: GuardianAutoReviewEligibilityInp
   if (i.trustMode !== 'strict') return deny('Requires strict mode.');
   if (i.bypassSessionCache || i.readOnly || i.disableAllTools || i.workspaceBound === false)
     return deny('Ineligible session.');
-  const rawErr = inspectRaw(i.rawInput);
-  if (rawErr !== null) return deny(rawErr);
   const { cwd } = i;
   if (cwd !== undefined ? badTxt(cwd) : i.category !== 'mcp' && i.category !== 'other')
     return deny('Invalid cwd.');
+  const rawErr = inspectRaw(i.rawInput, cwd);
+  if (rawErr !== null) return deny(rawErr);
   const tps = i.targetPaths ?? [];
   for (const p of [...tps, ...(i.cwdPaths ?? [])]) {
-    if (!p.length || badTxt(p) || isGitMetadataPath(p)) return deny('Unsafe path.');
-    if (cwd !== undefined && !relPosix(cwd, p).ok) return deny('Path outside cwd.');
+    if (!p.length || unsafePath(p, cwd)) return deny('Unsafe path.');
   }
   const cmd = i.command ?? null;
   if (cmd !== null && (cmd.includes('\0') || SENSITIVE_RE.test(cmd) || GIT_CMD_RE.test(cmd)))
     return deny('Protected command.');
   if (
     i.category === 'bash' &&
-    (!tps.length || !cmd?.trim() || BASH_RISKS.some((r) => r.test(cmd)) || badCmdTok(cmd, cwd!))
+    (!tps.length || !cmd?.trim() || BASH_RISKS.some((r) => r.test(cmd)) || badBashCmd(cmd, cwd!))
   )
     return deny('Ineligible bash.');
-  if (i.category === 'edit') {
-    const ef = tps.flatMap((p) => [
-      { path: p.replace(/\\/g, '/') },
-      { path: relPosix(cwd!, p).rel },
-    ]);
-    if (
-      !tps.length ||
-      ef.some((f) => /(?:^|\/)codeowners$/i.test(f.path)) ||
-      evaluateHighRiskDiffFuse({ diffRevisionKey: 'g', files: ef }).triggered
-    )
-      return deny('Ineligible edit.');
-  }
+  if (i.category === 'edit' && (!tps.length || isHighRiskEdit(tps, cwd)))
+    return deny('Ineligible edit.');
   return { eligible: true };
 }

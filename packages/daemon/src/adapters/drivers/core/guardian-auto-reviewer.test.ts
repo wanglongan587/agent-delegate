@@ -36,16 +36,12 @@ describe('adapters/drivers/core/guardian-auto-reviewer', () => {
       tms.push(r.timeoutMs),
       { rawText: raw, adapterId: 'claude-code' as const, model: 'haiku' }
     );
-    const ok = await new GAR({ timeoutMs: 9999, invoker: inv }).review(base);
+    const rev = (o: ConstructorParameters<typeof GAR>[0]) => new GAR(o).review(base);
+    const ok = await rev({ timeoutMs: 9999, invoker: inv });
     GuardianReviewDecisionSchema.parse(ok);
     deq([ok.verdict, tms[0]], ['allow', MAX_T]);
-    eq(
-      (await new GAR({ invoker: async () => ({ rawText: 'bad' }) }).review(base)).verdict,
-      'uncertain',
-    );
-    const slow = await new GAR({ timeoutMs: 60, invoker: () => new Promise(() => {}) }).review(
-      base,
-    );
+    eq((await rev({ invoker: async () => ({ rawText: 'bad' }) })).verdict, 'uncertain');
+    const slow = await rev({ timeoutMs: 60, invoker: () => new Promise(() => {}) });
     deq([slow.verdict, /timed out/i.test(slow.reason)], ['uncertain', true]);
   });
 
@@ -84,12 +80,10 @@ describe('adapters/drivers/core/guardian-auto-reviewer', () => {
       hang = true;
       const hp1 = req('rh1', 'sh1', 'src/m.ts');
       await waitFor(() => invokes === 3);
-      eq(broker.expirePendingForRun('rh1'), 1);
-      eq((await hp1).expired, true);
+      deq([broker.expirePendingForRun('rh1'), (await hp1).expired], [1, true]);
       const hp2 = req('rh2', 'sh2', 'src/l.ts');
       await waitFor(() => invokes === 4);
-      eq(broker.disposeSession('sh2'), 1);
-      eq((await hp2).expired, true);
+      deq([broker.disposeSession('sh2'), (await hp2).expired], [1, true]);
       await waitFor(() => aborts >= 2);
     } finally {
       broker.disposeAll();

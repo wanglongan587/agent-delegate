@@ -108,10 +108,7 @@ describe('adapters/host-probe/multi-engine-quota-adapter', () => {
     a.recordRateLimitSignal({ adapterId: 'pi' });
     eq((await a.probeEngine('pi')).blocked, true);
     clk += SLIDING_WINDOW_5H_MS + 60_000;
-    const [ou, pb] = [
-      (await a.probeEngine('opencode')).usedPercent5h,
-      (await a.probeEngine('pi')).blocked,
-    ];
-    deq([ou, pb], [0, false]);
+    const ou = (await a.probeEngine('opencode')).usedPercent5h;
+    deq([ou, (await a.probeEngine('pi')).blocked], [0, false]);
   });
 });
