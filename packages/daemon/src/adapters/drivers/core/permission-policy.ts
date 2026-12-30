@@ -57,30 +57,13 @@ const RAW_PATH_OPERAND_KEYS: readonly string[] = (
   'directoryPath,DirectoryPath,search_path,searchPath,SearchPath,notebook_path,notebookPath,' +
   'old_path,new_path,oldPath,newPath,OldPath,NewPath,source,destination,dest,directory,dir'
 ).split(',');
-const RAW_CWD_OPERAND_KEYS: readonly string[] = [
-  'cwd',
-  'Cwd',
-  'workdir',
-  'working_directory',
-  'workingDirectory',
-];
+const RAW_CWD_OPERAND_KEYS: readonly string[] =
+  'cwd,Cwd,workdir,working_directory,workingDirectory'.split(',');
 const RAW_CHANGE_LIST_KEYS: readonly string[] = ['patch', 'diff', 'input', 'changes'];
-const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = [
-  'path',
-  'file_path',
-  'filePath',
-  'old_path',
-  'new_path',
-];
-const RAW_NESTED_CONTAINER_KEYS: readonly string[] = [
-  'arguments',
-  'input',
-  'params',
-  'tool_params',
-  'toolParams',
-  'args',
-  'payload',
-];
+const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] =
+  'path,file_path,filePath,old_path,new_path'.split(',');
+const RAW_NESTED_CONTAINER_KEYS: readonly string[] =
+  'arguments,input,params,tool_params,toolParams,args,payload'.split(',');
 const MAX_RAW_PATH_DEPTH = 4;
 const RAW_PATCH_BEGIN_FILE_HEADER_PATTERN =
   /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(?: (.*))?(?:\r)?$/;

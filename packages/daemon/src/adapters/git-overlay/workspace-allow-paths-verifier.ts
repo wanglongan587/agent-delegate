@@ -602,6 +602,7 @@ export async function verifyAllowPaths(
       gitDir: current.gitDir,
       normalizedRelPath: normalizedPath,
       normalizedAllowPaths,
+      normalizedReadonlyPaths,
       allowWholeWorkspace: symlinkCheckAllowWholeWorkspace,
     });
     if (symlinkViolation !== null) {
@@ -652,6 +653,7 @@ export async function verifyAllowPaths(
           probeAbsPath: lexicalTarget,
           rawTarget,
           normalizedAllowPaths,
+          normalizedReadonlyPaths,
           allowWholeWorkspace: symlinkCheckAllowWholeWorkspace,
           sourcePrefix,
         });

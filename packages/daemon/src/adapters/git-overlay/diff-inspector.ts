@@ -53,7 +53,8 @@ export async function verifySubtaskAllowPathsImpl(
   );
   const realWorktreeRoot = safeRealpath(validWorktreeDir);
   const normalizedAllowPaths = normalizeAndValidateAllowPaths(input.allowPaths);
-  const normalizedReadonlyPaths = normalizeAndValidateAllowPaths(input.readonlyPaths ?? []);
+  const roPaths = normalizeAndValidateAllowPaths(input.readonlyPaths ?? []);
+  const isRo = (p: string) => roPaths.length > 0 && isPathAllowedByAllowPaths(p, roPaths);
   const allowWholeWorkspace = normalizedAllowPaths.length === 0;
   const effectiveBaseCommit = await resolveEffectiveSubtaskBaseCommit(
     ctx,
@@ -122,10 +123,7 @@ export async function verifySubtaskAllowPathsImpl(
       continue;
     }
 
-    if (
-      normalizedReadonlyPaths.length > 0 &&
-      isPathAllowedByAllowPaths(normalizedPath, normalizedReadonlyPaths)
-    ) {
+    if (isRo(normalizedPath)) {
       outOfScopeSet.add(normalizedPath);
       continue;
     }
@@ -168,10 +166,7 @@ export async function verifySubtaskAllowPathsImpl(
           outOfScopeSet.add(normalizedPath);
           break;
         }
-        if (
-          normalizedReadonlyPaths.length > 0 &&
-          isPathAllowedByAllowPaths(relTarget, normalizedReadonlyPaths)
-        ) {
+        if (isRo(relTarget)) {
           outOfScopeSet.add(normalizedPath);
           break;
         }

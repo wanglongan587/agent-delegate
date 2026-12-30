@@ -97,18 +97,20 @@ export async function runCharacterizationImpl(
     }
     if (raw === null) continue;
     const parsed = parseJson(raw);
-    if (fx.kind === 'http') {
-      const o =
-        typeof parsed === 'object' && parsed !== null
-          ? (parsed as { statusCode?: number; body?: unknown })
-          : null;
-      cands.push({
-        id: fx.id,
-        kind: 'http',
-        body: o?.body ?? raw.trim(),
-        statusCode: typeof o?.statusCode === 'number' ? o.statusCode : code === 0 ? 200 : 500,
-      });
-    } else cands.push({ id: fx.id, kind: fx.kind, body: fx.kind === 'json' ? parsed : raw.trim() });
+    const o =
+      typeof parsed === 'object' && parsed !== null
+        ? (parsed as { statusCode?: number; body?: unknown })
+        : null;
+    cands.push(
+      fx.kind === 'http'
+        ? {
+            id: fx.id,
+            kind: 'http',
+            body: o?.body ?? raw.trim(),
+            statusCode: typeof o?.statusCode === 'number' ? o.statusCode : code === 0 ? 200 : 500,
+          }
+        : { id: fx.id, kind: fx.kind, body: fx.kind === 'json' ? parsed : raw.trim() },
+    );
   }
   const cmp = compareCharacterizationSnapshots(fixtures, cands);
   const msg = cmp.matched

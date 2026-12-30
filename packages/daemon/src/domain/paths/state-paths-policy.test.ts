@@ -173,8 +173,8 @@ describe('domain/paths/state-paths-policy', () => {
     assert.equal(resolveHoldoutSuitesDir(p, 'ws_1'), path.join(p.holdoutSuitesDir, 'ws_1'));
     assert.equal(resolveHoldoutSandboxDir(p, 'sb_1'), path.join(p.holdoutSandboxesDir, 'sb_1'));
     assert.equal(resolveCharacterizationDir(p, 'ws_1'), path.join(p.characterizationDir, 'ws_1'));
-    assert.equal(p.holdoutSuitesDir.startsWith(p.worktreesDir), false);
-    assert.equal(p.holdoutSandboxesDir.startsWith(p.worktreesDir), false);
-    assert.equal(p.characterizationDir.startsWith(p.worktreesDir), false);
+    for (const d of [p.holdoutSuitesDir, p.holdoutSandboxesDir, p.characterizationDir]) {
+      assert.equal(d.startsWith(p.worktreesDir), false);
+    }
   });
 });

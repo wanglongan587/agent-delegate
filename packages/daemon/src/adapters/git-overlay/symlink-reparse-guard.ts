@@ -173,6 +173,7 @@ export function validateSymlinkTarget(params: {
   readonly probeAbsPath: string;
   readonly rawTarget: string;
   readonly normalizedAllowPaths: readonly string[];
+  readonly normalizedReadonlyPaths?: readonly string[];
   readonly allowWholeWorkspace: boolean;
   readonly sourcePrefix?: string;
 }): AllowPathViolation | null {
@@ -240,6 +241,17 @@ export function validateSymlinkTarget(params: {
       message: `${label} "${params.normalizedRelPath}" targets protected .git metadata ("${params.rawTarget}").`,
     };
   }
+  if (
+    params.normalizedReadonlyPaths?.length &&
+    isPathAllowedByAllowPaths(targetRel, params.normalizedReadonlyPaths)
+  ) {
+    return {
+      path: params.normalizedRelPath,
+      reason: 'readonly_path_locked',
+      symlinkTarget: params.rawTarget,
+      message: `${label} "${params.normalizedRelPath}" targets locked readonlyPath "${targetRel}".`,
+    };
+  }
 
   if (
     !params.allowWholeWorkspace &&
@@ -285,6 +297,7 @@ export function checkSymlinkEscapeForChangedPath(params: {
   readonly gitDir: string | null;
   readonly normalizedRelPath: string;
   readonly normalizedAllowPaths: readonly string[];
+  readonly normalizedReadonlyPaths?: readonly string[];
   readonly allowWholeWorkspace: boolean;
 }): AllowPathViolation | null {
   const segments = params.normalizedRelPath.split('/');
@@ -315,6 +328,9 @@ export function checkSymlinkEscapeForChangedPath(params: {
       probeAbsPath: currentAbs,
       rawTarget,
       normalizedAllowPaths: params.normalizedAllowPaths,
+      ...(params.normalizedReadonlyPaths
+        ? { normalizedReadonlyPaths: params.normalizedReadonlyPaths }
+        : {}),
       allowWholeWorkspace: params.allowWholeWorkspace,
     });
     if (violation !== null) {

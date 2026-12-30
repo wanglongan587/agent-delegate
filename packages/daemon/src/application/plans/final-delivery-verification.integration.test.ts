@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { cleanupDir, createTempGitRepo, makeTempDir } from '@agent-delegate/test-kit';
+import { PlanStatusChangedPayloadSchema } from '@agent-delegate/contracts';
 import { SessionOverlay } from '../../adapters/git-overlay/session-overlay.js';
+import { validateSymlinkTarget } from '../../adapters/git-overlay/symlink-reparse-guard.js';
 import { WorktreeManager } from '../../adapters/git-overlay/worktree-manager.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import * as cfg from '../../config/index.js';
@@ -75,15 +77,22 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
       });
       assert.deepEqual(turnOut, ['failed', 'allow_paths_violation']);
       git(rp, ['checkout', '--', 'locked.test.mjs']);
+      const symRes = validateSymlinkTarget({
+        realRoot: rp,
+        gitDir: path.join(rp, '.git'),
+        normalizedRelPath: 'alias.mjs',
+        linkAbsPath: path.join(rp, 'alias.mjs'),
+        probeAbsPath: path.join(rp, 'locked.test.mjs'),
+        rawTarget: 'locked.test.mjs',
+        normalizedAllowPaths: [],
+        normalizedReadonlyPaths: ro,
+        allowWholeWorkspace: true,
+      });
+      assert.equal(symRes?.reason, 'readonly_path_locked');
 
       r.workspaces.create({ id: 'w', name: 'V', repoPath: rp });
       r.channels.create({ id: 'c', workspaceId: 'w', type: 'planner', title: 'V' });
-      r.rosterAgents.create({
-        id: 'a',
-        displayName: 'D',
-        adapterId: 'claude-code',
-        canDelegate: true,
-      });
+      r.rosterAgents.create({ id: 'a', displayName: 'D', adapterId: 'claude-code' });
       const wt = await wm.createIntegrationWorktree({
         planId: 'p',
         repoPath: rp,
@@ -149,16 +158,15 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
         "import a from 'node:assert/strict';import {dbl} from './math.mjs';a.equal(dbl(4),8);\n";
       commit(
         iw,
-        { 'math.mjs': 'export const dbl = (n) => n * 2;\n', 'math.test.mjs': tCode },
-        'fix',
+        {
+          'math.mjs': 'export const dbl = (n) => n * 2;\n',
+          'math.test.mjs': "import a from 'node:assert/strict';a.equal(1,1);\n",
+        },
+        'fake',
       );
       r.subtasks.update('s2', { status: 'merged', verifyCommand: 'node math.test.mjs' });
 
-      const orchestrator = {
-        enqueueWakeup() {},
-        scheduleReadySubtasks: async () => [],
-        getPermissionRequestsRepo: () => r.permissionRequests,
-      };
+      const evs: unknown[] = [];
       const deps = {
         store,
         workspacesRepo: r.workspaces,
@@ -166,10 +174,14 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
         executionPlansRepo: r.executionPlans,
         subtasksRepo: r.subtasks,
         subtaskRunsRepo: r.subtaskRuns,
-        eventBus: { publish() {} } as never,
+        eventBus: { publish: (e: unknown) => evs.push(e) } as never,
         worktreeManager: wm,
         integrationVerifyGate: wm,
-        orchestrator,
+        orchestrator: {
+          enqueueWakeup() {},
+          scheduleReadySubtasks: async () => [],
+          getPermissionRequestsRepo: () => r.permissionRequests,
+        },
       };
       const submit = () =>
         executeSubmitFinalDelivery(
@@ -179,6 +191,9 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
           () => '2026-12-30T00:00:00.000Z',
           () => 'id1',
         );
+
+      await assert.rejects(submit, (e: { code?: string }) => e.code === 'RED_CHECK_FAILED');
+      commit(iw, { 'math.test.mjs': tCode }, 'fix');
 
       const hd = cfg.resolveHoldoutSuitesDir(paths, 'w');
       fs.mkdirSync(hd, { recursive: true });
@@ -200,10 +215,16 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
       await assert.rejects(submit, /Characterization/);
       setSnap(6);
       assert.equal((await submit()).status, 'ready_to_merge');
-      assert.match(
-        r.executionPlans.findById('p')?.verificationNotes ?? '',
-        /\[verification_evidence\][\s\S]*"status":"passed"/,
+      const notes = r.executionPlans.findById('p')?.verificationNotes ?? '';
+      assert.match(notes, /\[verification_evidence\][\s\S]*"status":"passed"/);
+      const stEv = evs.find(
+        (e) => (e as { event_type?: string }).event_type === 'plan.status_changed',
       );
+      const ev = PlanStatusChangedPayloadSchema.parse(
+        (stEv as { payload?: unknown })?.payload,
+      ).verificationEvidence!;
+      const statuses = [ev.redCheck, ev.holdoutSuite, ev.characterization].map((x) => x.status);
+      assert.deepEqual(statuses, ['passed', 'passed', 'passed']);
     } finally {
       store.close();
     }

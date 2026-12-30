@@ -1,5 +1,6 @@
 import {
   type ExecutionPlan,
+  RedCheckReceiptSchema,
   type SubmitFinalDeliveryInput,
   type SubmitFinalDeliveryOutput,
   type Subtask,
@@ -176,19 +177,12 @@ async function runPlanVerificationGates(
     failIf(redRes.receipt, 'RED_CHECK_FAILED', 'red_check_failed', 'Red Check blocked');
   } else {
     const taskKind = classifyVerificationTask({ title, summary, changedPaths: [] });
-    redRes = {
+    const receipt = RedCheckReceiptSchema.parse({
+      status: 'not_run',
       taskKind,
-      receipt: {
-        status: 'not_run',
-        taskKind,
-        baseRef: null,
-        testFiles: [],
-        inlineSkippedFiles: [],
-        exitCode: null,
-        reason: 'Non-worktree plan.',
-        outputTail: '',
-      },
-    };
+      reason: 'Non-worktree plan.',
+    });
+    redRes = { taskKind, receipt };
   }
   const req = { planId, workspaceId, integrationWorktreePath: isWt && iw ? iw : repoPath };
   const holdoutSuite = failIf(

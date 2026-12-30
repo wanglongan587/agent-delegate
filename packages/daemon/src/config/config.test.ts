@@ -160,17 +160,12 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       resolveSubtaskWorktreeDir(overridePaths, 'plan_01', 'sub_02'),
       path.join(overridePaths.subtaskWorktreesDir, 'plan_01', 'sub_02'),
     );
+    const op = overridePaths;
+    assert.equal(resolveHoldoutSuitesDir(op, 'ws_01'), path.join(op.holdoutSuitesDir, 'ws_01'));
+    assert.equal(resolveHoldoutSandboxDir(op, 'sb_01'), path.join(op.holdoutSandboxesDir, 'sb_01'));
     assert.equal(
-      resolveHoldoutSuitesDir(overridePaths, 'ws_01'),
-      path.join(overridePaths.holdoutSuitesDir, 'ws_01'),
-    );
-    assert.equal(
-      resolveHoldoutSandboxDir(overridePaths, 'sb_01'),
-      path.join(overridePaths.holdoutSandboxesDir, 'sb_01'),
-    );
-    assert.equal(
-      resolveCharacterizationDir(overridePaths, 'ws_01'),
-      path.join(overridePaths.characterizationDir, 'ws_01'),
+      resolveCharacterizationDir(op, 'ws_01'),
+      path.join(op.characterizationDir, 'ws_01'),
     );
 
     // Path traversal / flag-injection rejection on entity helpers

@@ -37,9 +37,22 @@ describe('domain/verification policies', () => {
   });
 
   it('classifies tasks into docs_or_config, bugfix, refactor_untested, and feature', () => {
-    const c = (t: string | null, cp: string, exp: K, opt = {}) =>
+    const c = (
+      t: string | null,
+      cp: string,
+      exp: K,
+      cb?: boolean,
+      hs?: boolean,
+      summary: string | null = null,
+    ) =>
       assert.equal(
-        classifyVerificationTask({ title: t, changedPaths: cp ? cp.split(',') : [], ...opt }),
+        classifyVerificationTask({
+          title: t,
+          summary,
+          changedPaths: cp ? cp.split(',') : [],
+          ...(cb !== undefined ? { hasCharacterizationBaseline: cb } : {}),
+          ...(hs !== undefined ? { hasHoldoutSuite: hs } : {}),
+        }),
         exp,
       );
     c('fix typo', 'README.md,s.json,c.yml,c.yaml,.gitignore,LICENSE', 'docs_or_config');
@@ -48,62 +61,53 @@ describe('domain/verification policies', () => {
     c('Update notes.md.bak', 'src/notes.md.bak', 'refactor_untested');
     c('Fix regression', 'src/p.ts,src/p.test.ts', 'bugfix');
     c('Refactor legacy module', '', 'refactor_untested');
-    c('Update', 'src/l.ts,src/l.test.ts', 'refactor_untested', {
-      hasCharacterizationBaseline: true,
-    });
-    c('Refactor', 'src/l.ts,src/l.test.ts', 'feature', { hasCharacterizationBaseline: false });
-    c('Add auth', 'src/auth.ts', 'feature', { summary: 'Implement new' });
+    c('Update', 'src/l.ts,src/l.test.ts', 'refactor_untested', true);
+    c('Refactor', 'src/l.ts,src/l.test.ts', 'feature', false);
+    c('Add auth', 'src/auth.ts', 'feature', undefined, undefined, 'Implement new');
     c('Untagged', 'src/x.ts', 'refactor_untested');
-    c(null, '', 'feature', { hasHoldoutSuite: true });
+    c(null, '', 'feature', undefined, true);
     c(null, '', 'docs_or_config');
   });
 
   it('evaluates Popperian Red Check outcomes across all task kinds and failure modes', () => {
-    const r = (k: K, ec: number | null, out: string, exp: S, re: RegExp, opt = {}) => {
+    const r = (
+      k: K,
+      ec: number | null,
+      out: string,
+      exp: S,
+      re: RegExp,
+      nm?: string[],
+      tf = ['a.test.ts'],
+      isf: string[] = [],
+    ) => {
       const o = evaluateRedCheckOutcome({
         taskKind: k,
         exitCode: ec,
         outputTail: out,
-        testFiles: ['a.test.ts'],
-        inlineSkippedFiles: [],
-        ...opt,
+        testFiles: tf,
+        inlineSkippedFiles: isf,
+        ...(nm !== undefined ? { newModulePaths: nm } : {}),
       });
       assert.equal(o.status, exp);
       assert.match(o.reason, re);
     };
-    r('feature', 1, '', 'skipped', /inline #\[cfg\(test\)\]/, {
-      testFiles: [],
-      inlineSkippedFiles: ['src/lib.rs'],
-    });
-    r('feature', 1, 'ok', 'passed', /failed as expected/, {
-      testFiles: ['tests/it.rs'],
-      inlineSkippedFiles: ['lib.rs'],
-    });
-    r('feature', null, '', 'not_run', /No independent test files/, { testFiles: [] });
+    r('feature', 1, '', 'skipped', /inline #\[cfg\(test\)\]/, undefined, [], ['src/lib.rs']);
+    r('feature', 1, 'ok', 'passed', /failed as expected/, undefined, ['tests/it.rs'], ['lib.rs']);
+    r('feature', null, '', 'not_run', /No independent test files/, undefined, []);
     r('bugfix', 0, 'ok', 'failed', /Fake-green/);
     r('bugfix', null, 'killed', 'failed', /exit code/);
-    r('feature', 1, 'SyntaxError: x', 'failed', /syntax or configuration/, {
-      newModulePaths: ['n.ts'],
-    });
+    r('feature', 1, 'SyntaxError: x', 'failed', /syntax or configuration/, ['n.ts']);
     r('feature', 1, 'ERR_INVALID_CONFIG', 'failed', /syntax or configuration/);
     r('bugfix', 1, "Cannot find module './b.js'", 'failed', /bugfix: missing module/);
     r('refactor_untested', 1, "Cannot find module './b.js'", 'failed', /unresolved/);
-    r('feature', 1, "ERR_MODULE_NOT_FOUND: '../foo.js'", 'passed', /newly added/, {
-      newModulePaths: ['.\\src\\foo.ts'],
-    });
-    r('feature', 1, 'Cannot find module "ab"', 'passed', /newly added/, {
-      newModulePaths: ['src/ab.ts'],
-    });
-    r('feature', 1, 'Cannot find module "a"', 'failed', /unresolved/, {
-      newModulePaths: ['src/a.ts'],
-    });
-    r('feature', 1, "Cannot find module './typo.js'", 'failed', /unresolved/, {
-      newModulePaths: ['src/f.ts'],
-    });
+    r('feature', 1, "ERR_MODULE_NOT_FOUND: '../foo.js'", 'passed', /newly added/, [
+      '.\\src\\foo.ts',
+    ]);
+    r('feature', 1, 'Cannot find module "ab"', 'passed', /newly added/, ['src/ab.ts']);
+    r('feature', 1, 'Cannot find module "a"', 'failed', /unresolved/, ['src/a.ts']);
+    r('feature', 1, "Cannot find module './typo.js'", 'failed', /unresolved/, ['src/f.ts']);
     r('feature', 1, 'TS2307: Cannot find module "./x"', 'failed', /unresolved/);
-    r('feature', 1, 'TS2307: Cannot find module "./x"', 'failed', /unresolved/, {
-      newModulePaths: [],
-    });
+    r('feature', 1, 'TS2307: Cannot find module "./x"', 'failed', /unresolved/, []);
     r('bugfix', 1, 'AssertionError: 1 != 2', 'passed', /failed as expected/);
   });
 
