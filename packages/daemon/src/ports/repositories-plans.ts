@@ -11,6 +11,7 @@ import type {
   ExecutionPlanStatus,
   HunkDecision,
   HunkDecisionEntry,
+  PrototypeTournament,
   RoutingRevisionSource,
   Subtask,
   SubtaskRun,
@@ -358,6 +359,23 @@ export interface DeliberateDecisionsRepositoryPort {
   ): DeliberateDecision[];
 }
 
+export type CreatePrototypeTournamentInputPort = Partial<
+  Pick<
+    PrototypeTournament,
+    'planId' | 'status' | 'candidates' | 'winnerCandidateId' | 'createdAt' | 'updatedAt'
+  >
+> &
+  Pick<PrototypeTournament, 'id' | 'workspaceId' | 'channelId' | 'title' | 'prompt' | 'baseRef'>;
+export type UpdatePrototypeTournamentInputPort = Partial<
+  Pick<PrototypeTournament, 'status' | 'candidates' | 'winnerCandidateId' | 'updatedAt'>
+>;
+export interface PrototypeTournamentsRepositoryPort {
+  create(input: CreatePrototypeTournamentInputPort): PrototypeTournament;
+  findById(id: string): PrototypeTournament | null;
+  listByWorkspace(workspaceId: string): PrototypeTournament[];
+  update(id: string, patch: UpdatePrototypeTournamentInputPort): PrototypeTournament | null;
+}
+
 export interface SqliteTransactionStorePort {
   readonly isOpen: boolean;
   withTransaction<T>(fn: () => T): T;
@@ -367,5 +385,6 @@ export interface SqliteTransactionStorePort {
     readonly permissionRequests?: PermissionRequestsRepositoryPort;
     readonly requirementCards?: RequirementCardsRepositoryPort;
     readonly deliberateDecisions?: DeliberateDecisionsRepositoryPort;
+    readonly prototypeTournaments?: PrototypeTournamentsRepositoryPort;
   };
 }

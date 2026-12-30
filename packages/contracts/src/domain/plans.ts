@@ -271,3 +271,60 @@ export const DeliberateDecisionSchema = z.object({
   updatedAt: IsoDateTimeSchema,
 });
 export type DeliberateDecision = z.infer<typeof DeliberateDecisionSchema>;
+
+export const TournamentStatusSchema = z.enum(['running', 'ready', 'promoted', 'discarded']);
+export const TournamentCandidateStatusSchema = z.enum([
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'aborted',
+]);
+const OptStr = z.string().nullable().default(null);
+const OptId = EntityIdSchema.nullable().default(null);
+const OptNe = NonEmptyStringSchema.nullable().default(null);
+const ZeroInt = NonNegativeSafeIntSchema.default(0);
+
+export const TournamentCandidateSchema = z.object({
+  candidateId: EntityIdSchema,
+  rosterAgentId: EntityIdSchema,
+  displayName: NonEmptyStringSchema,
+  adapterId: AdapterIdSchema,
+  model: OptNe,
+  modelFamily: NonEmptyStringSchema,
+  worktreePath: OptNe,
+  branchName: OptNe,
+  baseCommit: OptNe,
+  headCommit: OptNe,
+  runId: OptId,
+  status: TournamentCandidateStatusSchema.default('pending'),
+  durationMs: NonNegativeSafeIntSchema.nullable().default(null),
+  additions: ZeroInt,
+  deletions: ZeroInt,
+  netLines: SafeIntSchema.default(0),
+  filesChanged: ZeroInt,
+  verifyExitCode: SafeIntSchema.nullable().default(null),
+  verifyOutputTail: OptStr,
+  diffSummary: z.string().default(''),
+  unifiedDiff: OptStr,
+  summary: OptStr,
+  errorMessage: OptStr,
+  highRiskFuseTriggered: z.boolean().default(false),
+});
+export type TournamentCandidate = z.infer<typeof TournamentCandidateSchema>;
+
+export const PrototypeTournamentSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  channelId: EntityIdSchema,
+  planId: OptId,
+  title: NonEmptyStringSchema,
+  prompt: NonEmptyStringSchema,
+  baseRef: NonEmptyStringSchema,
+  status: TournamentStatusSchema,
+  candidates: z.array(TournamentCandidateSchema).default([]),
+  winnerCandidateId: OptId,
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type PrototypeTournament = z.infer<typeof PrototypeTournamentSchema>;

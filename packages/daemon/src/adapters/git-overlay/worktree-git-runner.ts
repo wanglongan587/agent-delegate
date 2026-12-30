@@ -389,6 +389,7 @@ export function createWorktreeRuntimeContext(
     readonly cwd: string;
     readonly timeoutMs: number;
     readonly envOverrides?: Readonly<Record<string, string | undefined>>;
+    readonly signal?: AbortSignal;
   }): Promise<{
     readonly exitCode: number | null;
     readonly signal: NodeJS.Signals | null;
@@ -453,6 +454,12 @@ export function createWorktreeRuntimeContext(
         timedOut = true;
         killChild();
       }, input.timeoutMs);
+      const onAbort = () => {
+        timedOut = true;
+        killChild();
+      };
+      if (input.signal?.aborted) onAbort();
+      else input.signal?.addEventListener('abort', onAbort, { once: true });
 
       child.stdout?.on('data', (chunk: Buffer) =>
         appendBoundedOutput(outputChunks, outputBytes, chunk),
@@ -466,6 +473,7 @@ export function createWorktreeRuntimeContext(
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        input.signal?.removeEventListener('abort', onAbort);
         resolve({
           exitCode: null,
           signal: null,
@@ -480,6 +488,7 @@ export function createWorktreeRuntimeContext(
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        input.signal?.removeEventListener('abort', onAbort);
         resolve({
           exitCode,
           signal,

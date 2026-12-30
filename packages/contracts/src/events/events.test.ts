@@ -854,10 +854,11 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
 });
 
 describe('W2-M5 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 17 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
-    assert.equal(M5_DOMAIN_EVENT_TYPES.length, 17);
+  it('parses and narrows all 18 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(M5_DOMAIN_EVENT_TYPES.length, 18);
     assert.ok(M5_DOMAIN_EVENT_TYPES.includes('plan.proposal_rejected'));
     assert.ok(M5_DOMAIN_EVENT_TYPES.includes('plan.high_risk_fuse_triggered'));
+    assert.ok(M5_DOMAIN_EVENT_TYPES.includes('tournament.updated'));
     for (const t of M5_DOMAIN_EVENT_TYPES) {
       assert.equal(M5DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
@@ -1102,6 +1103,22 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
           branchName: 'subtask/plan_1/st_1',
         },
       },
+      {
+        event_type: 'tournament.updated',
+        payload: {
+          tournament: {
+            id: 'trn_1',
+            workspaceId: 'ws_1',
+            channelId: 'ch_planner_1',
+            title: 'Proto Tournament',
+            prompt: 'Compare implementations',
+            baseRef: 'deadbeef',
+            status: 'ready',
+            createdAt: now,
+            updatedAt: now,
+          },
+        },
+      },
     ];
 
     const seen = new Set<string>();
@@ -1124,7 +1141,7 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
       });
       assert.equal(envelope.event_type, parsed.event_type);
     }
-    assert.equal(seen.size, 16);
+    assert.equal(seen.size, 17);
 
     // Rejects invalid PlannerWakeupTrigger, invalid status, bad IDs
     for (const badEvent of [

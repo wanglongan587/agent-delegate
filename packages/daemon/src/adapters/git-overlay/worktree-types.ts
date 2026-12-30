@@ -104,6 +104,7 @@ export interface WorktreeRuntimeContext {
     readonly cwd: string;
     readonly timeoutMs: number;
     readonly envOverrides?: Readonly<Record<string, string | undefined>>;
+    readonly signal?: AbortSignal;
   }) => Promise<{ readonly exitCode: number; readonly outputTail: string }>;
   readonly getWorktreeSlotEnv: (worktreePath: string) => WorktreeSlotEnv;
   readonly acquireWorkspaceCompileLock: (workspaceId: string) => Promise<() => void>;

@@ -379,4 +379,32 @@
     background: var(--sig-del-soft);
     border: 1px solid var(--semantic-danger-border);
   }
+  .tournament-compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-2);
+  }
+  .tournament-candidate-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-2);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+  }
+  .tournament-candidate-col.is-winner {
+    border-color: var(--semantic-success-border);
+    background: var(--sig-add-soft);
+  }
+  .tournament-diff-preview {
+    margin: 0;
+    padding: 6px 8px;
+    max-height: 160px;
+    overflow: auto;
+    border-radius: var(--r-xs);
+    background: var(--bg-sidebar);
+    font-size: var(--fs-code);
+    white-space: pre-wrap;
+  }
 }
