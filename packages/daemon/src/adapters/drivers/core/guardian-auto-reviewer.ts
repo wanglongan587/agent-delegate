@@ -53,7 +53,6 @@ export class GuardianAutoReviewer implements QG.GuardianAutoReviewerPort {
       const abortP = new Promise<never>((_r, rej) => {
         const fire = () => ctl.abort(new Error(`Timed out after ${this.timeoutMs}ms.`));
         timer = setTimeout(fire, this.timeoutMs);
-        timer.unref?.();
         ctl.signal.addEventListener('abort', () => rej(ctl.signal.reason), { once: true });
       });
       const res = await Promise.race([
@@ -91,7 +90,6 @@ export function launchGuardianAutoReview(p: {
   if (!p.hasPending(req.requestId) || !P.isGuardianAutoReviewEligible(req).eligible) return;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(new Error('Timed out.')), MAX_GUARDIAN_TIMEOUT_MS);
-  timer.unref?.();
   p.inflightMap.set(req.requestId, { abort, timer, runId: req.runId, sessionId: req.sessionId });
   void p.reviewer
     .review(req, abort.signal)

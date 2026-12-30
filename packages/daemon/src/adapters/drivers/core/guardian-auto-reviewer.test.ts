@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import { GuardianReviewDecisionSchema } from '@agent-delegate/contracts';
 import { SqliteStore } from '../../sqlite/sqlite-store.js';
@@ -43,6 +44,14 @@ describe('adapters/drivers/core/guardian-auto-reviewer', () => {
     eq((await rev({ invoker: async () => ({ rawText: 'bad' }) })).verdict, 'uncertain');
     const slow = await rev({ timeoutMs: 60, invoker: () => new Promise(() => {}) });
     deq([slow.verdict, /timed out/i.test(slow.reason)], ['uncertain', true]);
+    const mod = new URL('./guardian-auto-reviewer.js', import.meta.url).href;
+    const code =
+      `import{GuardianAutoReviewer as G}from${JSON.stringify(mod)};` +
+      `console.log(JSON.stringify(await new G({timeoutMs:60,invoker:()=>new Promise(()=>{})}).review(${JSON.stringify(base)})))`;
+    const sub = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+      encoding: 'utf8',
+    });
+    deq([sub.status, sub.stderr, JSON.parse(sub.stdout || '{}').verdict], [0, '', 'uncertain']);
   });
 
   it('PermissionBroker resolves eligible strict requests allow_once and aborts on expire/dispose', async () => {
