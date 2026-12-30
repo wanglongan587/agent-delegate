@@ -1,9 +1,9 @@
 @layer features {
   /* ==========================================================================
      Agent Delegate · Presence v6 Agent Output, PlanDock & Composer
-     1:1 with Prototype Screenshot 3:
+     Reading layout based on the Presence prototype:
      - Clean 60px page header with status mark + chip + terminal + 证据台 toggle
-     - 810px centered measure · 15.5px / 1.78 body · 16px paragraphs · 32px headings
+     - 810px centered measure, shared by conversations and group discussions
      - Codex borderless tables · smooth grid-template-rows PlanDock fold
      - Prototype rounded composer with compact branch·role trigger & circular send-btn
      ========================================================================== */
@@ -131,7 +131,9 @@
   }
 
   .center-stream .stream-scroll {
-    background: var(--bg-surface);
+    /* 由外层画布铺底，让 Chromium 单独合成滚动内容，减少 Windows 字缘彩边。 */
+    background: transparent;
+    will-change: scroll-position;
     padding: 36px var(--v6-reading-gutter) 54px;
     scroll-padding: 22px;
   }
@@ -145,6 +147,11 @@
   }
 
   .center-stream .stream-inner {
+    --v6-reading-fs: 15.5px;
+    --v6-reading-lh: 1.65;
+    --reading-block-gap: 12px;
+    --reading-section-size: 18px;
+    --reading-section-gap: 22px;
     max-width: var(--v6-reading-max);
     gap: 34px;
   }
@@ -235,7 +242,7 @@
     background: var(--bg-sunken);
     color: var(--text-primary);
     font-size: var(--v6-reading-fs);
-    line-height: 1.7;
+    line-height: var(--v6-reading-lh);
     gap: 6px;
   }
 
@@ -290,17 +297,12 @@
   .center-stream .turn-entry--user .turn-body,
   .center-stream .turn-entry--user .markdown-view {
     font-size: var(--v6-reading-fs);
-    line-height: 1.7;
+    line-height: var(--v6-reading-lh);
     font-weight: 400;
   }
 
   .center-stream .turn-entry--user .markdown-view p {
     white-space: pre-wrap;
-  }
-
-  .center-stream[data-channel-type='group'] .turn-entry--user .turn-body,
-  .center-stream[data-channel-type='group'] .turn-entry--user .markdown-view {
-    line-height: var(--v6-reading-lh);
   }
 
   .center-stream .turn-entry--user .turn-body {
@@ -351,7 +353,7 @@
   }
 
   .center-stream .turn-entry:not(.turn-entry--user) > .turn-body + .turn-body {
-    margin-top: 16px;
+    margin-top: var(--reading-block-gap);
   }
 
   .center-stream .turn-entry:not(.turn-entry--user) > .turn-body + .turn-tool-group,
@@ -369,7 +371,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0 10px;
-    margin-bottom: 17px;
+    margin-bottom: 14px;
     color: var(--text-secondary);
   }
 
@@ -424,7 +426,7 @@
     > .v6-fold
     > .v6-fold-inner
     > * {
-    margin-top: 17px;
+    margin-top: 14px;
     margin-bottom: 0;
   }
 

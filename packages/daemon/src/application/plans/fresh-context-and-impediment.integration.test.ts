@@ -21,7 +21,13 @@ import { DagOrchestrator } from './dag-orchestrator.js';
 import { buildSubtaskSessionId } from './dag-orchestrator-types.js';
 import { PlanService } from './plan-service.js';
 
-type Req = { runId: string; sessionId: string; prompt: string; cwd?: string };
+type Req = {
+  runId: string;
+  sessionId: string;
+  prompt: string;
+  cwd?: string;
+  resumeNativeSessionId?: string;
+};
 
 describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs', () => {
   it('verifies fresh-context, log pagination, pause-timeout, impediment & stale recovery', async () => {
@@ -32,12 +38,11 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
     const r = store.repos;
     const eventBus = new EventBus({ eventsLog: r.eventsLog, isStoreOpen: () => store.isOpen });
     const wm = new WorktreeManager({ statePaths: paths });
-    const started: (Req & { resumeNativeSessionId?: string })[] = [];
+    const started: Req[] = [];
     const disposed: string[] = [];
     const waiters = new Map<string, (c: Done) => void>();
     let seq = 0;
     let stFAttempt = 0;
-    let plnTurn = 0;
     const ts = '2026-01-01T00:00:00Z';
     const settle = (req: Req, res: Partial<Done> = {}) => {
       const w = waiters.get(req.runId);
@@ -68,9 +73,9 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
         setTimeout(() => {
           if (req.sessionId.startsWith('pln_')) {
             const p: Partial<Done> =
-              ++plnTurn === 2
+              req.resumeNativeSessionId === 'stale'
                 ? { status: 'failed', failureReason: 'error', error: 'stale' }
-                : { text: `p${plnTurn}`, nativeSessionId: `np${plnTurn}` };
+                : { text: `p_${req.runId}`, nativeSessionId: `np_${req.runId}` };
             return settle(req, p);
           }
           if (req.prompt.includes('TSub')) return;
@@ -218,6 +223,8 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
         req2.prompt,
         /Current Diff Stat[\s\S]*README\.md[\s\S]*Failure Signature[\s\S]*sig-fail[\s\S]*Address sig-fail/,
       );
+      // awaiting_review 可能仍有 subtask_finished 唤醒在排队或执行，先等它写回会话。
+      await until(() => !orchestrator.isChannelBusy(ch.id));
       const msg = r.messages.create({ channelId: ch.id, senderType: 'user', content: 'Hi' });
       r.roomAgentSessions.upsert({
         channelId: ch.id,
@@ -231,7 +238,7 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
         offsets.push(afterId),
         origList(cid, afterId, lim, o)
       );
-      plnTurn = 1;
+      const beforeWakeup = started.length;
       orchestrator.enqueueWakeup({
         plannerChannelId: ch.id,
         planId: pid,
@@ -239,9 +246,14 @@ describe('PR-1B Fresh-Context, Pause-Timeout, Impediment, Stale-Recovery & Logs'
         note: 'n2',
         immediate: true,
       });
-      await until(() => plnTurn >= 3);
-      const lastPln = started.filter((x) => x.sessionId.startsWith('pln_')).at(-1)!.prompt;
-      assert.ok(!offsets.includes(0) && /Compact Plan State Snapshot/.test(lastPln));
+      await until(() => !orchestrator.isChannelBusy(ch.id));
+      const attempts = started.slice(beforeWakeup).filter((x) => x.sessionId.startsWith('pln_'));
+      assert.deepEqual(
+        attempts.map((x) => x.resumeNativeSessionId),
+        ['stale', undefined],
+      );
+      assert.ok(offsets.length > 0 && offsets.every((offset) => offset >= msg.id));
+      assert.match(attempts[1]!.prompt, /Compact Plan State Snapshot/);
       sub('st', 'TSub');
       await orchestrator.scheduleReadySubtasks(pid);
       await until(() => started.some((x) => x.prompt.includes('TSub')));
