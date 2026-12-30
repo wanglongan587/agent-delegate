@@ -51,67 +51,19 @@ interface StartupToolPolicy {
 export const AMBIGUOUS_RAW_PATH_OPERAND_REASON =
   'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.';
 
-const RAW_PATH_OPERAND_KEYS: readonly string[] = [
-  'file_path',
-  'filePath',
-  'FilePath',
-  'path',
-  'Path',
-  'paths',
-  'Paths',
-  'target_file',
-  'targetFile',
-  'TargetFile',
-  'target_path',
-  'targetPath',
-  'TargetPath',
-  'absolute_path',
-  'absolutePath',
-  'AbsolutePath',
-  'directory_path',
-  'directoryPath',
-  'DirectoryPath',
-  'search_path',
-  'searchPath',
-  'SearchPath',
-  'notebook_path',
-  'notebookPath',
-  'old_path',
-  'new_path',
-  'oldPath',
-  'newPath',
-  'OldPath',
-  'NewPath',
-  'source',
-  'destination',
-  'dest',
-  'directory',
-  'dir',
-];
-const RAW_CWD_OPERAND_KEYS: readonly string[] = [
-  'cwd',
-  'Cwd',
-  'workdir',
-  'working_directory',
-  'workingDirectory',
-];
+const RAW_PATH_OPERAND_KEYS: readonly string[] = (
+  'file_path,filePath,FilePath,path,Path,paths,Paths,target_file,targetFile,TargetFile,' +
+  'target_path,targetPath,TargetPath,absolute_path,absolutePath,AbsolutePath,directory_path,' +
+  'directoryPath,DirectoryPath,search_path,searchPath,SearchPath,notebook_path,notebookPath,' +
+  'old_path,new_path,oldPath,newPath,OldPath,NewPath,source,destination,dest,directory,dir'
+).split(',');
+const RAW_CWD_OPERAND_KEYS: readonly string[] =
+  'cwd,Cwd,workdir,working_directory,workingDirectory'.split(',');
 const RAW_CHANGE_LIST_KEYS: readonly string[] = ['patch', 'diff', 'input', 'changes'];
-const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = [
-  'path',
-  'file_path',
-  'filePath',
-  'old_path',
-  'new_path',
-];
-const RAW_NESTED_CONTAINER_KEYS: readonly string[] = [
-  'arguments',
-  'input',
-  'params',
-  'tool_params',
-  'toolParams',
-  'args',
-  'payload',
-];
+const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] =
+  'path,file_path,filePath,old_path,new_path'.split(',');
+const RAW_NESTED_CONTAINER_KEYS: readonly string[] =
+  'arguments,input,params,tool_params,toolParams,args,payload'.split(',');
 const MAX_RAW_PATH_DEPTH = 4;
 const RAW_PATCH_BEGIN_FILE_HEADER_PATTERN =
   /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(?: (.*))?(?:\r)?$/;
@@ -311,9 +263,16 @@ function inspectWorkspacePath(cwd: string | undefined, rawPath: string): PathIns
   }
 }
 
+const PROTECTED_VERIFICATION_ASSET_RE =
+  /(?:^|[^A-Za-z0-9_-])(?:holdout-suites|holdout-sandboxes|characterization)(?:[^A-Za-z0-9_-]|$)/i;
+
 function targetsSensitiveRuntimeSecret(value: string): boolean {
   const trimmed = value.trim();
   return trimmed.includes('daemon_token') || trimmed.includes('AGENT_DELEGATE_STATE_DIR');
+}
+
+function targetsProtectedVerificationAsset(value: string): boolean {
+  return PROTECTED_VERIFICATION_ASSET_RE.test(value);
 }
 
 function matchesAllowedMcpTool(toolName: string, allowedPatterns: readonly string[]): boolean {
@@ -362,16 +321,9 @@ const BASH_HEURISTICS: ReadonlyArray<readonly [string, RegExp, boolean]> = [
   ],
 ];
 
-const GIT_VAL_FLAGS = new Set([
-  '-c',
-  '-C',
-  '--git-dir',
-  '--work-tree',
-  '--namespace',
-  '--exec-path',
-  '--super-prefix',
-  '--config-env',
-]);
+const GIT_VAL_FLAGS = new Set(
+  '-c,-C,--git-dir,--work-tree,--namespace,--exec-path,--super-prefix,--config-env'.split(','),
+);
 const SHELL_WRAPPERS =
   /^(?:sh|bash|zsh|dash|ash|ksh|cmd(?:\.exe)?|pwsh(?:\.exe)?|powershell(?:\.exe)?)$/;
 const SHELL_TOKEN_RE = /"((?:\\.|[^"])*)"|'([^']*)'|(\$\(|[;&|()`\n])|([^\s"'`;&|()\n]+)/g;
@@ -591,8 +543,23 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
     targetPaths.some((tp) => isGitMetadataPath(tp.trim())) ||
     cwdPaths.some((cp) => isGitMetadataPath(cp.trim()));
   const anyOutsideWorkspace = allInspections.some((r) => !r.insideWorkspace);
-  const anyTargetsDaemonToken =
-    targetPaths.some(targetsSensitiveRuntimeSecret) || cwdPaths.some(targetsSensitiveRuntimeSecret);
+  const rawSpellings = collectRawPathOperandSpellings(input.rawInput);
+  const allPathCandidates = [...targetPaths, ...cwdPaths, ...rawSpellings];
+  const anyTargetsDaemonToken = allPathCandidates.some(targetsSensitiveRuntimeSecret);
+  const anyTargetsProtectedAsset =
+    allPathCandidates.some(targetsProtectedVerificationAsset) ||
+    (typeof command === 'string' && targetsProtectedVerificationAsset(command));
+
+  if (anyTargetsProtectedAsset) {
+    return finalizeDecision(
+      'deny',
+      category,
+      'Access to protected holdout-suites, holdout-sandboxes, or characterization assets is strictly denied.',
+      interactiveApproval,
+      targetPaths,
+      command,
+    );
+  }
 
   if (category === 'edit' && anyTargetsGit) {
     return finalizeDecision(

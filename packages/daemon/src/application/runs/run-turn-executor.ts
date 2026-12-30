@@ -191,6 +191,7 @@ export async function awaitAndVerifyTurnResult(params: {
   readonly req: CreateDriverRunRequest;
   readonly eventsDrained: Promise<void>;
   readonly allowWholeWorkspace: boolean;
+  readonly readonlyPaths: readonly string[];
   readonly skipNestedGitScan: boolean;
   readonly mounter: SessionOverlayPort;
   readonly onAfterWritableTurn:
@@ -280,7 +281,7 @@ export async function awaitAndVerifyTurnResult(params: {
       return;
     }
 
-    if (result.allowPathsVerified === true) {
+    if (result.allowPathsVerified === true && params.readonlyPaths.length === 0) {
       verifiedChangedPaths = result.verifiedChangedPaths ?? [];
     } else if (
       baseline !== null &&
@@ -298,6 +299,7 @@ export async function awaitAndVerifyTurnResult(params: {
             readOnly: req.readOnly === true || req.disableAllTools === true,
             allowWholeWorkspace:
               params.allowWholeWorkspace && req.readOnly !== true && req.disableAllTools !== true,
+            ...(params.readonlyPaths.length > 0 ? { readonlyPaths: params.readonlyPaths } : {}),
             skipNestedGitScan: params.skipNestedGitScan,
           },
         );

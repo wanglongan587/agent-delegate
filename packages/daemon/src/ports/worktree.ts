@@ -124,6 +124,7 @@ export interface VerifySubtaskAllowPathsInput {
   readonly subtaskWorktreePath: string;
   readonly baseCommit: string;
   readonly allowPaths: readonly string[];
+  readonly readonlyPaths?: readonly string[];
   readonly integrationBranch?: string;
   readonly planId?: string;
   readonly subtaskId?: string;
@@ -146,6 +147,7 @@ export interface AcceptAndMergeSubtaskInput {
   readonly subtaskBranch: string;
   readonly baseCommit: string;
   readonly allowPaths: readonly string[];
+  readonly readonlyPaths?: readonly string[];
   readonly commitMessage?: string;
   readonly verifyFirstCommand?: string | null;
   readonly cleanupSubtaskWorktree?: boolean;

@@ -1,11 +1,14 @@
 import { reviewCandidates } from '../routing/delegation-policy.js';
 import {
   type ExecutionPlan,
+  RedCheckReceiptSchema,
   type SubmitFinalDeliveryInput,
   type SubmitFinalDeliveryOutput,
   type Subtask,
   validateFinalDeliveryReadiness,
+  type VerificationEvidenceBundle,
 } from '@agent-delegate/contracts';
+import { classifyVerificationTask } from '../../domain/verification/task-verification-policy.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type {
   EventsLogRepositoryPort,
@@ -19,6 +22,7 @@ import type {
   WorkspacesRepositoryPort,
 } from '../../ports/repositories.js';
 import type { EventBusFullPort } from '../../ports/runtime.js';
+import type { VerificationRunnerPort } from '../../ports/verification.js';
 import type { WorktreeManagerPort } from '../../ports/worktree.js';
 import type { IntegrationVerifyGatePort } from '../../ports/worktree-isolation.js';
 import {
@@ -32,6 +36,9 @@ type FinalDeliveryBlockedCode =
   | 'INTEGRATION_MERGE_CONFLICT'
   | 'INTEGRATION_HIGH_RISK_BLOCKED'
   | 'INTEGRATION_VERIFY_FAILED'
+  | 'RED_CHECK_FAILED'
+  | 'HOLDOUT_SUITE_FAILED'
+  | 'CHARACTERIZATION_MISMATCH'
   | 'ADVERSARIAL_REVIEW_REJECTED'
   | 'ADVERSARIAL_REVIEW_ESCALATED';
 
@@ -59,6 +66,7 @@ interface FinalDeliveryCoordinatorDeps {
   readonly eventBus: EventBusFullPort;
   readonly worktreeManager: WorktreeManagerPort;
   readonly integrationVerifyGate?: IntegrationVerifyGatePort;
+  readonly verificationRunner?: VerificationRunnerPort;
   readonly reviewMounter?: Pick<
     import('../../ports/session-overlay.js').SessionOverlayFullPort,
     'captureWorkspaceBaseline' | 'verifyAllowPaths'
@@ -112,6 +120,99 @@ function hasIntegrationVerifyGate(
     typeof (wm as unknown as Partial<IntegrationVerifyGatePort>).runIntegrationVerifyGate ===
     'function'
   );
+}
+
+async function runPlanVerificationGates(
+  deps: FinalDeliveryCoordinatorDeps,
+  plan: ExecutionPlan,
+  repoPath: string,
+  isWt: boolean,
+  verifyCommand: string | null,
+  worktreeInclude: readonly string[],
+  now: () => string,
+): Promise<VerificationEvidenceBundle | undefined> {
+  const wm = deps.worktreeManager as unknown as Partial<VerificationRunnerPort>;
+  const runner =
+    deps.verificationRunner ??
+    (typeof wm.runRedCheck === 'function' ? (wm as VerificationRunnerPort) : undefined);
+  if (!runner) return undefined;
+  const {
+    id: planId,
+    title,
+    summary,
+    workspaceId,
+    integrationWorktreePath: iw,
+    integrationBranch: ib,
+  } = plan;
+  const failIf = <T extends { status: string; reason: string }>(
+    r: T,
+    c: FinalDeliveryBlockedCode,
+    outcome: string,
+    msg: string,
+  ): T => {
+    if (r.status === 'failed')
+      throw new FinalDeliveryBlockedError(
+        c,
+        { outcome, planId, receipt: r },
+        `${msg}: ${r.reason}`,
+      );
+    return r;
+  };
+  const baseRef = plan.dirtySnapshotCommit ?? plan.baseRef;
+  let redRes: Awaited<ReturnType<VerificationRunnerPort['runRedCheck']>>;
+  if (isWt && iw && baseRef && ib) {
+    const stat = await deps.worktreeManager.getPlanDiff({
+      repoPath,
+      integrationWorktreePath: iw,
+      baseRef: plan.baseRef!,
+      dirtySnapshotCommit: plan.dirtySnapshotCommit,
+      integrationBranch: ib,
+      statOnly: true,
+    });
+    const changedPaths = stat.files.map((f) => f.path);
+    redRes = await runner.runRedCheck({
+      planId,
+      title,
+      summary,
+      repoPath,
+      integrationWorktreePath: iw,
+      baseRef,
+      headRef: ib,
+      changedPaths,
+      verifyCommand,
+      worktreeInclude,
+      workspaceId,
+    });
+    failIf(redRes.receipt, 'RED_CHECK_FAILED', 'red_check_failed', 'Red Check blocked');
+  } else {
+    const taskKind = classifyVerificationTask({ title, summary, changedPaths: [] });
+    const receipt = RedCheckReceiptSchema.parse({
+      status: 'not_run',
+      taskKind,
+      reason: 'Non-worktree plan.',
+    });
+    redRes = { taskKind, receipt };
+  }
+  const req = { planId, workspaceId, integrationWorktreePath: isWt && iw ? iw : repoPath };
+  const holdoutSuite = failIf(
+    await runner.runHoldoutSuite(req),
+    'HOLDOUT_SUITE_FAILED',
+    'holdout_suite_failed',
+    'Holdout failed',
+  );
+  const characterization = failIf(
+    await runner.runCharacterization(req),
+    'CHARACTERIZATION_MISMATCH',
+    'characterization_mismatch',
+    'Characterization mismatch',
+  );
+  return {
+    taskKind: redRes.taskKind,
+    redCheck: redRes.receipt,
+    holdoutSuite,
+    characterization,
+    recordedAt: now(),
+  };
 }
 
 const SHA_HEX_RE = /^[0-9a-f]{40}$/i;
@@ -261,6 +362,16 @@ export async function executeSubmitFinalDelivery(
         }) ?? plan;
     }
   }
+
+  const evidenceBundle = await runPlanVerificationGates(
+    deps,
+    plan,
+    workspace.repoPath,
+    isWorktreePlan,
+    integrationVerifyCommand,
+    workspace.worktreeInclude,
+    now,
+  );
 
   const group = deps.currentGroup?.(plan.workspaceId);
   const managed = group?.classifierConfig.sources !== undefined;
@@ -434,11 +545,17 @@ export async function executeSubmitFinalDelivery(
   )
     throw blocked();
   const timestamp = now();
+  const persistedNotes =
+    evidenceBundle !== undefined
+      ? [input.verificationNotes.trim(), '[verification_evidence]', JSON.stringify(evidenceBundle)]
+          .filter(Boolean)
+          .join('\n')
+      : input.verificationNotes;
   const updatedPlan =
     deps.executionPlansRepo.update(plan.id, {
       status: 'ready_to_merge',
       deliverySummary: input.summary,
-      verificationNotes: input.verificationNotes,
+      verificationNotes: persistedNotes,
       updatedAt: timestamp,
     }) ?? plan;
 
@@ -474,6 +591,7 @@ export async function executeSubmitFinalDelivery(
       plannerChannelId: updatedPlan.plannerChannelId,
       previousStatus: plan.status,
       status: 'ready_to_merge',
+      ...(evidenceBundle !== undefined ? { verificationEvidence: evidenceBundle } : {}),
       ...(eventReadiness !== undefined ? { readiness: eventReadiness } : {}),
     },
   });

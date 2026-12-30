@@ -23,6 +23,7 @@ import {
   SubtaskRunSchema,
   SubtaskSchema,
   SubtaskWorktreeSchema,
+  VerificationEvidenceBundleSchema,
 } from '../domain/plans.js';
 import {
   EntityIdSchema,
@@ -322,6 +323,7 @@ export const PlanStatusChangedPayloadSchema = z.object({
   reason: NonEmptyStringSchema.optional(),
   /** M5 ②：仅在进入 ready_to_merge 时计算并发出（可选）。 */
   readiness: PlanStatusReadinessSchema.optional(),
+  verificationEvidence: VerificationEvidenceBundleSchema.optional(),
 });
 export type PlanStatusChangedPayload = z.infer<typeof PlanStatusChangedPayloadSchema>;
 
