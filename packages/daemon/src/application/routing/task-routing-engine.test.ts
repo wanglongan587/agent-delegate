@@ -351,6 +351,18 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       ],
     ]);
 
+    assert.equal(
+      resolveTargetRoleFromChain(
+        ['role_gpt'],
+        rosterById,
+        makeDoctorReport({ codexQuotaBlocked: true }),
+      ),
+      null,
+    );
+    assert.equal(
+      resolveTargetRoleFromChain(['role_backup'], rosterById, null, new Set(['role_backup'])),
+      null,
+    );
     const rlFallback = resolveTargetRoleFromChain(
       ['role_gpt', 'role_backup'],
       rosterById,
@@ -791,6 +803,75 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       },
     ];
 
+    const planner = agents[0]!,
+      worker = agents[1]!;
+    const delegated = {
+      ...baseGroup,
+      mainPlannerRoleId: planner.id,
+      classifierConfig: {
+        ...baseGroup.classifierConfig,
+        sources: agents.map((a) => ({ roleId: a.id, adapterId: a.adapterId, model: a.model })),
+      },
+      candidateRolePoolIds: [worker.id],
+      rules: [
+        {
+          ...baseGroup.rules[0]!,
+          id: 'team_plan',
+          conditions: [{ kind: 'cross_domain' as const, value: true as const }],
+          targetRoleIds: [planner.id],
+          executionMode: 'planner_dag' as const,
+        },
+        {
+          ...baseGroup.rules[0]!,
+          id: 'team_review',
+          conditions: [{ kind: 'category' as const, values: ['code_review' as const] }],
+          targetRoleIds: [planner.id],
+        },
+      ],
+    };
+    const local = new TaskTriageRouter();
+    const base = {
+      workspaceId: null,
+      routingGroup: delegated,
+      rosterAgents: agents,
+      doctorReport: null,
+    };
+    const test = await local.triage({ ...base, prompt: '补单元测试' });
+    assert.equal(test.targetAgent.id, worker.id);
+    assert.equal(test.verifyReviewerAgent?.id, planner.id);
+    assert.equal(test.receipt.reviewState, 'pending');
+    assert.equal(
+      (await local.triage({ ...base, prompt: '查明原因，修好并补测试' })).executionMode,
+      'planner_dag',
+    );
+    assert.equal((await local.triage({ ...base, prompt: '只排查，不改代码' })).readOnly, true);
+    await assert.rejects(
+      local.triage({
+        ...base,
+        prompt: '补单元测试',
+        rosterAgents: [planner, { ...worker, model: 'another-source' }],
+      }),
+      { code: 'ROUTING_UNAVAILABLE' },
+    );
+    const guest = { ...worker, id: 'guest', model: 'guest-only' };
+    const manual = await local.triage({
+      ...base,
+      rosterAgents: [...agents, guest],
+      prompt: '修改文档',
+      mentionedAgentIds: [guest.id],
+    });
+    assert.equal(manual.targetAgent.id, guest.id);
+    assert.equal(manual.receipt.manualOverride, true);
+    await assert.rejects(
+      local.triage({
+        ...base,
+        rosterAgents: [...agents, guest],
+        prompt: '补单元测试',
+        rateLimitedRoleIds: new Set([worker.id]),
+      }),
+      { code: 'ROUTING_UNAVAILABLE' },
+    );
+    local.dispose();
     // 1. Hallucinated unknown matchedRuleId must NOT break intent-chip matching; missing primary/reviewer degrades gracefully
     const hallucinatingRouter = new TaskTriageRouter({
       l2Config: {
@@ -830,6 +911,17 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
     assert.equal(d1.targetAgent.id, 'role_fe');
     assert.equal(d1.receipt.usedFallbackFromRoleId, 'deleted_primary');
     assert.equal(d1.verifyReviewerAgent, null);
+    await assert.rejects(
+      hallucinatingRouter.triage({
+        workspaceId: null,
+        prompt: '重新设计页面布局和组件样式',
+        routingGroup: baseGroup,
+        rosterAgents: agents,
+        doctorReport: null,
+        rateLimitedRoleIds: new Set(['role_fe']),
+      }),
+      { code: 'ROUTING_UNAVAILABLE' },
+    );
     hallucinatingRouter.dispose();
 
     // 2. Malformed JSON falls back cleanly to L1 heuristic
@@ -1563,7 +1655,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       await new Promise<void>((resolve) => liveServer.close(() => resolve()));
     }
 
-    // 12. Default L2 timeout >= 2500ms (900ms succeeds) & resolveVerifyReviewer prefers distinct inferModelFamily with safe fallback
+    // 12. Default L2 timeout >= 2500ms (900ms succeeds) & review stays within the explicitly configured list
     const delayedRouter = new TaskTriageRouter({
       fetchImpl: async (_input, init) => {
         await new Promise<void>((resolve, reject) => {
@@ -1621,7 +1713,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
         driversModels: makeDriversModels(),
       });
       assert.equal(dCross.receipt.tier, 'L2');
-      assert.equal(dCross.verifyReviewerAgent?.id, crossFamilyRev.id);
+      assert.equal(dCross.verifyReviewerAgent?.id, sameFamilyRev.id);
 
       const dFallback = await delayedRouter.triage({
         workspaceId: null,
@@ -1633,7 +1725,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       });
       assert.equal(dFallback.verifyReviewerAgent?.id, sameFamilyRev.id);
 
-      // 13. adapterOverride without modelOverride clears stale primaryAgent.model before inferModelFamily
+      // 13. A turn override does not authorize an unrelated reviewer
       const primaryCodex = {
         ...feTpl,
         id: 'role_fe_codex',
@@ -1655,7 +1747,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
         driversModels: null,
         adapterOverride: 'claude-code',
       });
-      assert.equal(dOverride.verifyReviewerAgent?.id, crossFamilyRev.id);
+      assert.equal(dOverride.verifyReviewerAgent?.id, sameFamilyRev.id);
       const keepCodexGrp = {
         ...overrideGrp,
         rules: [{ ...overrideGrp.rules[0]!, verifyReviewerRoleId: crossFamilyRev.id }],

@@ -236,8 +236,29 @@ export function UnifiedComposer({
     closeRolePop();
     composerRef.current?.focus();
   });
+  const activeRoutingGroupByScope = useAppStore((s) => s.activeRoutingGroupByScope);
+  const openRoutingStudio = useAppStore((s) => s.openRoutingStudio);
+  const rawRoutingEntry =
+    (workspace !== null ? activeRoutingGroupByScope[workspace.id] : undefined) ??
+    activeRoutingGroupByScope['__global__'] ??
+    null;
+  const activeRoutingEntry =
+    rawRoutingEntry !== null &&
+    rawRoutingEntry.group !== undefined &&
+    Array.isArray(rawRoutingEntry.group.rules)
+      ? rawRoutingEntry
+      : null;
+  const routingGroupPersisted = activeRoutingEntry?.persisted === true;
+  const routingGroupRulesEnabledCount =
+    activeRoutingEntry?.group.rules.filter((r) => r.enabled).length ?? 0;
+  const isAutoRoutingActive =
+    routingGroupPersisted && channel.type === 'planner' && channel.defaultRoleId === null;
   const selectedRole = enabledAgents.find((a) => a.id === choice.role) ?? activeRole;
-  const baseAdapter = channel.sessionAdapterOverride ?? selectedRole?.adapterId ?? null;
+  const baseAdapter = choice.role
+    ? (selectedRole?.adapterId ?? null)
+    : isAutoRoutingActive
+      ? null
+      : (channel.sessionAdapterOverride ?? selectedRole?.adapterId ?? null);
   const activeAdapterId = choice.model?.adapterId ?? baseAdapter;
   const activeEngineProbe = useMemo(() => {
     if (activeAdapterId === null || !driversModels) return undefined;
@@ -374,23 +395,6 @@ export function UnifiedComposer({
     return () => observer?.disconnect();
   }, [draft, channel.id, composerRef]);
 
-  const activeRoutingGroupByScope = useAppStore((s) => s.activeRoutingGroupByScope);
-  const openRoutingStudio = useAppStore((s) => s.openRoutingStudio);
-  const rawRoutingEntry =
-    (workspace !== null ? activeRoutingGroupByScope[workspace.id] : undefined) ??
-    activeRoutingGroupByScope['__global__'] ??
-    null;
-  const activeRoutingEntry =
-    rawRoutingEntry !== null &&
-    rawRoutingEntry.group !== undefined &&
-    Array.isArray(rawRoutingEntry.group.rules)
-      ? rawRoutingEntry
-      : null;
-  const routingGroupPersisted = activeRoutingEntry?.persisted === true;
-  const routingGroupRulesEnabledCount =
-    activeRoutingEntry?.group.rules.filter((r) => r.enabled).length ?? 0;
-  const isAutoRoutingActive =
-    routingGroupPersisted && channel.type === 'planner' && channel.defaultRoleId === null;
   const routingMainPlanner = useMemo(() => {
     if (!activeRoutingEntry) return undefined;
     return rosterAgents.find(
@@ -513,6 +517,15 @@ export function UnifiedComposer({
         routingGroupPersisted={routingGroupPersisted}
         isAutoRoutingActive={isAutoRoutingActive}
         routingGroupName={activeRoutingEntry?.group.name}
+        hasActiveRun={hasActiveRun}
+        {...(activeRoutingEntry?.group.classifierConfig.sources
+          ? {
+              leaders: [
+                activeRoutingEntry.group.mainPlannerRoleId,
+                ...activeRoutingEntry.group.fallbackPlannerRoleIds,
+              ],
+            }
+          : {})}
         routingMainPlanner={routingMainPlanner}
         onOpenRoutingStudio={() => {
           setRolePopOpen(false);

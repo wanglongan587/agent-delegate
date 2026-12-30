@@ -36,6 +36,7 @@ function runGit(cwd: string, args: readonly string[]): string {
 function initGitRepo(repoDir: string): void {
   fs.mkdirSync(repoDir, { recursive: true });
   runGit(repoDir, ['init', '-b', 'main']);
+  runGit(repoDir, ['config', 'core.autocrlf', 'false']);
   runGit(repoDir, ['config', 'user.name', 'Overlay Test']);
   runGit(repoDir, ['config', 'user.email', 'overlay-test@example.local']);
   fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });

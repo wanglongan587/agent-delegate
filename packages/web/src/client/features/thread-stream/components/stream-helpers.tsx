@@ -20,6 +20,7 @@ import {
 import { formatModShortcut } from '../../../shared/lib/platform.js';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../../shared/lib/viewport-focus.js';
 import { getSharedApiClient, useAppStore } from '../../../shared/state/app-store.js';
+import { Button } from '../../../shared/ui/index.js';
 import type { MarkdownLocalImageRenderProps } from '../../../shared/ui/MarkdownView.js';
 import { WorkspaceMarkdownImage } from '../../../shared/ui/WorkspaceMarkdownImage.js';
 import type { PendingComposerImage } from '../../composer/index.js';
@@ -66,10 +67,13 @@ function FailureDiagnosticIcon({
 export function FailureDiagnosticCard({
   presentation,
   rawError,
+  team = false,
 }: {
+  readonly team?: boolean;
   readonly presentation: ExecutionFailurePresentation;
   readonly rawError: string;
 }): ReactElement {
+  const openRoutingStudio = useAppStore((s) => s.openRoutingStudio);
   return (
     <div
       className="execution-failure-card"
@@ -80,7 +84,18 @@ export function FailureDiagnosticCard({
         <FailureDiagnosticIcon icon={presentation.icon} />
         <span>{presentation.title}</span>
       </strong>
-      <p>{presentation.guidance}</p>
+      <p>
+        {team && presentation.category === 'model_access'
+          ? '模型服务拒绝了这条请求。请在「调整分工」中为该职责选择已授权的模型渠道，确认后回到这里重试。'
+          : team && presentation.category === 'quota'
+            ? '请等待额度恢复，或在「调整分工」中确认可用备选后重试。'
+            : presentation.guidance}
+      </p>
+      {team && (
+        <Button size="sm" variant="ghost" onClick={() => openRoutingStudio()}>
+          调整分工
+        </Button>
+      )}
       <details className="execution-failure-details">
         <summary>查看原始错误</summary>
         <div className="execution-failure-raw mono text-xs">{rawError}</div>

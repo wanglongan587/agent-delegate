@@ -65,6 +65,7 @@ export type CreateGroupRoomInput = {
 export type CreateChannelInput = CreatePlannerChannelInput | CreateGroupRoomInput;
 
 export interface UpdateChannelInput {
+  pendingLead?: PlannerChannel['pendingLead'];
   title?: string;
   plannerAgentId?: string | null;
   activePlanId?: string | null;
@@ -142,6 +143,10 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
       title: expectString(row['title'], 'title'),
       plannerAgentId: expectNullableString(row['planner_agent_id'], 'planner_agent_id'),
       activePlanId: expectNullableString(row['active_plan_id'], 'active_plan_id'),
+      ...(typeof row['recovery_hold'] === 'string' ? { recoveryHold: row['recovery_hold'] } : {}),
+      ...(typeof row['pending_lead_json'] === 'string'
+        ? { pendingLead: JSON.parse(row['pending_lead_json']) }
+        : {}),
       ...commonV4Fields,
       createdAt: expectString(row['created_at'], 'created_at'),
       updatedAt: expectString(row['updated_at'], 'updated_at'),
@@ -187,8 +192,23 @@ export class ChannelsRepository {
     return found;
   }
 
+  private hasLeadColumn?: boolean;
   private selectColumns(): string {
-    return this.hasV12EffortColumn() ? SELECT_CHANNEL_COLUMNS_V12 : SELECT_CHANNEL_COLUMNS_LEGACY;
+    const fields = this.hasV12EffortColumn()
+      ? SELECT_CHANNEL_COLUMNS_V12
+      : SELECT_CHANNEL_COLUMNS_LEGACY;
+    if (!this.hasLeadColumn)
+      this.hasLeadColumn = this.store
+        .queryAll<{ name?: string }>('PRAGMA table_info(channels)')
+        .some((c) => c.name === 'pending_lead_json');
+    return (
+      fields +
+      (this.hasLeadColumn
+        ? `, pending_lead_json,
+ (SELECT COALESCE(json_extract(d.payload,'$.reason'),'等待核对中断前的写入') FROM delegation_steps d
+ WHERE d.channel_id=channels.id AND json_extract(d.payload,'$.phase') IN ('blocked','interrupted') LIMIT 1) AS recovery_hold`
+        : '')
+    );
   }
 
   create(input: CreateChannelInput): Channel {
@@ -418,11 +438,18 @@ export class ChannelsRepository {
           ...existing,
           ...(patch.title !== undefined ? { title: patch.title } : {}),
           ...(patch.plannerAgentId !== undefined ? { plannerAgentId: patch.plannerAgentId } : {}),
+          ...(patch.pendingLead !== undefined ? { pendingLead: patch.pendingLead } : {}),
           ...(patch.activePlanId !== undefined ? { activePlanId: patch.activePlanId } : {}),
           ...commonPatch,
           updatedAt,
         }) as PlannerChannel;
 
+        if (patch.pendingLead !== undefined)
+          this.store.run(
+            'UPDATE channels SET pending_lead_json=? WHERE id=?',
+            merged.pendingLead ? JSON.stringify(merged.pendingLead) : null,
+            merged.id,
+          );
         const legacyEffort = clampSessionEffortForLegacyColumn(merged.sessionEffortOverride);
         if (hasV12) {
           this.store.run(

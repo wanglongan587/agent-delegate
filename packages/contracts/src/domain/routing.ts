@@ -44,6 +44,17 @@ export const TaskRoutingRuleSchema = z.object({
 export type TaskRoutingRule = z.infer<typeof TaskRoutingRuleSchema>;
 
 export const TaskRoutingClassifierConfigSchema = z.object({
+  // Bind the confirmed sources to this revision, including the model behind each role.
+  sources: z
+    .array(
+      z.object({
+        roleId: EntityIdSchema,
+        adapterId: AdapterIdSchema,
+        model: NonEmptyStringSchema.nullable(),
+      }),
+    )
+    .min(1)
+    .optional(),
   mode: z.enum(['auto_fast', 'http_openai', 'cli_rpc']).default('auto_fast'),
   model: NonEmptyStringSchema.nullable().default(null),
   confidenceThreshold: z.number().min(0.1).max(0.95).default(0.45),
@@ -92,6 +103,16 @@ export type TaskRoutingGroupRevision = z.infer<typeof TaskRoutingGroupRevisionSc
 
 export const TaskRoutingReceiptSchema = z.object({
   routingGroupId: EntityIdSchema.nullable().default(null),
+  routingRevision: PositiveSafeIntSchema.optional(),
+  taskMessageId: PositiveSafeIntSchema.optional(),
+  reviewState: z.enum(['pending', 'running', 'approved', 'changes_requested', 'exempt']).optional(),
+  reviewedRunId: EntityIdSchema.optional(),
+  changeDigest: z.string().optional(),
+  repairAttempt: z.number().int().nonnegative().optional(),
+  repairOf: EntityIdSchema.optional(),
+  evidenceIds: z.array(z.number().int().positive()).optional(),
+  verification: z.enum(['passed', 'failed', 'unknown', 'pending']).optional(),
+  waitingReason: z.string().optional(),
   tier: z.enum(['L0', 'L1', 'L2', 'fallback']),
   matchedRuleId: EntityIdSchema.nullable().default(null),
   matchedRuleIndex: PositiveSafeIntSchema.nullable().default(null),

@@ -110,7 +110,7 @@ export function EmptyThreadStarter({
       <p className="v6-start-desc">
         {isRoom
           ? '规划者、架构师和安全评审员将参与讨论。提炼需求卡后，可转交给新的规划线程。'
-          : '描述目标、可修改的范围和验收方式。先审阅执行计划，批准后再动文件。'}
+          : '说明目标、可修改的范围和验收方式。简单任务可直接执行，需要审批的计划会先请你确认。'}
       </p>
 
       <div className="v6-start-actions">

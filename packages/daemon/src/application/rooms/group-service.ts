@@ -62,6 +62,9 @@ export class GroupService {
   readonly resolveAgentAvailability: GroupServiceOptions['resolveAgentAvailability'];
   private readonly ctx: GroupServiceContext;
   private readonly eventBus: EventBus;
+  private readonly prepareLead: GroupServiceOptions['prepareLead'];
+  private readonly onLeadChanged: GroupServiceOptions['onLeadChanged'];
+  private readonly preparePlannerRoute: GroupServiceOptions['preparePlannerRoute'];
   private readonly onPlannerMessage: GroupServiceOptions['onPlannerMessage'];
   private readonly hasActiveRoutingGroup: GroupServiceOptions['hasActiveRoutingGroup'];
   private readonly onChannelTurnIdle: GroupServiceOptions['onChannelTurnIdle'];
@@ -73,6 +76,9 @@ export class GroupService {
     this.resolveAgentAvailability = options.resolveAgentAvailability;
     this.eventBus = options.eventBus;
     void (options.isPlannerCompatibleAdapter ?? supportsPlannerMcp);
+    this.prepareLead = options.prepareLead;
+    this.onLeadChanged = options.onLeadChanged;
+    this.preparePlannerRoute = options.preparePlannerRoute;
     this.onPlannerMessage = options.onPlannerMessage;
     this.hasActiveRoutingGroup = options.hasActiveRoutingGroup;
     this.onChannelTurnIdle = options.onChannelTurnIdle;
@@ -152,7 +158,19 @@ export class GroupService {
   }
 
   updateChannel(channelId: string, rawPatch: unknown): Channel {
-    return updatePlannerOrGroupChannel(this.ctx, channelId, rawPatch);
+    const before = this.ctx.channelsRepo.findById(channelId);
+    const after = updatePlannerOrGroupChannel(this.ctx, channelId, rawPatch, this.prepareLead);
+    if (
+      before?.type === 'planner' &&
+      after.type === 'planner' &&
+      (before.recoveryHold !== after.recoveryHold ||
+        JSON.stringify(before.pendingLead) !== JSON.stringify(after.pendingLead) ||
+        before.defaultRoleId !== after.defaultRoleId ||
+        before.plannerAgentId !== after.plannerAgentId)
+    ) {
+      this.onLeadChanged?.(after);
+    }
+    return after;
   }
 
   async abortAndDisposeChannel(channelId: string): Promise<void> {
@@ -296,7 +314,11 @@ export class GroupService {
       const routingGroupActive = this.hasActiveRoutingGroup?.(channel.workspaceId) === true;
       const isAutoRoutedPlannerMessage =
         routingGroupActive && explicitRoleId === null && channel.defaultRoleId === null;
-      if (triggerTurnLoop && this.onPlannerMessage !== undefined) {
+      if (
+        triggerTurnLoop &&
+        this.onPlannerMessage !== undefined &&
+        !(routingGroupActive && this.preparePlannerRoute)
+      ) {
         if (isAutoRoutedPlannerMessage) {
           const hasAnyEnabledAgent =
             this.ctx.rosterAgentsRepo.list({ enabledOnly: true }).length > 0;
@@ -317,17 +339,54 @@ export class GroupService {
           requireEnabledGroupRosterAgent(this.ctx, effectiveRoleId);
         }
       }
+      const forwardedRoleId =
+        mentionedTargetId ?? (internalOpts?.roleId !== undefined ? internalOpts.roleId : undefined);
+      const forwardedAdapterOverride =
+        internalOpts?.adapterOverride !== undefined
+          ? internalOpts.adapterOverride
+          : input.adapterOverride;
+      const forwardedModelOverride =
+        internalOpts?.modelOverride !== undefined
+          ? internalOpts.modelOverride
+          : input.modelOverride;
+      const forwardedEffortOverride =
+        internalOpts?.effortOverride !== undefined
+          ? internalOpts.effortOverride
+          : input.effortOverride;
+      const forwarded = {
+        ...(forwardedRoleId !== undefined ? { roleId: forwardedRoleId } : {}),
+        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+        ...(forwardedAdapterOverride !== undefined
+          ? { adapterOverride: forwardedAdapterOverride }
+          : {}),
+        ...(forwardedModelOverride !== undefined ? { modelOverride: forwardedModelOverride } : {}),
+        ...(forwardedEffortOverride !== undefined
+          ? { effortOverride: forwardedEffortOverride }
+          : {}),
+      };
+      const metadata = {
+        ...(internalOpts?.metadata ?? {}),
+        ...(isDirector ? { offstage: true } : {}),
+        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+        ...(resolvedAttachments.length > 0 ? { attachments: resolvedAttachments } : {}),
+      };
+      const preparedRoute =
+        triggerTurnLoop && this.preparePlannerRoute && routingGroupActive
+          ? await this.preparePlannerRoute({
+              channel,
+              message: { content: messageContent, metadata },
+              ...forwarded,
+            })
+          : undefined;
       const message = this.ctx.messagesRepo.create({
         channelId: channel.id,
         senderType: isDirector ? 'director' : 'user',
         senderAgentId: null,
         content: messageContent,
         metadata: {
-          ...(internalOpts?.metadata ?? {}),
-          ...(isDirector ? { offstage: true } : {}),
-          ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
-          ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
-          ...(resolvedAttachments.length > 0 ? { attachments: resolvedAttachments } : {}),
+          ...metadata,
+          ...(preparedRoute ? { routingReceipt: preparedRoute.decision.receipt } : {}),
         },
         createdAt: this.ctx.now(),
       });
@@ -343,20 +402,6 @@ export class GroupService {
       }
       const latestChannel =
         (this.ctx.channelsRepo.findById(channel.id) as PlannerChannel | null) ?? channel;
-      const forwardedRoleId =
-        mentionedTargetId ?? (internalOpts?.roleId !== undefined ? internalOpts.roleId : undefined);
-      const forwardedAdapterOverride =
-        internalOpts?.adapterOverride !== undefined
-          ? internalOpts.adapterOverride
-          : input.adapterOverride;
-      const forwardedModelOverride =
-        internalOpts?.modelOverride !== undefined
-          ? internalOpts.modelOverride
-          : input.modelOverride;
-      const forwardedEffortOverride =
-        internalOpts?.effortOverride !== undefined
-          ? internalOpts.effortOverride
-          : input.effortOverride;
       const triggeredTurnLoop =
         triggerTurnLoop && this.onPlannerMessage !== undefined
           ? Boolean(
@@ -364,17 +409,8 @@ export class GroupService {
                 channel: latestChannel,
                 message,
                 triggerTurnLoop,
-                ...(forwardedRoleId !== undefined ? { roleId: forwardedRoleId } : {}),
-                ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
-                ...(forwardedAdapterOverride !== undefined
-                  ? { adapterOverride: forwardedAdapterOverride }
-                  : {}),
-                ...(forwardedModelOverride !== undefined
-                  ? { modelOverride: forwardedModelOverride }
-                  : {}),
-                ...(forwardedEffortOverride !== undefined
-                  ? { effortOverride: forwardedEffortOverride }
-                  : {}),
+                ...forwarded,
+                ...(preparedRoute !== undefined ? { preparedRoute } : {}),
                 ...(internalOpts?.immediate !== undefined
                   ? { immediate: internalOpts.immediate }
                   : {}),

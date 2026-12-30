@@ -253,6 +253,35 @@ afterEach(async () => {
 });
 
 describe('AdversarialReviewGate (MAKER cross-family cold-start)', () => {
+  it('discards stale approvals and rejects stale rework without changing the task', () =>
+    withEnv('adv-stale-', async (env) => {
+      const plan = await env.createPlan(
+        'plan_stale',
+        'src/app.ts',
+        'export const value = 2;\n',
+        'st_1',
+      );
+      const initial = env.store.repos.subtasks.findById('st_1');
+      for (const verdict of ['approved', 'blocked']) {
+        const result = await env.runGate(
+          plan,
+          async () => ({
+            rawText: JSON.stringify({
+              verdict,
+              blockers:
+                verdict === 'approved'
+                  ? []
+                  : [{ category: 'data', file: 'src/app.ts', line: 1, narrowFix: 'check value' }],
+            }),
+          }),
+          [],
+          { isReviewCurrent: async () => false },
+        );
+        assert.equal(result.outcome, 'waiting_for_review');
+        assert.deepEqual(env.store.repos.subtasks.findById('st_1'), initial);
+      }
+    }));
+
   it('early stops on first cross-family green for low-risk small diffs and injects RequirementCard + verifyExitCode + diff', () =>
     withEnv('adv-early-', async (env) => {
       const plan = await env.createPlan(
@@ -446,5 +475,18 @@ describe('AdversarialReviewGate (MAKER cross-family cold-start)', () => {
       );
       const res = await env.runGate(plan, inv, [], { getQuotaGovernorDecision: () => gov });
       assert.deepEqual([res.outcome, res.earlyStopped, selected], ['approved', true, ['pi']]);
+      selected.length = 0;
+      const managed = await env.runGate(plan, inv, [], {
+        getQuotaGovernorDecision: () => gov,
+        eligibleReviewers: [env.store.repos.rosterAgents.findById('ag_rev_1')!],
+      });
+      assert.equal(managed.outcome, 'approved');
+      assert.deepEqual(selected, ['codex']);
+      const waiting = await env.runGate(plan, inv, [], {
+        getQuotaGovernorDecision: () => gov,
+        eligibleReviewers: [],
+      });
+      assert.equal(waiting.outcome, 'waiting_for_review');
+      assert.deepEqual(selected, ['codex']);
     }));
 });

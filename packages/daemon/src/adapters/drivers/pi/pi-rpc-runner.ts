@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import type { CanonicalAgentEvent, TurnFailureReason } from '@agent-delegate/contracts';
@@ -647,12 +648,26 @@ export async function executePiRpcTurn(c: PiRpcTurnContext): Promise<void> {
     if (!reused) {
       const hs = await runtime.handshake();
       if (hs.ok && !c.isAborted()) {
-        runtime.submitPrompt(req.prompt);
+        runtime.submitPrompt(
+          req.prompt,
+          req.images?.map((img) => ({
+            type: 'image',
+            mimeType: img.mimeType,
+            data: readFileSync(img.filePath).toString('base64'),
+          })),
+        );
       } else if (hs.ok) {
         void runtime.abort('user');
       }
     } else {
-      runtime.submitPrompt(req.prompt);
+      runtime.submitPrompt(
+        req.prompt,
+        req.images?.map((img) => ({
+          type: 'image',
+          mimeType: img.mimeType,
+          data: readFileSync(img.filePath).toString('base64'),
+        })),
+      );
     }
     const outcome = await runtime.outcome;
     if (timer !== null) {

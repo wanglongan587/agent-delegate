@@ -1,3 +1,4 @@
+import { resumePendingReviews } from './review-recovery.js';
 import {
   type AdapterId,
   type ApprovePlanResponse,
@@ -29,6 +30,8 @@ import {
   ensureDirectChannelWorktreeForChannelImpl,
   handleBeforeDeletePlannerChannelImpl,
   handlePlannerMessageImpl,
+  preparePlannerRouteImpl,
+  type PlannerRouteInput,
   handlePlanProposedImpl,
 } from './plan-channel-hooks.js';
 import {
@@ -243,7 +246,44 @@ export class PlanService {
     return getSubtaskLogsImpl(this.ctx, subtaskId, rawQuery);
   }
 
+  handoffAfterStep(channel: PlannerChannel) {
+    const group = this.ctx.routingGroups?.findPersistedActiveGroup(channel.workspaceId);
+    if (!group || !this.ctx.orchestrator.isChannelBusy(channel.id)) return;
+    const id = channel.defaultRoleId;
+    if (id === null || id !== channel.plannerAgentId) return;
+    const lead = this.ctx.rosterAgentsRepo.findById(id);
+    if (
+      !lead?.enabled ||
+      !lead.canDelegate ||
+      !this.ctx.orchestrator.isPlannerCompatibleAdapter(lead.adapterId)
+    )
+      return;
+    if (
+      group.classifierConfig.sources &&
+      !group.classifierConfig.sources.some(
+        (s) => s.roleId === lead.id && s.adapterId === lead.adapterId && s.model === lead.model,
+      )
+    )
+      return;
+    if (channel.activePlanId) return; // Running plans wake naturally after the subtask boundary.
+    this.ctx.orchestrator.enqueueWakeup({
+      plannerChannelId: channel.id,
+      trigger: 'user_message',
+      handoffOnly: true,
+      routingGroup: group,
+      orchestratorReadOnly: true,
+      note: '当前步骤结束后交接。先核对原始要求、已完成修改、测试及独立审核状态。仅推进尚未完成且已授权的工作，已完成的步骤、已排队指令与已有复核不要重复执行。',
+    });
+  }
+
+  resumePendingReviews() {
+    resumePendingReviews(this.ctx);
+  }
+  preparePlannerRoute(input: PlannerRouteInput) {
+    return preparePlannerRouteImpl(this.ctx, input);
+  }
   async handlePlannerMessage(input: {
+    readonly preparedRoute?: Awaited<ReturnType<typeof preparePlannerRouteImpl>>;
     readonly channel: PlannerChannel;
     readonly message: Message;
     readonly triggerTurnLoop: boolean;

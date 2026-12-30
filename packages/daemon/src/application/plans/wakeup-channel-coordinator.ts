@@ -1,3 +1,4 @@
+import { hasWorkers, interruptForHandoff, settleLead } from './lead-handoff.js';
 import type { PlannerWakeupTrigger } from '@agent-delegate/contracts';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import {
@@ -51,6 +52,36 @@ export class WakeupChannelCoordinator {
       this.wakeupStates.set(plannerChannelId, state);
     }
     return state;
+  }
+
+  private readonly stopping = new Set<string>();
+  requestHandoff(channel: import('@agent-delegate/contracts').PlannerChannel) {
+    if (channel.pendingLead?.timing === 'now' && !this.stopping.has(channel.id)) {
+      this.stopping.add(channel.id);
+      void interruptForHandoff(this.ctx, channel, this.getOrCreateWakeupState(channel.id)).finally(
+        () => {
+          this.stopping.delete(channel.id);
+          this.checkHandoff(channel.id);
+        },
+      );
+    } else this.checkHandoff(channel.id);
+  }
+  checkHandoff(id: string): boolean {
+    if (this.ctx.isDisposed() || !this.ctx.isStoreOpen()) return false;
+    const channel = this.ctx.channelsRepo?.findById?.(id);
+    if (channel?.type !== 'planner' || !channel.pendingLead) return false;
+    const state = this.getOrCreateWakeupState(id);
+    if (
+      this.stopping.has(id) ||
+      state.inFlightPromise ||
+      hasWorkers(this.ctx, this.startingSubtasks, id)
+    )
+      return true;
+    if (settleLead(this.ctx, channel, state)) {
+      state.resumeAfterHandoff = true;
+      this.armWakeupTimer(id, state, 0);
+    }
+    return true;
   }
 
   hasBusyTurnOrQueue(channelId: string): boolean {
@@ -122,6 +153,8 @@ export class WakeupChannelCoordinator {
         state.activeRunId = null;
 
         if (!this.ctx.isDisposed() && this.ctx.isStoreOpen() && state.generation === myGen) {
+          if (!state.pendingDirectTurns[0]?.isVerificationTurn && this.checkHandoff(channelId))
+            return;
           if (state.pendingDirectTurns.length > 0) {
             this.startDirectSpecialistTurn(channelId, state, myGen);
           } else if (state.pendingTriggers.size > 0) {
@@ -141,6 +174,9 @@ export class WakeupChannelCoordinator {
     }
 
     const state = this.getOrCreateWakeupState(input.plannerChannelId);
+    // A handoff can be cancelled until the next boundary. It must never consume an actual request.
+    if (input.handoffOnly && state.pendingTriggers.size) return;
+    state.handoffOnly = input.handoffOnly === true;
     state.pendingTriggers.add(input.trigger);
     if (input.subtaskId !== undefined) {
       state.pendingSubtaskIds.add(input.subtaskId);
@@ -243,10 +279,13 @@ export class WakeupChannelCoordinator {
       return;
     }
 
+    if (this.checkHandoff(plannerChannelId)) return;
     const triggers = [...state.pendingTriggers];
     const subtaskIds = [...state.pendingSubtaskIds];
     const notes = [...state.pendingNotes];
     const skillIds = [...state.pendingSkillIds];
+    const resumeAfterHandoff = state.resumeAfterHandoff;
+    state.resumeAfterHandoff = false;
     const hintedPlanId = state.pendingPlanId;
     const plannerAgentIdOverride = state.plannerAgentIdOverride;
     const adapterOverride = state.adapterOverride;
@@ -269,11 +308,25 @@ export class WakeupChannelCoordinator {
     state.routingGroup = null;
     state.routingReceipt = null;
     state.verifyReviewerAgent = null;
+    const handoffOnly = state.handoffOnly === true;
+    if (handoffOnly) {
+      state.handoffOnly = false;
+      const current = this.ctx.channelsRepo.findById(plannerChannelId);
+      if (
+        current?.type !== 'planner' ||
+        !current.defaultRoleId ||
+        current.defaultRoleId !== current.plannerAgentId
+      ) {
+        this.ctx.notifyChannelTurnIdleIfReady(plannerChannelId);
+        return;
+      }
+    }
 
     const controller = new AbortController();
     state.activeAbortController = controller;
 
     const p: Promise<void> = executePlannerWakeupImpl(this.ctx, {
+      handoffOnly,
       plannerChannelId,
       triggers,
       subtaskIds,
@@ -305,6 +358,12 @@ export class WakeupChannelCoordinator {
         state.activeRunId = null;
 
         if (!this.ctx.isDisposed() && this.ctx.isStoreOpen() && state.generation === myGen) {
+          if (
+            !state.pendingDirectTurns[0]?.isVerificationTurn &&
+            this.checkHandoff(plannerChannelId)
+          )
+            return;
+          if (resumeAfterHandoff) this.ctx.scheduleAsyncReschedule();
           if (state.pendingDirectTurns.length > 0) {
             this.startDirectSpecialistTurn(plannerChannelId, state, myGen);
           } else if (state.pendingTriggers.size > 0) {

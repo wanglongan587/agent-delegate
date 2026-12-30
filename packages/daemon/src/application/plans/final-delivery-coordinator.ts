@@ -1,3 +1,4 @@
+import { reviewCandidates } from '../routing/delegation-policy.js';
 import {
   type ExecutionPlan,
   type SubmitFinalDeliveryInput,
@@ -58,11 +59,19 @@ interface FinalDeliveryCoordinatorDeps {
   readonly eventBus: EventBusFullPort;
   readonly worktreeManager: WorktreeManagerPort;
   readonly integrationVerifyGate?: IntegrationVerifyGatePort;
+  readonly reviewMounter?: Pick<
+    import('../../ports/session-overlay.js').SessionOverlayFullPort,
+    'captureWorkspaceBaseline' | 'verifyAllowPaths'
+  >;
   readonly orchestrator: Pick<
     DagOrchestrator,
     'enqueueWakeup' | 'scheduleReadySubtasks' | 'getPermissionRequestsRepo'
-  >;
+  > &
+    Partial<Pick<DagOrchestrator, 'getRateLimitedRoleIds'>>;
   readonly doctorService?: Pick<DoctorService, 'getCachedReport'>;
+  readonly currentGroup?: (
+    workspaceId: string,
+  ) => import('@agent-delegate/contracts').TaskRoutingGroup | null;
   readonly invokeColdStartReviewer?: (
     inv: ColdStartReviewInvocation & {
       readonly planId?: string;
@@ -253,12 +262,81 @@ export async function executeSubmitFinalDelivery(
     }
   }
 
+  const group = deps.currentGroup?.(plan.workspaceId);
+  const managed = group?.classifierConfig.sources !== undefined;
+  const blocked = () =>
+    new FinalDeliveryBlockedError(
+      'ADVERSARIAL_REVIEW_ESCALATED',
+      { planId: plan.id, outcome: 'waiting_for_review' },
+      '等待独立复核。请检查已授权的复核模型、额度和当前改动版本。',
+    );
+  const eligible = () =>
+    managed
+      ? reviewCandidates(
+          group,
+          deps.rosterAgentsRepo.list(),
+          deps.doctorService?.getCachedReport() ?? null,
+          deps.orchestrator.getRateLimitedRoleIds?.(),
+        ).filter(
+          (a) =>
+            a.id !== plan.plannerAgentId && !subtasks.some((st) => st.assigneeRosterId === a.id),
+        )
+      : undefined;
+  if (managed && (!deps.invokeColdStartReviewer || !eligible()?.length)) throw blocked();
+  let reviewedHead: string | undefined;
   if (deps.invokeColdStartReviewer !== undefined) {
     const eventsLogRepo = deps.eventsLogRepo ?? deps.store.repos?.eventsLog;
     if (eventsLogRepo === undefined) {
       throw new Error('eventsLogRepo is required when adversarial review gate is enabled.');
     }
     const reviewerInvoker = deps.invokeColdStartReviewer;
+    const cwd = plan.integrationWorktreePath ?? workspace.repoPath;
+    const baseline =
+      managed && deps.reviewMounter ? await deps.reviewMounter.captureWorkspaceBaseline(cwd) : null;
+    const version = () =>
+      JSON.stringify(
+        deps.subtasksRepo
+          .listByPlan(plan.id)
+          .map((st) => [
+            st.id,
+            st.updatedAt,
+            st.status,
+            st.assigneeRosterId,
+            deps.subtaskRunsRepo.listBySubtask(st.id).at(-1)?.id,
+          ]),
+      );
+    const before = managed ? version() : '';
+    const isReviewCurrent = async (head: string, reviewers: readonly string[]) => {
+      if (baseline && deps.reviewMounter) {
+        const check = await deps.reviewMounter.verifyAllowPaths(cwd, baseline, [], {
+          readOnly: true,
+          allowWholeWorkspace: false,
+        });
+        if (!check.ok || check.changedPaths.length) return false;
+      }
+      if (isWorktreePlan) {
+        const live = await deps.worktreeManager.getPlanDiff({
+          repoPath: workspace.repoPath!,
+          integrationWorktreePath: plan.integrationWorktreePath,
+          baseRef: plan.baseRef!,
+          dirtySnapshotCommit: plan.dirtySnapshotCommit,
+          integrationBranch: plan.integrationBranch!,
+          statOnly: true,
+        });
+        if (head !== live.headRef) return false;
+      }
+      const current = deps.currentGroup?.(plan.workspaceId);
+      const livePlan = deps.executionPlansRepo.findById(plan.id);
+      return (
+        !!current &&
+        current.id === group?.id &&
+        current.revision === group.revision &&
+        livePlan?.status === plan.status &&
+        livePlan.updatedAt === plan.updatedAt &&
+        version() === before &&
+        reviewers.every((id) => eligible()?.some((a) => a.id === id))
+      );
+    };
     const advRes = await runAdversarialReviewGate(
       {
         executionPlansRepo: deps.executionPlansRepo,
@@ -272,13 +350,21 @@ export async function executeSubmitFinalDelivery(
         ...(permRepo !== undefined ? { permissionRequestsRepo: permRepo } : {}),
         worktreeManager: deps.worktreeManager,
         eventBus: deps.eventBus,
-        invokeColdStartReviewer: (inv) =>
-          reviewerInvoker({
+        ...(managed ? { eligibleReviewers: eligible() ?? [], isReviewCurrent } : {}),
+        invokeColdStartReviewer: (inv) => {
+          if (
+            managed &&
+            (!eligible()?.some((a) => a.id === inv.reviewer.id) ||
+              deps.currentGroup?.(plan.workspaceId)?.revision !== group.revision)
+          )
+            throw blocked();
+          return reviewerInvoker({
             ...inv,
             planId: plan.id,
             workspaceId: plan.workspaceId,
             channelId: plan.plannerChannelId,
-          }),
+          });
+        },
         enqueueWakeup: (w) => deps.orchestrator.enqueueWakeup(w),
         scheduleReadySubtasks: (id) => deps.orchestrator.scheduleReadySubtasks(id),
         ...(deps.doctorService !== undefined
@@ -295,6 +381,11 @@ export async function executeSubmitFinalDelivery(
       },
     );
 
+    if (advRes.outcome === 'waiting_for_review') throw blocked();
+    if (managed && advRes.outcome === 'approved') {
+      if (!advRes.reviews.length || !('reviewedHead' in advRes)) throw blocked();
+      reviewedHead = advRes.reviewedHead;
+    }
     if (advRes.outcome === 'rejected_for_rework') {
       throw new FinalDeliveryBlockedError(
         'ADVERSARIAL_REVIEW_REJECTED',
@@ -335,6 +426,13 @@ export async function executeSubmitFinalDelivery(
       })
     : null;
 
+  if (
+    managed &&
+    (deps.currentGroup?.(plan.workspaceId)?.id !== group.id ||
+      deps.currentGroup?.(plan.workspaceId)?.revision !== group.revision ||
+      (diff && reviewedHead !== diff.headRef))
+  )
+    throw blocked();
   const timestamp = now();
   const updatedPlan =
     deps.executionPlansRepo.update(plan.id, {

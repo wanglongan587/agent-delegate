@@ -1,3 +1,5 @@
+import { SqliteDelegationLedger } from '../adapters/sqlite/repositories/delegation.js';
+import { isPidAlive } from '../config/proc-identity.js';
 import { handoffToAntigravityCompanion } from '../adapters/host-probe/antigravity-companion.js';
 import { defaultStopWin32ProcessTree } from '../adapters/host-probe/command-probe-runner.js';
 import { defaultCommandProbeRunner } from '../adapters/host-probe/command-probe-runner.js';
@@ -296,10 +298,15 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     localFs: nodeLocalFs,
     channelsRepo: ctx.store.repos.channels,
   });
-  const orchestrator = new DagOrchestrator({
+  const orchestrator: DagOrchestrator = new DagOrchestrator({
+    ledger: new SqliteDelegationLedger(ctx.store),
+    reviewDiff: (workspaceId, query) => diffRevert.getScopedDiff(workspaceId, query),
+    processAlive: isPidAlive,
     stopWin32ProcessTreeFn: defaultStopWin32ProcessTree,
     antigravityCompanionHandoff: handoffToAntigravityCompanion,
     verifyCommandRunner: createVerifyCommandRunner({ worktreeSlotIsolation: worktreeManager }),
+    currentGroup: (id) => ctx.store.repos.routingGroups.findActive(id).group,
+    doctorSnapshot: () => doctor.getCachedReport(),
     runTimeoutMs: DEFAULT_SUBTASK_RUN_TIMEOUT_MS,
     store: ctx.store,
     workspacesRepo: ctx.store.repos.workspaces,
@@ -461,6 +468,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       ...(runId ? { runId } : {}),
       statOnly: true,
     });
+    if (diff.truncated) throw new Error('差异超出可审阅范围。');
     return diff.files.map((f): MessageChangedFileRef => ({
       path: f.filePath,
       status: f.status === 'renamed' ? 'modified' : f.status === 'untracked' ? 'added' : f.status,
@@ -515,8 +523,10 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       eventBus: ctx.eventBus,
       worktreeManager,
       integrationVerifyGate: worktreeManager,
+      reviewMounter: mounter,
       orchestrator,
       doctorService: doctor,
+      currentGroup: (id) => ctx.store.repos.routingGroups.findActive(id).group,
       invokeColdStartReviewer: createColdStartReviewerInvoker(runs),
       onPlanProposed: (planId) => plans.handlePlanProposed(planId),
     }),
@@ -563,6 +573,17 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     isPlannerCompatibleAdapter: (adapterId) => orchestrator.isPlannerCompatibleAdapter(adapterId),
     hasActiveRoutingGroup: (workspaceId) =>
       routingGroups.findPersistedActiveGroup(workspaceId) !== null,
+    prepareLead: (channel, patch) => orchestrator.prepareLead(channel, patch),
+    onLeadChanged: (channel) => {
+      if (channel.pendingLead) orchestrator.requestHandoff(channel);
+      else {
+        orchestrator.scheduleAsyncReschedule();
+        if (!routingGroups.findPersistedActiveGroup(channel.workspaceId)?.classifierConfig.sources)
+          plans.handoffAfterStep(channel);
+        void channelQueue.drainNextIfIdle(channel.id);
+      }
+    },
+    preparePlannerRoute: (input) => plans.preparePlannerRoute(input),
     onPlannerMessage: (input) => plans.handlePlannerMessage(input),
     onBeforeDeletePlannerChannel: (channel) => plans.handleBeforeDeletePlannerChannel(channel),
     onBeforeDeleteChannel: (channel) => {
@@ -573,10 +594,15 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       resolveConfiguredAgentAvailability(doctor.getCachedReport(), agent),
   });
   channelQueue.configureHandlers({
-    isChannelIdle: (channelId) =>
-      !orchestrator.isChannelBusy(channelId) &&
-      !groups.isChannelBusy(channelId) &&
-      runs.getActiveRunsForChannel(channelId, { includeSubtasks: false }).length === 0,
+    isChannelIdle: (channelId) => {
+      const ch = ctx.store.repos.channels.findById(channelId);
+      return (
+        !(ch?.type === 'planner' && (ch.recoveryHold || ch.pendingLead)) &&
+        !orchestrator.isChannelBusy(channelId) &&
+        !groups.isChannelBusy(channelId) &&
+        runs.getActiveRunsForChannel(channelId, { includeSubtasks: false }).length === 0
+      );
+    },
     onDispatch: async (item) => {
       const ch = ctx.store.repos.channels.findById(item.channelId);
       if (ch === null) {
@@ -725,29 +751,30 @@ export function m5ConfigureServer(
 ) => DaemonServeConfigureResult & { readonly bundle: M5RuntimeBundle } {
   return (ctx) => {
     const bundle = configureM5Server({
+      ...options,
       ...ctx,
       env: options.env ?? process.env,
       baseUrlGetter: () => ctx.server.address?.baseUrl ?? '',
-      ...(options.userHomeDir !== undefined ? { userHomeDir: options.userHomeDir } : {}),
-      ...(options.prCommandRunner !== undefined
-        ? { prCommandRunner: options.prCommandRunner }
-        : {}),
-      ...(options.silentGitInitRunner !== undefined
-        ? { silentGitInitRunner: options.silentGitInitRunner }
-        : {}),
-      ...(options.wakeupDebounceMs !== undefined
-        ? { wakeupDebounceMs: options.wakeupDebounceMs }
-        : {}),
-      ...(options.globalMaxParallel !== undefined
-        ? { globalMaxParallel: options.globalMaxParallel }
-        : {}),
-      ...(options.l2Config !== undefined ? { l2Config: options.l2Config } : {}),
-      ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
     });
     let mobile: RunningMobileServer | null = null;
     const env = options.env ?? process.env;
     return {
       onAfterStart: async () => {
+        const managed = ctx.store.repos.workspaces
+          .list()
+          .filter(
+            (ws) => bundle.routingGroups.findPersistedActiveGroup(ws.id)?.classifierConfig.sources,
+          );
+        if (managed.length || new SqliteDelegationLedger(ctx.store).list().length) {
+          await bundle.doctor.startStartupScan().catch(() => null);
+          await bundle.orchestrator.recoverDelegations(new Set(ctx.resumedPlanIds ?? []));
+          if (ctx.store.isOpen) {
+            bundle.plans.resumePendingReviews();
+            for (const ws of managed)
+              for (const ch of ctx.store.repos.channels.listByWorkspace(ws.id, 'planner'))
+                if (ch.type === 'planner' && ch.pendingLead) bundle.orchestrator.requestHandoff(ch);
+          }
+        }
         await bundle.channelQueue.startDrainAfterListen();
         if (env['AGENT_DELEGATE_MOBILE'] === '1') {
           mobile = await startMobileSurface({ bundle, env, daemonToken: ctx.daemonToken });

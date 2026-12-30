@@ -243,6 +243,18 @@ function makeRig(o: RigOptions = {}) {
   };
 }
 
+it('sends task images on the Pi RPC prompt without exposing a local path', T, async () => {
+  const rig = makeRig({});
+  try {
+    await rig.handshake();
+    const images = [{ type: 'image' as const, mimeType: 'image/png', data: 'aW1hZ2U=' }];
+    rig.rt.submitPrompt('核对原图', images);
+    await rig.reply('prompt', { success: true, data: { disposition: 'started' } });
+    assert.deepEqual(rig.commandsOf('prompt')[0]?.['images'], images);
+  } finally {
+    await rig.dispose();
+  }
+});
 type Rig = ReturnType<typeof makeRig>;
 
 async function readyRig(o: RigOptions = {}): Promise<Rig> {

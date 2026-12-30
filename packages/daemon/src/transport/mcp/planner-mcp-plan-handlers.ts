@@ -1,3 +1,4 @@
+import { taskOrigin } from '../../application/plans/executor-record.js';
 import {
   EntityIdSchema,
   type ExecutionPlan,
@@ -307,7 +308,7 @@ export async function handleProposePlan(
       senderType: 'system',
       senderAgentId: null,
       content: formatPlanProposalMessage(plan, subtasks),
-      metadata: { planId: plan.id },
+      metadata: { planId: plan.id, ...taskOrigin(deps.messagesRepo, plan, channel) },
       createdAt: timestamp,
     });
 

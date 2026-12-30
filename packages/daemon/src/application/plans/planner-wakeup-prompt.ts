@@ -221,6 +221,16 @@ export function buildPlannerWakeupPrompt(
     }
 
     if (input.routingGroup !== undefined && input.routingGroup !== null) {
+      if (input.routingGroup.classifierConfig.sources) {
+        const workers = input.routingGroup.rules.filter(
+          (r) => r.enabled && ['team_execute', 'team_test'].includes(r.id),
+        );
+        lines.push(
+          '### 委派范围',
+          '只把开发和测试交给对应列表中的角色，禁止创建临时执行角色。请按用户原话交接限制、选定方案、已有修改与验证证据。疑难问题由你定位，执行与验证分别交给对应角色。在已授权范围内持续推进，只有目标歧义、架构取舍或需要额外授权才询问用户。',
+          ...workers.map((r) => r.name + ' → ' + r.targetRoleIds.join(' / ')),
+        );
+      }
       const activeRules = input.routingGroup.rules
         .filter((r) => r.enabled)
         .sort((a, b) => a.priority - b.priority);

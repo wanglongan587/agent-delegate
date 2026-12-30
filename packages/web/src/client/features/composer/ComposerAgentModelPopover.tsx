@@ -61,6 +61,8 @@ interface ComposerAgentModelPopoverProps {
   readonly routingGroupPersisted?: boolean;
   readonly isAutoRoutingActive?: boolean;
   readonly routingGroupName?: string;
+  readonly leaders?: readonly string[];
+  readonly hasActiveRun?: boolean;
   readonly routingMainPlanner?: RosterAgent | undefined;
   readonly onOpenRoutingStudio?: () => void;
   readonly onOpenQuickRoleDrawer?: () => void;
@@ -243,6 +245,91 @@ export function ComposerAgentModelPopover(props: ComposerAgentModelPopoverProps)
       )}
       {view === 'roles' ? (
         <>
+          {channel.type === 'planner' && channel.recoveryHold && (
+            <div className="pop-item">
+              <span role="status">
+                {channel.recoveryHold}。请检查文件差异，确认后保留已有修改并放行排队任务。
+              </span>
+              <button
+                type="button"
+                disabled={configurationSaving}
+                onClick={() => void onUpdateConfiguration({ acknowledgeRecovery: true })}
+              >
+                确认已核对现场
+              </button>
+            </div>
+          )}
+          {channel.type === 'planner' && channel.pendingLead && (
+            <div className="pop-item">
+              <span role="status">
+                {enabledAgents.find((a) => a.id === channel.pendingLead?.roleId)?.displayName} ·{' '}
+                {channel.pendingLead.waitingReason ??
+                  (channel.pendingLead.timing === 'now' ? '等待原进程退出' : '当前步骤结束后接手')}
+              </span>
+              {channel.pendingLead.timing !== 'now' && (
+                <button
+                  type="button"
+                  className="pop-item"
+                  disabled={configurationSaving}
+                  title="暂停正在进行的执行，确认退出后接手。保留待办。"
+                  onClick={() =>
+                    void onUpdateConfiguration({
+                      plannerAgentId: channel.pendingLead?.roleId,
+                      defaultRoleId: channel.pendingLead?.roleId,
+                      handoff: 'now',
+                      ...clearModel,
+                    })
+                  }
+                >
+                  立即接管
+                </button>
+              )}
+              <button
+                type="button"
+                className="pop-item"
+                disabled={configurationSaving}
+                onClick={() => void onUpdateConfiguration({ handoff: 'cancel' })}
+              >
+                取消交接
+              </button>
+            </div>
+          )}
+          {routingGroupPersisted &&
+            enabledAgents
+              .filter(
+                (a) =>
+                  a.canDelegate &&
+                  (!props.leaders || props.leaders.includes(a.id)) &&
+                  (!query || a.displayName.toLowerCase().includes(query.toLowerCase())),
+              )
+              .map((a) => (
+                <button
+                  data-candidate=""
+                  key={a.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={
+                    channel.type === 'planner' &&
+                    channel.plannerAgentId === a.id &&
+                    channel.defaultRoleId === a.id
+                  }
+                  className="pop-item composer-picker-role-trigger"
+                  disabled={configurationSaving}
+                  onClick={async () => {
+                    if (
+                      await onUpdateConfiguration({
+                        handoff: 'after_step',
+                        plannerAgentId: a.id,
+                        defaultRoleId: a.id,
+                        ...clearModel,
+                      })
+                    )
+                      onChange({});
+                  }}
+                >
+                  {a.displayName} 主导 · {props.hasActiveRun ? '当前步骤结束后接手' : '可委派'}
+                </button>
+              ))}
           <ComposerPickerRolesView
             agents={enabledAgents}
             query={query}

@@ -4,6 +4,7 @@ import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import { adapterDisplayName } from '../../shared/lib/engine-availability.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Badge, Button } from '../../shared/ui/index.js';
+import { ModelTeamSetup } from './ModelTeamSetup.js';
 import { QuickRoleDrawer } from './QuickRoleDrawer.js';
 
 interface TeamQuickSetupCardProps {
@@ -188,7 +189,7 @@ export function TeamQuickSetupCard({
               size="sm"
               variant="ghost"
               onClick={() => {
-                if (persisted) {
+                if (persisted && !activeGroup?.classifierConfig.sources) {
                   openRoutingStudio();
                 } else {
                   setExpanded(true);
@@ -209,9 +210,9 @@ export function TeamQuickSetupCard({
         >
           <div className="team-quick-card__head">
             <div>
-              <h3 className="team-quick-card__title">快速组建角色与动态派工路由</h3>
+              <h3 className="team-quick-card__title">确认两组模型</h3>
               <p className="team-quick-card__sub">
-                选定主规划器、增配专职角色，或直接用一句话说明不同难度任务的执行模型。
+                日常任务自动分工。可单独调整设计、复核和测试模型。
               </p>
             </div>
             <Badge variant={persisted ? 'success' : 'default'}>
@@ -219,94 +220,108 @@ export function TeamQuickSetupCard({
             </Badge>
           </div>
 
-          <div className="routing-planner-row">
-            <label className="routing-meta-label" htmlFor="quick-main-planner-select">
-              主规划器
-            </label>
-            <select
-              id="quick-main-planner-select"
-              className="filter-select"
-              style={{ flex: '1 1 220px' }}
-              value={mainPlanner?.id ?? ''}
-              disabled={busy || plannerCandidates.length === 0}
-              onChange={(e) => void handleQuickChangePlanner(e.target.value)}
-            >
-              {plannerCandidates.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.monogram ? `${a.monogram} ` : ''}
-                  {a.displayName} · {adapterDisplayName(a.adapterId)}
-                  {a.model ? ` · ${a.model}` : ''}
-                </option>
-              ))}
-            </select>
-            <Button size="sm" variant="secondary" onClick={() => setRoleDrawerOpen(true)}>
-              <Plus size={13} strokeWidth={1.6} />
-              <span>自定义角色</span>
-            </Button>
-          </div>
-
-          {enabledAgents.length > 0 ? (
-            <div className="team-quick-card__roles">
-              {enabledAgents.slice(0, 6).map((agent) => (
-                <span key={agent.id} className="routing-chip">
-                  <span className="mono">
-                    {(agent.monogram ?? agent.displayName.slice(0, 2)).toUpperCase()}
-                  </span>
-                  <span>{agent.displayName}</span>
-                  <span className="muted">· {adapterDisplayName(agent.adapterId)}</span>
-                </span>
-              ))}
-            </div>
-          ) : null}
-
-          <div className="team-quick-card__nl">
-            <input
-              className="input"
-              aria-label="用自然语言配置派工路由规则"
-              placeholder="一句话配置规则：如 方案设计审核用GPT，前端用Antigravity，简单任务用Pi"
-              value={nlDraft}
-              onChange={(e) => setNlDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void handleQuickApplyNl();
-                }
-              }}
-            />
-            <Button
-              size="sm"
-              variant="primary"
-              loading={busy}
-              disabled={busy || nlDraft.trim().length === 0}
-              onClick={() => void handleQuickApplyNl()}
-            >
-              <Sparkles size={13} strokeWidth={1.5} />
-              <span>生成并启用</span>
-            </Button>
-          </div>
-
-          <div className="routing-planner-row">
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={busy}
-              data-act="quick-apply-recommended"
-              onClick={() => void handleApplyRecommended()}
-            >
-              <Wand2 size={13} strokeWidth={1.5} />
-              <span>一键启用推荐中文团队与高低搭配路由组</span>
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => openRoutingStudio()}>
-              <SlidersHorizontal size={13} strokeWidth={1.5} />
-              <span>打开完整路由组工作台</span>
-            </Button>
-            {expanded ? (
-              <Button size="sm" variant="ghost" onClick={() => setExpanded(false)}>
-                <Check size={13} strokeWidth={1.5} />
-                <span>收起</span>
+          <ModelTeamSetup
+            workspaceId={workspaceId}
+            group={persisted ? activeGroup : null}
+            key={(activeGroup?.id ?? '') + activeGroup?.revision}
+            onSaved={() => setExpanded(false)}
+          />
+          <details>
+            <summary>高级设置 · 角色与路由规则</summary>
+            <div className="routing-planner-row">
+              <label className="routing-meta-label" htmlFor="quick-main-planner-select">
+                主规划器
+              </label>
+              <select
+                id="quick-main-planner-select"
+                className="filter-select"
+                style={{ flex: '1 1 220px' }}
+                value={mainPlanner?.id ?? ''}
+                disabled={busy || plannerCandidates.length === 0}
+                onChange={(e) => void handleQuickChangePlanner(e.target.value)}
+              >
+                {plannerCandidates.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.monogram ? `${a.monogram} ` : ''}
+                    {a.displayName} · {adapterDisplayName(a.adapterId)}
+                    {a.model ? ` · ${a.model}` : ''}
+                  </option>
+                ))}
+              </select>
+              <Button size="sm" variant="secondary" onClick={() => setRoleDrawerOpen(true)}>
+                <Plus size={13} strokeWidth={1.6} />
+                <span>自定义角色</span>
               </Button>
+            </div>
+
+            {enabledAgents.length > 0 ? (
+              <div className="team-quick-card__roles">
+                {enabledAgents.slice(0, 6).map((agent) => (
+                  <span key={agent.id} className="routing-chip">
+                    <span className="mono">
+                      {(agent.monogram ?? agent.displayName.slice(0, 2)).toUpperCase()}
+                    </span>
+                    <span>{agent.displayName}</span>
+                    <span className="muted">· {adapterDisplayName(agent.adapterId)}</span>
+                  </span>
+                ))}
+              </div>
             ) : null}
-          </div>
+
+            <div className="team-quick-card__nl">
+              <input
+                className="input"
+                aria-label="用自然语言配置派工路由规则"
+                placeholder="一句话配置规则：如 方案设计审核用GPT，前端用Antigravity，简单任务用Pi"
+                value={nlDraft}
+                onChange={(e) => setNlDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void handleQuickApplyNl();
+                  }
+                }}
+              />
+              <Button
+                size="sm"
+                variant="primary"
+                loading={busy}
+                disabled={busy || nlDraft.trim().length === 0}
+                onClick={() => void handleQuickApplyNl()}
+              >
+                <Sparkles size={13} strokeWidth={1.5} />
+                <span>生成并启用</span>
+              </Button>
+            </div>
+
+            <div className="routing-planner-row">
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={busy}
+                data-act="quick-apply-recommended"
+                onClick={() => void handleApplyRecommended()}
+              >
+                <Wand2 size={13} strokeWidth={1.5} />
+                <span>一键启用推荐中文团队与高低搭配路由组</span>
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => openRoutingStudio()}>
+                <SlidersHorizontal size={13} strokeWidth={1.5} />
+                <span>打开完整路由组工作台</span>
+              </Button>
+              {expanded ? (
+                <Button size="sm" variant="ghost" onClick={() => setExpanded(false)}>
+                  <Check size={13} strokeWidth={1.5} />
+                  <span>收起</span>
+                </Button>
+              ) : null}
+            </div>
+          </details>
+          {expanded && (
+            <Button size="sm" variant="ghost" onClick={() => setExpanded(false)}>
+              取消
+            </Button>
+          )}
         </section>
       )}
 

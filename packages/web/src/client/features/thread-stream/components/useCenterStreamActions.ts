@@ -119,6 +119,11 @@ export function useCenterStreamActions(params: {
     if (
       targetChannel === null ||
       targetChannel.type !== 'planner' ||
+      (targetChannel.defaultRoleId === null &&
+        (
+          activeRoutingGroupByScope[targetChannel.workspaceId] ??
+          activeRoutingGroupByScope['__global__']
+        )?.persisted) ||
       targetChannel.sessionAdapterOverride === null ||
       targetChannel.sessionModelOverride !== null ||
       driversModels === null
@@ -197,7 +202,11 @@ export function useCenterStreamActions(params: {
         activeRoutingGroupByScope[targetChannel.workspaceId] ??
         activeRoutingGroupByScope['__global__'] ??
         null;
-      if (targetChannel.type === 'planner' && activeRole === undefined) {
+      if (
+        targetChannel.type === 'planner' &&
+        activeRole === undefined &&
+        routingEntry?.persisted !== true
+      ) {
         const agent = await findOrCreatePlannerAgent();
         await updateChannel(targetChannelId, { plannerAgentId: agent.id });
       }
@@ -218,7 +227,14 @@ export function useCenterStreamActions(params: {
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
-        ...executionOptions(latestCh, options, isAutoRoutingThread || mentionedAgentIds.length > 0),
+        ...executionOptions(
+          latestCh,
+          options,
+          mentionedAgentIds.length === 0 &&
+            (!isAutoRoutingThread ||
+              (!routingEntry?.group.classifierConfig.sources &&
+                latestCh.sessionModelOverride != null)),
+        ),
       });
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
@@ -263,14 +279,23 @@ export function useCenterStreamActions(params: {
         latestCh.type === 'planner' &&
         latestCh.defaultRoleId === null;
       const shouldPassDefaultRoleId =
-        mentionedAgentIds.length === 0 && !isAutoRoutingThread && activeRole !== undefined;
+        mentionedAgentIds.length === 0 &&
+        routingEntry?.persisted !== true &&
+        activeRole !== undefined;
       await queueChannelMessage(targetChannelId, {
         content,
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         ...(shouldPassDefaultRoleId ? { roleId: activeRole.id } : {}),
-        ...executionOptions(latestCh, options, true),
+        ...executionOptions(
+          latestCh,
+          options,
+          mentionedAgentIds.length === 0 &&
+            (!isAutoRoutingThread ||
+              (!routingEntry?.group.classifierConfig.sources &&
+                latestCh.sessionModelOverride != null)),
+        ),
       });
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,

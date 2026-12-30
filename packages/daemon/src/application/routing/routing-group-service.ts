@@ -415,6 +415,40 @@ export class RoutingGroupService {
     }
 
     const snap = target.snapshot;
+    const authorized = existingGroup.classifierConfig.sources;
+    if (authorized) {
+      const old = snap.classifierConfig.sources;
+      const leaders = [existingGroup.mainPlannerRoleId, ...existingGroup.fallbackPlannerRoleIds];
+      if (
+        !old ||
+        old.some(
+          (s) =>
+            !authorized.some(
+              (a) => a.roleId === s.roleId && a.model === s.model && a.adapterId === s.adapterId,
+            ),
+        ) ||
+        [snap.mainPlannerRoleId, ...snap.fallbackPlannerRoleIds].some(
+          (id) => !leaders.includes(id),
+        ) ||
+        snap.candidateRolePoolIds.some((id) => !existingGroup.candidateRolePoolIds.includes(id)) ||
+        snap.rules.some(
+          (rule) =>
+            rule.enabled &&
+            rule.targetRoleIds.some(
+              (id) =>
+                !existingGroup.rules.some(
+                  (current) =>
+                    current.enabled && current.id === rule.id && current.targetRoleIds.includes(id),
+                ),
+            ),
+        )
+      )
+        throw new DaemonServiceError(
+          409,
+          'ROUTING_UNAVAILABLE',
+          '历史版本包含当前分工以外的模型或职责，请先重新确认分工。',
+        );
+    }
     const timestamp = this.now();
     const { group, revisionRecord } = this.routingGroupsRepo.save({
       id: existingGroup.id,
@@ -471,7 +505,17 @@ export class RoutingGroupService {
       );
 
       if (existingMatch !== undefined) {
-        const updated = this.rosterService.updateAgent(existingMatch.id, {
+        if (
+          existingMatch.enabled &&
+          existingMatch.canDelegate === spec.canDelegate &&
+          existingMatch.permissionMode === spec.permissionMode &&
+          existingMatch.adapterId === spec.adapterId &&
+          existingMatch.model === spec.model
+        ) {
+          resolvedRolesByKey.set(spec.key, existingMatch);
+          continue;
+        }
+        const updated = this.rosterService.createAgent({
           displayName: spec.displayName,
           monogram: spec.monogram,
           canDelegate: spec.canDelegate,
@@ -574,7 +618,7 @@ export class RoutingGroupService {
       note: '高难设计/审核(GPT 只读) · 前端页面(Antigravity) · 简单任务(Pi 轻量直出) · 复杂跨模块(主规划器拆解)',
       mainPlannerRoleId: mp.id,
       fallbackPlannerRoleIds: [],
-      candidateRolePoolIds: [ar.id, cr.id, fe.id, be.id, qk.id],
+      candidateRolePoolIds: [be.id, fe.id, qk.id],
       rules,
       revisionSource: 'recommended_team',
       revisionSummary: '一键启用推荐中文专职团队与高低搭配路由组',

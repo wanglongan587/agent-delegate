@@ -594,7 +594,7 @@ export function evaluateRoutingRules(
 
 /**
  * Resolves the first healthy, enabled, non-rate-limited `RosterAgent` from `targetRoleIds`.
- * Gracefully degrades to the first enabled role when `doctorReport` is null or all adapters are offline in tests.
+ * An exhausted chain must never revive a blocked candidate.
  */
 export function resolveTargetRoleFromChain(
   targetRoleIds: readonly string[],
@@ -602,7 +602,6 @@ export function resolveTargetRoleFromChain(
   doctorReport: DoctorReport | null,
   rateLimitedRoleIds?: ReadonlySet<string>,
 ): ResolvedRoleFromChain | null {
-  let firstEnabledFallback: RosterAgent | null = null;
   let skippedPrimaryId: string | null = null;
   let skippedReason: string | null = null;
 
@@ -615,9 +614,6 @@ export function resolveTargetRoleFromChain(
           agent === undefined ? '首选角色不存在' : `首选角色「${agent.displayName}」已停用`;
       }
       continue;
-    }
-    if (firstEnabledFallback === null) {
-      firstEnabledFallback = agent;
     }
 
     if (rateLimitedRoleIds?.has(agent.id) === true) {
@@ -652,12 +648,5 @@ export function resolveTargetRoleFromChain(
     };
   }
 
-  if (firstEnabledFallback !== null) {
-    return {
-      agent: firstEnabledFallback,
-      usedFallbackFromRoleId: null,
-      usedFallbackReason: null,
-    };
-  }
   return null;
 }

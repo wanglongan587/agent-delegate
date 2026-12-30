@@ -425,6 +425,7 @@ export function updatePlannerOrGroupChannel(
   ctx: GroupServiceContext,
   channelId: string,
   rawPatch: unknown,
+  prepareLead?: import('./group-service-types.js').GroupServiceOptions['prepareLead'],
 ): Channel {
   const existing = requireGroupChannel(ctx, channelId);
   if (existing.type === 'group') {
@@ -451,7 +452,17 @@ export function updatePlannerOrGroupChannel(
     });
   }
 
-  const patch = parsed.data;
+  const pendingLead = prepareLead?.(existing, parsed.data);
+  const patch = pendingLead
+    ? {
+        ...parsed.data,
+        defaultRoleId: undefined,
+        plannerAgentId: undefined,
+        sessionAdapterOverride: undefined,
+        sessionModelOverride: undefined,
+        sessionEffortOverride: undefined,
+      }
+    : parsed.data;
   if (patch.plannerAgentId !== undefined && patch.plannerAgentId !== null) {
     requireEnabledGroupRosterAgent(ctx, patch.plannerAgentId);
   }
@@ -462,6 +473,7 @@ export function updatePlannerOrGroupChannel(
   const updatedAt = ctx.now();
   const updated = ctx.channelsRepo.update(existing.id, {
     ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(pendingLead !== undefined ? { pendingLead } : {}),
     ...(patch.plannerAgentId !== undefined ? { plannerAgentId: patch.plannerAgentId } : {}),
     ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
     ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),

@@ -55,6 +55,7 @@ const EXPECTED_TABLES = [
   'channel_members',
   'channel_turn_queue',
   'channels',
+  'delegation_steps',
   'diff_review_marks',
   'events_log',
   'execution_plans',
@@ -93,7 +94,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           assert.equal(fs.lstatSync(dbPath).mode & 0o777, PRIVATE_FILE_MODE);
         }
 
-        // Verify exact 23 live tables exist (14 v0.1 + schema_migrations + 4 retained v3 + 1 v4 + 1 v8 plan_hunk_decisions + 2 v12 task_routing_groups/task_routing_group_revisions; 6 retired ADR 0012 tables + 5 FTS5 shadow tables dropped in v14)
+        // Verify exact 24 live tables exist (1 v16 delegation_steps + 14 v0.1 + schema_migrations + 4 retained v3 + 1 v4 + 1 v8 plan_hunk_decisions + 2 v12 task_routing_groups/task_routing_group_revisions; 6 retired ADR 0012 tables + 5 FTS5 shadow tables dropped in v14)
         const tableRows = store1.queryAll<{ name: string }>(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
         );
@@ -2325,10 +2326,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
     }
   });
 
-  it('Migration v14 (ADR 0014): drops rebuildable indexes & empty asset tables cleanly (23 active tables) and preserves process_runs.context_receipt_json', () => {
+  it('Migration v14 (ADR 0014): drops rebuildable indexes & empty asset tables cleanly (24 active tables) and preserves process_runs.context_receipt_json', () => {
     const tmp = makeTempDir('ad-v14-mig-empty-');
     try {
-      // 1. Fresh DB check: exact 23 active tables, integrity_check ok, foreign_key_check empty
+      // 1. Fresh DB check: exact 24 active tables, integrity_check ok, foreign_key_check empty
       const freshPath = path.join(tmp, 'fresh.sqlite');
       const freshStore = new SqliteStore({ dbPath: freshPath });
       try {
@@ -2338,7 +2339,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           )
           .map((r) => r.name);
         assert.deepEqual(freshTables, [...EXPECTED_TABLES]);
-        assert.equal(freshTables.length, 23);
+        assert.equal(freshTables.length, 24);
         assert.deepEqual(freshStore.queryAll('PRAGMA foreign_key_check'), []);
         assert.deepEqual(freshStore.queryAll('PRAGMA integrity_check'), [
           { integrity_check: 'ok' },
@@ -2406,7 +2407,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           )
           .map((r) => r.name);
         assert.deepEqual(remainingTables, [...EXPECTED_TABLES]);
-        assert.equal(remainingTables.length, 23);
+        assert.equal(remainingTables.length, 24);
 
         for (const dropped of [
           'native_sessions_fts',
