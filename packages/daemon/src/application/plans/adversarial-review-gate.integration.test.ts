@@ -225,6 +225,7 @@ function createEnv(prefix: string) {
       inv: ColdStartReviewInvocation,
     ) => Promise<{ rawText: string; runId?: string | null }>,
     wakeups: unknown[] = [],
+    extra: Partial<Parameters<typeof runAdversarialReviewGate>[0]> = {},
   ) =>
     runAdversarialReviewGate(
       {
@@ -239,6 +240,7 @@ function createEnv(prefix: string) {
         eventBus,
         enqueueWakeup: (w) => wakeups.push(w),
         invokeColdStartReviewer,
+        ...extra,
       },
       { plan, repoPath, deliverySummary: 'Done' },
     );
@@ -418,5 +420,31 @@ describe('AdversarialReviewGate (MAKER cross-family cold-start)', () => {
         mcpServer.close();
         broker.disposeAll();
       }
+    }));
+
+  it('honors Eco QuotaGovernorDecision by suppressing multi-vote on core paths and offloading to headroom engine', () =>
+    withEnv('adv-eco-', async (env) => {
+      const plan = await env.createPlan(
+        'plan_eco',
+        'src/security/auth.ts',
+        'export const safe = true;\n',
+        'st_eco',
+      );
+      const selected: AdapterId[] = [];
+      const gov = {
+        mode: 'eco' as const,
+        maxParallel: 2,
+        allowMultiVoteReview: false,
+        offloadReadOnlyReviewTo: 'pi' as const,
+        triggeredByAdapters: ['claude-code' as const],
+        reason: 'eco',
+        evaluatedAt: '2026-12-30T00:00:00.000Z',
+      };
+      const inv = async (i: ColdStartReviewInvocation) => (
+        selected.push(i.reviewer.adapterId),
+        { rawText: '{"verdict":"approved","blockers":[]}' }
+      );
+      const res = await env.runGate(plan, inv, [], { getQuotaGovernorDecision: () => gov });
+      assert.deepEqual([res.outcome, res.earlyStopped, selected], ['approved', true, ['pi']]);
     }));
 });

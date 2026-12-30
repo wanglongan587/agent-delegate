@@ -9,6 +9,7 @@ import {
   type MessageChangedFileRef,
   type PlannerChannel,
   type PlannerWakeupTrigger,
+  type QuotaGovernorMode,
   type ReasoningEffort,
   type RosterAgent,
   type SafeSessionId,
@@ -46,6 +47,7 @@ import type {
   StopWin32ProcessTreePort,
 } from '../../ports/host-probe.js';
 import type { LocalFsPort } from '../../ports/local-fs.js';
+import type { QuotaGovernorPort } from '../../ports/quota-governor.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { SessionOverlayFullPort as SessionOverlay } from '../../ports/session-overlay.js';
 import type { ChannelAttachmentService } from '../workspaces/channel-attachment-service.js';
@@ -87,6 +89,8 @@ export interface DagOrchestratorOptions {
   readonly channelAttachments?: Pick<ChannelAttachmentService, 'getAttachment'>;
   readonly doctorService?: DoctorService;
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
+  readonly quotaGovernor?: QuotaGovernorPort;
+  readonly requestedGovernorMode?: QuotaGovernorMode;
   readonly statePaths: StatePaths;
   readonly localFs?: LocalFsPort;
   readonly globalMaxParallel?: number;

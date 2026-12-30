@@ -15,6 +15,7 @@ import type {
   CodexQuotaClientPort as CodexQuotaClient,
   CommandProbeRunnerPort,
 } from '../../ports/host-probe.js';
+import type { MultiEngineQuotaProbePort } from '../../ports/quota-governor.js';
 import {
   type DoctorControlProbeResult,
   type DoctorControlProbesReport,
@@ -26,6 +27,7 @@ export const DEFAULT_DOCTOR_PROBE_TIMEOUT_MS = 10_000;
 export interface DoctorServiceOptions {
   readonly registry: DriverRegistry;
   readonly quotaClient: CodexQuotaClient;
+  readonly multiEngineQuotaProbe?: MultiEngineQuotaProbePort;
   readonly probeRunner?: CommandProbeRunnerPort;
   readonly stateDir: string;
   readonly supervisorBackend: ProcessBackend;
@@ -71,6 +73,7 @@ function buildHostInfo(): DoctorHostInfo {
 export class DoctorService {
   private readonly registry: DriverRegistry;
   private readonly quotaClient: CodexQuotaClient;
+  private readonly multiEngineQuotaProbe: MultiEngineQuotaProbePort | undefined;
   private readonly probeRunner: CommandProbeRunnerPort;
   private readonly stateDir: string;
   private readonly supervisorBackend: ProcessBackend;
@@ -111,6 +114,7 @@ export class DoctorService {
   constructor(options: DoctorServiceOptions) {
     this.registry = options.registry;
     this.quotaClient = options.quotaClient;
+    this.multiEngineQuotaProbe = options.multiEngineQuotaProbe;
     if (options.probeRunner === undefined) {
       throw new Error('DoctorService probeRunner port is not configured.');
     }
@@ -294,6 +298,39 @@ export class DoctorService {
     this.cachedStartedAt = startedAt;
   }
 
+  private async applyMultiEngineQuota(
+    adapters: readonly AdapterDoctorStatus[],
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<AdapterDoctorStatus[]> {
+    if (!this.multiEngineQuotaProbe || signal?.aborted) return [...adapters];
+    try {
+      const o = { timeoutMs, ...(signal ? { signal } : {}) };
+      const byId = new Map(
+        (await this.multiEngineQuotaProbe.probeAllEngines(o)).map((s) => [s.adapterId, s]),
+      );
+      const fetchedAt = this.now();
+      return adapters.map((e) => {
+        const s = e.quota ? null : byId.get(e.adapterId);
+        if (!s || (!s.blocked && !s.usedPercent5h && s.source === 'local_sliding_window')) return e;
+        const u = s.usedPercent5h;
+        const quota = {
+          adapterId: e.adapterId,
+          fetchedAt,
+          secondary: null,
+          blockPercent: 95,
+          blocked: s.blocked,
+          primary: { usedPercent: u, windowDurationMins: 300, resetsAt: s.resetsAt },
+          recommendedMaxParallel: s.blocked ? 0 : u >= 85 ? 1 : u >= 70 ? 2 : 4,
+          blockedReason: s.blocked ? `${e.adapterId} quota exhausted (${s.source})` : null,
+        };
+        return { ...e, quota };
+      });
+    } catch {
+      return [...adapters];
+    }
+  }
+
   private async enrichWithQuota(
     report: DoctorReport,
     opts: DoctorScanOptions,
@@ -306,12 +343,16 @@ export class DoctorService {
       ...(this.env !== undefined ? { env: this.env } : {}),
       ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
     });
-    if (quota === null) {
+    let adapters = report.adapters;
+    if (quota !== null) {
+      adapters = adapters.map((entry) =>
+        entry.adapterId === 'codex' ? { ...entry, quota } : entry,
+      );
+    }
+    adapters = await this.applyMultiEngineQuota(adapters, timeoutMs, signal);
+    if (adapters === report.adapters) {
       return report;
     }
-    const adapters = report.adapters.map((entry) =>
-      entry.adapterId === 'codex' ? { ...entry, quota } : entry,
-    );
     return DoctorReportSchema.parse({ ...report, adapters });
   }
 
@@ -454,6 +495,7 @@ export class DoctorService {
           entry.adapterId === 'codex' ? { ...entry, quota } : entry,
         );
       }
+      enriched = await this.applyMultiEngineQuota(enriched, timeoutMs, signal);
     }
 
     const readyAdapterCount = countReadyAdapters(enriched);
