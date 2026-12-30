@@ -10,6 +10,53 @@ import { SqliteStore } from '../adapters/sqlite/sqlite-store.js';
 import { startDaemonRuntime } from './daemon-serve-runtime.js';
 
 describe('AD-07: daemon-serve-runtime live-PID duplicate guard', () => {
+  it('preserves a verified desktop daemon while a plan is active', async () => {
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-serve-busy-'));
+    const first = await startDaemonRuntime({
+      stateDir,
+      port: 0,
+      routes: [
+        {
+          method: 'GET',
+          path: '/api/runtime/status',
+          auth: 'daemon_bearer',
+          handler: (ctx) => {
+            ctx.sendJson(200, {
+              activeRuns: 0,
+              activePlanRuns: 1,
+              globalMaxParallel: 1,
+              perAdapterActive: {
+                'claude-code': 0,
+                codex: 0,
+                opencode: 0,
+                pi: 0,
+                antigravity: 0,
+              },
+              codexQuota: null,
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+              latestSeqId: 0,
+            });
+          },
+        },
+      ],
+    });
+    try {
+      const { pid, port, startedAt } = first.daemonInfo;
+      await assert.rejects(
+        startDaemonRuntime({
+          stateDir,
+          port: 0,
+          env: { ...process.env, AGENT_DELEGATE_DESKTOP_ORPHAN: `${pid}:${port}:${startedAt}` },
+        }),
+        /仍有任务运行/,
+      );
+      assert.deepEqual(readDaemonInfo(first.paths), first.daemonInfo);
+    } finally {
+      await first.shutdown();
+      fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
   it('refuses a second startDaemonRuntime on the same active stateDir without clobbering live daemon.json', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-serve-guard-'));
     const stateDir = path.join(tmpDir, 'state');

@@ -487,6 +487,39 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
     }
   });
 
+  it('recovers only the exact idle desktop orphan identified by the host', async () => {
+    const stateDir = createTempDir();
+    const args = ['--state-dir', stateDir, '--json'];
+    try {
+      const start = runBinSync(['daemon', 'start', ...args]);
+      assert.equal(start.status, 0, start.stderr);
+      const { paths } = initializeStateRoot(stateDir);
+      const old = readDaemonInfo(paths);
+      assert.ok(old);
+      const recover = (startedAt: string) =>
+        startDaemonRuntime({
+          stateDir,
+          port: 0,
+          env: {
+            ...process.env,
+            AGENT_DELEGATE_DESKTOP_ORPHAN: `${old.pid}:${old.port}:${startedAt}`,
+          },
+        });
+      await assert.rejects(recover('mismatched'), /already running/i);
+      assert.deepEqual(readDaemonInfo(paths), old);
+      const replacement = await recover(old.startedAt);
+      try {
+        assert.equal(readDaemonInfo(paths)?.pid, process.pid);
+        assert.notEqual(old.pid, process.pid);
+      } finally {
+        await replacement.shutdown();
+      }
+    } finally {
+      runBinSync(['daemon', 'stop', ...args]);
+      fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
   it('executes full subprocess daemon start -> health -> status -> stop lifecycle with 0 stderr bytes and CWD independence', () => {
     const tmpDir = createTempDir();
     try {
