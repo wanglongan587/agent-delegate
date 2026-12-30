@@ -104,6 +104,16 @@ describe('domain/verification policies', () => {
       '.\\src\\foo.ts',
     ]);
     r('feature', 1, 'Cannot find module "ab"', 'passed', /newly added/, ['src/ab.ts']);
+    r('feature', 1, 'Cannot find module "./bnew"', 'passed', /newly added/, ['src/bnew.mjs']);
+    const imp = "Cannot find module 'other.mjs' imported from src/bnew.mjs";
+    r('feature', 1, imp, 'failed', /unresolved/, ['src/bnew.mjs']);
+    const spec = "Cannot find module './x'\n at src/bnew.spec.ts:1";
+    r('feature', 1, spec, 'failed', /unresolved/, ['src/bnew.ts']);
+    r('feature', 1, "Cannot find module './foobar.js'", 'failed', /unresolved/, ['src/foo.ts']);
+    r('feature', 1, "Cannot find module 'SRC/A'", 'passed', /newly added/, [
+      'src/x.ts',
+      'src/a.ts',
+    ]);
     r('feature', 1, 'Cannot find module "a"', 'failed', /unresolved/, ['src/a.ts']);
     r('feature', 1, "Cannot find module './typo.js'", 'failed', /unresolved/, ['src/f.ts']);
     r('feature', 1, 'TS2307: Cannot find module "./x"', 'failed', /unresolved/);

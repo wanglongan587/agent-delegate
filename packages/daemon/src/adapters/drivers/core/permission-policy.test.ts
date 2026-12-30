@@ -383,6 +383,8 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
       trustMode: Mode,
       readOnly?: boolean,
     ) => evaluatePermissionPolicy({ toolName, rawInput, context: { cwd, trustMode, readOnly } });
+    const deny = (t: string, i: Record<string, unknown>, m: Mode, ro?: boolean) =>
+      assert.equal(evalPol(t, i, m, ro).decision, 'deny');
     const paths = [
       '/tmp/state/holdout-suites/ws_1/t.mjs',
       'C:\\state\\holdout-sandboxes\\sb_1\\r.mjs',
@@ -390,12 +392,21 @@ describe('M0 Track D — permission-policy.ts (trust-guard.ts retirement)', () =
     ];
     for (const file_path of paths) {
       for (const m of ['strict', 'sandbox_smart', 'full_trust'] as const) {
-        assert.equal(evalPol('Read', { file_path }, m).decision, 'deny');
+        deny('Read', { file_path }, m);
+        deny('Edit', { input: { file_path } }, m);
+        deny('mcp__fs__read_file', { arguments: { file_path } }, m);
       }
-      assert.equal(evalPol('Read', { file_path }, 'sandbox_smart', true).decision, 'deny');
+      deny('Read', { arguments: { file_path } }, 'sandbox_smart', true);
     }
-    const bash = { command: 'cat /var/state/holdout-suites/ws_1/secret.test.js' };
-    assert.equal(evalPol('Bash', bash, 'sandbox_smart').decision, 'deny');
+    for (const command of [
+      'cat /var/state/holdout-suites/ws_1/secret.test.js',
+      'cat $(echo holdout-suites)/ws1/run.mjs',
+      'cat<holdout-suites/ws1/run.mjs',
+      'cat ${S}holdout-suites/ws1/run.mjs',
+    ]) {
+      for (const m of ['strict', 'sandbox_smart', 'full_trust'] as const)
+        deny('Bash', { command }, m);
+    }
     const okPath = 'packages/daemon/src/adapters/git-overlay/characterization-runner.ts';
     assert.equal(evalPol('Read', { file_path: okPath }, 'sandbox_smart', true).decision, 'allow');
   });

@@ -116,20 +116,15 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
         status: 'running',
         baseRef: wt.baseCommit,
       });
-      const sub = (
-        id: string,
-        allowPaths: string[],
-        dependsOn: string[],
-        status: 'merged' | 'ready',
-      ) =>
+      const sub = (id: string, ap: string[], deps: string[], status: 'merged' | 'ready') =>
         r.subtasks.create({
           id,
           planId: 'p',
           title: id,
           prompt: id,
           assigneeRosterId: 'a',
-          allowPaths,
-          dependsOn,
+          allowPaths: ap,
+          dependsOn: deps,
           status,
         });
       sub('s1', ro, [], 'merged');

@@ -264,7 +264,7 @@ function inspectWorkspacePath(cwd: string | undefined, rawPath: string): PathIns
 }
 
 const PROTECTED_VERIFICATION_ASSET_RE =
-  /(?:^|[\\/\s'"`])(?:holdout-suites|holdout-sandboxes|characterization)(?:[\\/\s'"`]|$)/i;
+  /(?:^|[^A-Za-z0-9_-])(?:holdout-suites|holdout-sandboxes|characterization)(?:[^A-Za-z0-9_-]|$)/i;
 
 function targetsSensitiveRuntimeSecret(value: string): boolean {
   const trimmed = value.trim();
@@ -321,16 +321,9 @@ const BASH_HEURISTICS: ReadonlyArray<readonly [string, RegExp, boolean]> = [
   ],
 ];
 
-const GIT_VAL_FLAGS = new Set([
-  '-c',
-  '-C',
-  '--git-dir',
-  '--work-tree',
-  '--namespace',
-  '--exec-path',
-  '--super-prefix',
-  '--config-env',
-]);
+const GIT_VAL_FLAGS = new Set(
+  '-c,-C,--git-dir,--work-tree,--namespace,--exec-path,--super-prefix,--config-env'.split(','),
+);
 const SHELL_WRAPPERS =
   /^(?:sh|bash|zsh|dash|ash|ksh|cmd(?:\.exe)?|pwsh(?:\.exe)?|powershell(?:\.exe)?)$/;
 const SHELL_TOKEN_RE = /"((?:\\.|[^"])*)"|'([^']*)'|(\$\(|[;&|()`\n])|([^\s"'`;&|()\n]+)/g;
@@ -550,11 +543,11 @@ export function evaluatePermissionPolicy(input: PermissionPolicyInput): Permissi
     targetPaths.some((tp) => isGitMetadataPath(tp.trim())) ||
     cwdPaths.some((cp) => isGitMetadataPath(cp.trim()));
   const anyOutsideWorkspace = allInspections.some((r) => !r.insideWorkspace);
-  const anyTargetsDaemonToken =
-    targetPaths.some(targetsSensitiveRuntimeSecret) || cwdPaths.some(targetsSensitiveRuntimeSecret);
+  const rawSpellings = collectRawPathOperandSpellings(input.rawInput);
+  const allPathCandidates = [...targetPaths, ...cwdPaths, ...rawSpellings];
+  const anyTargetsDaemonToken = allPathCandidates.some(targetsSensitiveRuntimeSecret);
   const anyTargetsProtectedAsset =
-    targetPaths.some(targetsProtectedVerificationAsset) ||
-    cwdPaths.some(targetsProtectedVerificationAsset) ||
+    allPathCandidates.some(targetsProtectedVerificationAsset) ||
     (typeof command === 'string' && targetsProtectedVerificationAsset(command));
 
   if (anyTargetsProtectedAsset) {

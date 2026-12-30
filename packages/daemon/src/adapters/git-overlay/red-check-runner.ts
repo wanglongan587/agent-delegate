@@ -39,24 +39,13 @@ export async function runRedCheckImpl(
     hasHoldoutSuite:
       input.hasHoldoutSuite ?? (ws !== undefined && hasDir(cfg.resolveHoldoutSuitesDir(sp, ws))),
   });
+  const base = { taskKind, baseRef: br, testFiles, inlineSkippedFiles };
   const done = (
     status: RedCheckReceipt['status'],
     reason: string,
     exitCode: number | null = null,
     outputTail = '',
-  ) => ({
-    taskKind,
-    receipt: {
-      status,
-      taskKind,
-      baseRef: br,
-      testFiles: [...testFiles],
-      inlineSkippedFiles: [...inlineSkippedFiles],
-      exitCode,
-      reason,
-      outputTail,
-    },
-  });
+  ) => ({ taskKind, receipt: { ...base, status, exitCode, reason, outputTail } });
 
   if (!testFiles.length) {
     const o = evaluateRedCheckOutcome({

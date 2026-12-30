@@ -5,8 +5,13 @@ const SYNTAX_RE =
 const MISSING_RE =
   /Cannot find module|ERR_MODULE_NOT_FOUND|TS2307|error\[E0432\]|ModuleNotFoundError|ImportError|Cannot find package/i;
 
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function referencesAnyNewModule(outputTail: string, newModulePaths: readonly string[]): boolean {
-  const low = outputTail.toLowerCase();
+  const low = outputTail
+    .replace(/\bimported\s+from\s+[^\r\n]+/gi, '')
+    .replace(/[^\s'"`()]*\.(?:test|spec)\.[^/\s'"`)]+/gi, '')
+    .toLowerCase();
   return newModulePaths.some((p) => {
     const noExt = p
       .replace(/\\/g, '/')
@@ -14,8 +19,9 @@ function referencesAnyNewModule(outputTail: string, newModulePaths: readonly str
       .replace(/\.[^/.]+$/, '');
     const base = noExt.split('/').pop() ?? '';
     return (
-      (noExt && low.includes(noExt.toLowerCase())) ||
-      (base.length >= 2 && low.includes(base.toLowerCase()))
+      (noExt.length > 0 && low.includes(noExt.toLowerCase())) ||
+      (base.length >= 2 &&
+        new RegExp(`(?:^|[^a-z0-9_-])${escRe(base.toLowerCase())}(?:[^a-z0-9_-]|$)`).test(low))
     );
   });
 }
