@@ -18,7 +18,7 @@
 
 - **Rule**: Never call `.unref()` on a short timeout or reap timer whose callback is required to resolve an active `Promise` or reap a spawned child process during an async wait.
 - **Root Cause**: Unref'd probe/reap timers allow Node's event loop to exit early when no other handles remain, leaving promises unresolved or child processes orphaned.
-- **Evidence**: Commit `373e60b2` (`2026-12-27`), observed across `2` calendar days (`8656485b` on `2026-12-26`, `373e60b2` on `2026-12-27`).
+- **Evidence**: Commit `379d2f23` (`2026-12-27`), observed across `2` post-Dec-26 calendar days (`8656485b` on `2026-12-26`, `379d2f23` on `2026-12-27`; earlier `m5` fixes `9bcad146`/`55d8b6ef` on `2026-11-28`).
 
 ### 2. Scrub Git repo-binding env vars before invoking `git` in worktrees
 
