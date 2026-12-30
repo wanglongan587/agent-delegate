@@ -29,7 +29,7 @@ import type {
   WorkspacesRepositoryPort,
 } from '../../ports/repositories.js';
 import type { LocalFsPort } from '../../ports/local-fs.js';
-import type { McpSessionServerPort } from '../../ports/runtime.js';
+import type { EventBusPort, McpSessionServerPort } from '../../ports/runtime.js';
 import type { MountedOverlayPortResult, SessionOverlayPort } from '../../ports/workspace-vcs.js';
 import type { WorktreeSlotIsolationPort } from '../../ports/worktree-isolation.js';
 import {
@@ -231,6 +231,7 @@ export async function mountAndBuildRunRecord(params: {
   readonly internalOpts: DriverRunInternalOptions | undefined;
   readonly mounter: SessionOverlayPort;
   readonly mcpServer: McpSessionServerPort;
+  readonly eventBus?: EventBusPort;
   readonly skillsIndexRepo: SkillsIndexRepositoryPort | undefined;
   readonly statePaths: StatePaths | undefined;
   readonly localFs: LocalFsPort;
@@ -285,6 +286,10 @@ export async function mountAndBuildRunRecord(params: {
     ...(internalOpts?.extraInstructions ?? []),
     ...(shouldInjectFileCitation ? [FILE_CITATION_RULE] : []),
   ];
+  const onDemandDocs =
+    setup.workspace !== null && setup.workspace.linkedRepoDocPaths.length > 0
+      ? setup.workspace.linkedRepoDocPaths
+      : undefined;
 
   let sb: MountedOverlayPortResult;
   try {
@@ -308,6 +313,7 @@ export async function mountAndBuildRunRecord(params: {
         : {}),
       ...(mergedExtraInstructions.length > 0 ? { extraInstructions: mergedExtraInstructions } : {}),
       ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
+      ...(onDemandDocs !== undefined ? { onDemandDocs } : {}),
       ...(setup.mcpRefs.length > 0 ? { mcpRefs: setup.mcpRefs } : {}),
       ...(setup.effectiveModel !== undefined ? { model: setup.effectiveModel } : {}),
       ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
@@ -330,6 +336,62 @@ export async function mountAndBuildRunRecord(params: {
       throw new DriverRunServiceError('INVALID_REQUEST', err.message);
     }
     throw err;
+  }
+
+  if (
+    params.eventBus !== undefined &&
+    internalOpts?.suppressBusEvents !== true &&
+    sb.budgetReport !== undefined
+  ) {
+    const validWorkspaceId =
+      setup.workspaceIdValidEntity && workspaceId !== null ? workspaceId : null;
+    const validChannelId =
+      channelId !== null && EntityIdSchema.safeParse(channelId).success ? channelId : null;
+    const validRunId = EntityIdSchema.safeParse(runId).success ? runId : null;
+    try {
+      params.eventBus.publish({
+        event_type: 'workspace.prompt_budget_evaluated',
+        workspace_id: validWorkspaceId,
+        channel_id: validChannelId,
+        run_id: validRunId,
+        payload: {
+          workspaceId: validWorkspaceId,
+          channelId: validChannelId,
+          runId,
+          sessionId,
+          adapterId,
+          systemPromptBytes: sb.budgetReport.systemPromptBytes,
+          softBudgetBytes: sb.budgetReport.softBudgetBytes,
+          overBudget: sb.budgetReport.overBudget,
+          offloadedSections: [...sb.budgetReport.offloadedSections],
+          mountedSkillNames: [...sb.budgetReport.mountedSkillNames],
+          mountedSkillPaths: [...(sb.mountedSkillPaths ?? sb.budgetReport.mountedSkillPaths)],
+          onDemandDocPaths: [...sb.budgetReport.onDemandDocPaths],
+        },
+      });
+      if (sb.budgetReport.overBudget) {
+        params.eventBus.publish({
+          event_type: 'workspace.prompt_budget_exceeded',
+          workspace_id: validWorkspaceId,
+          channel_id: validChannelId,
+          run_id: validRunId,
+          payload: {
+            workspaceId: validWorkspaceId,
+            channelId: validChannelId,
+            runId,
+            sessionId,
+            adapterId,
+            systemPromptBytes: sb.budgetReport.systemPromptBytes,
+            softBudgetBytes: sb.budgetReport.softBudgetBytes,
+            excessBytes: sb.budgetReport.excessBytes,
+            offloadedSections: [...sb.budgetReport.offloadedSections],
+            onDemandRoutingCount: sb.budgetReport.routingIndexEntries.length,
+          },
+        });
+      }
+    } catch {
+      // Bus closed during shutdown; ignore best-effort prompt budget telemetry.
+    }
   }
 
   const effectiveAllowedMcpTools = resolveAllowedMcpToolsForRole(

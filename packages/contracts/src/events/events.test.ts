@@ -1168,8 +1168,8 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
 });
 
 describe('v4 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 3 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
-    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 3);
+  it('parses and narrows all 5 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 5);
     for (const t of V4_DOMAIN_EVENT_TYPES) {
       assert.equal(V4DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
@@ -1187,6 +1187,38 @@ describe('v4 Domain Event discriminated union contracts', () => {
           runId: 'run_1',
           paths: ['packages/shared/src/index.ts'],
           sourceTool: 'Edit',
+        },
+      },
+      {
+        event_type: 'workspace.prompt_budget_evaluated',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_1',
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          adapterId: 'codex',
+          systemPromptBytes: 5120,
+          softBudgetBytes: 6144,
+          overBudget: false,
+          offloadedSections: [],
+          mountedSkillNames: ['tdd'],
+          mountedSkillPaths: ['/state/sessions/sess_1/skills/tdd/SKILL.md'],
+          onDemandDocPaths: ['docs/README.md'],
+        },
+      },
+      {
+        event_type: 'workspace.prompt_budget_exceeded',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: null,
+          runId: 'run_2',
+          sessionId: 'sess_2',
+          adapterId: 'claude-code',
+          systemPromptBytes: 7200,
+          softBudgetBytes: 6144,
+          excessBytes: 1056,
+          offloadedSections: ['workspaceMemory'],
+          onDemandRoutingCount: 2,
         },
       },
       {
@@ -1229,9 +1261,9 @@ describe('v4 Domain Event discriminated union contracts', () => {
       });
       assert.equal(envelope.event_type, parsed.event_type);
     }
-    assert.equal(seen.size, 3);
+    assert.equal(seen.size, 5);
 
-    // Rejects invalid snapshot state and negative counts
+    // Rejects invalid snapshot state, negative counts, and malformed prompt budget events
     for (const badEvent of [
       {
         event_type: 'channel.queue_updated',
@@ -1249,6 +1281,38 @@ describe('v4 Domain Event discriminated union contracts', () => {
           snapshotId: 'wts_1',
           state: 'unknown',
           activeCount: 0,
+        },
+      },
+      {
+        event_type: 'workspace.prompt_budget_evaluated',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: null,
+          runId: 'run_1',
+          sessionId: '../escape',
+          adapterId: 'codex',
+          systemPromptBytes: 100,
+          softBudgetBytes: 6144,
+          overBudget: false,
+          offloadedSections: [],
+          mountedSkillNames: [],
+          mountedSkillPaths: [],
+          onDemandDocPaths: [],
+        },
+      },
+      {
+        event_type: 'workspace.prompt_budget_exceeded',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: null,
+          runId: 'run_1',
+          sessionId: 'sess_1',
+          adapterId: 'codex',
+          systemPromptBytes: 6144,
+          softBudgetBytes: 6144,
+          excessBytes: 0,
+          offloadedSections: [],
+          onDemandRoutingCount: 0,
         },
       },
     ]) {
