@@ -66,7 +66,16 @@ describe('spec-trace-policy', () => {
         { id: 'cl_exc_1', kind: 'excluded', text: 'C', sourceMessageIds: [4] },
       ],
     });
-    assert.equal(fmt(c2), 'cl_acc_1|acceptance|6;cl_inv_2|invariant|9;cl_exc_1|excluded|4');
+    assert.equal(fmt(c2), 'cl_acc_1|acceptance|6;cl_inv_1|invariant|9;cl_exc_1|excluded|4');
+    const mkc = (id: string, text: string, m: number[]) =>
+      ({ id, kind: 'acceptance', text, sourceMessageIds: m }) as const;
+    const c3 = P.buildRequirementClauses({
+      agreedDecisions: [],
+      excludedScope: [],
+      defaultMessageIds: [1],
+      clauses: [mkc('cl_acc_2', 'D', [10]), mkc('', 'E', [11]), mkc('cl_acc_2', 'F', [12])],
+    });
+    assert.equal(fmt(c3), 'cl_acc_2|acceptance|10;cl_acc_1|acceptance|11;cl_acc_3|acceptance|12');
   });
 
   it('evaluates clause trace matrix across null, empty, matched, and unmapped cases', () => {
@@ -107,6 +116,18 @@ describe('spec-trace-policy', () => {
     ]);
     assert.equal(u?.coverageRatio, 0);
     assert.deepEqual(u?.unmappedClauseIds, ['cl_acc_1', 'cl_inv_1']);
+    const acc10 = Array.from({ length: 10 }, (_, i) => `Unique Criterion ${i + 1}`);
+    const b = ev(card([], acc10, []), [
+      sub('st_10', 'S10', { prompt: 'Covers cl_acc_10 only & xcl_acc_1', status: 'merged' }),
+      sub('st_2', 'CL_ACC_2', { prompt: 'cl_acc_2.done', status: 'merged' }),
+    ]);
+    assert.equal(b?.rows[0]?.covered, false);
+    assert.deepEqual(b?.rows[0]?.subtaskIds, []);
+    assert.deepEqual(b?.rows[0]?.verifiedBySubtaskIds, []);
+    assert.deepEqual(b?.rows[1]?.subtaskIds, ['st_2']);
+    assert.deepEqual(b?.rows[9]?.verifiedBySubtaskIds, ['st_10']);
+    assert.equal(b?.unmappedClauseIds.includes('cl_acc_1'), true);
+    assert.equal(b?.unmappedClauseIds.includes('cl_acc_10'), false);
   });
 
   it('formats active deliberate decisions block and decision keys', () => {

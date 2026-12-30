@@ -4,6 +4,9 @@ import type * as C from '@agent-delegate/contracts';
 const TAG_RE = /(?:\[|\()?#(\d+)(?:\]|\))?/g;
 const STRIP_RE = /\s*(?:\[|\()?#\d+(?:[\s,、]+#\d+)*(?:\]|\))?/g;
 const PFX = { acceptance: 'acc', invariant: 'inv', excluded: 'exc' } as const;
+const ESC_RE = /[.*+?^${}()|[\]\\]/g;
+const idRe = (id: string) =>
+  new RegExp(`(?:^|[^a-z0-9_])${id.replace(ESC_RE, '\\$&')}(?:$|[^a-z0-9_])`, 'i');
 const normIds = (ids: readonly number[]) => [
   ...new Set(ids.filter((n) => Number.isSafeInteger(n) && n > 0)),
 ];
@@ -36,18 +39,20 @@ export function buildRequirementClauses(input: {
         ...mk('invariant', input.agreedDecisions),
         ...mk('excluded', input.excludedScope),
       ];
-  const seen = new Set<string>();
-  const cnt = { acceptance: 0, invariant: 0, excluded: 0 };
+  const usedIds = new Set<string>();
   const out: C.RequirementClause[] = [];
   for (const it of src) {
     const text = it.text?.trim() ?? '';
     const kind = it.kind!;
     if (!text) continue;
-    cnt[kind] += 1;
     const rawId = it.id?.trim() ?? '';
-    const idx = input.clauses?.length ? out.length + 1 : cnt[kind];
-    const id = !rawId || seen.has(rawId) ? `cl_${PFX[kind]}_${idx}` : rawId;
-    seen.add(id);
+    let id = rawId;
+    if (!id || usedIds.has(id)) {
+      let n = 1;
+      while (usedIds.has(`cl_${PFX[kind]}_${n}`)) n += 1;
+      id = `cl_${PFX[kind]}_${n}`;
+    }
+    usedIds.add(id);
     const sourceMessageIds = it.sourceMessageIds?.length
       ? normIds(it.sourceMessageIds)
       : extractClauseMessageIds(text, fb);
@@ -81,11 +86,12 @@ export function evaluateClauseTraceMatrix(input: {
     }
     (cl.kind === 'invariant' ? inv : acc).push(cl.text);
     const needle = normText(cl.text);
+    const re = idRe(cl.id);
     const matched = subtasks.filter((st) => {
       const exp = st.clauseIds ?? [];
       if (exp.length > 0) return exp.includes(cl.id);
       const hay = `${st.title} ${st.prompt}`;
-      return hay.includes(cl.id) || (needle.length >= 4 && normText(hay).includes(needle));
+      return re.test(hay) || (needle.length >= 4 && normText(hay).includes(needle));
     });
     const subtaskIds = matched.map((st) => st.id);
     const verifiedBySubtaskIds = matched
