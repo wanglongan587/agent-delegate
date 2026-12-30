@@ -81,6 +81,8 @@ interface RunGateDeps {
   readonly permissionRequestsRepo?: PermissionRequestsRepositoryPort;
   readonly worktreeManager: Pick<WorktreeManagerPort, 'getPlanDiff'>;
   readonly eventBus: EventBusFullPort;
+  readonly eligibleReviewers?: readonly RosterAgent[];
+  readonly isReviewCurrent?: (head: string, reviewers: readonly string[]) => Promise<boolean>;
   readonly invokeColdStartReviewer: (
     inv: ColdStartReviewInvocation,
   ) => Promise<{ readonly rawText: string; readonly runId?: string | null }>;
@@ -296,10 +298,23 @@ export async function runAdversarialReviewGate(
   const isEcoMode = governorDecision.mode === 'eco';
   const allowSingleEarlyStop =
     isEcoMode || (lowRiskSmallDiff && governorDecision.mode !== 'max_flywheel');
-  const reviewers = selectCrossFamilyReviewers(plan, subtasks, agents, doctorReport, {
-    offloadReadOnlyReviewTo: governorDecision.offloadReadOnlyReviewTo,
-    maxReviewers: isEcoMode ? 1 : 3,
-  });
+  // The governor can reduce the number of reviews, never extend a confirmed team's allowlist.
+  const reviewers =
+    deps.eligibleReviewers?.slice(0, isEcoMode ? 1 : 3).map((agent) => ({
+      agent,
+      family: inferModelFamily(agent.adapterId, agent.model ?? null),
+    })) ??
+    selectCrossFamilyReviewers(plan, subtasks, agents, doctorReport, {
+      offloadReadOnlyReviewTo: governorDecision.offloadReadOnlyReviewTo,
+      maxReviewers: isEcoMode ? 1 : 3,
+    });
+  if (deps.eligibleReviewers && !reviewers.length)
+    return {
+      outcome: 'waiting_for_review' as const,
+      round,
+      reviews: [],
+      summary: '当前没有可用且已授权的复核者。',
+    };
   if (reviewers.length === 0)
     return {
       outcome: 'approved' as const,
@@ -385,6 +400,20 @@ export async function runAdversarialReviewGate(
     if (consensus.decided) break;
   }
 
+  if (
+    deps.isReviewCurrent &&
+    !(await deps.isReviewCurrent(
+      diff.headRef,
+      outcomes.map((o) => o.reviewerId),
+    ))
+  ) {
+    return {
+      outcome: 'waiting_for_review' as const,
+      round,
+      reviews: outcomes,
+      summary: '审核期间文件、执行批次或授权已变更。',
+    };
+  }
   const finalApproved = consensus.decided
     ? consensus.approved
     : outcomes.every((o) => o.verdict === 'approved') && outcomes.length > 0;
@@ -395,6 +424,7 @@ export async function runAdversarialReviewGate(
       round,
       earlyStopped,
       lowRiskSmallDiff,
+      reviewedHead: diff.headRef,
       reviews: outcomes,
       summary: earlyStopped
         ? `MAKER early-stop green via ${outcomes[0]!.family}.`
@@ -403,6 +433,13 @@ export async function runAdversarialReviewGate(
   }
 
   const deduped = dedupeBlockers(outcomes);
+  if (deps.eligibleReviewers && !deduped.length)
+    return {
+      outcome: 'waiting_for_review' as const,
+      round,
+      reviews: outcomes,
+      summary: '没有可核实的审核结论，等待复核。',
+    };
   const fb = {
     category: 'review_inconclusive',
     file: diff.files[0]?.path ?? 'plan',

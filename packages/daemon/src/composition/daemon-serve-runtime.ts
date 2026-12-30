@@ -24,6 +24,7 @@ import type { ReconciledRunSummary } from '../adapters/supervisor/reconciler.js'
 import { probeDaemonHealth, requestDaemonJson } from '../config/daemon-http-client.js';
 
 export interface DaemonServeConfigureContext {
+  readonly resumedPlanIds?: string[];
   readonly server: DaemonServer;
   readonly store: SqliteStore;
   readonly supervisor: ProcessSupervisor;
@@ -305,6 +306,9 @@ export async function startDaemonRuntime(
 
     if (options.configureServer) {
       const configured = await options.configureServer({
+        resumedPlanIds: planReconciliation.reconciledPlans
+          .filter((p) => p.previousStatus === 'running' && p.newStatus === 'paused')
+          .map((p) => p.planId),
         server,
         store,
         supervisor,

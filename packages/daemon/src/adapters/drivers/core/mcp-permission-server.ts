@@ -81,6 +81,10 @@ export interface PlannerMcpToolHandlers {
     input: DelegateSubtaskInput,
     session: ActiveMcpSession,
   ) => Promise<DelegateSubtaskOutput>;
+  readonly readTaskRecord?: (
+    input: import('@agent-delegate/contracts').ReadTaskRecordInput,
+    session: ActiveMcpSession,
+  ) => Promise<import('@agent-delegate/contracts').ReadTaskRecordOutput>;
   readonly reportSubtaskImpediment?: (
     input: ReportSubtaskImpedimentInput,
     session: ActiveMcpSession,

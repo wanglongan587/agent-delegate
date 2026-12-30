@@ -1,3 +1,4 @@
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { randomUUID } from 'node:crypto';
 import {
   type AdapterId,
@@ -118,6 +119,11 @@ export class ChannelQueueService {
   private readonly workspaceByChannel = new Map<string, string>();
   private readonly steeringCounts = new Map<string, number>();
   private readonly drainLocks = new Map<string, Promise<void>>();
+  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private cancelRetry(channelId: string) {
+    clearTimeout(this.retryTimers.get(channelId));
+    this.retryTimers.delete(channelId);
+  }
   private readonly dispatchingChannels = new Set<string>();
   private readonly pendingRedrain = new Set<string>();
   private drainReady: boolean;
@@ -445,6 +451,7 @@ export class ChannelQueueService {
   }
 
   clear(channelId: string, workspaceId?: string): number {
+    this.cancelRetry(channelId);
     const existing = this.queues.get(channelId);
     let clearedCount = existing?.length ?? 0;
     this.queues.delete(channelId);
@@ -548,6 +555,7 @@ export class ChannelQueueService {
           ) {
             return null;
           }
+          this.cancelRetry(channelId);
           const popped = list.shift()!;
           if (list.length === 0) {
             this.queues.delete(channelId);
@@ -577,6 +585,31 @@ export class ChannelQueueService {
           this.channelQueueRepo.markCompleted(nextItem.queueItemId);
         }
       } catch (err) {
+        // Admission failed before the message was recorded. Other errors may follow a write.
+        if (err instanceof DaemonServiceError && err.code === 'ROUTING_UNAVAILABLE') {
+          this.pendingRedrain.delete(channelId);
+          if (!this.disposed && this.isStoreOpen()) {
+            if (
+              this.channelQueueRepo &&
+              !this.channelQueueRepo.requeueDispatching(nextItem.queueItemId)
+            )
+              break;
+            if (!this.pausedForShutdown) {
+              const timer = setTimeout(() => {
+                this.retryTimers.delete(channelId);
+                void this.drainNextIfIdle(channelId).catch(() => {});
+              }, 60000);
+              timer.unref();
+              this.retryTimers.set(channelId, timer);
+            }
+            const waiting = this.queues.get(channelId) ?? [];
+            waiting.unshift(nextItem);
+            this.queues.set(channelId, waiting);
+            this.safePublishQueueUpdated(nextItem.workspaceId, channelId, waiting);
+            this.safePublishDispatchFailed(nextItem, err);
+          }
+          break;
+        }
         dispatchFailed = true;
         this.safePublishDispatchFailed(nextItem, err);
         if (
@@ -616,6 +649,7 @@ export class ChannelQueueService {
     this.queues.clear();
     this.workspaceByChannel.clear();
     this.steeringCounts.clear();
+    for (const id of this.retryTimers.keys()) this.cancelRetry(id);
     this.dispatchingChannels.clear();
     this.pendingRedrain.clear();
   }

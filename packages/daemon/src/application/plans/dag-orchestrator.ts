@@ -1,3 +1,6 @@
+import { recoverDelegations } from './delegation-recovery.js';
+import { prepareLead, hasWorkers } from './lead-handoff.js';
+import { activeCooldowns } from '../routing/delegation-policy.js';
 import crypto from 'node:crypto';
 import {
   type AdapterId,
@@ -130,11 +133,13 @@ export class DagOrchestrator {
       antigravityCompanionHandoff,
       getLastTurnChangedFiles: () => this.getLastTurnChangedFiles,
       safePublish: (ev) => this.safePublish(ev),
+      enqueueDirectSpecialistTurn: (req) => this.enqueueDirectSpecialistTurn(req),
       enqueueWakeup: (req) => this.enqueueWakeup(req),
       scheduleAsyncReschedule: () => this.scheduleAsyncReschedule(),
       scheduleReadySubtasks: (id) => this.scheduleReadySubtasks(id),
       notifyChannelTurnIdleIfReady: (id) => this.notifyChannelTurnIdleIfReady(id),
       invalidateCodexQuotaCache: () => this.invalidateCodexQuotaCache(),
+      getRateLimitedRoleIds: () => this.getRateLimitedRoleIds(),
       recordRateLimitedRole: (roleId) => this.recordRateLimitedRole(roleId),
       isPlannerCompatibleAdapter: (adapterId) => this.isPlannerCompatibleAdapter(adapterId),
       isSubtaskActive: (subtaskId) => this.isSubtaskActive(subtaskId),
@@ -167,16 +172,7 @@ export class DagOrchestrator {
   }
 
   getRateLimitedRoleIds(): ReadonlySet<string> {
-    const nowMs = Date.now();
-    const active = new Set<string>();
-    for (const [roleId, untilMs] of this.rateLimitedRoleUntilMs.entries()) {
-      if (untilMs > nowMs) {
-        active.add(roleId);
-      } else {
-        this.rateLimitedRoleUntilMs.delete(roleId);
-      }
-    }
-    return active;
+    return activeCooldowns(this.rateLimitedRoleUntilMs, () => this.context.rosterAgentsRepo.list());
   }
 
   setGetLastTurnChangedFiles(
@@ -344,7 +340,7 @@ export class DagOrchestrator {
     this.cancellingPlans.delete(planId);
   }
 
-  private scheduleAsyncReschedule(): void {
+  scheduleAsyncReschedule(): void {
     if (this.disposed || !this.isStoreOpen()) {
       return;
     }
@@ -397,6 +393,8 @@ export class DagOrchestrator {
       if (plan === null || plan.status !== 'running') {
         return [];
       }
+      const channel = this.opts.channelsRepo.findById(plan.plannerChannelId);
+      if (channel?.type === 'planner' && (channel.pendingLead || channel.recoveryHold)) return [];
       const workspace = this.opts.workspacesRepo.findById(plan.workspaceId);
       if (workspace === null || workspace.repoPath === null) {
         return [];
@@ -505,6 +503,7 @@ export class DagOrchestrator {
         } finally {
           this.startingSubtasks.delete(candidate.id);
           startEntry.resolve();
+          this.wakeupCoordinator.checkHandoff(plan.plannerChannelId);
         }
       }
 
@@ -663,28 +662,25 @@ export class DagOrchestrator {
     if (this.wakeupCoordinator.hasBusyTurnOrQueue(channelId)) {
       return true;
     }
-    for (const exec of this.activeSubtasks.values()) {
-      const plan = this.isStoreOpen() ? this.opts.executionPlansRepo.findById(exec.planId) : null;
-      if (plan?.plannerChannelId === channelId) {
-        return true;
-      }
-    }
-    for (const starting of this.startingSubtasks.values()) {
-      const plan = this.isStoreOpen()
-        ? this.opts.executionPlansRepo.findById(starting.planId)
-        : null;
-      if (plan?.plannerChannelId === channelId) {
-        return true;
-      }
-    }
-    return false;
+    return this.isStoreOpen() && hasWorkers(this.context, this.startingSubtasks, channelId);
   }
-
+  recoverDelegations(ids: Set<string>) {
+    return recoverDelegations(this.context, ids);
+  }
+  prepareLead(
+    channel: import('@agent-delegate/contracts').PlannerChannel,
+    patch: import('@agent-delegate/contracts').UpdatePlannerChannelRequest,
+  ) {
+    return prepareLead(this.context, channel, patch, this.isChannelBusy(channel.id));
+  }
+  requestHandoff(channel: import('@agent-delegate/contracts').PlannerChannel) {
+    this.wakeupCoordinator.requestHandoff(channel);
+  }
   private notifyChannelTurnIdleIfReady(channelId: string): void {
     if (this.disposed || !this.isStoreOpen() || this.opts.onChannelTurnIdle === undefined) {
       return;
     }
-    if (this.isChannelBusy(channelId)) {
+    if (this.wakeupCoordinator.checkHandoff(channelId) || this.isChannelBusy(channelId)) {
       return;
     }
     void Promise.resolve(this.opts.onChannelTurnIdle(channelId)).catch(() => {

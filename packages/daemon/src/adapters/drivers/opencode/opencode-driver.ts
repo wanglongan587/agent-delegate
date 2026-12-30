@@ -80,6 +80,7 @@ export class OpenCodeDriver implements AgentDriver {
   private readonly userHomeDir: string | undefined;
   private readonly readyMs: number;
   private readonly httpMs: number;
+  private readonly sessionTimeoutMs: number;
   private readonly probeMs: number;
   private readonly mode: 'auto' | 'serve' | 'run';
   private readonly username: string;
@@ -104,6 +105,7 @@ export class OpenCodeDriver implements AgentDriver {
     this.userHomeDir = options.userHomeDir;
     this.readyMs = options.timeouts?.readyMs ?? DEFAULT_READY_MS;
     this.httpMs = options.timeouts?.httpMs ?? DEFAULT_HTTP_MS;
+    this.sessionTimeoutMs = options.timeouts?.httpMs ?? 90_000;
     this.probeMs = options.timeouts?.probeMs ?? DEFAULT_PROBE_MS;
     this.mode = options.mode ?? 'auto';
     this.username = options.serverUsername ?? OPENCODE_SERVER_USERNAME;
@@ -337,6 +339,7 @@ export class OpenCodeDriver implements AgentDriver {
         persistentSessionPool: this.persistentSessionPool,
         readyMs: this.readyMs,
         httpMs: this.httpMs,
+        sessionTimeoutMs: this.sessionTimeoutMs,
         username: this.username,
         liveSecrets: this.liveSecrets,
         capabilities: this.capabilities,

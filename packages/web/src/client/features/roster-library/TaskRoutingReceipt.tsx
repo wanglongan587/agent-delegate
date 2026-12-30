@@ -67,10 +67,39 @@ export function TaskRoutingReceiptBar({
 
   const pattern = describeTopologyPattern(receipt);
   const adapterLabel = adapterDisplayName(receipt.selectedAdapterId);
-  const modelPart = receipt.selectedModel ? receipt.selectedModel : adapterLabel;
+  const modelPart = receipt.selectedModel?.includes('group/')
+    ? `${receipt.selectedModel} · 由上游选择`
+    : (receipt.selectedModel ?? '引擎默认');
   const effortPart = receipt.selectedEffort ? ` · ${receipt.selectedEffort}` : '';
   const permPart = receipt.readOnly ? ' · 只读' : '';
 
+  const stage =
+    turnStatus === 'running' && !receipt.isVerificationTurn ? undefined : receipt.reviewState;
+  const team = receipt.matchedRuleId?.startsWith('team_');
+  const generated = team && receipt.selectedRoleName.includes(' · ' + adapterLabel + ' · ');
+  const stageLabel =
+    turnStatus === 'failed'
+      ? receipt.isVerificationTurn
+        ? '复核未完成'
+        : '执行失败'
+      : (receipt.waitingReason ??
+        (turnStatus === 'running' && receipt.repairOf
+          ? '正在返修并验证'
+          : stage === 'approved'
+            ? '已通过'
+            : stage === 'changes_requested'
+              ? '复核要求修改'
+              : stage === 'exempt'
+                ? '文案修正 · 免审'
+                : stage === 'running'
+                  ? '进行中'
+                  : stage === 'pending'
+                    ? receipt.verifyReviewerRoleName
+                      ? team
+                        ? '等待独立复核'
+                        : `等待 ${receipt.verifyReviewerRoleName} 复核`
+                      : '等待可用的复核模型'
+                    : null));
   const ruleLabel = receipt.isVerificationTurn
     ? '独立代码审核（干净上下文）'
     : receipt.matchedRuleIndex !== null && receipt.matchedRuleName !== null
@@ -82,9 +111,11 @@ export function TaskRoutingReceiptBar({
   const statusDotClass =
     turnStatus === 'running'
       ? 'status-dot--run status-dot--pulse'
-      : turnStatus === 'failed'
+      : turnStatus === 'failed' || stage === 'changes_requested'
         ? 'status-dot--err'
-        : 'status-dot--ok';
+        : stage === 'pending' || stage === 'running'
+          ? 'status-dot--run'
+          : 'status-dot--ok';
 
   return (
     <div
@@ -119,12 +150,17 @@ export function TaskRoutingReceiptBar({
             {receipt.manualOverride ? (
               <span className="task-routing-receipt__override-chip">本轮手选</span>
             ) : null}
-            <span>{ruleLabel}</span>
+            <span>
+              {stageLabel ??
+                (team && receipt.matchedRuleName ? receipt.matchedRuleName : ruleLabel)}
+            </span>
             <span className="muted">→</span>
-            <strong>
-              {receipt.selectedRoleMonogram ? `${receipt.selectedRoleMonogram} ` : ''}
-              {receipt.selectedRoleName}
-            </strong>
+            {!generated && (
+              <strong>
+                {receipt.selectedRoleMonogram ? `${receipt.selectedRoleMonogram} ` : ''}
+                {receipt.selectedRoleName}
+              </strong>
+            )}
             <span className="task-routing-receipt__engine mono muted">
               {adapterLabel} ({modelPart}
               {effortPart}
@@ -199,6 +235,22 @@ export function TaskRoutingReceiptBar({
 
       {expanded ? (
         <div className="task-routing-receipt__details">
+          {receipt.taskMessageId && (
+            <div>
+              任务 #{receipt.taskMessageId} · 分工版本 {receipt.routingRevision ?? '未知'}
+              {receipt.repairAttempt ? ' · 返修 ' + receipt.repairAttempt + ' 次' : null}
+              {receipt.verification &&
+                ' · 验证 ' +
+                  { passed: '通过', failed: '未通过', unknown: '未确认', pending: '待验证' }[
+                    receipt.verification
+                  ]}
+              {receipt.evidenceIds?.length
+                ? ' · 交接消息 ' + receipt.evidenceIds.map((id) => '#' + id).join(' ')
+                : null}
+              {receipt.changeDigest && ' · 版本 ' + receipt.changeDigest.slice(0, 10)}
+              {receipt.reviewedRunId && ` · 复核执行 ${receipt.reviewedRunId}`}
+            </div>
+          )}
           <div className="task-routing-receipt__detail-row">
             <span>
               拓扑模式：{pattern.label}（{pattern.description}）

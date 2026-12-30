@@ -1,4 +1,17 @@
 import {
+  beginWorker,
+  beforeVerify,
+  closeStep,
+  retainCurrentStep,
+} from './delegation-checkpoint.js';
+import type { DelegationStep } from '../../ports/delegation.js';
+import { scheduleLocalReview } from './local-delegation-review.js';
+import { finalizeSubtaskFailureImpl } from './subtask-failure.js';
+import { isExecutionSource } from '../routing/delegation-policy.js';
+import { materials, taskBrief } from './task-context.js';
+import { resolveTurnImagesFromAttachments } from './planner-wakeup-prompt.js';
+import { planReferences } from './executor-record.js';
+import {
   CanonicalAgentEventSchema,
   DEFAULT_TRUST_MODE,
   type ExecutionPlan,
@@ -7,7 +20,6 @@ import {
   parseSafeNativeSessionId,
   type Subtask,
   type SubtaskRun,
-  type SubtaskStatus,
 } from '@agent-delegate/contracts';
 import type { DriverRunCompletion } from '../runs/index.js';
 import { resolveSessionOverlayDir } from '../../config/index.js';
@@ -26,76 +38,6 @@ import { emitHighRiskFuseInterrupt } from './high-risk-fuse-interrupt.js';
 import { buildSubtaskExecutorPrompt } from './planner-wakeup-prompt.js';
 import { resolveUpstreamReadonlyPaths, verifySubtaskScopePaths } from './subtask-readonly-paths.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS, summarizeCompletionText } from '../../ports/worktree.js';
-
-function finalizeSubtaskFailureImpl(
-  ctx: DagOrchestratorContext,
-  input: {
-    readonly plan: ExecutionPlan;
-    readonly subtask: Subtask;
-    readonly subtaskRun: SubtaskRun;
-    readonly exec: ActiveSubtaskExecution;
-    readonly subtaskStatus: SubtaskStatus;
-    readonly runStatus: SubtaskRun['status'];
-    readonly failureReason: SubtaskRun['failureReason'];
-    readonly errorMessage: string | null;
-    readonly cliSessionId: string | null;
-    readonly sandboxPath?: string | null;
-    readonly processRunId?: string | null;
-    readonly outOfScopePaths?: string[];
-    readonly verifyExitCode?: number | null;
-    readonly verifyOutputTail?: string | null;
-    readonly summary?: string | null;
-    readonly suppressWakeup?: boolean;
-  },
-): void {
-  if (ctx.isDisposed() || !ctx.isStoreOpen()) return;
-  const finishedAt = ctx.now();
-  const summary = input.summary ?? null;
-  const updatedRun =
-    ctx.subtaskRunsRepo.update(input.subtaskRun.id, {
-      processRunId: input.processRunId ?? null,
-      cliSessionId: input.cliSessionId,
-      status: input.runStatus,
-      summary,
-      verifyExitCode: input.verifyExitCode ?? null,
-      verifyOutputTail: input.verifyOutputTail ?? null,
-      outOfScopePaths: input.outOfScopePaths ?? [],
-      failureReason: input.failureReason,
-      errorMessage: input.errorMessage,
-      finishedAt,
-    }) ?? input.subtaskRun;
-  const latestSubtask = ctx.subtasksRepo.findById(input.subtask.id) ?? input.subtask;
-  const prevStatus = latestSubtask.status;
-  const updatedSubtask =
-    ctx.subtasksRepo.update(input.subtask.id, {
-      status: input.subtaskStatus,
-      cliSessionId: input.cliSessionId,
-      ...(input.sandboxPath !== undefined ? { sandboxPath: input.sandboxPath } : {}),
-      ...(summary !== null ? { latestSummary: summary } : {}),
-      updatedAt: finishedAt,
-    }) ?? latestSubtask;
-  ctx.safePublish({
-    event_type: 'subtask.status_changed',
-    workspace_id: input.plan.workspaceId,
-    channel_id: input.plan.plannerChannelId,
-    payload: { planId: input.plan.id, subtask: updatedSubtask, previousStatus: prevStatus },
-  });
-  ctx.safePublish({
-    event_type: 'subtask_run.finished',
-    workspace_id: input.plan.workspaceId,
-    channel_id: input.plan.plannerChannelId,
-    payload: { planId: input.plan.id, subtaskId: updatedSubtask.id, run: updatedRun },
-  });
-  if (!input.suppressWakeup) {
-    ctx.enqueueWakeup({
-      plannerChannelId: input.plan.plannerChannelId,
-      planId: input.plan.id,
-      subtaskId: updatedSubtask.id,
-      trigger: 'merge_conflict_or_error',
-      note: `Subtask "${updatedSubtask.title}" ended with status "${updatedSubtask.status}"${input.errorMessage ? `: ${input.errorMessage}` : '.'}`,
-    });
-  }
-}
 
 export async function runSubtaskLifecycleImpl(
   ctx: DagOrchestratorContext,
@@ -230,13 +172,23 @@ export async function runSubtaskLifecycleImpl(
     plan.requirementCardId !== null
       ? (ctx.requirementCardsRepo?.findById(plan.requirementCardId) ?? null)
       : null;
-  const prompt = buildSubtaskExecutorPrompt({
-    subtask,
-    requirementCard,
-    isFreshContextReset,
-    diffStatLines,
-    latestPriorRun,
-  });
+  const references = ctx.currentGroup?.(plan.workspaceId)?.classifierConfig.sources
+    ? planReferences(ctx.messagesRepo, plan)
+    : [];
+  const images = resolveTurnImagesFromAttachments(
+    ctx.channelAttachments,
+    plan.plannerChannelId,
+    references,
+  );
+  const prompt =
+    buildSubtaskExecutorPrompt({
+      subtask,
+      requirementCard,
+      isFreshContextReset,
+      diffStatLines,
+      latestPriorRun,
+    }) +
+    (references.length ? '\n' + taskBrief(references, true) + materials(references, images) : '');
   const isEphemeral = subtask.ephemeralSpec !== null;
 
   const readonlyPaths = await resolveUpstreamReadonlyPaths({
@@ -275,8 +227,23 @@ export async function runSubtaskLifecycleImpl(
   const subtaskReadOnly =
     (assigneeAgent?.permissionMode ?? 'workspace_write') === 'readonly_review';
 
+  let step: DelegationStep | undefined;
   let createdRunId: string;
   try {
+    const current = ctx.currentGroup?.(plan.workspaceId);
+    if (
+      current?.classifierConfig.sources &&
+      (isEphemeral ||
+        !assigneeAgent ||
+        !isExecutionSource(current, assigneeAgent) ||
+        assigneeAgent.adapterId !== exec.adapterId ||
+        (assigneeAgent.model ?? null) !== (model ?? null) ||
+        ctx.getRateLimitedRoleIds?.().has(assigneeAgent.id) ||
+        ctx.subtasksRepo.findById(subtask.id)?.assigneeRosterId !== assigneeAgent.id)
+    )
+      throw new Error('执行前分工或模型已变化，请检查授权名单。');
+    if (!subtaskReadOnly)
+      step = beginWorker(ctx, plan, subtask, subtaskRun.id, assigneeAgent, effectiveCwd);
     const created = await ctx.driverRunService.create(
       {
         workspaceId: plan.workspaceId,
@@ -300,7 +267,8 @@ export async function runSubtaskLifecycleImpl(
       },
       {
         mcpSessionRole: 'executor',
-        allowedMcpTools: ['report_subtask_impediment'],
+        ...(images.length ? { images } : {}),
+        allowedMcpTools: ['report_subtask_impediment', 'read_task_record'],
         subtaskId: subtask.id,
         planId: plan.id,
         roleCode,
@@ -318,6 +286,7 @@ export async function runSubtaskLifecycleImpl(
             return;
           }
           try {
+            if (step) ctx.ledger?.advance(step, { processId: info.processRunId });
             ctx.subtaskRunsRepo.update(subtaskRun.id, { processRunId: info.processRunId });
           } catch {
             // Best-effort live persistence; terminal finalization also records processRunId.
@@ -327,7 +296,9 @@ export async function runSubtaskLifecycleImpl(
     );
     createdRunId = created.runId;
     exec.runId = createdRunId;
+    if (step) ctx.ledger?.advance(step, { driverRunId: createdRunId });
   } catch (err) {
+    closeStep(ctx, step);
     const msg = err instanceof Error ? err.message : String(err);
     finalizeSubtaskFailureImpl(ctx, {
       plan,
@@ -447,6 +418,14 @@ export async function runSubtaskLifecycleImpl(
     return;
   }
 
+  if (step && !retainCurrentStep(ctx, step)) return;
+  if (
+    completion.status !== 'completed' ||
+    exec.controlAction ||
+    exec.timedOut ||
+    exec.escalatedImpediment
+  )
+    closeStep(ctx, step, exec.controlAction === 'pause');
   const validProcessRunId =
     completion.processRunId !== null &&
     ctx.processRunsRepo !== undefined &&
@@ -552,6 +531,7 @@ export async function runSubtaskLifecycleImpl(
     return;
   }
 
+  await beforeVerify(ctx, step);
   let verifyExitCode: number | null = null;
   let verifyOutputTail: string | null = null;
 
@@ -576,7 +556,9 @@ export async function runSubtaskLifecycleImpl(
     if (ctx.isDisposed() || !ctx.isStoreOpen()) {
       return;
     }
+    if (step && !retainCurrentStep(ctx, step)) return;
     if (verifyResult.fuseReport?.triggered === true) {
+      closeStep(ctx, step);
       const fuseReport = verifyResult.fuseReport;
       const desc = `[${fuseReport.fingerprint}] High-risk diff fuse blocked verifyCommand (${fuseReport.hits.map((h) => `${h.category}:${h.filePath}`).join(', ')}).`;
       const permRepo =
@@ -624,6 +606,7 @@ export async function runSubtaskLifecycleImpl(
       return;
     }
     if (exec.controlAction !== null || exec.abortController.signal.aborted) {
+      closeStep(ctx, step, exec.controlAction === 'pause');
       const verifyAborted = reduceSubtaskLifecycleOutcome({
         kind: 'verify_aborted',
         controlAction: exec.controlAction,
@@ -654,6 +637,8 @@ export async function runSubtaskLifecycleImpl(
     verifyOutputTail = verifyResult.outputTail;
   }
 
+  let localChanges: readonly string[] = [];
+  if (step) ctx.ledger?.advance(step, { phase: 'verified', exitCode: verifyExitCode });
   let allowCheckOk: boolean;
   let outOfScopePaths: string[] = [];
   let allowErrorMessage: string | null = null;
@@ -670,6 +655,9 @@ export async function runSubtaskLifecycleImpl(
       worktreeManager: ctx.worktreeManager,
       mounter: ctx.mounter,
     });
+    if (!isSubtaskWorktreeMode && 'changedPaths' in allowResult) {
+      localChanges = allowResult.changedPaths;
+    }
     effectiveBaseCommit = allowResult.effectiveBaseCommit;
     allowCheckOk = allowResult.ok;
     outOfScopePaths = [...allowResult.outOfScopePaths];
@@ -701,7 +689,9 @@ export async function runSubtaskLifecycleImpl(
     maxAutoVerifyFailures: MAX_AUTO_VERIFY_FAILURES,
   });
 
+  if (step && !retainCurrentStep(ctx, step)) return;
   if (postTurnOutcome.outcome === 'finalize_failure') {
+    closeStep(ctx, step);
     finalizeSubtaskFailureImpl(ctx, {
       plan,
       subtask,
@@ -772,6 +762,17 @@ export async function runSubtaskLifecycleImpl(
     },
   });
 
+  const scheduled = scheduleLocalReview(
+    ctx,
+    plan,
+    updatedSubtask,
+    updatedRun,
+    assigneeAgent,
+    effectiveCwd,
+    localChanges,
+  );
+  closeStep(ctx, step);
+  if (scheduled) return;
   ctx.enqueueWakeup({
     plannerChannelId: plan.plannerChannelId,
     planId: plan.id,

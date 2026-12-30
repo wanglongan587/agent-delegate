@@ -12,7 +12,9 @@ describe('Executor MCP Tools & PR-1B Contracts', () => {
     ]) {
       assert.ok((s as readonly string[]).includes('blocked_escalated'));
     }
-    assert.deepEqual(m.EXECUTOR_MCP_TOOL_NAMES, ['report_subtask_impediment']);
+    assert.deepEqual(m.EXECUTOR_MCP_TOOL_NAMES, ['report_subtask_impediment', 'read_task_record']);
+    assert.equal(m.ReadTaskRecordInputSchema.safeParse({ channelId: 'other' }).success, false);
+    assert.equal(m.ReadTaskRecordInputSchema.safeParse({ messageId: 1 }).success, true);
     const impIn = { kind: 'missing_requirement', reason: 'Need', blockedPaths: ['a.ts'] };
     assert.equal(m.ReportSubtaskImpedimentInputSchema.parse(impIn).kind, 'missing_requirement');
     assert.equal(m.ReportSubtaskImpedimentInputSchema.safeParse({ reason: ' ' }).success, false);

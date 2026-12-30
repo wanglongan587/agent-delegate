@@ -33,6 +33,7 @@ export function finalizeLocalTier1PlansAfterWakeup(
   ctx: DagOrchestratorContext,
   rawChannel: PlannerChannel,
   trimmedText: string,
+  approved?: { planId: string; runId: string },
 ): boolean {
   const channelPlansAfter = ctx.executionPlansRepo.listByChannel(rawChannel.id);
   const localRunningTier1Plans = channelPlansAfter.filter(
@@ -40,6 +41,7 @@ export function finalizeLocalTier1PlansAfterWakeup(
   );
   let completedAnyTier1Plan = false;
   for (const freshPlan of localRunningTier1Plans) {
+    if (approved && freshPlan.id !== approved.planId) continue;
     const freshSubtasks = ctx.subtasksRepo.listByPlan(freshPlan.id);
     const hasPendingOrRunning = freshSubtasks.some(
       (st) =>
@@ -50,8 +52,16 @@ export function finalizeLocalTier1PlansAfterWakeup(
         st.status === 'changes_requested',
     );
     if (!hasPendingOrRunning && freshSubtasks.length > 0) {
-      completedAnyTier1Plan = true;
       const allSucceeded = freshSubtasks.every((st) => doesTier1SubtaskPassVerification(ctx, st));
+      if (
+        allSucceeded &&
+        ctx.currentGroup?.(rawChannel.workspaceId)?.classifierConfig.sources &&
+        (!approved ||
+          freshSubtasks.length !== 1 ||
+          ctx.subtaskRunsRepo.listBySubtask(freshSubtasks[0]!.id).at(-1)?.id !== approved.runId)
+      )
+        continue;
+      completedAnyTier1Plan = true;
       const finishTs = ctx.now();
       const terminalStatus: ExecutionPlan['status'] = allSucceeded ? 'merged' : 'failed';
       const { updatedPlan, updatedSubtasks, updatedChannel } = ctx.store.withTransaction(() => {
@@ -169,6 +179,11 @@ export function schedulePostDeliveryVerificationIfReady(
             st.status === 'running',
         ),
   );
+  if (input.routingGroup?.classifierConfig.sources) {
+    // Final delivery already ran the independent gate on the integrated head.
+    input.state.pendingDeliveryVerifyReviewer = null;
+    return;
+  }
   if (!deliveredForVerification || stillActiveChannelPlans) {
     return;
   }
@@ -201,6 +216,8 @@ export function schedulePostDeliveryVerificationIfReady(
   ].join('\n');
   const verifyReceipt = TaskRoutingReceiptSchema.parse({
     routingGroupId: input.routingGroup?.id ?? null,
+    routingRevision: input.routingGroup?.revision,
+    taskMessageId: input.routingReceipt?.taskMessageId,
     tier: 'L1',
     matchedRuleId: input.routingReceipt?.matchedRuleId ?? null,
     matchedRuleIndex: input.routingReceipt?.matchedRuleIndex ?? null,

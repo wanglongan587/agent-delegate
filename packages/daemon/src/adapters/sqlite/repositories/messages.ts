@@ -112,6 +112,31 @@ export class MessagesRepository {
     return row === null ? null : mapMessageRow(row);
   }
 
+  listDelegation(
+    channelId: string,
+    filter: { taskId?: number; planId?: string; latestUser?: boolean } = {},
+  ): Message[] {
+    const args: (string | number)[] = [EntityIdSchema.parse(channelId)];
+    let clause =
+      "(sender_type='user' OR json_extract(metadata_json,'$.routingReceipt') IS NOT NULL OR json_extract(metadata_json,'$.sourceTaskId') IS NOT NULL)";
+    if (filter.taskId !== undefined) {
+      clause =
+        "(id=? OR json_extract(metadata_json,'$.routingReceipt.taskMessageId')=? OR (sender_type='agent' AND json_extract(metadata_json,'$.sourceTaskId')=?))";
+      args.push(filter.taskId, filter.taskId, filter.taskId);
+    } else if (filter.planId) {
+      clause =
+        "json_extract(metadata_json,'$.planId')=? AND sender_type='system' AND json_extract(metadata_json,'$.sourceTaskId') IS NOT NULL";
+      args.push(filter.planId);
+    } else if (filter.latestUser)
+      clause = "sender_type='user' AND coalesce(json_extract(metadata_json,'$.offstage'),0)=0";
+    return this.store
+      .queryAll<Record<string, unknown>>(
+        `SELECT id,channel_id,sender_type,sender_agent_id,content,metadata_json,created_at FROM messages WHERE channel_id=? AND ${clause} ORDER BY id ${filter.latestUser ? 'DESC LIMIT 1' : 'ASC'}`,
+        ...args,
+      )
+      .map(mapMessageRow);
+  }
+
   listByChannel(channelId: string, options?: { limit?: number }): Message[] {
     const validChannelId = EntityIdSchema.parse(channelId);
     if (options?.limit !== undefined) {

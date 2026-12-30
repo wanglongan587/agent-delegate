@@ -33,6 +33,7 @@ function createGitRepo(prefix: string): { dir: string; cleanup(): void } {
       },
     }).trim();
   git('init', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
   fs.writeFileSync(path.join(dir, 'README.md'), '# Phase 1 Test Repo\n', 'utf8');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src/index.ts'), 'export const v = 1;\n', 'utf8');

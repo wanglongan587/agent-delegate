@@ -98,9 +98,16 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
     handleSendRegular,
   } = props;
 
+  const latestByTask = new Map<number, number>();
+  for (const item of messages) {
+    const id = item.metadata.routingReceipt?.taskMessageId;
+    if (id && item.senderType !== 'user')
+      latestByTask.set(id, Math.max(item.id, latestByTask.get(id) ?? 0));
+  }
   return (
     <Fragment>
       {messages.map((msg, msgIndex) => {
+        if (msg.metadata.offstage && msg.metadata.sourceTaskId) return null;
         if (steeredInlineMessageIds.has(msg.id)) {
           return null;
         }
@@ -195,17 +202,35 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
         const isStoppedMessage = isUserStoppedReason(msg.metadata.failureReason, msg.content);
         const isFailureCard = !isStoppedMessage && isSystemFailureMessage(msg);
 
+        const route = msg.metadata.routingReceipt;
+        const team = route?.matchedRuleId?.startsWith('team_') === true;
+        if (
+          isFailureCard &&
+          team &&
+          route?.taskMessageId &&
+          (latestByTask.get(route.taskMessageId) ?? 0) > msg.id
+        ) {
+          return (
+            <details key={msg.id} className="execution-failure-details muted">
+              <summary>
+                {adapterDisplayName(route.selectedAdapterId)} · 先前尝试失败，已有后续处理
+              </summary>
+              <div className="execution-failure-raw mono text-xs">{msg.content}</div>
+            </details>
+          );
+        }
         let prevUserMessage: Message | null = null;
         const failurePresentation = isFailureCard
           ? presentExecutionFailure(msg.content, msg.metadata.adapterId, msg.metadata.failureReason)
           : null;
         const recoveryEngine =
+          !team &&
           isFailureCard &&
           failurePresentation?.category !== 'workspace_guard' &&
           driversModels !== null
             ? selectAlternativeEngine(driversModels.engines, msg.metadata.adapterId ?? null)
             : null;
-        if (isFailureCard || isStoppedMessage) {
+        if (!route?.isVerificationTurn && (isFailureCard || isStoppedMessage)) {
           for (let idx = msgIndex - 1; idx >= 0; idx -= 1) {
             const candidate = messages[idx];
             if (candidate?.senderType === 'user') {
@@ -223,7 +248,23 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
         const hasToolCalls = hasTimeline
           ? timeline.some((t) => t.kind === 'tool_call')
           : traceSteps.length > 0 || inspectedFiles.length > 0;
-        const bodyMarkdown = parsed.thinking !== null ? parsed.body : parsed.body || msg.content;
+        const displayVerdict = (value: string) => {
+          if (!route?.isVerificationTurn || !route.reviewState || msg.senderType !== 'agent')
+            return value;
+          const result =
+            route.reviewState === 'approved'
+              ? '独立复核通过'
+              : route.reviewState === 'changes_requested'
+                ? '独立复核要求修改'
+                : '待补充复核证据';
+          return value.replace(
+            /(^|\n)REVIEW: (?:APPROVED|CHANGES_REQUESTED|PENDING)\s*$/,
+            '$1**' + result + '**',
+          );
+        };
+        const bodyMarkdown = displayVerdict(
+          parsed.thinking !== null ? parsed.body : parsed.body || msg.content,
+        );
         const engineLabel = msg.metadata.adapterId
           ? adapterDisplayName(msg.metadata.adapterId)
           : null;
@@ -300,7 +341,9 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
               </div>
             ) : isSoloAgentTurn ? (
               <div className="v6-agent-turn-head">
-                {msg.metadata.routingReceipt !== undefined ? (
+                {msg.metadata.routingReceipt !== undefined &&
+                (!msg.metadata.routingReceipt.taskMessageId ||
+                  latestByTask.get(msg.metadata.routingReceipt.taskMessageId) === msg.id) ? (
                   <TaskRoutingReceiptBar
                     receipt={msg.metadata.routingReceipt}
                     turnStatus="completed"
@@ -397,7 +440,11 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
                     return (
                       <div key={`tl-txt-${chunkIdx}`} className="turn-body">
                         <MarkdownView
-                          content={chunk.text}
+                          content={
+                            idx === remainingTimelineChunks.length - 1
+                              ? displayVerdict(chunk.text)
+                              : chunk.text
+                          }
                           workspaceId={workspaceId}
                           channelId={activeChannel.id}
                           subtaskId={msg.metadata.subtaskId}
@@ -481,6 +528,7 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
                       />
                     ) : isFailureCard && failurePresentation !== null ? (
                       <FailureDiagnosticCard
+                        team={team}
                         presentation={failurePresentation}
                         rawError={msg.content}
                       />

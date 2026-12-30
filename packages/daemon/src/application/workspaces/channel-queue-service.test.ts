@@ -4,11 +4,47 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { ChannelQueueUpdatedPayloadSchema } from '@agent-delegate/contracts';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import { EventBus } from '../../adapters/bus/event-bus.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { ChannelQueueService, type QueuedChannelTurn } from './channel-queue-service.js';
 
 describe('ChannelQueueService', () => {
+  it('keeps a blocked routing request at the head until an authorized candidate returns', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({
+      eventsLog: store.repos.eventsLog,
+      isStoreOpen: () => store.isOpen,
+    });
+    let blocked = true;
+    const sent: string[] = [];
+    const queue = new ChannelQueueService({
+      eventBus,
+      isChannelIdle: () => true,
+      isStoreOpen: () => store.isOpen,
+      onDispatch: async (item) => {
+        if (blocked) throw new DaemonServiceError(409, 'ROUTING_UNAVAILABLE', '等待恢复');
+        sent.push(item.content);
+      },
+    });
+    try {
+      for (const content of ['first', 'second'])
+        queue.enqueue({ channelId: 'ch', workspaceId: 'ws', content });
+      const original = queue.list('ch').map((i) => i.queueItemId);
+      await queue.drainNextIfIdle('ch');
+      assert.deepEqual(
+        queue.list('ch').map((i) => i.queueItemId),
+        original,
+      );
+      blocked = false;
+      await queue.drainNextIfIdle('ch');
+      await queue.drainNextIfIdle('ch');
+      assert.deepEqual(sent, ['first', 'second']);
+    } finally {
+      queue.dispose();
+      store.close();
+    }
+  });
   it('enqueues FIFO items, emits channel.queue_updated, and drains sequentially when idle', async () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
     const eventBus = new EventBus({

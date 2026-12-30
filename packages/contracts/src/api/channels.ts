@@ -92,6 +92,8 @@ export type UpdateGroupRoomRequest = z.infer<typeof UpdateGroupRoomRequestSchema
 
 export const UpdatePlannerChannelRequestSchema = z
   .object({
+    acknowledgeRecovery: z.boolean().optional(),
+    handoff: z.enum(['after_step', 'now', 'cancel']).optional(),
     title: NonEmptyStringSchema.optional(),
     plannerAgentId: EntityIdSchema.nullable().optional(),
     ...OptionalV4ChannelFields,

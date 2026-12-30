@@ -21,7 +21,17 @@ describe('MCP Executor report_subtask_impediment Role Isolation', () => {
       permissionRequestId: null,
       turnDirective: 'end_turn_and_await_resolution',
     };
-    mcp.setPlannerToolHandlers({ reportSubtaskImpediment: async () => (++calls, out) } as never);
+    mcp.setPlannerToolHandlers({
+      readTaskRecord: async () => ({
+        planId: 'p1',
+        subtaskId: 's1',
+        assignment: 'test',
+        allowPaths: [],
+        verifyCommand: null,
+        messages: [],
+      }),
+      reportSubtaskImpediment: async () => (++calls, out),
+    } as never);
     const base = { adapterId: 'codex' as const, workspaceId: 'w' };
     const roles = [
       ['p', 'planner', pTok],
@@ -59,6 +69,9 @@ describe('MCP Executor report_subtask_impediment Role Isolation', () => {
     try {
       const eTools = (await call(eTok, 'tools/list')).result?.tools?.map((t) => t.name) ?? [];
       assert.ok(eTools.includes('report_subtask_impediment') && !eTools.includes('propose_plan'));
+      assert.ok(eTools.includes('read_task_record'));
+      const reading = await call(eTok, 'tools/call', { name: 'read_task_record', arguments: {} });
+      assert.ok(reading.result && reading.result.isError !== true);
       const args = { kind: 'missing_dependency', reason: 'Missing' };
       const ok = await call(eTok, 'tools/call', {
         name: 'report_subtask_impediment',
@@ -76,6 +89,7 @@ describe('MCP Executor report_subtask_impediment Role Isolation', () => {
         .map(([, r, t]) => [r, t] as const)) {
         const names = (await call(tok, 'tools/list')).result?.tools?.map((t) => t.name) ?? [];
         assert.equal(names.includes('report_subtask_impediment'), false, role);
+        assert.equal(names.includes('read_task_record'), false, role);
         assert.equal(((await rpc(tok, blk)) as Rpc).error?.code, -32601, role);
         assert.equal(((await rpc(tok, [blk])) as Rpc[])[0]?.error?.code, -32601, `${role}_batch`);
       }

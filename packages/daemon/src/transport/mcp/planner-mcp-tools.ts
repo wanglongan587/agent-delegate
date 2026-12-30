@@ -1,3 +1,4 @@
+import { readTaskRecord } from '../../application/plans/executor-record.js';
 import crypto from 'node:crypto';
 import type { PlannerMcpToolHandlersPort as PlannerMcpToolHandlers } from '../../ports/runtime.js';
 import {
@@ -29,6 +30,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
     reviewSubtask: (input, session) => handleReviewSubtask(ctx, input, session),
     submitFinalDelivery: (input, session) => handleSubmitFinalDelivery(ctx, input, session),
     delegateSubtask: (input, session) => handleDelegateSubtask(ctx, input, session),
+    readTaskRecord: async (input, session) => readTaskRecord(deps, input, session),
     reportSubtaskImpediment: (input, session) => handleReportSubtaskImpediment(ctx, input, session),
   };
 }

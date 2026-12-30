@@ -57,8 +57,15 @@ export interface PlannerMcpToolsDeps {
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
   readonly integrationVerifyGate?: IntegrationVerifyGatePort;
+  readonly reviewMounter?: Pick<
+    import('../../ports/session-overlay.js').SessionOverlayFullPort,
+    'captureWorkspaceBaseline' | 'verifyAllowPaths'
+  >;
   readonly orchestrator: DagOrchestrator;
   readonly doctorService?: DoctorService;
+  readonly currentGroup?: (
+    workspaceId: string,
+  ) => import('@agent-delegate/contracts').TaskRoutingGroup | null;
   readonly invokeColdStartReviewer?: (
     inv: ColdStartReviewInvocation & {
       readonly planId?: string;
