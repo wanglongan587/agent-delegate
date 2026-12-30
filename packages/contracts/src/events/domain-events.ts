@@ -30,6 +30,7 @@ import {
   NonEmptyStringSchema,
   NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
+  SafeSessionIdSchema,
 } from '../domain/primitives.js';
 import { HighRiskDiffFuseReportSchema } from '../domain/high-risk-diff.js';
 import { WorkspaceMemorySchema, WorkspaceSchema } from '../domain/workspace.js';
@@ -496,6 +497,8 @@ export type M5DomainEvent = z.infer<typeof M5DomainEventSchema>;
 
 export const V4_DOMAIN_EVENT_TYPES = [
   'workspace.files_changed',
+  'workspace.prompt_budget_evaluated',
+  'workspace.prompt_budget_exceeded',
   'channel.queue_updated',
   'worktree.snapshot_updated',
 ] as const;
@@ -510,6 +513,40 @@ export const WorkspaceFilesChangedPayloadSchema = z.object({
   sourceTool: NonEmptyStringSchema.nullable(),
 });
 export type WorkspaceFilesChangedPayload = z.infer<typeof WorkspaceFilesChangedPayloadSchema>;
+
+export const WorkspacePromptBudgetEvaluatedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema.nullable(),
+  channelId: EntityIdSchema.nullable(),
+  runId: NonEmptyStringSchema,
+  sessionId: SafeSessionIdSchema,
+  adapterId: AdapterIdSchema,
+  systemPromptBytes: NonNegativeSafeIntSchema,
+  softBudgetBytes: PositiveSafeIntSchema,
+  overBudget: z.boolean(),
+  offloadedSections: z.array(NonEmptyStringSchema),
+  mountedSkillNames: z.array(NonEmptyStringSchema),
+  mountedSkillPaths: z.array(NonEmptyStringSchema),
+  onDemandDocPaths: z.array(NonEmptyStringSchema),
+});
+export type WorkspacePromptBudgetEvaluatedPayload = z.infer<
+  typeof WorkspacePromptBudgetEvaluatedPayloadSchema
+>;
+
+export const WorkspacePromptBudgetExceededPayloadSchema = z.object({
+  workspaceId: EntityIdSchema.nullable(),
+  channelId: EntityIdSchema.nullable(),
+  runId: NonEmptyStringSchema,
+  sessionId: SafeSessionIdSchema,
+  adapterId: AdapterIdSchema,
+  systemPromptBytes: NonNegativeSafeIntSchema,
+  softBudgetBytes: PositiveSafeIntSchema,
+  excessBytes: PositiveSafeIntSchema,
+  offloadedSections: z.array(NonEmptyStringSchema),
+  onDemandRoutingCount: NonNegativeSafeIntSchema,
+});
+export type WorkspacePromptBudgetExceededPayload = z.infer<
+  typeof WorkspacePromptBudgetExceededPayloadSchema
+>;
 
 export const ChannelQueueUpdatedPayloadSchema = z.object({
   workspaceId: EntityIdSchema,
@@ -531,6 +568,14 @@ const V4_DOMAIN_EVENT_VARIANTS = [
   z.object({
     event_type: z.literal('workspace.files_changed'),
     payload: WorkspaceFilesChangedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('workspace.prompt_budget_evaluated'),
+    payload: WorkspacePromptBudgetEvaluatedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('workspace.prompt_budget_exceeded'),
+    payload: WorkspacePromptBudgetExceededPayloadSchema,
   }),
   z.object({
     event_type: z.literal('channel.queue_updated'),
@@ -597,6 +642,8 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'worktree.merge_conflict': WorktreeMergeConflictPayloadSchema,
   'worktree.cleaned': WorktreeCleanedPayloadSchema,
   'workspace.files_changed': WorkspaceFilesChangedPayloadSchema,
+  'workspace.prompt_budget_evaluated': WorkspacePromptBudgetEvaluatedPayloadSchema,
+  'workspace.prompt_budget_exceeded': WorkspacePromptBudgetExceededPayloadSchema,
   'channel.queue_updated': ChannelQueueUpdatedPayloadSchema,
   'worktree.snapshot_updated': WorktreeSnapshotUpdatedPayloadSchema,
 };
