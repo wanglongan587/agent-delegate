@@ -1,9 +1,21 @@
-import path from 'node:path';
-import type { LocalFsPort } from '../../ports/local-fs.js';
+import {
+  waitForSpecialist,
+  recordSpecialistFailure,
+  specialistChanges,
+} from './specialist-result.js';
+import { reviewEvidence, isDocumentTypo } from './review-evidence.js';
+import { assessReview, repairReview, repairScope } from './review-repair.js';
+import { beginStep, closeStep, combinedFiles, currentStep } from './delegation-checkpoint.js';
+import type { DelegationStep } from '../../ports/delegation.js';
+import { completeLocalReview } from './local-delegation-review.js';
+import { independentReview } from './independent-review.js';
+import { changeDigest } from './delegation-record.js';
+import { matchesSource, reviewCandidates } from '../routing/delegation-policy.js';
+import { consumePendingForkMarker } from './direct-session-fork.js';
+import { taskMessagesFor, materials } from './task-context.js';
 import {
   type IsolationMode,
   type Message,
-  type MessageChangedFileRef,
   type MessageMetadata,
   parseSafeNativeSessionId,
   type RosterAgent,
@@ -15,7 +27,7 @@ import {
   hasPiSessionFile,
   safeUnlinkPiSessionFile,
 } from '../runs/index.js';
-import { assertPathContained, resolveSessionOverlayDir } from '../../config/index.js';
+import { resolveSessionOverlayDir } from '../../config/index.js';
 import { buildDeltaTranscript } from '../../domain/room/room-turn-prompt.js';
 import {
   extractInspectedFiles,
@@ -36,47 +48,12 @@ import {
   resolveTurnImagesFromAttachments,
 } from './planner-wakeup-prompt.js';
 import {
-  extractFallbackChangedFilesFromEvents,
   extractTurnTimeline,
   extractWorkTraceSteps,
   safeBuildTurnMessageMetadata,
   TOOL_ONLY_TURN_CONTENT,
 } from './turn-timeline.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
-
-function consumePendingForkMarker(
-  sessionsDir: string,
-  sandboxDir: string,
-  localFs: LocalFsPort,
-): { nativeSessionId?: string } | null {
-  try {
-    const resolvedRoot = localFs.realpath(path.resolve(sessionsDir));
-    const resolvedSandbox = path.resolve(sandboxDir);
-    const sbStat = localFs.lstat(resolvedSandbox);
-    if (sbStat.isSymbolicLink || !sbStat.isDirectory) {
-      return null;
-    }
-    const realSandbox = localFs.realpath(resolvedSandbox);
-    assertPathContained(resolvedRoot, realSandbox);
-    const markerPath = path.join(realSandbox, 'pending-fork.json');
-    const markerStat = localFs.lstat(markerPath);
-    if (markerStat.isSymbolicLink || !markerStat.isFile) {
-      return null;
-    }
-    const raw = localFs.readFileUtf8(markerPath);
-    localFs.unlink(markerPath);
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      const rec = parsed as Record<string, unknown>;
-      return typeof rec['nativeSessionId'] === 'string' && rec['nativeSessionId'].trim().length > 0
-        ? { nativeSessionId: rec['nativeSessionId'].trim() }
-        : {};
-    }
-    return {};
-  } catch {
-    return null;
-  }
-}
 
 export async function executeDirectSpecialistTurnImpl(
   ctx: DagOrchestratorContext,
@@ -155,32 +132,50 @@ export async function executeDirectSpecialistTurnImpl(
     if (isCancelled() || !ctx.isStoreOpen()) {
       return;
     }
-    const cleanDetail =
-      detail.trim().length > 0 ? detail.trim() : 'Specialist run did not complete.';
-    const metadata: MessageMetadata = {
-      adapterId: agent.adapterId,
-      ...(runId !== null ? { runId } : {}),
-      ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
-      ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
-      ...(effectiveReceipt !== undefined ? { routingReceipt: effectiveReceipt } : {}),
-    };
-    const sysMessage = ctx.messagesRepo.create({
-      channelId: rawChannel.id,
-      senderType: 'system',
-      senderAgentId: null,
-      content: `[system] ${agent.displayName} (${agent.adapterId}) failed: ${cleanDetail}`,
-      metadata,
-      createdAt: ctx.now(),
-    });
-    ctx.safePublish({
-      event_type: 'message.created',
-      workspace_id: rawChannel.workspaceId,
-      channel_id: rawChannel.id,
-      ...(runId !== null ? { run_id: runId } : {}),
-      payload: { message: sysMessage },
-    });
+    recordSpecialistFailure(
+      ctx,
+      rawChannel,
+      agent,
+      detail,
+      runId,
+      effectiveReceipt,
+      effectiveModel,
+      effectiveEffort,
+    );
   };
 
+  const group = ctx.currentGroup?.(rawChannel.workspaceId);
+  const managed = group?.classifierConfig.sources !== undefined;
+  if (
+    effectiveReceipt &&
+    (effectiveReceipt.selectedAdapterId !== agent.adapterId ||
+      effectiveReceipt.selectedModel !== (effectiveModel ?? null) ||
+      (managed &&
+        (group.revision !== effectiveReceipt.routingRevision ||
+          group.id !== effectiveReceipt.routingGroupId ||
+          (!effectiveReceipt.manualOverride && !matchesSource(group, agent)))))
+  ) {
+    publishSpecialistFailure('已暂停，模型或分工已更改，请确认后继续。', null);
+    return;
+  }
+  let step: DelegationStep | undefined;
+  const stillAuthorized = () => {
+    if (!managed) return true;
+    if (step && !currentStep(ctx, step) && !effectiveReceipt?.manualOverride) return false;
+    const now = ctx.currentGroup?.(rawChannel.workspaceId);
+    const fresh = ctx.rosterAgentsRepo.findById(agent.id);
+    return (
+      !!fresh?.enabled &&
+      now?.id === group.id &&
+      now.revision === group.revision &&
+      fresh.permissionMode === rosterAgent.permissionMode &&
+      fresh.model === rosterAgent.model &&
+      fresh.adapterId === rosterAgent.adapterId &&
+      (effectiveReceipt?.manualOverride || matchesSource(now, fresh)) &&
+      (!input.req.isVerificationTurn ||
+        reviewCandidates(now, [fresh], ctx.doctorSnapshot?.() ?? null).length > 0)
+    );
+  };
   const useWorktree =
     input.req.cwdOverride === undefined &&
     rawChannel.isolationMode === 'worktree' &&
@@ -292,7 +287,9 @@ export async function executeDirectSpecialistTurnImpl(
     }
   }
 
-  const isFreshCleanSession = input.req.freshCleanSession === true;
+  const isFreshCleanSession =
+    input.req.freshCleanSession === true ||
+    (managed && effectiveReceipt?.taskMessageId !== undefined);
   const sessionId = isFreshCleanSession
     ? buildVerificationSessionId(rawChannel.id, agent.id, ctx.idGenerator().slice(0, 12))
     : buildDirectSpecialistSessionId(rawChannel.id, agent.id, adapterOverride);
@@ -330,24 +327,39 @@ export async function executeDirectSpecialistTurnImpl(
     : loadMessagesAfter(ctx.messagesRepo, rawChannel.id, lastSeenMsgId);
   let maxInputMsgId =
     unseenMessages.length > 0 ? unseenMessages[unseenMessages.length - 1]!.id : lastSeenMsgId;
-  const promptMessages = hadPriorSession
-    ? unseenMessages.filter((m) => !(m.senderType === 'agent' && m.senderAgentId === agent.id))
-    : unseenMessages;
+  const taskId = effectiveReceipt?.taskMessageId;
+  const taskMessages =
+    managed && taskId ? taskMessagesFor(ctx.messagesRepo, rawChannel.id, taskId) : [];
+  if (managed && taskId && !taskMessages.some((m) => m.id === taskId)) {
+    publishSpecialistFailure('尚未找回原始任务，已暂停。', null);
+    return;
+  }
+  if (managed && input.req.isVerificationTurn && effectiveReceipt?.changeDigest) {
+    const source = taskMessages.find((m) => m.metadata.runId === effectiveReceipt?.reviewedRunId);
+    if (
+      changeDigest(ctx.localFs, effectiveCwd, source?.metadata.changedFiles ?? []) !==
+      effectiveReceipt.changeDigest
+    ) {
+      effectiveReceipt = { ...effectiveReceipt, reviewState: 'pending' };
+      publishSpecialistFailure('文件已变化，需要重新验证后复核。', null);
+      return;
+    }
+  }
+  const promptMessages = taskMessages.length
+    ? taskMessages
+    : hadPriorSession
+      ? unseenMessages.filter((m) => !(m.senderType === 'agent' && m.senderAgentId === agent.id))
+      : unseenMessages;
 
   const agentNamesById = new Map(ctx.rosterAgentsRepo.list().map((a) => [a.id, a.displayName]));
-  const buildDirectPrompt = (messages: readonly Message[]): string => {
-    if (input.req.overridePrompt !== undefined && input.req.overridePrompt.trim().length > 0) {
-      return input.req.overridePrompt;
-    }
-    if (messages.length === 1 && messages[0]!.senderType === 'user') {
-      return messages[0]!.content;
-    }
-    if (messages.length > 0) {
-      return buildDeltaTranscript(messages, agentNamesById);
-    }
-    return input.req.message?.content ?? 'Continue.';
-  };
-
+  const buildDirectPrompt = (messages: readonly Message[]) =>
+    input.req.overridePrompt?.trim()
+      ? input.req.overridePrompt
+      : messages.length === 1 && messages[0]?.senderType === 'user'
+        ? messages[0].content
+        : messages.length
+          ? buildDeltaTranscript(messages, agentNamesById)
+          : (input.req.message?.content ?? 'Continue.');
   const skillIds = input.req.skillIds ?? input.req.message?.metadata.mentionedSkillIds ?? [];
   const workspaceBound = effectiveCwd !== undefined;
 
@@ -356,6 +368,7 @@ export async function executeDirectSpecialistTurnImpl(
     resumeNativeSessionId: string | undefined,
     forkSession?: boolean,
     images?: readonly DriverImageAttachment[],
+    textOnly = false,
   ): Promise<{
     completion: DriverRunCompletion | null;
     runId: string | null;
@@ -363,26 +376,39 @@ export async function executeDirectSpecialistTurnImpl(
   }> => {
     let runId: string;
     try {
+      if (!stillAuthorized() || (managed && ctx.getRateLimitedRoleIds?.().has(agent.id)))
+        throw new Error('分工或可用状态已变化，请确认后继续。');
+      const scope = repairScope(ctx, input.req, taskMessages, effectiveCwd);
+      if (!directReadOnly)
+        step = beginStep(ctx, rawChannel.id, workspace.id, effectiveCwd, effectiveReceipt);
       const created = await ctx.driverRunService.create(
         {
           workspaceId: rawChannel.workspaceId,
           channelId: rawChannel.id,
           rosterAgentId: agent.id,
           adapterId: agent.adapterId,
-          sessionId,
+          sessionId: textOnly
+            ? buildVerificationSessionId(rawChannel.id, agent.id, ctx.idGenerator().slice(0, 12))
+            : sessionId,
+          ...(textOnly ? { disableAllTools: true } : {}),
           prompt,
           ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
-          ...(skillIds.length > 0 ? { skillIds } : {}),
+          ...(!textOnly && skillIds.length > 0 ? { skillIds } : {}),
           ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
           ...(forkSession === true ? { forkSession: true } : {}),
           ...(effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
           readOnly: directReadOnly,
+          ...(scope ? { allowPaths: scope } : {}),
           workspaceBound,
         },
         {
           mcpSessionRole: 'executor',
-          allowWholeWorkspace: !directReadOnly,
+          onProcessSpawned: (info) => {
+            if (step && ctx.isStoreOpen())
+              ctx.ledger?.advance(step, { processId: info.processRunId });
+          },
+          allowWholeWorkspace: !directReadOnly && !scope,
           isolationMode: effectiveIsolationMode,
           roleCode: agent.monogram ?? null,
           worktreeSnapshotId: directWorktreeSnapshotId,
@@ -394,8 +420,10 @@ export async function executeDirectSpecialistTurnImpl(
         },
       );
       runId = created.runId;
+      if (step) ctx.ledger?.advance(step, { driverRunId: runId });
       input.state.activeRunId = runId;
     } catch (err) {
+      closeStep(ctx, step);
       return {
         completion: null,
         runId: null,
@@ -403,31 +431,7 @@ export async function executeDirectSpecialistTurnImpl(
       };
     }
 
-    let onAbort: (() => void) | undefined;
-    if (input.controller.signal.aborted) {
-      void ctx.driverRunService.abort(runId).catch(() => {});
-    } else {
-      onAbort = () => {
-        void ctx.driverRunService.abort(runId).catch(() => {});
-      };
-      input.controller.signal.addEventListener('abort', onAbort, { once: true });
-    }
-
-    try {
-      const completion = await ctx.driverRunService.waitForRun(runId);
-      return { completion, runId, error: null };
-    } catch (err) {
-      return {
-        completion: null,
-        runId,
-        error: err instanceof Error ? err.message : String(err),
-      };
-    } finally {
-      input.state.activeRunId = null;
-      if (onAbort !== undefined) {
-        input.controller.signal.removeEventListener('abort', onAbort);
-      }
-    }
+    return waitForSpecialist(ctx, runId, input.state, input.controller.signal);
   };
 
   let recoveredFromStaleSession = false;
@@ -436,12 +440,56 @@ export async function executeDirectSpecialistTurnImpl(
     rawChannel.id,
     promptMessages,
   );
+  const evidence =
+    managed && input.req.isVerificationTurn && effectiveReceipt
+      ? await reviewEvidence(
+          ctx,
+          workspace.id,
+          rawChannel.id,
+          effectiveCwd,
+          effectiveReceipt,
+          taskMessages,
+        )
+      : '';
+  if (isCancelled()) return;
+  const design =
+    managed &&
+    directReadOnly &&
+    effectiveReceipt?.matchedRuleId === 'team_design' &&
+    !input.req.isVerificationTurn;
+  const prompt =
+    buildDirectPrompt(promptMessages) +
+    materials(promptMessages, directTurnImages) +
+    evidence +
+    (managed && !directReadOnly
+      ? '\n本轮只负责执行和自测。历史审核记录只作参考，独立复核由系统另行派发。不要代替复核者给出结论或输出审核状态标记。验证命令请单独运行，以便保留本轮证据。'
+      : '');
   let attempt = await runDirectAttempt(
-    buildDirectPrompt(promptMessages),
+    design
+      ? prompt +
+          '\n请交付可直接转交的方案正文。已有信息足够时直接回答，不必浏览工作区。如果工具被拒绝，不重试被拒操作。'
+      : prompt,
     effectiveInitialResumeId,
     pendingFork,
     directTurnImages,
   );
+
+  if (
+    design &&
+    !isCancelled() &&
+    attempt.completion?.status === 'completed' &&
+    !attempt.completion.text.trim()
+  ) {
+    // No executable work is replayed. The second turn has neither tools nor the first turn's private reasoning.
+    attempt = await runDirectAttempt(
+      prompt +
+        '\n上一轮没有输出方案正文。只根据用户已提供的内容给出可交接的方案，禁止使用工具或尝试被拒绝的操作。缺少必要信息时只回复 NEEDS_CONTEXT。',
+      undefined,
+      undefined,
+      directTurnImages,
+      true,
+    );
+  }
 
   const persistAbortedNativeSession = (completion: DriverRunCompletion | null): void => {
     if (ctx.isDisposed() || !ctx.isStoreOpen() || completion === null) {
@@ -461,10 +509,12 @@ export async function executeDirectSpecialistTurnImpl(
   };
 
   if (isCancelled()) {
+    closeStep(ctx, step, true);
     persistAbortedNativeSession(attempt.completion);
     return;
   }
   if (attempt.completion === null) {
+    closeStep(ctx, step, true);
     publishSpecialistFailure(attempt.error ?? 'Failed to start Specialist CLI run.', attempt.runId);
     return;
   }
@@ -491,7 +541,9 @@ export async function executeDirectSpecialistTurnImpl(
     }
 
     recoveredFromStaleSession = true;
-    const fullMessages = loadMessagesAfter(ctx.messagesRepo, rawChannel.id, 0);
+    const fullMessages = managed
+      ? taskMessages
+      : loadMessagesAfter(ctx.messagesRepo, rawChannel.id, 0);
     maxInputMsgId = fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
     const fullDirectImages = resolveTurnImagesFromAttachments(
       ctx.channelAttachments,
@@ -506,6 +558,7 @@ export async function executeDirectSpecialistTurnImpl(
     );
 
     if (isCancelled()) {
+      closeStep(ctx, step, true);
       persistAbortedNativeSession(attempt.completion);
       return;
     }
@@ -519,6 +572,13 @@ export async function executeDirectSpecialistTurnImpl(
   }
 
   const completion = attempt.completion;
+  if (completion.status !== 'completed')
+    closeStep(
+      ctx,
+      step,
+      ctx.channelsRepo.findById(rawChannel.id)?.type === 'planner' &&
+        input.controller.signal.aborted,
+    );
   if (completion.status !== 'completed') {
     if (completion.failureReason === 'rate_limited') {
       ctx.recordRateLimitedRole(agent.id);
@@ -540,45 +600,73 @@ export async function executeDirectSpecialistTurnImpl(
   }
 
   const trimmedText = completion.text.trim();
+  if (design && (!trimmedText || /^NEEDS_CONTEXT\b/.test(trimmedText))) {
+    publishSpecialistFailure(
+      '没有获得方案正文。请补充信息或重新生成方案后再继续。',
+      completion.runId,
+    );
+    return;
+  }
   const traceRepoPath = effectiveCwd ?? workspace.repoPath ?? null;
   const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
   const { timeline, durationMs } = extractTurnTimeline(completion.events, {
     repoPath: traceRepoPath,
   });
   let createdMessageId: number | null = null;
-  if (trimmedText.length > 0 || timeline.length > 0 || workTraceSteps.length > 0) {
+  if (managed || trimmedText.length > 0 || timeline.length > 0 || workTraceSteps.length > 0) {
     const thinking = extractThinkingText(completion.events);
     const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
-    const roleCode = agent.monogram?.trim() ? agent.monogram.trim() : null;
-    const lastTurnChangedFilesGetter = ctx.getLastTurnChangedFiles();
-    let changedFiles: readonly MessageChangedFileRef[] = [];
-    if (
-      !directReadOnly &&
-      lastTurnChangedFilesGetter !== undefined &&
-      workspace.kind !== 'virtual'
-    ) {
-      try {
-        changedFiles = await lastTurnChangedFilesGetter({
-          workspaceId: rawChannel.workspaceId,
-          channelId: rawChannel.id,
-          runId: completion.runId,
-          roleCode,
-        });
-      } catch {
-        changedFiles = [];
-      }
-    } else if (!directReadOnly && workspace.kind !== 'virtual') {
-      changedFiles = extractFallbackChangedFilesFromEvents(
-        completion.events,
-        traceRepoPath,
-        roleCode,
-      );
+    let changedFiles = await specialistChanges(
+      ctx,
+      rawChannel,
+      workspace,
+      agent,
+      completion,
+      traceRepoPath,
+      directReadOnly,
+    );
+    if (isCancelled()) {
+      closeStep(ctx, step, true);
+      return;
+    }
+    if (!stillAuthorized()) {
+      if (effectiveReceipt) effectiveReceipt = { ...effectiveReceipt, reviewState: 'pending' };
+      closeStep(ctx, step, true);
+      publishSpecialistFailure('分工已变化，本次结果未确认。请检查当前文件。', completion.runId);
+      return;
     }
     const isToolOnly = trimmedText.length === 0;
     const toolCallCount =
       timeline.filter((item) => item.kind === 'tool_call').length || workTraceSteps.length;
     const finalContent = isToolOnly ? TOOL_ONLY_TURN_CONTENT(toolCallCount) : trimmedText;
     const resolvedModelMeta = effectiveModel ?? agent.model ?? undefined;
+    if (managed && effectiveReceipt) {
+      effectiveReceipt = { ...effectiveReceipt, evidenceIds: taskMessages.map((m) => m.id) };
+      if (effectiveReceipt.repairOf)
+        changedFiles = combinedFiles(
+          changedFiles,
+          taskMessages.find((m) => m.metadata.runId === effectiveReceipt?.repairOf)?.metadata
+            .changedFiles,
+        );
+      if (input.req.isVerificationTurn) {
+        effectiveReceipt = assessReview(
+          ctx,
+          effectiveReceipt,
+          taskMessages,
+          trimmedText,
+          effectiveCwd,
+        );
+      } else if (!directReadOnly) {
+        const digest = changeDigest(ctx.localFs, effectiveCwd, changedFiles);
+        const typo = isDocumentTypo(changedFiles, input.req.message?.content);
+        effectiveReceipt = {
+          ...effectiveReceipt,
+          reviewState: typo && digest && !effectiveReceipt.repairOf ? 'exempt' : 'pending',
+          verification: effectiveReceipt.repairOf ? 'unknown' : effectiveReceipt.verification,
+          changeDigest: digest,
+        };
+      }
+    }
     const legacyBase: MessageMetadata = {
       runId: completion.runId,
       adapterId: completion.adapterId,
@@ -609,6 +697,7 @@ export async function executeDirectSpecialistTurnImpl(
       metadata,
       createdAt: ctx.now(),
     });
+    closeStep(ctx, step);
     createdMessageId = agentMessage.id;
     ctx.safePublish({
       event_type: 'message.created',
@@ -619,64 +708,41 @@ export async function executeDirectSpecialistTurnImpl(
       payload: { message: agentMessage },
     });
     maybeAutoTitlePlannerChannel(ctx, rawChannel.id);
+    if (managed && effectiveReceipt?.isVerificationTurn)
+      repairReview(ctx, rawChannel, taskMessages, agentMessage, effectiveCwd);
+    if (managed && effectiveReceipt)
+      completeLocalReview(ctx, rawChannel, taskMessages, effectiveReceipt);
 
     if (
       !directReadOnly &&
       !input.req.isVerificationTurn &&
-      input.req.verifyReviewerAgent !== undefined &&
-      input.req.verifyReviewerAgent !== null &&
-      input.req.verifyReviewerAgent.id !== agent.id
+      effectiveReceipt?.reviewState !== 'exempt' &&
+      (managed || (input.req.verifyReviewerAgent && input.req.verifyReviewerAgent.id !== agent.id))
     ) {
-      const freshReviewer = ctx.rosterAgentsRepo.findById(input.req.verifyReviewerAgent.id);
-      if (freshReviewer !== null && freshReviewer.enabled) {
-        const changedListText =
-          changedFiles.length > 0
-            ? changedFiles
-                .map((f) => `- [${f.status}] ${f.path} (+${f.added}/-${f.removed})`)
-                .join('\n')
-            : '- （本轮未检测到工作区 Git Diff 变更，请结合执行摘要审阅）';
-        const verifyPrompt = [
-          '[Maker-Checker 独立只读代码审核]',
-          `请以严格只读视角，独立复核「${agent.displayName}（${agent.adapterId}${resolvedModelMeta ? ` · ${resolvedModelMeta}` : ''}）」刚完成的执行结果。`,
-          '',
-          '### 原始需求',
-          (input.req.message?.content ?? '（见最新变更）').slice(0, 2000),
-          '',
-          '### 变更文件清单',
-          changedListText,
-          '',
-          '### 执行角色产出摘要',
-          finalContent.slice(0, 3000),
-          '',
-          '### 审核要求',
-          '你处于强制只读模式（严禁修改文件）。请检查需求符合度、边界条件、安全隐患、并发竞态与测试覆盖，按 Blocker / Major / Minor 列出具体问题与文件路径行号；若无阻塞缺陷请明确给出「审核通过」。',
-        ].join('\n');
-
-        const verifyReceipt = TaskRoutingReceiptSchema.parse({
-          routingGroupId: effectiveReceipt?.routingGroupId ?? null,
-          tier: effectiveReceipt?.tier ?? 'L1',
-          matchedRuleId: effectiveReceipt?.matchedRuleId ?? null,
-          matchedRuleIndex: effectiveReceipt?.matchedRuleIndex ?? null,
-          matchedRuleName: effectiveReceipt?.matchedRuleName ?? null,
-          executionMode: 'direct_specialist',
-          selectedRoleId: freshReviewer.id,
-          selectedRoleName: freshReviewer.displayName,
-          selectedRoleMonogram: freshReviewer.monogram ?? null,
-          selectedAdapterId: freshReviewer.adapterId,
-          selectedModel: freshReviewer.model ?? null,
-          selectedEffort: freshReviewer.reasoningEffort ?? null,
-          readOnly: true,
-          usedFallbackFromRoleId: null,
-          usedFallbackReason: null,
-          verifyReviewerRoleId: null,
-          verifyReviewerRoleName: null,
-          isVerificationTurn: true,
-          difficulty: effectiveReceipt?.difficulty ?? null,
-          category: 'code_review',
-          isCrossDomainMultiStep: false,
-          reason: `独立只读代码审核（复核「${agent.displayName}」的改动）`,
-          latencyMs: 0,
-        });
+      const chosen = input.req.verifyReviewerAgent;
+      const freshReviewer = managed
+        ? reviewCandidates(
+            group,
+            ctx.rosterAgentsRepo.list(),
+            ctx.doctorSnapshot?.() ?? null,
+            ctx.getRateLimitedRoleIds?.(),
+          ).find((a) => a.id !== agent.id)
+        : chosen
+          ? ctx.rosterAgentsRepo.findById(chosen.id)
+          : null;
+      if (
+        freshReviewer?.enabled &&
+        (managed ||
+          (freshReviewer.adapterId === chosen?.adapterId && freshReviewer.model === chosen.model))
+      ) {
+        const review = independentReview(
+          rawChannel,
+          freshReviewer,
+          agentMessage,
+          input.req.message,
+          taskMessages,
+          managed,
+        );
         ctx.safePublish({
           event_type: 'routing.decided',
           workspace_id: rawChannel.workspaceId,
@@ -685,19 +751,10 @@ export async function executeDirectSpecialistTurnImpl(
             workspaceId: rawChannel.workspaceId,
             channelId: rawChannel.id,
             messageId: createdMessageId,
-            receipt: verifyReceipt,
+            receipt: review.routingReceipt,
           },
         });
-        input.state.pendingDirectTurns.unshift({
-          channel: rawChannel,
-          agent: freshReviewer,
-          readOnlyOverride: true,
-          isVerificationTurn: true,
-          freshCleanSession: true,
-          overridePrompt: verifyPrompt,
-          routingReceipt: verifyReceipt,
-          verifyReviewerAgent: null,
-        });
+        input.state.pendingDirectTurns.unshift(review);
       }
     }
   }

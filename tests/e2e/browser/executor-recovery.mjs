@@ -342,6 +342,67 @@ try {
   await page.screenshot({ path: path.join(OUT_DIR, '03-pi-retry-success.png'), fullPage: true });
   report.checks.push('one-click Pi retry persists override and executes through Pi');
 
+  // The same blocked default must not prevent a turn with an authorized Pi executor.
+  const pi = await d.api('POST', '/api/roster-agents', {
+    displayName: 'Pi 文档执行',
+    adapterId: 'pi',
+    canDelegate: false,
+    permissionMode: 'workspace_write',
+  });
+  assert.equal(pi.status, 201, pi.text);
+  const worker = pi.json.agent;
+  const lead = roster.json.agents.find((a) => a.enabled && a.canDelegate);
+  const configured = await d.api('PUT', '/api/routing-groups/active', {
+    workspaceId: wsId,
+    name: '自动派工回归',
+    mainPlannerRoleId: lead.id,
+    classifierConfig: {
+      mode: 'cli_rpc',
+      model: null,
+      confidenceThreshold: 0.45,
+      sources: [
+        { roleId: lead.id, adapterId: 'codex', model: null },
+        { roleId: worker.id, adapterId: 'pi', model: null },
+      ],
+    },
+    candidateRolePoolIds: [worker.id],
+    rules: [
+      {
+        id: 'team_execute',
+        priority: 1,
+        name: '文档快修',
+        conditions: [{ kind: 'category', values: ['docs_ops', 'quick_edit'] }],
+        targetRoleIds: [worker.id],
+        executionMode: 'direct_specialist',
+      },
+    ],
+  });
+  assert.equal(configured.status, 200, configured.text);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#left-sidebar .ws-header').first().waitFor({ state: 'visible' });
+  await newChannel(page);
+  await page.locator('.composer-role-trigger', { hasText: '自动派工' }).waitFor({ timeout: 12000 });
+  const task = '把文档里的错字改好';
+  await page.locator('#composer-input').fill(task);
+  await page.locator('#composer-mount button', { hasText: '发送' }).click();
+  await page
+    .locator('#center-stream', { hasText: 'Hello from fake-pi' })
+    .waitFor({ timeout: 20000 });
+  await waitForGlobalIdle(page);
+  const latest = (await d.api('GET', `/api/workspaces/${wsId}/channels`)).json.channels.at(-1);
+  const history = (await d.api('GET', `/api/channels/${latest.id}/messages?limit=50`)).json
+    .messages;
+  assert.equal(history.filter((m) => m.senderType === 'user' && m.content === task).length, 1);
+  assert.deepEqual(
+    history.filter((m) => m.senderType === 'agent').map((m) => m.metadata.adapterId),
+    ['pi'],
+  );
+  assert.equal(
+    history.find((m) => m.senderType === 'agent').metadata.routingReceipt.selectedRoleId,
+    worker.id,
+  );
+  report.checks.push('blocked Codex default permits exactly one automatic Pi execution');
+
   assert.deepEqual(pageErrors, [], `Page errors: ${pageErrors.join(' | ')}`);
   assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join(' | ')}`);
   report.status = 'pass';

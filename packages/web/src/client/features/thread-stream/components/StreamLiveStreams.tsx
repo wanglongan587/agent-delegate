@@ -110,7 +110,7 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
     liveChannelReceipt?.selectedRoleName ?? activeRole?.displayName ?? '智能体';
   const pendingRoleMono = (
     liveChannelReceipt?.selectedRoleMonogram ??
-    activeRole?.monogram ??
+    (liveChannelReceipt ? undefined : activeRole?.monogram) ??
     pendingRoleName.slice(0, 2)
   ).toUpperCase();
 
@@ -205,7 +205,7 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
           liveChannelReceipt?.selectedRoleName ?? activeRole?.displayName ?? '智能体';
         const liveBylineMono = (
           liveChannelReceipt?.selectedRoleMonogram ??
-          activeRole?.monogram ??
+          (liveChannelReceipt ? undefined : activeRole?.monogram) ??
           liveBylineName.slice(0, 2)
         ).toUpperCase();
 
@@ -223,7 +223,10 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
         const liveGroupSpeakerMono = liveGroupSpeaker
           ? (liveGroupSpeaker.monogram ?? liveGroupSpeaker.displayName.slice(0, 2)).toUpperCase()
           : '??';
+        const team = liveChannelReceipt?.matchedRuleId?.startsWith('team_') === true;
         const streamRecoveryEngine =
+          !team &&
+          !liveChannelReceipt?.isVerificationTurn &&
           isStreamFailure &&
           streamFailurePresentation?.category !== 'workspace_guard' &&
           driversModels !== null
@@ -388,6 +391,7 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                     seg.chunks.length > 0 ? (
                     <div className="turn-body">
                       <FailureDiagnosticCard
+                        team={team}
                         presentation={streamFailurePresentation}
                         rawError={stream.errorMessage ?? '本轮执行失败，请重试。'}
                       />
@@ -398,6 +402,7 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                     isStreamFailure && streamFailurePresentation !== null ? (
                       <div className="turn-body">
                         <FailureDiagnosticCard
+                          team={team}
                           presentation={streamFailurePresentation}
                           rawError={stream.errorMessage ?? '本轮执行失败，请重试。'}
                         />
@@ -438,7 +443,7 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                           </span>
                         </Button>
                       ) : null}
-                      {latestUserMsg !== null ? (
+                      {!liveChannelReceipt?.isVerificationTurn && latestUserMsg !== null ? (
                         <Button
                           size="sm"
                           variant="ghost"

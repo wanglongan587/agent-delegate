@@ -65,6 +65,11 @@ export const PLANNER_NO_REPO_NOTICE_CONTENT =
   '当前工作空间未绑定 Git 仓库（免仓库空间），无法使用 DAG 规划创建执行计划。请在工作空间设置中绑定 Git 仓库路径，或切换到已绑定 Git 仓库的工作空间后重试（DAG planning requires a Git repository workspace）。本次未创建任何计划。';
 
 export interface DagOrchestratorOptions {
+  readonly reviewDiff?: import('../../ports/worktree.js').DiffRevertServicePort['getScopedDiff'];
+  readonly ledger?: import('../../ports/delegation.js').DelegationLedger;
+  readonly processAlive?: (pid: number) => boolean;
+  readonly currentGroup?: (workspaceId: string) => TaskRoutingGroup | null;
+  readonly doctorSnapshot?: () => import('@agent-delegate/contracts').DoctorReport | null;
   readonly store: SqliteStoreLike;
   readonly workspacesRepo: WorkspacesRepository;
   readonly rosterAgentsRepo: RosterAgentsRepository;
@@ -110,6 +115,7 @@ export interface DagOrchestratorOptions {
 }
 
 export interface EnqueueWakeupInput {
+  readonly handoffOnly?: boolean;
   readonly plannerChannelId: string;
   readonly trigger: PlannerWakeupTrigger;
   readonly planId?: string | null;
@@ -179,6 +185,8 @@ export interface StartingSubtaskExecution {
 }
 
 export interface WakeupChannelState {
+  handoffOnly?: boolean;
+  resumeAfterHandoff?: boolean;
   generation: number;
   debounceTimer: NodeJS.Timeout | null;
   inFlightPromise: Promise<void> | null;
@@ -205,6 +213,11 @@ export interface WakeupChannelState {
 }
 
 export interface DagOrchestratorContext {
+  readonly reviewDiff?: import('../../ports/worktree.js').DiffRevertServicePort['getScopedDiff'];
+  readonly ledger?: import('../../ports/delegation.js').DelegationLedger;
+  readonly processAlive?: (pid: number) => boolean;
+  readonly currentGroup?: (workspaceId: string) => TaskRoutingGroup | null;
+  readonly doctorSnapshot?: () => import('@agent-delegate/contracts').DoctorReport | null;
   readonly store: SqliteStoreLike;
   readonly workspacesRepo: WorkspacesRepository;
   readonly rosterAgentsRepo: RosterAgentsRepository;
@@ -245,11 +258,13 @@ export interface DagOrchestratorContext {
       }) => Promise<readonly MessageChangedFileRef[]>)
     | undefined;
   readonly safePublish: (input: Parameters<EventBus['publish']>[0]) => void;
+  readonly enqueueDirectSpecialistTurn?: (input: DirectSpecialistTurnInput) => void;
   readonly enqueueWakeup: (input: EnqueueWakeupInput) => void;
   readonly scheduleAsyncReschedule: () => void;
   readonly scheduleReadySubtasks: (planId: string) => Promise<string[]>;
   readonly notifyChannelTurnIdleIfReady: (channelId: string) => void;
   readonly invalidateCodexQuotaCache: () => void;
+  readonly getRateLimitedRoleIds?: () => ReadonlySet<string>;
   readonly recordRateLimitedRole: (roleId: string) => void;
   readonly isPlannerCompatibleAdapter: (adapterId: AdapterId) => boolean;
   readonly isSubtaskActive: (subtaskId: string) => boolean;
@@ -330,7 +345,13 @@ export function buildVerificationSessionId(
   const validChannelId = EntityIdSchema.parse(channelId);
   const validAgentId = EntityIdSchema.parse(agentId);
   const cleanNonce = nonce.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'v1';
-  return buildBoundedSessionId('ver', [validChannelId, validAgentId, cleanNonce]);
+  // Leave room for deep CLI cache and Git snapshot paths on Windows.
+  const id = crypto
+    .createHash('sha256')
+    .update(JSON.stringify([validChannelId, validAgentId, cleanNonce]))
+    .digest('hex')
+    .slice(0, 32);
+  return SafeSessionIdSchema.parse('ver_' + id);
 }
 
 /**

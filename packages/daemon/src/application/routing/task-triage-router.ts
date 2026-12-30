@@ -1,7 +1,9 @@
+import { matchesSource, reviewCandidates } from './delegation-policy.js';
 import {
   type AdapterId,
   clampEffortToSupported,
   type DoctorReport,
+  getEngineAvailability,
   type DriversModelsResponse,
   type PlannerChannel,
   type ReasoningEffort,
@@ -19,7 +21,7 @@ import {
   resolveOpenAiChatCompletionsUrl,
   resolveOpenAiEndpointApiKey,
 } from '../../domain/routing/magpie-endpoint.js';
-import { inferModelFamily, type ModelFamily } from '../../domain/routing/model-family.js';
+import { DaemonServiceError } from '../../ports/service-errors.js';
 import {
   classifyPromptHeuristically,
   estimateMessageTokens,
@@ -272,9 +274,48 @@ export class TaskTriageRouter {
   async triage(input: TaskTriageInput): Promise<TaskTriageDecision> {
     const startMs = Date.now();
     const rosterById = new Map<string, RosterAgent>(input.rosterAgents.map((a) => [a.id, a]));
-    const enabledAgents = input.rosterAgents.filter((a) => a.enabled);
+    const unavailable = (name: string): never => {
+      throw new DaemonServiceError(
+        409,
+        'ROUTING_UNAVAILABLE',
+        `「${name}」没有可用的授权候选，请检查模型、权限、登录状态或额度。已保留请求。`,
+      );
+    };
+    const readOnlyRequest =
+      /只(?:读|排查|分析|查|诊断)|先查[，, ]*别改|不要改代码|不改代码|(?:不要|别|禁止|不得)修改(?:文件|代码)|别改代码|read.only|do not (?:edit|modify)/i.test(
+        input.prompt,
+      );
+    const needsWrite =
+      !readOnlyRequest &&
+      /补.*测试|写.*测试|开发|实现|修复|改好|修改|修好|implement|write tests|fix\b/i.test(
+        input.prompt,
+      );
+    const select = (ids: readonly string[], name: string, planner = false, write = false) => {
+      const candidates = new Map(rosterById);
+      for (const [id, agent] of candidates) {
+        const adapterId = input.adapterOverride ?? agent.adapterId;
+        const probe = input.driversModels?.engines.find((e) => e.adapterId === adapterId);
+        if (
+          !matchesSource(group, agent) ||
+          (planner && (!agent.canDelegate || !supportsPlannerMcp(adapterId, input.doctorReport))) ||
+          (write && agent.permissionMode === 'readonly_review') ||
+          (probe && !getEngineAvailability(probe).usable)
+        )
+          candidates.delete(id);
+        else if (adapterId !== agent.adapterId) candidates.set(id, { ...agent, adapterId });
+      }
+      const chosen = resolveTargetRoleFromChain(
+        ids,
+        candidates,
+        input.doctorReport,
+        input.rateLimitedRoleIds,
+      );
+      if (!chosen) return unavailable(name);
+      return { ...chosen, agent: rosterById.get(chosen.agent.id)! };
+    };
     const group = input.routingGroup;
 
+    const managed = group.classifierConfig.sources !== undefined;
     const resolveVerifyReviewer = (
       reviewerId: string | null | undefined,
       primaryAgent: RosterAgent,
@@ -286,29 +327,7 @@ export class TaskTriageRouter {
       if (configured === undefined || !configured.enabled || configured.id === primaryAgent.id) {
         return null;
       }
-      const effectiveAdapter = input.adapterOverride ?? primaryAgent.adapterId;
-      const adapterChanged = effectiveAdapter !== primaryAgent.adapterId;
-      const effectiveModel =
-        input.modelOverride ?? (adapterChanged ? null : (primaryAgent.model ?? null));
-      const primaryFamily: ModelFamily = inferModelFamily(effectiveAdapter, effectiveModel);
-      const configuredFamily = inferModelFamily(configured.adapterId, configured.model ?? null);
-      if (configuredFamily !== primaryFamily) {
-        return configured;
-      }
-      const crossFamilyCandidate =
-        enabledAgents.find(
-          (candidate) =>
-            candidate.id !== primaryAgent.id &&
-            (candidate.permissionMode ?? 'workspace_write') === 'readonly_review' &&
-            inferModelFamily(candidate.adapterId, candidate.model ?? null) !== primaryFamily,
-        ) ??
-        enabledAgents.find(
-          (candidate) =>
-            candidate.id !== primaryAgent.id &&
-            !candidate.canDelegate &&
-            inferModelFamily(candidate.adapterId, candidate.model ?? null) !== primaryFamily,
-        );
-      return crossFamilyCandidate ?? configured;
+      return configured;
     };
 
     const buildDecision = (params: {
@@ -335,11 +354,34 @@ export class TaskTriageRouter {
         input.adapterOverride ??
         (useChannelOverrides ? input.channel?.sessionAdapterOverride : null) ??
         params.agent.adapterId;
+      const status = input.doctorReport?.adapters.find((e) => e.adapterId === effectiveAdapter);
+      const probe = input.driversModels?.engines.find((e) => e.adapterId === effectiveAdapter);
+      if (
+        (status && !getEngineAvailability(status).usable) ||
+        (probe && !getEngineAvailability(probe).usable) ||
+        input.rateLimitedRoleIds?.has(params.agent.id)
+      )
+        return unavailable(params.agent.displayName);
       const adapterChanged = effectiveAdapter !== params.agent.adapterId;
       const effectiveModel =
         input.modelOverride ??
         (useChannelOverrides ? input.channel?.sessionModelOverride : null) ??
         (adapterChanged ? null : (params.agent.model ?? null));
+      const manual =
+        (params.tier === 'L0' &&
+          (input.explicitRoleId === params.agent.id ||
+            input.mentionedAgentIds?.includes(params.agent.id))) ||
+        input.adapterOverride != null ||
+        input.modelOverride != null;
+      if (
+        managed &&
+        (!manual || params.executionMode === 'planner_dag') &&
+        (!matchesSource(group, params.agent) ||
+          effectiveAdapter !== params.agent.adapterId ||
+          effectiveModel !== (params.agent.model ?? null))
+      ) {
+        return unavailable('所选模型不在当前分工内');
+      }
       const rawDesiredEffort =
         input.effortOverride ??
         (useChannelOverrides ? input.channel?.sessionEffortOverride : null) ??
@@ -357,9 +399,24 @@ export class TaskTriageRouter {
           ? 'direct_specialist'
           : params.executionMode;
       const readOnly =
+        readOnlyRequest ||
         effectiveExecutionMode === 'planner_dag' ||
         (params.agent.permissionMode ?? 'workspace_write') === 'readonly_review';
       const allowPostVerify = !(effectiveExecutionMode === 'direct_specialist' && readOnly);
+      const reviewer = managed
+        ? (reviewCandidates(
+            group,
+            input.rosterAgents,
+            input.doctorReport,
+            input.rateLimitedRoleIds,
+          ).find(
+            (a) =>
+              a.id !== params.agent.id &&
+              !input.driversModels?.engines.some(
+                (e) => e.adapterId === a.adapterId && !getEngineAvailability(e).usable,
+              ),
+          ) ?? null)
+        : params.verifyReviewer;
       const latencyMs = Math.max(0, Date.now() - startMs);
       const effectiveReason = hasTurnOverride
         ? `${params.reason} · 本轮按手选引擎/模型执行`
@@ -367,6 +424,8 @@ export class TaskTriageRouter {
 
       const receipt = TaskRoutingReceiptSchema.parse({
         routingGroupId: group.id,
+        routingRevision: group.revision,
+        ...(managed && allowPostVerify ? { reviewState: 'pending' } : {}),
         tier: params.tier,
         matchedRuleId: params.matchedRuleId,
         matchedRuleIndex: params.matchedRuleIndex,
@@ -378,14 +437,12 @@ export class TaskTriageRouter {
         selectedAdapterId: effectiveAdapter,
         selectedModel: effectiveModel,
         selectedEffort: effectiveEffort,
-        ...(hasTurnOverride ? { manualOverride: true } : {}),
+        ...(hasTurnOverride || (managed && manual) ? { manualOverride: true } : {}),
         readOnly,
         usedFallbackFromRoleId: params.usedFallbackFromRoleId,
         usedFallbackReason: params.usedFallbackReason,
-        verifyReviewerRoleId: allowPostVerify ? (params.verifyReviewer?.id ?? null) : null,
-        verifyReviewerRoleName: allowPostVerify
-          ? (params.verifyReviewer?.displayName ?? null)
-          : null,
+        verifyReviewerRoleId: allowPostVerify ? (reviewer?.id ?? null) : null,
+        verifyReviewerRoleName: allowPostVerify ? (reviewer?.displayName ?? null) : null,
         isVerificationTurn: false,
         difficulty: params.classification?.difficulty ?? null,
         category: params.classification?.category ?? null,
@@ -400,12 +457,13 @@ export class TaskTriageRouter {
         executionMode: effectiveExecutionMode,
         effectiveEffort,
         readOnly,
-        verifyReviewerAgent: allowPostVerify ? params.verifyReviewer : null,
+        verifyReviewerAgent: allowPostVerify ? reviewer : null,
       };
     };
 
     for (const mentionedId of input.mentionedAgentIds ?? []) {
       const mentioned = rosterById.get(mentionedId);
+      if (!mentioned?.enabled) return unavailable('指定角色');
       if (mentioned !== undefined && mentioned.enabled) {
         const isMainPlanner =
           mentioned.id === group.mainPlannerRoleId &&
@@ -431,11 +489,23 @@ export class TaskTriageRouter {
     const lockedRoleId = input.explicitRoleId ?? input.channel?.defaultRoleId ?? null;
     if (lockedRoleId !== null) {
       const locked = rosterById.get(lockedRoleId);
+      if (!locked?.enabled) return unavailable('固定角色');
+      const lead =
+        input.explicitRoleId == null &&
+        input.channel?.plannerAgentId === locked.id &&
+        locked.canDelegate &&
+        !readOnlyRequest;
+      if (
+        lead &&
+        (!supportsPlannerMcp(input.adapterOverride ?? locked.adapterId, input.doctorReport) ||
+          !matchesSource(group, locked))
+      )
+        return unavailable('主 Agent');
       if (locked !== undefined && locked.enabled) {
         return buildDecision({
           tier: 'L0',
           agent: locked,
-          executionMode: 'direct_specialist',
+          executionMode: lead ? 'planner_dag' : 'direct_specialist',
           effortOverride: null,
           matchedRuleId: null,
           matchedRuleIndex: null,
@@ -444,7 +514,9 @@ export class TaskTriageRouter {
           usedFallbackReason: null,
           verifyReviewer: null,
           classification: null,
-          reason: `本线程已锁定直连角色「${locked.displayName}」`,
+          reason: lead
+            ? `由「${locked.displayName}」主导并委派`
+            : `本线程已锁定直连角色「${locked.displayName}」`,
           applyChannelOverrides:
             input.channel?.defaultRoleId !== null && input.channel?.defaultRoleId === locked.id,
         });
@@ -469,13 +541,12 @@ export class TaskTriageRouter {
       { deterministicRulesOnly: true },
     );
     if (detMatch !== null) {
-      const resolved = resolveTargetRoleFromChain(
+      const resolved = select(
         detMatch.rule.targetRoleIds,
-        rosterById,
-        input.doctorReport,
-        input.rateLimitedRoleIds,
+        detMatch.rule.name,
+        detMatch.rule.executionMode === 'planner_dag',
       );
-      if (resolved !== null) {
+      {
         const canRunPlannerDag =
           resolved.agent.canDelegate &&
           supportsPlannerMcp(resolved.agent.adapterId, input.doctorReport);
@@ -486,7 +557,7 @@ export class TaskTriageRouter {
         return buildDecision({
           tier: 'L0',
           agent: resolved.agent,
-          executionMode: execMode,
+          executionMode: readOnlyRequest ? 'direct_specialist' : execMode,
           effortOverride: detMatch.rule.effortOverride,
           matchedRuleId: detMatch.rule.id,
           matchedRuleIndex: detMatch.ruleIndex,
@@ -500,8 +571,23 @@ export class TaskTriageRouter {
       }
     }
 
-    const l2Result = await this.tryL2Classify(input.prompt, group, input.driversModels);
-    const heuristic = classifyPromptHeuristically(input.prompt, candidatePaths, hasImage);
+    const diagnosis = /根因|疑难|定位|排查|查明|诊断|root cause|diagnose/i.test(input.prompt);
+    const heuristic: HeuristicTaskClassification =
+      managed && (diagnosis || readOnlyRequest)
+        ? {
+            category: 'solution_design',
+            difficulty: 'hard',
+            confidence: 0.95,
+            isCrossDomainMultiStep: needsWrite,
+            reason: needsWrite ? '先诊断再委派执行和验证' : '只读诊断',
+          }
+        : classifyPromptHeuristically(input.prompt, candidatePaths, hasImage);
+    const simpleLocal =
+      heuristic.difficulty === 'simple' && heuristic.confidence >= 0.74 && !hasImage;
+    const l2Result =
+      managed || simpleLocal
+        ? null
+        : await this.tryL2Classify(input.prompt, group, input.driversModels);
     const effectiveClassification: HeuristicTaskClassification =
       l2Result !== null
         ? {
@@ -530,17 +616,21 @@ export class TaskTriageRouter {
         (matched.rule.executionMode === 'auto_by_scope' &&
           effectiveClassification.isCrossDomainMultiStep);
 
-      const targetChain = wantPlannerDag
-        ? [group.mainPlannerRoleId, ...group.fallbackPlannerRoleIds, ...matched.rule.targetRoleIds]
-        : matched.rule.targetRoleIds;
-
-      const resolved = resolveTargetRoleFromChain(
+      const targetChain =
+        wantPlannerDag && matched.rule.executionMode === 'auto_by_scope'
+          ? [group.mainPlannerRoleId, ...group.fallbackPlannerRoleIds]
+          : matched.rule.targetRoleIds;
+      const resolved = select(
         targetChain,
-        rosterById,
-        input.doctorReport,
-        input.rateLimitedRoleIds,
+        matched.rule.name,
+        wantPlannerDag,
+        !wantPlannerDag &&
+          needsWrite &&
+          !['solution_design', 'code_review', 'plan_review'].includes(
+            effectiveClassification.category,
+          ),
       );
-      if (resolved !== null) {
+      {
         const canRunPlannerDag =
           resolved.agent.canDelegate &&
           supportsPlannerMcp(resolved.agent.adapterId, input.doctorReport);
@@ -549,7 +639,7 @@ export class TaskTriageRouter {
         return buildDecision({
           tier: tierUsed,
           agent: resolved.agent,
-          executionMode: execMode,
+          executionMode: readOnlyRequest ? 'direct_specialist' : execMode,
           effortOverride: matched.rule.effortOverride,
           matchedRuleId: matched.rule.id,
           matchedRuleIndex: matched.ruleIndex,
@@ -564,13 +654,12 @@ export class TaskTriageRouter {
     }
 
     if (effectiveClassification.isCrossDomainMultiStep) {
-      const plannerResolved = resolveTargetRoleFromChain(
+      const plannerResolved = select(
         [group.mainPlannerRoleId, ...group.fallbackPlannerRoleIds],
-        rosterById,
-        input.doctorReport,
-        input.rateLimitedRoleIds,
+        '主规划器',
+        true,
       );
-      if (plannerResolved !== null) {
+      {
         const canRunPlannerDag =
           plannerResolved.agent.canDelegate &&
           supportsPlannerMcp(plannerResolved.agent.adapterId, input.doctorReport);
@@ -591,17 +680,13 @@ export class TaskTriageRouter {
       }
     }
 
-    const poolResolved = resolveTargetRoleFromChain(
-      [...group.candidateRolePoolIds, group.mainPlannerRoleId],
-      rosterById,
-      input.doctorReport,
-      input.rateLimitedRoleIds,
+    const poolResolved = select(
+      group.candidateRolePoolIds.length ? group.candidateRolePoolIds : [group.mainPlannerRoleId],
+      '默认分工',
+      false,
+      needsWrite || (effectiveClassification.category === 'test_debug' && !readOnlyRequest),
     );
-    const fallbackAgent = poolResolved?.agent ?? enabledAgents[0] ?? input.rosterAgents[0];
-    if (fallbackAgent === undefined) {
-      throw new Error('No RosterAgent available for task triage routing.');
-    }
-
+    const fallbackAgent = poolResolved.agent;
     return buildDecision({
       tier: 'fallback',
       agent: fallbackAgent,

@@ -52,6 +52,7 @@ export type CreateGroupRoomInputPort = {
 };
 export type CreateChannelInputPort = CreatePlannerChannelInputPort | CreateGroupRoomInputPort;
 export interface UpdateChannelInputPort {
+  pendingLead?: import('@agent-delegate/contracts').PlannerChannel['pendingLead'];
   title?: string;
   plannerAgentId?: string | null;
   activePlanId?: string | null;
@@ -103,6 +104,10 @@ export interface CreateMessageInputPort {
   createdAt?: string;
 }
 export interface MessagesRepositoryPort {
+  listDelegation?(
+    channelId: string,
+    filter?: { taskId?: number; planId?: string; latestUser?: boolean },
+  ): Message[];
   create(input: CreateMessageInputPort): Message;
   append(input: CreateMessageInputPort): Message;
   findById(id: number): Message | null;

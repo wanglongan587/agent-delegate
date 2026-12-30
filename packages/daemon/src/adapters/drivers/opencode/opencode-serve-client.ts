@@ -37,6 +37,7 @@ interface OpenCodeServeClientOptions {
   readonly env: NodeJS.ProcessEnv;
   readonly readyTimeoutMs: number;
   readonly httpTimeoutMs: number;
+  readonly sessionTimeoutMs?: number;
   readonly graceMs?: number;
   readonly username?: string;
   readonly onSseFrame?: (frame: SseFrame) => void;
@@ -300,6 +301,7 @@ export class OpenCodeServeClient {
     route: string,
     body?: unknown,
     accept?: string,
+    timeoutMs = this.options.httpTimeoutMs,
   ): Promise<Response> {
     const url = `${this.assertReady()}${route}`;
     return fetch(url, {
@@ -310,7 +312,7 @@ export class OpenCodeServeClient {
         ...(accept !== undefined ? { Accept: accept } : {}),
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(this.options.httpTimeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   }
 
@@ -325,7 +327,19 @@ export class OpenCodeServeClient {
 
   /** `POST /session` — body `{title}`; returns the newly created session. */
   async createSession(body: { title: string }): Promise<OpenCodeSessionInfo> {
-    const res = await this.request('POST', '/session', body);
+    // Project bootstrap (including provider and plugin initialization) happens on the first session.
+    // Never resubmit a prompt in response to an ambiguous transport timeout.
+    const deadline = this.options.sessionTimeoutMs ?? this.options.httpTimeoutMs;
+    const res = await this.request('POST', '/session', body, undefined, deadline).catch(
+      (err: unknown) => {
+        if (err instanceof Error && err.name === 'TimeoutError')
+          throw new OpenCodeServeError(
+            'HTTP_ERROR',
+            'OpenCode 初始化项目超时，尚未发送任务。请检查本机 OpenCode 插件和模型服务。',
+          );
+        throw err;
+      },
+    );
     if (!res.ok) {
       throw new OpenCodeServeError('HTTP_ERROR', `POST /session -> ${res.status}`, res.status);
     }

@@ -63,6 +63,7 @@ describe('Server Merge Gate & HighRiskDiffFuse REST contract', { timeout: 240_00
     try {
       await bundle!.presets.whenIdle();
       const repoDir = createTempGitRepo(iso.tmp, 'srv-gate-repo', 'main');
+      execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: repoDir });
       fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
       fs.writeFileSync(path.join(repoDir, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
       execFileSync('git', ['add', '-A'], { cwd: repoDir });

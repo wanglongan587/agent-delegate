@@ -24,6 +24,8 @@ import {
   type ProposePlanOutput,
   ProposePlanOutputSchema,
   type ReportSubtaskImpedimentInput,
+  ReadTaskRecordInputSchema,
+  ReadTaskRecordOutputSchema,
   ReportSubtaskImpedimentInputSchema,
   type ReportSubtaskImpedimentOutput,
   ReportSubtaskImpedimentOutputSchema,
@@ -94,6 +96,10 @@ interface PlannerToolHandlersLike<TSession extends McpSessionContext> {
     input: DelegateSubtaskInput,
     session: TSession,
   ) => Promise<DelegateSubtaskOutput>;
+  readonly readTaskRecord?: (
+    input: import('@agent-delegate/contracts').ReadTaskRecordInput,
+    session: TSession,
+  ) => Promise<import('@agent-delegate/contracts').ReadTaskRecordOutput>;
   readonly reportSubtaskImpediment?: (
     input: ReportSubtaskImpedimentInput,
     session: TSession,
@@ -384,6 +390,19 @@ export function buildSessionMcpServer<TSession extends McpSessionContext>(input:
     session.subtaskId !== null &&
     plannerToolHandlers?.reportSubtaskImpediment !== undefined
   ) {
+    const read = plannerToolHandlers.readTaskRecord;
+    if (read)
+      mcpServer.registerTool(
+        EXECUTOR_MCP_TOOLS.READ_TASK_RECORD,
+        {
+          title: 'Read Task Record',
+          description:
+            'List the current task references or read one original message by messageId. Attachments are listed by name. Set includeVerification to read the redacted verification log of your previous attempt.',
+          inputSchema: ReadTaskRecordInputSchema,
+          outputSchema: ReadTaskRecordOutputSchema,
+        },
+        (args) => runPlannerToolCall(session, () => read(args, session)),
+      );
     const reportHandler = plannerToolHandlers.reportSubtaskImpediment;
     mcpServer.registerTool(
       EXECUTOR_MCP_TOOLS.REPORT_SUBTASK_IMPEDIMENT,

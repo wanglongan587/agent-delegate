@@ -1,3 +1,5 @@
+import { activity } from './task-context.js';
+import { continuingTask, missingDesign } from './delegation-record.js';
 import type {
   AdapterId,
   ApprovePlanResponse,
@@ -13,37 +15,24 @@ import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { PlanServiceContext } from './plan-service-helpers.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
-export async function handlePlannerMessageImpl(
-  ctx: PlanServiceContext,
-  input: {
-    readonly channel: PlannerChannel;
-    readonly message: Message;
-    readonly triggerTurnLoop: boolean;
-    readonly roleId?: string | null;
-    readonly mentionedAgentIds?: readonly string[];
-    readonly adapterOverride?: AdapterId | null;
-    readonly modelOverride?: string | null;
-    readonly effortOverride?: ReasoningEffort | null;
-    readonly immediate?: boolean;
-  },
-): Promise<boolean> {
-  if (!input.triggerTurnLoop) {
-    return false;
-  }
+export interface PlannerRouteInput {
+  readonly channel: PlannerChannel;
+  readonly message: Pick<Message, 'content' | 'metadata'>;
+  readonly roleId?: string | null;
+  readonly mentionedAgentIds?: readonly string[];
+  readonly adapterOverride?: AdapterId | null;
+  readonly modelOverride?: string | null;
+  readonly effortOverride?: ReasoningEffort | null;
+}
 
-  const skillIds =
-    input.message.metadata.mentionedSkillIds !== undefined &&
-    input.message.metadata.mentionedSkillIds.length > 0
-      ? input.message.metadata.mentionedSkillIds
-      : undefined;
-
+export async function preparePlannerRouteImpl(ctx: PlanServiceContext, input: PlannerRouteInput) {
   const activeRoutingGroup =
     ctx.routingGroups?.findPersistedActiveGroup(input.channel.workspaceId) ?? null;
 
   if (activeRoutingGroup !== null && ctx.triageRouter !== undefined) {
     const rosterAgents = ctx.rosterAgentsRepo.list();
     if (rosterAgents.length === 0) {
-      return false;
+      throw new DaemonServiceError(409, 'ROUTING_UNAVAILABLE', '没有可用角色，已保留请求。');
     }
     const ws = ctx.workspacesRepo.findById(input.channel.workspaceId);
     const mentionedIds = input.mentionedAgentIds ?? input.message.metadata.mentionedAgentIds ?? [];
@@ -74,6 +63,92 @@ export async function handlePlannerMessageImpl(
       rateLimitedRoleIds: ctx.orchestrator.getRateLimitedRoleIds(),
     });
 
+    if (
+      input.channel.recoveryHold &&
+      (!decision.readOnly || decision.executionMode !== 'direct_specialist')
+    )
+      throw new DaemonServiceError(409, 'ROUTING_UNAVAILABLE', '请先在主 Agent 菜单核对中断现场。');
+    const latest = ctx.routingGroups?.findPersistedActiveGroup(input.channel.workspaceId);
+    const current = ctx.rosterAgentsRepo.findById(decision.targetAgent.id);
+    if (
+      !current?.enabled ||
+      current.adapterId !== decision.targetAgent.adapterId ||
+      current.model !== decision.targetAgent.model ||
+      current.permissionMode !== decision.targetAgent.permissionMode ||
+      latest?.id !== activeRoutingGroup.id ||
+      latest.revision !== activeRoutingGroup.revision
+    ) {
+      throw new DaemonServiceError(409, 'ROUTING_UNAVAILABLE', '分工已变更，请重新发送。');
+    }
+    const prior =
+      activeRoutingGroup.classifierConfig.sources && ctx.messagesRepo
+        ? continuingTask(
+            activity(ctx.messagesRepo, input.channel.id, { latestUser: true }),
+            input.channel.id,
+            input.message.content,
+          )
+        : undefined;
+    if (
+      prior &&
+      (!decision.readOnly || decision.executionMode !== 'direct_specialist') &&
+      ctx.messagesRepo &&
+      missingDesign(
+        activity(ctx.messagesRepo, input.channel.id, { taskId: prior }),
+        input.channel.id,
+        prior,
+      )
+    ) {
+      throw new DaemonServiceError(
+        409,
+        'ROUTING_UNAVAILABLE',
+        '前一步没有交付方案，已保留请求。请先重新生成方案。',
+      );
+    }
+    return {
+      decision: prior
+        ? { ...decision, receipt: { ...decision.receipt, taskMessageId: prior } }
+        : decision,
+      activeRoutingGroup,
+    };
+  }
+  return null;
+}
+
+export async function handlePlannerMessageImpl(
+  ctx: PlanServiceContext,
+  input: {
+    readonly channel: PlannerChannel;
+    readonly preparedRoute?: Awaited<ReturnType<typeof preparePlannerRouteImpl>>;
+    readonly message: Message;
+    readonly triggerTurnLoop: boolean;
+    readonly roleId?: string | null;
+    readonly mentionedAgentIds?: readonly string[];
+    readonly adapterOverride?: AdapterId | null;
+    readonly modelOverride?: string | null;
+    readonly effortOverride?: ReasoningEffort | null;
+    readonly immediate?: boolean;
+  },
+): Promise<boolean> {
+  if (!input.triggerTurnLoop) {
+    return false;
+  }
+
+  const skillIds =
+    input.message.metadata.mentionedSkillIds !== undefined &&
+    input.message.metadata.mentionedSkillIds.length > 0
+      ? input.message.metadata.mentionedSkillIds
+      : undefined;
+
+  const prepared =
+    input.preparedRoute === undefined
+      ? await preparePlannerRouteImpl(ctx, input)
+      : input.preparedRoute;
+  if (prepared) {
+    const { decision, activeRoutingGroup } = prepared;
+    const receipt = {
+      ...decision.receipt,
+      taskMessageId: decision.receipt.taskMessageId ?? input.message.id,
+    };
     ctx.eventBus.publish({
       event_type: 'routing.decided',
       workspace_id: input.channel.workspaceId,
@@ -83,7 +158,7 @@ export async function handlePlannerMessageImpl(
         workspaceId: input.channel.workspaceId,
         channelId: input.channel.id,
         messageId: input.message.id,
-        receipt: decision.receipt,
+        receipt,
       },
     });
 
@@ -100,7 +175,7 @@ export async function handlePlannerMessageImpl(
         agent: decision.targetAgent,
         message: input.message,
         readOnlyOverride: decision.readOnly,
-        routingReceipt: decision.receipt,
+        routingReceipt: receipt,
         verifyReviewerAgent: decision.verifyReviewerAgent,
         ...(skillIds !== undefined ? { skillIds } : {}),
         ...(resolvedAdapterOverride !== undefined
@@ -122,7 +197,7 @@ export async function handlePlannerMessageImpl(
       plannerAgentIdOverride: decision.targetAgent.id,
       orchestratorReadOnly: true,
       routingGroup: activeRoutingGroup,
-      routingReceipt: decision.receipt,
+      routingReceipt: receipt,
       verifyReviewerAgent: decision.verifyReviewerAgent,
       ...(resolvedAdapterOverride !== undefined
         ? { adapterOverride: resolvedAdapterOverride }

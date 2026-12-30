@@ -1,3 +1,4 @@
+import { isExecutionSource } from '../routing/delegation-policy.js';
 import {
   EntityIdSchema,
   type ExecutionPlan,
@@ -30,6 +31,8 @@ export async function startSubtaskExecutionImpl(
     ) {
       return true;
     }
+    const owner = ctx.channelsRepo.findById(plan.plannerChannelId);
+    if (owner?.type === 'planner' && (owner.pendingLead || owner.recoveryHold)) return true;
     const freshPlan = ctx.executionPlansRepo.findById(plan.id);
     const freshSubtask = ctx.subtasksRepo.findById(subtask.id);
     return (
@@ -47,12 +50,23 @@ export async function startSubtaskExecutionImpl(
   let currentSubtask = ctx.subtasksRepo.findById(subtask.id) ?? subtask;
 
   let rosterAgent: RosterAgent | null = null;
-  if (currentSubtask.assigneeRosterId !== null) {
-    rosterAgent = ctx.rosterAgentsRepo.findById(currentSubtask.assigneeRosterId);
-    if (rosterAgent === null || !rosterAgent.enabled) {
+  const group = ctx.currentGroup?.(plan.workspaceId);
+  const restricted = group?.classifierConfig.sources !== undefined;
+  if (currentSubtask.assigneeRosterId !== null || restricted) {
+    rosterAgent = currentSubtask.assigneeRosterId
+      ? ctx.rosterAgentsRepo.findById(currentSubtask.assigneeRosterId)
+      : null;
+    const outside =
+      restricted &&
+      (currentSubtask.ephemeralSpec !== null ||
+        !rosterAgent ||
+        !isExecutionSource(group, rosterAgent));
+    if (outside || rosterAgent === null || !rosterAgent.enabled) {
       const failed = ctx.subtasksRepo.update(currentSubtask.id, {
         status: 'failed',
-        latestSummary: `Assigned RosterAgent "${currentSubtask.assigneeRosterId}" is missing or disabled.`,
+        latestSummary: outside
+          ? '当前子任务未绑定已授权的开发或测试模型，请按分工重新指派。'
+          : `Assigned RosterAgent "${currentSubtask.assigneeRosterId}" is missing or disabled.`,
         updatedAt: ctx.now(),
       });
       if (failed !== null) {

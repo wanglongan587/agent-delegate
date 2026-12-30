@@ -118,14 +118,26 @@ export function buildComposerFooterAndOverflowActions({
 
   let leftContextTrigger: ReactElement | null = null;
   if (channel.type !== 'group') {
-    const roleLabel = isAutoRoutingActive
-      ? '自动派工'
-      : (activeRole?.displayName ??
-        (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体'));
+    const roleLabel = channel.recoveryHold
+      ? '等待核对现场'
+      : channel.pendingLead
+        ? channel.pendingLead.waitingReason
+          ? '交接待确认'
+          : channel.pendingLead.timing === 'now'
+            ? '正在接管'
+            : '等待交接'
+        : isAutoRoutingActive
+          ? '自动派工'
+          : (activeRole?.displayName ??
+            (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体'));
     const fullRoleTitlePrefix = isAutoRoutingActive
       ? `自动派工 · ${routingMainPlanner?.displayName ?? activeRole?.displayName ?? '主规划器'} (${routingGroupRulesEnabledCount} 条规则)`
       : routingGroupPersisted && activeRole !== undefined
-        ? `直连 · ${activeRole.displayName}`
+        ? channel.type === 'planner' &&
+          channel.defaultRoleId === channel.plannerAgentId &&
+          activeRole.canDelegate
+          ? `主导 · ${activeRole.displayName}`
+          : `直连 · ${activeRole.displayName}`
         : roleLabel;
     const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${fullRoleTitlePrefix} · ${summaryEngineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
     const pinned = channel.defaultRoleId !== null || hasPinnedModel(channel);

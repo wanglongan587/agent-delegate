@@ -1,3 +1,4 @@
+import type { PlannerRouteInput, preparePlannerRouteImpl } from '../plans/plan-channel-hooks.js';
 import type {
   AdapterId,
   Channel,
@@ -49,7 +50,16 @@ export interface GroupServiceOptions {
   readonly idGenerator?: () => string;
   readonly now?: () => string;
   readonly isPlannerCompatibleAdapter?: (adapterId: AdapterId) => boolean;
+  readonly prepareLead?: (
+    channel: PlannerChannel,
+    patch: import('@agent-delegate/contracts').UpdatePlannerChannelRequest,
+  ) => PlannerChannel['pendingLead'];
+  readonly onLeadChanged?: (channel: PlannerChannel) => void;
+  readonly preparePlannerRoute?: (
+    input: PlannerRouteInput,
+  ) => ReturnType<typeof preparePlannerRouteImpl>;
   readonly onPlannerMessage?: (input: {
+    readonly preparedRoute?: Awaited<ReturnType<typeof preparePlannerRouteImpl>>;
     readonly channel: PlannerChannel;
     readonly message: Message;
     readonly triggerTurnLoop: boolean;

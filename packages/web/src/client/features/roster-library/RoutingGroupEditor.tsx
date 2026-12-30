@@ -1,3 +1,4 @@
+import { ModelTeamSetup } from './ModelTeamSetup.js';
 import {
   type RosterAgent,
   type RoutingCompilationPreview,
@@ -88,6 +89,7 @@ export function RoutingGroupEditor({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [rollingBackRev, setRollingBackRev] = useState<number | null>(null);
 
+  const [showTeams, setShowTeams] = useState(false);
   const [dryRunModalOpen, setDryRunModalOpen] = useState(false);
   const [theaterModalOpen, setTheaterModalOpen] = useState(false);
   const [studioPreviewSource, setStudioPreviewSource] = useState<'dryrun' | 'rule'>('dryrun');
@@ -177,6 +179,20 @@ export function RoutingGroupEditor({
     ],
   );
 
+  const previewVersion = useRef(0);
+  // Reviewer-only edits can be projected locally. A changed match or candidate set needs a new decision.
+  const previewKey = JSON.stringify([
+    liveDraftGroup.classifierConfig,
+    liveDraftGroup.mainPlannerRoleId,
+    liveDraftGroup.fallbackPlannerRoleIds,
+    liveDraftGroup.candidateRolePoolIds,
+    liveDraftGroup.rules.map((r) => [r.id, r.enabled, r.priority, r.conditions, r.targetRoleIds]),
+  ]);
+  useEffect(() => {
+    previewVersion.current++;
+    setDryRunReceipt(null);
+    setDryRunning(false);
+  }, [previewKey]);
   const effectiveDryRunReceipt = useMemo(
     () =>
       reconcileDryRunReceiptWithDraftGroup(
@@ -326,6 +342,7 @@ export function RoutingGroupEditor({
     try {
       const res = await saveActiveRoutingGroup({
         workspaceId,
+        classifierConfig: effectiveGroup.classifierConfig,
         name: trimmedName,
         note: draftNote.trim(),
         mainPlannerRoleId: draftMainPlannerId,
@@ -474,6 +491,8 @@ export function RoutingGroupEditor({
   const handleDryRun = async (promptToTest?: string): Promise<void> => {
     const prompt = (promptToTest ?? dryRunPrompt).trim();
     if (prompt.length === 0) return;
+    const version = ++previewVersion.current;
+    setDryRunReceipt(null);
     setDryRunPrompt(prompt);
     setDryRunning(true);
     try {
@@ -489,6 +508,7 @@ export function RoutingGroupEditor({
             }
           : {}),
       });
+      if (previewVersion.current !== version) return;
       setDryRunReceipt(res.receipt);
       setDryRunSeq((n) => n + 1);
       setStudioPreviewSource('dryrun');
@@ -500,7 +520,7 @@ export function RoutingGroupEditor({
         err instanceof Error ? err.message : '无法试算该任务的派工路径。',
       );
     } finally {
-      setDryRunning(false);
+      if (previewVersion.current === version) setDryRunning(false);
     }
   };
 
@@ -510,9 +530,35 @@ export function RoutingGroupEditor({
       id="routing-group-editor"
       aria-label="动态派工路由组配置工作台"
     >
+      {!dirty && (showTeams || effectiveGroup.classifierConfig.sources) && (
+        <section aria-label="模型分工">
+          <h2 className="routing-header__title">模型分工</h2>
+          {activeEntry?.persisted && !effectiveGroup.classifierConfig.sources && (
+            <p>确认后将启用两组分工，替换当前规则。历史版本会保留，恢复名单外的模型需重新授权。</p>
+          )}
+          <ModelTeamSetup
+            key={effectiveGroup.id + effectiveGroup.revision}
+            workspaceId={workspaceId}
+            group={effectiveGroup.classifierConfig.sources ? effectiveGroup : null}
+            onSaved={() => setShowTeams(false)}
+          />
+        </section>
+      )}
       <div className="routing-header">
         <div className="routing-header__title-group">
-          <h2 className="routing-header__title">动态派工路由组</h2>
+          <h2 className="routing-header__title">
+            {effectiveGroup.classifierConfig.sources ? '高级规则' : '动态派工路由组'}
+          </h2>
+          {!effectiveGroup.classifierConfig.sources && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={dirty}
+              onClick={() => setShowTeams(!showTeams)}
+            >
+              {showTeams ? '取消' : '按两组模型配置'}
+            </Button>
+          )}
           <Badge variant={activeEntry?.persisted ? 'success' : 'default'}>
             {activeEntry?.persisted
               ? `已启用 · v${effectiveGroup.revision}`
@@ -589,7 +635,12 @@ export function RoutingGroupEditor({
         doctorReport={doctorReport}
         driversModels={driversModels}
         dryRunPrompt={dryRunPrompt}
-        onChangeDryRunPrompt={setDryRunPrompt}
+        onChangeDryRunPrompt={(p) => {
+          previewVersion.current++;
+          setDryRunning(false);
+          setDryRunReceipt(null);
+          setDryRunPrompt(p);
+        }}
         dryRunning={dryRunning}
         dryRunReceipt={effectiveDryRunReceipt}
         dryRunSeq={dryRunSeq}
@@ -729,7 +780,12 @@ export function RoutingGroupEditor({
         dryRunModalOpen={dryRunModalOpen}
         onCloseDryRunModal={() => setDryRunModalOpen(false)}
         dryRunPrompt={dryRunPrompt}
-        onChangeDryRunPrompt={setDryRunPrompt}
+        onChangeDryRunPrompt={(p) => {
+          previewVersion.current++;
+          setDryRunning(false);
+          setDryRunReceipt(null);
+          setDryRunPrompt(p);
+        }}
         dryRunning={dryRunning}
         dryRunReceipt={effectiveDryRunReceipt}
         onDryRun={(p) => void handleDryRun(p)}

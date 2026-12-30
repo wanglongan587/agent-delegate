@@ -1,3 +1,4 @@
+import { ModelTeamSetup } from './ModelTeamSetup.js';
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
@@ -369,6 +370,147 @@ afterEach(() => {
 });
 
 describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & TaskRoutingReceiptBar', () => {
+  it('previews two model groups without creating roles and saves only the confirmed sources', async () => {
+    const original = useAppStore.getState();
+    const created: RosterAgent[] = [];
+    const saved: Parameters<typeof original.saveActiveRoutingGroup>[0][] = [];
+    useAppStore.setState({
+      driversModels: {
+        ...sampleDriversModels,
+        engines: [
+          {
+            ...sampleDriversModels.engines[0]!,
+            adapterId: 'claude-code',
+            models: [
+              'magpie/auto/deepseek-v4-flash',
+              'MiniMax-M4',
+              'claude-opus-4-1',
+              ...Array.from({ length: 12 }, (_, i) => 'model-' + i),
+            ],
+          },
+          ...sampleDriversModels.engines,
+        ],
+      },
+      rosterAgents: [],
+      createRosterAgent: async (input) => {
+        const a = { ...sampleAgents[0]!, ...input, id: 'created_' + created.length } as RosterAgent;
+        created.push(a);
+        return a;
+      },
+      saveActiveRoutingGroup: async (input) => {
+        saved.push(input);
+        return activeRoutingResp;
+      },
+    });
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(ModelTeamSetup, { workspaceId: sampleWs.id, group: null, onSaved: () => {} }),
+      );
+      const select = (name: string) =>
+        dom.container.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!;
+      assert.match(select('设计、诊断、复核首选').value, /codex/);
+      assert.match(select('开发、测试、快修首选').value, /deepseek/);
+      assert.equal(select('独立复核备选').value, '');
+      await dom.setInputValue(
+        dom.container.querySelector<HTMLInputElement>('input[type=search]')!,
+        'Pi DeepSeek',
+      );
+      assert.equal(select('开发、测试、快修首选').options.length, 2);
+      assert.match(select('设计、诊断、复核首选').value, /codex/);
+      assert.equal(created.length, 0);
+      await dom.click(dom.container.querySelector('button')!);
+      await flush();
+      assert.equal(saved.length, 1);
+      assert.equal(saved[0]?.workspaceId, sampleWs.id);
+      assert.equal(saved[0]?.classifierConfig?.sources?.length, 3);
+      assert.deepEqual(
+        saved[0]?.rules?.find((r) => r.id === 'team_test')?.targetRoleIds,
+        saved[0]?.candidateRolePoolIds,
+      );
+      assert.equal(created.find((a) => a.permissionMode === 'readonly_review')?.adapterId, 'codex');
+    } finally {
+      await dom.cleanup();
+      useAppStore.setState(original);
+    }
+  });
+
+  it('keeps confirmed GLM channels visible and scopes provider refusals to the exact selection', async () => {
+    const original = useAppStore.getState();
+    const denied = 'bluezone/glm-5.3',
+      working = 'magpie/auto/glm-5.4';
+    const group = {
+      ...activeRoutingResp.group,
+      mainPlannerRoleId: 'planner',
+      fallbackPlannerRoleIds: [],
+      candidateRolePoolIds: ['executor'],
+      classifierConfig: {
+        ...activeRoutingResp.group.classifierConfig,
+        sources: [
+          { roleId: 'planner', adapterId: 'codex' as const, model: 'gpt-6.3-astra' },
+          {
+            roleId: 'executor',
+            adapterId: 'pi' as const,
+            model: sampleDriversModels.engines[1]!.models[0]!,
+          },
+          { roleId: 'tester', adapterId: 'opencode' as const, model: working },
+        ],
+      },
+      rules: [{ ...activeRoutingResp.group.rules[0]!, id: 'team_test', targetRoleIds: ['tester'] }],
+    };
+    useAppStore.setState({
+      driversModels: {
+        ...sampleDriversModels,
+        engines: [
+          ...sampleDriversModels.engines,
+          { ...sampleDriversModels.engines[1]!, adapterId: 'opencode', models: [denied, working] },
+        ],
+      },
+      rosterAgents: [],
+    });
+    const r = { selectedAdapterId: 'opencode', selectedModel: denied } as TaskRoutingReceipt;
+    useChatStore.setState({
+      channelsByWorkspace: {
+        [sampleWs.id]: [
+          { id: 'demo', workspaceId: sampleWs.id, type: 'planner' } as PlannerChannel,
+        ],
+      },
+      messagesByChannel: {
+        demo: [
+          {
+            id: 123,
+            channelId: 'demo',
+            senderType: 'system',
+            senderAgentId: null,
+            createdAt: now,
+            metadata: { routingReceipt: r },
+            content: 'Forbidden: Consumer is forbidden.',
+          },
+        ],
+      },
+    });
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(ModelTeamSetup, { workspaceId: sampleWs.id, group, onSaved: () => {} }),
+      );
+      const select = dom.container.querySelector<HTMLSelectElement>(
+        'select[aria-label="测试首选"]',
+      )!;
+      assert.equal(select.value, JSON.stringify(['opencode', working]));
+      assert.match(
+        dom.container.querySelector('[aria-label="单独调整的职责"]')?.textContent ?? '',
+        /OpenCode.*glm-5.4/,
+      );
+      assert.match(select.textContent ?? '', /上次无权调用 · OpenCode · bluezone/);
+      assert.doesNotMatch(select.textContent ?? '', /上次无权调用 · OpenCode · magpie/);
+      assert.ok(dom.container.querySelector('button')?.disabled);
+    } finally {
+      await dom.cleanup();
+      useAppStore.setState(original);
+    }
+  });
+
   it('supports NL smart edit preview/apply, dry-run highlight, revision history rollback, and 3-field QuickRoleDrawer creation', async () => {
     const createdPayloads: Array<Record<string, unknown>> = [];
     let appliedCount = 0;
@@ -604,31 +746,33 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
     const dom = await createDomCtx();
     try {
       const composerRef = { current: null };
-      await dom.render(
-        createElement(UnifiedComposer, {
-          channel: plannerChannel,
-          activeRole: sampleAgents[0],
-          rosterAgents: sampleAgents,
-          members: [],
-          skills: [],
-          driversModels: sampleDriversModels,
-          draft: '@方案与代码审核员 审查并发锁',
-          hasActiveRun: false,
-          queuedCount: 0,
-          submitting: false,
-          composerError: null,
-          composerRef,
-          onChangeDraft: () => {},
-          onSendMessage: async () => ({ ok: true }),
-          onQueue: async () => ({ ok: true }),
-          onSteer: async () => ({ ok: true }),
-          onAbort: async () => {},
-          onUpdateChannel: async (patch) => {
-            channelPatches.push(patch as Record<string, unknown>);
-          },
-          onOpenSettings: () => {},
-        }),
-      );
+      const renderThread = (channel: PlannerChannel) =>
+        dom.render(
+          createElement(UnifiedComposer, {
+            channel,
+            activeRole: sampleAgents[0],
+            rosterAgents: sampleAgents,
+            members: [],
+            skills: [],
+            driversModels: sampleDriversModels,
+            draft: '@方案与代码审核员 审查并发锁',
+            hasActiveRun: false,
+            queuedCount: 0,
+            submitting: false,
+            composerError: null,
+            composerRef,
+            onChangeDraft: () => {},
+            onSendMessage: async () => ({ ok: true }),
+            onQueue: async () => ({ ok: true }),
+            onSteer: async () => ({ ok: true }),
+            onAbort: async () => {},
+            onUpdateChannel: async (patch) => {
+              channelPatches.push(patch as Record<string, unknown>);
+            },
+            onOpenSettings: () => {},
+          }),
+        );
+      await renderThread(plannerChannel);
       await flush(8);
 
       // Capsule shows Auto-Routing mode
@@ -656,6 +800,37 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       assert.equal(channelPatches.length, 1);
       assert.equal(channelPatches[0]?.['defaultRoleId'], 'ag_qk');
       assert.equal('plannerAgentId' in channelPatches[0]!, false);
+
+      const pendingLead = {
+        roleId: 'ag_mp',
+        groupId: 'rg_ui_1',
+        revision: 1,
+        timing: 'after_step' as const,
+        requestedAt: now,
+      };
+      await renderThread({ ...plannerChannel, pendingLead });
+      await flush(8);
+      const trigger = dom.container.querySelector('button.composer-role-trigger')!;
+      assert.match(trigger.textContent ?? '', /等待交接/);
+      await dom.click(trigger);
+      const clickAction = async (label: string) => {
+        const button = Array.from(dom.container.querySelectorAll('button')).find(
+          (b) => b.textContent === label,
+        );
+        assert.ok(button, label);
+        await dom.click(button);
+        await flush(8);
+      };
+      await clickAction('立即接管');
+      assert.equal(channelPatches.at(-1)?.['handoff'], 'now');
+      if (!dom.container.textContent?.includes('取消交接')) await dom.click(trigger);
+      await clickAction('取消交接');
+      assert.equal(channelPatches.at(-1)?.['handoff'], 'cancel');
+      await renderThread({ ...plannerChannel, recoveryHold: '文件版本已变化' });
+      await flush(8);
+      if (!dom.container.textContent?.includes('确认已核对现场')) await dom.click(trigger);
+      await clickAction('确认已核对现场');
+      assert.equal(channelPatches.at(-1)?.['acknowledgeRecovery'], true);
 
       // Verify TaskRoutingReceiptBar renders and expands details
       const verifyReceipt: TaskRoutingReceipt = {
@@ -689,6 +864,21 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       assert.match(bar.textContent ?? '', /CR 方案与代码审核员/);
       await dom.click(bar);
       assert.match(dom.container.textContent ?? '', /独立只读代码审核/);
+      await dom.render(
+        createElement(TaskRoutingReceiptBar, {
+          turnStatus: 'failed',
+          receipt: {
+            ...verifyReceipt,
+            matchedRuleId: 'team_execute',
+            reviewState: 'pending',
+            selectedRoleName: '独立复核 · Codex · gpt-6.3-astra',
+          },
+        }),
+      );
+      const summary = dom.container.querySelector('.task-routing-receipt__bar')?.textContent ?? '';
+      assert.match(summary, /复核未完成/);
+      assert.doesNotMatch(summary, /等待/);
+      assert.equal(summary.split('gpt-6.3-astra').length, 2);
     } finally {
       await dom.cleanup();
     }

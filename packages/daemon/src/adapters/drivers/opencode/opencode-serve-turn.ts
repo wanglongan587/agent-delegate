@@ -73,6 +73,7 @@ interface OpenCodeServeTurnDeps {
   readonly persistentSessionPool: boolean;
   readonly readyMs: number;
   readonly httpMs: number;
+  readonly sessionTimeoutMs?: number;
   readonly username: string;
   readonly liveSecrets: LiveSecretRegistry;
   readonly capabilities: Readonly<DriverCapabilities>;
@@ -375,6 +376,7 @@ export async function executeOpenCodeServeTurn(params: {
         env: rt.env,
         readyTimeoutMs: deps.readyMs,
         httpTimeoutMs: deps.httpMs,
+        sessionTimeoutMs: deps.sessionTimeoutMs ?? deps.httpMs,
         graceMs: OPENCODE_STOP_GRACE_MS,
         username: deps.username,
         onSseFrame: handlers.onSseFrame,

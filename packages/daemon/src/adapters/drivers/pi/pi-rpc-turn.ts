@@ -294,7 +294,10 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
     return result;
   }
 
-  submitPrompt(prompt: string): void {
+  submitPrompt(
+    prompt: string,
+    images?: readonly { type: 'image'; mimeType: string; data: string }[],
+  ): void {
     if (this.promptWritten || this.outcomeResolved || this.terminalRequest !== null) {
       return;
     }
@@ -304,7 +307,7 @@ export class PiRpcTurnRuntime implements PiRpcRecordSink {
       try {
         res = await this.opts.process.sendCommand(
           'prompt',
-          { message: prompt },
+          { message: prompt, ...(images?.length ? { images } : {}) },
           this.timeouts.commandMs,
         );
       } catch (err) {

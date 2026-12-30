@@ -60,6 +60,18 @@ export const PlannerChannelSchema = z.object({
   type: z.literal('planner'),
   plannerAgentId: EntityIdSchema.nullable(),
   activePlanId: EntityIdSchema.nullable(),
+  recoveryHold: z.string().optional(),
+  pendingLead: z
+    .object({
+      roleId: EntityIdSchema,
+      groupId: EntityIdSchema,
+      revision: z.number().int().positive(),
+      timing: z.enum(['now', 'after_step']),
+      requestedAt: z.string(),
+      waitingReason: z.string().optional(),
+    })
+    .nullable()
+    .optional(),
 });
 export type PlannerChannel = z.infer<typeof PlannerChannelSchema>;
 
@@ -183,6 +195,7 @@ export const MessageMetadataSchema = z.object({
   attachments: z.array(MessageAttachmentSchema).max(MAX_MESSAGE_ATTACHMENTS).optional(),
   inspectedFiles: z.array(NonEmptyStringSchema).optional(),
   thinking: z.string().optional(),
+  sourceTaskId: z.number().int().positive().optional(),
   planId: EntityIdSchema.optional(),
   permissionRequestId: EntityIdSchema.optional(),
   runId: EntityIdSchema.optional(),

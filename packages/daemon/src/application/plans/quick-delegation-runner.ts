@@ -1,3 +1,4 @@
+import { taskOrigin } from './executor-record.js';
 import {
   type DelegateSubtaskOutput,
   DelegateSubtaskOutputSchema,
@@ -127,6 +128,18 @@ export async function startTier1DelegationImpl(
         updatedAt: timestamp,
       });
 
+      if (ctx.currentGroup?.(channel.workspaceId)?.classifierConfig.sources) {
+        const origin = taskOrigin(ctx.messagesRepo, plan, channel);
+        if (origin.sourceTaskId)
+          ctx.messagesRepo.create({
+            channelId: channel.id,
+            senderType: 'system',
+            senderAgentId: null,
+            content: '已关联委派任务原文',
+            metadata: { ...origin, planId: plan.id, offstage: true },
+            createdAt: timestamp,
+          });
+      }
       const subtask = ctx.subtasksRepo.create({
         id: subtaskId,
         planId: plan.id,

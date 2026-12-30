@@ -82,6 +82,20 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V13_ANTIGRAVITY_ADAPTER_MIGRATION,
   V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION,
   V15_SUBTASK_BLOCKED_ESCALATED_MIGRATION,
+  {
+    version: 16,
+    name: '0016_delegation_continuity',
+    sql: `
+ALTER TABLE channels ADD COLUMN pending_lead_json TEXT;
+CREATE INDEX messages_task_origin ON messages(channel_id, json_extract(metadata_json,'$.routingReceipt.taskMessageId'),id);
+CREATE INDEX messages_task_plan ON messages(channel_id, json_extract(metadata_json,'$.planId'),id);
+CREATE TABLE delegation_steps (
+  slot TEXT PRIMARY KEY, channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  attempt TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))
+);
+CREATE INDEX delegation_steps_channel ON delegation_steps(channel_id);
+`,
+  },
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

@@ -1,3 +1,6 @@
+import { reviewEvidence } from './review-evidence.js';
+import { latestTask, taskMessagesFor, materials, planTask } from './task-context.js';
+import { matchesSource } from '../routing/delegation-policy.js';
 import {
   type AdapterId,
   type ExecutionPlan,
@@ -28,6 +31,7 @@ import {
 import type { DriverImageAttachment } from '../../ports/agent-driver.js';
 import {
   buildPlannerSessionId,
+  buildVerificationSessionId,
   type DagOrchestratorContext,
   PLANNER_NO_REPO_NOTICE_CODE,
   PLANNER_NO_REPO_NOTICE_CONTENT,
@@ -98,6 +102,23 @@ async function executePlannerRunImpl(
 
   let runId: string;
   try {
+    const current = ctx.currentGroup?.(input.channel.workspaceId);
+    const confirmed = input.state.lastRoutingGroup;
+    if (current?.classifierConfig.sources || confirmed?.classifierConfig.sources) {
+      const agent = ctx.rosterAgentsRepo.findById(input.plannerAgent.id);
+      if (
+        !current?.classifierConfig.sources ||
+        !agent?.enabled ||
+        !agent.canDelegate ||
+        ![current.mainPlannerRoleId, ...current.fallbackPlannerRoleIds].includes(agent.id) ||
+        !matchesSource(current, agent) ||
+        agent.adapterId !== input.plannerAgent.adapterId ||
+        (agent.model ?? null) !== (effectiveModel ?? null) ||
+        ctx.getRateLimitedRoleIds?.().has(agent.id) ||
+        (confirmed && (current.id !== confirmed.id || current.revision !== confirmed.revision))
+      )
+        throw new Error('主 Agent 已不可用或分工发生变化，请确认后继续。');
+    }
     const created = await ctx.driverRunService.create(
       {
         workspaceId: input.channel.workspaceId,
@@ -175,6 +196,7 @@ export async function executePlannerWakeupImpl(
   ctx: DagOrchestratorContext,
   input: {
     readonly plannerChannelId: string;
+    readonly handoffOnly?: boolean;
     readonly triggers: readonly PlannerWakeupTrigger[];
     readonly subtaskIds: readonly string[];
     readonly notes: readonly string[];
@@ -217,8 +239,9 @@ export async function executePlannerWakeupImpl(
   const effectiveAgentId =
     input.plannerAgentIdOverride ??
     rawChannel.defaultRoleId ??
-    rawChannel.plannerAgentId ??
     plan?.plannerAgentId ??
+    input.routingGroup?.mainPlannerRoleId ??
+    rawChannel.plannerAgentId ??
     null;
   if (effectiveAgentId === null) {
     return;
@@ -228,10 +251,7 @@ export async function executePlannerWakeupImpl(
   if (basePlannerAgent === null || !basePlannerAgent.enabled) {
     return;
   }
-  const applyPlannerChannelOverrides =
-    input.routingReceipt === undefined ||
-    input.routingReceipt === null ||
-    rawChannel.defaultRoleId !== null;
+  const applyPlannerChannelOverrides = input.routingGroup == null && input.routingReceipt == null;
   const adapterOverride =
     input.adapterOverride ??
     (applyPlannerChannelOverrides ? rawChannel.sessionAdapterOverride : null);
@@ -393,8 +413,19 @@ export async function executePlannerWakeupImpl(
     },
   });
 
-  const sessionId = buildPlannerSessionId(rawChannel.id, plannerAgent.id, adapterOverride);
-  const storedSession = ctx.roomAgentSessionsRepo.find(rawChannel.id, plannerAgent.id);
+  const scoped = !!ctx.currentGroup?.(rawChannel.workspaceId)?.classifierConfig.sources;
+  const taskId = scoped
+    ? (input.routingReceipt?.taskMessageId ??
+      (plan
+        ? planTask(ctx.messagesRepo, plan)?.metadata.sourceTaskId
+        : latestTask(ctx.messagesRepo, rawChannel.id)))
+    : undefined;
+  const sessionId = scoped
+    ? buildVerificationSessionId(rawChannel.id, plannerAgent.id, ctx.idGenerator().slice(0, 12))
+    : buildPlannerSessionId(rawChannel.id, plannerAgent.id, adapterOverride);
+  const storedSession = scoped
+    ? null
+    : ctx.roomAgentSessionsRepo.find(rawChannel.id, plannerAgent.id);
   const defaultSandboxPath = resolveSessionOverlayDir(ctx.statePaths, sessionId);
   const existingSession =
     adapterOverride != null && storedSession?.sandboxPath !== defaultSandboxPath
@@ -406,7 +437,11 @@ export async function executePlannerWakeupImpl(
     hasPiSessionFile(knownSandboxPath, ctx.statePaths.sessionsDir, ctx.localFs);
 
   const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
-  const unseenMessages = loadMessagesAfter(ctx.messagesRepo, rawChannel.id, lastSeenMsgId);
+  const unseenMessages = scoped
+    ? taskId
+      ? taskMessagesFor(ctx.messagesRepo, rawChannel.id, taskId)
+      : []
+    : loadMessagesAfter(ctx.messagesRepo, rawChannel.id, lastSeenMsgId);
   let maxInputMsgId =
     unseenMessages.length > 0 ? unseenMessages[unseenMessages.length - 1]!.id : lastSeenMsgId;
   const promptMessages = hadPriorSession
@@ -419,6 +454,7 @@ export async function executePlannerWakeupImpl(
   const allRosterAgents = ctx.rosterAgentsRepo.list();
   const agentNamesById = new Map(allRosterAgents.map((a) => [a.id, a.displayName]));
   const effectiveOrchestratorReadOnly =
+    scoped ||
     input.orchestratorReadOnly === true ||
     (plannerAgent.permissionMode ?? 'workspace_write') === 'readonly_review';
   const firstUserMsg = promptMessages.find((m) => m.senderType === 'user');
@@ -448,13 +484,37 @@ export async function executePlannerWakeupImpl(
     rawChannel.id,
     promptMessages,
   );
+  const lastWrite =
+    scoped && input.handoffOnly
+      ? promptMessages.findLast(
+          (m) =>
+            m.senderType === 'agent' &&
+            m.metadata.runId &&
+            m.metadata.changedFiles?.length &&
+            m.metadata.routingReceipt?.changeDigest &&
+            !m.metadata.routingReceipt.isVerificationTurn,
+        )
+      : undefined;
+  const handoff =
+    lastWrite?.metadata.routingReceipt && lastWrite.metadata.runId
+      ? await reviewEvidence(
+          ctx,
+          workspace.id,
+          rawChannel.id,
+          effectiveCwd,
+          { ...lastWrite.metadata.routingReceipt, reviewedRunId: lastWrite.metadata.runId },
+          promptMessages,
+          'handoff',
+        )
+      : '';
+  if (isCancelled()) return;
   let attempt = await executePlannerRunImpl(ctx, {
     channel: rawChannel,
     workspace,
     plannerAgent,
     plan,
     sessionId,
-    prompt,
+    prompt: prompt + materials(promptMessages, plannerTurnImages) + handoff,
     ...(plannerTurnImages.length > 0 ? { images: plannerTurnImages } : {}),
     skillIds: input.skillIds,
     resumeNativeSessionId: existingSession?.cliSessionId ?? undefined,
@@ -548,7 +608,7 @@ export async function executePlannerWakeupImpl(
       plannerAgent,
       plan: freshPlan,
       sessionId,
-      prompt: fullPrompt,
+      prompt: fullPrompt + materials(promptMessages, fullPlannerImages) + handoff,
       ...(fullPlannerImages.length > 0 ? { images: fullPlannerImages } : {}),
       skillIds: input.skillIds,
       resumeNativeSessionId: undefined,
@@ -636,6 +696,7 @@ export async function executePlannerWakeupImpl(
     const finalContent = isToolOnly ? TOOL_ONLY_TURN_CONTENT(toolCallCount) : trimmedText;
     const resolvedModelMeta = effectiveModel ?? plannerAgent.model ?? undefined;
     const legacyBase: MessageMetadata = {
+      ...(scoped && taskId ? { sourceTaskId: taskId } : {}),
       runId: completion.runId,
       adapterId: completion.adapterId,
       ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
@@ -692,14 +753,15 @@ export async function executePlannerWakeupImpl(
       ? (createdMessageId ?? maxInputMsgId)
       : Math.max(maxInputMsgId, concurrentUnseen[0]!.id - 1);
 
-  ctx.roomAgentSessionsRepo.upsert({
-    channelId: rawChannel.id,
-    rosterAgentId: plannerAgent.id,
-    cliSessionId: nextCliSessionId,
-    sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
-    lastSeenMsgId: nextLastSeenMsgId,
-    updatedAt: ctx.now(),
-  });
+  if (!scoped)
+    ctx.roomAgentSessionsRepo.upsert({
+      channelId: rawChannel.id,
+      rosterAgentId: plannerAgent.id,
+      cliSessionId: nextCliSessionId,
+      sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
+      lastSeenMsgId: nextLastSeenMsgId,
+      updatedAt: ctx.now(),
+    });
 
   const completedAnyTier1Plan = finalizeLocalTier1PlansAfterWakeup(ctx, rawChannel, trimmedText);
   schedulePostDeliveryVerificationIfReady(ctx, {

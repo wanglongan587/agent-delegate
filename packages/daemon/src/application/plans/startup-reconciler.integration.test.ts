@@ -40,6 +40,7 @@ function createTempGitRepo(prefix = 'ad-reconcile-repo-'): {
     }).trim();
 
   git('init', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'README.md'), '# Reconcile Test Repo\n', 'utf8');
   fs.writeFileSync(path.join(dir, 'src/app.ts'), 'export const value = 1;\n', 'utf8');

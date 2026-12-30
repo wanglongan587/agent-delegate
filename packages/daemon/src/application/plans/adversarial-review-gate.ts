@@ -78,6 +78,8 @@ interface RunGateDeps {
   readonly permissionRequestsRepo?: PermissionRequestsRepositoryPort;
   readonly worktreeManager: Pick<WorktreeManagerPort, 'getPlanDiff'>;
   readonly eventBus: EventBusFullPort;
+  readonly eligibleReviewers?: readonly RosterAgent[];
+  readonly isReviewCurrent?: (head: string, reviewers: readonly string[]) => Promise<boolean>;
   readonly invokeColdStartReviewer: (
     inv: ColdStartReviewInvocation,
   ) => Promise<{ readonly rawText: string; readonly runId?: string | null }>;
@@ -254,12 +256,17 @@ export async function runAdversarialReviewGate(
     !diff.truncated &&
     diff.files.length <= 3 &&
     changedLines <= 120;
-  const reviewers = selectCrossFamilyReviewers(
-    plan,
-    subtasks,
-    deps.rosterAgentsRepo.list(),
-    deps.getDoctorReport?.() ?? null,
-  );
+  const reviewers =
+    deps.eligibleReviewers?.map((agent) => ({
+      agent,
+      family: inferModelFamily(agent.adapterId, agent.model ?? null),
+    })) ??
+    selectCrossFamilyReviewers(
+      plan,
+      subtasks,
+      deps.rosterAgentsRepo.list(),
+      deps.getDoctorReport?.() ?? null,
+    );
   if (reviewers.length === 0)
     return {
       outcome: 'approved' as const,
@@ -345,6 +352,20 @@ export async function runAdversarialReviewGate(
     if (consensus.decided) break;
   }
 
+  if (
+    deps.isReviewCurrent &&
+    !(await deps.isReviewCurrent(
+      diff.headRef,
+      outcomes.map((o) => o.reviewerId),
+    ))
+  ) {
+    return {
+      outcome: 'waiting_for_review' as const,
+      round,
+      reviews: outcomes,
+      summary: '审核期间文件、执行批次或授权已变更。',
+    };
+  }
   const finalApproved = consensus.decided
     ? consensus.approved
     : outcomes.every((o) => o.verdict === 'approved') && outcomes.length > 0;
@@ -355,6 +376,7 @@ export async function runAdversarialReviewGate(
       round,
       earlyStopped,
       lowRiskSmallDiff,
+      reviewedHead: diff.headRef,
       reviews: outcomes,
       summary: earlyStopped
         ? `MAKER early-stop green via ${outcomes[0]!.family}.`
@@ -363,6 +385,13 @@ export async function runAdversarialReviewGate(
   }
 
   const deduped = dedupeBlockers(outcomes);
+  if (deps.eligibleReviewers && !deduped.length)
+    return {
+      outcome: 'waiting_for_review' as const,
+      round,
+      reviews: outcomes,
+      summary: '没有可核实的审核结论，等待复核。',
+    };
   const fb = {
     category: 'review_inconclusive',
     file: diff.files[0]?.path ?? 'plan',

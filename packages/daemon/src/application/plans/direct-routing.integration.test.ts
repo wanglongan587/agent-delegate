@@ -1,3 +1,5 @@
+import { TaskRoutingReceiptSchema, type TaskRoutingGroup } from '@agent-delegate/contracts';
+import { SqliteDelegationLedger } from '../../adapters/sqlite/repositories/delegation.js';
 import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
 import assert from 'node:assert/strict';
@@ -407,6 +409,266 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     }
   });
 
+  for (const handoff of [false, true, 'design'] as const)
+    it(
+      handoff === 'design'
+        ? 'requires a visible design and requests one text-only response after an empty completion'
+        : handoff
+          ? 'waits for the current writer and independent review before letting a new lead inspect the original task'
+          : 'routes an independent rejection back to Pi and reviews the updated file in a fresh Codex turn',
+      async () => {
+        const root = createTempDir('delegate-flow-');
+        const repoPath = createGitRepo(root);
+        const { paths, daemonToken } = initializeStateRoot(root);
+        const store = new SqliteStore({ dbPath: ':memory:' });
+        const eventBus = new EventBus({
+          eventsLog: store.repos.eventsLog,
+          isStoreOpen: () => store.isOpen,
+        });
+        const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+        const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+        const mounter = new SessionOverlay({ statePaths: paths, daemonToken, userHomeDir: root });
+        const registry = new DriverRegistry();
+
+        const ws = store.repos.workspaces.create({
+          id: 'ws',
+          name: 'team',
+          repoPath,
+          defaultBranch: 'main',
+        });
+        const worker = store.repos.rosterAgents.create({
+          id: 'worker',
+          displayName: '开发',
+          adapterId: 'pi',
+          model: 'model-pi',
+        });
+        const reviewer = store.repos.rosterAgents.create({
+          id: 'reviewer',
+          displayName: '审核',
+          adapterId: 'codex',
+          model: 'model-codex',
+          permissionMode: 'readonly_review',
+        });
+        const lead = store.repos.rosterAgents.create({
+          id: 'lead',
+          displayName: '主导',
+          adapterId: 'codex',
+          model: 'model-codex',
+          canDelegate: true,
+        });
+        const ledger = new SqliteDelegationLedger(store);
+        const group = {
+          id: 'team',
+          revision: 1,
+          mainPlannerRoleId: lead.id,
+          fallbackPlannerRoleIds: [],
+          classifierConfig: {
+            sources: [worker, reviewer, lead].map((a) => ({
+              roleId: a.id,
+              adapterId: a.adapterId,
+              model: a.model,
+            })),
+          },
+          rules: [
+            { id: 'team_execute', enabled: true, targetRoleIds: [worker.id] },
+            { id: 'team_review', enabled: true, targetRoleIds: [reviewer.id] },
+          ],
+        } as unknown as TaskRoutingGroup;
+        const ch = store.repos.channels.create({
+          id: 'thread',
+          type: 'planner',
+          title: '功能修改',
+          workspaceId: ws.id,
+          plannerAgentId: null,
+          isolationMode: 'local',
+        }) as PlannerChannel;
+        const message = store.repos.messages.create({
+          channelId: ch.id,
+          senderType: 'user',
+          senderAgentId: null,
+          content: '实现按名称查找，保留空值处理',
+          metadata: {},
+        });
+        const routingReceipt = TaskRoutingReceiptSchema.parse({
+          routingGroupId: group.id,
+          routingRevision: 1,
+          taskMessageId: message.id,
+          executionMode: 'direct_specialist',
+          tier: 'L1',
+          selectedRoleId: worker.id,
+          selectedRoleName: worker.displayName,
+          selectedAdapterId: worker.adapterId,
+          selectedModel: worker.model,
+          reviewState: 'pending',
+          readOnly: false,
+        });
+        const order: string[] = [];
+        let held: TurnControl | undefined;
+        const pi = makeScriptedDriver('pi', (ctrl) => {
+          order.push('pi');
+          fs.writeFileSync(path.join(repoPath, 'src.ts'), order.length === 1 ? 'first' : 'second');
+          if (handoff) held = ctrl;
+          else ctrl.finish({ status: 'completed', text: '已实现查找' });
+        });
+        const codex = makeScriptedDriver('codex', (ctrl) => {
+          if (handoff === 'design') {
+            ctrl.finish({
+              status: 'completed',
+              text: ctrl.req.disableAllTools ? '边界方案 Cedar42' : '',
+            });
+            return;
+          }
+          const checking = ctrl.req.prompt.includes('Maker-Checker');
+          order.push(checking ? 'review' : 'lead');
+          ctrl.finish({
+            status: 'completed',
+            text: checking
+              ? !handoff && order.length === 2
+                ? 'src.ts 缺少空值判断\nREVIEW: CHANGES_REQUESTED'
+                : '已核对改动\nREVIEW: APPROVED'
+              : '确认交接',
+          });
+        });
+        registry.register(pi.driver);
+        registry.register(codex.driver);
+        const worktreeManager = new WorktreeManager({ statePaths: paths });
+        const runs = new DriverRunService({
+          localFs: nodeLocalFs,
+          registry,
+          mounter,
+          permissionBroker: broker,
+          mcpServer,
+          eventBus,
+          getBaseUrl: () => '',
+          daemonToken,
+          workspacesRepo: store.repos.workspaces,
+          rosterAgentsRepo: store.repos.rosterAgents,
+          skillsIndexRepo: store.repos.skillsIndex,
+          processRunsRepo: store.repos.processRuns,
+          statePaths: paths,
+          env: process.env,
+          userHomeDir: root,
+        });
+
+        const orchestrator = new DagOrchestrator({
+          localFs: nodeLocalFs,
+          verifyCommandRunner: defaultVerifyCommandRunner,
+          store,
+          workspacesRepo: store.repos.workspaces,
+          rosterAgentsRepo: store.repos.rosterAgents,
+          skillsIndexRepo: store.repos.skillsIndex,
+          channelsRepo: store.repos.channels,
+          messagesRepo: store.repos.messages,
+          roomAgentSessionsRepo: store.repos.roomAgentSessions,
+          executionPlansRepo: store.repos.executionPlans,
+          subtasksRepo: store.repos.subtasks,
+          subtaskRunsRepo: store.repos.subtaskRuns,
+          processRunsRepo: store.repos.processRuns,
+          eventBus,
+          driverRunService: runs,
+          mounter,
+          worktreeManager,
+          statePaths: paths,
+          wakeupDebounceMs: 10,
+          isStoreOpen: () => store.isOpen,
+          currentGroup: () => group,
+          ledger,
+          getLastTurnChangedFiles: async () => [
+            { path: 'src.ts', status: 'modified', added: 1, removed: 1 },
+          ],
+        });
+
+        try {
+          if (handoff === 'design') {
+            orchestrator.enqueueDirectSpecialistTurn({
+              channel: ch,
+              agent: reviewer,
+              message,
+              readOnlyOverride: true,
+              routingReceipt: {
+                ...routingReceipt,
+                selectedRoleId: reviewer.id,
+                selectedRoleName: reviewer.displayName,
+                selectedAdapterId: reviewer.adapterId,
+                selectedModel: reviewer.model,
+                matchedRuleId: 'team_design',
+                category: 'solution_design',
+                readOnly: true,
+              },
+            });
+            await waitUntil(() => !orchestrator.isChannelBusy(ch.id), 15000);
+            assert.equal(codex.started.length, 2);
+            assert.ok(codex.started[1]?.disableAllTools);
+            assert.ok(codex.started.every((r) => r.readOnly && r.prompt.includes(message.content)));
+            assert.notEqual(codex.started[0]?.sessionId, codex.started[1]?.sessionId);
+            assert.equal(
+              store.repos.messages.listByChannel(ch.id).at(-1)?.content,
+              '边界方案 Cedar42',
+            );
+            return;
+          }
+          orchestrator.enqueueDirectSpecialistTurn({
+            channel: ch,
+            agent: worker,
+            message,
+            routingReceipt,
+            verifyReviewerAgent: reviewer,
+          });
+          if (handoff) {
+            await waitUntil(() => !!held);
+            const pendingLead = orchestrator.prepareLead(ch, {
+              plannerAgentId: lead.id,
+              defaultRoleId: lead.id,
+              handoff: 'after_step',
+            });
+            assert.equal(pendingLead?.roleId, lead.id);
+            const updated = store.repos.channels.update(ch.id, { pendingLead }) as PlannerChannel;
+            orchestrator.requestHandoff(updated);
+            assert.equal(updated.plannerAgentId, null);
+            assert.deepEqual(order, ['pi']);
+            held!.finish({ status: 'completed', text: '已实现查找' });
+          }
+          await waitUntil(() => !orchestrator.isChannelBusy(ch.id), 15000);
+          const history = store.repos.messages.listByChannel(ch.id);
+          assert.deepEqual(
+            order,
+            handoff ? ['pi', 'review', 'lead'] : ['pi', 'review', 'pi', 'review'],
+            history.map((m) => m.content).join(' / '),
+          );
+          assert.deepEqual(ledger.list(), []);
+          assert.ok(pi.started.every((r) => r.prompt.includes('独立复核由系统另行派发')));
+          assert.ok(codex.started.every((r) => r.readOnly && r.prompt.includes(message.content)));
+          assert.notEqual(codex.started[0]?.sessionId, codex.started[1]?.sessionId);
+          assert.equal(
+            history.filter((m) => m.metadata.routingReceipt?.reviewState === 'approved').length,
+            1,
+          );
+          if (handoff) {
+            const current = store.repos.channels.findById(ch.id) as PlannerChannel;
+            assert.equal(current.plannerAgentId, lead.id);
+            assert.ok(!current.pendingLead);
+            assert.match(codex.started[1]!.prompt, /src.ts/);
+            assert.equal(history.at(-1)?.metadata.sourceTaskId, message.id);
+            assert.equal(
+              store.repos.messages.listDelegation(ch.id, { taskId: message.id }).at(-1)?.content,
+              '确认交接',
+            );
+          } else {
+            assert.deepEqual(pi.started[1]?.allowPaths, ['src.ts']);
+            assert.match(pi.started[1]!.prompt, /缺少空值判断/);
+            assert.equal(fs.readFileSync(path.join(repoPath, 'src.ts'), 'utf8'), 'second');
+          }
+        } finally {
+          orchestrator.abortAll();
+          await orchestrator.whenIdle();
+          await runs.disposeAll();
+          mcpServer.close();
+          broker.disposeAll();
+          await eventBus.close();
+          store.close();
+        }
+      },
+    );
   it('Specialist Direct Chat auto-title regression (canDelegate=false, incl. Pi): placeholder channel retitles with channel.updated, zero Planner Wakeup, executor MCP, direct worktree vs local, overrides, --resume, and ChannelQueueService drain', async () => {
     const root = createTempDir('m2-direct-');
     const repoPath = createGitRepo(root);
