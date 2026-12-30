@@ -32,7 +32,7 @@
 | `presence-shell.css`                                                                                   | `main.tsx` 直接导入       | v6 主题令牌覆盖（明暗双主题）、阅读/阴影令牌、`<dialog>` 滚动隔离、左侧导航栏品牌/表面导航/工作区树/引擎底栏、断连/离线状态条、居中 toast           |
 | `presence-inbox-layout.css`                                                                            | `main.tsx` 直接导入       | v6 方案 A 收件箱外壳、顶栏、分类标签栏、双栏队列网格、左侧待办票据与空状态                                                                          |
 | `presence-inbox-detail.css`                                                                            | `main.tsx` 直接导入       | v6 收件箱右侧单事项决策卡片、命令预览盒、风险清单、计划步骤、底部运行中智能体条、原生确认 `<dialog>` 与 `@starting-style` 入场                      |
-| `presence-output.css`                                                                                  | `main.tsx` 直接导入       | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
+| `presence-output.css`                                                                                  | `main.tsx` 直接导入       | v6 Agent 输出阅读画布（810px / 15.5px / 1.65）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
 | `presence-surfaces.css`                                                                                | `main.tsx` 直接导入       | v6 证据台与全宽审阅外框、圆桌下一位单行路由条、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口                    |
 | `primitives.css`                                                                                       | `main.tsx` 直接导入       | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark`、命令面板等）                                    |
 | `fix-navigation.css` → `fix-thread.css` → `fix-composer.css` → `fix-evidence.css` → `fix-overlays.css` | `main.tsx` 最后依次导入   | 导航、回合与计划、输入框窄屏与停止态、证据台、浮层的修正规则。排查思考箭头、触屏工具条和输入区时重点核对                                            |
@@ -92,15 +92,14 @@
 - **等宽代码字体 (`--font-mono`)**：`"Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace`
 - **根字号基线（v6 生效层 `presence-shell.css`）**：`html, body, #root` 采用 `14px / 1.5`（对齐原型 `styles.css:166-167`）；`tokens.css` 保留 `--fs-body: 15px; --lh-body: 1.7;` 兼容旧组件与契约测试。
 - **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`、`--fs-title: 22px`。`--fs-title` 用于记忆与规则页 `h1`，对齐原型 `--fs-title`；设置正文 `h2` 使用 `--fs-heading`（17px）
-- **Agent 输出阅读基准（产品层 `presence-output.css`）**。用 [T2](./thread-spec.md) 对照具体元素。
-  - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(28px, 4vw, 56px)`）
-  - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`（每行计算行高约 `27.59px`）
-  - 段落间距：`16px`；加粗 `strong` / `b` 字重统一 `650`（`strong code` 维持 `500`）
-  - 列表与嵌套列表：`ul/ol` `margin: 0 0 16px; padding-left: 24px;`、`li` `margin: 6px 0; line-height: 1.76;`、`li > p` `margin: 0 0 6px;`（末段 `0`）、`li > :is(ul, ol)` `margin: 6px 0 4px; padding-left: 20px;`
-  - 行内代码与文件引用：普通 `:not(pre) > code` `font-size: 0.9em; line-height: 1.5; padding: 2px 5px; margin: 0; border-radius: var(--r-2xs); background: var(--bg-sunken);`；可点击文件引用 `.codex-file-link` / `.md-file-chip` 采用 `var(--link-file)` + `var(--sig-verify-soft)` 浅蓝胶囊底以区别于普通术语
-  - 章节标题：`h1 22px`（`margin: 34px 0 12px`）、`h2 20px`（`margin: 32px 0 12px`）、`h3 20px`（`margin: 32px 0 12px`）、`h4 16.5px`（`margin: 22px 0 8px`）
-  - 消息回合间距：`34px`（阅读容器 ≤580px 或视口宽 ≥768px 且高 ≤820px 时为 `27px`）。这是回合之间的 gap，普通单人回合收起过程后，署名区底边到首段顶边为 `17px`，阅读容器 ≤580px 时为 `14px`
-  - Codex 无竖线表格：`14.5px / 1.65`，`td` 纵向内边距 `11px`，透明表头与极轻横线分隔，宽表在自身容器内横向滚动（支持 `tabIndex={0}` 键盘滚动）
+- **对话内容阅读基准**（`feature-thread-output-*.css`）。[T2](./thread-spec.md) 记录原型数据和对照方法。产品在 `.stream-inner` 内设置字号和间距，文件预览、输入框和侧栏独立。
+  - 阅读区居中，最大宽度为 `810px`，左右留白为 `clamp(28px, 4vw, 56px)`。单聊用户、Agent 和圆桌正文使用原型的 `15.5px`，行高 `1.65`，行框约 `25.6px`。中栏 ≤580px 时仅单聊用户气泡降为 `15px`。普通段后留 `12px`，末段不留白。强调文字字重为 650，强调内代码为 500。
+  - 标题按 Markdown 级别排版，与文本内容无关。一级到三级分别为 `20px / 650`、`18px / 650`、`16px / 600`，上距分别为 24、22、18px，下距为 8px。中栏 ≤580px 时，一、二级降为 19、17px，二级上距降为 18px。四到六级与正文同号、字重 600，五六级使用次级色。
+  - 连续标题间距为 `8px`，同级和跨级均适用。首标题无上距，末标题无下距。追加标题时只改变新标题的上距，保留标题锚点和原始层级。
+  - 列表缩进 `1.5em`，嵌套层缩进 `1.25em`，相邻列表项间距 `4px`，项内段距 `6px`。引用、表格与代码块按正文段距分隔。代码块使用 `14px / 1.6`，长行在块内横滚。
+  - 行内代码和文件引用采用等宽字体，字号为所在文字的 90%，最低 13px，行高 1.4。普通代码有浅底，文件链接及路径按钮使用透明底和蓝色文字，长路径可折行。
+  - 回合间距为 `34px`（阅读容器 ≤580px 或视口宽 ≥768px 且高 ≤820px 时为 `27px`），单聊署名区收起时到首段的间距为 `14px`。
+  - 表格为 `14.5px / 1.65`，单元格上下内距 `9px`，顶部对齐，保留透明表头与横线分隔。宽表在自身容器内横滚，可用键盘操作。
 
 ### 3.5 间距、同心圆角、阴影与层级
 
