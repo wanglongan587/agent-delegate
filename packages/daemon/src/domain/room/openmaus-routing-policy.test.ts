@@ -173,6 +173,22 @@ describe('openmaus-routing-policy', () => {
       }),
       'claude-haiku-custom',
     );
+    assert.equal(resolveL1RouterModel({ adapterId: 'antigravity', doctorReport: null }), undefined);
+    assert.equal(
+      resolveL1RouterModel({
+        adapterId: 'pi',
+        doctorReport: undefined,
+        memberFallbackModel: 'm_fb',
+      }),
+      'm_fb',
+    );
+    assert.equal(
+      resolveL1RouterModel({
+        adapterId: 'opencode',
+        doctorReport: makeDoctorReport([{ adapterId: 'pi', availableModels: ['qwen-fast'] }]),
+      }),
+      undefined,
+    );
 
     const report = makeDoctorReport([
       { adapterId: 'claude-code', availableModels: ['claude-sonnet-4-5', 'claude-haiku-4-5'] },
@@ -243,29 +259,36 @@ describe('openmaus-routing-policy', () => {
 
   it('parses JSON objects from raw text, markdown fences, and prose with escaped strings', () => {
     assert.equal(parseJsonObjectFromText('   '), null);
+    assert.equal(parseJsonObjectFromText('null'), null);
     assert.equal(parseJsonObjectFromText('[1, 2, 3]'), null);
     assert.equal(parseJsonObjectFromText('"plain"'), null);
     assert.deepEqual(parseJsonObjectFromText('  {"target":"ag_1"}  '), { target: 'ag_1' });
 
     const fenced = [
-      'Commentary:',
+      'Commentary {"ignored": true}:',
+      '```json',
+      '   ',
+      '```',
       '```json',
       'not valid json',
       '```',
       '```',
       '[1, 2]',
       '```',
-      '```json',
-      '{"target":"ag_2","confidence":"high"}',
-      '```',
+      '```JSON{"target":"ag_2","confidence":"high"}```',
     ].join('\n');
     assert.deepEqual(parseJsonObjectFromText(fenced), { target: 'ag_2', confidence: 'high' });
 
+    const fenceNoTag = '```   \n{"target":"ag_plain_fence"}\n```';
+    assert.deepEqual(parseJsonObjectFromText(fenceNoTag), { target: 'ag_plain_fence' });
+
     const prose =
-      'Prefix {broken} then {"target":"ag_3","reason":"quoted \\"brace {ok}\\" and \\\\slash"} suffix';
+      'Prefix {broken} then {"":"empty_key","a":"\\\\","target":"ag_3","reason":"quoted \\"brace {ok}\\" and }close"} suffix';
     assert.deepEqual(parseJsonObjectFromText(prose), {
+      '': 'empty_key',
+      a: '\\',
       target: 'ag_3',
-      reason: 'quoted "brace {ok}" and \\slash',
+      reason: 'quoted "brace {ok}" and }close',
     });
 
     assert.equal(parseJsonObjectFromText('Unclosed {"target": "ag_1"'), null);
@@ -333,6 +356,17 @@ describe('openmaus-routing-policy', () => {
     assert.equal(extractResponseContentFromL2Json(['x']), null);
     assert.equal(extractResponseContentFromL2Json('str'), null);
     assert.equal(extractResponseContentFromL2Json({ unrelated: true }), null);
+    assert.equal(extractResponseContentFromL2Json({ target: 'ag_only' }), null);
+    assert.equal(extractResponseContentFromL2Json({ confidence: 'high' }), null);
+    assert.equal(extractResponseContentFromL2Json({ choices: [] }), null);
+    assert.equal(extractResponseContentFromL2Json({ choices: [null] }), null);
+    assert.equal(extractResponseContentFromL2Json({ choices: [{ message: null }] }), null);
+    assert.equal(
+      extractResponseContentFromL2Json({ choices: [{ message: { content: 123 } }] }),
+      null,
+    );
+    assert.equal(extractResponseContentFromL2Json({ choices: [{ text: 123 }] }), null);
+    assert.equal(extractResponseContentFromL2Json({ content: [null, { text: 123 }] }), null);
 
     const direct = { target: 'ag_1', confidence: 'high', reason: 'ok' };
     assert.equal(extractResponseContentFromL2Json(direct), JSON.stringify(direct));
@@ -372,14 +406,30 @@ describe('openmaus-routing-policy', () => {
 
     const emptyPrompt = buildOpenMausPrompt(room, members, [], null);
     assert.ok(!emptyPrompt.startsWith('[scenario:'));
+    assert.ok(
+      emptyPrompt.startsWith(
+        'You are the OpenMaus single-turn router for a multi-agent Group Chat. Select the best target to answer the user message.',
+      ),
+    );
     assert.ok(emptyPrompt.includes('Group Chat: "Storage RFC"'));
     assert.ok(emptyPrompt.includes(`Candidate targets: ag_lead, ag_sec, ${GROUP_ROUTE_EVERYONE}`));
+    assert.ok(emptyPrompt.includes('Members (first member is the group Lead):'));
     assert.ok(
       emptyPrompt.includes('- ag_lead (Lead [Lead] | role: Moderator | specialty: Systems)'),
     );
     assert.ok(emptyPrompt.includes('- ag_sec (Sec)'));
     assert.ok(!emptyPrompt.includes('Sec [Lead]'));
+    assert.ok(
+      emptyPrompt.includes(
+        `- ${GROUP_ROUTE_EVERYONE} (Select ONLY when the user explicitly asks the whole team / everyone for input)`,
+      ),
+    );
     assert.ok(emptyPrompt.includes('Recent messages:\n(empty)'));
+    assert.ok(
+      emptyPrompt.includes(
+        `Respond with strict JSON only: {"target":"<memberId | ${GROUP_ROUTE_EVERYONE}>","confidence":"high" | "low","reason":"<brief reason>"}`,
+      ),
+    );
 
     const exact400 = 'x'.repeat(400);
     const over400 = 'y'.repeat(401);
@@ -412,6 +462,13 @@ describe('openmaus-routing-policy', () => {
   it('detects the most recent routing scenario marker from message history', () => {
     assert.equal(detectRoutingScenarioMarker([]), null);
     assert.equal(detectRoutingScenarioMarker([makeMessage({ content: 'normal chat' })]), null);
+    assert.equal(
+      detectRoutingScenarioMarker([
+        makeMessage({ content: 'at zero [scenario:group-route]' }),
+        makeMessage({ content: 'tail without marker' }),
+      ]),
+      '[scenario:group-route]',
+    );
     assert.equal(
       detectRoutingScenarioMarker([
         makeMessage({ content: 'first [scenario:group-route]' }),

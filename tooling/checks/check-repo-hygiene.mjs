@@ -25,6 +25,7 @@ export const ALLOWED_ROOT_FILES = new Set([
   'ARCHITECTURE.md',
   'CLAUDE.md',
   'GLOSSARY.md',
+  'LESSONS.md',
   'README.md',
   'commitlint.config.mjs',
   'eslint.config.mjs',
