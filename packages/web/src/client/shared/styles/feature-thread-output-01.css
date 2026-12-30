@@ -147,7 +147,7 @@
   }
 
   .center-stream .stream-inner {
-    --v6-reading-fs: 16px;
+    --v6-reading-fs: 15.5px;
     --v6-reading-lh: 1.65;
     --reading-block-gap: 12px;
     --reading-section-size: 18px;

@@ -103,6 +103,8 @@ async function checkReadingLayout(page, d) {
         sibling: size(sibling),
         body: size(body),
         user: size(el.querySelector('.turn-entry--user p')),
+        inlineCode: size(el.querySelector('p code')),
+        table: size(table.querySelector('table')),
         readingWidth: body.clientWidth,
         tableScrollable: scrolls(table),
         codeScrolls: scrolls(code),
@@ -111,7 +113,10 @@ async function checkReadingLayout(page, d) {
       };
     });
     assert.equal(metrics.readingWidth <= 580, width === 520, '覆盖宽、窄两种阅读区域');
-    assert.equal(metrics.body, metrics.user, '用户和 Agent 正文使用相同字号');
+    assert.equal(metrics.body, 15.5, '回复正文沿用原型字号');
+    assert.equal(metrics.user, width === 520 ? 15 : 15.5, '窄栏仅缩小用户气泡字号');
+    assert.ok(Math.abs(metrics.inlineCode - 13.95) < 0.01, '行内代码使用正文的 90%');
+    assert.equal(metrics.table, width === 520 ? 14 : 14.5, '表格沿用原型宽窄栏字号');
     assert.ok(metrics.issue > metrics.body, '问题标题应区别于正文');
     assert.ok(metrics.group > metrics.issue, '分组和问题应有不同字号');
     assert.ok(metrics.beforeIssue < metrics.beforeGroup, '连续标题应靠近');

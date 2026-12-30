@@ -21,7 +21,7 @@
 
   .center-stream .flat-section-head strong,
   .center-stream .delivery-title {
-    font-size: var(--reading-section-size);
+    font-size: 19px;
     line-height: 1.45;
     font-weight: 650;
     text-wrap: balance;

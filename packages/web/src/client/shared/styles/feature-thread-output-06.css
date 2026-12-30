@@ -28,6 +28,9 @@
       max-width: 92%;
       padding: 10px 14px;
     }
+    .center-stream:not([data-channel-type='group']) .turn-entry--user {
+      --v6-reading-fs: 15px;
+    }
     .center-stream .turn-entry--user .turn-user-text-bubble {
       padding: 10px 14px;
     }
@@ -47,6 +50,9 @@
     }
     .center-stream .delivery-card {
       padding: 16px;
+    }
+    .center-stream .delivery-title {
+      font-size: 17px;
     }
     .center-stream .delivery-head {
       display: grid;
