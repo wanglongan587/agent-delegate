@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
 import * as C from '@agent-delegate/contracts';
 import {
@@ -21,10 +22,10 @@ const git = (cwd: string, ...a: string[]) =>
   }).trim();
 
 describe('prototype tournament HTTP routes & E2E engine (2xx & 4xx)', { timeout: 60_000 }, () => {
-  it('enforces 401/400/404/409, high-risk fuse, dirty/conflict guards, promote ledger & discard', async () => {
+  it('enforces 401/400/404/409, high-risk fuse, dirty/conflict guards, promote ledger, slots & discard', async () => {
     const iso = makeIsolatedEnv('ad-plan-trn-routes-'),
-      repo = createTempGitRepo(iso.tmp, 'repo'),
-      sf = path.join(iso.tmp, 's.json'),
+      repo = createTempGitRepo(iso.tmp, 'repo');
+    const sf = path.join(iso.tmp, 's.json'),
       stateDir = path.join(iso.tmp, 'state'),
       app = path.join(repo, 'app.txt');
     const commit = (s: string, m: string) => {
@@ -32,8 +33,8 @@ describe('prototype tournament HTTP routes & E2E engine (2xx & 4xx)', { timeout:
       git(repo, 'add', 'app.txt');
       git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', m);
     };
-    commit('v0\n', 'init');
     const setSc = (o: unknown) => fs.writeFileSync(sf, JSON.stringify(o));
+    commit('v0\n', 'init');
     setSc({
       'claude-code': { scenario: 'worktree-edit', editFile: 'app.txt', content: 'v0\nwinner\n' },
       codex: { scenario: 'worktree-edit', editFile: '.github/workflows/ci.yml', content: 'ci\n' },
@@ -47,22 +48,24 @@ describe('prototype tournament HTTP routes & E2E engine (2xx & 4xx)', { timeout:
       configureServer: m5ConfigureServer({ env, userHomeDir: iso.home }),
     });
     try {
-      const r = h.store.repos;
-      const ws = r.workspaces.create({
-        id: 'ws_trn',
-        name: 'Trn',
-        kind: 'git',
-        repoPath: repo,
-        defaultBranch: 'main',
-      });
-      const ag = (id: string, adapterId: C.AdapterId, model: string | null) =>
+      const r = h.store.repos,
+        ws = r.workspaces.create({
+          id: 'ws_trn',
+          name: 'Trn',
+          kind: 'git',
+          repoPath: repo,
+          defaultBranch: 'main',
+        });
+      const ags: Array<[string, C.AdapterId, string | null]> = [
+        ['ag_a', 'claude-code', 'claude-sonnet-4-5'],
+        ['ag_b', 'codex', 'gpt-5.4'],
+        ['ag_c', 'opencode', 'claude-sonnet-4-5'],
+        ['ag_o1', 'opencode', null],
+        ['ag_o2', 'opencode', 'x'],
+        ['ag_pi', 'pi', 'y'],
+      ];
+      for (const [id, adapterId, model] of ags)
         r.rosterAgents.create({ id, displayName: id, adapterId, model, enabled: true });
-      ag('ag_a', 'claude-code', 'claude-sonnet-4-5');
-      ag('ag_b', 'codex', 'gpt-5.4');
-      ag('ag_c', 'opencode', 'claude-sonnet-4-5');
-      ag('ag_o1', 'opencode', null);
-      ag('ag_o2', 'opencode', 'x');
-      ag('ag_pi', 'pi', 'y');
       const ch = r.channels.create({
         id: 'ch_trn',
         workspaceId: ws.id,
@@ -70,8 +73,8 @@ describe('prototype tournament HTTP routes & E2E engine (2xx & 4xx)', { timeout:
         title: 'P',
         plannerAgentId: 'ag_a',
       });
-      const hd = { Authorization: `Bearer ${h.daemonToken}`, 'Content-Type': 'application/json' };
-      const tp = `/api/workspaces/${ws.id}/tournaments`;
+      const hd = { Authorization: `Bearer ${h.daemonToken}`, 'Content-Type': 'application/json' },
+        tp = `/api/workspaces/${ws.id}/tournaments`;
       const hit = (m: 'GET' | 'POST', p: string, b?: unknown, authed = true) =>
         rawHttpRequest(h, {
           method: m,
@@ -92,6 +95,16 @@ describe('prototype tournament HTTP routes & E2E engine (2xx & 4xx)', { timeout:
       const drop = (id: string) => hit('POST', `/api/tournaments/${id}/discard`, {});
       const list = async () =>
         ok(await hit('GET', tp), C.ListTournamentsResponseSchema).tournaments;
+      const gone = (t: C.PrototypeTournament) =>
+        t.candidates.every((c) => !fs.existsSync(c.worktreePath!));
+      const waitRunning = async () => {
+        for (let i = 0; i < 80; i += 1) {
+          const cur = (await list()).find((t) => t.status === 'running');
+          if (cur) return cur;
+          await new Promise((res) => setTimeout(res, 25));
+        }
+        return assert.fail('expected running tournament');
+      };
 
       assert.equal((await hit('GET', tp, undefined, false)).status, 401);
       for (const p of [tp, '/api/tournaments/m/promote', '/api/tournaments/m/discard'])
@@ -129,34 +142,22 @@ describe('prototype tournament HTTP routes & E2E engine (2xx & 4xx)', { timeout:
       const pr = ok(await promo(tid, cA.candidateId), C.PromoteTournamentResponseSchema);
       assert.deepEqual([pr.tournament.status, pr.recordedDecisionCount], ['promoted', 1]);
       assert.match(fs.readFileSync(app, 'utf8'), /winner/);
-      const gone = (t: C.PrototypeTournament) =>
-        t.candidates.every((c) => !fs.existsSync(c.worktreePath!));
       assert.ok(gone(t1.tournament));
       assert.equal(r.deliberateDecisions.listByWorkspace(ws.id).length, 1);
       assert.ok(r.eventsLog.listAfterSeq(0).some((e) => e.event_type === 'tournament.updated'));
       assert.equal((await drop(tid)).status, 409);
 
-      const t2 = ok(await runAb(), C.CreateTournamentResponseSchema);
-      const d2 = ok(await drop(t2.tournament.id), C.DiscardTournamentResponseSchema);
-      assert.equal(d2.tournament.status, 'discarded');
-      assert.equal((await list()).length, 2);
-
       setSc({ 'claude-code': { scenario: 'hang' }, codex: { scenario: 'hang' } });
-      const createP = runAb();
-      let activeTrn: C.PrototypeTournament | undefined;
-      for (let i = 0; i < 80 && !activeTrn; i += 1) {
-        activeTrn = (await list()).find((t) => t.status === 'running');
-        if (!activeTrn) await new Promise((res) => setTimeout(res, 25));
-      }
-      assert.ok(activeTrn, 'expected running tournament');
+      const createP = runAb(),
+        activeTrn = await waitRunning();
       const d3 = ok(await drop(activeTrn.id), C.DiscardTournamentResponseSchema);
-      assert.equal(d3.tournament.status, 'discarded');
-      assert.equal(d3.cleanedWorktreePaths.length, 2);
+      assert.deepEqual([d3.tournament.status, d3.cleanedWorktreePaths.length], ['discarded', 2]);
       assert.ok(gone(d3.tournament));
-      const c3 = ok(await createP, C.CreateTournamentResponseSchema);
-      assert.equal(c3.tournament.status, 'discarded');
+      assert.equal(
+        ok(await createP, C.CreateTournamentResponseSchema).tournament.status,
+        'discarded',
+      );
 
-      const base = { workspaceId: ws.id, planId: 'p0', baseCommit: 'a', state: 'active' as const };
       r.executionPlans.create({
         id: 'p0',
         workspaceId: ws.id,
@@ -166,15 +167,41 @@ describe('prototype tournament HTTP routes & E2E engine (2xx & 4xx)', { timeout:
         summary: 'S',
         status: 'running',
       });
-      for (let i = 0; i < 14; i += 1)
+      for (let i = 0; i < 13; i += 1)
         r.worktreeSnapshots.create({
           id: `w${i}`,
-          ...base,
+          workspaceId: ws.id,
+          planId: 'p0',
+          baseCommit: 'a',
+          state: 'active',
           worktreePath: path.join(stateDir, 'w', `p${i}`),
         });
-      assert.equal((await runAb()).status, 409);
-    } finally {
+      setSc({
+        'claude-code': { scenario: 'worktree-edit', editFile: 'app.txt', content: 'v0\nw\n' },
+        codex: { scenario: 'worktree-edit', editFile: 'b.txt', content: 'b\n' },
+      });
+      const pair = await Promise.all([runAb(), runAb()]);
+      assert.deepEqual(pair.map((x) => x.status).sort(), [200, 409]);
+      const readyId = JSON.parse(pair.find((x) => x.status === 200)!.text).tournament.id as string;
+      assert.equal(
+        ok(await drop(readyId), C.DiscardTournamentResponseSchema).tournament.status,
+        'discarded',
+      );
+
+      setSc({ 'claude-code': { scenario: 'hang' }, codex: { scenario: 'hang' } });
+      const pShut = runAb().catch(() => null),
+        shutTrn = await waitRunning();
       await h.shutdown();
+      assert.ok(gone(shutTrn));
+      const db = new DatabaseSync(h.paths.dbPath);
+      const row = db
+        .prepare('SELECT status FROM prototype_tournaments WHERE id = ?')
+        .get(shutTrn.id) as { status: string };
+      db.close();
+      assert.equal(row.status, 'discarded');
+      await pShut;
+    } finally {
+      await h.shutdown().catch(() => {});
       cleanupDir(iso.tmp);
     }
   });

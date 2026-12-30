@@ -65,8 +65,24 @@ const iso = () => new Date().toISOString();
 export class PrototypeTournamentService {
   private readonly active = new Map<string, Active>();
   private readonly mutating = new Set<string>();
+  private readonly wsSlotQueue = new Map<string, Promise<void>>();
+  private readonly inflightCreates = new Set<Promise<unknown>>();
   private disposed = false;
   constructor(private readonly d: PrototypeTournamentServiceDeps) {}
+
+  private withWsSlotQueue<T>(wsId: string, fn: () => Promise<T>): Promise<T> {
+    const run = (this.wsSlotQueue.get(wsId) ?? Promise.resolve()).then(fn, fn);
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.wsSlotQueue.set(wsId, tail);
+    return run.finally(() => this.wsSlotQueue.get(wsId) === tail && this.wsSlotQueue.delete(wsId));
+  }
+  private track<T>(p: Promise<T>): Promise<T> {
+    this.inflightCreates.add(p);
+    return p.finally(() => this.inflightCreates.delete(p));
+  }
 
   private open = () => this.d.isStoreOpen?.() ?? true;
   private emit(t: C.PrototypeTournament) {
@@ -94,17 +110,13 @@ export class PrototypeTournamentService {
         candidates: cur.candidates.map((c) => (c.candidateId === cid ? { ...c, ...p } : c)),
       });
   }
-  private ws(id: string) {
-    return (
+  private ws(id: string, git = false) {
+    const ws =
       this.d.repos.workspaces.findById(parse(C.EntityIdSchema, id, 'INVALID_ID')) ??
-      fail(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found.')
-    );
-  }
-  private gitWs(id: string) {
-    const ws = this.ws(id);
-    if (ws.kind !== 'git' || !ws.repoPath)
+      fail(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found.');
+    if (git && (ws.kind !== 'git' || !ws.repoPath))
       fail(400, 'NOT_GIT_BOUND', 'Workspace is not Git-bound.');
-    return { ws, repoPath: ws.repoPath };
+    return ws;
   }
 
   private pickAgents(ids: readonly string[]) {
@@ -201,73 +213,90 @@ export class PrototypeTournamentService {
   async createAndRunTournament(workspaceId: string, rawInput: unknown) {
     if (this.disposed) fail(503, 'TOURNAMENT_DISPOSED', 'Service disposed.');
     const r = this.d.repos,
-      { ws, repoPath } = this.gitWs(workspaceId);
+      ws = this.ws(workspaceId, true),
+      repoPath = ws.repoPath!;
     const body = parse(C.CreateTournamentRequestSchema, rawInput, 'INVALID_BODY'),
       ch = r.channels.findById(body.channelId);
     if (!ch || ch.workspaceId !== ws.id) return fail(404, 'CHANNEL_NOT_FOUND', 'Channel missing.');
     if (body.planId != null && r.executionPlans.findById(body.planId)?.workspaceId !== ws.id)
       fail(404, 'PLAN_NOT_FOUND', 'ExecutionPlan not found.');
     const picked = this.pickAgents(body.candidateAgentIds),
-      snap = this.d.worktreeSnapshotService;
-    if (snap) {
-      const cap = DEFAULT_WORKTREE_MAX_SLOTS - picked.length;
-      await snap.enforceRollingRetentionLimit(ws.id, Math.max(0, cap), { repoPath });
-      const act = r.worktreeSnapshots?.listActiveLru(ws.id) ?? [];
-      if (act.filter((s) => snap.isSnapshotProtected(s).protected).length > cap)
-        fail(409, 'WORKTREE_SLOTS_EXHAUSTED', 'Worktree slots exhausted.');
-    }
-    const tid = `trn_${crypto.randomUUID()}`,
+      snap = this.d.worktreeSnapshotService,
+      tid = `trn_${crypto.randomUUID()}`,
       wt = this.d.tournamentWorktree;
-    const cids = picked.map((_, i) => `cand_${i + 1}`),
-      branch = body.targetBranch ?? ws.defaultBranch ?? undefined;
-    const slots = await wt
-      .prepareCandidateWorktrees(tid, repoPath, cids, branch, ws.worktreeInclude)
-      .catch(rethrowWorktreeError);
-    const candidates = slots.map((s, i) => {
-      const { ag, fam } = picked[i]!;
-      return C.TournamentCandidateSchema.parse({
-        ...s,
-        rosterAgentId: ag.id,
-        displayName: ag.displayName,
-        adapterId: ag.adapterId,
-        model: ag.model ?? null,
-        modelFamily: fam,
-      });
-    });
-    const trn = r.prototypeTournaments.create({
-      id: tid,
-      workspaceId: ws.id,
-      channelId: ch.id,
-      planId: body.planId ?? null,
-      title: body.title,
-      prompt: body.prompt,
-      baseRef: slots[0]!.baseCommit,
-      status: 'running',
-      candidates,
-    });
-    this.emit(trn);
-    const entry: Active = { ctrl: new AbortController(), runs: new Set() };
-    this.active.set(tid, entry);
-    entry.done = Promise.allSettled(
-      slots.map((s, i) => this.runCand(trn, body, s, picked[i]!.ag, entry)),
-    ).then(() => undefined);
-    try {
-      await entry.done;
-      if (entry.discardRequested && entry.discardPromise)
-        return { tournament: (await entry.discardPromise).tournament };
-      entry.finalizePromise = this.lock(tid, async () => {
-        const cur = this.open() ? r.prototypeTournaments.findById(tid) : null;
-        if (!cur || cur.status === 'discarded') return { tournament: cur ?? trn };
-        const aborted = this.disposed || entry.ctrl.signal.aborted;
-        if (aborted) await this.cleanWt(repoPath, cur);
-        return {
-          tournament: this.save(tid, { status: aborted ? 'discarded' : 'ready' }, cur) ?? cur,
-        };
-      });
-      return await entry.finalizePromise;
-    } finally {
-      this.active.delete(tid);
-    }
+    return this.track(
+      (async () => {
+        const { slots, trn, entry } = await this.withWsSlotQueue(ws.id, async () => {
+          if (this.disposed) fail(503, 'TOURNAMENT_DISPOSED', 'Service disposed.');
+          const liveSlots = r.prototypeTournaments
+            .listByWorkspace(ws.id)
+            .filter((t) => t.status === 'running' || t.status === 'ready')
+            .reduce((n, t) => n + t.candidates.length, 0);
+          const cap = DEFAULT_WORKTREE_MAX_SLOTS - picked.length - liveSlots;
+          if (snap) await snap.enforceRollingRetentionLimit(ws.id, Math.max(0, cap), { repoPath });
+          const prot = snap
+            ? (r.worktreeSnapshots?.listActiveLru(ws.id) ?? []).filter(
+                (s) => snap.isSnapshotProtected(s).protected,
+              ).length
+            : 0;
+          if (prot > cap) fail(409, 'WORKTREE_SLOTS_EXHAUSTED', 'Worktree slots exhausted.');
+          const cids = picked.map((_, i) => `cand_${i + 1}`),
+            branch = body.targetBranch ?? ws.defaultBranch ?? undefined;
+          const slots = await wt
+            .prepareCandidateWorktrees(tid, repoPath, cids, branch, ws.worktreeInclude)
+            .catch(rethrowWorktreeError);
+          if (this.disposed) {
+            await wt.cleanupTournamentWorktrees(tid, repoPath, slots).catch(() => []);
+            fail(503, 'TOURNAMENT_DISPOSED', 'Service disposed.');
+          }
+          const candidates = slots.map((s, i) =>
+            C.TournamentCandidateSchema.parse({
+              ...s,
+              rosterAgentId: picked[i]!.ag.id,
+              displayName: picked[i]!.ag.displayName,
+              adapterId: picked[i]!.ag.adapterId,
+              model: picked[i]!.ag.model ?? null,
+              modelFamily: picked[i]!.fam,
+            }),
+          );
+          const trn = r.prototypeTournaments.create({
+            id: tid,
+            workspaceId: ws.id,
+            channelId: ch.id,
+            planId: body.planId ?? null,
+            title: body.title,
+            prompt: body.prompt,
+            baseRef: slots[0]!.baseCommit,
+            status: 'running',
+            candidates,
+          });
+          this.emit(trn);
+          const entry: Active = { ctrl: new AbortController(), runs: new Set() };
+          this.active.set(tid, entry);
+          return { slots, trn, entry };
+        });
+        entry.done = Promise.allSettled(
+          slots.map((s, i) => this.runCand(trn, body, s, picked[i]!.ag, entry)),
+        ).then(() => undefined);
+        try {
+          await entry.done;
+          if (entry.discardRequested && entry.discardPromise)
+            return { tournament: (await entry.discardPromise).tournament };
+          entry.finalizePromise = this.lock(tid, async () => {
+            const cur = this.open() ? r.prototypeTournaments.findById(tid) : null;
+            if (!cur || cur.status === 'discarded') return { tournament: cur ?? trn };
+            const aborted = this.disposed || entry.ctrl.signal.aborted;
+            if (aborted) await this.cleanWt(repoPath, cur);
+            return {
+              tournament: this.save(tid, { status: aborted ? 'discarded' : 'ready' }, cur) ?? cur,
+            };
+          });
+          return await entry.finalizePromise;
+        } finally {
+          this.active.delete(tid);
+        }
+      })(),
+    );
   }
 
   private cleanWt(rp: string | null | undefined, t: C.PrototypeTournament) {
@@ -299,7 +328,8 @@ export class PrototypeTournamentService {
         fail(404, 'CANDIDATE_NOT_FOUND', 'Candidate not found.');
       if (win.status !== 'completed' || !win.headCommit)
         fail(409, 'CANDIDATE_NOT_READY', `Candidate is "${win.status}".`);
-      const { ws, repoPath: rp } = this.gitWs(trn.workspaceId),
+      const ws = this.ws(trn.workspaceId, true),
+        rp = ws.repoPath!,
         br = ws.defaultBranch ?? undefined,
         wt = this.d.tournamentWorktree;
       const merge = await wt
@@ -365,6 +395,6 @@ export class PrototypeTournamentService {
   }
   async dispose() {
     this.abortAll();
-    await Promise.allSettled([...this.active.values()].map((e) => e.done));
+    await Promise.allSettled([...this.wsSlotQueue.values(), ...this.inflightCreates]);
   }
 }

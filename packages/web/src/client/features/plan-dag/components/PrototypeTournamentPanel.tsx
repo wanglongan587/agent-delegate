@@ -41,7 +41,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
   const [trns, setTrns] = useState(p.initialTournaments ?? []);
   const [f, setF] = useState({ title: '', prompt: '', verify: '' });
   const [sel, setSel] = useState<readonly string[]>(() => enabled.slice(0, 2).map((a) => a.id));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState<string | null>(null);
   const [openDiff, setOpenDiff] = useState<string | null>(null);
   const [fuse, setFuse] = useState<[string, string, C.HighRiskDiffFuseReport] | null>(null);
@@ -66,10 +66,11 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
   }, [p.workspaceId, p.autoFetch]);
 
   const run = (
+    key: string,
     fn: () => Promise<{ tournament: C.PrototypeTournament }>,
     onFuse?: (e: ApiClientError) => boolean,
   ) => {
-    setBusy(true);
+    setBusy((q) => ({ ...q, [key]: true }));
     setErr(null);
     void fn()
       .then((r) => {
@@ -80,7 +81,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
         if (!(e instanceof ApiClientError && onFuse?.(e)))
           setErr(e instanceof Error ? e.message : '操作失败。');
       })
-      .finally(() => setBusy(false));
+      .finally(() => setBusy((q) => ({ ...q, [key]: false })));
   };
   const b = (t: string, fn: () => void, v: 'primary' | 'danger' | 'ghost' = 'ghost', d = false) => (
     <Button size="sm" variant={v} disabled={d} onClick={fn}>
@@ -109,7 +110,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
       candidateAgentIds: [...sel],
       verifyCommand: f.verify.trim() || null,
     };
-    run(async () => {
+    run('launch', async () => {
       const r = await api.createTournament(p.workspaceId, body);
       setF((q) => ({ ...q, title: '', prompt: '' }));
       return r;
@@ -117,6 +118,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
   };
   const promote = (tid: string, cid: string, fp?: string) =>
     run(
+      tid,
       () =>
         api.promoteTournamentCandidate(tid, {
           candidateId: cid,
@@ -152,12 +154,12 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
         {c.unifiedDiff && b(open ? '收起 Diff' : '查看 Diff', () => setOpenDiff(open ? null : k))}
         {t.status === 'ready' &&
           c.status === 'completed' &&
-          b('胜出并合入', () => promote(t.id, c.candidateId), 'primary', busy)}
+          b('胜出并合入', () => promote(t.id, c.candidateId), 'primary', Boolean(busy[t.id]))}
       </div>
     );
   };
   const ackFuse = () => fuse && promote(fuse[0], fuse[1], fuse[2].fingerprint);
-  const noLaunch = busy || sel.length < 2 || sel.length > 3;
+  const noLaunch = Boolean(busy['launch']) || sel.length < 2 || sel.length > 3;
 
   return (
     <section className="flat-section" role="region" aria-label="跨模型原型锦标赛">
@@ -198,7 +200,7 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
             {fuse[2].hits.map((h) => `${h.category}:${h.filePath}`).join(', ')}
           </div>
           <div className="row-wrap">
-            {b('确认风险并合入', ackFuse, 'danger', busy)}
+            {b('确认风险并合入', ackFuse, 'danger', Boolean(busy[fuse[0]]))}
             {b('取消', () => setFuse(null))}
           </div>
         </div>
@@ -210,7 +212,12 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
               <strong>{t.title}</strong> <span className="chip">{LBL[t.status]}</span>
             </span>
             {(t.status === 'running' || t.status === 'ready') &&
-              b('全部丢弃', () => run(() => api.discardTournament(t.id, {})), 'danger', busy)}
+              b(
+                '全部丢弃',
+                () => run(t.id, () => api.discardTournament(t.id, {})),
+                'danger',
+                Boolean(busy[t.id]),
+              )}
           </div>
           <div className="tournament-compare-grid">{t.candidates.map((c) => cand(t, c))}</div>
         </div>

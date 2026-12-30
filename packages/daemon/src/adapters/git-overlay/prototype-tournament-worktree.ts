@@ -95,23 +95,22 @@ export class PrototypeTournamentWorktreeAdapter implements PrototypeTournamentWo
       deletions += c.deletions;
       return `${fp} (+${c.additions} -${c.deletions})`;
     });
-    const raw = await this.git(wt, 'diff', '--no-color', slot.baseCommit, headCommit),
-      fuse = await this.fuse(wt, slot.baseCommit, headCommit);
+    const raw = await this.git(wt, 'diff', '--no-color', slot.baseCommit, headCommit);
+    const fuse = await this.fuse(wt, slot.baseCommit, headCommit);
     const envOverrides = { ...this.ctx.getWorktreeSlotEnv(wt).env, NODE_TEST_CONTEXT: undefined };
-    let v: { exitCode: number; outputTail: string } | null = null;
-    if (fuse.triggered) {
-      const hits = fuse.hits.map((h) => `${h.category}:${h.filePath}`).join(', ');
-      v = { exitCode: -2, outputTail: `[HIGH_RISK_DIFF_FUSE] Blocked (${hits}).` };
-    } else if (command?.trim()) {
-      const ms = timeoutMs ?? this.ctx.hookTimeoutMs;
-      v = await this.ctx.runShellCommandCapture({
-        command,
-        cwd: wt,
-        timeoutMs: ms,
-        envOverrides,
-        signal,
-      });
-    }
+    const hits = fuse.hits.map((h) => `${h.category}:${h.filePath}`).join(', ');
+    const ms = timeoutMs ?? this.ctx.hookTimeoutMs;
+    const v = fuse.triggered
+      ? { exitCode: -2, outputTail: `[HIGH_RISK_DIFF_FUSE] Blocked (${hits}).` }
+      : command?.trim()
+        ? await this.ctx.runShellCommandCapture({
+            command,
+            cwd: wt,
+            timeoutMs: ms,
+            envOverrides,
+            signal,
+          })
+        : null;
     return {
       headCommit,
       additions,
