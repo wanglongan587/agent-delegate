@@ -961,6 +961,35 @@ describe('tooling/checks/check-docs', () => {
     }
   });
 
+  it('enforces LESSONS.md <= 100 line budget with actionable fix guidance', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-check-docs-lessons-'));
+    try {
+      fs.writeFileSync(
+        path.join(root, 'LESSONS.md'),
+        `${Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join('\n')}\n`,
+      );
+      const okRes = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(okRes.ok, true, formatDocsReport(okRes));
+
+      fs.writeFileSync(
+        path.join(root, 'LESSONS.md'),
+        `${Array.from({ length: 101 }, (_, i) => `line ${i + 1}`).join('\n')}\n`,
+      );
+      const failRes = checkDocs({ repoRoot: root, adrLockPath: null });
+      assert.equal(failRes.ok, false);
+      assert.equal(
+        failRes.violations.some(
+          (v) => v.path === 'LESSONS.md' && v.rule === 'lessons-md-line-budget',
+        ),
+        true,
+      );
+      assert.match(formatDocsReport(failRes), /How to fix:/);
+      assert.match(formatDocsReport(failRes), /tooling\/checks\//);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies the live repository passes checkDocs with zero violations', () => {
     const res = checkDocs();
     assert.equal(res.ok, true, formatDocsReport(res));

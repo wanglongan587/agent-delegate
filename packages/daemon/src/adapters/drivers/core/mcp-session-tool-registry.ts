@@ -281,6 +281,7 @@ export function buildSessionMcpServer<TSession extends McpSessionContext>(input:
         channelId: session.channelId,
         subtaskId: session.subtaskId,
         agentId: session.agentId,
+        ...(session.trustContext ? { ...session.trustContext } : {}),
         ...(session.onEvent !== undefined ? { onEvent: session.onEvent } : {}),
         signal: combinedSignal,
       });

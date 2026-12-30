@@ -1,6 +1,5 @@
 import { SqliteDelegationLedger } from '../adapters/sqlite/repositories/delegation.js';
 import { isPidAlive } from '../config/proc-identity.js';
-import { createIdleSessionDisposer } from './idle-worktree-sessions.js';
 import { handoffToAntigravityCompanion } from '../adapters/host-probe/antigravity-companion.js';
 import { defaultStopWin32ProcessTree } from '../adapters/host-probe/command-probe-runner.js';
 import { defaultCommandProbeRunner } from '../adapters/host-probe/command-probe-runner.js';
@@ -63,6 +62,10 @@ import {
   createRegisteredDriverRegistry,
   createWorkspaceServiceWithHooks,
 } from './wire-drivers-and-workspaces.js';
+import {
+  createIdleWorktreeSessionDisposer,
+  wireQuotaAndGuardian,
+} from './wire-quota-and-guardian.js';
 
 export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundle {
   const env = ctx.env ?? process.env;
@@ -104,16 +107,28 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     supervisor: ctx.supervisor,
     ...homeOpt,
   });
+  let doctorRef: DoctorService | null = null;
+  const quotaGuardian = wireQuotaAndGuardian({
+    ctx,
+    permissionBroker,
+    registry,
+    quotaClient,
+    driverEnv,
+    getDoctorService: () => doctorRef,
+    getRunService: () => runService,
+  });
   const doctor = new DoctorService({
     probeRunner: defaultCommandProbeRunner,
     registry,
     quotaClient,
+    multiEngineQuotaProbe: quotaGuardian.quotaGovernor,
     stateDir: ctx.paths.stateDir,
     supervisorBackend: ctx.supervisor.detectBackend(),
     sqliteWal: ctx.store.sqliteWal,
     env: driverEnv,
     ...homeOpt,
   });
+  doctorRef = doctor;
   const modelProbe = new ModelProbeService({
     registry,
     doctorService: doctor,
@@ -314,6 +329,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     worktreeSnapshotService: worktreeSnapshots,
     doctorService: doctor,
     quotaClient,
+    quotaGovernor: quotaGuardian.quotaGovernor,
     statePaths: ctx.paths,
     localFs: nodeLocalFs,
     ...(ctx.globalMaxParallel !== undefined ? { globalMaxParallel: ctx.globalMaxParallel } : {}),
@@ -322,7 +338,11 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     onChannelTurnIdle: (channelId) => channelQueue.drainNextIfIdle(channelId),
   });
   orchestratorRef = orchestrator;
-  const disposeIdleWorktreeSessions = createIdleSessionDisposer(ctx, { runs, orchestrator });
+  const disposeIdleWorktreeSessions = createIdleWorktreeSessionDisposer({
+    ctx,
+    runs,
+    getOrchestrator: () => orchestratorRef,
+  });
   worktreeSnapshots.setOnBeforeArchiveWorktree(async (snapshot) => {
     if (!ctx.store.isOpen) {
       return;
@@ -702,6 +722,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     }
     disposed = true;
     unsubscribeWorktreeCleaned();
+    quotaGuardian.dispose();
     disposePromise = (async () => {
       taskTriageRouter.dispose();
       await Promise.allSettled([doctor.dispose(), modelProbe.dispose()]);
@@ -730,24 +751,10 @@ export function m5ConfigureServer(
 ) => DaemonServeConfigureResult & { readonly bundle: M5RuntimeBundle } {
   return (ctx) => {
     const bundle = configureM5Server({
+      ...options,
       ...ctx,
       env: options.env ?? process.env,
       baseUrlGetter: () => ctx.server.address?.baseUrl ?? '',
-      ...(options.userHomeDir !== undefined ? { userHomeDir: options.userHomeDir } : {}),
-      ...(options.prCommandRunner !== undefined
-        ? { prCommandRunner: options.prCommandRunner }
-        : {}),
-      ...(options.silentGitInitRunner !== undefined
-        ? { silentGitInitRunner: options.silentGitInitRunner }
-        : {}),
-      ...(options.wakeupDebounceMs !== undefined
-        ? { wakeupDebounceMs: options.wakeupDebounceMs }
-        : {}),
-      ...(options.globalMaxParallel !== undefined
-        ? { globalMaxParallel: options.globalMaxParallel }
-        : {}),
-      ...(options.l2Config !== undefined ? { l2Config: options.l2Config } : {}),
-      ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
     });
     let mobile: RunningMobileServer | null = null;
     const env = options.env ?? process.env;

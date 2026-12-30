@@ -8,6 +8,7 @@ import {
   type PermissionRequestedEvent,
   type PermissionResolvedEvent,
   type ToolCategory,
+  type TrustMode,
 } from '@agent-delegate/contracts';
 import type {
   ListPermissionRequestsFilterPort as ListPermissionRequestsFilter,
@@ -15,6 +16,8 @@ import type {
 } from '../../../ports/repositories.js';
 import { assertSafeSessionId } from '../../../domain/runs/session-and-failure-policy.js';
 import type { BrokerResolveResult } from '../../../ports/agent-driver.js';
+import type { GuardianAutoReviewerPort } from '../../../ports/quota-governor.js';
+import { type GuardianInflightHandle, launchGuardianAutoReview } from './guardian-auto-reviewer.js';
 import { createCanonicalEvent, sanitizePlainJson } from './event-stream.js';
 import {
   computeGrantSnapshot,
@@ -28,6 +31,7 @@ export type PermissionEventListener = (event: PermissionBrokerEvent) => void | P
 
 interface PermissionBrokerOptions {
   readonly repository: PermissionRequestsRepository;
+  readonly guardianReviewer?: GuardianAutoReviewerPort;
   readonly onEvent?: PermissionEventListener;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
@@ -52,6 +56,12 @@ interface RequestApprovalInput {
   readonly agentId?: string | null;
   readonly grantKey?: string;
   readonly bypassSessionCache?: boolean;
+  readonly trustMode?: TrustMode;
+  readonly cwd?: string;
+  readonly allowPaths?: readonly string[];
+  readonly readOnly?: boolean;
+  readonly workspaceBound?: boolean;
+  readonly disableAllTools?: boolean;
   readonly onEvent?: PermissionEventListener;
   readonly signal?: AbortSignal;
 }
@@ -134,20 +144,38 @@ function invokeListenerSafely(
  */
 export class PermissionBroker {
   private readonly repository: PermissionRequestsRepository;
+  private guardianReviewer?: GuardianAutoReviewerPort;
   private readonly onEvent?: PermissionEventListener;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
 
   private readonly pending = new Map<string, PendingWaiterEntry>();
   private readonly sessionGrants = new Map<string, Set<string>>();
+  private readonly guardianInflight = new Map<string, GuardianInflightHandle>();
 
   constructor(options: PermissionBrokerOptions) {
     this.repository = options.repository;
+    if (options.guardianReviewer !== undefined) {
+      this.guardianReviewer = options.guardianReviewer;
+    }
     if (options.onEvent !== undefined) {
       this.onEvent = options.onEvent;
     }
     this.idGenerator = options.idGenerator ?? defaultRequestIdGenerator;
     this.now = options.now ?? (() => new Date().toISOString());
+  }
+
+  setGuardianReviewer(reviewer: GuardianAutoReviewerPort | undefined): void {
+    this.guardianReviewer = reviewer;
+  }
+
+  private cancelGuardian(pred: (e: GuardianInflightHandle) => boolean, id?: string): void {
+    for (const [k, e] of [...this.guardianInflight]) {
+      if ((id && k !== id) || !pred(e)) continue;
+      this.guardianInflight.delete(k);
+      clearTimeout(e.timer);
+      if (!e.abort.signal.aborted) e.abort.abort(new Error('Guardian review cancelled.'));
+    }
   }
 
   pendingCount(): number {
@@ -354,6 +382,25 @@ export class PermissionBroker {
 
       const requestedEvent = this.buildRequestedEvent(persisted);
       this.emitEvent(requestedEvent, input.onEvent);
+      if (this.guardianReviewer !== undefined) {
+        launchGuardianAutoReview({
+          reviewer: this.guardianReviewer,
+          req: {
+            ...input,
+            requestId,
+            runId: validRunId,
+            sessionId: safeSessionId,
+            description: persisted.description,
+            targetPaths: persistedTargetPaths,
+            command: cleanCommand,
+            rawInput: sanitizedRawInput,
+          },
+          hasPending: (id) => this.hasPending(id),
+          inflightMap: this.guardianInflight,
+          onCancel: (id) => this.cancelGuardian(() => true, id),
+          onAllowOnce: (id, r) => this.resolve(id, 'allow_once', r),
+        });
+      }
     });
   }
 
@@ -362,6 +409,7 @@ export class PermissionBroker {
     if (!EntityIdSchema.safeParse(requestId).success) {
       return { status: 'not_found', outcome: 'not_found', request: null };
     }
+    this.cancelGuardian(() => true, requestId);
 
     const resolvedAt = this.now();
     const dbOutcome = this.repository.resolve(requestId, {
@@ -445,6 +493,7 @@ export class PermissionBroker {
     if (!EntityIdSchema.safeParse(requestId).success) {
       return { status: 'not_found', outcome: 'not_found', request: null };
     }
+    this.cancelGuardian(() => true, requestId);
 
     const resolvedAt = this.now();
     let dbOutcome: ReturnType<PermissionRequestsRepository['expire']> | null;
@@ -532,6 +581,7 @@ export class PermissionBroker {
     if (!EntityIdSchema.safeParse(runId).success) {
       return 0;
     }
+    this.cancelGuardian((e) => e.runId === runId);
 
     const resolvedAt = this.now();
     let dbExpiredCount = 0;
@@ -576,6 +626,7 @@ export class PermissionBroker {
   }
 
   expireAllPending(reason = 'Daemon shutting down; expiring pending permission requests.'): number {
+    this.cancelGuardian(() => true);
     const resolvedAt = this.now();
     const runIds = new Set<string>();
     for (const waiter of this.pending.values()) {
@@ -635,6 +686,7 @@ export class PermissionBroker {
     reason = 'Session disposed before permission was resolved.',
   ): number {
     this.sessionGrants.delete(sessionId);
+    this.cancelGuardian((e) => e.sessionId === sessionId);
 
     let expiredCount = 0;
     const targetIds = new Set<string>();

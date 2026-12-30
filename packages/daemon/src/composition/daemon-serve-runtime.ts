@@ -1,6 +1,7 @@
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Writable } from 'node:stream';
-import type { DaemonInfo } from '@agent-delegate/contracts';
+import { type DaemonInfo, RuntimeStatusResponseSchema } from '@agent-delegate/contracts';
 import { EventBus } from '../adapters/bus/event-bus.js';
 import { readDaemonInfo, removeDaemonInfoIfMatches } from '../config/daemon-info.js';
 import { readDaemonToken } from '../config/daemon-token.js';
@@ -20,7 +21,7 @@ import type { DaemonRouteDefinition, DaemonServerAddress } from '../transport/ht
 import { isDeadProcState, isPidAlive, readProcStat } from '../config/proc-identity.js';
 import { ProcessSupervisor } from '../adapters/supervisor/process-supervisor.js';
 import type { ReconciledRunSummary } from '../adapters/supervisor/reconciler.js';
-import { probeDaemonHealth } from '../config/daemon-http-client.js';
+import { probeDaemonHealth, requestDaemonJson } from '../config/daemon-http-client.js';
 
 export interface DaemonServeConfigureContext {
   readonly resumedPlanIds?: string[];
@@ -84,7 +85,42 @@ function isLiveNonZombiePid(pid: number): boolean {
   return isPidAlive(pid);
 }
 
-async function assertNoLiveDaemonForStateDir(paths: StatePaths): Promise<void> {
+async function retireDesktopOrphan(paths: StatePaths, info: DaemonInfo, daemonToken: string) {
+  const endpoint = { host: info.host, port: info.port, daemonToken, timeoutMs: 3000 };
+  const response = await requestDaemonJson({
+    ...endpoint,
+    method: 'GET',
+    path: '/api/runtime/status',
+  });
+  const status = RuntimeStatusResponseSchema.parse(response.body);
+  if (status.activeRuns > 0 || status.activePlanRuns !== 0) {
+    throw new Error(`旧后台进程仍有任务运行或无法确认计划状态，请稍后重试 (pid=${info.pid})。`);
+  }
+  const current = readDaemonInfo(paths);
+  if (
+    current?.pid !== info.pid ||
+    current.port !== info.port ||
+    current.startedAt !== info.startedAt ||
+    current.host !== info.host
+  ) {
+    throw new Error('后台进程信息已变更，请重新启动应用。');
+  }
+  await requestDaemonJson({
+    ...endpoint,
+    method: 'POST',
+    path: '/api/daemon/shutdown',
+    body: {},
+  });
+  const deadline = Date.now() + 8000;
+  while (isLiveNonZombiePid(info.pid)) {
+    if (Date.now() >= deadline) {
+      throw new Error(`等待旧后台进程退出超时 (pid=${info.pid})，请稍后重试。`);
+    }
+    await sleep(50);
+  }
+}
+
+async function assertNoLiveDaemonForStateDir(paths: StatePaths, orphan?: string): Promise<void> {
   let existingInfo: DaemonInfo | null;
   try {
     existingInfo = readDaemonInfo(paths);
@@ -99,21 +135,33 @@ async function assertNoLiveDaemonForStateDir(paths: StatePaths): Promise<void> {
     return;
   }
 
+  const { pid, port, startedAt, host } = existingInfo;
+  const candidate = host === '127.0.0.1' && orphan === `${pid}:${port}:${startedAt}`;
   let existingToken: string | null;
   try {
     existingToken = readDaemonToken(paths);
   } catch (err) {
-    if (err instanceof StateRootSecurityError && err.code === 'INVALID_TOKEN') {
+    if (!candidate && err instanceof StateRootSecurityError && err.code === 'INVALID_TOKEN') {
       return;
     }
     throw err;
   }
 
   if (existingToken === null) {
+    if (candidate) {
+      throw new Error(`缺少旧后台进程的验证凭据 (pid=${pid})。`);
+    }
     return;
   }
 
   const probe = await probeDaemonHealth(existingInfo, existingToken, 1500);
+  if (candidate) {
+    if (!probe.ok || probe.health.pid !== pid) {
+      throw new Error(`无法验证旧后台进程 (pid=${pid})，请稍后重试。`);
+    }
+    await retireDesktopOrphan(paths, existingInfo, existingToken);
+    return assertNoLiveDaemonForStateDir(paths);
+  }
   if (probe.ok && probe.health.pid === existingInfo.pid) {
     throw new Error(
       `Daemon is already running for stateDir ${paths.stateDir} (pid=${existingInfo.pid}, port=${existingInfo.port}). Refusing duplicate daemon serve.`,
@@ -150,7 +198,7 @@ export async function startDaemonRuntime(
 
   // Guard against duplicate `daemon serve` on the same active stateDir before mutating SQLite or daemon.json.
   const candidatePaths = resolveStatePaths(options.stateDir, env);
-  await assertNoLiveDaemonForStateDir(candidatePaths);
+  await assertNoLiveDaemonForStateDir(candidatePaths, env['AGENT_DELEGATE_DESKTOP_ORPHAN']);
 
   // Step 2: Initialize private state root and daemon token.
   const { paths, daemonToken } = initializeStateRoot(options.stateDir, env);

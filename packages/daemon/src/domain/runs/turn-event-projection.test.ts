@@ -25,6 +25,13 @@ describe('domain/runs/turn-event-projection', () => {
       { ...BASE, type: 'text_delta', delta: 'hi' },
       {
         ...BASE,
+        type: 'text_delta',
+        delta: 'ignored',
+        category: 'read',
+        input: { path: 'should_not_be_inspected.ts' },
+      } as unknown as CanonicalAgentEvent,
+      {
+        ...BASE,
         type: 'tool_call_started',
         toolCallId: 'tc_write',
         toolName: 'write_file',
@@ -63,13 +70,40 @@ describe('domain/runs/turn-event-projection', () => {
         toolName: 'grep',
         category: 'search',
         isError: false,
-        output: { paths: ['src/index.ts', repo, outside, '   '] },
+        output: {
+          paths: [
+            'src/index.ts',
+            repo,
+            outside,
+            '   ',
+            '  src/trimmed.ts/  ',
+            path.resolve(repo, '..'),
+            '/',
+          ],
+        },
+        rawPointer: PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_finished',
+        toolCallId: 'tc_no_out',
+        toolName: 'read_file',
+        category: 'read',
+        isError: false,
         rawPointer: PTR,
       },
     ];
 
     const inspected = extractInspectedFiles(events, repo);
-    assert.deepEqual(inspected, ['src/index.ts', 'src/utils', '.', outside.replace(/\\/g, '/')]);
+    assert.deepEqual(inspected, [
+      'src/index.ts',
+      'src/utils',
+      '.',
+      outside.replace(/\\/g, '/'),
+      'src/trimmed.ts',
+      path.resolve(repo, '..').replace(/\\/g, '/'),
+      '/',
+    ]);
 
     const repoLess = extractInspectedFiles(
       [
@@ -79,13 +113,13 @@ describe('domain/runs/turn-event-projection', () => {
           toolCallId: 'tc_4',
           toolName: 'read_file',
           category: 'read',
-          input: { path: './docs\\guide/' },
+          input: { paths: ['./docs\\guide/', './', '/', 'a/', 'foo/./bar', '   '] },
           rawPointer: PTR,
         },
       ],
       null,
     );
-    assert.deepEqual(repoLess, ['docs/guide']);
+    assert.deepEqual(repoLess, ['docs/guide', '/', 'a', 'foo/./bar']);
   });
 
   it('concatenates thinking_delta events, ignores empty whitespace, and truncates above MAX_PERSISTED_THINKING_CHARS', () => {
@@ -101,6 +135,7 @@ describe('domain/runs/turn-event-projection', () => {
       extractThinkingText([
         { ...BASE, type: 'text_delta', delta: 'not thinking' },
         { ...BASE, type: 'thinking_delta', delta: '  step 1 ' },
+        { ...BASE, type: 'thinking_delta', delta: '' },
         { ...BASE, type: 'thinking_delta', delta: 'step 2  ' },
       ]),
       'step 1 step 2',
@@ -110,10 +145,12 @@ describe('domain/runs/turn-event-projection', () => {
     assert.equal(extractThinkingText([{ ...BASE, type: 'thinking_delta', delta: exact }]), exact);
 
     const huge = extractThinkingText([
-      { ...BASE, type: 'thinking_delta', delta: 'a'.repeat(MAX_PERSISTED_THINKING_CHARS + 1) },
+      { ...BASE, type: 'thinking_delta', delta: 'a'.repeat(MAX_PERSISTED_THINKING_CHARS) },
+      { ...BASE, type: 'thinking_delta', delta: 'b' },
       { ...BASE, type: 'thinking_delta', delta: 'ignored_after_break' },
     ]);
     assert.ok(huge !== undefined);
+    assert.equal(huge.length, MAX_PERSISTED_THINKING_CHARS + 3);
     assert.equal(huge.endsWith('\n...[truncated]'), true);
     assert.equal(huge.includes('ignored_after_break'), false);
     assert.equal(huge.startsWith('a'.repeat(MAX_PERSISTED_THINKING_CHARS - 12)), true);
@@ -131,7 +168,14 @@ describe('domain/runs/turn-event-projection', () => {
     assert.equal(
       isPolicyFailureCompletion({
         policyFailureKind: null,
-        error: 'Blocked out-of-scope edits in /etc',
+        error: 'Blocked out-of-scope  edits in /etc',
+      }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({
+        policyFailureKind: null,
+        error: 'Blocked out-of-scope paths',
       }),
       true,
     );
@@ -139,6 +183,27 @@ describe('domain/runs/turn-event-projection', () => {
       isPolicyFailureCompletion({
         policyFailureKind: null,
         error: 'ALLOW_PATHS VERIFICATION FAILED',
+      }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({
+        policyFailureKind: null,
+        error: 'allow-paths verification failed',
+      }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({
+        policyFailureKind: null,
+        error: 'git_metadata_protected: .git',
+      }),
+      true,
+    );
+    assert.equal(
+      isPolicyFailureCompletion({
+        policyFailureKind: null,
+        error: 'read_only_violation',
       }),
       true,
     );
@@ -154,5 +219,6 @@ describe('domain/runs/turn-event-projection', () => {
       false,
     );
     assert.equal(isPolicyFailureCompletion({ policyFailureKind: null, error: null }), false);
+    assert.equal(isPolicyFailureCompletion({ error: null }), false);
   });
 });

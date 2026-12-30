@@ -187,3 +187,45 @@ export function computeQuotaAdmission(options: QuotaAdmissionOptions): QuotaAdmi
     blockPercent,
   };
 }
+
+export const QuotaGovernorModeSchema = z.enum(['eco', 'balanced', 'max_flywheel']);
+export type QuotaGovernorMode = z.infer<typeof QuotaGovernorModeSchema>;
+export const QuotaSignalSourceSchema = z.enum([
+  'native_probe',
+  'magpie_header',
+  'local_sliding_window',
+]);
+export type QuotaSignalSource = z.infer<typeof QuotaSignalSourceSchema>;
+
+const PctSchema = z.number().min(0).max(100).refine(Number.isFinite);
+export const EngineQuotaStatusSchema = z.object({
+  adapterId: AdapterIdSchema,
+  usedPercent5h: PctSchema,
+  source: QuotaSignalSourceSchema,
+  resetsAt: IsoTimestampSchema.nullable(),
+  headroomPercent: PctSchema,
+  blocked: z.boolean(),
+});
+export type EngineQuotaStatus = z.infer<typeof EngineQuotaStatusSchema>;
+
+export const QuotaGovernorDecisionSchema = z.object({
+  mode: QuotaGovernorModeSchema,
+  maxParallel: NonNegativeSafeIntSchema,
+  allowMultiVoteReview: z.boolean(),
+  offloadReadOnlyReviewTo: AdapterIdSchema.nullable(),
+  triggeredByAdapters: z.array(AdapterIdSchema),
+  reason: z.string().min(1),
+  evaluatedAt: IsoTimestampSchema,
+});
+export type QuotaGovernorDecision = z.infer<typeof QuotaGovernorDecisionSchema>;
+
+export const GuardianReviewVerdictSchema = z.enum(['allow', 'deny', 'uncertain']);
+export type GuardianReviewVerdict = z.infer<typeof GuardianReviewVerdictSchema>;
+export const GuardianReviewDecisionSchema = z.object({
+  verdict: GuardianReviewVerdictSchema,
+  reason: z.string().min(1),
+  latencyMs: NonNegativeSafeIntSchema,
+  reviewerAdapterId: AdapterIdSchema.nullable(),
+  reviewerModel: z.string().nullable(),
+});
+export type GuardianReviewDecision = z.infer<typeof GuardianReviewDecisionSchema>;

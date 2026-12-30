@@ -30,7 +30,7 @@ cargo check --manifest-path packages/desktop/src-tauri/Cargo.toml
 node packages/desktop/scripts/bundle-portable-node.mjs
 
 # 4. 构建 Windows 原生桌面安装包（NSIS / MSI）
-pnpm --filter @agent-delegate/desktop build
+pnpm desktop:build
 ```
 
 **运行时纯净度硬红线**（由 `bundle-portable-node.mjs` 中的 `assertCleanRuntimeTree()` 强制执行）：
@@ -38,6 +38,14 @@ pnpm --filter @agent-delegate/desktop build
 - `packages/desktop/staging/runtime` 内**严禁出现任何 `*.node`、`binding.gyp`、符号链接、`*.test.*`、`*.spec.*`、`*fixture*`、`*test-harness*`、`*.map` 或 `*.tsbuildinfo` 文件**；一旦检出任何一项，打包脚本立即非零退出阻断发布。
 
 ---
+
+### Windows 覆盖安装与启动恢复
+
+桌面端持有单实例锁后，检查同一数据目录的旧后台进程。仅在进程来自本安装目录的便携 Node、父进程已退出、PID / 端口 / 启动时间匹配且鉴权健康检查通过时，才检查活动任务和计划。确认空闲后通过正常关闭接口退出旧进程，等待退出后再启动新版。普通 CLI 重复启动仍会被拒绝。
+
+Windows 桌面端用 Job Object 托管新后台进程树。关闭窗口会隐藏到托盘，选择「彻底退出」会正常关闭后台服务。宿主被强制终止时，系统回收进程树。启动失败时，错误对话框会显示原因和日志路径（默认 `%USERPROFILE%\.local\state\agent-delegate-v2\logs\desktop-daemon.log`）。
+
+覆盖安装回归时，检查旧后台 PID 已退出、新后台健康、工作台能加载原有数据。用独立测试目录验证强制终止宿主后后台随之退出，再次启动可正常打开工作台。
 
 ## 3. 发布前本机真 CLI 闭环冒烟核验
 
