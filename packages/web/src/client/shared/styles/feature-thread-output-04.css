@@ -9,15 +9,23 @@
     border: none;
     padding: 0;
     background: transparent;
-    gap: 14px;
+    gap: var(--reading-block-gap);
     font-size: var(--v6-reading-fs);
     line-height: var(--v6-reading-lh);
+    overflow-wrap: anywhere;
   }
 
-  .center-stream .flat-section-head strong {
-    font-size: 19px;
-    line-height: 1.55;
+  .center-stream .flat-section-head {
+    flex-wrap: wrap;
+  }
+
+  .center-stream .flat-section-head strong,
+  .center-stream .delivery-title {
+    font-size: var(--reading-section-size);
+    line-height: 1.45;
     font-weight: 650;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 
   .center-stream .plan-approval-card > .secondary,
@@ -30,10 +38,20 @@
   .center-stream .plan-approval-card .delegation-row-main {
     gap: 8px;
     align-items: center;
+    flex-basis: 16em;
   }
 
   .center-stream .plan-approval-card .delegation-row-title {
     font-weight: 400;
+    white-space: normal;
+    line-height: 1.55;
+  }
+
+  .center-stream .plan-approval-card .delegation-row-meta {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    line-height: 1.5;
   }
 
   .center-stream .plan-approval-card .inbox-note,
@@ -96,7 +114,8 @@
     margin: 4px 0 0;
     border-radius: var(--r-xl);
     padding: 24px;
-    gap: 18px;
+    gap: 16px;
+    overflow-wrap: anywhere;
     background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     box-shadow: none;
@@ -191,12 +210,6 @@
     font-family: var(--font-sans);
   }
 
-  .center-stream .delivery-title {
-    font-size: 19px;
-    line-height: 1.55;
-    font-weight: 650;
-  }
-
   .center-stream .delivery-ceremony {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -207,6 +220,9 @@
   .center-stream .delivery-subtask-chip {
     width: 100%;
     justify-content: flex-start;
+    text-align: start;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
     border: none;
     background: transparent;
     border-radius: 0;

@@ -92,15 +92,14 @@
 - **等宽代码字体 (`--font-mono`)**：`"Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace`
 - **根字号基线（v6 生效层 `presence-shell.css`）**：`html, body, #root` 采用 `14px / 1.5`（对齐原型 `styles.css:166-167`）；`tokens.css` 保留 `--fs-body: 15px; --lh-body: 1.7;` 兼容旧组件与契约测试。
 - **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`、`--fs-title: 22px`。`--fs-title` 用于记忆与规则页 `h1`，对齐原型 `--fs-title`；设置正文 `h2` 使用 `--fs-heading`（17px）
-- **Agent 输出阅读基准（产品层 `presence-output.css`）**。用 [T2](./thread-spec.md) 对照具体元素。
-  - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(28px, 4vw, 56px)`）
-  - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`（每行计算行高约 `27.59px`）
-  - 段落间距：`16px`；加粗 `strong` / `b` 字重统一 `650`（`strong code` 维持 `500`）
-  - 列表与嵌套列表：`ul/ol` `margin: 0 0 16px; padding-left: 24px;`、`li` `margin: 6px 0; line-height: 1.76;`、`li > p` `margin: 0 0 6px;`（末段 `0`）、`li > :is(ul, ol)` `margin: 6px 0 4px; padding-left: 20px;`
-  - 行内代码与文件引用：普通 `:not(pre) > code` `font-size: 0.9em; line-height: 1.5; padding: 2px 5px; margin: 0; border-radius: var(--r-2xs); background: var(--bg-sunken);`；可点击文件引用 `.codex-file-link` / `.md-file-chip` 采用 `var(--link-file)` + `var(--sig-verify-soft)` 浅蓝胶囊底以区别于普通术语
-  - 章节标题：`h1 22px`（`margin: 34px 0 12px`）、`h2 20px`（`margin: 32px 0 12px`）、`h3 20px`（`margin: 32px 0 12px`）、`h4 16.5px`（`margin: 22px 0 8px`）
-  - 消息回合间距：`34px`（阅读容器 ≤580px 或视口宽 ≥768px 且高 ≤820px 时为 `27px`）。这是回合之间的 gap，普通单人回合收起过程后，署名区底边到首段顶边为 `17px`，阅读容器 ≤580px 时为 `14px`
-  - Codex 无竖线表格：`14.5px / 1.65`，`td` 纵向内边距 `11px`，透明表头与极轻横线分隔，宽表在自身容器内横向滚动（支持 `tabIndex={0}` 键盘滚动）
+- **对话内容阅读基准**（`feature-thread-output-*.css`）。[T2](./thread-spec.md) 记录原型数据和对照方法。产品在 `.stream-inner` 内设置字号和间距，文件预览、输入框和侧栏独立。
+  - 阅读区居中，最大宽度为 `810px`，左右留白为 `clamp(28px, 4vw, 56px)`。单聊用户、Agent 和圆桌正文统一为 `16px / 1.65`，行框约 `26.4px`。普通段后留 `12px`，末段不留白。强调文字字重为 650，强调内代码为 500。
+  - 标题按 Markdown 级别排版，与文本内容无关。一级到三级分别为 `20px / 650`、`18px / 650`、`16.5px / 600`，上距分别为 24、22、18px，下距为 8px。中栏 ≤580px 时，一、二级降为 19、17px，二级上距降为 18px。四到六级与正文同号、字重 600，五六级使用次级色。
+  - 连续标题间距为 `8px`，同级和跨级均适用。首标题无上距，末标题无下距。追加标题时只改变新标题的上距，保留标题锚点和原始层级。
+  - 列表缩进 `1.5em`，嵌套层缩进 `1.25em`，相邻列表项间距 `4px`，项内段距 `6px`。引用、表格与代码块按正文段距分隔。代码块使用 `14px / 1.6`，长行在块内横滚。
+  - 行内代码和文件引用采用等宽字体，字号为所在文字的 90%，最低 13px，行高 1.4。普通代码有浅底，文件链接及路径按钮使用透明底和蓝色文字，长路径可折行。
+  - 回合间距为 `34px`（阅读容器 ≤580px 或视口宽 ≥768px 且高 ≤820px 时为 `27px`），单聊署名区收起时到首段的间距为 `14px`。
+  - 表格为 `14.5px / 1.65`，单元格上下内距 `9px`，顶部对齐，保留透明表头与横线分隔。宽表在自身容器内横滚，可用键盘操作。
 
 ### 3.5 间距、同心圆角、阴影与层级
 

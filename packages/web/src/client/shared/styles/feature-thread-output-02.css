@@ -38,57 +38,59 @@
     font-size: var(--v6-reading-fs);
     line-height: var(--v6-reading-lh);
     color: var(--text-primary);
+    overflow-wrap: anywhere;
   }
 
   .center-stream .markdown-view p {
-    margin: 0 0 16px;
+    margin: 0 0 var(--reading-block-gap);
   }
 
   .center-stream .markdown-view p:last-child {
     margin-bottom: 0;
   }
 
-  .center-stream .markdown-view h1,
-  .center-stream .markdown-view h2,
-  .center-stream .markdown-view h3,
-  .center-stream .markdown-view h4,
-  .center-stream .markdown-view h5,
-  .center-stream .markdown-view h6 {
+  .center-stream .markdown-view :is(h1, h2, h3, h4, h5, h6) {
     font-family: var(--font-sans);
+    font-size: 1em;
+    font-weight: 600;
+    line-height: 1.5;
+    margin: 16px 0 6px;
   }
 
   .center-stream .markdown-view h1 {
-    font-size: 22px;
+    font-size: calc(var(--reading-section-size) + 2px);
     line-height: 1.4;
-    font-weight: 680;
-    letter-spacing: -0.02em;
-    margin: 34px 0 12px;
+    font-weight: 650;
+    margin: 24px 0 8px;
   }
 
   .center-stream .markdown-view h2 {
-    font-size: 20px;
+    font-size: var(--reading-section-size);
     line-height: 1.45;
     font-weight: 650;
-    letter-spacing: -0.015em;
-    margin: 32px 0 12px;
+    margin: var(--reading-section-gap) 0 8px;
   }
 
   .center-stream .markdown-view h3 {
-    font-size: 20px;
-    line-height: 1.5;
-    font-weight: 650;
-    margin: 32px 0 12px;
-  }
-
-  .center-stream .markdown-view h4 {
     font-size: 16.5px;
-    line-height: 1.55;
-    font-weight: 600;
-    margin: 22px 0 8px;
+    margin: 18px 0 8px;
   }
 
-  .center-stream .markdown-view :is(h1, h2, h3, h4):first-child {
+  .center-stream .markdown-view :is(h5, h6) {
+    color: var(--text-secondary);
+  }
+
+  /* 只调整新出现的标题，流式追加下一行时不回排前一行。 */
+  .center-stream .markdown-view :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 8px;
+  }
+
+  .center-stream .markdown-view :is(h1, h2, h3, h4, h5, h6):first-child {
     margin-top: 0;
+  }
+
+  .center-stream .markdown-view :is(h1, h2, h3, h4, h5, h6):last-child {
+    margin-bottom: 0;
   }
 
   .center-stream .markdown-view strong,
@@ -103,13 +105,17 @@
 
   .center-stream .markdown-view ul,
   .center-stream .markdown-view ol {
-    margin: 0 0 16px;
-    padding-left: 20px;
+    margin: 0 0 var(--reading-block-gap);
+    padding-inline-start: 1.5em;
   }
 
   .center-stream .markdown-view li {
-    margin: 4px 0;
+    margin: 0;
     line-height: var(--v6-reading-lh);
+  }
+
+  .center-stream .markdown-view li + li {
+    margin-top: 4px;
   }
 
   .center-stream .markdown-view li::marker {
@@ -126,8 +132,8 @@
   }
 
   .center-stream .markdown-view li > :is(ul, ol) {
-    margin: 6px 0 4px;
-    padding-left: 20px;
+    margin: 4px 0 0;
+    padding-inline-start: 1.25em;
   }
 
   .center-stream .markdown-view ul.md-task-list {
@@ -140,8 +146,8 @@
   }
 
   .center-stream .markdown-view blockquote {
-    margin: 16px 0;
-    padding: 6px 16px;
+    margin: var(--reading-block-gap) 0;
+    padding: 2px 14px;
     border-left: 2px solid var(--border-subtle-emphasis);
     background: transparent;
     color: var(--text-secondary);
@@ -154,13 +160,14 @@
   .center-stream .markdown-view hr {
     border: 0;
     border-top: 1px solid var(--border-hairline);
-    margin: 20px 0;
+    margin: var(--reading-section-gap) 0;
   }
 
   /* 只有真正的行内代码才带胶囊底；代码卡（pre > code）是一整块平面，不逐行上底色 */
   .center-stream .markdown-view :not(pre) > code {
-    font-size: 0.9em;
-    line-height: 1.5;
+    font-size: max(var(--fs-code), 0.9em);
+    line-height: 1.4;
+    box-decoration-break: clone;
     padding: 2px 5px;
     margin: 0;
     border: none;
@@ -186,28 +193,28 @@
     font-size: inherit;
   }
 
-  /* File / cite refs in prose: matching Prototype .prose .cite (blue inline monospace, transparent bg) */
+  /* 文件按钮与路径链接共用字阶。长路径可以在窄栏内换行。 */
   .center-stream .markdown-view .codex-file-link {
     display: inline;
-    padding: 2px 0;
-    margin: 0 2px;
+    max-width: 100%;
+    white-space: normal;
+    padding: 0;
+    margin: 0;
     border-radius: var(--r-2xs);
     background: transparent;
-    box-decoration-break: clone;
     font-family: var(--font-mono);
-    font-size: 0.9em;
-    line-height: 1.5;
+    font-size: max(var(--fs-code), 0.9em);
+    line-height: 1.4;
     font-weight: 400;
-    color: var(--sig-verify);
+    color: color-mix(in srgb, var(--sig-verify) 78%, var(--text-primary));
     text-decoration: none;
     text-align: left;
     word-break: normal;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   .center-stream .markdown-view .codex-file-link:hover {
     background: transparent;
-    color: var(--sig-verify);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -215,36 +222,12 @@
   .center-stream .markdown-view .codex-file-glyph {
     display: inline;
     margin-right: 4px;
-  }
-
-  .center-stream .markdown-view .md-file-chip {
-    display: inline-flex;
-    align-items: baseline;
-    margin: 0 2px;
-    padding: 2px 0;
-    border-radius: var(--r-2xs);
-    background: transparent;
-    color: var(--sig-verify);
-    font-family: var(--font-mono);
-    font-size: 0.9em;
-    line-height: 1.5;
-    font-weight: 400;
-    text-decoration: none;
-    text-align: left;
-    word-break: normal;
-    overflow-wrap: break-word;
-  }
-
-  .center-stream .markdown-view .md-file-chip:hover {
-    background: transparent;
-    color: var(--sig-verify);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    color: inherit;
   }
 
   /* Codex Borderless Tables (Prototype Screenshot 3: horizontal dividers only, ZERO row hover) */
   .center-stream .md-table-wrapper {
-    margin: 0 0 16px;
+    margin: 0 0 var(--reading-block-gap);
     border: none;
     border-radius: 0;
     background: transparent;
@@ -255,6 +238,11 @@
   .center-stream .md-table {
     font-size: 14.5px;
     line-height: 1.65;
+  }
+
+  /* 宽表在表格内部滚动，避免长标识符把每列挤成单字竖排。 */
+  .center-stream .md-table :is(th, td) {
+    min-inline-size: 6em;
   }
 
   .center-stream .md-table th {
@@ -268,9 +256,9 @@
   }
 
   .center-stream .md-table td {
-    padding: 11px 18px 11px 0;
+    padding: 9px 18px 9px 0;
     border-bottom: 1px solid var(--border-hairline);
-    vertical-align: middle;
+    vertical-align: top;
   }
 
   .center-stream .md-table :is(th, td):last-child {
@@ -299,10 +287,14 @@
 
   /* Code Cards inside reading stream */
   .center-stream .md-code-card {
-    margin: 16px 0;
+    margin: var(--reading-block-gap) 0;
     border-radius: var(--r-md);
     border: 1px solid var(--border-hairline);
     background: var(--bg-canvas);
+  }
+
+  .center-stream .markdown-view :is(.md-code-card, blockquote):first-child {
+    margin-top: 0;
   }
 
   .center-stream .md-code-card-header {
@@ -314,8 +306,8 @@
   }
 
   .center-stream .md-code-card pre {
-    padding: 14px 16px;
-    font-size: var(--fs-code);
+    padding: 12px 16px;
+    font-size: 14px;
     line-height: 1.6;
   }
 
