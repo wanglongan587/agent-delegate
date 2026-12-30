@@ -115,10 +115,10 @@ const SENSITIVE_RE =
 const PATH_KEY_RE =
   /^(?:file_?path|paths?|target_?(?:file|path)|absolute_?path|directory_?path|search_?path|notebook_?path|(?:old|new)_?path|source|dest(?:ination)?|dir(?:ectory)?|cwd|workdir|working_?directory)$/i;
 const BASH_RISKS = [
-  /\b(?:curl|wget)\b[^|\r\n]*\|\s*(?:sh|bash|zsh|dash|pwsh|powershell|python|python3|node|perl|ruby)\b/i,
-  /(?:^|[\s"'`/\\>])(?:\.github\/|\.env(?=$|[\s.'"`/\\])|(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b)|\bnpm\s+pkg\s+set\b/i,
-  /\bchmod\s+(?:[ugoa]*\+x|[0-7]*[1357][0-7]{0,2})\b|\bgit\s+push\b[^\r\n]*(?:--force|-f)\b|\brm\s+-[rRfF]*[rR][rRfF]*\s+(?:\/|~\/|\$HOME\b)/,
-  /(?:>|>>)\s*[^\s]*(?:\.env|\.git)\b|\$\([^)]*(?:\.env|\.git)[^)]*\)|`[^`]*(?:\.env|\.git)[^`]*`/i,
+  /[;|&`$\r\n><()]/,
+  /\b(?:eval|exec|env|printenv|nc|ncat|socat|curl|wget|chmod|chown|rm|perl|ruby|python[\d.]*|node|sh|bash|zsh|dash|pwsh|powershell|cmd)\b/i,
+  /(?:^|[\s"'`/\\])(?:\.github\/|\.env(?=$|[\s.'"`/\\])|(?:package\.json|pnpm-lock\.yaml|Dockerfile|CODEOWNERS)\b)/i,
+  /\b(?:npm\s+pkg\s+set|git\s+push\b[^\r\n]*(?:--force|-f))\b/i,
 ];
 const GIT_CMD_RE = /(?:^|[\\/'"`\s])\.git(?:[\\/$:'"`\s]|$)/i;
 const isWin = (v: string) => /^[A-Za-z]:(?:[\\/]|$)/.test(v) || v.startsWith('\\\\');
@@ -137,7 +137,7 @@ function relPosix(cwd: string, tgt: string): { ok: boolean; rel: string } {
 }
 
 const badCmdTok = (cmd: string, cwd: string) =>
-  cmd.split(/[\s|;&<>()'"`=]+/).some((t) => badSeg(t) || !relPosix(cwd, t).ok);
+  cmd.split(/[\s'"`=]+/).some((t) => t.startsWith('~') || badSeg(t) || !relPosix(cwd, t).ok);
 
 function inspectRaw(val: unknown, depth = 0): string | null {
   if (depth > 4) return null;
