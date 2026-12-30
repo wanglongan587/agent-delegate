@@ -725,10 +725,16 @@ describe('M2 Stream & Settings Components', () => {
 
       // 2B-2: Duplicate LeftSidebar .subagent-tree removed; canonical ExecutionSpine + DelegationList renders subtask in center stream
       assert.equal(dom.container.querySelector('#left-sidebar .subagent-node'), null);
-      const spine = dom.container.querySelector('#center-pane .ui-execution-spine');
+      const spine = dom.container.querySelector(
+        '#center-pane .ui-execution-spine',
+      ) as HTMLButtonElement;
       assert.ok(spine);
       assert.match(spine.textContent ?? '', /Write backend unit tests/);
       assert.match(spine.textContent ?? '', /进行中/);
+      // Under /poteto-mode, healthy running plans collapse DelegationList until toggled open
+      assert.equal(spine.getAttribute('aria-expanded'), 'false');
+      await dom.click(spine);
+      assert.equal(spine.getAttribute('aria-expanded'), 'true');
 
       // DelegationList pause -> continue
       const pauseBtn = Array.from(

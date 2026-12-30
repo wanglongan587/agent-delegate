@@ -10,6 +10,7 @@ import type {
   MessageSenderType,
   ReasoningEffort,
   RequirementCard,
+  RequirementClause,
   RoomAgentSession,
   RoomMode,
 } from '@agent-delegate/contracts';
@@ -250,9 +251,11 @@ export interface CreateRequirementCardInputPort {
   readonly title: string;
   readonly backgroundGoal: string;
   readonly agreedDecisions: readonly string[];
+  readonly acceptanceCriteria?: readonly string[];
   readonly excludedScope: readonly string[];
   readonly unresolved: readonly string[];
   readonly relatedCodePaths: readonly string[];
+  readonly clauses?: readonly RequirementClause[];
   readonly createdAt: string;
   readonly updatedAt?: string;
 }

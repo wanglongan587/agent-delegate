@@ -26,6 +26,8 @@ import {
   type GetSubtaskDiffQueryInput,
   type GetSubtaskLogsQueryInput,
   type GetWorkspaceDiffQueryInput,
+  type ListDeliberateDecisionsQuery,
+  type ListDeliberateDecisionsResponse,
   type ListPermissionsQuery,
   type ListPermissionsResponse,
   type ListPlansQuery,
@@ -39,6 +41,7 @@ import {
   type PlanDiffResponse,
   type PlanReviewStateResponse,
   type PlanStateMutationResponse,
+  type PlanTraceResponse,
   type ReassignSubtaskRequestInput,
   type ResolvePermissionRequest,
   type ResolvePermissionResponse,
@@ -51,6 +54,8 @@ import {
   type SubtaskLogsResponse,
   type SubtaskMutationResponse,
   type ToolCallFullOutputResponse,
+  type UpsertDeliberateDecisionRequestInput,
+  type UpsertDeliberateDecisionResponse,
   type UpsertRoutingGroupRequestInput,
 } from '@agent-delegate/contracts';
 import { buildQueryString, type DaemonHttpTransport } from './http-transport.js';
@@ -183,6 +188,31 @@ export function createPlansRunsAndDiffApi(transport: DaemonHttpTransport) {
       return transport.request<PlanReviewStateResponse>(
         'GET',
         `/api/plans/${encodeURIComponent(planId)}/review`,
+      );
+    },
+    getPlanTrace(planId: string): Promise<PlanTraceResponse> {
+      return transport.request<PlanTraceResponse>(
+        'GET',
+        `/api/plans/${encodeURIComponent(planId)}/trace`,
+      );
+    },
+    listDeliberateDecisions(
+      workspaceId: string,
+      query?: ListDeliberateDecisionsQuery,
+    ): Promise<ListDeliberateDecisionsResponse> {
+      return transport.request<ListDeliberateDecisionsResponse>(
+        'GET',
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/decisions${buildQueryString({ status: query?.status })}`,
+      );
+    },
+    upsertDeliberateDecision(
+      workspaceId: string,
+      body: UpsertDeliberateDecisionRequestInput,
+    ): Promise<UpsertDeliberateDecisionResponse> {
+      return transport.request<UpsertDeliberateDecisionResponse>(
+        'POST',
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/decisions`,
+        body,
       );
     },
     createPlanPr(planId: string, body?: CreatePlanPrRequestInput): Promise<CreatePlanPrResponse> {

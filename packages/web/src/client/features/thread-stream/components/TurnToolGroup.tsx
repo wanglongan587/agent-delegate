@@ -31,6 +31,7 @@ interface TurnToolGroupProps {
   readonly hasError?: boolean;
   readonly hasPendingPermission?: boolean;
   readonly defaultOpen?: boolean;
+  readonly potetoMode?: boolean;
   /** The live turn already owns the disclosure control. */
   readonly embedded?: boolean;
   readonly durationMs?: number;
@@ -53,6 +54,7 @@ export function TurnToolGroup({
   hasError = false,
   hasPendingPermission = false,
   defaultOpen = false,
+  potetoMode = false,
   embedded = false,
   durationMs,
   channelId,
@@ -107,17 +109,20 @@ export function TurnToolGroup({
   // 4-state fold priority:
   // 1) manualOpen !== null
   // 2) hasError || hasPendingPermission
-  // 3) isGroupRunning (keep collapsed if thinking-only with no tools)
-  // 4) completed defaultOpen (false)
+  // 3) potetoMode keeps routine running tool groups collapsed until expanded
+  // 4) isGroupRunning (keep collapsed if thinking-only with no tools)
+  // 5) completed defaultOpen (false)
   const isOpen =
     embedded ||
     (manualOpen !== null
       ? manualOpen
       : effectiveHasError || hasPendingPermission
         ? true
-        : isGroupRunning && normalizedItems.length > 0
-          ? true
-          : defaultOpen);
+        : potetoMode
+          ? false
+          : isGroupRunning && normalizedItems.length > 0
+            ? true
+            : defaultOpen);
 
   const baseLabel = buildGroupLabel(
     normalizedItems,
@@ -170,7 +175,7 @@ export function TurnToolGroup({
   }
 
   return (
-    <div className="turn-tool-group">
+    <div className="turn-tool-group" data-poteto-mode={potetoMode ? 'true' : undefined}>
       {!embedded ? (
         <button
           type="button"

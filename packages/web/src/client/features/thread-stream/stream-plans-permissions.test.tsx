@@ -1780,4 +1780,43 @@ describe('Wave B3 — Thread Stream, Plan Cards & Inline Permissions', () => {
       await dom.cleanup();
     }
   });
+
+  it('TurnToolGroup /poteto-mode collapses routine tools, expands on permission, and toggles', async () => {
+    const dom = await createDomCtx();
+    const exp = () =>
+      dom.container.querySelector('.turn-tool-group-toggle')?.getAttribute('aria-expanded');
+    const items = [
+      {
+        toolCallId: 't1',
+        toolName: 'read_file',
+        category: 'read' as const,
+        summary: 'r',
+        targetPaths: ['a.ts'],
+        isError: false,
+        status: 'running' as const,
+      },
+    ];
+    try {
+      await dom.render(
+        createElement(TurnToolGroup, { turnKey: 'p1', isRunning: true, potetoMode: true, items }),
+      );
+      assert.equal(exp(), 'false');
+      await dom.click(
+        dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement,
+      );
+      assert.equal(exp(), 'true');
+      await dom.render(
+        createElement(TurnToolGroup, {
+          turnKey: 'p2',
+          isRunning: true,
+          potetoMode: true,
+          hasPendingPermission: true,
+          items,
+        }),
+      );
+      assert.equal(exp(), 'true');
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });

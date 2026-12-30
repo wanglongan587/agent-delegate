@@ -20,6 +20,7 @@ import {
   V14_RETIRE_NATIVE_SESSION_AND_ASSET_HUB_TABLES_MIGRATION,
   V15_SUBTASK_BLOCKED_ESCALATED_MIGRATION,
 } from './schema-routing-adapter-migrations.js';
+import { V17_SPEC_TRACE_TOURNAMENTS_AND_DECISIONS_MIGRATION } from './schema-spec-tournament-migrations.js';
 
 export interface AppliedMigrationRecord {
   readonly version: number;
@@ -96,6 +97,7 @@ CREATE TABLE delegation_steps (
 CREATE INDEX delegation_steps_channel ON delegation_steps(channel_id);
 `,
   },
+  V17_SPEC_TRACE_TOURNAMENTS_AND_DECISIONS_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

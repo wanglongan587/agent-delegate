@@ -55,6 +55,9 @@ export interface M5PlanRouteDeps {
     | 'getSubtaskLogs'
     | 'setHunkDecision'
     | 'getPlanReviewState'
+    | 'getPlanTrace'
+    | 'listDeliberateDecisions'
+    | 'upsertDeliberateDecision'
   >;
   readonly defaultBodyMaxBytes?: number;
   readonly smallBodyMaxBytes?: number;
@@ -433,6 +436,38 @@ export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteD
         const query = parseWithSchema(GetSubtaskLogsQuerySchema, rawQuery, 'subtask logs query');
         const logs = deps.plans.getSubtaskLogs(subtaskId, query);
         ctx.sendJson(200, SubtaskLogsResponseSchema.parse(logs));
+      }),
+    },
+    {
+      method: 'GET',
+      path: '/api/plans/:id/trace',
+      auth: 'daemon_bearer',
+      handler: wrapHandler((ctx) =>
+        ctx.sendJson(200, deps.plans.getPlanTrace(requireParamId(ctx, 'id', 'plan id'))),
+      ),
+    },
+    {
+      method: 'GET',
+      path: '/api/workspaces/:workspaceId/decisions',
+      auth: 'daemon_bearer',
+      handler: wrapHandler((ctx) => {
+        ensureUniqueQueryParams(ctx.searchParams, ['status']);
+        const wsId = requireParamId(ctx, 'workspaceId', 'workspaceId');
+        const status = ctx.searchParams.get('status');
+        ctx.sendJson(
+          200,
+          deps.plans.listDeliberateDecisions(wsId, status !== null ? { status } : {}),
+        );
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/api/workspaces/:workspaceId/decisions',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const wsId = requireParamId(ctx, 'workspaceId', 'workspaceId');
+        const raw = await ctx.readJsonBody<unknown>({ allowEmpty: false, maxBytes: smallMaxBytes });
+        ctx.sendJson(200, deps.plans.upsertDeliberateDecision(wsId, raw));
       }),
     },
   ];

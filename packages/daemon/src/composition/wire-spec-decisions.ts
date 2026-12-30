@@ -1,0 +1,103 @@
+import path from 'node:path';
+import type { MessageChangedFileRef } from '@agent-delegate/contracts';
+import type { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
+import type { DiffRevertService } from '../adapters/git-overlay/diff-revert-service.js';
+import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
+import type { WorktreeManager } from '../adapters/git-overlay/worktree-manager.js';
+import type { WorktreeSnapshotService } from '../adapters/git-overlay/worktree-snapshot-service.js';
+import type { DoctorService } from '../application/doctor/index.js';
+import type { DagOrchestrator, PlanService } from '../application/plans/index.js';
+import type { DriverRunService } from '../application/runs/index.js';
+import { createPlannerMcpToolHandlers } from '../transport/mcp/planner-mcp-tools.js';
+import type { ConfigureM5ServerContext } from './runtime-types.js';
+import { createColdStartReviewerInvoker } from './wire-drivers-and-workspaces.js';
+
+export function wireSpecDecisions(p: {
+  readonly ctx: ConfigureM5ServerContext;
+  readonly runs: DriverRunService;
+  readonly mounter: SessionOverlay;
+  readonly mcpServer: McpPermissionServer;
+  readonly doctor: DoctorService;
+  readonly worktreeManager: WorktreeManager;
+  readonly worktreeSnapshots: WorktreeSnapshotService;
+  readonly diffRevert: DiffRevertService;
+  readonly orchestrator: DagOrchestrator;
+  readonly plans: PlanService;
+}) {
+  const { ctx, diffRevert, worktreeSnapshots } = p;
+  const r = ctx.store.repos;
+  const getLastTurnChangedFiles = async (a: {
+    readonly workspaceId: string;
+    readonly channelId: string;
+    readonly runId: string;
+    readonly roleCode: string | null;
+  }): Promise<readonly MessageChangedFileRef[]> => {
+    const diff = await diffRevert.getScopedDiff(a.workspaceId, {
+      scope: 'last_turn',
+      channelId: a.channelId,
+      ...(a.runId ? { runId: a.runId } : {}),
+      statOnly: true,
+    });
+    if (diff.truncated) throw new Error('差异超出可审阅范围。');
+    return diff.files.map((f): MessageChangedFileRef => ({
+      path: f.filePath,
+      status: f.status === 'renamed' ? 'modified' : f.status === 'untracked' ? 'added' : f.status,
+      added: f.additions,
+      removed: f.deletions,
+      ...(a.roleCode ? { roleCode: a.roleCode } : {}),
+    }));
+  };
+  p.orchestrator.setGetLastTurnChangedFiles(getLastTurnChangedFiles);
+  const unsubscribeWorktreeCleaned = ctx.eventBus.addListener((env) => {
+    const pl = env.payload as { subtaskId?: string | null; worktreePath?: string | null } | null;
+    if (
+      !ctx.store.isOpen ||
+      env.event_type !== 'worktree.cleaned' ||
+      !env.workspace_id ||
+      !pl?.subtaskId ||
+      !pl.worktreePath
+    )
+      return;
+    try {
+      if (
+        r.worktreeSnapshots.findByWorktreePath(path.resolve(pl.worktreePath))?.state === 'active'
+      ) {
+        const st = r.subtasks.findById(pl.subtaskId);
+        worktreeSnapshots.markWorktreeStateByPath(
+          env.workspace_id,
+          pl.worktreePath,
+          st?.status === 'merged' ? 'merged' : 'abandoned',
+        );
+      }
+    } catch {
+      /* Best-effort snapshot reconciliation. */
+    }
+  });
+  p.mcpServer.setPlannerToolHandlers(
+    createPlannerMcpToolHandlers({
+      store: ctx.store,
+      workspacesRepo: r.workspaces,
+      rosterAgentsRepo: r.rosterAgents,
+      skillsIndexRepo: r.skillsIndex,
+      channelsRepo: r.channels,
+      messagesRepo: r.messages,
+      executionPlansRepo: r.executionPlans,
+      subtasksRepo: r.subtasks,
+      subtaskRunsRepo: r.subtaskRuns,
+      requirementCardsRepo: r.requirementCards,
+      deliberateDecisionsRepo: r.deliberateDecisions,
+      eventsLogRepo: r.eventsLog,
+      permissionRequestsRepo: r.permissionRequests,
+      eventBus: ctx.eventBus,
+      worktreeManager: p.worktreeManager,
+      integrationVerifyGate: p.worktreeManager,
+      reviewMounter: p.mounter,
+      orchestrator: p.orchestrator,
+      doctorService: p.doctor,
+      currentGroup: (id) => r.routingGroups.findActive(id).group,
+      invokeColdStartReviewer: createColdStartReviewerInvoker(p.runs),
+      onPlanProposed: (id) => p.plans.handlePlanProposed(id),
+    }),
+  );
+  return { getLastTurnChangedFiles, unsubscribeWorktreeCleaned };
+}

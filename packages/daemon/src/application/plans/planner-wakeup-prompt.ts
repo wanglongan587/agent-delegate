@@ -1,4 +1,5 @@
 import type {
+  DeliberateDecision,
   ExecutionPlan,
   Message,
   PlannerChannel,
@@ -12,6 +13,7 @@ import type {
 } from '@agent-delegate/contracts';
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 import type { SubtaskRunsRepositoryPort as SubtaskRunsRepository } from '../../ports/repositories.js';
+import { formatDeliberateDecisionsPromptBlock } from '../../domain/plan/spec-trace-policy.js';
 import { buildDeltaTranscript } from '../../domain/room/room-turn-prompt.js';
 import type { DriverImageAttachment } from '../../ports/agent-driver.js';
 import { maybeAutoGenerateChannelTitle } from '../workspaces/auto-title.js';
@@ -122,6 +124,7 @@ export function buildPlannerWakeupPrompt(
     readonly orchestratorReadOnly?: boolean;
     readonly routingGroup?: TaskRoutingGroup | null;
     readonly rosterAgents?: readonly RosterAgent[];
+    readonly deliberateDecisions?: readonly DeliberateDecision[];
     readonly staleSessionRecovery?: boolean;
   },
 ): string {
@@ -251,6 +254,11 @@ export function buildPlannerWakeupPrompt(
     }
   }
 
+  const decisionsBlock = formatDeliberateDecisionsPromptBlock(input.deliberateDecisions);
+  if (decisionsBlock.length > 0) {
+    lines.push('', decisionsBlock);
+  }
+
   if (input.notes.length > 0) {
     lines.push('', '### Wakeup Notes');
     for (const note of input.notes) {
@@ -279,6 +287,7 @@ export function buildPlannerWakeupPrompt(
 export function buildSubtaskExecutorPrompt(input: {
   readonly subtask: Subtask;
   readonly requirementCard?: RequirementCard | null;
+  readonly deliberateDecisions?: readonly DeliberateDecision[];
   readonly isFreshContextReset?: boolean;
   readonly diffStatLines?: readonly string[];
   readonly latestPriorRun?: SubtaskRun | null;
@@ -306,6 +315,10 @@ export function buildSubtaskExecutorPrompt(input: {
     ] as const) {
       if (items.length) out.push(hdr, ...items.map((x) => `- ${x}`));
     }
+  }
+  const decisionsBlock = formatDeliberateDecisionsPromptBlock(input.deliberateDecisions);
+  if (decisionsBlock.length > 0) {
+    out.push('', decisionsBlock);
   }
   if (input.diffStatLines?.length)
     out.push('', '### Current Diff Stat (git diff --stat)', ...input.diffStatLines);

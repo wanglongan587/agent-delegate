@@ -14,6 +14,7 @@ import type {
   PermissionRequestsRepositoryPort as PermissionRequestsRepository,
 } from '../../ports/repositories.js';
 import type {
+  DeliberateDecisionsRepositoryPort,
   ExecutionPlansRepositoryPort as ExecutionPlansRepository,
   SubtaskRunsRepositoryPort as SubtaskRunsRepository,
   SubtasksRepositoryPort as SubtasksRepository,
@@ -52,6 +53,7 @@ export interface PlannerMcpToolsDeps {
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
   readonly requirementCardsRepo?: RequirementCardsRepository;
+  readonly deliberateDecisionsRepo?: DeliberateDecisionsRepositoryPort;
   readonly eventsLogRepo?: EventsLogRepository;
   readonly permissionRequestsRepo?: PermissionRequestsRepository;
   readonly eventBus: EventBus;

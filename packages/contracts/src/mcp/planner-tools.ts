@@ -95,6 +95,8 @@ export const ProposedSubtaskSpecSchema = z
     assigneeRosterId: EntityIdSchema.nullable().optional(),
     ephemeralSpec: EphemeralAgentSpecSchema.nullable().optional(),
     allowPaths: z.array(RepoRelativeAllowPathSchema).default([]),
+    readonlyPaths: z.array(RepoRelativeAllowPathSchema).default([]).optional(),
+    clauseIds: z.array(EntityIdSchema).default([]).optional(),
     verifyCommand: NonEmptyStringSchema.nullable().optional(),
     optional: z.boolean().optional().default(false),
   })
@@ -162,6 +164,8 @@ export const SubtaskDagPatchSchema = z
     assigneeRosterId: EntityIdSchema.nullable().optional(),
     ephemeralSpec: EphemeralAgentSpecSchema.nullable().optional(),
     allowPaths: z.array(RepoRelativeAllowPathSchema).optional(),
+    readonlyPaths: z.array(RepoRelativeAllowPathSchema).optional(),
+    clauseIds: z.array(EntityIdSchema).optional(),
     verifyCommand: NonEmptyStringSchema.nullable().optional(),
     optional: z.boolean().optional(),
   })
@@ -173,6 +177,8 @@ export const SubtaskDagPatchSchema = z
       patch.assigneeRosterId !== undefined ||
       patch.ephemeralSpec !== undefined ||
       patch.allowPaths !== undefined ||
+      patch.readonlyPaths !== undefined ||
+      patch.clauseIds !== undefined ||
       patch.verifyCommand !== undefined ||
       patch.optional !== undefined;
     if (!hasFieldChange) {
