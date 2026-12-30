@@ -2,7 +2,9 @@ import {
   EntityIdSchema,
   type RequirementCard,
   RequirementCardSchema,
+  type RequirementClause,
 } from '@agent-delegate/contracts';
+import { buildRequirementClauses } from '../../../domain/plan/spec-trace-policy.js';
 import {
   expectNullableString,
   expectString,
@@ -18,17 +20,19 @@ export interface CreateRequirementCardInput {
   readonly title: string;
   readonly backgroundGoal: string;
   readonly agreedDecisions: readonly string[];
+  readonly acceptanceCriteria?: readonly string[];
   readonly excludedScope: readonly string[];
   readonly unresolved: readonly string[];
   readonly relatedCodePaths: readonly string[];
+  readonly clauses?: readonly RequirementClause[];
   readonly createdAt: string;
   readonly updatedAt?: string;
 }
 
 const SELECT_COLUMNS = `
   id, workspace_id, source_group_room_id, target_planner_channel_id, source_message_ids_json,
-  title, background_goal, agreed_decisions_json, excluded_scope_json, unresolved_json,
-  related_code_paths_json, status, created_at, updated_at
+  title, background_goal, agreed_decisions_json, acceptance_criteria_json, excluded_scope_json,
+  unresolved_json, related_code_paths_json, clauses_json, status, created_at, updated_at
 `;
 
 function mapRow(row: Record<string, unknown>): RequirementCard {
@@ -50,12 +54,20 @@ function mapRow(row: Record<string, unknown>): RequirementCard {
       row['agreed_decisions_json'],
       'agreed_decisions_json',
     ),
+    acceptanceCriteria:
+      row['acceptance_criteria_json'] == null
+        ? []
+        : parseJsonColumn<unknown>(row['acceptance_criteria_json'], 'acceptance_criteria_json'),
     excludedScope: parseJsonColumn<unknown>(row['excluded_scope_json'], 'excluded_scope_json'),
     unresolved: parseJsonColumn<unknown>(row['unresolved_json'], 'unresolved_json'),
     relatedCodePaths: parseJsonColumn<unknown>(
       row['related_code_paths_json'],
       'related_code_paths_json',
     ),
+    clauses:
+      row['clauses_json'] == null
+        ? []
+        : parseJsonColumn<unknown>(row['clauses_json'], 'clauses_json'),
     status: expectString(row['status'], 'status'),
     createdAt: expectString(row['created_at'], 'created_at'),
     updatedAt: expectString(row['updated_at'], 'updated_at'),
@@ -68,6 +80,14 @@ export class RequirementCardsRepository {
   create(input: CreateRequirementCardInput): RequirementCard {
     const createdAt = input.createdAt;
     const updatedAt = input.updatedAt ?? createdAt;
+    const acceptanceCriteria = [...(input.acceptanceCriteria ?? [])];
+    const clauses = buildRequirementClauses({
+      agreedDecisions: input.agreedDecisions,
+      acceptanceCriteria,
+      excludedScope: input.excludedScope,
+      ...(input.clauses !== undefined ? { clauses: input.clauses } : {}),
+      defaultMessageIds: input.sourceMessageIds,
+    });
     const validated = RequirementCardSchema.parse({
       id: EntityIdSchema.parse(input.id),
       workspaceId: input.workspaceId,
@@ -77,9 +97,11 @@ export class RequirementCardsRepository {
       title: input.title,
       backgroundGoal: input.backgroundGoal,
       agreedDecisions: [...input.agreedDecisions],
+      acceptanceCriteria,
       excludedScope: [...input.excludedScope],
       unresolved: [...input.unresolved],
       relatedCodePaths: [...input.relatedCodePaths],
+      clauses,
       status: 'draft',
       createdAt,
       updatedAt,
@@ -88,9 +110,9 @@ export class RequirementCardsRepository {
     this.store.run(
       `INSERT INTO requirement_cards (
          id, workspace_id, source_group_room_id, target_planner_channel_id, source_message_ids_json,
-         title, background_goal, agreed_decisions_json, excluded_scope_json, unresolved_json,
-         related_code_paths_json, status, created_at, updated_at
-       ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`,
+         title, background_goal, agreed_decisions_json, acceptance_criteria_json, excluded_scope_json,
+         unresolved_json, related_code_paths_json, clauses_json, status, created_at, updated_at
+       ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`,
       validated.id,
       validated.workspaceId,
       validated.sourceGroupRoomId,
@@ -98,9 +120,11 @@ export class RequirementCardsRepository {
       validated.title,
       validated.backgroundGoal,
       JSON.stringify(validated.agreedDecisions),
+      JSON.stringify(validated.acceptanceCriteria),
       JSON.stringify(validated.excludedScope),
       JSON.stringify(validated.unresolved),
       JSON.stringify(validated.relatedCodePaths),
+      JSON.stringify(validated.clauses),
       validated.createdAt,
       validated.updatedAt,
     );

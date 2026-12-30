@@ -5,6 +5,8 @@ import { EventBus } from '../../adapters/bus/event-bus.js';
 import { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import type { ActiveMcpSessionPort } from '../../ports/runtime.js';
 import type { ActiveSubtaskExecution, DagOrchestratorContext } from './dag-orchestrator-types.js';
+import { executeSubmitFinalDelivery } from './final-delivery-coordinator.js';
+import { buildPlannerWakeupPrompt } from './planner-wakeup-prompt.js';
 import { runSubtaskLifecycleImpl } from './dag-subtask-lifecycle.js';
 import { createPlannerMcpToolHandlers } from '../../transport/mcp/planner-mcp-tools.js';
 import { startTier1DelegationImpl } from './quick-delegation-runner.js';
@@ -211,6 +213,8 @@ describe('RequirementCard -> ExecutionPlan binding & executor prompt injection',
               dependsOn: [],
               assigneeRosterId: f.worker.id,
               allowPaths: ['src/parser.ts'],
+              readonlyPaths: ['src/parser.test.ts'],
+              clauseIds: ['cl_inv_1'],
               optional: false,
             },
           ],
@@ -220,6 +224,15 @@ describe('RequirementCard -> ExecutionPlan binding & executor prompt injection',
       assert.equal(
         f.store.repos.executionPlans.findById(v1.planId)?.requirementCardId,
         f.handedCard.id,
+      );
+      const subV1 = f.store.repos.subtasks.findById('st_bind_v1')!;
+      assert.deepEqual(
+        [subV1.readonlyPaths, subV1.clauseIds],
+        [['src/parser.test.ts'], ['cl_inv_1']],
+      );
+      assert.equal(
+        f.store.repos.executionPlans.findById(v1.planId)?.clauseTraceMatrix?.coverageRatio,
+        1,
       );
 
       const v2 = await f.handlers.proposePlan(
@@ -421,6 +434,72 @@ describe('RequirementCard -> ExecutionPlan binding & executor prompt injection',
       await runWithCard('plan_no_card', 'st_no_card', null);
       assert.equal(capturedPrompts.length, 3);
       assert.doesNotMatch(capturedPrompts[2]!, /Linked Requirement Card Constraints/);
+    } finally {
+      await f.eventBus.close();
+      f.store.close();
+    }
+  });
+
+  it('persists verificationEvidence, clauseTraceMatrix, and deliberate decisions across FinalDelivery + prompts', async () => {
+    const f = seedFixture();
+    try {
+      const r = f.store.repos;
+      const p0 = { workspaceId: f.ws.id, plannerChannelId: f.plannerCh.id, title: 'D' };
+      const plan = r.executionPlans.create({
+        id: 'p_del',
+        ...p0,
+        requirementCardId: f.handedCard.id,
+        plannerAgentId: f.planner.id,
+        summary: 'S',
+        status: 'running',
+      });
+      const sub = r.subtasks.create({
+        id: 's_del',
+        planId: plan.id,
+        title: 'P',
+        prompt: 'V',
+        assigneeRosterId: f.worker.id,
+        clauseIds: ['cl_inv_1'],
+        status: 'merged',
+      });
+      const nr = { status: 'not_run' as const, reason: 'N/A' };
+      const verificationRunner = {
+        runRedCheck: async () => ({ taskKind: 'feature', receipt: { ...nr, taskKind: 'feature' } }),
+        runHoldoutSuite: async () => nr,
+        runCharacterization: async () => nr,
+      } as never;
+      await executeSubmitFinalDelivery(
+        {
+          ...f.orchestratorCtx,
+          deliberateDecisionsRepo: r.deliberateDecisions,
+          verificationRunner,
+          orchestrator: f.orchestratorCtx,
+        } as never,
+        plan,
+        { summary: 'Done', verificationNotes: 'OK' },
+        () => TS,
+        () => 'g1',
+      );
+      const deliveredPlan = r.executionPlans.findById(plan.id)!;
+      assert.equal(deliveredPlan.status, 'ready_to_merge');
+      assert.equal(deliveredPlan.verificationEvidence?.holdoutSuite.status, 'not_run');
+      assert.equal(deliveredPlan.clauseTraceMatrix?.coverageRatio, 1);
+      const decisions = r.deliberateDecisions.listByWorkspace(f.ws.id, { status: 'active' });
+      assert.equal(decisions.length, 2);
+      const wakeup = buildPlannerWakeupPrompt(r.subtaskRuns, {
+        channel: f.plannerCh,
+        plan: deliveredPlan,
+        subtasks: [sub],
+        triggers: ['user_message'],
+        changedSubtaskIds: [],
+        notes: [],
+        unseenMessages: [],
+        agentNamesById: new Map(),
+        deliberateDecisions: decisions,
+      });
+      assert.match(wakeup, /### Deliberate Decisions \(Do Not Reverse\)/);
+      assert.match(wakeup, /Keep parser pure/);
+      assert.match(wakeup, /Excluded alternatives: Do not alter CLI flags/);
     } finally {
       await f.eventBus.close();
       f.store.close();

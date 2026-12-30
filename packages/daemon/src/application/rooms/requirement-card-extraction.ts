@@ -1,4 +1,14 @@
-import type { AdapterId, Channel, Message, RequirementCard } from '@agent-delegate/contracts';
+import type {
+  AdapterId,
+  Channel,
+  Message,
+  RequirementCard,
+  RequirementClause,
+} from '@agent-delegate/contracts';
+import {
+  buildRequirementClauses,
+  extractClauseMessageIds,
+} from '../../domain/plan/spec-trace-policy.js';
 
 export const MAX_UNRESOLVED_ENTRIES = 50;
 export const MAX_RELATED_PATHS = 100;
@@ -44,9 +54,11 @@ const PLACEHOLDER_TEXTS = new Set([
 export interface RequirementCardExtractionResult {
   readonly backgroundGoal?: string;
   readonly agreedDecisions: readonly string[];
+  readonly acceptanceCriteria?: readonly string[];
   readonly excludedScope: readonly string[];
   readonly unresolved: readonly string[];
   readonly relatedCodePaths: readonly string[];
+  readonly clauses?: readonly RequirementClause[];
 }
 
 export interface MentionableRoomMember {
@@ -287,7 +299,8 @@ export function buildRequirementCardExtractionPrompt(input: {
     `标题：${escapePromptText(input.channel.title)}`,
     '输出对象字段说明：',
     '- backgroundGoal：字符串，概括讨论背景与目标；若无法确定请留空字符串。',
-    '- agreedDecisions：字符串数组，仅列出讨论中明确达成一致的决策；没有明确共识请返回空数组。',
+    '- agreedDecisions：字符串数组，仅列出讨论中明确达成一致的决策（可附 [#消息ID] 来源）；没有明确共识请返回空数组。',
+    '- acceptanceCriteria：字符串数组，仅列出讨论中明确提出的可验证验收条款（建议保留 [#消息ID] 来源）；没有请返回空数组。',
     '- excludedScope：字符串数组，仅列出讨论中明确排除的范围；没有明确排除项请返回空数组。',
     '- unresolved：字符串数组，仅列出讨论中仍未解决的分歧、疑问或待确认点；没有请返回空数组。',
     '- relatedCodePaths：字符串数组，仅列出讨论或元数据中真实提到的文件路径或文件名；没有请返回空数组。',
@@ -306,6 +319,8 @@ const RECOGNIZED_STRING_FIELDS = ['backgroundGoal', 'background_goal'] as const;
 const RECOGNIZED_ARRAY_FIELDS = [
   'agreedDecisions',
   'agreed_decisions',
+  'acceptanceCriteria',
+  'acceptance_criteria',
   'excludedScope',
   'excluded_scope',
   'unresolved',
@@ -490,6 +505,11 @@ export function parseRequirementCardExtractionResponse(
     ['agreedDecisions', 'agreed_decisions'],
     isStringList,
   );
+  const acceptanceField = pickFirstDefinedField(
+    parsed,
+    ['acceptanceCriteria', 'acceptance_criteria'],
+    isStringList,
+  );
   const excludedField = pickFirstDefinedField(
     parsed,
     ['excludedScope', 'excluded_scope'],
@@ -505,16 +525,15 @@ export function parseRequirementCardExtractionResponse(
     ['relatedCodePaths', 'related_code_paths', 'relatedPaths'],
     isStringList,
   );
-
   if (
     !bgField.found &&
     !agreedField.found &&
+    !acceptanceField.found &&
     !excludedField.found &&
     !unresolvedField.found &&
     !pathsField.found
-  ) {
+  )
     return null;
-  }
 
   let backgroundGoal: string | undefined;
   if (typeof bgField.value === 'string') {
@@ -529,12 +548,53 @@ export function parseRequirementCardExtractionResponse(
     }
   }
 
+  const cleanIds = (v: unknown) =>
+    Array.isArray(v) ? v.filter((n): n is number => Number.isSafeInteger(n) && n > 0) : [];
+  const validText = (t: string) =>
+    Boolean(t && !isPlaceholderText(t) && !t.includes(REQUIREMENT_CARD_TRANSCRIPT_SENTINEL));
+  const msgIds = new Map<string, number[]>();
+  const parseList = (raw: unknown): string[] => {
+    const out: string[] = [];
+    for (const it of Array.isArray(raw) ? raw : []) {
+      const t = (
+        typeof it === 'string'
+          ? it
+          : isPlainObject(it) && typeof it['text'] === 'string'
+            ? it['text']
+            : ''
+      ).trim();
+      if (!validText(t) || out.includes(t)) continue;
+      out.push(t);
+      const exp = isPlainObject(it) ? cleanIds(it['messageIds']) : [];
+      if (exp.length) msgIds.set(t, exp);
+      if (out.length >= MAX_EXTRACTED_LIST_ENTRIES) break;
+    }
+    return out;
+  };
+  const agreedDecisions = parseList(agreedField.value);
+  const acceptanceCriteria = parseList(acceptanceField.value);
+  const excludedScope = parseList(excludedField.value);
+  const hasRich =
+    acceptanceField.found ||
+    msgIds.size > 0 ||
+    [...agreedDecisions, ...excludedScope].some((t) => extractClauseMessageIds(t, []).length > 0);
+  const explicitClauses = hasRich
+    ? buildRequirementClauses({
+        agreedDecisions,
+        acceptanceCriteria,
+        excludedScope,
+        defaultMessageIds: [],
+      }).map((cl) => ({ ...cl, sourceMessageIds: msgIds.get(cl.text) ?? cl.sourceMessageIds }))
+    : undefined;
+
   return {
     ...(backgroundGoal !== undefined ? { backgroundGoal } : {}),
-    agreedDecisions: sanitizeStringList(agreedField.value, MAX_EXTRACTED_LIST_ENTRIES),
-    excludedScope: sanitizeStringList(excludedField.value, MAX_EXTRACTED_LIST_ENTRIES),
+    agreedDecisions,
+    ...(acceptanceField.found ? { acceptanceCriteria } : {}),
+    excludedScope,
     unresolved: sanitizeStringList(unresolvedField.value, MAX_EXTRACTED_LIST_ENTRIES),
     relatedCodePaths: sanitizeStringList(pathsField.value, MAX_RELATED_PATHS, isLikelyCodePath),
+    ...(explicitClauses !== undefined ? { clauses: explicitClauses } : {}),
   };
 }
 

@@ -22,6 +22,7 @@ import {
 } from '@agent-delegate/contracts';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
+import { evaluateClauseTraceMatrix } from '../../domain/plan/spec-trace-policy.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
 import { resolveChannelRequirementCardId } from '../../application/plans/dag-orchestrator-types.js';
 import {
@@ -286,6 +287,8 @@ export async function handleProposePlan(
           assigneeRosterId: spec.assigneeRosterId ?? null,
           ephemeralSpec: spec.ephemeralSpec ?? null,
           allowPaths: [...spec.allowPaths],
+          readonlyPaths: [...(spec.readonlyPaths ?? [])],
+          clauseIds: [...(spec.clauseIds ?? [])],
           verifyCommand: spec.verifyCommand ?? null,
           optional: spec.optional,
           status: 'pending',
@@ -295,8 +298,26 @@ export async function handleProposePlan(
       );
     }
 
+    const linkedCard =
+      requirementCardId !== null
+        ? (deps.requirementCardsRepo?.findById(requirementCardId) ?? null)
+        : null;
+    const initialTrace = evaluateClauseTraceMatrix({
+      card: linkedCard,
+      subtasks,
+      runs: [],
+      evaluatedAt: timestamp,
+    });
+    const finalPlan =
+      initialTrace !== null
+        ? (deps.executionPlansRepo.update(plan.id, {
+            clauseTraceMatrix: initialTrace,
+            updatedAt: timestamp,
+          }) ?? plan)
+        : plan;
+
     const updatedChannel = deps.channelsRepo.update(channel.id, {
-      activePlanId: plan.id,
+      activePlanId: finalPlan.id,
       updatedAt: timestamp,
     });
     if (updatedChannel === null) {
@@ -307,12 +328,12 @@ export async function handleProposePlan(
       channelId: channel.id,
       senderType: 'system',
       senderAgentId: null,
-      content: formatPlanProposalMessage(plan, subtasks),
-      metadata: { planId: plan.id, ...taskOrigin(deps.messagesRepo, plan, channel) },
+      content: formatPlanProposalMessage(finalPlan, subtasks),
+      metadata: { planId: finalPlan.id, ...taskOrigin(deps.messagesRepo, finalPlan, channel) },
       createdAt: timestamp,
     });
 
-    return { plan, subtasks, updatedChannel, planMessage, supersededPlans };
+    return { plan: finalPlan, subtasks, updatedChannel, planMessage, supersededPlans };
   });
 
   for (const superseded of txResult.supersededPlans) {
@@ -566,6 +587,8 @@ export async function handleUpdatePlanDag(
           : {}),
         ...(effectiveEphemeralSpec !== undefined ? { ephemeralSpec: effectiveEphemeralSpec } : {}),
         ...(patch.allowPaths !== undefined ? { allowPaths: [...patch.allowPaths] } : {}),
+        ...(patch.readonlyPaths !== undefined ? { readonlyPaths: [...patch.readonlyPaths] } : {}),
+        ...(patch.clauseIds !== undefined ? { clauseIds: [...patch.clauseIds] } : {}),
         ...(patch.verifyCommand !== undefined ? { verifyCommand: patch.verifyCommand } : {}),
         ...(patch.optional !== undefined ? { optional: patch.optional } : {}),
         ...(assigneeChanged ? { cliSessionId: null, sandboxPath: null } : {}),
@@ -587,6 +610,8 @@ export async function handleUpdatePlanDag(
         assigneeRosterId: added.assigneeRosterId ?? null,
         ephemeralSpec: added.ephemeralSpec ?? null,
         allowPaths: [...added.allowPaths],
+        readonlyPaths: [...(added.readonlyPaths ?? [])],
+        clauseIds: [...(added.clauseIds ?? [])],
         verifyCommand: added.verifyCommand ?? null,
         optional: added.optional,
         status: 'pending',
@@ -596,7 +621,23 @@ export async function handleUpdatePlanDag(
       statusChanges.push({ previousStatus: 'pending', subtask: created });
     }
 
-    return deps.executionPlansRepo.update(plan.id, { updatedAt: timestamp }) ?? plan;
+    const refreshedCard =
+      plan.requirementCardId !== null
+        ? (deps.requirementCardsRepo?.findById(plan.requirementCardId) ?? null)
+        : null;
+    const refreshedSubtasks = deps.subtasksRepo.listByPlan(plan.id);
+    const refreshedTrace = evaluateClauseTraceMatrix({
+      card: refreshedCard,
+      subtasks: refreshedSubtasks,
+      runs: refreshedSubtasks.flatMap((st) => deps.subtaskRunsRepo.listBySubtask(st.id)),
+      evaluatedAt: timestamp,
+    });
+    return (
+      deps.executionPlansRepo.update(plan.id, {
+        ...(refreshedTrace !== null ? { clauseTraceMatrix: refreshedTrace } : {}),
+        updatedAt: timestamp,
+      }) ?? plan
+    );
   });
 
   for (const cancelled of cancelledSubtasks) {

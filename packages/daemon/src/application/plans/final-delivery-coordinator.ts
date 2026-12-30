@@ -8,9 +8,14 @@ import {
   validateFinalDeliveryReadiness,
   type VerificationEvidenceBundle,
 } from '@agent-delegate/contracts';
+import {
+  buildDeliberateDecisionKey,
+  evaluateClauseTraceMatrix,
+} from '../../domain/plan/spec-trace-policy.js';
 import { classifyVerificationTask } from '../../domain/verification/task-verification-policy.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type {
+  DeliberateDecisionsRepositoryPort,
   EventsLogRepositoryPort,
   ExecutionPlansRepositoryPort,
   PermissionRequestsRepositoryPort,
@@ -61,6 +66,7 @@ interface FinalDeliveryCoordinatorDeps {
   readonly subtasksRepo: SubtasksRepositoryPort;
   readonly subtaskRunsRepo: SubtaskRunsRepositoryPort;
   readonly requirementCardsRepo?: RequirementCardsRepositoryPort;
+  readonly deliberateDecisionsRepo?: DeliberateDecisionsRepositoryPort;
   readonly eventsLogRepo?: EventsLogRepositoryPort;
   readonly permissionRequestsRepo?: PermissionRequestsRepositoryPort;
   readonly eventBus: EventBusFullPort;
@@ -136,14 +142,6 @@ async function runPlanVerificationGates(
     deps.verificationRunner ??
     (typeof wm.runRedCheck === 'function' ? (wm as VerificationRunnerPort) : undefined);
   if (!runner) return undefined;
-  const {
-    id: planId,
-    title,
-    summary,
-    workspaceId,
-    integrationWorktreePath: iw,
-    integrationBranch: ib,
-  } = plan;
   const failIf = <T extends { status: string; reason: string }>(
     r: T,
     c: FinalDeliveryBlockedCode,
@@ -153,47 +151,57 @@ async function runPlanVerificationGates(
     if (r.status === 'failed')
       throw new FinalDeliveryBlockedError(
         c,
-        { outcome, planId, receipt: r },
+        { outcome, planId: plan.id, receipt: r },
         `${msg}: ${r.reason}`,
       );
     return r;
   };
+  const iw = plan.integrationWorktreePath;
   const baseRef = plan.dirtySnapshotCommit ?? plan.baseRef;
   let redRes: Awaited<ReturnType<VerificationRunnerPort['runRedCheck']>>;
-  if (isWt && iw && baseRef && ib) {
+  if (isWt && iw && baseRef && plan.integrationBranch) {
     const stat = await deps.worktreeManager.getPlanDiff({
       repoPath,
       integrationWorktreePath: iw,
       baseRef: plan.baseRef!,
       dirtySnapshotCommit: plan.dirtySnapshotCommit,
-      integrationBranch: ib,
+      integrationBranch: plan.integrationBranch,
       statOnly: true,
     });
-    const changedPaths = stat.files.map((f) => f.path);
     redRes = await runner.runRedCheck({
-      planId,
-      title,
-      summary,
+      planId: plan.id,
+      title: plan.title,
+      summary: plan.summary,
       repoPath,
       integrationWorktreePath: iw,
       baseRef,
-      headRef: ib,
-      changedPaths,
+      headRef: plan.integrationBranch,
+      changedPaths: stat.files.map((f) => f.path),
       verifyCommand,
       worktreeInclude,
-      workspaceId,
+      workspaceId: plan.workspaceId,
     });
     failIf(redRes.receipt, 'RED_CHECK_FAILED', 'red_check_failed', 'Red Check blocked');
   } else {
-    const taskKind = classifyVerificationTask({ title, summary, changedPaths: [] });
-    const receipt = RedCheckReceiptSchema.parse({
-      status: 'not_run',
-      taskKind,
-      reason: 'Non-worktree plan.',
+    const taskKind = classifyVerificationTask({
+      title: plan.title,
+      summary: plan.summary,
+      changedPaths: [],
     });
-    redRes = { taskKind, receipt };
+    redRes = {
+      taskKind,
+      receipt: RedCheckReceiptSchema.parse({
+        status: 'not_run',
+        taskKind,
+        reason: 'Non-worktree plan.',
+      }),
+    };
   }
-  const req = { planId, workspaceId, integrationWorktreePath: isWt && iw ? iw : repoPath };
+  const req = {
+    planId: plan.id,
+    workspaceId: plan.workspaceId,
+    integrationWorktreePath: isWt && iw ? iw : repoPath,
+  };
   const holdoutSuite = failIf(
     await runner.runHoldoutSuite(req),
     'HOLDOUT_SUITE_FAILED',
@@ -373,6 +381,38 @@ export async function executeSubmitFinalDelivery(
     now,
   );
 
+  const cardRepo = deps.requirementCardsRepo ?? deps.store.repos?.requirementCards;
+  const decisionsRepo = deps.deliberateDecisionsRepo ?? deps.store.repos?.deliberateDecisions;
+  const linkedCard =
+    (plan.requirementCardId ? cardRepo?.findById(plan.requirementCardId) : null) ??
+    cardRepo?.listByTargetChannel(plan.plannerChannelId).at(-1) ??
+    null;
+  if (decisionsRepo !== undefined && linkedCard !== null) {
+    const recTs = now();
+    const recordList = (
+      items: readonly string[],
+      prefix: 'card_inv' | 'card_exc',
+      excl: boolean,
+    ) => {
+      for (const item of items) {
+        decisionsRepo.upsert({
+          workspaceId: plan.workspaceId,
+          planId: plan.id,
+          requirementCardId: linkedCard.id,
+          decisionKey: buildDeliberateDecisionKey(prefix, item),
+          title: excl ? `Excluded: ${item}` : item,
+          rationale: `${excl ? 'Explicitly excluded scope' : 'Agreed'} in RequirementCard "${linkedCard.title}"`,
+          ...(excl ? { rejectedAlternatives: [item] } : {}),
+          sourceMessageIds: linkedCard.sourceMessageIds,
+          status: 'active',
+          updatedAt: recTs,
+        });
+      }
+    };
+    recordList(linkedCard.agreedDecisions, 'card_inv', false);
+    recordList(linkedCard.excludedScope, 'card_exc', true);
+  }
+
   const group = deps.currentGroup?.(plan.workspaceId);
   const managed = group?.classifierConfig.sources !== undefined;
   const blocked = () =>
@@ -456,6 +496,7 @@ export async function executeSubmitFinalDelivery(
         ...(deps.requirementCardsRepo !== undefined
           ? { requirementCardsRepo: deps.requirementCardsRepo }
           : {}),
+        ...(decisionsRepo !== undefined ? { deliberateDecisionsRepo: decisionsRepo } : {}),
         rosterAgentsRepo: deps.rosterAgentsRepo,
         eventsLogRepo,
         ...(permRepo !== undefined ? { permissionRequestsRepo: permRepo } : {}),
@@ -551,11 +592,22 @@ export async function executeSubmitFinalDelivery(
           .filter(Boolean)
           .join('\n')
       : input.verificationNotes;
+  const clauseTraceMatrix =
+    linkedCard !== null
+      ? evaluateClauseTraceMatrix({
+          card: linkedCard,
+          subtasks,
+          runs: subtasks.flatMap((st) => deps.subtaskRunsRepo.listBySubtask(st.id)),
+          evaluatedAt: timestamp,
+        })
+      : (plan.clauseTraceMatrix ?? null);
   const updatedPlan =
     deps.executionPlansRepo.update(plan.id, {
       status: 'ready_to_merge',
       deliverySummary: input.summary,
       verificationNotes: persistedNotes,
+      ...(evidenceBundle !== undefined ? { verificationEvidence: evidenceBundle } : {}),
+      ...(clauseTraceMatrix !== null ? { clauseTraceMatrix } : {}),
       updatedAt: timestamp,
     }) ?? plan;
 

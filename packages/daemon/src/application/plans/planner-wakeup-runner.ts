@@ -476,6 +476,9 @@ export async function executePlannerWakeupImpl(
     orchestratorReadOnly: effectiveOrchestratorReadOnly,
     routingGroup: input.routingGroup ?? null,
     rosterAgents: allRosterAgents,
+    deliberateDecisions: ctx.deliberateDecisionsRepo?.listByWorkspace(rawChannel.workspaceId, {
+      status: 'active',
+    }),
   });
 
   let recoveredFromStaleSession = false;
@@ -594,6 +597,9 @@ export async function executePlannerWakeupImpl(
       orchestratorReadOnly: effectiveOrchestratorReadOnly,
       routingGroup: input.routingGroup ?? null,
       rosterAgents: allRosterAgents,
+      deliberateDecisions: ctx.deliberateDecisionsRepo?.listByWorkspace(rawChannel.workspaceId, {
+        status: 'active',
+      }),
       staleSessionRecovery: true,
     });
 

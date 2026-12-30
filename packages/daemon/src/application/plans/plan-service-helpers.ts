@@ -18,8 +18,10 @@ import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/r
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 import type { PlanHunkDecisionsRepositoryPort as PlanHunkDecisionsRepository } from '../../ports/repositories.js';
 import type {
+  DeliberateDecisionsRepositoryPort,
   ExecutionPlansRepositoryPort as ExecutionPlansRepository,
   PermissionRequestsRepositoryPort as PermissionRequestsRepository,
+  RequirementCardsRepositoryPort,
   SubtaskRunsRepositoryPort as SubtaskRunsRepository,
   SubtasksRepositoryPort as SubtasksRepository,
 } from '../../ports/repositories.js';
@@ -47,6 +49,8 @@ export interface PlanServiceOptions {
   readonly executionPlansRepo: ExecutionPlansRepository;
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
+  readonly requirementCardsRepo?: RequirementCardsRepositoryPort;
+  readonly deliberateDecisionsRepo?: DeliberateDecisionsRepositoryPort;
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
   readonly localFs?: LocalFsPort;
@@ -71,6 +75,8 @@ export interface PlanServiceContext {
   readonly executionPlansRepo: ExecutionPlansRepository;
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
+  readonly requirementCardsRepo: RequirementCardsRepositoryPort | undefined;
+  readonly deliberateDecisionsRepo: DeliberateDecisionsRepositoryPort | undefined;
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
   readonly localFs: LocalFsPort;

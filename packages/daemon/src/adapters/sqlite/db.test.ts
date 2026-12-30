@@ -63,6 +63,7 @@ const EXPECTED_TABLES = [
   'permission_requests',
   'plan_hunk_decisions',
   'process_runs',
+  'prototype_tournaments',
   'requirement_cards',
   'room_agent_sessions',
   'roster_agents',
@@ -74,6 +75,7 @@ const EXPECTED_TABLES = [
   'task_routing_group_revisions',
   'task_routing_groups',
   'turn_fs_snapshots',
+  'workspace_deliberate_decisions',
   'workspaces',
   'worktree_snapshots',
 ] as const;
@@ -2339,7 +2341,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           )
           .map((r) => r.name);
         assert.deepEqual(freshTables, [...EXPECTED_TABLES]);
-        assert.equal(freshTables.length, 24);
+        assert.equal(freshTables.length, EXPECTED_TABLES.length);
         assert.deepEqual(freshStore.queryAll('PRAGMA foreign_key_check'), []);
         assert.deepEqual(freshStore.queryAll('PRAGMA integrity_check'), [
           { integrity_check: 'ok' },
@@ -2407,7 +2409,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           )
           .map((r) => r.name);
         assert.deepEqual(remainingTables, [...EXPECTED_TABLES]);
-        assert.equal(remainingTables.length, 24);
+        assert.equal(remainingTables.length, EXPECTED_TABLES.length);
 
         for (const dropped of [
           'native_sessions_fts',
@@ -2789,6 +2791,57 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         );
         assert.equal(up.repos.subtasks.findById('s15')?.status, 'blocked_escalated');
         assert.throws(() => up.run(`UPDATE subtasks SET status = 'invalid' WHERE id = 's15'`));
+        assert.deepEqual(up.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(up.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+      } finally {
+        up.close();
+      }
+    } finally {
+      removeTempDirSync(tmp);
+    }
+  });
+
+  it('V17: upgrades v16 cleanly and cascades on workspace delete', () => {
+    const tmp = makeTempDir('ad-v17-');
+    const dbPath = path.join(tmp, 'v16-to-v17.sqlite');
+    const ts = '2026-12-30T00:00:00.000Z';
+    try {
+      const migrations = DEFAULT_MIGRATIONS.filter((m) => m.version <= 16);
+      const v16 = new SqliteStore({ dbPath, migrations });
+      try {
+        for (const sql of [
+          `INSERT INTO workspaces (id, name, kind, created_at, updated_at) VALUES ('w17', 'V17', 'virtual', '${ts}', '${ts}')`,
+          `INSERT INTO roster_agents (id, display_name, adapter_id, created_at, updated_at) VALUES ('a17', 'W', 'codex', '${ts}', '${ts}')`,
+          `INSERT INTO channels (id, workspace_id, type, title, planner_agent_id, created_at, updated_at) VALUES ('c17_p', 'w17', 'planner', 'P', 'a17', '${ts}', '${ts}')`,
+          `INSERT INTO channels (id, workspace_id, type, title, room_mode, max_auto_turns, auto_turns_remaining, is_paused_for_user, created_at, updated_at) VALUES ('c17_g', 'w17', 'group', 'G', 'consensus', 5, 5, 0, '${ts}', '${ts}')`,
+          `INSERT INTO requirement_cards (id, workspace_id, source_group_room_id, target_planner_channel_id, source_message_ids_json, title, background_goal, agreed_decisions_json, excluded_scope_json, unresolved_json, related_code_paths_json, status, created_at, updated_at) VALUES ('rc17', 'w17', 'c17_g', 'c17_p', '[1]', 'Card 17', 'Goal', '["Keep pure"]', '["No CLI"]', '[]', '["a.ts"]', 'handed_off', '${ts}', '${ts}')`,
+          `INSERT INTO execution_plans (id, workspace_id, planner_channel_id, requirement_card_id, planner_agent_id, title, summary, status, created_at, updated_at) VALUES ('p17', 'w17', 'c17_p', 'rc17', 'a17', 'Plan 17', 'Summary', 'running', '${ts}', '${ts}')`,
+          `INSERT INTO subtasks (id, plan_id, title, prompt, assignee_roster_id, status, created_at, updated_at) VALUES ('s17', 'p17', 'Sub 17', 'Prompt', 'a17', 'pending', '${ts}', '${ts}')`,
+        ])
+          v16.run(sql);
+      } finally {
+        v16.close();
+      }
+      const up = new SqliteStore({ dbPath });
+      try {
+        const r = up.repos;
+        assert.ok(up.listAppliedMigrations().some((m) => m.version === 17));
+        const p17 = r.executionPlans.findById('p17');
+        const s17 = r.subtasks.findById('s17');
+        assert.deepEqual(r.requirementCards.findById('rc17')?.acceptanceCriteria, []);
+        assert.deepEqual([p17?.verificationEvidence, p17?.clauseTraceMatrix], [null, null]);
+        assert.deepEqual([s17?.readonlyPaths, s17?.clauseIds], [[], []]);
+        r.deliberateDecisions.upsert({ workspaceId: 'w17', decisionKey: 'k17', title: 'Keep' });
+        assert.equal(r.deliberateDecisions.listByWorkspace('w17').length, 1);
+        up.run(
+          `INSERT INTO prototype_tournaments (id, workspace_id, channel_id, plan_id, title, prompt, base_ref, status, candidates_json, winner_candidate_id, created_at, updated_at) VALUES ('tour17', 'w17', 'c17_p', 'p17', 'T17', 'Try two', 'HEAD', 'ready', '[]', NULL, '${ts}', '${ts}')`,
+        );
+        assert.ok(up.queryOne("SELECT id FROM prototype_tournaments WHERE id = 'tour17'") !== null);
+        assert.equal(r.workspaces.delete('w17'), true);
+        assert.equal(r.deliberateDecisions.listByWorkspace('w17').length, 0);
+        assert.equal(up.queryOne("SELECT id FROM prototype_tournaments WHERE id = 'tour17'"), null);
+        assert.equal(r.requirementCards.findById('rc17'), null);
+        assert.equal(r.executionPlans.findById('p17'), null);
         assert.deepEqual(up.queryAll('PRAGMA foreign_key_check'), []);
         assert.deepEqual(up.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
       } finally {

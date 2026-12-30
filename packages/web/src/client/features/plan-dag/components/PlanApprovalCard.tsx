@@ -1,4 +1,10 @@
-import type { ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/contracts';
+import type {
+  ClauseTraceMatrix,
+  ExecutionPlan,
+  RequirementCard,
+  RosterAgent,
+  Subtask,
+} from '@agent-delegate/contracts';
 import { AlertTriangle, Pencil, Square } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { planStatusWord, STATUS_DICT } from '../../../shared/lib/status-dict.js';
@@ -8,6 +14,8 @@ interface PlanApprovalCardProps {
   readonly plan: ExecutionPlan;
   readonly subtasks: readonly Subtask[];
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;
+  readonly requirementCard?: RequirementCard | null;
+  readonly clauseTrace?: ClauseTraceMatrix | null;
   readonly autoApprovePlans: boolean;
   readonly autoApproveSaving?: boolean;
   readonly autoApproveError?: string | null;
@@ -26,6 +34,8 @@ export function PlanApprovalCard({
   plan,
   subtasks,
   rosterMap,
+  requirementCard = null,
+  clauseTrace = null,
   autoApprovePlans,
   autoApproveSaving = false,
   autoApproveError = null,
@@ -65,6 +75,34 @@ export function PlanApprovalCard({
     }
     return map;
   }, [subtasks]);
+
+  const restatement = useMemo(() => {
+    const rs = clauseTrace?.restatement ?? null;
+    const inv = rs?.coreInvariants ?? requirementCard?.agreedDecisions ?? [];
+    const exc = rs?.excludedScope ?? requirementCard?.excludedScope ?? [];
+    const src =
+      clauseTrace?.rows.filter((r) => r.kind === 'acceptance') ??
+      requirementCard?.clauses?.filter((c) => c.kind === 'acceptance');
+    const acc = src?.length
+      ? src.map((x) => [x.text, x.sourceMessageIds] as const)
+      : (rs?.acceptanceCriteria ?? requirementCard?.acceptanceCriteria ?? []).map(
+          (t) => [t, requirementCard?.sourceMessageIds ?? []] as const,
+        );
+    const plain = (xs: readonly string[]) => xs.map((t) => [t, [] as number[]] as const);
+    const groups = (
+      [
+        ['核心不变量', '', plain(inv)],
+        ['验收条款', '', acc],
+        ['明确删除 / 不做范围', ' plan-restatement-excluded', plain(exc)],
+      ] as const
+    ).filter(([, , items]) => items.length > 0);
+    if (!groups.length) return null;
+    const cmds = [...new Set(subtasks.map((s) => s.verifyCommand?.trim() ?? '').filter(Boolean))];
+    return {
+      groups,
+      oracle: rs?.mechanicalOracle ?? (cmds.join(' && ') || '人工复核 + 现有测试套件'),
+    };
+  }, [clauseTrace, requirementCard, subtasks]);
 
   const statusBadge = (() => {
     if (!isReadOnly) {
@@ -109,6 +147,42 @@ export function PlanApprovalCard({
       </div>
 
       <div className="secondary text-base">{plan.summary}</div>
+
+      {restatement ? (
+        <div
+          className="flat-section plan-restatement-card"
+          role="region"
+          aria-label="开工前契约复述与删改确认"
+        >
+          <div className="flat-section-head">
+            <strong>开工前契约复述与删改确认</strong>
+            {requirementCard ? (
+              <span className="muted text-xs">{requirementCard.title}</span>
+            ) : null}
+          </div>
+          {restatement.groups.map(([label, cls, items]) => (
+            <div key={label} className={cls.trim() || undefined}>
+              <strong>{label}</strong>
+              <ul className="plan-restatement-list">
+                {items.map(([text, ids], idx) => (
+                  <li key={`${label}-${idx}`}>
+                    {text}
+                    {ids.length > 0 ? (
+                      <span className="plan-restatement-refs">
+                        {ids.map((id) => `#${id}`).join(' ')}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div className="row-sm">
+            <strong>机械验收真值 (Oracle)：</strong>
+            <code className="mono">{restatement.oracle}</code>
+          </div>
+        </div>
+      ) : null}
 
       {subtasks.length > 0 ? (
         <div className={isReadOnly ? 'plan-approval-subtasks' : 'delegation-list'}>

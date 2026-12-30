@@ -19,6 +19,7 @@ import {
   SafeCliSessionIdSchema,
   SafeIntSchema,
 } from './primitives.js';
+import { ClauseTraceMatrixSchema } from './requirement-card.js';
 
 export const VerificationGateStatusSchema = z.enum(['passed', 'failed', 'skipped', 'not_run']);
 export type VerificationGateStatus = z.infer<typeof VerificationGateStatusSchema>;
@@ -128,6 +129,7 @@ export const ExecutionPlanSchema = z
     deliverySummary: z.string().nullable(),
     verificationNotes: z.string().nullable(),
     verificationEvidence: VerificationEvidenceBundleSchema.nullable().optional(),
+    clauseTraceMatrix: ClauseTraceMatrixSchema.nullable().optional(),
     prUrl: NonEmptyStringSchema.nullable().optional(),
     prNumber: PositiveSafeIntSchema.nullable().optional(),
     previousPlanId: EntityIdSchema.nullable().optional(),
@@ -185,6 +187,7 @@ export const SubtaskSchema = z
     ephemeralSpec: EphemeralAgentSpecSchema.nullable(),
     allowPaths: z.array(RepoRelativeAllowPathSchema).default([]),
     readonlyPaths: z.array(RepoRelativeAllowPathSchema).default([]).optional(),
+    clauseIds: z.array(EntityIdSchema).default([]).optional(),
     verifyCommand: NonEmptyStringSchema.nullable(),
     optional: z.boolean().default(false),
     status: SubtaskStatusSchema,
@@ -248,3 +251,23 @@ export const SubtaskRunSchema = z.object({
   finishedAt: IsoDateTimeSchema.nullable(),
 });
 export type SubtaskRun = z.infer<typeof SubtaskRunSchema>;
+
+export const DELIBERATE_DECISION_STATUSES = ['active', 'superseded'] as const;
+export const DeliberateDecisionStatusSchema = z.enum(DELIBERATE_DECISION_STATUSES);
+export type DeliberateDecisionStatus = z.infer<typeof DeliberateDecisionStatusSchema>;
+
+export const DeliberateDecisionSchema = z.object({
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  planId: EntityIdSchema.nullable().default(null),
+  requirementCardId: EntityIdSchema.nullable().default(null),
+  decisionKey: NonEmptyStringSchema,
+  title: NonEmptyStringSchema,
+  rationale: z.string().default(''),
+  rejectedAlternatives: z.array(NonEmptyStringSchema).default([]),
+  sourceMessageIds: z.array(PositiveSafeIntSchema).default([]),
+  status: DeliberateDecisionStatusSchema.default('active'),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type DeliberateDecision = z.infer<typeof DeliberateDecisionSchema>;

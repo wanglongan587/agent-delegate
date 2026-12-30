@@ -1,6 +1,6 @@
 import type { ExecutionPlan, RosterAgent, Subtask, SubtaskRun } from '@agent-delegate/contracts';
 import { Pause, Play, ScrollText } from 'lucide-react';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { shortModelLabel } from '../../../shared/lib/composer-parser.js';
 import { sortSubtaskRunsAsc } from '../../../shared/lib/merge-gate.js';
 import { subtaskStatusWord } from '../../../shared/lib/status-dict.js';
@@ -15,6 +15,8 @@ interface DelegationListProps {
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;
   readonly selectedSubtaskId?: string | null;
   readonly defaultExpanded?: boolean;
+  readonly potetoMode?: boolean;
+  readonly hasPendingPermission?: boolean;
   readonly pendingSubtaskActionById?: Readonly<Record<string, SubtaskActionKind>>;
   readonly subtaskActionErrorById?: Readonly<Record<string, string | null>>;
   readonly onPauseSubtask: (subtaskId: string) => void | Promise<void>;
@@ -52,6 +54,8 @@ export function DelegationList({
   rosterMap,
   selectedSubtaskId = null,
   defaultExpanded,
+  potetoMode = false,
+  hasPendingPermission = false,
   pendingSubtaskActionById = {},
   subtaskActionErrorById = {},
   onPauseSubtask,
@@ -59,24 +63,38 @@ export function DelegationList({
   onFocusSubtaskDiff,
   onOpenSubtaskDrawer,
 }: DelegationListProps): ReactElement | null {
-  const hasAttentionOrActive = subtasks.some(
-    (st) =>
-      st.status === 'running' ||
-      st.status === 'failed' ||
-      st.status === 'merge_conflict' ||
-      st.status === 'paused' ||
-      st.status === 'awaiting_review' ||
-      st.status === 'changes_requested' ||
-      st.status === 'rate_limited' ||
-      st.status === 'blocked_escalated',
-  );
+  const needsAttention =
+    hasPendingPermission ||
+    subtasks.some((st) =>
+      ['failed', 'merge_conflict', 'blocked_escalated', 'paused'].includes(st.status),
+    );
+  const hasAttentionOrActive =
+    needsAttention ||
+    (!potetoMode &&
+      subtasks.some((st) =>
+        ['running', 'awaiting_review', 'changes_requested', 'rate_limited'].includes(st.status),
+      ));
   const [expanded, setExpanded] = useState<boolean>(defaultExpanded ?? hasAttentionOrActive);
+  const manualOverrideRef = useRef(false);
+  const prevNeedsAttentionRef = useRef(needsAttention);
 
   useEffect(() => {
-    if (defaultExpanded !== undefined) {
-      setExpanded(defaultExpanded);
-    }
+    manualOverrideRef.current = false;
+    prevNeedsAttentionRef.current = needsAttention;
+    if (defaultExpanded !== undefined) setExpanded(defaultExpanded);
   }, [plan.id, defaultExpanded]);
+  useEffect(() => {
+    if (
+      !manualOverrideRef.current &&
+      defaultExpanded === undefined &&
+      potetoMode &&
+      needsAttention &&
+      !prevNeedsAttentionRef.current
+    ) {
+      setExpanded(true);
+    }
+    prevNeedsAttentionRef.current = needsAttention;
+  }, [defaultExpanded, potetoMode, needsAttention]);
 
   if (subtasks.length === 0) {
     return null;
@@ -97,13 +115,17 @@ export function DelegationList({
       className="delegation-spine-section"
       aria-label={`子任务委派进度：${plan.title}`}
       data-plan-id={plan.id}
+      data-poteto-mode={potetoMode ? 'true' : undefined}
     >
       <ExecutionSpine
         status={spine.status}
         headline={spine.headline}
         subtaskStats={spine.subtaskStats}
         expanded={expanded}
-        onToggle={() => setExpanded((prev) => !prev)}
+        onToggle={() => {
+          manualOverrideRef.current = true;
+          setExpanded((prev) => !prev);
+        }}
       />
 
       {!expanded && spine.attentionSubtasks.length > 0 ? (

@@ -1208,4 +1208,25 @@ describe('P2-R2-2 · RequirementCardService.extractFromRoom 与路由集成', { 
       await cleanupDir(iso.tmp);
     }
   });
+
+  it('extracts acceptanceCriteria and per-clause #msgId provenance into RequirementCard.clauses', async () => {
+    const text = JSON.stringify({
+      backgroundGoal: 'Spec traceability',
+      agreedDecisions: ['Keep pure [#1]'],
+      acceptanceCriteria: ['Return 400 [#2]'],
+      excludedScope: ['No polling'],
+    });
+    const harness = setupRoomHarness({ extractor: async () => ({ status: 'completed', text }) });
+    try {
+      const { room } = seedRoomWithTranscript(harness, '@Bob confirm provenance');
+      const card = await harness.requirementCards.extractFromRoom(room.id, {});
+      assert.deepEqual(card.acceptanceCriteria, ['Return 400 [#2]']);
+      assert.deepEqual(
+        card.clauses?.map((c) => `${c.id}:${c.kind}:${c.sourceMessageIds}`),
+        ['cl_acc_1:acceptance:2', 'cl_inv_1:invariant:1', 'cl_exc_1:excluded:1,2'],
+      );
+    } finally {
+      await harness.cleanup();
+    }
+  });
 });

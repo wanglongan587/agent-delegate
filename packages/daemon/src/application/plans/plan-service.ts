@@ -6,6 +6,8 @@ import {
   type Channel,
   type CreatePlanPrResponse,
   type ExecutionPlan,
+  ListDeliberateDecisionsQuerySchema,
+  ListDeliberateDecisionsResponseSchema,
   ListPlansQuerySchema,
   type MergePlanResponse,
   type Message,
@@ -15,11 +17,15 @@ import {
   type PlannerChannel,
   type PlanReviewStateResponse,
   type PlanStateMutationResponse,
+  PlanTraceResponseSchema,
   type ReasoningEffort,
   type SetHunkDecisionResponse,
   type SubtaskLogsResponse,
   type SubtaskMutationResponse,
+  UpsertDeliberateDecisionRequestSchema,
+  UpsertDeliberateDecisionResponseSchema,
 } from '@agent-delegate/contracts';
+import { evaluateClauseTraceMatrix } from '../../domain/plan/spec-trace-policy.js';
 import { requireLocalFs } from '../../ports/local-fs.js';
 import type {
   PermissionRequestsRepositoryPort as PermissionRequestsRepository,
@@ -78,6 +84,9 @@ export class PlanService {
       executionPlansRepo: options.executionPlansRepo,
       subtasksRepo: options.subtasksRepo,
       subtaskRunsRepo: options.subtaskRunsRepo,
+      requirementCardsRepo: options.requirementCardsRepo ?? options.store.repos?.requirementCards,
+      deliberateDecisionsRepo:
+        options.deliberateDecisionsRepo ?? options.store.repos?.deliberateDecisions,
       eventBus: options.eventBus,
       worktreeManager: options.worktreeManager,
       localFs: requireLocalFs(options.localFs, 'PlanService'),
@@ -244,6 +253,67 @@ export class PlanService {
 
   getSubtaskLogs(subtaskId: string, rawQuery?: unknown): SubtaskLogsResponse {
     return getSubtaskLogsImpl(this.ctx, subtaskId, rawQuery);
+  }
+
+  getPlanTrace(planId: string) {
+    const plan = requirePlan(this.ctx, planId);
+    const subtasks = this.ctx.subtasksRepo.listByPlan(plan.id);
+    const runs = subtasks.flatMap((st) => this.ctx.subtaskRunsRepo.listBySubtask(st.id));
+    const rc = this.ctx.requirementCardsRepo;
+    const card =
+      (plan.requirementCardId ? rc?.findById(plan.requirementCardId) : null) ??
+      rc?.listByTargetChannel(plan.plannerChannelId).at(-1) ??
+      null;
+    return PlanTraceResponseSchema.parse({
+      planId: plan.id,
+      requirementCard: card,
+      clauseTraceMatrix: card
+        ? evaluateClauseTraceMatrix({ card, subtasks, runs, evaluatedAt: this.ctx.now() })
+        : (plan.clauseTraceMatrix ?? null),
+      deliberateDecisions:
+        this.ctx.deliberateDecisionsRepo?.listByWorkspace(plan.workspaceId, { status: 'active' }) ??
+        [],
+    });
+  }
+
+  listDeliberateDecisions(workspaceId: string, rawQuery?: unknown) {
+    const ws = requireWorkspace(this.ctx, workspaceId);
+    const q =
+      rawQuery !== undefined ? ListDeliberateDecisionsQuerySchema.safeParse(rawQuery) : null;
+    if (q && !q.success)
+      throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid query.', {
+        details: q.error.issues,
+      });
+    return ListDeliberateDecisionsResponseSchema.parse({
+      workspaceId: ws.id,
+      decisions: this.ctx.deliberateDecisionsRepo?.listByWorkspace(ws.id, q?.data ?? {}) ?? [],
+    });
+  }
+
+  upsertDeliberateDecision(workspaceId: string, rawInput: unknown) {
+    const ws = requireWorkspace(this.ctx, workspaceId);
+    const repo = this.ctx.deliberateDecisionsRepo;
+    if (!repo) throw new DaemonServiceError(503, 'DECISIONS_UNAVAILABLE', 'Unavailable.');
+    const p = UpsertDeliberateDecisionRequestSchema.safeParse(rawInput);
+    if (!p.success)
+      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid body.', {
+        details: p.error.issues,
+      });
+    const b = p.data;
+    if (b.planId != null && this.ctx.executionPlansRepo.findById(b.planId)?.workspaceId !== ws.id)
+      throw new DaemonServiceError(404, 'PLAN_NOT_FOUND', `ExecutionPlan "${b.planId}" not found.`);
+    if (
+      b.requirementCardId != null &&
+      this.ctx.requirementCardsRepo?.findById(b.requirementCardId)?.workspaceId !== ws.id
+    )
+      throw new DaemonServiceError(
+        404,
+        'REQUIREMENT_CARD_NOT_FOUND',
+        `RequirementCard "${b.requirementCardId}" not found.`,
+      );
+    return UpsertDeliberateDecisionResponseSchema.parse({
+      decision: repo.upsert({ ...b, workspaceId: ws.id, updatedAt: this.ctx.now() }),
+    });
   }
 
   handoffAfterStep(channel: PlannerChannel) {
