@@ -46,7 +46,7 @@ describe('domain/runs/session-and-failure-policy', () => {
           e.message.includes('Invalid sessionId') &&
           (typeof bad === 'string'
             ? bad.includes('\x07')
-              ? e.message.includes('\\x07')
+              ? e.message.includes('\\x07') && !e.message.includes('x'.repeat(40))
               : true
             : e.message.includes(`<${typeof bad}>`)),
       );
@@ -116,55 +116,74 @@ describe('domain/runs/session-and-failure-policy', () => {
     for (const nonRate of [
       null,
       undefined,
+      123 as unknown as string,
       '',
       '   ',
       'src/file.ts: line 429: No overload matches this call',
       'port 4290 listening',
       'processed 1429 items',
+      '429 trailing text',
+      'prefix 429',
       'limit of array is 10',
+      'status code 4290',
+      'rate_limitextra',
+      'quota_info',
+      'usage_limit_info',
+      'insufficientquota',
+      'resourceexhausted',
+      'throttling_info',
+      'overloadederror',
     ]) {
       assert.equal(isRateLimitMessage(nonRate), false, String(nonRate));
     }
 
     for (const rateText of [
-      'HTTP/1.1 429',
-      'HTTP 429',
-      'status code: 429',
-      'status=429',
-      'error code: 429',
-      '429 Too Many Requests',
+      'HTTP/1.1  429',
+      'HTTP/2 429',
+      'HTTP429',
+      'status  code:  429',
+      'status429',
+      'error   code=429',
+      'error429',
+      '429  too  many  requests',
       '  429  ',
       'rate_limit',
       'rate-limited',
       'rate limiting',
       'rate_limit_exceeded',
+      'rate_limitexceeded',
       'ratelimit_error',
-      'too many requests',
-      'usage limit reached',
+      'ratelimiterror',
+      'too  many  requests',
+      'usage  limit  reached',
       'spending limits exceeded',
+      '5hour limit hit',
       '5-hour limit hit',
       'weekly limit reached',
-      'hit your 5-hour codex limit',
-      'reached the daily usage limit',
+      'hit  your  5hour codex  limit',
+      'reached  the  daily usage limit',
       'exceeded openai limit',
       'quota_exceeded',
-      'usage_limit exhausted',
+      'quotaexceeded',
+      'quota exhausted',
+      'usage_limit reached',
       'rate_limit reached',
       'insufficient_quota',
       'resource_exhausted',
       'ThrottlingException',
-      'request was throttled',
-      'requests were throttled',
-      'requests per minute limit',
-      'tokens per hour quota',
+      'request  was  throttled',
+      'requests  were  throttled',
+      'requests throttled',
+      'request  per  minute  limit',
+      'tokens  per  hour  quota',
       'requests per second exceeded',
-      'rpm limit',
+      'rpm  limit',
       'tpm limit',
       'rpd limit',
       'tpd limit',
       'overloaded_error',
       'api_overloaded',
-      'credit balance is too low',
+      'credit  balance  is  too  low',
     ]) {
       assert.equal(isRateLimitMessage(rateText), true, rateText);
     }
@@ -205,15 +224,18 @@ describe('domain/runs/session-and-failure-policy', () => {
 
     for (const rlCode of [
       'rate_limit',
+      'rate_limitexceeded',
       'ratelimit_exceeded',
       'rate_limit_reached',
       'rate_limit_error',
       'too_many_requests',
       'toomanyrequests',
       'quota_exceeded',
+      'quotaexceeded',
       'quota_reached',
       'quota_exhausted',
       'usage_limit_reached',
+      'usage_limitreached',
       'usagelimit_exceeded',
       'insufficient_quota',
       'resource_exhausted',
@@ -227,6 +249,10 @@ describe('domain/runs/session-and-failure-policy', () => {
     assert.equal(classifyTurnFailure({ message: 'too many requests' }), 'rate_limited');
     assert.equal(classifyTurnFailure({ stderr: 'too many requests' }), 'rate_limited');
     assert.equal(classifyTurnFailure({ stopReason: 'too many requests' }), 'rate_limited');
+    assert.equal(
+      classifyTurnFailure({ message: 'usage limit', stderr: 'reached', stopReason: null }),
+      'rate_limited',
+    );
     assert.equal(
       classifyTurnFailure({ message: 'rate', stderr: 'limit', stopReason: 'stop' }),
       'error',

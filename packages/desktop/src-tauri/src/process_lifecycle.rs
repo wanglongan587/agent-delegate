@@ -47,6 +47,8 @@ struct DaemonJsonRecord {
 }
 
 pub(crate) struct ManagedDaemon {
+    #[cfg(windows)]
+    _job: std::os::windows::io::OwnedHandle,
     child: Child,
     host: String,
     port: u16,
@@ -71,6 +73,7 @@ pub(crate) fn spawn_managed_daemon(
         })?;
 
     let mut cmd = Command::new(&paths.node_exe);
+    cmd.env_remove("AGENT_DELEGATE_DESKTOP_ORPHAN");
     cmd.arg(&paths.daemon_bin)
         .args(["daemon", "serve", "--host", "127.0.0.1", "--port", "0"])
         .env("AGENT_DELEGATE_STATE_DIR", state_dir)
@@ -87,6 +90,16 @@ pub(crate) fn spawn_managed_daemon(
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
+        if let Some(info) = read_daemon_record(state_dir) {
+            if paths.node_exe.ends_with("runtime/node.exe")
+                && crate::windows_daemon::is_packaged_orphan(info.pid, &paths.node_exe)
+            {
+                cmd.env(
+                    "AGENT_DELEGATE_DESKTOP_ORPHAN",
+                    format!("{}:{}:{}", info.pid, info.port, info.started_at),
+                );
+            }
+        }
     }
 
     let mut child = cmd.spawn().map_err(|err| {
@@ -96,6 +109,15 @@ pub(crate) fn spawn_managed_daemon(
             paths.daemon_bin.display(),
             err
         );
+        append_desktop_daemon_failure_log(state_dir, &msg, None);
+        msg
+    })?;
+
+    #[cfg(windows)]
+    let job = crate::windows_daemon::supervise(&child).map_err(|err| {
+        let _ = child.kill();
+        let _ = child.wait();
+        let msg = format!("无法监管后台进程，Windows Job Object 初始化失败。{err}");
         append_desktop_daemon_failure_log(state_dir, &msg, None);
         msg
     })?;
@@ -290,6 +312,8 @@ pub(crate) fn spawn_managed_daemon(
     };
 
     Ok(ManagedDaemon {
+        #[cfg(windows)]
+        _job: job,
         child,
         host: banner.host,
         port: banner.port,
@@ -348,14 +372,18 @@ fn format_authority(host: &str, port: u16) -> String {
     }
 }
 
-fn read_daemon_started_at(state_dir: &Path, expected_pid: u32, expected_port: u16) -> Option<String> {
+fn read_daemon_record(state_dir: &Path) -> Option<DaemonJsonRecord> {
     let path = state_dir.join("daemon.json");
     let meta = std::fs::symlink_metadata(&path).ok()?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return None;
     }
     let raw = std::fs::read_to_string(&path).ok()?;
-    let parsed: DaemonJsonRecord = serde_json::from_str(&raw).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn read_daemon_started_at(state_dir: &Path, expected_pid: u32, expected_port: u16) -> Option<String> {
+    let parsed = read_daemon_record(state_dir)?;
     if parsed.pid == expected_pid
         && parsed.port == expected_port
         && !parsed.started_at.trim().is_empty()

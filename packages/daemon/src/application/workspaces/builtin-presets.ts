@@ -361,3 +361,54 @@ export function resolvePresetAdapterBinding(
     enabled: false,
   };
 }
+
+export const PROMPT_ABLATION_VARIANTS = ['full', 'minimal_contract', 'zero_prose'] as const;
+
+export type PromptAblationVariant = (typeof PROMPT_ABLATION_VARIANTS)[number];
+
+export interface PromptFootprintMetrics {
+  readonly chars: number;
+  readonly bytes: number;
+  readonly lines: number;
+  readonly estimatedTokens: number;
+}
+
+export function buildPresetPromptVariant(
+  preset: BuiltinRosterPresetSpec,
+  variant: PromptAblationVariant,
+): string {
+  const permissionMode = preset.permissionMode ?? 'workspace_write';
+  if (variant === 'zero_prose') {
+    return `role=${preset.id} domain=${preset.domain} mode=${permissionMode} trust=${preset.defaultTrustMode} delegate=${String(preset.canDelegate)}`;
+  }
+  if (variant === 'minimal_contract') {
+    const skills = preset.defaultSkillIds.length > 0 ? preset.defaultSkillIds.join(',') : 'none';
+    return [
+      `[${preset.id}] domain=${preset.domain} permission=${permissionMode} trust=${preset.defaultTrustMode} canDelegate=${String(preset.canDelegate)}`,
+      `skills=${skills}`,
+    ].join('\n');
+  }
+  const skills = preset.defaultSkillIds.length > 0 ? preset.defaultSkillIds.join(', ') : 'none';
+  return [
+    `Role: ${preset.displayName} (${preset.id})`,
+    `Domain: ${preset.domain} | Permission: ${permissionMode} | Trust: ${preset.defaultTrustMode} | Delegate: ${String(preset.canDelegate)}`,
+    `Specialty: ${preset.specialtySummary}`,
+    `Skills: ${skills}`,
+    `Instructions: ${preset.personaPrompt}`,
+  ].join('\n');
+}
+
+export function measurePromptTokenFootprint(prompt: string): PromptFootprintMetrics {
+  if (prompt.length === 0) {
+    return { chars: 0, bytes: 0, lines: 0, estimatedTokens: 0 };
+  }
+  const normalized = prompt.replace(/\r\n/g, '\n');
+  const bytes = new TextEncoder().encode(prompt).byteLength;
+  const lines = normalized.split('\n').length;
+  return {
+    chars: prompt.length,
+    bytes,
+    lines,
+    estimatedTokens: Math.ceil(prompt.length / 4),
+  };
+}
