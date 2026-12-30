@@ -3,14 +3,17 @@ import {
   type AdapterId,
   allowPathsOverlap,
   type DoctorReport,
+  type EngineQuotaStatus,
   type ExecutionPlan,
   getEngineAvailability,
+  type QuotaGovernorDecision,
   type RosterAgent,
   type SafeSessionId,
   SafeSessionIdSchema,
   type Subtask,
 } from '@agent-delegate/contracts';
 import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
+import { evaluateQuotaGovernorDecision } from '../../domain/runs/quota-governor-policy.js';
 import { inferModelFamily, type ModelFamily } from '../../domain/routing/model-family.js';
 import type {
   EventsLogRepositoryPort,
@@ -89,6 +92,8 @@ interface RunGateDeps {
   }) => void;
   readonly scheduleReadySubtasks?: (planId: string) => Promise<unknown>;
   readonly getDoctorReport?: () => DoctorReport | null;
+  readonly getQuotaGovernorDecision?: () =>
+    Promise<QuotaGovernorDecision | null> | QuotaGovernorDecision | null;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
   readonly maxAutoRejectRounds?: number;
@@ -144,6 +149,10 @@ function selectCrossFamilyReviewers(
   subtasks: readonly Subtask[],
   agents: readonly RosterAgent[],
   doctor: DoctorReport | null,
+  opts?: {
+    readonly offloadReadOnlyReviewTo?: AdapterId | null;
+    readonly maxReviewers?: number;
+  },
 ) {
   const byId = new Map(agents.map((a) => [a.id, a]));
   const planner = byId.get(plan.plannerAgentId);
@@ -155,6 +164,8 @@ function selectCrossFamilyReviewers(
       makers.add(inferModelFamily(st.ephemeralSpec.adapterId, st.ephemeralSpec.model ?? null));
     else if (ag) makers.add(inferModelFamily(ag.adapterId, ag.model ?? null));
   }
+  const offloadTarget = opts?.offloadReadOnlyReviewTo ?? null;
+  const maxReviewers = Math.max(1, opts?.maxReviewers ?? 3);
   const scored = agents
     .filter((a) => {
       if (!a.enabled || a.id === plan.plannerAgentId) return false;
@@ -164,6 +175,7 @@ function selectCrossFamilyReviewers(
     .map((agent) => {
       const family = inferModelFamily(agent.adapterId, agent.model ?? null);
       const tier =
+        (offloadTarget !== null && agent.adapterId === offloadTarget ? -10 : 0) +
         (!makers.has(family) && family !== 'other' ? 0 : family !== primary ? 10 : 20) +
         ((agent.permissionMode ?? 'workspace_write') === 'readonly_review' ? 0 : 2) +
         (agent.canDelegate ? 1 : 0);
@@ -176,7 +188,7 @@ function selectCrossFamilyReviewers(
   const usedFamilies = new Set<ModelFamily>();
   for (const pass of [true, false])
     for (const item of scored) {
-      if (selected.length >= 3) break;
+      if (selected.length >= maxReviewers) break;
       if (usedIds.has(item.agent.id)) continue;
       if (pass && item.family !== 'other' && usedFamilies.has(item.family)) continue;
       selected.push({ agent: item.agent, family: item.family });
@@ -254,12 +266,40 @@ export async function runAdversarialReviewGate(
     !diff.truncated &&
     diff.files.length <= 3 &&
     changedLines <= 120;
-  const reviewers = selectCrossFamilyReviewers(
-    plan,
-    subtasks,
-    deps.rosterAgentsRepo.list(),
-    deps.getDoctorReport?.() ?? null,
-  );
+  const agents = deps.rosterAgentsRepo.list();
+  const doctorReport = deps.getDoctorReport?.() ?? null;
+  const engSts: EngineQuotaStatus[] = [];
+  for (const e of doctorReport?.adapters ?? []) {
+    const q = e.quota;
+    if (!q) continue;
+    const u = Math.max(
+      q.primary?.usedPercent ?? -1,
+      q.secondary?.usedPercent ?? -1,
+      q.blocked ? 100 : 0,
+    );
+    const resetsAt = q.primary?.resetsAt ?? q.secondary?.resetsAt ?? null;
+    engSts.push({
+      adapterId: e.adapterId,
+      usedPercent5h: u,
+      source: 'native_probe',
+      resetsAt,
+      headroomPercent: 100 - u,
+      blocked: q.blocked === true,
+    });
+  }
+  const governorDecision =
+    (await deps.getQuotaGovernorDecision?.()) ??
+    evaluateQuotaGovernorDecision({
+      engineStatuses: engSts,
+      highRiskOrCoreTask: !lowRiskSmallDiff,
+    });
+  const isEcoMode = governorDecision.mode === 'eco';
+  const allowSingleEarlyStop =
+    isEcoMode || (lowRiskSmallDiff && governorDecision.mode !== 'max_flywheel');
+  const reviewers = selectCrossFamilyReviewers(plan, subtasks, agents, doctorReport, {
+    offloadReadOnlyReviewTo: governorDecision.offloadReadOnlyReviewTo,
+    maxReviewers: isEcoMode ? 1 : 3,
+  });
   if (reviewers.length === 0)
     return {
       outcome: 'approved' as const,
@@ -300,7 +340,7 @@ export async function runAdversarialReviewGate(
   const { workspaceId, plannerChannelId: channelId, plannerAgentId } = plan;
   const cwd = plan.integrationWorktreePath ?? input.repoPath;
   const outcomes: ReviewerOutcome[] = [];
-  let consensus = evaluateMakerConsensus(outcomes, lowRiskSmallDiff);
+  let consensus = evaluateMakerConsensus(outcomes, allowSingleEarlyStop);
 
   for (let idx = 0; idx < reviewers.length; idx += 1) {
     const candidate = reviewers[idx]!;
@@ -341,7 +381,7 @@ export async function runAdversarialReviewGate(
       verdict,
       blockers,
     });
-    consensus = evaluateMakerConsensus(outcomes, lowRiskSmallDiff);
+    consensus = evaluateMakerConsensus(outcomes, allowSingleEarlyStop);
     if (consensus.decided) break;
   }
 
@@ -349,7 +389,7 @@ export async function runAdversarialReviewGate(
     ? consensus.approved
     : outcomes.every((o) => o.verdict === 'approved') && outcomes.length > 0;
   if (finalApproved) {
-    const earlyStopped = lowRiskSmallDiff && outcomes.length === 1;
+    const earlyStopped = allowSingleEarlyStop && outcomes.length === 1;
     return {
       outcome: 'approved' as const,
       round,
