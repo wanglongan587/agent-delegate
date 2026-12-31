@@ -14,3 +14,4 @@ export * from './runtime-routes.js';
 export * from './diff-routes.js';
 export * from './files-routes.js';
 export * from './routing-routes.js';
+export * from './lessons-routes.js';

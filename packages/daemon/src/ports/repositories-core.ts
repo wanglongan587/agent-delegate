@@ -23,6 +23,8 @@ import type {
   WorkspaceKind,
 } from '@agent-delegate/contracts';
 
+export type { WorkspaceLessonsRepositoryPort } from './workspace-lessons.js';
+
 export interface AppendEventInputPort {
   event_type: string;
   workspace_id?: string | null;

@@ -76,6 +76,8 @@ const EXPECTED_TABLES = [
   'task_routing_groups',
   'turn_fs_snapshots',
   'workspace_deliberate_decisions',
+  'workspace_lessons',
+  'workspace_skill_telemetry',
   'workspaces',
   'worktree_snapshots',
 ] as const;
@@ -2846,6 +2848,54 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.deepEqual(up.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
       } finally {
         up.close();
+      }
+    } finally {
+      removeTempDirSync(tmp);
+    }
+  });
+
+  it('V18: upgrades v16 -> v17 -> v18 cleanly and cascades on workspace delete', () => {
+    const tmp = makeTempDir('ad-v18-');
+    const dbPath = path.join(tmp, 'v16-to-v18.sqlite');
+    const ts = '2026-12-30T10:00:00.000Z';
+    const openAt = (v: number) =>
+      new SqliteStore({ dbPath, migrations: DEFAULT_MIGRATIONS.filter((m) => m.version <= v) });
+    try {
+      const s16 = openAt(16);
+      s16.run(
+        `INSERT INTO workspaces (id, name, kind, created_at, updated_at) VALUES ('w18', 'V18', 'virtual', '${ts}', '${ts}')`,
+      );
+      s16.close();
+      const s17 = openAt(17);
+      assert.equal(
+        s17.listAppliedMigrations().some((m) => m.version === 18),
+        false,
+      );
+      s17.close();
+      const s18 = openAt(18);
+      try {
+        const wl = s18.repos.workspaceLessons;
+        assert.equal(
+          s18.listAppliedMigrations().some((m) => m.version === 18),
+          true,
+        );
+        s18.run(
+          `INSERT INTO workspace_lessons (id,workspace_id,pattern_key,title,category,rule_summary,root_cause,suggested_check_script,how_to_fix,distinct_days_json,observation_count,status,samples_json,created_at,updated_at) VALUES ('l1','w18','unref_timer','T','c','R','','P','F','["2026-12-28","2026-12-29","2026-12-30"]',3,'promotion_ready','[]','${ts}','${ts}')`,
+        );
+        wl.recordSkillMount({ workspaceId: 'w18', skillName: 'tdd', mountedAt: ts });
+        assert.equal(
+          wl.listLessonsByWorkspace('w18').length + wl.listSkillTelemetryByWorkspace('w18').length,
+          2,
+        );
+        assert.equal(s18.repos.workspaces.delete('w18'), true);
+        assert.equal(
+          wl.listLessonsByWorkspace('w18').length + wl.listSkillTelemetryByWorkspace('w18').length,
+          0,
+        );
+        assert.deepEqual(s18.queryAll('PRAGMA foreign_key_check'), []);
+        assert.deepEqual(s18.queryAll('PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+      } finally {
+        s18.close();
       }
     } finally {
       removeTempDirSync(tmp);

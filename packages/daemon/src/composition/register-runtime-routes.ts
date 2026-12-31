@@ -4,6 +4,7 @@ import { RequirementCardService } from '../application/rooms/requirement-card-se
 import { type RunningMobileServer, startMobileServer } from '../transport/mobile/mobile-server.js';
 import { createV4DiffRoutes } from '../transport/http/diff-routes.js';
 import { createV4FileRoutes } from '../transport/http/files-routes.js';
+import { createLessonsRoutes } from '../transport/http/lessons-routes.js';
 import { createM5PlanRoutes } from '../transport/http/plans-routes.js';
 import { createM4Routes } from '../transport/http/rooms-routes.js';
 import { createV4RoutingRoutes } from '../transport/http/routing-routes.js';
@@ -11,7 +12,10 @@ import { createRunsRoutes } from '../transport/http/runs-routes.js';
 import { createV4RuntimeRoutes } from '../transport/http/runtime-routes.js';
 import { registerStaticSpaRoutes } from '../transport/http/static-spa.js';
 import { createM3Routes } from '../transport/http/workspaces-routes.js';
-import type { ChannelAttachmentService } from '../application/workspaces/index.js';
+import type {
+  ChannelAttachmentService,
+  WorkspaceLessonsService,
+} from '../application/workspaces/index.js';
 import type { ConfigureM5ServerContext, M5RuntimeBundle } from './runtime-types.js';
 import type { ResolvedL1EnvConfig } from './runtime-env-config.js';
 
@@ -20,6 +24,7 @@ export function registerRuntimeHttpRoutes(params: {
   readonly env: NodeJS.ProcessEnv;
   readonly l1EnvConfig: ResolvedL1EnvConfig;
   readonly bundle: Omit<M5RuntimeBundle, 'dispose'>;
+  readonly workspaceLessons?: WorkspaceLessonsService;
   readonly channelAttachments: ChannelAttachmentService;
   readonly getSecrets: () => readonly (string | undefined)[];
   readonly awaitStartupRebind: () => Promise<void>;
@@ -166,6 +171,12 @@ export function registerRuntimeHttpRoutes(params: {
 
   for (const route of createV4RoutingRoutes({ routingGroups: bundle.routingGroups })) {
     ctx.server.registerRoute(route);
+  }
+
+  if (params.workspaceLessons !== undefined) {
+    for (const route of createLessonsRoutes({ workspaceLessons: params.workspaceLessons })) {
+      ctx.server.registerRoute(route);
+    }
   }
 
   const effectiveWebDistDir = ctx.webDistDir ?? ctx.server.webDistDir;
