@@ -187,12 +187,46 @@ export interface BriefLine {
   readonly text: string;
 }
 
+export interface BroMorningBrief {
+  readonly collapsedGreenSubtaskCount: number;
+  readonly highRiskFuses: readonly {
+    readonly planId: string;
+    readonly title: string;
+    readonly categories: readonly string[];
+  }[];
+  readonly crossFamilyDisagreements: readonly {
+    readonly planId: string;
+    readonly title: string;
+    readonly detail: string;
+  }[];
+  readonly highNetChurn: readonly {
+    readonly planId: string;
+    readonly title: string;
+    readonly additions: number;
+    readonly deletions: number;
+    readonly netChurn: number;
+  }[];
+  readonly seen3xLessons: readonly {
+    readonly lessonId: string;
+    readonly workspaceId: string;
+    readonly title: string;
+    readonly distinctDaysCount: number;
+    readonly observationCount: number;
+  }[];
+  readonly notRunItems: readonly {
+    readonly planId: string;
+    readonly title: string;
+    readonly reasons: readonly string[];
+  }[];
+}
+
 export interface BriefFact {
   readonly awayMinutes: number;
   readonly deliveredCount: number;
   readonly waitingCount: number;
   readonly stalledCount: number;
   readonly lines: readonly BriefLine[];
+  readonly bro?: BroMorningBrief | null;
 }
 
 export const INBOX_MINUTE_MS = 60_000;

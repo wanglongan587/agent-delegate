@@ -1,5 +1,7 @@
 import type { PermissionRequestRecord } from '@agent-delegate/contracts';
 import {
+  type BriefFact,
+  deriveBrief,
   deriveInbox,
   isStalled,
   isTerminalRunStatus,
@@ -253,6 +255,30 @@ export function deriveFromRaw(
       ]),
     ),
     dismissed: effectiveDismissed,
+  });
+}
+
+export function deriveBriefFromRaw(args: {
+  readonly nowIso: string;
+  readonly awaySince: string;
+  readonly model: InboxModel;
+  readonly raw: RawInputs | null;
+}): BriefFact | null {
+  return deriveBrief({
+    now: args.nowIso,
+    awaySince: args.awaySince,
+    model: args.model,
+    ...(args.raw !== null
+      ? {
+          plans: args.raw.plans,
+          planDetails: args.raw.planDetails,
+          reviewByPlanId: args.raw.reviewByPlanId,
+          diffFilesByPlanId: args.raw.diffFilesByPlanId,
+          permissions: args.raw.permissions,
+          lessonsByWorkspaceId: args.raw.lessonsByWorkspaceId,
+          adversarialConflictPlanIds: args.raw.adversarialConflictPlanIds,
+        }
+      : {}),
   });
 }
 

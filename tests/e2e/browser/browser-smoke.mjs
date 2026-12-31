@@ -547,6 +547,89 @@ async function runBrowserSmoke() {
     await diffPane.locator('#btn-wb-close').click();
     await diffPane.waitFor({ state: 'hidden', timeout: 10_000 });
 
+    // 4b. Honest Evidence Bundle: planless thread keeps 未绑定计划; awaiting_approval plan renders 5 honest Not run receipts
+    await page.keyboard.press('Control+Backslash');
+    await diffPane.waitFor({ state: 'visible', timeout: 10_000 });
+    await diffPane.locator('[data-ev-tab="artifacts"]').click();
+    await diffPane
+      .getByText('验证记录（未绑定计划）')
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await diffPane.locator('#btn-wb-close').click();
+    await diffPane.waitFor({ state: 'hidden', timeout: 10_000 });
+
+    const rosterAgents = (await d.api('GET', '/api/roster-agents')).json?.agents ?? [];
+    const workerAgent = rosterAgents.find((a) => a.enabled && !a.canDelegate) ?? rosterAgents[0];
+    assert.ok(workerAgent, 'Expected at least one enabled roster agent for planner-mcp smoke');
+    const plannerScenario = {
+      scenario: 'planner-mcp',
+      proposePlan: {
+        title: 'Smoke Honest Evidence',
+        summary: 'Verify 5-gate Not run receipts',
+        subtasks: [
+          {
+            id: 'st_smoke_ev',
+            title: 'Inspect evidence',
+            prompt: '[scenario:echo] ok',
+            assigneeRosterId: workerAgent.id,
+            allowPaths: ['src/smoke-m3.ts'],
+            verifyCommand: 'node -e "process.exit(0)"',
+          },
+        ],
+      },
+    };
+    d.setScenario({
+      antigravity: plannerScenario,
+      'claude-code': plannerScenario,
+      codex: plannerScenario,
+      opencode: plannerScenario,
+      pi: plannerScenario,
+    });
+    await gitWsRow.hover();
+    await gitWsRow.locator('button[aria-label^="新建 "][aria-label$=" 协作"]').click();
+    await gitMenu.waitFor({ state: 'visible', timeout: 10_000 });
+    await gitMenu.locator('[role="menuitem"]', { hasText: '新建对话' }).click();
+    await page
+      .locator('#center-header h1')
+      .getByText(/新对话/)
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await composer.fill('[scenario:planner-mcp] Propose honest evidence plan');
+    await page.locator('#composer-mount button', { hasText: '发送' }).click();
+    await page
+      .locator('#center-stream')
+      .getByText('Smoke Honest Evidence')
+      .waitFor({ state: 'visible', timeout: 25_000 });
+    await page.keyboard.press('Control+Backslash');
+    await diffPane.waitFor({ state: 'visible', timeout: 10_000 });
+    await diffPane.locator('[data-ev-tab="artifacts"]').click();
+    const bundleCard = diffPane.locator('[data-testid="honest-evidence-bundle"]');
+    await bundleCard.waitFor({ state: 'visible', timeout: 10_000 });
+    const bundleText = (await bundleCard.textContent()) ?? '';
+    for (const gateId of [
+      'verify',
+      'red_check',
+      'holdout',
+      'characterization',
+      'adversarial_review',
+    ]) {
+      const gateText = (await bundleCard.locator(`[data-gate-id="${gateId}"]`).textContent()) ?? '';
+      assert.ok(
+        gateText.includes('Not run'),
+        `Expected ${gateId} to show Not run, got: ${gateText}`,
+      );
+    }
+    for (const banned of [
+      '已执行',
+      'Red-Checked',
+      'Holdout-Passed',
+      'Characterization-Matched',
+      'Cross-Family Approved',
+    ]) {
+      assert.equal(bundleText.includes(banned), false);
+    }
+    await diffPane.locator('#btn-wb-close').click();
+    await diffPane.waitFor({ state: 'hidden', timeout: 10_000 });
+    d.setScenario({});
+
     // 5. Group Chat via + 3-in-1 menu -> >=2 checklist -> RoomMembersModal Auto/member + Lead -> @所有人 autocomplete
     await gitWsRow.hover();
     await gitWsRow.locator('button[aria-label^="新建 "][aria-label$=" 协作"]').click();

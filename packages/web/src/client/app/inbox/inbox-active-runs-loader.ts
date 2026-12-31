@@ -8,6 +8,7 @@ import type {
   PlanReviewStateResponse,
   RosterAgent,
   WorkspaceKind,
+  WorkspaceLesson,
 } from '@agent-delegate/contracts';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import type { ApiClient } from '../../shared/api/api-client.js';
@@ -95,6 +96,8 @@ export interface RawInputs {
   readonly permissions: readonly PermissionRequestRecord[];
   readonly rosterAgents: readonly RosterAgent[];
   readonly activeRuns: readonly ActiveRunFact[];
+  readonly lessonsByWorkspaceId: Readonly<Record<string, readonly WorkspaceLesson[]>>;
+  readonly adversarialConflictPlanIds: readonly string[];
 }
 
 export function createInitialSourceStatuses(): Record<InboxSourceKey, InboxSourceStatus> {
@@ -198,6 +201,7 @@ async function loadActiveRunFacts(
   readonly facts: ActiveRunFact[];
   readonly coverage: ActiveRunsCoverage;
   readonly probeError: unknown;
+  readonly adversarialConflictPlanIds: string[];
 }> {
   const status = await api.getRuntimeStatus();
   const latestSeqId =
@@ -282,6 +286,19 @@ async function loadActiveRunFacts(
     eventsBySeq.size > 0
       ? [...eventsBySeq.values()].sort((a, b) => a.seq_id - b.seq_id)
       : orderedFallbackEvents;
+
+  const adversarialConflictSet = new Set<string>();
+  for (const ev of allScannedEvents) {
+    if (
+      (ev.event_type === 'plan.adversarial_review_rejected' ||
+        ev.event_type === 'plan.adversarial_review_escalated') &&
+      typeof ev.payload === 'object' &&
+      ev.payload !== null
+    ) {
+      const pid = (ev.payload as Record<string, unknown>)['planId'];
+      if (typeof pid === 'string' && pid.length > 0) adversarialConflictSet.add(pid);
+    }
+  }
 
   const candidates = collectRunCandidates(allScannedEvents);
   const activeCandidates = [...candidates.entries()].filter(
@@ -383,6 +400,7 @@ async function loadActiveRunFacts(
       reason: reasons.length > 0 ? `${reasons.join('；')}。` : null,
     },
     probeError: firstProbeError,
+    adversarialConflictPlanIds: [...adversarialConflictSet],
   };
 }
 
@@ -546,6 +564,7 @@ export async function loadRawInputs(args: {
   let activeRuns: readonly ActiveRunFact[];
   let activeRunsCoverage: ActiveRunsCoverage | null = prevCoverage;
   let activeRunsFresh = false;
+  let adversarialConflictPlanIds: readonly string[] = previous?.adversarialConflictPlanIds ?? [];
   try {
     const runsResult = await loadActiveRunFacts(
       api,
@@ -555,6 +574,7 @@ export async function loadRawInputs(args: {
     );
     activeRuns = runsResult.facts;
     activeRunsCoverage = runsResult.coverage;
+    adversarialConflictPlanIds = runsResult.adversarialConflictPlanIds;
     if (runsResult.probeError !== null) {
       activeRunsError = runsResult.probeError;
     } else {
@@ -564,6 +584,28 @@ export async function loadRawInputs(args: {
     activeRunsError = err;
     activeRuns = previous?.activeRuns ?? [];
   }
+
+  let lessonsError: unknown = null;
+  const lessonsByWorkspaceId: Record<string, readonly WorkspaceLesson[]> = {};
+  await Promise.all(
+    workspaces.map(async (ws) => {
+      try {
+        const res = await api.listWorkspaceLessons(ws.id, { status: 'promotion_ready' });
+        lessonsByWorkspaceId[ws.id] = Array.isArray(res?.lessons) ? res.lessons : [];
+      } catch (err) {
+        if (
+          err instanceof Error &&
+          err.message.includes('Unhandled operation "listWorkspaceLessons"')
+        ) {
+          lessonsByWorkspaceId[ws.id] = previous?.lessonsByWorkspaceId[ws.id] ?? [];
+          return;
+        }
+        lessonsError ??= err;
+        const cached = previous?.lessonsByWorkspaceId[ws.id];
+        if (cached !== undefined) lessonsByWorkspaceId[ws.id] = cached;
+      }
+    }),
+  );
 
   const buildStatus = (key: InboxSourceKey, err: unknown): InboxSourceStatus =>
     err !== null
@@ -586,7 +628,12 @@ export async function loadRawInputs(args: {
   };
 
   const firstAnyError =
-    firstCoreError ?? planDetailsError ?? reviewError ?? diffError ?? activeRunsError;
+    firstCoreError ??
+    planDetailsError ??
+    reviewError ??
+    diffError ??
+    activeRunsError ??
+    lessonsError;
   if (previous === null && firstAnyError !== null && hasSeededUnrefreshedCards) {
     throw firstAnyError;
   }
@@ -608,6 +655,8 @@ export async function loadRawInputs(args: {
       permissions,
       rosterAgents: app.rosterAgents,
       activeRuns,
+      lessonsByWorkspaceId,
+      adversarialConflictPlanIds,
     },
     partialError,
     sourceStatuses: nextStatuses,

@@ -1,5 +1,6 @@
 import { reviewCandidates } from '../routing/delegation-policy.js';
 import {
+  type AdversarialReviewReceipt,
   type ExecutionPlan,
   RedCheckReceiptSchema,
   type SubmitFinalDeliveryInput,
@@ -435,6 +436,13 @@ export async function executeSubmitFinalDelivery(
       : undefined;
   if (managed && (!deps.invokeColdStartReviewer || !eligible()?.length)) throw blocked();
   let reviewedHead: string | undefined;
+  let adversarialReviewReceipt: AdversarialReviewReceipt = {
+    status: 'not_run',
+    round: 0,
+    earlyStopped: false,
+    reviewerFamilies: [],
+    summary: 'Cold-start adversarial reviewer not configured.',
+  };
   if (deps.invokeColdStartReviewer !== undefined) {
     const eventsLogRepo = deps.eventsLogRepo ?? deps.store.repos?.eventsLog;
     if (eventsLogRepo === undefined) {
@@ -565,6 +573,23 @@ export async function executeSubmitFinalDelivery(
         `Adversarial review gate escalated_to_inbox (round ${String(advRes.round)}): ${advRes.summary}`,
       );
     }
+
+    adversarialReviewReceipt =
+      advRes.reviews.length > 0
+        ? {
+            status: 'passed',
+            round: advRes.round,
+            earlyStopped: Boolean(advRes.earlyStopped),
+            reviewerFamilies: [...new Set(advRes.reviews.map((r) => r.family))],
+            summary: advRes.summary,
+          }
+        : {
+            status: 'skipped',
+            round: advRes.round,
+            earlyStopped: Boolean(advRes.earlyStopped),
+            reviewerFamilies: [],
+            summary: advRes.summary,
+          };
   }
 
   const diff = isWorktreePlan
@@ -586,9 +611,49 @@ export async function executeSubmitFinalDelivery(
   )
     throw blocked();
   const timestamp = now();
-  const persistedNotes =
+  const baseRef = plan.dirtySnapshotCommit ?? plan.baseRef ?? null;
+  const fallbackTaskKind = classifyVerificationTask({
+    title: plan.title,
+    summary: plan.summary,
+    changedPaths: diff?.files.map((f) => f.path) ?? [],
+  });
+  const finalEvidenceBundle: VerificationEvidenceBundle | undefined =
     evidenceBundle !== undefined
-      ? [input.verificationNotes.trim(), '[verification_evidence]', JSON.stringify(evidenceBundle)]
+      ? { ...evidenceBundle, adversarialReview: adversarialReviewReceipt }
+      : deps.invokeColdStartReviewer !== undefined
+        ? {
+            taskKind: fallbackTaskKind,
+            redCheck: RedCheckReceiptSchema.parse({
+              status: 'not_run',
+              taskKind: fallbackTaskKind,
+              baseRef,
+              reason: 'Verification runner not configured.',
+            }),
+            holdoutSuite: {
+              status: 'not_run',
+              suiteDir: null,
+              exitCode: null,
+              reason: 'Verification runner not configured.',
+              outputTail: '',
+            },
+            characterization: {
+              status: 'not_run',
+              baselineDir: null,
+              totalSnapshots: 0,
+              mismatches: [],
+              reason: 'Verification runner not configured.',
+            },
+            adversarialReview: adversarialReviewReceipt,
+            recordedAt: timestamp,
+          }
+        : undefined;
+  const persistedNotes =
+    finalEvidenceBundle !== undefined
+      ? [
+          input.verificationNotes.trim(),
+          '[verification_evidence]',
+          JSON.stringify(finalEvidenceBundle),
+        ]
           .filter(Boolean)
           .join('\n')
       : input.verificationNotes;
@@ -606,7 +671,7 @@ export async function executeSubmitFinalDelivery(
       status: 'ready_to_merge',
       deliverySummary: input.summary,
       verificationNotes: persistedNotes,
-      ...(evidenceBundle !== undefined ? { verificationEvidence: evidenceBundle } : {}),
+      ...(finalEvidenceBundle !== undefined ? { verificationEvidence: finalEvidenceBundle } : {}),
       ...(clauseTraceMatrix !== null ? { clauseTraceMatrix } : {}),
       updatedAt: timestamp,
     }) ?? plan;
@@ -643,7 +708,7 @@ export async function executeSubmitFinalDelivery(
       plannerChannelId: updatedPlan.plannerChannelId,
       previousStatus: plan.status,
       status: 'ready_to_merge',
-      ...(evidenceBundle !== undefined ? { verificationEvidence: evidenceBundle } : {}),
+      ...(finalEvidenceBundle !== undefined ? { verificationEvidence: finalEvidenceBundle } : {}),
       ...(eventReadiness !== undefined ? { readiness: eventReadiness } : {}),
     },
   });

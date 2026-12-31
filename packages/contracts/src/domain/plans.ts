@@ -62,11 +62,21 @@ export const CharacterizationReceiptSchema = z.object({
 });
 export type CharacterizationReceipt = z.infer<typeof CharacterizationReceiptSchema>;
 
+export const AdversarialReviewReceiptSchema = z.object({
+  status: VerificationGateStatusSchema,
+  round: NonNegativeSafeIntSchema.default(0),
+  earlyStopped: z.boolean().default(false),
+  reviewerFamilies: z.array(NonEmptyStringSchema).default([]),
+  summary: z.string().default(''),
+});
+export type AdversarialReviewReceipt = z.infer<typeof AdversarialReviewReceiptSchema>;
+
 export const VerificationEvidenceBundleSchema = z.object({
   taskKind: VerificationTaskKindSchema,
   redCheck: RedCheckReceiptSchema,
   holdoutSuite: HoldoutSuiteReceiptSchema,
   characterization: CharacterizationReceiptSchema,
+  adversarialReview: AdversarialReviewReceiptSchema.optional(),
   recordedAt: IsoDateTimeSchema,
 });
 export type VerificationEvidenceBundle = z.infer<typeof VerificationEvidenceBundleSchema>;

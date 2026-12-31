@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { deriveBrief, type InboxModel } from '../../shared/lib/inbox-model.js';
+import { type InboxModel } from '../../shared/lib/inbox-model.js';
 import {
   getSharedApiClient,
   registerDomainEventListener,
@@ -41,6 +41,7 @@ import {
   AWAY_MINUTES_FOR_LANDING,
   computeDismissState,
   computeRestoreSnoozedState,
+  deriveBriefFromRaw,
   deriveFromRaw,
   EMPTY_MODEL,
   extractTerminalRunIdFromEvent,
@@ -272,7 +273,9 @@ export const useInboxStore = create<InboxStore>()((set, get) => {
             if (dismissedBriefAwaySince === awaySince) {
               set({ brief: null, awayBannerOpen: false });
             } else {
-              set({ brief: deriveBrief({ now: nowIso, awaySince, model }) });
+              set({
+                brief: deriveBriefFromRaw({ nowIso, awaySince, model, raw: filteredRaw }),
+              });
               maybeApplyLanding(model, awaySince, () => set({ awayBannerOpen: true }));
             }
           }
@@ -465,7 +468,14 @@ export const useInboxStore = create<InboxStore>()((set, get) => {
         );
         set({ model });
         if (awaySince !== null && get().dismissedBriefAwaySince !== awaySince) {
-          set({ brief: deriveBrief({ now: new Date(now).toISOString(), awaySince, model }) });
+          set({
+            brief: deriveBriefFromRaw({
+              nowIso: new Date(now).toISOString(),
+              awaySince,
+              model,
+              raw: rawInputs,
+            }),
+          });
           maybeApplyLanding(model, awaySince, () => set({ awayBannerOpen: true }));
         } else {
           set({ brief: null, awayBannerOpen: false });
