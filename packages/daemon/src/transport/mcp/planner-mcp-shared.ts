@@ -30,6 +30,8 @@ import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
 import type { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
+import type { ReadonlyFileReadAuditEntry } from '../../application/plans/readonly-file-reader.js';
+import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
 import type { IntegrationVerifyGatePort } from '../../ports/worktree-isolation.js';
 
@@ -81,6 +83,9 @@ export interface PlannerMcpToolsDeps {
   ) => Promise<void> | void;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
+  readonly localFs?: LocalFsPort;
+  readonly onReadonlyFileAudit?: (entry: ReadonlyFileReadAuditEntry) => void;
+  readonly getExtraSecrets?: () => readonly (string | undefined)[];
 }
 
 export interface PlannerMcpRuntimeContext {

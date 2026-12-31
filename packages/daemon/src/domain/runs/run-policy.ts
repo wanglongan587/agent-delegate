@@ -5,6 +5,7 @@ import {
   type McpSessionRole,
   PERMISSION_MCP_TOOL_NAME,
   PLANNER_MCP_TOOL_NAMES,
+  READONLY_MCP_TOOL_NAMES,
 } from '@agent-delegate/contracts';
 
 export const INTERRUPTED_RUN_ERROR_MESSAGE = 'Daemon restarted while run was in progress.';
@@ -145,10 +146,28 @@ const EXECUTOR_TOOL_VARIANT_MAP: ReadonlyMap<string, readonly string[]> = new Ma
   ),
 );
 
+const READONLY_TOOL_VARIANTS: readonly string[] = READONLY_MCP_TOOL_NAMES.flatMap((name) =>
+  expandMcpToolVariants(name),
+);
+
+const READONLY_TOOL_VARIANT_SET: ReadonlySet<string> = new Set<string>(
+  READONLY_TOOL_VARIANTS.map((v) => v.toLowerCase()),
+);
+
 export function resolveAllowedMcpToolsForRole(
   role: McpSessionRole,
   requestedAllowedMcpTools?: readonly string[],
+  options?: {
+    readonly readOnly?: boolean;
+    readonly workspaceBound?: boolean;
+    readonly disableAllTools?: boolean;
+  },
 ): readonly string[] | undefined {
+  const allowReadonlyTools =
+    options?.readOnly === true &&
+    options.workspaceBound !== false &&
+    options.disableAllTools !== true;
+
   if (role === 'planner') {
     const tools = new Set<string>();
     for (const name of [...PLANNER_MCP_TOOL_NAMES, PERMISSION_MCP_TOOL_NAME]) {
@@ -156,9 +175,19 @@ export function resolveAllowedMcpToolsForRole(
         tools.add(variant);
       }
     }
+    if (allowReadonlyTools) {
+      for (const variant of READONLY_TOOL_VARIANTS) {
+        tools.add(variant);
+      }
+    }
     for (const extra of requestedAllowedMcpTools ?? []) {
       const trimmed = extra.trim();
-      if (trimmed.length > 0 && !EXECUTOR_TOOL_VARIANT_MAP.has(trimmed.toLowerCase())) {
+      const lower = trimmed.toLowerCase();
+      if (
+        trimmed.length > 0 &&
+        !EXECUTOR_TOOL_VARIANT_MAP.has(lower) &&
+        (allowReadonlyTools || !READONLY_TOOL_VARIANT_SET.has(lower))
+      ) {
         tools.add(trimmed);
       }
     }
@@ -166,26 +195,34 @@ export function resolveAllowedMcpToolsForRole(
   }
 
   if (role === 'executor') {
-    if (requestedAllowedMcpTools === undefined) return undefined;
-    const expanded = requestedAllowedMcpTools
+    const expanded = (requestedAllowedMcpTools ?? [])
       .map((t) => t.trim())
-      .filter((t) => t.length > 0 && !PLANNER_RESTRICTED_MCP_TOOL_SET.has(t.toLowerCase()))
+      .filter((t) => {
+        const lower = t.toLowerCase();
+        return (
+          t.length > 0 &&
+          !PLANNER_RESTRICTED_MCP_TOOL_SET.has(lower) &&
+          (allowReadonlyTools || !READONLY_TOOL_VARIANT_SET.has(lower))
+        );
+      })
       .flatMap((t) => EXECUTOR_TOOL_VARIANT_MAP.get(t.toLowerCase()) ?? [t]);
-    return expanded.length > 0 ? [...new Set(expanded)] : undefined;
+    const merged = allowReadonlyTools ? [...READONLY_TOOL_VARIANTS, ...expanded] : expanded;
+    return merged.length > 0 ? [...new Set(merged)] : undefined;
   }
 
-  if (requestedAllowedMcpTools === undefined) {
-    return undefined;
-  }
-  const filtered = requestedAllowedMcpTools
+  const filtered = (requestedAllowedMcpTools ?? [])
     .map((t) => t.trim())
-    .filter(
-      (t) =>
+    .filter((t) => {
+      const lower = t.toLowerCase();
+      return (
         t.length > 0 &&
-        !PLANNER_RESTRICTED_MCP_TOOL_SET.has(t.toLowerCase()) &&
-        !EXECUTOR_TOOL_VARIANT_MAP.has(t.toLowerCase()),
-    );
-  return filtered.length > 0 ? [...new Set(filtered)] : undefined;
+        !PLANNER_RESTRICTED_MCP_TOOL_SET.has(lower) &&
+        !EXECUTOR_TOOL_VARIANT_MAP.has(lower) &&
+        (allowReadonlyTools || !READONLY_TOOL_VARIANT_SET.has(lower))
+      );
+    });
+  const merged = allowReadonlyTools ? [...READONLY_TOOL_VARIANTS, ...filtered] : filtered;
+  return merged.length > 0 ? [...new Set(merged)] : undefined;
 }
 
 export function collectDeltaText(events: readonly CanonicalAgentEvent[]): string {

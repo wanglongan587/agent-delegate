@@ -27,7 +27,11 @@ import type {
   WorkspacesRepositoryPort,
 } from '../../ports/repositories.js';
 import type { LocalFsPort } from '../../ports/local-fs.js';
-import type { EventBusPort, McpSessionServerPort } from '../../ports/runtime.js';
+import type {
+  EventBusPort,
+  McpReviewVerificationContextPort,
+  McpSessionServerPort,
+} from '../../ports/runtime.js';
 import type { SessionOverlayPort } from '../../ports/workspace-vcs.js';
 import type { WorktreeSlotIsolationPort } from '../../ports/worktree-isolation.js';
 
@@ -66,6 +70,7 @@ export class DriverRunServiceError extends Error {
 export interface DriverRunInternalOptions {
   readonly mcpRefs?: readonly McpServerRef[];
   readonly mcpSessionRole?: McpSessionRole;
+  readonly reviewContext?: McpReviewVerificationContextPort;
   readonly subtaskId?: string | null;
   readonly extraInstructions?: readonly string[];
   readonly allowDisabledRosterAgent?: boolean;

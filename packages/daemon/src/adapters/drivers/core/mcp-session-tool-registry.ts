@@ -23,6 +23,11 @@ import {
   ProposePlanInputSchema,
   type ProposePlanOutput,
   ProposePlanOutputSchema,
+  READONLY_MCP_TOOLS,
+  type ReadReviewFileInput,
+  ReadReviewFileInputSchema,
+  type ReadReviewFileOutput,
+  ReadReviewFileOutputSchema,
   type ReportSubtaskImpedimentInput,
   ReadTaskRecordInputSchema,
   ReadTaskRecordOutputSchema,
@@ -44,7 +49,12 @@ import {
 } from '@agent-delegate/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { categorizeTool, extractToolTargets } from '../../../domain/tools/tool-categorizer.js';
-import { buildApprovalDescription, resolveApprovalTargetPaths } from './mcp-http-guards.js';
+import type { McpReviewVerificationContextPort } from '../../../ports/runtime.js';
+import {
+  buildApprovalDescription,
+  isReadonlyFileToolEligible,
+  resolveApprovalTargetPaths,
+} from './mcp-http-guards.js';
 import type { PermissionBroker, PermissionEventListener } from './permission-broker.js';
 import { canonicalizeCwdPathForGrant } from './permission-grant-key.js';
 import {
@@ -66,6 +76,7 @@ interface McpSessionContext {
   agentId: string | null;
   mcpSessionRole: McpSessionRole;
   trustContext?: PermissionPolicyContext;
+  reviewContext?: McpReviewVerificationContextPort;
   onEvent?: PermissionEventListener;
   readonly abortController: AbortController;
 }
@@ -104,6 +115,10 @@ interface PlannerToolHandlersLike<TSession extends McpSessionContext> {
     input: ReportSubtaskImpedimentInput,
     session: TSession,
   ) => Promise<ReportSubtaskImpedimentOutput>;
+  readonly readReviewFile?: (
+    input: ReadReviewFileInput,
+    session: TSession,
+  ) => Promise<ReadReviewFileOutput>;
 }
 
 async function runPlannerToolCall<TOutput extends Record<string, unknown>>(
@@ -416,6 +431,23 @@ export function buildSessionMcpServer<TSession extends McpSessionContext>(input:
       },
       (args) => runPlannerToolCall(session, () => reportHandler(args, session)),
     );
+  }
+
+  if (isReadonlyFileToolEligible(session.trustContext) && plannerToolHandlers !== undefined) {
+    const readFileHandler = plannerToolHandlers.readReviewFile;
+    if (readFileHandler !== undefined) {
+      mcpServer.registerTool(
+        READONLY_MCP_TOOLS.READ_REVIEW_FILE,
+        {
+          title: 'Read Review File',
+          description:
+            'Read a workspace-relative text file by line range (max 300 lines per call) with secret redaction, containment checks, and TOCTOU changeDigest verification during independent reviews.',
+          inputSchema: ReadReviewFileInputSchema,
+          outputSchema: ReadReviewFileOutputSchema,
+        },
+        (args) => runPlannerToolCall(session, () => readFileHandler(args, session)),
+      );
+    }
   }
 
   return mcpServer;

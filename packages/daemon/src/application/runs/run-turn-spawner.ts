@@ -282,9 +282,20 @@ export async function mountAndBuildRunRecord(params: {
   });
 
   const shouldInjectFileCitation = setup.workspace !== null && setup.workspace.kind !== 'virtual';
+  const shouldInjectCodexReadonlyGuidance =
+    adapterId === 'codex' &&
+    req.readOnly === true &&
+    workspaceBound &&
+    req.disableAllTools !== true &&
+    effectiveCwd !== undefined;
   const mergedExtraInstructions = [
     ...(internalOpts?.extraInstructions ?? []),
     ...(shouldInjectFileCitation ? [FILE_CITATION_RULE] : []),
+    ...(shouldInjectCodexReadonlyGuidance
+      ? [
+          'This session runs in strict read-only mode where shell commands are disabled. To inspect workspace files, call the built-in MCP tool `read_review_file({ path, startLine, endLine })` directly with workspace-relative paths instead of invoking shell/PowerShell commands.',
+        ]
+      : []),
   ];
   const onDemandDocs =
     setup.workspace !== null && setup.workspace.linkedRepoDocPaths.length > 0
@@ -397,6 +408,11 @@ export async function mountAndBuildRunRecord(params: {
   const effectiveAllowedMcpTools = resolveAllowedMcpToolsForRole(
     effectiveMcpSessionRole,
     internalOpts?.allowedMcpTools,
+    {
+      readOnly: req.readOnly === true,
+      workspaceBound,
+      disableAllTools: req.disableAllTools === true,
+    },
   );
   const trustContext = {
     ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
@@ -423,6 +439,7 @@ export async function mountAndBuildRunRecord(params: {
         ? { mcpSessionRole: internalOpts.mcpSessionRole }
         : {}),
       trustContext,
+      reviewContext: internalOpts?.reviewContext ?? null,
     });
   } else {
     params.mcpServer.registerSession({
@@ -437,6 +454,7 @@ export async function mountAndBuildRunRecord(params: {
       agentId: setup.effectiveAgentId,
       mcpSessionRole: effectiveMcpSessionRole,
       trustContext,
+      reviewContext: internalOpts?.reviewContext ?? null,
     });
   }
   params.sessionTokens.set(sessionId, sb.sessionMcpToken);

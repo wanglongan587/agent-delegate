@@ -9,6 +9,7 @@ import type { WorktreeSnapshotService } from '../adapters/git-overlay/worktree-s
 import type { DoctorService } from '../application/doctor/index.js';
 import type { DagOrchestrator, PlanService } from '../application/plans/index.js';
 import { PrototypeTournamentService } from '../application/plans/prototype-tournament-service.js';
+import { nodeLocalFs } from '../adapters/local-fs/node-local-fs.js';
 import type { DriverRunService } from '../application/runs/index.js';
 import { createPlannerMcpToolHandlers } from '../transport/mcp/planner-mcp-tools.js';
 import type { ConfigureM5ServerContext } from './runtime-types.js';
@@ -99,6 +100,24 @@ export function wireSpecDecisions(p: {
       currentGroup: (id) => r.routingGroups.findActive(id).group,
       invokeColdStartReviewer: createColdStartReviewerInvoker(p.runs),
       onPlanProposed: (id) => p.plans.handlePlanProposed(id),
+      localFs: nodeLocalFs,
+      getExtraSecrets: () => [ctx.daemonToken],
+      onReadonlyFileAudit: (entry) => {
+        if (!ctx.store.isOpen) {
+          return;
+        }
+        try {
+          ctx.eventBus.publish({
+            event_type: 'readonly_file.accessed',
+            workspace_id: entry.workspaceId,
+            channel_id: entry.channelId,
+            run_id: entry.runId,
+            payload: entry,
+          });
+        } catch {
+          // Best-effort audit telemetry when bus is closing.
+        }
+      },
     }),
   );
   const tournaments = new PrototypeTournamentService({

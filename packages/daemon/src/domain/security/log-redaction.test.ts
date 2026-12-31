@@ -33,6 +33,19 @@ describe('domain/security/log-redaction', () => {
     assert.equal(redactSecrets('Stryker was here'), 'Stryker was here');
   });
 
+  it('preserves JS regex literals while still redacting slash-wrapped plain secrets and exact tokens', () => {
+    assert.equal(
+      redactSecrets('const token=/^(foo|bar)\\d+$/i; const apiKey=/[a-z0-9]+/;'),
+      'const token=/^(foo|bar)\\d+$/i; const apiKey=/[a-z0-9]+/;',
+    );
+    assert.equal(redactSecrets('token=/supersecret/g'), `token=${REDACTED}`);
+    assert.equal(redactSecrets('token=/plain/'), `token=${REDACTED}`);
+    assert.equal(
+      redactSecrets('token=/^exact_secret_123$/', { secrets: ['/^exact_secret_123$/'] }),
+      `token=${REDACTED}`,
+    );
+  });
+
   it('redacts >=32-char lowercase hex runs (including glued prefixes) while keeping shorter hex', () => {
     const hex31 = 'a'.repeat(31);
     const hex32 = 'b'.repeat(32);

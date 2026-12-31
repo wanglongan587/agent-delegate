@@ -6,13 +6,16 @@ const SECRET_KEYS_PATTERN =
   'mcp[_-]?token|token|daemon[_-]?token|session[_-]?mcp[_-]?token|api[_-]?key|password|secret';
 
 const SECRET_KEY_VALUE_REGEX = new RegExp(
-  `((?:["'](?:${SECRET_KEYS_PATTERN})["']|(?:${SECRET_KEYS_PATTERN}))\\s*[:=]\\s*)("[^"]*"|'[^']*'|\\[REDACTED\\]|[^\\s"',;&}\\]]+)`,
+  `((?:["'](?:${SECRET_KEYS_PATTERN})["']|(?:${SECRET_KEYS_PATTERN}))\\s*[:=]\\s*)("[^"]*"|'[^']*'|\\[REDACTED\\]|\\/(?:[^/\\s\\r\\n\\\\]|\\\\.)+\\/[^\\s"',;&}]*|[^\\s"',;&}\\]]+)`,
   'gi',
 );
 
 const LONG_HEX_REGEX = /[0-9a-f]{32,128}/g;
 
 const LONG_BASE64URL_REGEX = /(^|[^A-Za-z0-9_/\\-])([A-Za-z0-9_-]{24})(?![A-Za-z0-9_/\\-])/g;
+
+const REGEX_LITERAL_VALUE_RE = /^\/.+\/[a-z]*$/;
+const REGEX_META_CHAR_RE = /[()[\]^$*+?|\\]/;
 
 function isOpaqueBase64url(candidate: string): boolean {
   return /[A-Za-z]/.test(candidate) && /[0-9]/.test(candidate);
@@ -42,6 +45,9 @@ export function redactSecrets(input: string, options: RedactSecretsOptions = {})
   out = out.replace(BEARER_REGEX, () => `Bearer ${REDACTED}`);
   out = out.replace(SECRET_KEY_VALUE_REGEX, (_m, prefix: string, value: string) => {
     if (value.includes(REDACTED)) {
+      return `${prefix}${value}`;
+    }
+    if (REGEX_LITERAL_VALUE_RE.test(value) && REGEX_META_CHAR_RE.test(value)) {
       return `${prefix}${value}`;
     }
     const first = value[0];

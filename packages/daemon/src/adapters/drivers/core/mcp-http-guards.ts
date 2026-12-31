@@ -5,6 +5,7 @@ import {
   EXECUTOR_MCP_TOOL_NAMES,
   type McpSessionRole,
   PLANNER_MCP_TOOL_NAMES,
+  READONLY_MCP_TOOL_NAMES,
   type ToolCategory,
 } from '@agent-delegate/contracts';
 import type { ExtractedToolTargets } from '../../../domain/tools/tool-categorizer.js';
@@ -24,12 +25,33 @@ export function constantTimeEqualStrings(a: string, b: string): boolean {
 
 const PLANNER_TOOL_NAME_SET = new Set<string>(PLANNER_MCP_TOOL_NAMES);
 const EXECUTOR_TOOL_NAME_SET = new Set<string>(EXECUTOR_MCP_TOOL_NAMES);
+const READONLY_TOOL_NAME_SET = new Set<string>(READONLY_MCP_TOOL_NAMES);
+
+export function isReadonlyFileToolEligible(
+  trustContext:
+    | {
+        readonly readOnly?: boolean;
+        readonly workspaceBound?: boolean;
+        readonly disableAllTools?: boolean;
+        readonly cwd?: string;
+      }
+    | undefined,
+): boolean {
+  return (
+    trustContext?.readOnly === true &&
+    trustContext.workspaceBound !== false &&
+    trustContext.disableAllTools !== true &&
+    typeof trustContext.cwd === 'string' &&
+    trustContext.cwd.trim().length > 0
+  );
+}
 
 function getRestrictedToolForRole(
   frame: unknown,
   role: McpSessionRole,
   subtaskId: string | null,
-): { readonly name: string; readonly allowedRole: 'planner' | 'executor' } | null {
+  allowReadonlyFileTools: boolean,
+): { readonly name: string; readonly allowedRole: 'planner' | 'executor' | 'read-only' } | null {
   if (typeof frame !== 'object' || frame === null || Array.isArray(frame)) {
     return null;
   }
@@ -51,6 +73,9 @@ function getRestrictedToolForRole(
   if ((role !== 'executor' || subtaskId === null) && EXECUTOR_TOOL_NAME_SET.has(toolName)) {
     return { name: toolName, allowedRole: 'executor' };
   }
+  if (!allowReadonlyFileTools && READONLY_TOOL_NAME_SET.has(toolName)) {
+    return { name: toolName, allowedRole: 'read-only' };
+  }
   return null;
 }
 
@@ -58,11 +83,12 @@ export function evaluateRestrictedPlannerToolGuard(
   body: unknown,
   role: McpSessionRole = 'executor',
   subtaskId: string | null = null,
+  allowReadonlyFileTools = false,
 ): { readonly blocked: false } | { readonly blocked: true; readonly responsePayload: unknown } {
   if (Array.isArray(body)) {
     let firstRestricted: { readonly name: string; readonly allowedRole: string } | null = null;
     for (const item of body) {
-      const restricted = getRestrictedToolForRole(item, role, subtaskId);
+      const restricted = getRestrictedToolForRole(item, role, subtaskId, allowReadonlyFileTools);
       if (restricted !== null) {
         firstRestricted = restricted;
         break;
@@ -82,7 +108,7 @@ export function evaluateRestrictedPlannerToolGuard(
       if (id === undefined) {
         continue;
       }
-      const restricted = getRestrictedToolForRole(item, role, subtaskId);
+      const restricted = getRestrictedToolForRole(item, role, subtaskId, allowReadonlyFileTools);
       const message =
         restricted !== null
           ? `Method not found: tool "${restricted.name}" is restricted to ${restricted.allowedRole} MCP sessions.`
@@ -109,7 +135,7 @@ export function evaluateRestrictedPlannerToolGuard(
     };
   }
 
-  const restricted = getRestrictedToolForRole(body, role, subtaskId);
+  const restricted = getRestrictedToolForRole(body, role, subtaskId, allowReadonlyFileTools);
   if (restricted === null) {
     return { blocked: false };
   }
