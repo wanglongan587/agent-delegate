@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../shared/lib/format-time.js';
+import { hasBroBriefContent } from '../../shared/lib/inbox-model.js';
 import { getVocab } from '../../shared/lib/vocab.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { rememberNavigationOrigin } from '../../shared/state/navigation-origin.js';
@@ -21,6 +22,7 @@ import { Button } from '../../shared/ui/index.js';
 import { SidebarToggleButton } from '../../shared/ui/StageHeaderChrome.js';
 import { useChatStore } from '../../features/thread-stream/model.js';
 import { createNewRoom, createNewThread } from '../ui-actions.js';
+import { BroBriefSummary } from './BroBriefSummary.js';
 import type { DeskGroup, DeskQueueItem } from './inbox-desk-helpers.js';
 import { useInboxStore } from './inbox-store.js';
 import type { ResolvedInboxEntry } from './inbox-store-types.js';
@@ -309,18 +311,32 @@ export function InboxView(): ReactElement {
 
       <div className="desk-scroll scroller">
         <div className="desk">
-          {(brief !== null && (brief.lines.length > 0 || brief.waitingCount > 0)) ||
+          {(brief !== null &&
+            (brief.lines.length > 0 || brief.waitingCount > 0 || hasBroBriefContent(brief.bro))) ||
           (awayBannerOpen && model.attentionCount > 0) ? (
             <div className="desk-brief" role="status">
-              <strong>
-                {brief !== null && brief.lines.length > 0
-                  ? `离开 ${brief.awayMinutes} 分钟，${brief.lines.map((l) => l.text).join(' · ')}`
-                  : brief !== null
-                    ? `离开 ${brief.awayMinutes} 分钟，${brief.waitingCount} 件事等你处理`
-                    : awaySince !== null
-                      ? `离开期间没有新增变化，当前仍有 ${model.attentionCount} 项阻塞待办`
-                      : `当前有 ${model.attentionCount} 项阻塞待办正在等你处理`}
-              </strong>
+              <div className="desk-brief__main">
+                <strong>
+                  {brief !== null && brief.lines.length > 0
+                    ? `离开 ${brief.awayMinutes} 分钟，${brief.lines.map((l) => l.text).join(' · ')}`
+                    : brief !== null && hasBroBriefContent(brief.bro)
+                      ? `离开 ${brief.awayMinutes} 分钟，/bro 晨会简报如下`
+                      : brief !== null
+                        ? `离开 ${brief.awayMinutes} 分钟，${brief.waitingCount} 件事等你处理`
+                        : awaySince !== null
+                          ? `离开期间没有新增变化，当前仍有 ${model.attentionCount} 项阻塞待办`
+                          : `当前有 ${model.attentionCount} 项阻塞待办正在等你处理`}
+                </strong>
+                <BroBriefSummary
+                  bro={brief?.bro}
+                  onOpenLessons={(wsId) => {
+                    requestGuardedAction(() => {
+                      useAppStore.getState().selectWorkspace(wsId);
+                      useAppStore.getState().setActiveView('assets');
+                    });
+                  }}
+                />
+              </div>
               <Button size="sm" variant="ghost" onClick={dismissBrief}>
                 知道了
               </Button>

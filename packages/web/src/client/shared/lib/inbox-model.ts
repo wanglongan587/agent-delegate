@@ -1,10 +1,26 @@
-import type { Channel, ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/contracts';
+import type {
+  Channel,
+  DiffFileEntry,
+  ExecutionPlan,
+  PermissionRequestRecord,
+  PlanDetailResponse,
+  PlanReviewStateResponse,
+  RosterAgent,
+  Subtask,
+  WorkspaceLesson,
+} from '@agent-delegate/contracts';
+import {
+  BRO_HIGH_NET_CHURN_THRESHOLD,
+  deriveBroMorningBrief,
+  hasBroBriefContent,
+} from './bro-brief.js';
 import { adapterDisplayName } from './engine-availability.js';
 import { INBOX_KIND_SPECS, type PresenceState } from './inbox-kinds.js';
 import {
   type ActiveRunFact,
   type BriefFact,
   type BriefLine,
+  type BroMorningBrief,
   type ConflictInboxCard,
   type DeliveryInboxCard,
   EMPTY_INBOX_MODEL,
@@ -45,12 +61,15 @@ import { planStatusWord } from './status-dict.js';
 
 export {
   type ActiveRunFact,
+  BRO_HIGH_NET_CHURN_THRESHOLD,
   type BriefFact,
   type BriefLine,
+  type BroMorningBrief,
   type ConflictInboxCard,
   type DeliveryInboxCard,
   deriveBlockedReason,
   deriveBlockedReasonFallback,
+  deriveBroMorningBrief,
   derivePermissionConsequence,
   derivePermissionImpact,
   derivePermissionPathCheck,
@@ -58,6 +77,7 @@ export {
   EMPTY_INBOX_MODEL,
   type EscapeInboxCard,
   formatTrustModeLabel,
+  hasBroBriefContent,
   type InboxCard,
   type InboxModel,
   type InboxModelInput,
@@ -473,15 +493,24 @@ export function deriveBrief(args: {
   readonly now: string;
   readonly awaySince: string;
   readonly model: InboxModel;
+  readonly plans?: readonly ExecutionPlan[];
+  readonly planDetails?: Readonly<Record<string, PlanDetailResponse>>;
+  readonly reviewByPlanId?: Readonly<Record<string, PlanReviewStateResponse>>;
+  readonly diffFilesByPlanId?: Readonly<Record<string, readonly DiffFileEntry[]>>;
+  readonly permissions?: readonly PermissionRequestRecord[];
+  readonly lessonsByWorkspaceId?: Readonly<Record<string, readonly WorkspaceLesson[]>>;
+  readonly adversarialConflictPlanIds?: readonly string[];
 }): BriefFact | null {
   const awayMs = inboxIsoToEpoch(args.now) - inboxIsoToEpoch(args.awaySince);
   if (awayMs < 30 * INBOX_MINUTE_MS) {
     return null;
   }
   const awaySinceEpoch = inboxIsoToEpoch(args.awaySince);
+  const bro = deriveBroMorningBrief(args);
   const produced =
     args.model.cards.some((c) => inboxIsoToEpoch(c.createdAt) >= awaySinceEpoch) ||
-    args.model.running.some((r) => inboxIsoToEpoch(r.startedAt) >= awaySinceEpoch);
+    args.model.running.some((r) => inboxIsoToEpoch(r.startedAt) >= awaySinceEpoch) ||
+    hasBroBriefContent(bro);
   if (!produced) {
     return null;
   }
@@ -508,5 +537,6 @@ export function deriveBrief(args: {
     waitingCount,
     stalledCount,
     lines,
+    ...(bro !== null ? { bro } : {}),
   };
 }

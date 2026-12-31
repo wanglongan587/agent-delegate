@@ -85,6 +85,7 @@ const KNOWN_OPERATIONS: ReadonlySet<string> = new Set<DaemonApiOperationName>([
   'listRoutingGroupRevisions',
   'listSkills',
   'listTournaments',
+  'listWorkspaceLessons',
   'listWorkspaceWorktrees',
   'listWorkspaces',
   'mergePlan',

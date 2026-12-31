@@ -13,6 +13,7 @@ import { planStatusWord, subtaskStatusWord } from '../../../shared/lib/status-di
 import { verifySummaryLabel } from '../../../shared/lib/merge-gate.js';
 import type { RunStreamBuffer } from '../../../shared/state/types.js';
 import { PresenceMark } from '../../../shared/ui/PresenceMark.js';
+import { HonestEvidenceBundlePanel } from './HonestEvidenceBundlePanel.js';
 
 export type EvidenceTabId = 'plan' | 'changes' | 'files' | 'terminal' | 'artifacts';
 
@@ -744,14 +745,19 @@ export function EvidenceArtifactsTab({
         </div>
       )}
       {plan !== null ? (
-        <div className="v6-artifact">
-          <div className="v6-artifact-title">验证记录 · {plan.title}</div>
-          <div className="v6-artifact-desc">
-            {detail === undefined
-              ? '正在加载计划验证记录…'
-              : (plan.verificationNotes ?? verifySummary ?? '验收运行完成后会在这里汇总验证结果。')}
+        <>
+          <HonestEvidenceBundlePanel plan={plan} detail={detail} latestCard={latestCard} />
+          <div className="v6-artifact">
+            <div className="v6-artifact-title">验证记录 · {plan.title}</div>
+            <div className="v6-artifact-desc">
+              {detail === undefined
+                ? '正在加载计划验证记录…'
+                : (plan.verificationNotes ??
+                  verifySummary ??
+                  '验收运行完成后会在这里汇总验证结果。')}
+            </div>
           </div>
-        </div>
+        </>
       ) : (
         <div className="v6-artifact">
           <div className="v6-artifact-title">验证记录（未绑定计划）</div>
