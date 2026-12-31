@@ -58,6 +58,10 @@ export interface M5PlanRouteDeps {
     | 'getPlanTrace'
     | 'listDeliberateDecisions'
     | 'upsertDeliberateDecision'
+    | 'listTournaments'
+    | 'createTournament'
+    | 'promoteTournamentCandidate'
+    | 'discardTournament'
   >;
   readonly defaultBodyMaxBytes?: number;
   readonly smallBodyMaxBytes?: number;
@@ -147,6 +151,17 @@ async function readValidatedOptionalBody<T>(
 export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteDefinition[] {
   const defaultMaxBytes = deps.defaultBodyMaxBytes ?? DEFAULT_M5_PLAN_BODY_MAX_BYTES;
   const smallMaxBytes = deps.smallBodyMaxBytes ?? DEFAULT_SMALL_BODY_MAX_BYTES;
+  const trnH = (
+    fn: keyof M5PlanRouteDeps['plans'],
+    k = 'id',
+    maxBytes = 0,
+    allowEmpty = false,
+  ): DaemonRouteHandler =>
+    wrapHandler(async (c) => {
+      const id = requireParamId(c, k, k);
+      const b = maxBytes ? await c.readJsonBody<unknown>({ allowEmpty, maxBytes }) : undefined;
+      c.sendJson(200, await (deps.plans[fn] as (i: string, body?: unknown) => unknown)(id, b));
+    });
 
   return [
     {
@@ -469,6 +484,30 @@ export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteD
         const raw = await ctx.readJsonBody<unknown>({ allowEmpty: false, maxBytes: smallMaxBytes });
         ctx.sendJson(200, deps.plans.upsertDeliberateDecision(wsId, raw));
       }),
+    },
+    {
+      method: 'GET',
+      path: '/api/workspaces/:workspaceId/tournaments',
+      auth: 'daemon_bearer',
+      handler: trnH('listTournaments', 'workspaceId'),
+    },
+    {
+      method: 'POST',
+      path: '/api/workspaces/:workspaceId/tournaments',
+      auth: 'daemon_bearer',
+      handler: trnH('createTournament', 'workspaceId', defaultMaxBytes),
+    },
+    {
+      method: 'POST',
+      path: '/api/tournaments/:id/promote',
+      auth: 'daemon_bearer',
+      handler: trnH('promoteTournamentCandidate', 'id', smallMaxBytes),
+    },
+    {
+      method: 'POST',
+      path: '/api/tournaments/:id/discard',
+      auth: 'daemon_bearer',
+      handler: trnH('discardTournament', 'id', smallMaxBytes, true),
     },
   ];
 }

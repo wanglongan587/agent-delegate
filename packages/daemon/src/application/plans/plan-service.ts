@@ -61,6 +61,7 @@ import {
   requirePlan,
   requireWorkspace,
 } from './plan-service-helpers.js';
+import type { PrototypeTournamentService } from './prototype-tournament-service.js';
 import {
   continueSubtaskImpl,
   getSubtaskDiffImpl,
@@ -72,8 +73,10 @@ import {
 export class PlanService {
   private readonly ctx: PlanServiceContext;
   private readonly planLocks = new Map<string, Promise<void>>();
+  private tournamentService: PrototypeTournamentService | undefined;
 
   constructor(options: PlanServiceOptions) {
+    this.tournamentService = options.tournamentService;
     this.ctx = {
       store: options.store,
       workspacesRepo: options.workspacesRepo,
@@ -316,6 +319,21 @@ export class PlanService {
     });
   }
 
+  setTournamentService(service: PrototypeTournamentService): void {
+    this.tournamentService = service;
+  }
+
+  private trn() {
+    const t = this.tournamentService;
+    if (!t) throw new DaemonServiceError(503, 'TOURNAMENT_UNAVAILABLE', 'Unavailable.');
+    return t;
+  }
+
+  listTournaments = (wsId: string) => this.trn().listTournaments(wsId);
+  createTournament = (wsId: string, raw: unknown) => this.trn().createAndRunTournament(wsId, raw);
+  promoteTournamentCandidate = (id: string, raw: unknown) => this.trn().promoteCandidate(id, raw);
+  discardTournament = (id: string, raw?: unknown) => this.trn().discardTournament(id, raw);
+
   handoffAfterStep(channel: PlannerChannel) {
     const group = this.ctx.routingGroups?.findPersistedActiveGroup(channel.workspaceId);
     if (!group || !this.ctx.orchestrator.isChannelBusy(channel.id)) return;
@@ -390,6 +408,7 @@ export class PlanService {
 
   abortAll(): void {
     this.ctx.orchestrator.abortAll();
+    this.tournamentService?.abortAll();
   }
 
   async whenIdle(): Promise<void> {

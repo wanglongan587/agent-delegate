@@ -2,16 +2,22 @@ import type {
   Channel,
   ExecutionPlan,
   PlanDetailResponse,
+  PrototypeTournament,
   RosterAgent,
 } from '@agent-delegate/contracts';
 import { ArrowRight } from 'lucide-react';
-import { Fragment, type ReactElement } from 'react';
-import { useAppStore } from '../../../shared/state/app-store.js';
+import { Fragment, type ReactElement, useEffect, useState } from 'react';
+import { registerDomainEventListener, useAppStore } from '../../../shared/state/app-store.js';
 import { useInboxBridgeStore } from '../../../shared/state/inbox-bridge.js';
 import type { SubtaskDrawerFocusIntent } from '../../../shared/state/types.js';
 import { Button } from '../../../shared/ui/index.js';
 import { useReviewStore } from '../../diff-review/model.js';
-import { DelegationList, PlanApprovalCard, PlanDeliveryCard } from '../../plan-dag/index.js';
+import {
+  DelegationList,
+  PlanApprovalCard,
+  PlanDeliveryCard,
+  PrototypeTournamentPanel,
+} from '../../plan-dag/index.js';
 import type { SubtaskActionKind } from '../../plan-dag/model.js';
 import { useRoomCardsStore } from '../../rfc-room/index.js';
 
@@ -93,8 +99,21 @@ export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {
   } = props;
 
   const pendingPermissions = useAppStore((s) => s.pendingPermissions);
+  const wid = activeChannel.workspaceId;
+  const wsKind = useAppStore((s) => s.workspaces.find((w) => w.id === wid)?.kind);
+  const rosterAgents = useAppStore((s) => s.rosterAgents);
   const permLifecycle = useInboxBridgeStore((s) => s.permissionLifecycleById);
   const cards = useRoomCardsStore((s) => s.cardsByChannelId)[activeChannel.id] ?? [];
+  const [trn, setTrn] = useState<'open' | 'off' | PrototypeTournament | null>(null);
+  useEffect(() => {
+    setTrn(null);
+    return registerDomainEventListener((e) => {
+      const t = (e.payload as { tournament?: PrototypeTournament } | null)?.tournament;
+      if (e.event_type === 'tournament.updated' && t?.channelId === activeChannel.id)
+        setTrn((q) => (q === 'off' ? 'off' : t));
+    });
+  }, [activeChannel.id]);
+  const showTrn = trn !== null && trn !== 'off';
   const planSubIds = new Set(activePlannerPlanDetail?.subtasks.map((st) => st.id) ?? []);
   const planHasPendingPermission = Boolean(
     activePlannerPlan &&
@@ -262,6 +281,24 @@ export function StreamPlanSection(props: StreamPlanSectionProps): ReactElement {
               .openReview(planId, activeChannel.workspaceId, activeChannel.id);
           }}
         />
+      ) : null}
+
+      {showTrn ? (
+        <PrototypeTournamentPanel
+          workspaceId={activeChannel.workspaceId}
+          channelId={activeChannel.id}
+          planId={activePlannerPlan?.id ?? awaitingPlan?.id ?? null}
+          rosterAgents={rosterAgents}
+          autoFetch={trn === 'open'}
+          initialTournaments={typeof trn === 'object' ? [trn] : []}
+          onClose={() => setTrn('off')}
+        />
+      ) : activeChannel.type === 'planner' && wsKind === 'git' ? (
+        <div className="row-end">
+          <Button size="sm" variant="ghost" onClick={() => setTrn('open')}>
+            原型锦标赛
+          </Button>
+        </div>
       ) : null}
     </Fragment>
   );

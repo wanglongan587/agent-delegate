@@ -2,11 +2,13 @@ import path from 'node:path';
 import type { MessageChangedFileRef } from '@agent-delegate/contracts';
 import type { McpPermissionServer } from '../adapters/drivers/core/mcp-permission-server.js';
 import type { DiffRevertService } from '../adapters/git-overlay/diff-revert-service.js';
+import { PrototypeTournamentWorktreeAdapter } from '../adapters/git-overlay/prototype-tournament-worktree.js';
 import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
 import type { WorktreeManager } from '../adapters/git-overlay/worktree-manager.js';
 import type { WorktreeSnapshotService } from '../adapters/git-overlay/worktree-snapshot-service.js';
 import type { DoctorService } from '../application/doctor/index.js';
 import type { DagOrchestrator, PlanService } from '../application/plans/index.js';
+import { PrototypeTournamentService } from '../application/plans/prototype-tournament-service.js';
 import type { DriverRunService } from '../application/runs/index.js';
 import { createPlannerMcpToolHandlers } from '../transport/mcp/planner-mcp-tools.js';
 import type { ConfigureM5ServerContext } from './runtime-types.js';
@@ -99,5 +101,19 @@ export function wireSpecDecisions(p: {
       onPlanProposed: (id) => p.plans.handlePlanProposed(id),
     }),
   );
-  return { getLastTurnChangedFiles, unsubscribeWorktreeCleaned };
+  const tournaments = new PrototypeTournamentService({
+    repos: r,
+    worktreeSnapshotService: p.worktreeSnapshots,
+    driverRunService: p.runs,
+    eventBus: ctx.eventBus,
+    tournamentWorktree: new PrototypeTournamentWorktreeAdapter({ statePaths: ctx.paths }),
+    isStoreOpen: () => ctx.store.isOpen,
+  });
+  p.plans.setTournamentService(tournaments);
+  return {
+    getLastTurnChangedFiles,
+    unsubscribeWorktreeCleaned,
+    abortTournaments: () => tournaments.abortAll(),
+    disposeTournaments: () => tournaments.dispose(),
+  };
 }
