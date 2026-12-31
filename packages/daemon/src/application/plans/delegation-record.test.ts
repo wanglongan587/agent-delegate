@@ -61,6 +61,24 @@ it('resumes only review for the latest unreviewed run and carries only task-scop
   };
   const history = [first, output, { ...first, channelId: 'other', id: 3 }];
   assert.equal(continuingTask(history, 'ch', '按第二种修，别改接口'), 1);
+  const chain = [...history, { ...first, id: 4, metadata: { routingReceipt: receipt } }];
+  for (const prompt of [
+    '为上面的函数补充单元测试',
+    '请给刚才的实现补测试',
+    '针对上述方案做一次审核',
+    '对前面的改动进行验证',
+    '帮我为这个函数生成测试',
+  ]) {
+    assert.equal(continuingTask(chain, 'ch', prompt), 1, prompt);
+  }
+  for (const prompt of [
+    '为其他项目写测试',
+    '给新模块加日志',
+    '请为季度报表设计接口',
+    '针对这个月统计用量',
+  ]) {
+    assert.equal(continuingTask(chain, 'ch', prompt), undefined, prompt);
+  }
   assert.deepEqual(taskHistory(history, 'ch', 1), [first, output]);
   assert.equal(pendingReview(history, 'ch'), output);
   const reviewed: Message = {
