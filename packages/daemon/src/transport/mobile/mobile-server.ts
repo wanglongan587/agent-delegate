@@ -393,6 +393,7 @@ export async function startMobileServer(
               ...p,
               toolName: redactMobileSafeText(p.toolName),
               description: redactMobileSafeText(p.description),
+              targetPaths: p.targetPaths.map(redactMobileSafeText),
               command: p.command !== null ? redactMobileSafeText(p.command) : null,
             }));
             const plans = raw.plans.map((p) => ({

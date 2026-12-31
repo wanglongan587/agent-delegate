@@ -21,7 +21,7 @@ export function isHighRiskFusePermission(toolName: string): boolean {
 
 export function redactMobileSafeText(text: string): string {
   return text
-    .replace(/^\[[0-9a-f]{8,}\]\s*/i, '')
+    .replace(/^\[(?:fp:)?[0-9a-f]{8,}\]\s*/i, '')
     .replace(/high_risk_diff_fuse/gi, 'high_risk_supply_chain')
     .replace(/unifiedDiff/gi, 'patch')
     .replace(/fileContent/gi, 'body')

@@ -270,7 +270,7 @@ export async function startMobileSurface(input: {
             toolName: redactMobileSafeText(r.toolName),
             category: r.category,
             description: redactMobileSafeText(r.description),
-            targetPaths: r.targetPaths ?? [],
+            targetPaths: (r.targetPaths ?? []).map(redactMobileSafeText),
             command: r.command != null ? redactMobileSafeText(r.command) : null,
             createdAt: r.createdAt,
           }));

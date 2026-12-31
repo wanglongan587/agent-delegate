@@ -543,8 +543,13 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
                 requestId: 'perm_ok',
                 toolName: 'Bash',
                 category: 'bash',
-                description: 'Inspect unifiedDiff and stdout content',
-                targetPaths: ['src/a.ts'],
+                description: '[fp:deadbeef1234] Inspect unifiedDiff and stdout content',
+                targetPaths: [
+                  'src/a.ts',
+                  'packages/daemon/src/diff-helper.ts',
+                  'src/fileContent.ts',
+                  'src/stdout.ts',
+                ],
                 command: 'cat fileContent diff',
                 createdAt: '2026-12-12T00:00:00.000Z',
               },
@@ -599,6 +604,13 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
         assert.equal(pending.status, 200);
         assert.deepEqual(pending.json['counts'], { working: 3, done: 4, needsYou: 3 });
         assert.equal((pending.json['highRiskAssets'] as unknown[]).length, 1);
+        const perms = pending.json['permissions'] as Array<{ targetPaths: string[] }>;
+        assert.deepEqual(perms[0]?.targetPaths, [
+          'src/a.ts',
+          'packages/daemon/src/patch-helper.ts',
+          'src/body.ts',
+          'src/output.ts',
+        ]);
         for (const leak of ['unifiedDiff', 'diff', 'content', 'fileContent', 'stdout']) {
           assert.ok(!pending.text.includes(leak), `响应体不得含 ${leak}: ${pending.text}`);
         }

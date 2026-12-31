@@ -25,6 +25,10 @@ describe('mobile-triage-policy', () => {
       'high_risk_supply_chain patch patch body body output',
     );
     assert.equal(redactMobileSafeText('[deadbeef1234]msg'), 'msg');
+    assert.equal(redactMobileSafeText('[fp:deadbeef1234]   msg'), 'msg');
+    assert.equal(redactMobileSafeText('[other:deadbeef1234] msg'), '[other:deadbeef1234] msg');
+    assert.equal(redactMobileSafeText('[fp:1234] msg'), '[fp:1234] msg');
+    assert.equal(redactMobileSafeText('[fp:xyz12345] msg'), '[fp:xyz12345] msg');
     assert.equal(redactMobileSafeText('keep [deadbeef1234] inside'), 'keep [deadbeef1234] inside');
     assert.equal(redactMobileSafeText('  normal summary  '), 'normal summary');
   });
