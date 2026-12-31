@@ -13,7 +13,7 @@ import {
   generatePairingCode,
 } from './pairing.js';
 import { generateSelfSignedCert } from './self-signed-cert.js';
-import { startMobileServer, type MobileServices } from './mobile-server.js';
+import { MobileActionError, startMobileServer, type MobileServices } from './mobile-server.js';
 
 interface JsonResponse {
   readonly status: number;
@@ -525,8 +525,164 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
       const page = await request(origin, { method: 'GET', path: '/m' });
       assert.equal(page.status, 200);
       assert.match(page.text, /配对码/);
+      assert.match(page.text, /拒绝计划/);
+      assert.match(page.text, /否决高危资产/);
       assert.ok(!page.text.includes('http://'), '页面不得引用外部资源');
       assert.ok(!page.text.includes('https://'), '页面不得引用外部资源');
+    });
+  });
+
+  it('A9-M2: /m/api/pending 含 3-state counts 与脱敏 highRiskAssets；高危权限拒绝 allow_once；支持 reject 与 veto', async () => {
+    const calls: string[] = [];
+    await withServer(
+      {
+        services: {
+          listPending: () => ({
+            permissions: [
+              {
+                requestId: 'perm_ok',
+                toolName: 'Bash',
+                category: 'bash',
+                description: '[fp:deadbeef1234] Inspect unifiedDiff and stdout content',
+                targetPaths: [
+                  'src/a.ts',
+                  'packages/daemon/src/diff-helper.ts',
+                  'src/fileContent.ts',
+                  'src/stdout.ts',
+                ],
+                command: 'cat fileContent diff',
+                createdAt: '2026-12-12T00:00:00.000Z',
+              },
+            ],
+            plans: [
+              {
+                planId: 'plan_1',
+                title: 'Fix diff parser stdout',
+                summary: 'Update content handling',
+                subtaskCount: 2,
+                createdAt: '2026-12-12T00:00:00.000Z',
+              },
+            ],
+            counts: { working: 3, done: 4, needsYou: 3 },
+            highRiskAssets: [
+              {
+                targetId: 'perm_fuse',
+                kind: 'high_risk_permission',
+                title: 'high_risk_diff_fuse: .github/workflows/ci.yml',
+                categories: ['ci_workflow', 'high_risk_diff_fuse'],
+                targetPaths: ['.github/workflows/diff-check.yml'],
+                planId: 'plan_1',
+                createdAt: '2026-12-12T00:00:00.000Z',
+              },
+            ],
+          }),
+          isHighRiskPermission: (id) => id === 'perm_fuse',
+          resolvePermission: (id, decision) => {
+            calls.push(`perm:${id}:${decision}`);
+          },
+          approvePlan: () => {},
+          rejectPlan: (id, reason) => {
+            if (id === 'plan_missing') {
+              throw new MobileActionError(404, 'PLAN_NOT_FOUND');
+            }
+            calls.push(`reject:${id}:${reason ?? ''}`);
+          },
+          vetoHighRisk: (id, reason) => {
+            calls.push(`veto:${id}:${reason ?? ''}`);
+          },
+        },
+      },
+      async ({ origin, code }) => {
+        const token = await pair(origin, code);
+        const headers = { authorization: `Bearer ${token}`, 'x-mobile-client': '1' };
+
+        const pending = await request(origin, {
+          method: 'GET',
+          path: '/m/api/pending',
+          headers: { authorization: `Bearer ${token}` },
+        });
+        assert.equal(pending.status, 200);
+        assert.deepEqual(pending.json['counts'], { working: 3, done: 4, needsYou: 3 });
+        assert.equal((pending.json['highRiskAssets'] as unknown[]).length, 1);
+        const perms = pending.json['permissions'] as Array<{ targetPaths: string[] }>;
+        assert.deepEqual(perms[0]?.targetPaths, [
+          'src/a.ts',
+          'packages/daemon/src/patch-helper.ts',
+          'src/body.ts',
+          'src/output.ts',
+        ]);
+        for (const leak of ['unifiedDiff', 'diff', 'content', 'fileContent', 'stdout']) {
+          assert.ok(!pending.text.includes(leak), `响应体不得含 ${leak}: ${pending.text}`);
+        }
+
+        const fuseAllow = await request(origin, {
+          method: 'POST',
+          path: '/m/api/permissions/perm_fuse/resolve',
+          headers,
+          body: { decision: 'allow_once' },
+        });
+        assert.equal(fuseAllow.status, 400);
+        assert.equal(fuseAllow.json['error'], 'DECISION_NOT_ALLOWED');
+
+        const missingReject = await request(origin, {
+          method: 'POST',
+          path: '/m/api/plans/plan_missing/reject',
+          headers,
+          body: {},
+        });
+        assert.equal(missingReject.status, 404);
+        assert.equal(missingReject.json['error'], 'PLAN_NOT_FOUND');
+
+        const rejectNoHeader = await request(origin, {
+          method: 'POST',
+          path: '/m/api/plans/plan_1/reject',
+          headers: { authorization: `Bearer ${token}` },
+          body: {},
+        });
+        assert.equal(rejectNoHeader.status, 403);
+
+        const rejected = await request(origin, {
+          method: 'POST',
+          path: '/m/api/plans/plan_1/reject',
+          headers,
+          body: { reason: 'too risky' },
+        });
+        assert.equal(rejected.status, 200);
+
+        const vetoed = await request(origin, {
+          method: 'POST',
+          path: '/m/api/high-risk/perm_fuse/veto',
+          headers,
+          body: { reason: 'block supply chain' },
+        });
+        assert.equal(vetoed.status, 200);
+
+        assert.deepEqual(calls, ['reject:plan_1:too risky', 'veto:perm_fuse:block supply chain']);
+      },
+    );
+  });
+
+  it('A9-M2: 未提供 rejectPlan / vetoHighRisk 时返回 501 NOT_SUPPORTED', async () => {
+    await withServer({}, async ({ origin, code }) => {
+      const token = await pair(origin, code);
+      const headers = { authorization: `Bearer ${token}`, 'x-mobile-client': '1' };
+      const r1 = await request(origin, {
+        method: 'POST',
+        path: '/m/api/plans/plan_1/reject',
+        headers,
+        body: {},
+      });
+      assert.equal(r1.status, 501);
+      assert.equal(r1.json['error'], 'NOT_SUPPORTED');
+
+      const r2 = await request(origin, {
+        method: 'POST',
+        path: '/m/api/high-risk/perm_1/veto',
+        headers,
+        body: {},
+      });
+      assert.equal(r2.status, 501);
+      assert.equal(r2.json['error'], 'NOT_SUPPORTED');
     });
   });
 });

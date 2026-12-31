@@ -49,7 +49,7 @@ function resolveContractsDistTestPath() {
 }
 
 test(
-  'execution resilience gate: build, isolated dist-test unit regressions, and browser failover recovery',
+  'execution resilience gate 1/4: build, test:compile, and isolated unit regressions',
   { timeout: 300_000 },
   () => {
     runPnpm(['-r', 'build']);
@@ -62,20 +62,41 @@ test(
       '--test',
       resolveContractsDistTestPath(),
       'packages/daemon/dist-test/adapters/sqlite/channel-adapter-override.test.js',
+      'packages/daemon/dist-test/domain/mobile/mobile-triage-policy.test.js',
+      'packages/daemon/dist-test/transport/mobile/mobile-server.test.js',
       'packages/web/dist-test/client/shared/state/runtime-status.test.js',
       'packages/web/dist-test/client/shared/lib/engine-availability.test.js',
       'tests/e2e/harness/channel-sync.test.mjs',
     ]);
-
-    if (process.env.AD_SKIP_BROWSER_RESILIENCE !== '1') {
-      run(process.execPath, [
-        '--disable-warning=ExperimentalWarning',
-        'tests/e2e/browser/executor-recovery.mjs',
-      ]);
-      run(process.execPath, [
-        '--disable-warning=ExperimentalWarning',
-        'tests/e2e/browser/browser-smoke.mjs',
-      ]);
-    }
   },
 );
+
+test('execution resilience gate 2/4: isolated mobile daemon wiring', { timeout: 240_000 }, () => {
+  run(process.execPath, [
+    '--disable-warning=ExperimentalWarning',
+    '--test',
+    'packages/daemon/dist-test/transport/mobile/mobile-wiring.test.js',
+  ]);
+});
+
+test('execution resilience gate 3/4: browser failover recovery', { timeout: 240_000 }, (t) => {
+  if (process.env.AD_SKIP_BROWSER_RESILIENCE === '1') {
+    t.skip('AD_SKIP_BROWSER_RESILIENCE=1');
+    return;
+  }
+  run(process.execPath, [
+    '--disable-warning=ExperimentalWarning',
+    'tests/e2e/browser/executor-recovery.mjs',
+  ]);
+});
+
+test('execution resilience gate 4/4: browser smoke', { timeout: 240_000 }, (t) => {
+  if (process.env.AD_SKIP_BROWSER_RESILIENCE === '1') {
+    t.skip('AD_SKIP_BROWSER_RESILIENCE=1');
+    return;
+  }
+  run(process.execPath, [
+    '--disable-warning=ExperimentalWarning',
+    'tests/e2e/browser/browser-smoke.mjs',
+  ]);
+});
