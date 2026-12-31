@@ -17,6 +17,8 @@ import type {
   ReportSubtaskImpedimentOutput,
   ReviewSubtaskInput,
   ReviewSubtaskOutput,
+  SearchWorkspaceReadonlyInput,
+  SearchWorkspaceReadonlyOutput,
   SubmitFinalDeliveryInput,
   SubmitFinalDeliveryOutput,
   UpdatePlanDagInput,
@@ -257,4 +259,8 @@ export interface PlannerMcpToolHandlersPort {
     input: ReadReviewFileInput,
     session: ActiveMcpSessionPort,
   ) => Promise<ReadReviewFileOutput>;
+  readonly searchWorkspaceReadonly?: (
+    input: SearchWorkspaceReadonlyInput,
+    session: ActiveMcpSessionPort,
+  ) => Promise<SearchWorkspaceReadonlyOutput>;
 }

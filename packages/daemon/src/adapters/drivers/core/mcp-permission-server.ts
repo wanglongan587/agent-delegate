@@ -23,6 +23,8 @@ import {
   type ReportSubtaskImpedimentOutput,
   type ReviewSubtaskInput,
   type ReviewSubtaskOutput,
+  type SearchWorkspaceReadonlyInput,
+  type SearchWorkspaceReadonlyOutput,
   type SubmitFinalDeliveryInput,
   type SubmitFinalDeliveryOutput,
   type UpdatePlanDagInput,
@@ -98,6 +100,10 @@ export interface PlannerMcpToolHandlers {
     input: ReadReviewFileInput,
     session: ActiveMcpSession,
   ) => Promise<ReadReviewFileOutput>;
+  readonly searchWorkspaceReadonly?: (
+    input: SearchWorkspaceReadonlyInput,
+    session: ActiveMcpSession,
+  ) => Promise<SearchWorkspaceReadonlyOutput>;
 }
 
 interface McpPermissionServerOptions {

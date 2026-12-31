@@ -17,6 +17,10 @@ export interface LocalFsEntryStat {
   readonly isSymbolicLink: boolean;
 }
 
+export interface LocalFsDirEntry extends LocalFsEntryStat {
+  readonly name: string;
+}
+
 export interface LocalFsPort {
   exists(targetPath: string): boolean;
   stat(targetPath: string): LocalFsEntryStat;
@@ -26,6 +30,7 @@ export interface LocalFsPort {
   accessReadExecute(targetPath: string): void;
   readFileUtf8(targetPath: string): string;
   readFileBuffer(targetPath: string): Buffer;
+  readDirEntries?(dirPath: string): readonly LocalFsDirEntry[];
   unlink(targetPath: string): void;
   mkdirRecursive(dirPath: string): void;
   rmRecursiveForce(targetPath: string): void;

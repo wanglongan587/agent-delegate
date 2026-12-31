@@ -38,6 +38,10 @@ import {
   ReviewSubtaskInputSchema,
   type ReviewSubtaskOutput,
   ReviewSubtaskOutputSchema,
+  type SearchWorkspaceReadonlyInput,
+  SearchWorkspaceReadonlyInputSchema,
+  type SearchWorkspaceReadonlyOutput,
+  SearchWorkspaceReadonlyOutputSchema,
   type SubmitFinalDeliveryInput,
   SubmitFinalDeliveryInputSchema,
   type SubmitFinalDeliveryOutput,
@@ -119,6 +123,10 @@ interface PlannerToolHandlersLike<TSession extends McpSessionContext> {
     input: ReadReviewFileInput,
     session: TSession,
   ) => Promise<ReadReviewFileOutput>;
+  readonly searchWorkspaceReadonly?: (
+    input: SearchWorkspaceReadonlyInput,
+    session: TSession,
+  ) => Promise<SearchWorkspaceReadonlyOutput>;
 }
 
 async function runPlannerToolCall<TOutput extends Record<string, unknown>>(
@@ -446,6 +454,20 @@ export function buildSessionMcpServer<TSession extends McpSessionContext>(input:
           outputSchema: ReadReviewFileOutputSchema,
         },
         (args) => runPlannerToolCall(session, () => readFileHandler(args, session)),
+      );
+    }
+    const searchHandler = plannerToolHandlers.searchWorkspaceReadonly;
+    if (searchHandler !== undefined) {
+      mcpServer.registerTool(
+        READONLY_MCP_TOOLS.SEARCH_WORKSPACE_READONLY,
+        {
+          title: 'Search Workspace Read-Only',
+          description:
+            'Literal text search inside the bound workspace (skips sensitive files, node_modules, dist, .git, and protected verification assets).',
+          inputSchema: SearchWorkspaceReadonlyInputSchema,
+          outputSchema: SearchWorkspaceReadonlyOutputSchema,
+        },
+        (args) => runPlannerToolCall(session, () => searchHandler(args, session)),
       );
     }
   }

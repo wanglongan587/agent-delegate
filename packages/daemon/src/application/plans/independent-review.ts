@@ -3,9 +3,32 @@ import {
   type Message,
   type RosterAgent,
   type PlannerChannel,
+  type TaskRoutingReceipt,
 } from '@agent-delegate/contracts';
 import { redactSecrets } from '../../domain/security/log-redaction.js';
+import type { McpReviewVerificationContextPort } from '../../ports/runtime.js';
 import type { DirectSpecialistTurnInput } from './dag-orchestrator-types.js';
+
+export function buildVerificationReviewContext(
+  managed: boolean,
+  isVerificationTurn: boolean | undefined,
+  effectiveReceipt: TaskRoutingReceipt | undefined,
+  taskMessages: readonly Message[],
+): McpReviewVerificationContextPort | undefined {
+  if (!managed || !isVerificationTurn || !effectiveReceipt?.changeDigest) {
+    return undefined;
+  }
+  const source = effectiveReceipt.reviewedRunId
+    ? taskMessages.find((m) => m.metadata.runId === effectiveReceipt.reviewedRunId)
+    : undefined;
+  return {
+    isVerificationTurn: true,
+    expectedChangeDigest: effectiveReceipt.changeDigest,
+    changedFiles: source?.metadata.changedFiles ?? [],
+    reviewedRunId: effectiveReceipt.reviewedRunId ?? null,
+    taskMessageId: effectiveReceipt.taskMessageId ?? null,
+  };
+}
 export function independentReview(
   channel: PlannerChannel,
   freshReviewer: RosterAgent,
@@ -74,10 +97,10 @@ export function independentReview(
     '### 审核要求',
     ...(managed
       ? [
-          '核对真实文件、差异和验证结果。最终一行必须单独写 REVIEW: APPROVED 或 REVIEW: CHANGES_REQUESTED。证据不足时写 REVIEW: PENDING。',
+          '核对守护进程附上的只读材料（差异、当前文件快照、方案正文与执行验证记录）。当前会话禁止运行任何 Shell/终端命令；若某文件被截断或需要核对关联代码，请直接调用内置只读 MCP 工具 `read_review_file({ path, startLine, endLine })` 与 `search_workspace_readonly({ query, subPath })` 按行补读，不要尝试执行终端命令。最终一行必须单独写 REVIEW: APPROVED 或 REVIEW: CHANGES_REQUESTED。仅当无法通过所附材料和只读 MCP 工具核实关键证据时写 REVIEW: PENDING。',
         ]
       : []),
-    '你处于强制只读模式（严禁修改文件）。请检查需求符合度、边界条件、安全隐患、并发竞态与测试覆盖，按 Blocker / Major / Minor 列出具体问题与文件路径行号；若无阻塞缺陷请明确给出「审核通过」。',
+    '你处于强制只读模式（严禁修改文件、严禁执行 Shell 命令）。请检查需求符合度、边界条件、安全隐患、并发竞态与测试覆盖，按 Blocker / Major / Minor 列出具体问题与文件路径行号；若无阻塞缺陷请明确给出「审核通过」。',
   ].join('\n');
 
   const routingReceipt = TaskRoutingReceiptSchema.parse({

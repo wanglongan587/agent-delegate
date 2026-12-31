@@ -4,6 +4,16 @@ const SENSITIVE_FILE_PATH_RE =
 const PROTECTED_READONLY_ASSET_RE =
   /(?:^|[^A-Za-z0-9_-])(?:holdout-suites|holdout-sandboxes|characterization)(?:[^A-Za-z0-9_-]|$)/i;
 
+export const READONLY_SEARCH_SKIP_DIRS: ReadonlySet<string> = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'dist-test',
+  'target',
+  'staging',
+  '.cache',
+]);
+
 export function isSensitiveFilePath(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, '/');
   return SENSITIVE_FILE_PATH_RE.test(normalized);

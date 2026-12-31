@@ -5,18 +5,29 @@ import {
   READ_REVIEW_FILE_MAX_OUTPUT_CHARS,
   type ReadReviewFileInput,
   type ReadReviewFileOutput,
+  type SearchWorkspaceReadonlyInput,
+  type SearchWorkspaceReadonlyOutput,
 } from '@agent-delegate/contracts';
 import { assertPathContained } from '../../domain/paths/state-paths-policy.js';
+import {
+  type BoundedFileSnapshot,
+  sliceBoundedFileSnapshot,
+  splitNormalizedLines,
+} from '../../domain/plans/review-budget-policy.js';
 import { redactSecrets } from '../../domain/security/log-redaction.js';
 import {
   isForbiddenReadonlyPath,
   normalizeRelativeReadonlyPath,
+  READONLY_SEARCH_SKIP_DIRS,
 } from '../../domain/security/readonly-path-policy.js';
 import type { LocalFsPort } from '../../ports/local-fs.js';
 import type { ActiveMcpSessionPort } from '../../ports/runtime.js';
 import { changeDigest } from './delegation-record.js';
 
 const MAX_READABLE_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_SEARCH_FILE_BYTES = 512 * 1024;
+const MAX_SEARCH_FILES_SCANNED = 500;
+const MAX_SEARCH_DEPTH = 10;
 const BINARY_SNIFF_BYTES = 8192;
 
 export interface ReadonlyFileReadAuditEntry {
@@ -25,7 +36,7 @@ export interface ReadonlyFileReadAuditEntry {
   readonly adapterId: string;
   readonly workspaceId: string | null;
   readonly channelId: string | null;
-  readonly tool: 'read_review_file';
+  readonly tool: 'read_review_file' | 'search_workspace_readonly';
   readonly path: string;
   readonly startLine?: number;
   readonly endLine?: number;
@@ -40,13 +51,6 @@ interface ReadonlyFileReaderDeps {
   readonly localFs: LocalFsPort;
   readonly onAudit?: (entry: ReadonlyFileReadAuditEntry) => void;
   readonly getExtraSecrets?: () => readonly (string | undefined)[];
-}
-
-function splitNormalizedLines(text: string): string[] {
-  if (text.length === 0) return [];
-  const lines = text.split(/\r?\n/);
-  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
-  return lines;
 }
 
 function isBinaryBuffer(buf: Buffer): boolean {
@@ -67,15 +71,19 @@ function isSessionReadonlyEligible(session: ActiveMcpSessionPort): string {
   return tc.cwd;
 }
 
-function resolveContainedReadonlyFile(
-  localFs: LocalFsPort,
-  cwd: string,
-  rawPath: string,
-): { readonly relPath: string; readonly realPath: string } {
+function assertContainedWorkspaceRoot(localFs: LocalFsPort, cwd: string): string {
   const realRoot = localFs.realpath(cwd);
   if (!localFs.stat(realRoot).isDirectory) {
     throw new Error('Workspace root is not a directory.');
   }
+  return realRoot;
+}
+
+function resolveContainedReadonlyFile(
+  localFs: LocalFsPort,
+  realRoot: string,
+  rawPath: string,
+): { readonly relPath: string; readonly realPath: string } {
   const relPath = normalizeRelativeReadonlyPath(rawPath);
   if (relPath === null) {
     throw new Error(`Rejected invalid or escaping relative path: ${rawPath}`);
@@ -103,9 +111,46 @@ function verifySessionReviewDigest(
   session: ActiveMcpSessionPort,
 ): boolean | undefined {
   const reviewCtx = session.reviewContext;
-  if (!reviewCtx?.isVerificationTurn) return undefined;
-  if (!reviewCtx.expectedChangeDigest) return false;
-  return changeDigest(localFs, cwd, reviewCtx.changedFiles) === reviewCtx.expectedChangeDigest;
+  if (!reviewCtx?.isVerificationTurn) {
+    return undefined;
+  }
+  if (!reviewCtx.expectedChangeDigest) {
+    return false;
+  }
+  const actual = changeDigest(localFs, cwd, reviewCtx.changedFiles);
+  return actual === reviewCtx.expectedChangeDigest;
+}
+
+function collectSecrets(
+  session: ActiveMcpSessionPort,
+  getExtraSecrets?: () => readonly (string | undefined)[],
+): readonly (string | undefined)[] {
+  return [session.token, ...(getExtraSecrets?.() ?? [])];
+}
+
+export function readBoundedFileSnapshot(
+  localFs: LocalFsPort,
+  rootDir: string,
+  rawRelPath: string,
+  maxChars: number,
+  secrets?: readonly (string | undefined)[],
+): BoundedFileSnapshot | null {
+  try {
+    const realRoot = assertContainedWorkspaceRoot(localFs, rootDir);
+    const { relPath, realPath } = resolveContainedReadonlyFile(localFs, realRoot, rawRelPath);
+    const buf = localFs.readFileBuffer(realPath);
+    if (buf.byteLength > MAX_READABLE_FILE_BYTES || isBinaryBuffer(buf)) {
+      return null;
+    }
+    const rawUtf8 = buf.toString('utf8');
+    const redacted = redactSecrets(rawUtf8, {
+      ...(secrets !== undefined ? { secrets } : {}),
+      maxLength: Math.max(rawUtf8.length * 2 + 1024, maxChars + 1024),
+    });
+    return sliceBoundedFileSnapshot(relPath, redacted, buf.byteLength, maxChars);
+  } catch {
+    return null;
+  }
 }
 
 export function readReviewFile(
@@ -155,7 +200,8 @@ export function readReviewFile(
 
   let resolved: { readonly relPath: string; readonly realPath: string };
   try {
-    resolved = resolveContainedReadonlyFile(deps.localFs, cwd, input.path);
+    const realRoot = assertContainedWorkspaceRoot(deps.localFs, cwd);
+    resolved = resolveContainedReadonlyFile(deps.localFs, realRoot, input.path);
   } catch (err) {
     emitAudit('denied', { reason: err instanceof Error ? err.message : String(err) });
     throw err;
@@ -231,7 +277,7 @@ export function readReviewFile(
     .map((line, idx) => `${startLine + idx}| ${line}`)
     .join('\n');
   const redactedSlice = redactSecrets(numberedSlice, {
-    secrets: [session.token, ...(deps.getExtraSecrets?.() ?? [])],
+    secrets: collectSecrets(session, deps.getExtraSecrets),
     maxLength: numberedSlice.length * 2 + 1024,
   });
 
@@ -277,4 +323,133 @@ export function readReviewFile(
     content: outputLines.join('\n'),
     ...(postDigest !== undefined ? { reviewDigestVerified: postDigest } : {}),
   };
+}
+
+export function searchWorkspaceReadonly(
+  deps: ReadonlyFileReaderDeps,
+  input: SearchWorkspaceReadonlyInput,
+  session: ActiveMcpSessionPort,
+): SearchWorkspaceReadonlyOutput {
+  const isVerificationTurn = session.reviewContext?.isVerificationTurn === true;
+  const cwd = isSessionReadonlyEligible(session);
+  const realRoot = assertContainedWorkspaceRoot(deps.localFs, cwd);
+  const preDigest = verifySessionReviewDigest(deps.localFs, cwd, session);
+  if (preDigest === false) {
+    throw new Error(
+      'Review baseline drift detected: workspace files no longer match receipt.changeDigest.',
+    );
+  }
+  const readDirEntries = deps.localFs.readDirEntries;
+  if (!readDirEntries) {
+    throw new Error('Directory listing is unavailable on this LocalFsPort.');
+  }
+
+  const relSub = input.subPath
+    ? normalizeRelativeReadonlyPath(input.subPath, { allowDot: true })
+    : '.';
+  if (relSub === null || (relSub !== '.' && isForbiddenReadonlyPath(relSub))) {
+    throw new Error(`Rejected search subPath: ${input.subPath ?? '.'}`);
+  }
+  const startDir = relSub === '.' ? realRoot : path.resolve(realRoot, relSub);
+  if (relSub !== '.') {
+    assertPathContained(realRoot, startDir);
+  }
+  const realStart = deps.localFs.realpath(startDir);
+  if (realStart !== realRoot) {
+    assertPathContained(realRoot, realStart);
+  }
+
+  const needle = input.caseSensitive ? input.query : input.query.toLowerCase();
+  const maxResults = input.maxResults ?? 30;
+  const secrets = collectSecrets(session, deps.getExtraSecrets);
+  const matches: Array<{ path: string; line: number; text: string }> = [];
+  let scannedFiles = 0;
+  let truncated = false;
+
+  const walk = (dir: string, depth: number): void => {
+    if (truncated || depth > MAX_SEARCH_DEPTH) {
+      return;
+    }
+    let entries;
+    try {
+      entries = readDirEntries(dir);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (truncated) {
+        return;
+      }
+      if (entry.isSymbolicLink) {
+        continue;
+      }
+      const absEntry = path.join(dir, entry.name);
+      let relEntry: string;
+      try {
+        assertPathContained(realRoot, absEntry);
+        relEntry = path.relative(realRoot, absEntry).replace(/\\/g, '/');
+      } catch {
+        continue;
+      }
+      if (isForbiddenReadonlyPath(relEntry)) {
+        continue;
+      }
+      if (entry.isDirectory) {
+        if (READONLY_SEARCH_SKIP_DIRS.has(entry.name)) {
+          continue;
+        }
+        walk(absEntry, depth + 1);
+        continue;
+      }
+      if (!entry.isFile) {
+        continue;
+      }
+      scannedFiles += 1;
+      if (scannedFiles > MAX_SEARCH_FILES_SCANNED) {
+        truncated = true;
+        return;
+      }
+      let buf: Buffer;
+      try {
+        buf = deps.localFs.readFileBuffer(absEntry);
+      } catch {
+        continue;
+      }
+      if (buf.byteLength > MAX_SEARCH_FILE_BYTES || isBinaryBuffer(buf)) {
+        continue;
+      }
+      const lines = splitNormalizedLines(buf.toString('utf8'));
+      for (let i = 0; i < lines.length; i += 1) {
+        const lineText = lines[i]!;
+        const haystack = input.caseSensitive ? lineText : lineText.toLowerCase();
+        if (!haystack.includes(needle)) {
+          continue;
+        }
+        matches.push({
+          path: relEntry,
+          line: i + 1,
+          text: redactSecrets(lineText.trim(), { secrets, maxLength: 300 }),
+        });
+        if (matches.length >= maxResults) {
+          truncated = true;
+          return;
+        }
+      }
+    }
+  };
+
+  walk(realStart, 0);
+  deps.onAudit?.({
+    sessionId: session.sessionId,
+    runId: session.runId,
+    adapterId: session.adapterId,
+    workspaceId: session.workspaceId,
+    channelId: session.channelId,
+    tool: 'search_workspace_readonly',
+    path: relSub,
+    isVerificationTurn,
+    ...(preDigest !== undefined ? { reviewDigestVerified: preDigest } : {}),
+    status: 'allowed',
+  });
+  return { query: input.query, matches, truncated };
 }
