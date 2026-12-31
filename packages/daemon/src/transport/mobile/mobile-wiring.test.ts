@@ -140,6 +140,8 @@ describe('M5 ⑦ 移动端接线（真实 daemon）', { timeout: 180_000 }, () =
       assert.equal(pending.status, 200, pending.text);
       assert.deepEqual(pending.json['permissions'], []);
       assert.deepEqual(pending.json['plans'], []);
+      assert.deepEqual(pending.json['counts'], { working: 0, done: 0, needsYou: 0 });
+      assert.deepEqual(pending.json['highRiskAssets'], []);
 
       // 未知权限请求 → 409（service 真实返回 not_found → 不编造成功）
       const unknown = await httpsJson(origin, {
@@ -150,6 +152,77 @@ describe('M5 ⑦ 移动端接线（真实 daemon）', { timeout: 180_000 }, () =
       });
       assert.equal(unknown.status, 409);
       assert.equal(unknown.json['error'], 'PERMISSION_NOT_FOUND');
+
+      // 真实高危权限 + 计划：脱敏入 highRiskAssets、allow_once 被拒 400、veto 双向清理
+      const ws = handle.store.repos.workspaces.list()[0]!;
+      const agents = handle.store.repos.rosterAgents.list();
+      const planner = agents.find((a) => a.canDelegate) ?? agents[0]!;
+      const ch = handle.store.repos.channels.create({
+        id: 'ch_mobile_fuse',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Mobile Triage',
+      });
+      const plan = handle.store.repos.executionPlans.create({
+        id: 'plan_mobile_fuse',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: planner.id,
+        title: 'CI diff change',
+        summary: 'Update workflow',
+        status: 'awaiting_approval',
+      });
+      handle.store.repos.permissionRequests.create({
+        id: 'perm_mobile_fuse',
+        runId: `fuse_${plan.id}`,
+        sessionId: `fuse_${plan.id}`,
+        processRunId: null,
+        workspaceId: ws.id,
+        channelId: ch.id,
+        subtaskId: null,
+        agentId: planner.id,
+        adapterId: planner.adapterId,
+        toolName: 'high_risk_diff_fuse',
+        category: 'other',
+        description: '[abcdef123456] High-risk diff fuse: ci_workflow:.github/workflows/ci.yml',
+        targetPaths: ['.github/workflows/ci.yml'],
+        command: null,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      });
+
+      const pendingWithFuse = await httpsJson(origin, {
+        method: 'GET',
+        path: '/m/api/pending',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(pendingWithFuse.status, 200);
+      assert.deepEqual(pendingWithFuse.json['permissions'], []);
+      assert.equal((pendingWithFuse.json['plans'] as unknown[]).length, 1);
+      assert.equal((pendingWithFuse.json['highRiskAssets'] as unknown[]).length, 1);
+      assert.deepEqual(pendingWithFuse.json['counts'], { working: 0, done: 0, needsYou: 2 });
+      for (const leak of ['unifiedDiff', 'diff', 'content', 'fileContent', 'stdout']) {
+        assert.equal(pendingWithFuse.text.includes(leak), false, `leak ${leak}`);
+      }
+
+      const fuseAllow = await httpsJson(origin, {
+        method: 'POST',
+        path: '/m/api/permissions/perm_mobile_fuse/resolve',
+        headers: { authorization: `Bearer ${token}`, 'x-mobile-client': '1' },
+        body: { decision: 'allow_once' },
+      });
+      assert.equal(fuseAllow.status, 400);
+      assert.equal(fuseAllow.json['error'], 'DECISION_NOT_ALLOWED');
+
+      const vetoRes = await httpsJson(origin, {
+        method: 'POST',
+        path: '/m/api/high-risk/perm_mobile_fuse/veto',
+        headers: { authorization: `Bearer ${token}`, 'x-mobile-client': '1' },
+        body: { reason: 'mobile veto' },
+      });
+      assert.equal(vetoRes.status, 200, vetoRes.text);
+      assert.equal(handle.store.repos.executionPlans.findById(plan.id)?.status, 'cancelled');
+      assert.equal(bundle.runs.listPermissions({ status: 'pending' }).length, 0);
     } finally {
       process.stderr.write = originalWrite;
       if (handle !== undefined) await handle.shutdown();

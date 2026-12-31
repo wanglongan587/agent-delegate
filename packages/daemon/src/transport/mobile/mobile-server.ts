@@ -9,10 +9,36 @@
 import crypto from 'node:crypto';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
+import {
+  computeMobileGlobalCounts,
+  type MobileGlobalCounts,
+  redactMobileSafeText,
+} from '../../domain/mobile/mobile-triage-policy.js';
 import { MobileTokenStore, PairingCodeStore } from './pairing.js';
 import { generateSelfSignedCert, type SelfSignedCert } from './self-signed-cert.js';
 
 const MOBILE_MAX_BODY_BYTES = 16 * 1024;
+
+export class MobileActionError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly code: string,
+    message?: string,
+  ) {
+    super(message ?? code);
+    this.name = 'MobileActionError';
+  }
+}
+
+export interface MobileHighRiskAsset {
+  readonly targetId: string;
+  readonly kind: 'high_risk_permission' | 'high_risk_plan';
+  readonly title: string;
+  readonly categories: readonly string[];
+  readonly targetPaths: readonly string[];
+  readonly planId: string | null;
+  readonly createdAt: string;
+}
 
 interface MobilePendingPermission {
   readonly requestId: string;
@@ -35,6 +61,8 @@ interface MobilePendingPlan {
 interface MobilePendingSnapshot {
   readonly permissions: readonly MobilePendingPermission[];
   readonly plans: readonly MobilePendingPlan[];
+  readonly counts?: MobileGlobalCounts;
+  readonly highRiskAssets?: readonly MobileHighRiskAsset[];
 }
 
 /** 移动端唯一能调用的业务动作（与桌面同一 service，不复制语义）。 */
@@ -42,6 +70,9 @@ export interface MobileServices {
   listPending(): Promise<MobilePendingSnapshot> | MobilePendingSnapshot;
   resolvePermission(requestId: string, decision: 'allow_once' | 'deny'): Promise<void> | void;
   approvePlan(planId: string): Promise<void> | void;
+  isHighRiskPermission?(requestId: string): Promise<boolean> | boolean;
+  rejectPlan?(planId: string, reason?: string): Promise<void> | void;
+  vetoHighRisk?(targetId: string, reason?: string): Promise<void> | void;
 }
 
 interface MobileServerOptions {
@@ -122,6 +153,8 @@ h1 { font-size:17px; margin:0 0 12px; }
 .why { border-left:3px solid var(--attend); padding-left:10px; margin:8px 0; font-size:14px; }
 button { font:inherit; min-height:40px; padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); margin-right:8px; }
 button.primary { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+.counts { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.pill { border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:13px; background:var(--card); }
 input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:10px; width:100%; }
 .muted { opacity:.7; font-size:13px; }
 code { font-size:13px; word-break:break-all; }
@@ -136,6 +169,7 @@ code { font-size:13px; word-break:break-all; }
   <div id="pair-error" class="why" hidden></div>
 </div>
 <div id="app" hidden>
+  <div id="counts" class="counts"></div>
   <div id="list"></div>
   <div class="card"><button id="btn-rotate">轮换凭据</button><button id="btn-revoke">退出</button></div>
   <div id="app-error" class="why" hidden></div>
@@ -161,12 +195,30 @@ async function api(method, path, body) {
 }
 async function refresh() {
   var snap = await api('GET', '/m/api/pending');
+  var countsEl = document.getElementById('counts');
+  countsEl.textContent = '';
+  var c = snap.counts || { working: 0, done: 0, needsYou: 0 };
+  countsEl.appendChild(h('span', { class: 'pill' }, ['进行中 (Working): ' + c.working]));
+  countsEl.appendChild(h('span', { class: 'pill' }, ['已完成 (Done): ' + c.done]));
+  countsEl.appendChild(h('span', { class: 'pill' }, ['需要你 (Needs You): ' + c.needsYou]));
   var list = document.getElementById('list');
   list.textContent = '';
-  if (snap.permissions.length === 0 && snap.plans.length === 0) {
+  var highRisk = snap.highRiskAssets || [];
+  if (snap.permissions.length === 0 && snap.plans.length === 0 && highRisk.length === 0) {
     list.appendChild(h('div', { class: 'card muted' }, ['现在没有需要你的事。']));
     return;
   }
+  highRisk.forEach(function (a) {
+    var card = h('div', { class: 'card' }, [
+      h('div', {}, ['高危资产待否决 · ' + a.title]),
+      h('div', { class: 'why' }, ['命中类别：' + ((a.categories || []).join('、') || 'high_risk')]),
+      h('div', { class: 'muted' }, [(a.targetPaths || []).join('、') || '没有目标路径']),
+    ]);
+    var veto = h('button', {}, ['否决高危资产']);
+    veto.onclick = function () { act('/m/api/high-risk/' + encodeURIComponent(a.targetId) + '/veto', {}); };
+    card.appendChild(veto);
+    list.appendChild(card);
+  });
   snap.permissions.forEach(function (p) {
     var card = h('div', { class: 'card' }, [
       h('div', {}, ['权限请求 · ' + p.toolName]),
@@ -188,8 +240,10 @@ async function refresh() {
       h('div', { class: 'muted' }, [p.subtaskCount + ' 个子任务']),
     ]);
     var approve = h('button', { class: 'primary' }, ['批准执行']);
+    var reject = h('button', {}, ['拒绝计划']);
     approve.onclick = function () { act('/m/api/plans/' + encodeURIComponent(p.planId) + '/approve', {}); };
-    card.appendChild(approve);
+    reject.onclick = function () { act('/m/api/plans/' + encodeURIComponent(p.planId) + '/reject', {}); };
+    card.appendChild(approve); card.appendChild(reject);
     list.appendChild(card);
   });
 }
@@ -319,7 +373,8 @@ export async function startMobileServer(
           path === '/m/api/token/rotate' ||
           path === '/m/api/token/revoke' ||
           /^\/m\/api\/permissions\/[^/]+\/resolve$/.test(path) ||
-          /^\/m\/api\/plans\/[^/]+\/approve$/.test(path);
+          /^\/m\/api\/plans\/[^/]+\/(?:approve|reject)$/.test(path) ||
+          /^\/m\/api\/high-risk\/[^/]+\/veto$/.test(path);
         if (!isKnownApi) {
           sendJson(res, 404, { error: 'NOT_FOUND' });
           return;
@@ -333,8 +388,34 @@ export async function startMobileServer(
 
         if (method === 'GET' && path === '/m/api/pending') {
           try {
-            const snapshot = await options.services.listPending();
-            sendJson(res, 200, snapshot);
+            const raw = await options.services.listPending();
+            const permissions = raw.permissions.map((p) => ({
+              ...p,
+              toolName: redactMobileSafeText(p.toolName),
+              description: redactMobileSafeText(p.description),
+              command: p.command !== null ? redactMobileSafeText(p.command) : null,
+            }));
+            const plans = raw.plans.map((p) => ({
+              ...p,
+              title: redactMobileSafeText(p.title),
+              summary: redactMobileSafeText(p.summary),
+            }));
+            const highRiskAssets = (raw.highRiskAssets ?? []).map((a) => ({
+              ...a,
+              title: redactMobileSafeText(a.title),
+              categories: a.categories.map((c) => redactMobileSafeText(c)),
+              targetPaths: a.targetPaths.map((tp) => redactMobileSafeText(tp)),
+            }));
+            const counts =
+              raw.counts ??
+              computeMobileGlobalCounts({
+                activeRunCount: 0,
+                pendingPermissionsCount: permissions.length,
+                awaitingApprovalPlansCount: plans.length,
+                highRiskAssetCount: highRiskAssets.length,
+                mergedPlansCount: 0,
+              });
+            sendJson(res, 200, { permissions, plans, counts, highRiskAssets });
           } catch {
             sendJson(res, 500, { error: 'PENDING_UNAVAILABLE' });
           }
@@ -377,13 +458,21 @@ export async function startMobileServer(
           }
           const permMatch = /^\/m\/api\/permissions\/([^/]+)\/resolve$/.exec(path);
           if (permMatch !== null) {
+            const requestId = decodeURIComponent(permMatch[1]!);
             const decision = body['decision'];
             // 只接受 allow_once / deny（不提供本会话允许：缩小授权面）。
             if (decision !== 'allow_once' && decision !== 'deny') {
               sendJson(res, 400, { error: 'DECISION_NOT_ALLOWED' });
               return;
             }
-            await options.services.resolvePermission(decodeURIComponent(permMatch[1]!), decision);
+            if (
+              decision === 'allow_once' &&
+              (await options.services.isHighRiskPermission?.(requestId)) === true
+            ) {
+              sendJson(res, 400, { error: 'DECISION_NOT_ALLOWED' });
+              return;
+            }
+            await options.services.resolvePermission(requestId, decision);
             sendJson(res, 200, { ok: true });
             return;
           }
@@ -393,8 +482,40 @@ export async function startMobileServer(
             sendJson(res, 200, { ok: true });
             return;
           }
+          const planRejectMatch = /^\/m\/api\/plans\/([^/]+)\/reject$/.exec(path);
+          if (planRejectMatch !== null) {
+            if (options.services.rejectPlan === undefined) {
+              sendJson(res, 501, { error: 'NOT_SUPPORTED' });
+              return;
+            }
+            const reason = typeof body['reason'] === 'string' ? body['reason'].trim() : undefined;
+            await options.services.rejectPlan(
+              decodeURIComponent(planRejectMatch[1]!),
+              reason && reason.length > 0 ? reason : undefined,
+            );
+            sendJson(res, 200, { ok: true });
+            return;
+          }
+          const vetoMatch = /^\/m\/api\/high-risk\/([^/]+)\/veto$/.exec(path);
+          if (vetoMatch !== null) {
+            if (options.services.vetoHighRisk === undefined) {
+              sendJson(res, 501, { error: 'NOT_SUPPORTED' });
+              return;
+            }
+            const reason = typeof body['reason'] === 'string' ? body['reason'].trim() : undefined;
+            await options.services.vetoHighRisk(
+              decodeURIComponent(vetoMatch[1]!),
+              reason && reason.length > 0 ? reason : undefined,
+            );
+            sendJson(res, 200, { ok: true });
+            return;
+          }
           sendJson(res, 404, { error: 'NOT_FOUND' });
         } catch (err) {
+          if (err instanceof MobileActionError) {
+            sendJson(res, err.statusCode, { error: err.code });
+            return;
+          }
           sendJson(res, 409, { error: err instanceof Error ? err.message : 'ACTION_FAILED' });
         }
       })().catch(() => {
