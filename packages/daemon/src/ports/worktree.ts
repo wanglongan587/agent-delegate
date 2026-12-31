@@ -7,10 +7,12 @@ import type {
   EvaluateHighRiskDiffInput,
   HighRiskDiffFuseReport,
   MergeStrategy,
+  PromoteTournamentRequest,
   RestoreWorktreeSnapshotResponse,
   ScopedDiffResponse,
   SubtaskLogEntry,
   SubtaskRun,
+  TournamentCandidate,
   Workspace,
   WorkspaceApplyResponse,
   WorkspaceWorktreesResponse,
@@ -636,4 +638,41 @@ export interface WorkspaceGitProbePort {
     mode: 'read' | 'write',
   ): string;
   extractOversizedMemoryError(rawInput: unknown): DaemonServiceError | null;
+}
+
+export interface TournamentWorktreeSlot {
+  candidateId: string;
+  worktreePath: string;
+  branchName: string;
+  baseCommit: string;
+}
+type CandRef = Pick<TournamentCandidate, 'candidateId' | 'worktreePath' | 'branchName'>;
+export interface PrototypeTournamentWorktreePort {
+  prepareCandidateWorktrees(
+    tid: string,
+    repo: string,
+    cids: readonly string[],
+    branch?: string,
+    inc?: readonly string[],
+  ): Promise<readonly TournamentWorktreeSlot[]>;
+  evaluateCandidate(
+    tid: string,
+    slot: TournamentWorktreeSlot,
+    cmd?: string | null,
+    ms?: number,
+    signal?: AbortSignal,
+  ): Promise<Partial<TournamentCandidate> & { headCommit: string }>;
+  promoteCandidateToTarget(
+    tid: string,
+    win: Pick<TournamentCandidate, 'candidateId' | 'baseCommit' | 'headCommit'>,
+    repo: string,
+    baseRef: string,
+    branch?: string,
+    opts?: Omit<PromoteTournamentRequest, 'candidateId'>,
+  ): Promise<{ mergedCommit: string; targetBranch: string }>;
+  cleanupTournamentWorktrees(
+    tid: string,
+    repo: string,
+    cands: readonly CandRef[],
+  ): Promise<readonly string[]>;
 }

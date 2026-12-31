@@ -1,3 +1,4 @@
+import type * as C from '@agent-delegate/contracts';
 import {
   type AbortDriverRunResponse,
   type ActiveRoutingGroupResponse,
@@ -215,6 +216,23 @@ export function createPlansRunsAndDiffApi(transport: DaemonHttpTransport) {
         body,
       );
     },
+    listTournaments: (wsId: string): Promise<C.ListTournamentsResponse> =>
+      transport.request('GET', `/api/workspaces/${encodeURIComponent(wsId)}/tournaments`),
+    createTournament: (
+      wsId: string,
+      body: C.CreateTournamentRequestInput,
+    ): Promise<C.CreateTournamentResponse> =>
+      transport.request('POST', `/api/workspaces/${encodeURIComponent(wsId)}/tournaments`, body),
+    promoteTournamentCandidate: (
+      tid: string,
+      body: C.PromoteTournamentRequest,
+    ): Promise<C.PromoteTournamentResponse> =>
+      transport.request('POST', `/api/tournaments/${encodeURIComponent(tid)}/promote`, body),
+    discardTournament: (
+      tid: string,
+      body?: C.DiscardTournamentRequest,
+    ): Promise<C.DiscardTournamentResponse> =>
+      transport.request('POST', `/api/tournaments/${encodeURIComponent(tid)}/discard`, body ?? {}),
     createPlanPr(planId: string, body?: CreatePlanPrRequestInput): Promise<CreatePlanPrResponse> {
       return transport.request<CreatePlanPrResponse>(
         'POST',

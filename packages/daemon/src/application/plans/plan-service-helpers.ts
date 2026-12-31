@@ -34,6 +34,7 @@ import type { RoutingGroupService } from '../routing/routing-group-service.js';
 import type { TaskTriageRouter } from '../routing/task-triage-router.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import type { DagOrchestrator } from './dag-orchestrator.js';
+import type { PrototypeTournamentService } from './prototype-tournament-service.js';
 import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
 import type { WorktreeSnapshotServicePort as WorktreeSnapshotService } from '../../ports/worktree.js';
 
@@ -62,6 +63,7 @@ export interface PlanServiceOptions {
   readonly getDriversModels?: (
     workspacePath?: string | null,
   ) => Promise<DriversModelsResponse | null>;
+  readonly tournamentService?: PrototypeTournamentService;
   readonly now?: () => string;
 }
 

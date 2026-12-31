@@ -20,6 +20,7 @@ import {
 import {
   ExecutionPlanSchema,
   IntegrationWorktreeSchema,
+  PrototypeTournamentSchema,
   SubtaskRunSchema,
   SubtaskSchema,
   SubtaskWorktreeSchema,
@@ -274,6 +275,7 @@ export const M5_DOMAIN_EVENT_TYPES = [
   'worktree.subtask_created',
   'worktree.merge_conflict',
   'worktree.cleaned',
+  'tournament.updated',
 ] as const;
 export const M5DomainEventTypeSchema = z.enum(M5_DOMAIN_EVENT_TYPES);
 export type M5DomainEventType = z.infer<typeof M5DomainEventTypeSchema>;
@@ -435,6 +437,11 @@ export const WorktreeCleanedPayloadSchema = z.object({
 });
 export type WorktreeCleanedPayload = z.infer<typeof WorktreeCleanedPayloadSchema>;
 
+export const TournamentUpdatedPayloadSchema = z.object({
+  tournament: PrototypeTournamentSchema,
+});
+export type TournamentUpdatedPayload = z.infer<typeof TournamentUpdatedPayloadSchema>;
+
 const M5_DOMAIN_EVENT_VARIANTS = [
   z.object({ event_type: z.literal('plan.created'), payload: PlanCreatedPayloadSchema }),
   z.object({
@@ -489,6 +496,10 @@ const M5_DOMAIN_EVENT_VARIANTS = [
     payload: WorktreeMergeConflictPayloadSchema,
   }),
   z.object({ event_type: z.literal('worktree.cleaned'), payload: WorktreeCleanedPayloadSchema }),
+  z.object({
+    event_type: z.literal('tournament.updated'),
+    payload: TournamentUpdatedPayloadSchema,
+  }),
 ] as const;
 
 export const M5DomainEventSchema = z.discriminatedUnion('event_type', [
@@ -658,6 +669,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'worktree.subtask_created': WorktreeSubtaskCreatedPayloadSchema,
   'worktree.merge_conflict': WorktreeMergeConflictPayloadSchema,
   'worktree.cleaned': WorktreeCleanedPayloadSchema,
+  'tournament.updated': TournamentUpdatedPayloadSchema,
   'workspace.files_changed': WorkspaceFilesChangedPayloadSchema,
   'workspace.prompt_budget_evaluated': WorkspacePromptBudgetEvaluatedPayloadSchema,
   'workspace.prompt_budget_exceeded': WorkspacePromptBudgetExceededPayloadSchema,

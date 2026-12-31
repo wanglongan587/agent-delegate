@@ -452,7 +452,12 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     getActiveReferencedPaths: (input) => runs.getActiveReferencedPaths(input),
     ...homeOpt,
   });
-  const { getLastTurnChangedFiles, unsubscribeWorktreeCleaned } = wireSpecDecisions({
+  const {
+    getLastTurnChangedFiles,
+    unsubscribeWorktreeCleaned,
+    abortTournaments,
+    disposeTournaments,
+  } = wireSpecDecisions({
     ctx,
     runs,
     mounter,
@@ -666,8 +671,14 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       channelQueue.dispose();
       groups.abortAll();
       orchestrator.abortAll();
+      abortTournaments();
       await runs.disposeAll();
-      await Promise.allSettled([groups.whenIdle(), orchestrator.whenIdle(), presets.whenIdle()]);
+      await Promise.allSettled([
+        groups.whenIdle(),
+        orchestrator.whenIdle(),
+        presets.whenIdle(),
+        disposeTournaments(),
+      ]);
       mcpServer.close();
       permissionBroker.disposeAll();
     })();

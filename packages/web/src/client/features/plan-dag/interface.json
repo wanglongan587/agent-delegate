@@ -12,6 +12,7 @@
         "PlanDeliveryCard",
         "PlanDock",
         "PlanProposalRejectedCard",
+        "PrototypeTournamentPanel",
         "SubtaskDetailDrawer"
       ],
       "purpose": "Plan DAG approval, delivery, rejection cards, dock summary, delegation list, and subtask detail drawer."

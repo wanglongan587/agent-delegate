@@ -7,6 +7,7 @@ import {
   DeliberateDecisionStatusSchema,
   ExecutionPlanSchema,
   IntegrationWorktreeSchema,
+  PrototypeTournamentSchema,
   SubtaskRunSchema,
   SubtaskSchema,
   SubtaskWorktreeSchema,
@@ -377,3 +378,44 @@ export const UpsertDeliberateDecisionResponseSchema = z.object({
 export type UpsertDeliberateDecisionResponse = z.infer<
   typeof UpsertDeliberateDecisionResponseSchema
 >;
+
+export const CreateTournamentRequestSchema = z.object({
+  channelId: EntityIdSchema,
+  planId: EntityIdSchema.nullable().optional(),
+  title: NonEmptyStringSchema,
+  prompt: NonEmptyStringSchema,
+  candidateAgentIds: z.array(EntityIdSchema).min(2).max(3),
+  verifyCommand: NonEmptyStringSchema.nullable().optional(),
+  targetBranch: NonEmptyStringSchema.optional(),
+  timeoutMs: PositiveSafeIntSchema.optional(),
+});
+export type CreateTournamentRequestInput = z.input<typeof CreateTournamentRequestSchema>;
+export const ListTournamentsResponseSchema = z.object({
+  workspaceId: EntityIdSchema,
+  tournaments: z.array(PrototypeTournamentSchema),
+});
+export type ListTournamentsResponse = z.infer<typeof ListTournamentsResponseSchema>;
+export const CreateTournamentResponseSchema = z.object({ tournament: PrototypeTournamentSchema });
+export type CreateTournamentResponse = z.infer<typeof CreateTournamentResponseSchema>;
+export const PromoteTournamentRequestSchema = z.object({
+  candidateId: EntityIdSchema,
+  commitMessage: NonEmptyStringSchema.optional(),
+  highRiskFuseAck: z.boolean().optional(),
+  highRiskFuseFingerprint: NonEmptyStringSchema.optional(),
+});
+export type PromoteTournamentRequest = z.infer<typeof PromoteTournamentRequestSchema>;
+export const PromoteTournamentResponseSchema = z.object({
+  tournament: PrototypeTournamentSchema,
+  promotedCandidateId: EntityIdSchema,
+  mergedCommit: NonEmptyStringSchema,
+  targetBranch: NonEmptyStringSchema,
+  recordedDecisionCount: NonNegativeSafeIntSchema,
+});
+export type PromoteTournamentResponse = z.infer<typeof PromoteTournamentResponseSchema>;
+export const DiscardTournamentRequestSchema = z.object({ reason: NonEmptyStringSchema.optional() });
+export type DiscardTournamentRequest = z.infer<typeof DiscardTournamentRequestSchema>;
+export const DiscardTournamentResponseSchema = z.object({
+  tournament: PrototypeTournamentSchema,
+  cleanedWorktreePaths: z.array(NonEmptyStringSchema),
+});
+export type DiscardTournamentResponse = z.infer<typeof DiscardTournamentResponseSchema>;
