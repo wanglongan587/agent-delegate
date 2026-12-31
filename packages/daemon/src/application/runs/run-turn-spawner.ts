@@ -293,7 +293,7 @@ export async function mountAndBuildRunRecord(params: {
     ...(shouldInjectFileCitation ? [FILE_CITATION_RULE] : []),
     ...(shouldInjectCodexReadonlyGuidance
       ? [
-          'This session runs in strict read-only mode where shell commands are disabled. To inspect workspace files, call the built-in MCP tool `read_review_file({ path, startLine, endLine })` directly with workspace-relative paths instead of invoking shell/PowerShell commands.',
+          'This session runs in strict read-only mode where shell commands are disabled. To inspect or locate workspace files, call the built-in MCP tools `read_review_file({ path, startLine, endLine })` and `search_workspace_readonly({ query, subPath })` directly with workspace-relative paths instead of invoking shell/PowerShell commands.',
         ]
       : []),
   ];

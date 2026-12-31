@@ -4,11 +4,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { READONLY_MCP_TOOLS, type ReadReviewFileInput } from '@agent-delegate/contracts';
+import {
+  READONLY_MCP_TOOLS,
+  type ReadReviewFileInput,
+  type SearchWorkspaceReadonlyInput,
+} from '@agent-delegate/contracts';
 import { SqliteStore } from '../../sqlite/index.js';
 import { nodeLocalFs } from '../../local-fs/node-local-fs.js';
 import { resolveAllowedMcpToolsForRole } from '../../../domain/runs/run-policy.js';
-import { readReviewFile } from '../../../application/plans/readonly-file-reader.js';
+import {
+  readReviewFile,
+  searchWorkspaceReadonly,
+} from '../../../application/plans/readonly-file-reader.js';
 import { type ActiveMcpSession, McpPermissionServer } from './mcp-permission-server.js';
 import { PermissionBroker } from './permission-broker.js';
 import { evaluatePermissionPolicy } from './permission-policy.js';
@@ -21,6 +28,7 @@ describe('MCP read-only file tool exposure and bash/edit hard denial', () => {
       disableAllTools: false,
     });
     assert.ok(roExecutor?.includes(READONLY_MCP_TOOLS.READ_REVIEW_FILE));
+    assert.ok(roExecutor?.includes(READONLY_MCP_TOOLS.SEARCH_WORKSPACE_READONLY));
 
     const roPlanner = resolveAllowedMcpToolsForRole('planner', undefined, {
       readOnly: true,
@@ -72,6 +80,10 @@ describe('MCP read-only file tool exposure and bash/edit hard denial', () => {
     mcp.setPlannerToolHandlers({
       readReviewFile: async (input: ReadReviewFileInput, session: ActiveMcpSession) =>
         readReviewFile({ localFs: nodeLocalFs }, input, session),
+      searchWorkspaceReadonly: async (
+        input: SearchWorkspaceReadonlyInput,
+        session: ActiveMcpSession,
+      ) => searchWorkspaceReadonly({ localFs: nodeLocalFs }, input, session),
     } as never);
 
     const roAllowed = resolveAllowedMcpToolsForRole('executor', undefined, {
@@ -132,6 +144,7 @@ describe('MCP read-only file tool exposure and bash/edit hard denial', () => {
           await rpc(roTok, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
         ).result?.tools?.map((t) => t.name) ?? [];
       assert.ok(roList.includes('read_review_file'));
+      assert.ok(roList.includes('search_workspace_readonly'));
 
       const readRes = await rpc(roTok, {
         jsonrpc: '2.0',

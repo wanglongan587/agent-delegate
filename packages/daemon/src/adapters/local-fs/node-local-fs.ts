@@ -19,6 +19,13 @@ export const nodeLocalFs: LocalFsPort = {
     fs.accessSync(targetPath, fs.constants.R_OK | fs.constants.X_OK),
   readFileUtf8: (targetPath) => fs.readFileSync(targetPath, 'utf8'),
   readFileBuffer: (targetPath) => fs.readFileSync(targetPath),
+  readDirEntries: (dirPath) =>
+    fs.readdirSync(dirPath, { withFileTypes: true }).map((entry) => ({
+      name: entry.name,
+      isFile: entry.isFile(),
+      isDirectory: entry.isDirectory(),
+      isSymbolicLink: entry.isSymbolicLink(),
+    })),
   unlink: (targetPath) => fs.unlinkSync(targetPath),
   mkdirRecursive: (dirPath) => {
     fs.mkdirSync(dirPath, { recursive: true });

@@ -8,7 +8,7 @@ import { assessReview, repairReview, repairScope } from './review-repair.js';
 import { beginStep, closeStep, combinedFiles, currentStep } from './delegation-checkpoint.js';
 import type { DelegationStep } from '../../ports/delegation.js';
 import { completeLocalReview } from './local-delegation-review.js';
-import { independentReview } from './independent-review.js';
+import { buildVerificationReviewContext, independentReview } from './independent-review.js';
 import { changeDigest } from './delegation-record.js';
 import { matchesSource, reviewCandidates } from '../routing/delegation-policy.js';
 import { consumePendingForkMarker } from './direct-session-fork.js';
@@ -362,6 +362,13 @@ export async function executeDirectSpecialistTurnImpl(
           : (input.req.message?.content ?? 'Continue.');
   const skillIds = input.req.skillIds ?? input.req.message?.metadata.mentionedSkillIds ?? [];
   const workspaceBound = effectiveCwd !== undefined;
+  const hasReadReviewFileTool = directReadOnly && workspaceBound;
+  const verificationReviewContext = buildVerificationReviewContext(
+    managed,
+    input.req.isVerificationTurn,
+    effectiveReceipt,
+    taskMessages,
+  );
 
   const runDirectAttempt = async (
     prompt: string,
@@ -404,6 +411,9 @@ export async function executeDirectSpecialistTurnImpl(
         },
         {
           mcpSessionRole: 'executor',
+          ...(verificationReviewContext !== undefined
+            ? { reviewContext: verificationReviewContext }
+            : {}),
           onProcessSpawned: (info) => {
             if (step && ctx.isStoreOpen())
               ctx.ledger?.advance(step, { processId: info.processRunId });
@@ -449,6 +459,8 @@ export async function executeDirectSpecialistTurnImpl(
           effectiveCwd,
           effectiveReceipt,
           taskMessages,
+          'review',
+          { hasReadReviewFileTool },
         )
       : '';
   if (isCancelled()) return;

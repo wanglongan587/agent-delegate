@@ -7,7 +7,12 @@ import { READ_REVIEW_FILE_MAX_LINES } from '@agent-delegate/contracts';
 import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import type { ActiveMcpSessionPort } from '../../ports/runtime.js';
 import { changeDigest } from './delegation-record.js';
-import { readReviewFile, type ReadonlyFileReadAuditEntry } from './readonly-file-reader.js';
+import {
+  readBoundedFileSnapshot,
+  readReviewFile,
+  searchWorkspaceReadonly,
+  type ReadonlyFileReadAuditEntry,
+} from './readonly-file-reader.js';
 
 function makeSession(
   overrides: Partial<ActiveMcpSessionPort> & { cwd: string },
@@ -226,6 +231,41 @@ describe('application/plans/readonly-file-reader', () => {
         /changeDigest|drift/i,
       );
       assert.equal(audits.at(-1)?.reason, 'change_digest_drift');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('supports bounded snapshot reads and literal read-only workspace search skipping sensitive paths', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-ro-search-'));
+    try {
+      const ws = path.join(tmp, 'ws');
+      fs.mkdirSync(path.join(ws, 'src'), { recursive: true });
+      fs.mkdirSync(path.join(ws, 'node_modules', 'pkg'), { recursive: true });
+      fs.writeFileSync(
+        path.join(ws, 'src', 'a.ts'),
+        'export const findMe = "ok";\nconst secret = "tok_secret_session_value_999"; findMe;\n',
+        'utf8',
+      );
+      fs.writeFileSync(path.join(ws, '.env'), 'findMe=env_secret\n', 'utf8');
+      fs.writeFileSync(path.join(ws, 'daemon_token'), 'findMe=tok\n', 'utf8');
+      fs.writeFileSync(path.join(ws, 'node_modules', 'pkg', 'x.js'), 'findMe\n', 'utf8');
+
+      const snap = readBoundedFileSnapshot(nodeLocalFs, ws, 'src/a.ts', 40);
+      assert.ok(snap !== null);
+      assert.equal(snap.truncated, true);
+      assert.equal(snap.totalLines, 2);
+      assert.equal(readBoundedFileSnapshot(nodeLocalFs, ws, '.env', 1000), null);
+
+      const session = makeSession({ cwd: ws });
+      const res = searchWorkspaceReadonly(
+        { localFs: nodeLocalFs },
+        { query: 'findMe', maxResults: 10, caseSensitive: true },
+        session,
+      );
+      assert.equal(res.matches.length, 2);
+      assert.ok(res.matches.every((m) => m.path === 'src/a.ts'));
+      assert.doesNotMatch(JSON.stringify(res), /env_secret|tok_secret_session_value_999/);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
