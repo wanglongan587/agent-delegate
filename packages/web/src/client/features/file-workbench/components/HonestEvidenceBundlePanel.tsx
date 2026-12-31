@@ -35,7 +35,7 @@ export function HonestEvidenceBundlePanel({
         <div className="v6-artifact-title">机器验证证据包 · {plan.title}</div>
         {taskKind !== null ? <span className="chip mono">{taskKind}</span> : null}
       </div>
-      <ul className="v6-evidence-gates" aria-label="五道机器验证证据">
+      <ul className="v6-evidence-gates" aria-label="机器验证证据（含可选浏览器回执）">
         {gates.map((gate) => (
           <li key={gate.id} className="v6-evidence-gate" data-gate-id={gate.id}>
             <div className="v6-evidence-gate__row">

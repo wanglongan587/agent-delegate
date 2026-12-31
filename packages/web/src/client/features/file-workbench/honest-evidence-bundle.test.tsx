@@ -140,6 +140,7 @@ describe('HonestEvidenceBundlePanel', () => {
         'Holdout-Passed',
         'Characterization-Matched',
         'Cross-Family Approved',
+        'Browser-Verified',
       ]) {
         assert.equal(res.text.includes(g), false);
       }
@@ -238,6 +239,109 @@ describe('HonestEvidenceBundlePanel', () => {
       }
     } finally {
       await res.cleanup();
+    }
+  });
+
+  it('renders optional browserReceipt honestly across passed, failed, skipped, and not_run states', async () => {
+    const baseEv = {
+      taskKind: 'feature' as const,
+      redCheck: {
+        status: 'passed' as const,
+        taskKind: 'feature' as const,
+        baseRef: 'abc',
+        testFiles: [],
+        inlineSkippedFiles: [],
+        exitCode: 1,
+        reason: 'Red ok',
+        outputTail: '',
+      },
+      holdoutSuite: {
+        status: 'not_run' as const,
+        suiteDir: null,
+        exitCode: null,
+        reason: 'None',
+        outputTail: '',
+      },
+      characterization: {
+        status: 'not_run' as const,
+        baselineDir: null,
+        totalSnapshots: 0,
+        mismatches: [],
+        reason: 'None',
+      },
+      recordedAt: ISO,
+    };
+    const baseBr = {
+      targetUrl: 'http://127.0.0.1:4123/',
+      route: '/',
+      consoleErrorCount: 0,
+      pageErrorCount: 0,
+      httpErrorCount: 0,
+      screenshot: null,
+      durationMs: 10,
+    };
+    const cases = [
+      {
+        br: {
+          ...baseBr,
+          status: 'passed' as const,
+          route: '/inbox',
+          reason: 'Clean',
+          screenshot: {
+            baselinePath: 'b.png',
+            actualPath: 'a.png',
+            diffPath: null,
+            mismatchRatio: 0.0025,
+            diffPixels: 10,
+            totalPixels: 4000,
+            threshold: 0.01,
+            sha256: 'abc',
+            width: 80,
+            height: 50,
+            bytes: 1200,
+          },
+        },
+        expect: ['Browser-Verified', 'console 0 / page 0 / HTTP≥400 0 · 差异 0.25%'],
+      },
+      {
+        br: {
+          ...baseBr,
+          status: 'failed' as const,
+          consoleErrorCount: 2,
+          pageErrorCount: 1,
+          reason: '2 console error(s); 1 pageerror(s)',
+        },
+        expect: ['Failed', '2 console error(s)'],
+      },
+      {
+        br: { ...baseBr, status: 'skipped' as const, reason: 'No headless browser executable' },
+        expect: ['Skipped', 'No headless browser executable'],
+      },
+    ];
+    for (const tc of cases) {
+      const plan = mkPlan({ verificationEvidence: { ...baseEv, browserReceipt: tc.br } });
+      const res = await renderTab(
+        createElement(EvidenceArtifactsTab, {
+          isRoom: false,
+          workspaceId: 'ws_eb',
+          channelId: 'ch_eb',
+          cards: [sampleCard],
+          plan,
+          detail: {
+            plan,
+            subtasks: [mkSub()],
+            runs: [mkRun()],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          },
+        }),
+      );
+      try {
+        for (const tok of tc.expect) assert.ok(res.text.includes(tok), tok);
+        if (tc.br.status !== 'passed') assert.equal(res.text.includes('Browser-Verified'), false);
+      } finally {
+        await res.cleanup();
+      }
     }
   });
 });

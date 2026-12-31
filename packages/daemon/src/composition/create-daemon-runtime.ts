@@ -468,6 +468,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     diffRevert,
     orchestrator,
     plans,
+    env,
   });
 
   const envelopeRunner = new DeltaEnvelopeRunner({

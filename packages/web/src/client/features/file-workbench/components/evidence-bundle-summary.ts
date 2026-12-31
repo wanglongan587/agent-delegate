@@ -8,7 +8,13 @@ import type {
 import { getLatestSubtaskRun, verifyStatusSummary } from '../../../shared/lib/merge-gate.js';
 
 interface HonestEvidenceGateRow {
-  readonly id: 'verify' | 'red_check' | 'holdout' | 'characterization' | 'adversarial_review';
+  readonly id:
+    | 'verify'
+    | 'red_check'
+    | 'holdout'
+    | 'characterization'
+    | 'adversarial_review'
+    | 'browser_receipt';
   readonly label: string;
   readonly status: VerificationGateStatus;
   readonly statusLabel: string;
@@ -38,6 +44,8 @@ export function deriveHonestEvidenceGates(
   const charSt = ev?.characterization.status ?? 'not_run';
   const adv = ev?.adversarialReview;
   const advSt = adv?.status ?? 'not_run';
+  const br = ev?.browserReceipt;
+  const brSt = br?.status ?? 'not_run';
   const ch = ev?.characterization;
   const charDetail = !ch
     ? '未运行特征快照比对'
@@ -51,6 +59,15 @@ export function deriveHonestEvidenceGates(
     : adv.status === 'passed' && adv.reviewerFamilies.length > 0
       ? `家族 ${adv.reviewerFamilies.join(' + ')} · Round ${adv.round}${adv.earlyStopped ? '（early-stop）' : ''}`
       : adv.summary || '未运行跨家族对抗审阅';
+  const brDiff =
+    br?.screenshot?.mismatchRatio !== null && br?.screenshot?.mismatchRatio !== undefined
+      ? ` · 差异 ${(br.screenshot.mismatchRatio * 100).toFixed(2)}%`
+      : '';
+  const brDetail = !br
+    ? '未启用可选无头浏览器回执'
+    : br.status === 'passed'
+      ? `console ${br.consoleErrorCount} / page ${br.pageErrorCount} / HTTP≥400 ${br.httpErrorCount}${brDiff}`
+      : br.reason || '未启用可选无头浏览器回执';
   return [
     {
       id: 'verify',
@@ -86,6 +103,13 @@ export function deriveHonestEvidenceGates(
       status: advSt,
       statusLabel: labelFor(advSt, 'Cross-Family Approved'),
       detail: advDetail,
+    },
+    {
+      id: 'browser_receipt',
+      label: '浏览器回执',
+      status: brSt,
+      statusLabel: labelFor(brSt, 'Browser-Verified'),
+      detail: brDetail,
     },
   ];
 }
