@@ -506,6 +506,46 @@ describe('T15 assets and isolation arguments', () => {
       '--tools',
       'read,grep,find,ls,mcp__agent_delegate__list_roster_agents',
     ]);
+
+    const roMcpReq = {
+      ...req,
+      readOnly: true,
+      allowedMcpTools: [
+        'read_review_file',
+        'mcp__agent-delegate__read_review_file',
+        'mcp__agent_delegate__read_review_file',
+      ],
+    };
+    const roPlan = buildPiTurnPlan(roMcpReq, { env: {} });
+    assert.equal(roPlan.args.includes('--no-mcp'), true);
+    assert.equal(roPlan.args[roPlan.args.indexOf('--tools') + 1], 'read,grep,find,ls');
+
+    const roRpcNoMcp = buildPiRpcArgs(
+      roMcpReq,
+      roPlan,
+      { noContextFiles: true, noApprove: true, builtinMcp: true },
+      hook,
+      { enableMcp: false },
+    );
+    assert.equal(roRpcNoMcp.includes('--no-mcp'), true);
+    assert.equal(roRpcNoMcp[roRpcNoMcp.indexOf('--tools') + 1], 'read,grep,find,ls');
+
+    const roRpcWithMcp = buildPiRpcArgs(
+      roMcpReq,
+      roPlan,
+      { noContextFiles: true, noApprove: true, builtinMcp: true },
+      hook,
+      { enableMcp: true },
+    );
+    assert.equal(roRpcWithMcp.includes('--no-mcp'), false);
+    assert.deepEqual(
+      roRpcWithMcp.flatMap((a, i) => (a === '-e' ? [roRpcWithMcp[i + 1]!] : [])),
+      ['builtin:mcp', hook],
+    );
+    assert.equal(
+      roRpcWithMcp[roRpcWithMcp.indexOf('--tools') + 1],
+      'read,grep,find,ls,mcp__agent-delegate__read_review_file,mcp__agent_delegate__read_review_file',
+    );
   });
 });
 
