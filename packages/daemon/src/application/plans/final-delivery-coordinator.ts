@@ -28,7 +28,7 @@ import type {
   WorkspacesRepositoryPort,
 } from '../../ports/repositories.js';
 import type { EventBusFullPort } from '../../ports/runtime.js';
-import type { VerificationRunnerPort } from '../../ports/verification.js';
+import type { BrowserReceiptRunnerPort, VerificationRunnerPort } from '../../ports/verification.js';
 import type { WorktreeManagerPort } from '../../ports/worktree.js';
 import type { IntegrationVerifyGatePort } from '../../ports/worktree-isolation.js';
 import {
@@ -46,7 +46,8 @@ type FinalDeliveryBlockedCode =
   | 'HOLDOUT_SUITE_FAILED'
   | 'CHARACTERIZATION_MISMATCH'
   | 'ADVERSARIAL_REVIEW_REJECTED'
-  | 'ADVERSARIAL_REVIEW_ESCALATED';
+  | 'ADVERSARIAL_REVIEW_ESCALATED'
+  | 'BROWSER_RECEIPT_FAILED';
 
 class FinalDeliveryBlockedError extends Error {
   constructor(
@@ -74,6 +75,7 @@ interface FinalDeliveryCoordinatorDeps {
   readonly worktreeManager: WorktreeManagerPort;
   readonly integrationVerifyGate?: IntegrationVerifyGatePort;
   readonly verificationRunner?: VerificationRunnerPort;
+  readonly browserReceiptRunner?: BrowserReceiptRunnerPort;
   readonly reviewMounter?: Pick<
     import('../../ports/session-overlay.js').SessionOverlayFullPort,
     'captureWorkspaceBaseline' | 'verifyAllowPaths'
@@ -142,7 +144,8 @@ async function runPlanVerificationGates(
   const runner =
     deps.verificationRunner ??
     (typeof wm.runRedCheck === 'function' ? (wm as VerificationRunnerPort) : undefined);
-  if (!runner) return undefined;
+  const brRunner = deps.browserReceiptRunner;
+  if (!runner && !brRunner) return undefined;
   const failIf = <T extends { status: string; reason: string }>(
     r: T,
     c: FinalDeliveryBlockedCode,
@@ -159,67 +162,94 @@ async function runPlanVerificationGates(
   };
   const iw = plan.integrationWorktreePath;
   const baseRef = plan.dirtySnapshotCommit ?? plan.baseRef;
-  let redRes: Awaited<ReturnType<VerificationRunnerPort['runRedCheck']>>;
-  if (isWt && iw && baseRef && plan.integrationBranch) {
-    const stat = await deps.worktreeManager.getPlanDiff({
-      repoPath,
-      integrationWorktreePath: iw,
-      baseRef: plan.baseRef!,
-      dirtySnapshotCommit: plan.dirtySnapshotCommit,
-      integrationBranch: plan.integrationBranch,
-      statOnly: true,
-    });
-    redRes = await runner.runRedCheck({
-      planId: plan.id,
-      title: plan.title,
-      summary: plan.summary,
-      repoPath,
-      integrationWorktreePath: iw,
-      baseRef,
-      headRef: plan.integrationBranch,
-      changedPaths: stat.files.map((f) => f.path),
-      verifyCommand,
-      worktreeInclude,
-      workspaceId: plan.workspaceId,
-    });
-    failIf(redRes.receipt, 'RED_CHECK_FAILED', 'red_check_failed', 'Red Check blocked');
-  } else {
-    const taskKind = classifyVerificationTask({
-      title: plan.title,
-      summary: plan.summary,
-      changedPaths: [],
-    });
-    redRes = {
-      taskKind,
-      receipt: RedCheckReceiptSchema.parse({
-        status: 'not_run',
-        taskKind,
-        reason: 'Non-worktree plan.',
-      }),
-    };
-  }
   const req = {
     planId: plan.id,
     workspaceId: plan.workspaceId,
     integrationWorktreePath: isWt && iw ? iw : repoPath,
   };
-  const holdoutSuite = failIf(
-    await runner.runHoldoutSuite(req),
-    'HOLDOUT_SUITE_FAILED',
-    'holdout_suite_failed',
-    'Holdout failed',
-  );
-  const characterization = failIf(
-    await runner.runCharacterization(req),
-    'CHARACTERIZATION_MISMATCH',
-    'characterization_mismatch',
-    'Characterization mismatch',
-  );
+  let taskKind = classifyVerificationTask({
+    title: plan.title,
+    summary: plan.summary,
+    changedPaths: [],
+  });
+  let redCheck = RedCheckReceiptSchema.parse({
+    status: 'not_run',
+    taskKind,
+    baseRef: baseRef ?? null,
+    reason: runner ? 'Non-worktree plan.' : 'Verification runner not configured.',
+  });
+  let holdoutSuite: VerificationEvidenceBundle['holdoutSuite'] = {
+    status: 'not_run',
+    suiteDir: null,
+    exitCode: null,
+    reason: 'Verification runner not configured.',
+    outputTail: '',
+  };
+  let characterization: VerificationEvidenceBundle['characterization'] = {
+    status: 'not_run',
+    baselineDir: null,
+    totalSnapshots: 0,
+    mismatches: [],
+    reason: 'Verification runner not configured.',
+  };
+  if (runner) {
+    if (isWt && iw && baseRef && plan.integrationBranch) {
+      const stat = await deps.worktreeManager.getPlanDiff({
+        repoPath,
+        integrationWorktreePath: iw,
+        baseRef: plan.baseRef!,
+        dirtySnapshotCommit: plan.dirtySnapshotCommit,
+        integrationBranch: plan.integrationBranch,
+        statOnly: true,
+      });
+      const redRes = await runner.runRedCheck({
+        planId: plan.id,
+        title: plan.title,
+        summary: plan.summary,
+        repoPath,
+        integrationWorktreePath: iw,
+        baseRef,
+        headRef: plan.integrationBranch,
+        changedPaths: stat.files.map((f) => f.path),
+        verifyCommand,
+        worktreeInclude,
+        workspaceId: plan.workspaceId,
+      });
+      taskKind = redRes.taskKind;
+      redCheck = failIf(
+        redRes.receipt,
+        'RED_CHECK_FAILED',
+        'red_check_failed',
+        'Red Check blocked',
+      );
+    }
+    holdoutSuite = failIf(
+      await runner.runHoldoutSuite(req),
+      'HOLDOUT_SUITE_FAILED',
+      'holdout_suite_failed',
+      'Holdout failed',
+    );
+    characterization = failIf(
+      await runner.runCharacterization(req),
+      'CHARACTERIZATION_MISMATCH',
+      'characterization_mismatch',
+      'Characterization mismatch',
+    );
+  }
+  const browserReceipt = brRunner
+    ? failIf(
+        await brRunner.runBrowserReceipt(req),
+        'BROWSER_RECEIPT_FAILED',
+        'browser_receipt_failed',
+        'Browser receipt failed',
+      )
+    : undefined;
   return {
-    taskKind: redRes.taskKind,
-    redCheck: redRes.receipt,
+    taskKind,
+    redCheck,
     holdoutSuite,
     characterization,
+    ...(browserReceipt !== undefined ? { browserReceipt } : {}),
     recordedAt: now(),
   };
 }

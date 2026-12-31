@@ -71,12 +71,41 @@ export const AdversarialReviewReceiptSchema = z.object({
 });
 export type AdversarialReviewReceipt = z.infer<typeof AdversarialReviewReceiptSchema>;
 
+export const BrowserReceiptScreenshotSchema = z.object({
+  baselinePath: z.string().nullable().default(null),
+  actualPath: z.string().nullable().default(null),
+  diffPath: z.string().nullable().default(null),
+  mismatchRatio: z.number().min(0).max(1).nullable().default(null),
+  diffPixels: NonNegativeSafeIntSchema.nullable().default(null),
+  totalPixels: NonNegativeSafeIntSchema.nullable().default(null),
+  threshold: z.number().min(0).max(1).nullable().default(null),
+  sha256: z.string().nullable().default(null),
+  width: PositiveSafeIntSchema.nullable().default(null),
+  height: PositiveSafeIntSchema.nullable().default(null),
+  bytes: NonNegativeSafeIntSchema.nullable().default(null),
+});
+export type BrowserReceiptScreenshot = z.infer<typeof BrowserReceiptScreenshotSchema>;
+
+export const BrowserReceiptSchema = z.object({
+  status: VerificationGateStatusSchema,
+  targetUrl: z.string().nullable().default(null),
+  route: z.string().nullable().default(null),
+  consoleErrorCount: NonNegativeSafeIntSchema.default(0),
+  pageErrorCount: NonNegativeSafeIntSchema.default(0),
+  httpErrorCount: NonNegativeSafeIntSchema.default(0),
+  screenshot: BrowserReceiptScreenshotSchema.nullable().default(null),
+  reason: z.string(),
+  durationMs: NonNegativeSafeIntSchema.nullable().default(null),
+});
+export type BrowserReceipt = z.infer<typeof BrowserReceiptSchema>;
+
 export const VerificationEvidenceBundleSchema = z.object({
   taskKind: VerificationTaskKindSchema,
   redCheck: RedCheckReceiptSchema,
   holdoutSuite: HoldoutSuiteReceiptSchema,
   characterization: CharacterizationReceiptSchema,
   adversarialReview: AdversarialReviewReceiptSchema.optional(),
+  browserReceipt: BrowserReceiptSchema.optional(),
   recordedAt: IsoDateTimeSchema,
 });
 export type VerificationEvidenceBundle = z.infer<typeof VerificationEvidenceBundleSchema>;

@@ -13,6 +13,7 @@ import { nodeLocalFs } from '../adapters/local-fs/node-local-fs.js';
 import type { DriverRunService } from '../application/runs/index.js';
 import { createPlannerMcpToolHandlers } from '../transport/mcp/planner-mcp-tools.js';
 import type { ConfigureM5ServerContext } from './runtime-types.js';
+import { createConfiguredBrowserReceiptRunner } from './wire-browser-receipt.js';
 import { createColdStartReviewerInvoker } from './wire-drivers-and-workspaces.js';
 
 export function wireSpecDecisions(p: {
@@ -26,6 +27,7 @@ export function wireSpecDecisions(p: {
   readonly diffRevert: DiffRevertService;
   readonly orchestrator: DagOrchestrator;
   readonly plans: PlanService;
+  readonly env?: NodeJS.ProcessEnv;
 }) {
   const { ctx, diffRevert, worktreeSnapshots } = p;
   const r = ctx.store.repos;
@@ -94,6 +96,7 @@ export function wireSpecDecisions(p: {
       eventBus: ctx.eventBus,
       worktreeManager: p.worktreeManager,
       integrationVerifyGate: p.worktreeManager,
+      browserReceiptRunner: createConfiguredBrowserReceiptRunner(ctx.paths, p.env),
       reviewMounter: p.mounter,
       orchestrator: p.orchestrator,
       doctorService: p.doctor,

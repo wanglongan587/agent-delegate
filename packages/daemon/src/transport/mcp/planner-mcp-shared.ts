@@ -32,6 +32,7 @@ import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runti
 import type { DagOrchestrator } from '../../application/plans/dag-orchestrator.js';
 import type { ReadonlyFileReadAuditEntry } from '../../application/plans/readonly-file-reader.js';
 import type { LocalFsPort } from '../../ports/local-fs.js';
+import type { BrowserReceiptRunnerPort } from '../../ports/verification.js';
 import type { WorktreeManagerPort as WorktreeManager } from '../../ports/worktree.js';
 import type { IntegrationVerifyGatePort } from '../../ports/worktree-isolation.js';
 
@@ -61,6 +62,7 @@ export interface PlannerMcpToolsDeps {
   readonly eventBus: EventBus;
   readonly worktreeManager: WorktreeManager;
   readonly integrationVerifyGate?: IntegrationVerifyGatePort;
+  readonly browserReceiptRunner?: BrowserReceiptRunnerPort;
   readonly reviewMounter?: Pick<
     import('../../ports/session-overlay.js').SessionOverlayFullPort,
     'captureWorkspaceBaseline' | 'verifyAllowPaths'

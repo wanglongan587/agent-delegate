@@ -1,4 +1,5 @@
 import type {
+  BrowserReceipt,
   CharacterizationReceipt,
   HoldoutSuiteReceipt,
   RedCheckReceipt,
@@ -42,4 +43,17 @@ export interface VerificationRunnerPort {
   }>;
   runHoldoutSuite(input: RunHoldoutSuiteInput): Promise<HoldoutSuiteReceipt>;
   runCharacterization(input: RunCharacterizationInput): Promise<CharacterizationReceipt>;
+}
+
+export interface RunBrowserReceiptInput {
+  readonly planId: string;
+  readonly workspaceId: string;
+  readonly integrationWorktreePath: string;
+  readonly targetUrl?: string | null;
+  readonly route?: string | null;
+  readonly commandTimeoutMs?: number;
+}
+
+export interface BrowserReceiptRunnerPort {
+  runBrowserReceipt(input: RunBrowserReceiptInput): Promise<BrowserReceipt>;
 }

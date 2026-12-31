@@ -251,6 +251,42 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
         (stEv2 as { payload?: unknown })?.payload,
       ).verificationEvidence!;
       assert.equal(ev2.adversarialReview?.status, 'passed');
+
+      // Browser receipt gate blocks delivery on failure and persists passed receipt on success.
+      r.executionPlans.update('p', { status: 'running' });
+      const submitWithBr = (status: 'failed' | 'passed') =>
+        executeSubmitFinalDelivery(
+          {
+            ...deps,
+            browserReceiptRunner: {
+              runBrowserReceipt: async () => ({
+                status,
+                targetUrl: 'http://127.0.0.1:4123/',
+                route: '/',
+                consoleErrorCount: status === 'failed' ? 1 : 0,
+                pageErrorCount: 0,
+                httpErrorCount: 0,
+                screenshot: null,
+                reason:
+                  status === 'failed' ? '1 console error(s)' : '0 console/page/HTTP>=400 errors',
+                durationMs: 120,
+              }),
+            },
+          },
+          r.executionPlans.findById('p')!,
+          { summary: 'S3', verificationNotes: 'N3' },
+          () => '2026-12-30T00:00:02.000Z',
+          () => 'id3',
+        );
+      await assert.rejects(
+        () => submitWithBr('failed'),
+        (e: { code?: string }) => e.code === 'BROWSER_RECEIPT_FAILED',
+      );
+      assert.equal((await submitWithBr('passed')).status, 'ready_to_merge');
+      assert.equal(
+        r.executionPlans.findById('p')?.verificationEvidence?.browserReceipt?.status,
+        'passed',
+      );
     } finally {
       store.close();
     }
