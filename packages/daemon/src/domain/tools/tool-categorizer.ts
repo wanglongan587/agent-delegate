@@ -1,11 +1,13 @@
 import {
   PERMISSION_MCP_TOOL_NAME,
   PLANNER_MCP_TOOL_NAMES,
+  READONLY_MCP_TOOL_NAMES,
   type ToolCategory,
 } from '@agent-delegate/contracts';
 
 const BUILTIN_MCP_TOOL_SET: ReadonlySet<string> = new Set<string>([
   ...PLANNER_MCP_TOOL_NAMES,
+  ...READONLY_MCP_TOOL_NAMES,
   PERMISSION_MCP_TOOL_NAME,
   'mcp',
   'mcptoolcall',

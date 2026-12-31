@@ -174,7 +174,6 @@ export function buildPiTurnPlan(
     readOnly: req.readOnly,
     trustMode: req.trustMode,
     allowPaths: req.allowPaths,
-    ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
   });
 
   const flags = deps.supportedFlags ?? DEFAULT_PI_SUPPORTED_FLAGS;
@@ -309,7 +308,9 @@ export function buildPiRpcArgs(
     readOnly: req.readOnly,
     trustMode: req.trustMode,
     allowPaths: req.allowPaths,
-    ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
+    ...(opts?.enableMcp === true && req.allowedMcpTools !== undefined
+      ? { allowedMcpTools: req.allowedMcpTools }
+      : {}),
   });
   const skillArgs = normalizePiRpcSkillArgs(req.skillPaths);
   const mcpArgs = opts?.enableMcp === true ? ['-e', 'builtin:mcp'] : ['--no-mcp'];
@@ -421,7 +422,7 @@ export function computePiPoolFingerprint(opts: {
     readOnly: opts.req.readOnly,
     trustMode: opts.req.trustMode,
     allowPaths: opts.req.allowPaths,
-    ...(opts.req.allowedMcpTools !== undefined
+    ...(opts.enableMcp && opts.req.allowedMcpTools !== undefined
       ? { allowedMcpTools: opts.req.allowedMcpTools }
       : {}),
   });

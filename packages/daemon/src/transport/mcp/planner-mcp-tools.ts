@@ -1,4 +1,5 @@
 import { readTaskRecord } from '../../application/plans/executor-record.js';
+import { readReviewFile } from '../../application/plans/readonly-file-reader.js';
 import crypto from 'node:crypto';
 import type { PlannerMcpToolHandlersPort as PlannerMcpToolHandlers } from '../../ports/runtime.js';
 import {
@@ -32,5 +33,23 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
     delegateSubtask: (input, session) => handleDelegateSubtask(ctx, input, session),
     readTaskRecord: async (input, session) => readTaskRecord(deps, input, session),
     reportSubtaskImpediment: (input, session) => handleReportSubtaskImpediment(ctx, input, session),
+    ...(deps.localFs !== undefined
+      ? {
+          readReviewFile: async (input, session) =>
+            readReviewFile(
+              {
+                localFs: deps.localFs!,
+                ...(deps.onReadonlyFileAudit !== undefined
+                  ? { onAudit: deps.onReadonlyFileAudit }
+                  : {}),
+                ...(deps.getExtraSecrets !== undefined
+                  ? { getExtraSecrets: deps.getExtraSecrets }
+                  : {}),
+              },
+              input,
+              session,
+            ),
+        }
+      : {}),
   };
 }

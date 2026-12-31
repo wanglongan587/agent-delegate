@@ -8,8 +8,11 @@ import type {
   InspectSubtaskOutput,
   ListRosterAgentsInput,
   ListRosterAgentsOutput,
+  MessageChangedFileRef,
   ProposePlanInput,
   ProposePlanOutput,
+  ReadReviewFileInput,
+  ReadReviewFileOutput,
   ReportSubtaskImpedimentInput,
   ReportSubtaskImpedimentOutput,
   ReviewSubtaskInput,
@@ -77,6 +80,14 @@ export interface McpTrustContextPortInput {
   readonly allowedMcpTools?: readonly string[];
 }
 
+export interface McpReviewVerificationContextPort {
+  readonly isVerificationTurn: true;
+  readonly expectedChangeDigest: string;
+  readonly changedFiles: readonly MessageChangedFileRef[];
+  readonly reviewedRunId?: string | null;
+  readonly taskMessageId?: number | null;
+}
+
 export interface McpSessionRegistrationPortInput {
   readonly sessionId: string;
   readonly runId: string;
@@ -89,6 +100,7 @@ export interface McpSessionRegistrationPortInput {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: McpTrustContextPortInput;
+  readonly reviewContext?: McpReviewVerificationContextPort | null;
 }
 
 export interface McpSessionRunUpdatePortInput {
@@ -100,6 +112,7 @@ export interface McpSessionRunUpdatePortInput {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: McpTrustContextPortInput;
+  readonly reviewContext?: McpReviewVerificationContextPort | null;
 }
 
 export interface RegisteredMcpSessionPortSummary {
@@ -199,6 +212,7 @@ export interface ActiveMcpSessionPort {
   agentId: string | null;
   mcpSessionRole: McpSessionRole;
   trustContext?: McpTrustContextPortInput;
+  reviewContext?: McpReviewVerificationContextPort;
   readonly abortController: AbortController;
 }
 
@@ -239,4 +253,8 @@ export interface PlannerMcpToolHandlersPort {
     input: ReportSubtaskImpedimentInput,
     session: ActiveMcpSessionPort,
   ) => Promise<ReportSubtaskImpedimentOutput>;
+  readonly readReviewFile?: (
+    input: ReadReviewFileInput,
+    session: ActiveMcpSessionPort,
+  ) => Promise<ReadReviewFileOutput>;
 }

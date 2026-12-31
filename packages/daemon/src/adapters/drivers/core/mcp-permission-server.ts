@@ -16,6 +16,9 @@ import {
   PLANNER_MCP_TOOL_NAMES,
   type ProposePlanInput,
   type ProposePlanOutput,
+  READONLY_MCP_TOOL_NAMES,
+  type ReadReviewFileInput,
+  type ReadReviewFileOutput,
   type ReportSubtaskImpedimentInput,
   type ReportSubtaskImpedimentOutput,
   type ReviewSubtaskInput,
@@ -30,6 +33,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { assertSafeSessionId } from '../../../domain/runs/session-and-failure-policy.js';
+import type { McpReviewVerificationContextPort } from '../../../ports/runtime.js';
 import {
   compactMcpToolsListForAntigravity,
   createAntigravityToolsListRewriteResponse,
@@ -39,6 +43,7 @@ import {
   constantTimeEqualStrings,
   createWebJsonError,
   evaluateRestrictedPlannerToolGuard,
+  isReadonlyFileToolEligible,
   NodeJsonBodyError,
   readNodeJsonBody,
   writeNodeJsonError,
@@ -89,6 +94,10 @@ export interface PlannerMcpToolHandlers {
     input: ReportSubtaskImpedimentInput,
     session: ActiveMcpSession,
   ) => Promise<ReportSubtaskImpedimentOutput>;
+  readonly readReviewFile?: (
+    input: ReadReviewFileInput,
+    session: ActiveMcpSession,
+  ) => Promise<ReadReviewFileOutput>;
 }
 
 interface McpPermissionServerOptions {
@@ -113,6 +122,7 @@ interface McpSessionRegistration {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: PermissionPolicyContext;
+  readonly reviewContext?: McpReviewVerificationContextPort | null;
   readonly onEvent?: PermissionEventListener;
 }
 
@@ -125,6 +135,7 @@ interface McpSessionRunUpdate {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: PermissionPolicyContext;
+  readonly reviewContext?: McpReviewVerificationContextPort | null;
   readonly onEvent?: PermissionEventListener;
 }
 
@@ -147,6 +158,7 @@ export interface ActiveMcpSession {
   agentId: string | null;
   mcpSessionRole: McpSessionRole;
   trustContext?: PermissionPolicyContext;
+  reviewContext?: McpReviewVerificationContextPort;
   onEvent?: PermissionEventListener;
   readonly abortController: AbortController;
 }
@@ -245,6 +257,14 @@ export class McpPermissionServer {
     if (previous !== undefined) {
       previous.abortController.abort(new Error('Session MCP registration replaced.'));
     }
+    const resolvedReviewContext =
+      config.reviewContext !== undefined
+        ? (config.reviewContext ?? undefined)
+        : previous !== undefined &&
+            previous.runId === validRunId &&
+            previous.adapterId === validAdapterId
+          ? previous.reviewContext
+          : undefined;
 
     this.sessionsById.set(safeSessionId, {
       sessionId: safeSessionId,
@@ -258,6 +278,7 @@ export class McpPermissionServer {
       agentId: config.agentId ?? null,
       mcpSessionRole,
       ...(config.trustContext !== undefined ? { trustContext: config.trustContext } : {}),
+      ...(resolvedReviewContext !== undefined ? { reviewContext: resolvedReviewContext } : {}),
       ...(config.onEvent !== undefined ? { onEvent: config.onEvent } : {}),
       abortController: new AbortController(),
     });
@@ -291,6 +312,13 @@ export class McpPermissionServer {
     }
     if (update.trustContext !== undefined) {
       session.trustContext = update.trustContext;
+    }
+    if (update.reviewContext !== undefined) {
+      if (update.reviewContext === null) {
+        delete session.reviewContext;
+      } else {
+        session.reviewContext = update.reviewContext;
+      }
     }
     if (update.onEvent !== undefined) {
       session.onEvent = update.onEvent;
@@ -470,7 +498,15 @@ export class McpPermissionServer {
     }
     if (effectiveBody !== undefined) {
       const { mcpSessionRole: role, subtaskId } = session;
-      const guard = evaluateRestrictedPlannerToolGuard(effectiveBody, role, subtaskId);
+      const allowReadonly =
+        isReadonlyFileToolEligible(session.trustContext) &&
+        this.plannerToolHandlers?.readReviewFile !== undefined;
+      const guard = evaluateRestrictedPlannerToolGuard(
+        effectiveBody,
+        role,
+        subtaskId,
+        allowReadonly,
+      );
       if (guard.blocked) {
         const guardBody = JSON.stringify(guard.responsePayload);
         res.writeHead(200, {
@@ -580,7 +616,10 @@ export class McpPermissionServer {
     }
     if (guardBody !== undefined) {
       const { mcpSessionRole: role, subtaskId } = session;
-      const guard = evaluateRestrictedPlannerToolGuard(guardBody, role, subtaskId);
+      const allowReadonly =
+        isReadonlyFileToolEligible(session.trustContext) &&
+        this.plannerToolHandlers?.readReviewFile !== undefined;
+      const guard = evaluateRestrictedPlannerToolGuard(guardBody, role, subtaskId, allowReadonly);
       if (guard.blocked) {
         return new Response(JSON.stringify(guard.responsePayload), {
           status: 200,
@@ -642,16 +681,22 @@ export class McpPermissionServer {
   }
 
   private buildSessionScopes(session: ActiveMcpSession): string[] {
+    const scopes: string[] = [PERMISSION_MCP_TOOL_NAME];
     if (session.mcpSessionRole === 'planner') {
-      return [PERMISSION_MCP_TOOL_NAME, ...PLANNER_MCP_TOOL_NAMES];
-    }
-    if (
+      scopes.push(...PLANNER_MCP_TOOL_NAMES);
+    } else if (
       session.mcpSessionRole === 'executor' &&
       session.subtaskId !== null &&
       this.plannerToolHandlers?.reportSubtaskImpediment !== undefined
     ) {
-      return [PERMISSION_MCP_TOOL_NAME, ...EXECUTOR_MCP_TOOL_NAMES];
+      scopes.push(...EXECUTOR_MCP_TOOL_NAMES);
     }
-    return [PERMISSION_MCP_TOOL_NAME];
+    if (
+      isReadonlyFileToolEligible(session.trustContext) &&
+      this.plannerToolHandlers?.readReviewFile !== undefined
+    ) {
+      scopes.push(...READONLY_MCP_TOOL_NAMES);
+    }
+    return scopes;
   }
 }
