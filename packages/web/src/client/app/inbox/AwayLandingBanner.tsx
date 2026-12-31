@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react';
+import { hasBroBriefContent } from '../../shared/lib/inbox-model.js';
 import { useAppStore } from '../../shared/state/app-store.js';
 import { Button } from '../../shared/ui/index.js';
+import { BroBriefSummary } from './BroBriefSummary.js';
 import { useInboxStore } from './inbox-store.js';
 
 export function AwayLandingBanner(): ReactElement | null {
@@ -16,14 +18,18 @@ export function AwayLandingBanner(): ReactElement | null {
     return null;
   }
 
-  const hasNewBrief = brief !== null && brief.lines.length > 0;
+  const hasBro = hasBroBriefContent(brief?.bro);
+  const hasNewBrief = brief !== null && (brief.lines.length > 0 || hasBro);
   const headingText =
     brief !== null ? `离开 ${brief.awayMinutes} 分钟后返回` : '仍有待处理的阻塞事项';
-  const summaryText = hasNewBrief
-    ? brief.lines.map((line) => line.text).join(' · ')
-    : awaySince !== null
-      ? `离开期间没有新增变化，当前仍有 ${attentionCount} 项阻塞待办正在等你处理`
-      : `当前有 ${attentionCount} 项阻塞待办正在等你处理`;
+  const summaryText =
+    brief !== null && brief.lines.length > 0
+      ? brief.lines.map((line) => line.text).join(' · ')
+      : hasNewBrief
+        ? '/bro 晨会简报有需要关注的异常摘要'
+        : awaySince !== null
+          ? `离开期间没有新增变化，当前仍有 ${attentionCount} 项阻塞待办正在等你处理`
+          : `当前有 ${attentionCount} 项阻塞待办正在等你处理`;
 
   return (
     <section
@@ -36,6 +42,18 @@ export function AwayLandingBanner(): ReactElement | null {
         <span className="mark mark--attend" aria-hidden="true" />
         <strong>{headingText}</strong>
         <span className="muted">{summaryText}</span>
+        {hasBro ? (
+          <BroBriefSummary
+            bro={brief?.bro}
+            onOpenLessons={(wsId) => {
+              useAppStore.getState().requestGuardedAction(() => {
+                dismissAwayBanner();
+                useAppStore.getState().selectWorkspace(wsId);
+                useAppStore.getState().setActiveView('assets');
+              });
+            }}
+          />
+        ) : null}
       </div>
       <div className="away-landing-banner__actions">
         <Button

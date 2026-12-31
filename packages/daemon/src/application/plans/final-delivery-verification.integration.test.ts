@@ -220,6 +220,37 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
       ).verificationEvidence!;
       const statuses = [ev.redCheck, ev.holdoutSuite, ev.characterization].map((x) => x.status);
       assert.deepEqual(statuses, ['passed', 'passed', 'passed']);
+      assert.equal(ev.adversarialReview?.status, 'not_run');
+
+      r.rosterAgents.create({ id: 'rev', displayName: 'Reviewer', adapterId: 'codex' });
+      r.executionPlans.update('p', { status: 'running' });
+      evs.length = 0;
+      const submitWithRev = () =>
+        executeSubmitFinalDelivery(
+          {
+            ...deps,
+            invokeColdStartReviewer: async () => ({
+              rawText: JSON.stringify({ verdict: 'approved', blockers: [] }),
+            }),
+          },
+          r.executionPlans.findById('p')!,
+          { summary: 'S2', verificationNotes: 'N2' },
+          () => '2026-12-30T00:00:01.000Z',
+          () => 'id2',
+        );
+      assert.equal((await submitWithRev()).status, 'ready_to_merge');
+      const revPlan = r.executionPlans.findById('p')!;
+      assert.equal(revPlan.verificationEvidence?.adversarialReview?.status, 'passed');
+      assert.deepEqual(revPlan.verificationEvidence?.adversarialReview?.reviewerFamilies, [
+        'openai',
+      ]);
+      const stEv2 = evs.find(
+        (e) => (e as { event_type?: string }).event_type === 'plan.status_changed',
+      );
+      const ev2 = PlanStatusChangedPayloadSchema.parse(
+        (stEv2 as { payload?: unknown })?.payload,
+      ).verificationEvidence!;
+      assert.equal(ev2.adversarialReview?.status, 'passed');
     } finally {
       store.close();
     }

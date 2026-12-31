@@ -423,4 +423,32 @@
   .run-row--stalled {
     background: var(--bg-sidebar);
   }
+
+  .desk-brief__main {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .bro-brief__pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .bro-brief__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-code);
+  }
+  .bro-brief__pill--attend {
+    background: var(--sig-attend-soft);
+    color: var(--sig-attend-ink);
+  }
+  .bro-brief__pill--del {
+    background: var(--sig-del-soft);
+    color: var(--sig-del);
+  }
 }

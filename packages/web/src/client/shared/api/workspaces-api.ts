@@ -11,6 +11,7 @@ import type {
   GetWorkspaceFileContentQueryInput,
   GetWorkspaceFileTreeQueryInput,
   HealthResponse,
+  ListWorkspaceLessonsResponse,
   ListWorkspacesResponse,
   RestoreWorktreeSnapshotResponse,
   RuntimeStatusResponse,
@@ -20,6 +21,7 @@ import type {
   UpdateWorkspaceRequest,
   WorkspaceApplyRequestInput,
   WorkspaceApplyResponse,
+  WorkspaceLessonStatus,
   WorkspaceMemoryResponse,
   WorkspaceResponse,
   WorkspaceWorktreesResponse,
@@ -69,6 +71,16 @@ export function createWorkspacesAndRuntimeApi(transport: DaemonHttpTransport) {
     },
     listWorkspaces(): Promise<ListWorkspacesResponse> {
       return transport.request<ListWorkspacesResponse>('GET', '/api/workspaces');
+    },
+    listWorkspaceLessons(
+      workspaceId: string,
+      query?: { readonly status?: WorkspaceLessonStatus },
+    ): Promise<ListWorkspaceLessonsResponse> {
+      const qs = buildQueryString({ status: query?.status });
+      return transport.request<ListWorkspaceLessonsResponse>(
+        'GET',
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/lessons${qs}`,
+      );
     },
     createWorkspace(body: CreateWorkspaceInput): Promise<WorkspaceResponse> {
       return transport.request<WorkspaceResponse>('POST', '/api/workspaces', body);
