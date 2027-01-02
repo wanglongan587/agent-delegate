@@ -267,11 +267,15 @@ describe('consumeRunEventStream delta coalescing', () => {
       },
     );
 
+    let failsafeId: ReturnType<typeof setTimeout> | null = null;
     const failsafe = new Promise<never>((_, reject) => {
-      const id = setTimeout(() => reject(new Error('40ms coalesce timer did not fire')), 2000);
-      id.unref();
+      failsafeId = setTimeout(() => reject(new Error('40ms coalesce timer did not fire')), 2000);
     });
-    await Promise.race([timerFired, failsafe]);
+    try {
+      await Promise.race([timerFired, failsafe]);
+    } finally {
+      if (failsafeId !== null) clearTimeout(failsafeId);
+    }
     // Allow timer callback completion after the thrown publish error is caught.
     await new Promise((r) => setTimeout(r, 15));
 
