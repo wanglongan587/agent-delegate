@@ -175,6 +175,7 @@ export interface ChannelTurnQueuePayloadPort {
   dispatchedMessageId?: number | null;
 }
 export interface ChannelTurnQueueRowPort {
+  readonly legacyUnconfirmed?: boolean;
   readonly queueItemId: string;
   readonly workspaceId: string;
   readonly channelId: string;

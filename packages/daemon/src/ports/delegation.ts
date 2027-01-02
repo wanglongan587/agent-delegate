@@ -8,9 +8,16 @@ export interface DelegationStep {
   revision: number;
   receipt: TaskRoutingReceipt;
   cwd: string;
-  phase: 'writing' | 'verifying' | 'verified' | 'interrupted' | 'blocked' | 'repair';
+  phase:
+    'writing' | 'verify_ready' | 'verifying' | 'verified' | 'interrupted' | 'blocked' | 'repair';
   driverRunId?: string;
   processId?: string;
+  verifyPid?: number;
+  baseCommit?: string | null;
+  allowPaths?: string[];
+  unresolvedCalls?: string[];
+  awaitingReceipt?: boolean;
+  confirmedCalls?: string[];
   planId?: string;
   subtaskId?: string;
   verifyCommand?: string | null;
@@ -20,6 +27,7 @@ export interface DelegationStep {
   reason?: string;
 }
 export interface DelegationLedger {
+  previous?(channelId: string, slot: string, attempt: string): DelegationStep | undefined;
   list(channelId?: string): DelegationStep[];
   start(step: DelegationStep): boolean;
   advance(step: DelegationStep, patch: Partial<DelegationStep>): boolean;

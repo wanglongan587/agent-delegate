@@ -335,9 +335,9 @@ describe(
       const crashStore = new SqliteStore({ dbPath: path.join(stateDir, 'state.sqlite') });
       try {
         const existingMsgs = crashStore.repos.messages.listByChannel(channelId);
-        const preControlId =
-          existingMsgs.find((m) => m.senderType === 'user' && m.content === 'QA-I09-CONTROL')!.id -
-          1;
+        const controlId = existingMsgs.find(
+          (m) => m.senderType === 'user' && m.content === 'QA-I09-CONTROL',
+        )!.id;
         crashStore.repos.channelQueue.enqueue({
           queueItemId: 'q_crash_dup',
           workspaceId,
@@ -346,9 +346,10 @@ describe(
           createdAt: '2026-12-06T00:00:00.000Z',
         });
         crashStore.repos.channelQueue.markDispatching('q_crash_dup', {
-          afterMessageId: preControlId,
+          afterMessageId: controlId - 1,
           dispatchStartedAt: '2026-12-06T00:00:01.000Z',
         });
+        crashStore.repos.channelQueue.recordDispatchedMessage('q_crash_dup', controlId);
         crashStore.repos.channelQueue.enqueue({
           queueItemId: 'q_crash_next',
           workspaceId,

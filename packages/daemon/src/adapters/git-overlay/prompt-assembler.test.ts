@@ -17,6 +17,26 @@ function makeTempDir(prefix: string): string {
 }
 
 describe('adapters/git-overlay/prompt-assembler & SessionOverlay prompt budget', () => {
+  it('omits complete memory entries instead of sending truncated preferences', () => {
+    const tmp = makeTempDir('ad-atomic-memory-');
+    try {
+      const { paths } = initializeStateRoot(path.join(tmp, 'state'));
+      const result = assembleSystemPrompt({
+        statePaths: paths,
+        systemPromptPath: path.join(tmp, 'prompt.md'),
+        mountedSkills: [],
+        personaPrompt: 'X'.repeat(6400),
+        memoryBlocks: [
+          { name: 'oversized', atomic: true, contentMd: '偏好'.repeat(300) },
+          { name: 'short', atomic: true, contentMd: '中文回复' },
+        ],
+      });
+      assert.doesNotMatch(result.systemPromptContent, /oversized|偏好/);
+      assert.match(result.systemPromptContent, /中文回复/);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
   it('preserves sections under soft budget and appends On-Demand Reference Index for onDemandDocs and mountedSkills', async () => {
     const tmpBase = makeTempDir('ad-prompt-under-');
     try {

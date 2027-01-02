@@ -373,7 +373,7 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
   it('previews two model groups without creating roles and saves only the confirmed sources', async () => {
     const original = useAppStore.getState();
     const created: RosterAgent[] = [];
-    const saved: Parameters<typeof original.saveActiveRoutingGroup>[0][] = [];
+    const saved: Parameters<typeof original.saveRoutingTeam>[0][] = [];
     useAppStore.setState({
       driversModels: {
         ...sampleDriversModels,
@@ -397,7 +397,7 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
         created.push(a);
         return a;
       },
-      saveActiveRoutingGroup: async (input) => {
+      saveRoutingTeam: async (input) => {
         saved.push(input);
         return activeRoutingResp;
       },
@@ -423,12 +423,22 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       await flush();
       assert.equal(saved.length, 1);
       assert.equal(saved[0]?.workspaceId, sampleWs.id);
-      assert.equal(saved[0]?.classifierConfig?.sources?.length, 3);
-      assert.deepEqual(
-        saved[0]?.rules?.find((r) => r.id === 'team_test')?.targetRoleIds,
-        saved[0]?.candidateRolePoolIds,
+      assert.equal(created.length, 0, '角色须由服务端在保存分工事务中创建');
+      assert.deepEqual(saved[0]?.test, saved[0]?.execute);
+      assert.equal(saved[0]?.review[0]?.adapterId, 'codex');
+      assert.equal(saved[0]?.expectedRevision, 0);
+      assert.equal(saved[0]?.classifyWithSubscription, false);
+      const consent = dom.container.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+      assert.equal(consent.checked, false);
+      await dom.click(consent);
+      assert.equal(consent.checked, true);
+      await dom.setInputValue(
+        dom.container.querySelector<HTMLInputElement>('input[type=search]')!,
+        '',
       );
-      assert.equal(created.find((a) => a.permissionMode === 'readonly_review')?.adapterId, 'codex');
+      await selectField(dom, '开发、测试、快修首选', JSON.stringify(['codex', 'gpt-6.3-astra']));
+      assert.equal(consent.checked, false);
+      assert.equal(consent.disabled, true);
     } finally {
       await dom.cleanup();
       useAppStore.setState(original);
@@ -879,6 +889,23 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       assert.match(summary, /复核未完成/);
       assert.doesNotMatch(summary, /等待/);
       assert.equal(summary.split('gpt-6.3-astra').length, 2);
+      await dom.render(
+        createElement(TaskRoutingReceiptBar, {
+          receipt: {
+            ...verifyReceipt,
+            isVerificationTurn: false,
+            matchedRuleId: 'team_execute',
+            matchedRuleName: '开发与快修',
+            selectedRoleName: '开发与快修 · Pi · glm',
+            category: 'quick_edit',
+            reason: '只读解释',
+          },
+        }),
+      );
+      assert.equal(
+        dom.container.querySelector('.task-routing-receipt__pattern')?.textContent,
+        '只读分析',
+      );
     } finally {
       await dom.cleanup();
     }
@@ -1096,11 +1123,13 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
   });
 
   it('guards unsaved RoutingGroupEditor drafts across tab switches and navigation without clobbering MemoryRulesView dirty state', async () => {
+    let memoRequests = 0;
     let persistedGroup = activeRoutingResp.group;
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_routing',
       fetchImpl: async (url, init) => {
+        if (url.endsWith('/memo')) memoRequests++;
         if (
           url.includes('/api/routing-groups/active') &&
           (!init?.method || init.method === 'GET')
@@ -1213,6 +1242,8 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       );
       await flush(10);
 
+      assert.equal(memoRequests, 0, '委派入口不得加载角色备忘');
+      assert.equal(dom.container.querySelector('#routing-group-name'), null, '高级编辑器按需打开');
       const findTab = (label: string): HTMLButtonElement => {
         const btn = Array.from(dom.container.querySelectorAll('button[role="tab"]')).find(
           (el) => el.textContent?.trim() === label,
@@ -1221,6 +1252,13 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
         return btn;
       };
 
+      assert.deepEqual(
+        Array.from(dom.container.querySelectorAll('[role=tab]'), (el) => el.textContent),
+        ['委派', '记忆'],
+      );
+      const advanced = async () =>
+        dom.click(dom.container.querySelector('[data-act=advanced-routing]')!);
+      await advanced();
       // 1. Editing RoutingGroupEditor sets unsavedDraftSource = 'assets'
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
       const nameInput = dom.container.querySelector('#routing-group-name') as HTMLInputElement;
@@ -1229,7 +1267,7 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       assert.equal(useAppStore.getState().unsavedDraftSource, 'assets');
 
       // 2. Switching from "委派路由组" to "记忆与备忘" triggers UnsavedChangesDialog; staying keeps draft
-      await dom.click(findTab('记忆与备忘'));
+      await dom.click(findTab('记忆'));
       assert.ok(dom.container.querySelector('#unsaved-changes-dialog'));
       assert.equal(useAppStore.getState().assetsInitialTab, 'routing');
       await dom.click(dom.container.querySelector('#btn-unsaved-stay')!);
@@ -1254,14 +1292,15 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       await dom.click(dom.container.querySelector('#btn-unsaved-stay')!);
 
       // 4. Confirming discard when switching to "记忆与备忘" clears draft and unmounts cleanly (no zombie draft on return)
-      await dom.click(findTab('记忆与备忘'));
+      await dom.click(findTab('记忆'));
       assert.ok(dom.container.querySelector('#unsaved-changes-dialog'));
       await dom.click(dom.container.querySelector('#btn-unsaved-discard')!);
       assert.equal(useAppStore.getState().assetsInitialTab, 'memory');
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
       assert.equal(dom.container.querySelector('#routing-group-editor'), null);
 
-      await dom.click(findTab('委派路由组'));
+      await dom.click(findTab('委派'));
+      await advanced();
       await flush(8);
       assert.equal(
         (dom.container.querySelector('#routing-group-name') as HTMLInputElement).value,
@@ -1269,9 +1308,11 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       );
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
 
-      // 5. On "路由与记忆" (all), dirtying BOTH memory doc and routing group coordinates without clobbering
-      await dom.click(findTab('路由与记忆'));
+      await dom.click(findTab('记忆'));
+      assert.equal(memoRequests, 0);
+      await dom.click(dom.container.querySelector('[data-act=manual-memory]')!);
       await flush(8);
+      assert.equal(memoRequests, sampleAgents.length);
       const wsEditBtn = dom.container.querySelector(
         `button[data-edit-key="ws:${sampleWs.id}"]`,
       ) as HTMLButtonElement | null;
@@ -1284,44 +1325,15 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       await dom.setInputValue(wsEditor, '# Unsaved memory draft alongside routing\n');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'assets');
 
-      const nameInputAll = dom.container.querySelector('#routing-group-name') as HTMLInputElement;
-      await dom.setInputValue(nameInputAll, '保存后不覆盖记忆脏态');
-      assert.equal(useAppStore.getState().unsavedDraftSource, 'assets');
-
-      // Saving routing group clears routing dirty flag, but MUST keep unsavedDraftSource === 'assets' for dirty memory editor
-      await dom.click(dom.container.querySelector('[data-act="routing-save"]')!);
-      await flush(8);
-      assert.equal(persistedGroup.name, '保存后不覆盖记忆脏态');
-      assert.equal(
-        useAppStore.getState().unsavedDraftSource,
-        'assets',
-        'Saving RoutingGroupEditor must not clobber MemoryRulesView dirty memory draft',
-      );
-
-      // Re-dirty routing group, then switch "路由与记忆" -> "记忆与备忘" and discard routing draft:
-      // still-visible dirty memory editor MUST remain guarded!
-      await dom.setInputValue(
-        dom.container.querySelector('#routing-group-name') as HTMLInputElement,
-        '将被丢弃的路由改动',
-      );
-      await dom.click(findTab('记忆与备忘'));
-      assert.ok(dom.container.querySelector('#unsaved-changes-dialog'));
-      await dom.click(dom.container.querySelector('#btn-unsaved-discard')!);
-      assert.equal(useAppStore.getState().assetsInitialTab, 'memory');
-      assert.equal(
-        useAppStore.getState().unsavedDraftSource,
-        'assets',
-        'Discarding routing draft when switching to memory tab must preserve guard for still-dirty memory draft',
-      );
-
       // 6. Switching "记忆与备忘" -> "委派路由组" while memory draft is dirty is also guarded and clears draft on discard
-      await dom.click(findTab('委派路由组'));
+      await dom.click(findTab('委派'));
       assert.ok(dom.container.querySelector('#unsaved-changes-dialog'));
       await dom.click(dom.container.querySelector('#btn-unsaved-discard')!);
       assert.equal(useAppStore.getState().assetsInitialTab, 'routing');
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
 
-      await dom.click(findTab('记忆与备忘'));
+      await dom.click(findTab('记忆'));
+      await dom.click(dom.container.querySelector('[data-act=manual-memory]')!);
       await flush(8);
       assert.equal(
         dom.container.querySelector(`#assets-editor-ws-${sampleWs.id}`),
@@ -1331,7 +1343,8 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
 
       // 7. Reverting a routing edit back to the saved value clears dirty & unsavedDraftSource
-      await dom.click(findTab('委派路由组'));
+      await dom.click(findTab('委派'));
+      await advanced();
       await flush(8);
       const revertInput = dom.container.querySelector('#routing-group-name') as HTMLInputElement;
       await dom.setInputValue(revertInput, '临时改动后撤回');
@@ -1342,12 +1355,13 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
         null,
         'Reverting RoutingGroupEditor fields back to saved baseline must clear unsavedDraftSource',
       );
-      await dom.click(findTab('记忆与备忘'));
+      await dom.click(findTab('记忆'));
       assert.equal(dom.container.querySelector('#unsaved-changes-dialog'), null);
       assert.equal(useAppStore.getState().assetsInitialTab, 'memory');
 
       // 8. Dry-Run receipt "微调规则" & openRoutingStudio() on assets+routing MUST NOT pop discard dialog or desync guard
-      await dom.click(findTab('委派路由组'));
+      await dom.click(findTab('委派'));
+      await advanced();
       await flush(8);
       await dom.setInputValue(
         dom.container.querySelector('#routing-group-name') as HTMLInputElement,
@@ -1406,41 +1420,6 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
         useAppStore.getState().unsavedDraftSource,
         'assets',
         'Still-mounted dirty RoutingGroupEditor must re-sync unsavedDraftSource instead of silently losing guard',
-      );
-
-      // 10. Switching "路由与记忆" (all) -> "委派路由组" while BOTH memory and routing are dirty:
-      // prompts, discards memory draft cleanly, and preserves routing draft + guard
-      await dom.click(findTab('路由与记忆'));
-      await flush(8);
-      assert.equal(
-        (dom.container.querySelector('#routing-group-name') as HTMLInputElement).value,
-        '试算时未保存的名称',
-      );
-      await dom.click(dom.container.querySelector(`button[data-edit-key="ws:${sampleWs.id}"]`)!);
-      await dom.setInputValue(
-        dom.container.querySelector(`#assets-editor-ws-${sampleWs.id}`) as HTMLTextAreaElement,
-        '# Memory draft to be discarded on tab switch to routing\n',
-      );
-      await dom.click(findTab('委派路由组'));
-      assert.ok(dom.container.querySelector('#unsaved-changes-dialog'));
-      await dom.click(dom.container.querySelector('#btn-unsaved-discard')!);
-      await flush(6);
-      assert.equal(useAppStore.getState().assetsInitialTab, 'routing');
-      assert.equal(
-        useAppStore.getState().unsavedDraftSource,
-        'assets',
-        'Switching all -> routing after discarding memory draft must keep guard for still-dirty routing draft',
-      );
-      assert.equal(
-        (dom.container.querySelector('#routing-group-name') as HTMLInputElement).value,
-        '试算时未保存的名称',
-      );
-      await dom.click(findTab('路由与记忆'));
-      await flush(6);
-      assert.equal(
-        dom.container.querySelector(`#assets-editor-ws-${sampleWs.id}`),
-        null,
-        'Discarded memory draft must not resurrect when switching back to all',
       );
     } finally {
       await dom.cleanup();
@@ -1763,6 +1742,319 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       await flush(10);
       const modalAfterSave = globalThis.document.querySelector('.df-theater-modal');
       assert.ok(modalAfterSave?.querySelector('[data-node-id="cr"].is-review'));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+});
+
+async function selectField(dom: DomCtx, label: string, value: string) {
+  const field = dom.container.querySelector<HTMLSelectElement>(
+    'select[aria-label="' + label + '"]',
+  );
+  assert.ok(field, label);
+  await act(async () => {
+    field.value = value;
+    field.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+    await flush();
+  });
+}
+
+async function clickButton(dom: DomCtx, label: string) {
+  const button = Array.from(dom.container.querySelectorAll('button')).find(
+    (el) => el.textContent?.trim() === label,
+  );
+  assert.ok(button, label);
+  assert.equal(button.disabled, false, label);
+  await dom.click(button);
+}
+
+describe('委派与自动记忆', () => {
+  it('只提交所选项目的一个场景，保留第三个备选和来源顺序，支持恢复跟随', async () => {
+    const group = {
+      ...activeRoutingResp.group,
+      workspaceId: null,
+      classifierConfig: {
+        ...activeRoutingResp.group.classifierConfig,
+        sources: [
+          { roleId: 'one', adapterId: 'pi' as const, model: 'a' },
+          { roleId: 'two', adapterId: 'pi' as const, model: 'b' },
+          { roleId: 'three', adapterId: 'pi' as const, model: 'c' },
+          { roleId: 'four', adapterId: 'pi' as const, model: 'd' },
+        ],
+      },
+      rules: [
+        {
+          ...activeRoutingResp.group.rules[0]!,
+          id: 'team_test',
+          name: '执行测试',
+          targetRoleIds: ['one', 'two', 'three', 'four'],
+        },
+      ],
+    };
+    const library = {
+      groups: [group, { ...group, id: 'other', name: '节省额度' }],
+      selectedId: null,
+      defaultId: group.id,
+      version: 3,
+      overrides: [] as string[],
+      affectedWorkspaceIds: [sampleWs.id],
+    };
+    const snapshot = () => ({ group, library, inheritedFromGlobal: true, persisted: true });
+    const posted: unknown[] = [];
+    setSharedApiClient(
+      new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => 'test',
+        fetchImpl: async (url, init) => {
+          if (url.endsWith('/selection')) {
+            const input = JSON.parse(String(init?.body));
+            posted.push(input);
+            library.version++;
+            library.overrides = input.sources ? ['team_test'] : [];
+            return makeJsonResponse(200, snapshot());
+          }
+          if (url.endsWith('/roster-agents')) return makeJsonResponse(200, { agents: [] });
+          return makeJsonResponse(200, snapshot());
+        },
+      }),
+    );
+    useAppStore.setState({
+      activeView: 'assets',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: sampleWs.id,
+      driversModels: {
+        ...sampleDriversModels,
+        engines: [{ ...sampleDriversModels.engines[1]!, models: ['a', 'b', 'c', 'd', 'e'] }],
+      },
+    });
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement(MemoryRulesView));
+      await flush();
+      assert.equal(dom.container.querySelector('#routing-group-editor'), null);
+      await dom.click(dom.container.querySelector('.scheme-rule')!);
+      await selectField(dom, '执行测试首选', JSON.stringify(['pi', 'e']));
+      await clickButton(dom, '仅为本项目保存');
+      assert.deepEqual(posted[0], {
+        action: 'override',
+        workspaceId: sampleWs.id,
+        expectedRevision: 2,
+        expectedVersion: 3,
+        ruleId: 'team_test',
+        sources: ['e', 'b', 'c', 'd'].map((model) => ({ adapterId: 'pi', model })),
+      });
+      assert.match(dom.container.querySelector('.scheme-rule')?.textContent ?? '', /仅此项目/);
+      await dom.click(dom.container.querySelector('.scheme-rule')!);
+      await clickButton(dom, '恢复跟随方案');
+      assert.deepEqual(posted[1], {
+        action: 'override',
+        workspaceId: sampleWs.id,
+        expectedRevision: 2,
+        expectedVersion: 4,
+        ruleId: 'team_test',
+        targetRoleIds: null,
+      });
+      await selectField(dom, '新任务方案', 'other');
+      assert.deepEqual(posted[2], {
+        action: 'select',
+        workspaceId: sampleWs.id,
+        expectedRevision: 2,
+        expectedVersion: 5,
+        groupId: 'other',
+      });
+    } finally {
+      await dom.cleanup();
+    }
+  });
+  it('纠正和撤销记忆时核对版本，更换整理来源时清空计费确认和付费许可', async () => {
+    const source = {
+      roleId: 'worker',
+      adapterId: 'pi',
+      connectionId: 'connection1',
+      model: 'test',
+      billing: 'unknown',
+      authorized: false,
+      available: true,
+    };
+    const settings = {
+      version: 1,
+      enabled: true,
+      time: '03:00',
+      timeZone: 'Asia/Shanghai',
+      roleId: null,
+      billing: 'unknown',
+      allowPaid: false,
+    };
+    const entry = {
+      id: 'rule1',
+      version: 4,
+      content: '先给结论',
+      scope: 'global',
+      source: '用户纠正',
+      deleted: false,
+      canUndo: false,
+      updatedAt: now,
+      conflict: '先解释原理',
+    };
+    const posted: unknown[] = [];
+    setSharedApiClient(
+      new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => 'test',
+        fetchImpl: async (url, init) => {
+          assert.ok(url.endsWith('/automatic-memory'));
+          if (init?.method === 'POST') {
+            const input = JSON.parse(String(init.body));
+            posted.push(input);
+            if (input.action === 'edit') {
+              entry.scope = input.scope;
+              entry.canUndo = true;
+              entry.version++;
+            }
+            if (input.action === 'undo') {
+              entry.scope = 'global';
+              entry.canUndo = false;
+              entry.version++;
+            }
+          }
+          return makeJsonResponse(200, {
+            entries: [entry],
+            settings,
+            sources: [source],
+            lastRun: null,
+            nextRunAt: null,
+          });
+        },
+      }),
+    );
+    useAppStore.setState({
+      activeView: 'assets',
+      assetsInitialTab: 'memory',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: sampleWs.id,
+    });
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement(MemoryRulesView));
+      await flush();
+      assert.match(dom.container.textContent ?? '', /与现有记忆冲突/);
+      await clickButton(dom, '纠正');
+      await selectField(dom, '适用范围', 'workspace');
+      await clickButton(dom, '保存');
+      assert.deepEqual(posted[0], {
+        action: 'edit',
+        id: 'rule1',
+        scope: 'workspace',
+        expectedVersion: 4,
+        content: '先给结论',
+      });
+      await clickButton(dom, '撤销');
+      assert.deepEqual(posted[1], { action: 'undo', id: 'rule1', expectedVersion: 5 });
+      await clickButton(dom, '调整时间与模型');
+      await selectField(dom, '整理模型', 'worker');
+      await selectField(dom, '确认计费方式', 'metered');
+      const permit = dom.container.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+      assert.equal(permit.checked, false);
+      await dom.click(permit);
+      await selectField(dom, '整理模型', '');
+      await selectField(dom, '整理模型', 'worker');
+      assert.equal(dom.container.querySelector('input[type=checkbox]'), null);
+      await selectField(dom, '确认计费方式', 'subscription');
+      await clickButton(dom, '保存');
+      assert.deepEqual(posted[2], {
+        action: 'settings',
+        settings: { ...settings, roleId: 'worker', billing: 'subscription' },
+        source,
+      });
+    } finally {
+      await dom.cleanup();
+    }
+  });
+  it('即使复核通过，测试没有证据时一行进度仍待验证，切换、纠正均绑定原任务版本', async () => {
+    const data = {
+      tasks: [
+        {
+          taskId: 1,
+          title: '订单',
+          groupId: 'daily',
+          groupName: '日常开发',
+          revision: 2,
+          version: 1,
+        },
+        {
+          taskId: 2,
+          title: '导出',
+          groupId: 'daily',
+          groupName: '日常开发',
+          revision: 2,
+          version: 1,
+        },
+      ],
+      corrections: [],
+    };
+    const posted: unknown[] = [];
+    setSharedApiClient(
+      new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => 'test',
+        fetchImpl: async (url, init) => {
+          assert.ok(url.endsWith('/channels/demo/tasks'));
+          posted.push(JSON.parse(String(init?.body)));
+          return makeJsonResponse(200, {
+            ...data,
+            tasks: data.tasks.map((t) => ({ ...t, version: t.version + posted.length })),
+          });
+        },
+      }),
+    );
+    useChatStore.setState({
+      channelTasks: { demo: data },
+      messagesByChannel: {
+        demo: [
+          {
+            id: 1,
+            channelId: 'demo',
+            senderType: 'user',
+            senderAgentId: null,
+            createdAt: now,
+            content: '订单',
+            metadata: {},
+          },
+        ],
+      },
+    });
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(TaskRoutingReceiptBar, {
+          channelId: 'demo',
+          turnStatus: 'completed',
+          receipt: {
+            taskMessageId: 1,
+            selectedAdapterId: 'pi',
+            selectedModel: 'eco',
+            selectedRoleName: '执行',
+            requiresTests: true,
+            verification: 'unknown',
+            reviewState: 'approved',
+            handoffRunId: 'prior',
+            evidenceIds: [1],
+          } as TaskRoutingReceipt,
+        }),
+      );
+      const bar = dom.container.querySelector('.task-routing-receipt__bar')!;
+      assert.match(bar.textContent ?? '', /订单.*测试尚未确认.*切换备选/);
+      assert.doesNotMatch(bar.textContent ?? '', /通过/);
+      await dom.click(bar);
+      assert.match(dom.container.textContent ?? '', /接续运行 · prior/);
+      await clickButton(dom, '本任务也切换');
+      await selectField(dom, '纠正目标', '2');
+      await clickButton(dom, '纠正归属');
+      assert.deepEqual(posted, [
+        { action: 'switch', taskId: 1, expectedVersion: 1 },
+        { action: 'correct', taskId: 1, messageId: 1, targetTaskId: 2, expectedVersion: 2 },
+      ]);
     } finally {
       await dom.cleanup();
     }

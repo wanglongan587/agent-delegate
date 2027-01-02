@@ -1,13 +1,13 @@
+import { TaskBindings } from './task-bindings.js';
 import { randomUUID } from 'node:crypto';
 import {
   EntityIdSchema,
-  type RoutingRevisionSource,
+  type RoutingLibrary,
   type TaskRoutingClassifierConfig,
   type TaskRoutingGroup,
   type TaskRoutingGroupRevision,
   TaskRoutingGroupRevisionSchema,
   TaskRoutingGroupSchema,
-  type TaskRoutingRule,
 } from '@agent-delegate/contracts';
 import {
   expectInt,
@@ -17,20 +17,9 @@ import {
   type SqliteStoreLike,
 } from '../row-normalizer.js';
 
-export interface SaveTaskRoutingGroupInput {
-  readonly id?: string;
-  readonly workspaceId: string | null;
-  readonly name: string;
-  readonly note?: string;
-  readonly mainPlannerRoleId: string;
-  readonly fallbackPlannerRoleIds?: readonly string[];
-  readonly classifierConfig?: TaskRoutingClassifierConfig;
-  readonly candidateRolePoolIds?: readonly string[];
-  readonly rules?: readonly TaskRoutingRule[];
-  readonly revisionSource?: RoutingRevisionSource;
-  readonly revisionSummary?: string;
-  readonly updatedAt?: string;
-}
+import type { SaveTaskRoutingGroupInputPort as SaveTaskRoutingGroupInput } from '../../../ports/repositories-plans.js';
+import { DaemonServiceError } from '../../../ports/service-errors.js';
+type Overrides = Record<string, NonNullable<TaskRoutingClassifierConfig['sources']>>;
 
 const SELECT_ROUTING_GROUP_COLUMNS = `
   id, workspace_id, name, note, main_planner_role_id, fallback_planner_role_ids_json,
@@ -77,7 +66,10 @@ function mapRevisionRow(row: Record<string, unknown>): TaskRoutingGroupRevision 
 export class TaskRoutingGroupsRepository {
   private hasTableCache = false;
 
-  constructor(private readonly store: SqliteStoreLike) {}
+  readonly tasks: TaskBindings;
+  constructor(private readonly store: SqliteStoreLike) {
+    this.tasks = new TaskBindings(store);
+  }
 
   private hasTable(): boolean {
     if (this.hasTableCache) {
@@ -104,41 +96,153 @@ export class TaskRoutingGroupsRepository {
     return row === null ? null : mapRoutingGroupRow(row);
   }
 
-  findGlobal(): TaskRoutingGroup | null {
-    if (!this.hasTable()) {
-      return null;
-    }
-    const row = this.store.queryOne<Record<string, unknown>>(
-      `SELECT ${SELECT_ROUTING_GROUP_COLUMNS} FROM task_routing_groups WHERE workspace_id IS NULL LIMIT 1`,
-    );
-    return row === null ? null : mapRoutingGroupRow(row);
+  atomic<T>(fn: () => T) {
+    return this.store.withTransaction(fn);
   }
 
-  findByWorkspace(workspaceId: string): TaskRoutingGroup | null {
-    if (!this.hasTable()) {
-      return null;
-    }
-    const validWsId = EntityIdSchema.parse(workspaceId);
-    const row = this.store.queryOne<Record<string, unknown>>(
-      `SELECT ${SELECT_ROUTING_GROUP_COLUMNS} FROM task_routing_groups WHERE workspace_id = ? LIMIT 1`,
-      validWsId,
+  private selection(ws: string | null) {
+    const row = this.store.queryOne<{
+      group_id: string | null;
+      version: number;
+      overrides_json: string;
+    }>(
+      'SELECT group_id,version,overrides_json FROM routing_selections WHERE workspace_id IS ?',
+      ws,
     );
-    return row === null ? null : mapRoutingGroupRow(row);
+    return {
+      id: row?.group_id ?? null,
+      version: row?.version ?? 0,
+      overrides: parseJsonColumn<Overrides>(row?.overrides_json ?? '{}', 'overrides_json'),
+    };
   }
 
-  findActive(workspaceId?: string | null): {
-    readonly group: TaskRoutingGroup | null;
-    readonly inheritedFromGlobal: boolean;
-  } {
-    if (workspaceId !== undefined && workspaceId !== null) {
-      const wsGroup = this.findByWorkspace(workspaceId);
-      if (wsGroup !== null) {
-        return { group: wsGroup, inheritedFromGlobal: false };
-      }
-      const globalGroup = this.findGlobal();
-      return { group: globalGroup, inheritedFromGlobal: globalGroup !== null };
+  findGlobal() {
+    const id = this.selection(null).id;
+    return id ? this.findById(id) : null;
+  }
+
+  findByWorkspace(ws: string) {
+    const id = this.selection(ws).id;
+    return id ? this.findById(id) : null;
+  }
+
+  library(ws: string | null): RoutingLibrary {
+    const current = this.selection(ws);
+    const defaultId = this.selection(null).id;
+    const groups = this.store
+      .queryAll(
+        `SELECT ${SELECT_ROUTING_GROUP_COLUMNS} FROM task_routing_groups
+       WHERE workspace_id IS NULL OR workspace_id IS ? ORDER BY name,id`,
+        ws,
+      )
+      .map(mapRoutingGroupRow);
+    const id = current.id ?? defaultId;
+    const affectedWorkspaceIds = id
+      ? this.store
+          .queryAll<{ id: string }>(
+            `SELECT w.id FROM workspaces w
+       LEFT JOIN routing_selections s ON w.id=s.workspace_id WHERE coalesce(s.group_id,?)=? ORDER BY w.id`,
+            defaultId,
+            id,
+          )
+          .map((w) => w.id)
+      : [];
+    return {
+      groups,
+      defaultId,
+      selectedId: current.id,
+      version: current.version,
+      overrides: Object.keys(current.overrides),
+      affectedWorkspaceIds,
+    };
+  }
+
+  private updateSelection(ws: string | null, id: string | null, overrides: Overrides) {
+    this.store.run(
+      `INSERT INTO routing_selections(workspace_id,group_id,overrides_json) VALUES(?,?,?)
+      ON CONFLICT DO UPDATE SET group_id=excluded.group_id,version=version+1,overrides_json=excluded.overrides_json`,
+      ws,
+      id,
+      JSON.stringify(overrides),
+    );
+  }
+
+  select(ws: string | null, id: string | null) {
+    const group = id ? this.findById(id) : null;
+    if (
+      (id && (!group || (group.workspaceId !== null && group.workspaceId !== ws))) ||
+      (!id && !ws)
+    )
+      throw new DaemonServiceError(
+        409,
+        'ROUTING_UNAVAILABLE',
+        '不可选择其他项目的方案或清空全局方案。',
+      );
+    const current = this.selection(ws);
+    if (!ws && current.id)
+      this.store.run(
+        `INSERT OR IGNORE INTO routing_selections(workspace_id,group_id) SELECT id,NULL FROM workspaces`,
+      );
+    this.updateSelection(ws, id, current.overrides);
+    if (!ws)
+      this.store.run(
+        'UPDATE routing_selections SET version=version+1 WHERE workspace_id IS NOT NULL AND group_id IS NULL',
+      );
+  }
+
+  override(ws: string, ruleId: string, sources: Overrides[string] | null) {
+    const current = this.selection(ws);
+    const overrides = new Map(Object.entries(current.overrides));
+    if (sources) overrides.set(ruleId, sources);
+    else overrides.delete(ruleId);
+    this.updateSelection(ws, current.id, Object.fromEntries(overrides));
+  }
+
+  findActive(workspaceId?: string | null) {
+    const ws = workspaceId ?? null;
+    const selection = this.selection(ws);
+    const group = selection.id ? this.findById(selection.id) : this.findGlobal();
+    const inheritedFromGlobal = !!ws && !selection.id && !!group;
+    if (!group || !Object.keys(selection.overrides).length) return { group, inheritedFromGlobal };
+    const sources = new Map(group.classifierConfig.sources?.map((s) => [s.roleId, s]));
+    const rules = group.rules.map((rule) => {
+      const override = Object.hasOwn(selection.overrides, rule.id)
+        ? selection.overrides[rule.id]
+        : undefined;
+      if (!override) return rule;
+      for (const source of override) sources.set(source.roleId, source);
+      return { ...rule, targetRoleIds: override.map((s) => s.roleId) };
+    });
+    const lead = selection.overrides['team_plan'];
+    const workers = selection.overrides['team_execute'];
+    return {
+      group: TaskRoutingGroupSchema.parse({
+        ...group,
+        rules,
+        ...(lead
+          ? {
+              mainPlannerRoleId: lead[0]!.roleId,
+              fallbackPlannerRoleIds: lead.slice(1).map((s) => s.roleId),
+            }
+          : {}),
+        ...(workers ? { candidateRolePoolIds: workers.map((s) => s.roleId) } : {}),
+        classifierConfig: { ...group.classifierConfig, sources: [...sources.values()] },
+      }),
+      inheritedFromGlobal,
+    };
+  }
+
+  forTask(ws: string, taskId?: number) {
+    if (taskId !== undefined) {
+      const row = this.store.queryOne<{ snapshot: string }>(
+        `SELECT b.snapshot FROM task_bindings b JOIN channels c ON c.id=b.channel_id
+        WHERE b.task_id=? AND c.workspace_id=? ORDER BY b.version DESC LIMIT 1`,
+        taskId,
+        ws,
+      );
+      return row ? TaskRoutingGroupSchema.parse(parseJsonColumn(row.snapshot, 'snapshot')) : null;
     }
-    return { group: this.findGlobal(), inheritedFromGlobal: false };
+    return this.findActive(ws).group;
   }
 
   save(input: SaveTaskRoutingGroupInput): {
@@ -147,20 +251,30 @@ export class TaskRoutingGroupsRepository {
   } {
     const now = input.updatedAt ?? new Date().toISOString();
     return this.store.withTransaction(() => {
-      const existing =
-        input.workspaceId !== null ? this.findByWorkspace(input.workspaceId) : this.findGlobal();
+      const ws = input.workspaceId;
+      const current = this.selection(ws);
+      const scoped = current.id ? this.findById(current.id) : null;
+      const target = input.id ? this.findById(input.id) : scoped;
+      if (target?.workspaceId && target.workspaceId !== ws)
+        throw new DaemonServiceError(403, 'ROUTING_UNAVAILABLE', '方案不属于此项目。');
+      const visible = target ?? this.findGlobal();
+      if (
+        (input.expectedRevision !== undefined &&
+          input.expectedRevision !== (visible?.revision ?? 0)) ||
+        (input.expectedVersion !== undefined && input.expectedVersion !== current.version)
+      )
+        throw new DaemonServiceError(409, 'ROUTING_CONFLICT', '方案已变更，请刷新后核对。');
+      const existing = input.create ? null : target;
       const groupId =
         existing?.id ??
-        (input.id !== undefined
-          ? EntityIdSchema.parse(input.id)
-          : input.workspaceId === null
-            ? 'rg_global_default'
-            : `rg_${randomUUID()}`);
+        (input.create
+          ? 'rg_' + randomUUID()
+          : (input.id ?? (ws === null ? 'rg_global_default' : 'rg_' + randomUUID())));
       const nextRevision = (existing?.revision ?? 0) + 1;
 
       const parsed = TaskRoutingGroupSchema.parse({
         id: groupId,
-        workspaceId: input.workspaceId,
+        workspaceId: existing ? existing.workspaceId : input.create ? null : ws,
         name: input.name,
         note: input.note ?? '',
         mainPlannerRoleId: input.mainPlannerRoleId,
@@ -215,6 +329,7 @@ export class TaskRoutingGroupsRepository {
         );
       }
 
+      if (!existing) this.select(ws, parsed.id);
       const revRecord = TaskRoutingGroupRevisionSchema.parse({
         id: `rgrev_${randomUUID()}`,
         routingGroupId: parsed.id,

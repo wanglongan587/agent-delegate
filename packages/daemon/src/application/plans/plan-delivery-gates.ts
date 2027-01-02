@@ -3,12 +3,14 @@ import {
   computeReviewTotals,
   countVerifyFailures,
   type ExecutionPlan,
+  type Subtask,
   type HunkDecisionEntry,
   type MergePlanRequest,
   parsePlanDiffToScopedDiff,
   type PlanDiffResponse,
   resolveFullMergeGate,
 } from '@agent-delegate/contracts';
+import { testCommand } from '../../domain/plan/operation-evidence.js';
 import { evaluateHighRiskDiffFuse } from '../../domain/plans/high-risk-diff-fuse.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
 import { emitHighRiskFuseInterrupt } from './high-risk-fuse-interrupt.js';
@@ -24,6 +26,36 @@ type GateBody = Pick<
   | 'highRiskFuseAck'
   | 'highRiskFuseFingerprint'
 >;
+
+export function resolveIntegrationVerifyCommand(
+  explicitCommand: string | undefined,
+  subtasks: readonly Subtask[],
+): string | null {
+  const explicit = explicitCommand?.trim() ?? '';
+  if (explicit.length > 0) {
+    return explicit;
+  }
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const st of subtasks) {
+    if (st.status !== 'merged') {
+      continue;
+    }
+    const cmd = st.verifyCommand?.trim() ?? '';
+    if (cmd.length === 0 || seen.has(cmd)) {
+      continue;
+    }
+    seen.add(cmd);
+    parts.push(cmd);
+  }
+  return parts.length > 0 ? parts.join(' && ') : null;
+}
+
+export function integrationTestsVerified(command: string) {
+  // A compound shell expression could turn a failing test into exit code zero.
+  // The coordinator joins multiple subtask commands with a strict AND.
+  return command.split(' && ').every(testCommand);
+}
 
 export async function resolveHeadShas(
   ctx: PlanServiceContext,
@@ -89,6 +121,13 @@ export async function enforceDeliveryGates(
   );
   if (!intSha || !tgtSha)
     throw new DaemonServiceError(409, 'WORKTREE_NOT_INITIALIZED', `Missing SHAs for "${plan.id}".`);
+  const reviewedHead = plan.verificationEvidence?.adversarialReview?.reviewedHead;
+  if (reviewedHead && (reviewedHead !== intSha || reviewedHead !== diff.headRef))
+    throw new DaemonServiceError(
+      409,
+      'MERGE_GATE_BLOCKED',
+      '独立复核后文件版本已变化，需重新验证和审核。',
+    );
   if (body.expectedIntegrationHeadSha !== intSha || body.expectedTargetHeadSha !== tgtSha) {
     const details = {
       expectedIntegrationHeadSha: body.expectedIntegrationHeadSha ?? null,

@@ -1,6 +1,6 @@
 import { WakeupChannelCoordinator } from './wakeup-channel-coordinator.js';
 import { finalizeLocalTier1PlansAfterWakeup } from './planner-post-turn-finalizer.js';
-import { readTaskRecord } from './executor-record.js';
+import { readTaskRecord, taskOrigin } from './executor-record.js';
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -94,6 +94,39 @@ it('resumes only review for the latest unreviewed run and carries only task-scop
     },
   };
   assert.equal(pendingReview([...history, reviewed], 'ch'), undefined);
+});
+
+it('rejects a stale or out-of-scope planner task binding before proposing either plan type', () => {
+  const channel = { id: 'ch', workspaceId: 'ws' } as Parameters<typeof taskOrigin>[1];
+  const session = {
+    taskMessageId: 1,
+    channelId: 'ch',
+    workspaceId: 'ws',
+    mcpSessionRole: 'planner',
+    abortController: new AbortController(),
+  } as Parameters<typeof taskOrigin>[2];
+  const repo = {
+    listByChannel: () => [
+      { id: 1, channelId: 'ch', senderType: 'user', metadata: {} },
+      { id: 2, channelId: 'other', senderType: 'user', metadata: {} },
+      { id: 3, channelId: 'ch', senderType: 'agent', metadata: {} },
+      { id: 4, channelId: 'ch', senderType: 'user', metadata: { offstage: true } },
+    ],
+  } as unknown as Parameters<typeof taskOrigin>[0];
+  assert.deepEqual(taskOrigin(repo, channel, session), { sourceTaskId: 1 });
+  for (const update of [
+    { workspaceId: 'other' },
+    { channelId: 'other' },
+    { mcpSessionRole: 'executor' as const },
+    { taskMessageId: 2 },
+    { taskMessageId: 3 },
+    { taskMessageId: 4 },
+    { taskMessageId: 0 },
+  ]) {
+    assert.throws(() => taskOrigin(repo, channel, { ...session, ...update }), /不匹配/);
+  }
+  session.abortController.abort();
+  assert.throws(() => taskOrigin(repo, channel, session), /不匹配/);
 });
 
 it('binds task lookup to the current execution, plan and channel and never returns unrelated text', () => {

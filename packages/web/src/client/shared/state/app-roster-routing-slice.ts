@@ -1,4 +1,5 @@
 import { type ActiveRoutingGroupResponse, getEngineAvailability } from '@agent-delegate/contracts';
+import { captureNavigationOrigin } from './navigation-channel.js';
 import { adapterDisplayName } from '../lib/engine-availability.js';
 import {
   type AppStoreActions,
@@ -17,6 +18,8 @@ type AppRosterRoutingSliceKeys =
   | 'updateRosterAgent'
   | 'deleteRosterAgent'
   | 'loadActiveRoutingGroup'
+  | 'saveRoutingTeam'
+  | 'changeRoutingSelection'
   | 'saveActiveRoutingGroup'
   | 'compileNaturalLanguageRouting'
   | 'applyCompiledRouting'
@@ -25,7 +28,7 @@ type AppRosterRoutingSliceKeys =
   | 'rollbackRoutingGroup'
   | 'applyRecommendedTeam'
   | 'openRoutingStudio'
-  | 'setAssetsInitialTab'
+  | 'openMemoryStudio'
   | 'clearChannelRoutingReceipt'
   | 'initPresets'
   | 'createSkill'
@@ -42,7 +45,32 @@ export function buildAppRosterRoutingSlice(
 ): Pick<AppStoreActions, AppRosterRoutingSliceKeys> {
   const { deps, set, get } = ctx;
 
+  const pending = new Map<string, number>();
+  function applySelection(workspaceId: string | null, res: ActiveRoutingGroupResponse) {
+    const key = workspaceId ?? '__global__';
+    pending.set(key, (pending.get(key) ?? 0) + 1);
+    set((state) => ({
+      activeRoutingGroupByScope: { ...state.activeRoutingGroupByScope, [key]: res },
+    }));
+    void deps
+      .getApiClient()
+      .listRosterAgents()
+      .then((fresh) => {
+        if (Array.isArray(fresh?.agents)) set({ rosterAgents: fresh.agents });
+      })
+      .catch(() => {});
+    return res;
+  }
   return {
+    async saveRoutingTeam(input) {
+      return applySelection(input.workspaceId, await deps.getApiClient().saveRoutingTeam(input));
+    },
+    async changeRoutingSelection(input) {
+      return applySelection(
+        input.workspaceId,
+        await deps.getApiClient().changeRoutingSelection(input),
+      );
+    },
     async refreshRuntimeStatus(refreshQuota = false) {
       const runtimeStatus = await deps.getApiClient().getRuntimeStatus({ refreshQuota });
       set((state) => ({
@@ -157,7 +185,10 @@ export function buildAppRosterRoutingSlice(
     async loadActiveRoutingGroup(workspaceId) {
       const scopeKey = workspaceId ?? '__global__';
       try {
+        const seq = (pending.get(scopeKey) ?? 0) + 1;
+        pending.set(scopeKey, seq);
         const res = await deps.getApiClient().getActiveRoutingGroup(workspaceId ?? null);
+        if (pending.get(scopeKey) !== seq) return get().activeRoutingGroupByScope[scopeKey] ?? null;
         if (
           !isObjectRecord(res) ||
           !isObjectRecord(res['group']) ||
@@ -237,8 +268,10 @@ export function buildAppRosterRoutingSlice(
       return deps.getApiClient().listRoutingGroupRevisions(groupId);
     },
 
-    async rollbackRoutingGroup(groupId, targetRevision) {
-      const res = await deps.getApiClient().rollbackRoutingGroup(groupId, targetRevision);
+    async rollbackRoutingGroup(groupId, targetRevision, expectedRevision) {
+      const res = await deps
+        .getApiClient()
+        .rollbackRoutingGroup(groupId, targetRevision, expectedRevision);
       const isGlobal = res.group.workspaceId === null;
       const scopeKey = res.group.workspaceId ?? '__global__';
       set((state) => {
@@ -258,8 +291,10 @@ export function buildAppRosterRoutingSlice(
       return res;
     },
 
-    async applyRecommendedTeam(workspaceId) {
-      const res = await deps.getApiClient().applyRecommendedTeam(workspaceId ?? null);
+    async applyRecommendedTeam(workspaceId, expectedRevision) {
+      const res = await deps
+        .getApiClient()
+        .applyRecommendedTeam(workspaceId ?? null, expectedRevision);
       const isGlobal = workspaceId === null || workspaceId === undefined;
       const scopeKey = isGlobal ? '__global__' : workspaceId;
       set((state) => {
@@ -285,22 +320,41 @@ export function buildAppRosterRoutingSlice(
 
     openRoutingStudio() {
       const state = get();
-      if (
-        state.activeView === 'assets' &&
-        (state.assetsInitialTab === 'routing' || state.assetsInitialTab === 'all')
-      ) {
+      if (state.activeView === 'assets' && state.assetsInitialTab === 'routing') {
         if (state.mobileDrawerOpen) {
           set({ mobileDrawerOpen: false });
         }
         return;
       }
       state.requestGuardedAction(() => {
-        set({ activeView: 'assets', assetsInitialTab: 'routing', mobileDrawerOpen: false });
+        captureNavigationOrigin(get());
+        set({
+          activeView: 'assets',
+          assetsInitialTab: 'routing',
+          memoryLessonId: null,
+          memoryEntryId: null,
+          mobileDrawerOpen: false,
+        });
       });
     },
 
-    setAssetsInitialTab(tab) {
-      set({ assetsInitialTab: tab });
+    openMemoryStudio(lesson) {
+      const state = get();
+      if (!lesson && state.activeView === 'assets' && state.assetsInitialTab === 'memory') {
+        set({ mobileDrawerOpen: false });
+        return;
+      }
+      state.requestGuardedAction(() => {
+        captureNavigationOrigin(get());
+        if (lesson) get().selectWorkspace(lesson.workspaceId);
+        set({
+          activeView: 'assets',
+          assetsInitialTab: 'memory',
+          memoryLessonId: lesson?.lessonId ?? null,
+          memoryEntryId: lesson?.entryId ?? null,
+          mobileDrawerOpen: false,
+        });
+      });
     },
 
     clearChannelRoutingReceipt(channelId) {

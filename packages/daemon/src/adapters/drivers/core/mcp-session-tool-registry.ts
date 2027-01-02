@@ -386,7 +386,8 @@ export function buildSessionMcpServer<TSession extends McpSessionContext>(input:
       PLANNER_MCP_TOOLS.SUBMIT_FINAL_DELIVERY,
       {
         title: 'Submit Final Delivery',
-        description: 'Submit the completed integration branch for final user review and merge.',
+        description:
+          'Submit the completed integration branch for final user review and merge. Optionally classify lasting user preferences as memoryCandidates with exact original sentence, current task messageId and scope. Exclude temporary requests and sensitive content.',
         inputSchema: SubmitFinalDeliveryInputSchema,
         outputSchema: SubmitFinalDeliveryOutputSchema,
       },

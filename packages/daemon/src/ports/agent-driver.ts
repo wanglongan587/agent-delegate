@@ -133,6 +133,7 @@ export interface DriverImageAttachment {
 }
 
 export interface DriverTurnRequest {
+  readonly isolatedExtraction?: boolean;
   readonly runId: string;
   readonly sessionId: string;
   readonly prompt: string;

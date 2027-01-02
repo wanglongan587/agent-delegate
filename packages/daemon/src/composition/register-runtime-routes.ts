@@ -75,6 +75,7 @@ export function registerRuntimeHttpRoutes(params: {
   }
 
   for (const route of createM3Routes({
+    automaticMemory: bundle.automaticMemory,
     workspaces: bundle.workspaces,
     roster: bundle.roster,
     skills: bundle.skills,

@@ -9,6 +9,7 @@ import {
   activeCooldowns,
   matchesSource,
   reviewCandidates,
+  dutyCandidates,
   isExecutionSource,
 } from './delegation-policy.js';
 
@@ -62,7 +63,9 @@ it('authorizes exact role, adapter, model and duty for writable steps', () => {
     true,
   );
   assert.equal(isExecutionSource(group, developer), true);
-  assert.equal(isExecutionSource(group, tester), true);
+  assert.equal(isExecutionSource(group, tester), false);
+  assert.equal(isExecutionSource(group, tester, 'team_test'), true);
+  assert.equal(isExecutionSource(group, developer, 'team_test'), false);
   for (const candidate of [
     { ...developer, id: 'other' },
     { ...developer, model: null },
@@ -124,4 +127,41 @@ it('expires stale entries and only shares a cooldown across identical local engi
   assert.deepEqual([...activeCooldowns(until, () => agents)], ['dev', 'test']);
   assert.equal(until.has('backup'), false);
   assert.equal(activeCooldowns(new Map(), () => agents).size, 0);
+});
+
+it('limits use by purpose and prevents a read-only role from writing even when assigned', () => {
+  const withPurposes = (purposes: ('classification' | 'foreground')[]) => ({
+    ...group,
+    classifierConfig: {
+      ...group.classifierConfig,
+      sources: group.classifierConfig.sources!.map((s) => ({ ...s, purposes })),
+    },
+  });
+  assert.equal(matchesSource(withPurposes(['classification']), developer), false);
+  assert.equal(matchesSource(withPurposes(['foreground']), developer), true);
+  for (const [role, agent] of [
+    ['team_execute', developer],
+    ['team_test', tester],
+  ] as const) {
+    assert.deepEqual(dutyCandidates(group, role, [agent], null), [agent]);
+    assert.deepEqual(
+      dutyCandidates(group, role, [{ ...agent, permissionMode: 'readonly_review' }], null),
+      [],
+    );
+  }
+  assert.deepEqual(dutyCandidates(group, 'missing', agents, null), []);
+});
+it('only propagates a cooldown to another source when both model and adapter match', () => {
+  const now = Date.now();
+  const until = new Map([
+    ['dev', now + 60000],
+    ['review', now + 60000],
+  ]);
+  const roster = [
+    ...agents,
+    { ...developer, id: 'changed', model: 'other' },
+    { ...developer, id: 'cross', adapterId: 'opencode' as const },
+  ];
+  assert.deepEqual([...activeCooldowns(until, () => roster)], ['dev', 'review', 'test']);
+  activeCooldowns(new Map(), () => assert.fail('an idle queue should not scan the roster'));
 });

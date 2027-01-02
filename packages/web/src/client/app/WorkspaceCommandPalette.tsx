@@ -399,14 +399,11 @@ export function WorkspaceCommandPalette(): ReactElement | null {
       case 'open-inbox':
         switchSurface(1);
         return;
-      case 'open-assets':
-        if (app.activeView === 'assets') {
-          return;
-        }
-        app.requestGuardedAction(() => {
-          rememberNavigationOrigin();
-          app.setActiveView('assets');
-        });
+      case 'open-routing':
+        switchSurface(3);
+        return;
+      case 'open-memory':
+        switchSurface(4);
         return;
       case 'open-settings': {
         const section = (item.arg ?? 'engines') as SettingsSection;

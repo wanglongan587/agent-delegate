@@ -41,11 +41,13 @@ import {
   type BeforeWritableTurnContext,
   type DriverRunCompletion,
   type DriverRunInternalOptions,
+  type DriverRunServiceOptions,
   DriverRunServiceError,
   type RunRecord,
 } from './run-types.js';
 
 interface ValidatedRunSetup {
+  readonly memory: import('../../ports/automatic-memory.js').MemoryPrompt | undefined;
   readonly req: CreateDriverRunRequest;
   readonly workspaceId: string | null;
   readonly workspaceIdValidEntity: boolean;
@@ -71,6 +73,7 @@ interface ValidatedRunSetup {
 }
 
 export function validateAndPrepareRunSetup(params: {
+  readonly memoryPrompt?: DriverRunServiceOptions['memoryPrompt'];
   readonly rawRequest: unknown;
   readonly internalOpts: DriverRunInternalOptions | undefined;
   readonly registry: AgentDriverRegistryPort;
@@ -151,8 +154,18 @@ export function validateAndPrepareRunSetup(params: {
   }
 
   const runId = params.idGenerator();
-  const hasExplicitSession = req.sessionId !== undefined && req.sessionId.trim().length > 0;
-  const sessionId = req.sessionId ?? `sess_${params.idGenerator()}`;
+  let hasExplicitSession = req.sessionId !== undefined && req.sessionId.trim().length > 0;
+  let sessionId = req.sessionId ?? `sess_${params.idGenerator()}`;
+  const memory =
+    workspace && !internalOpts?.suppressBusEvents
+      ? params.memoryPrompt?.(workspace.id, sessionId)
+      : undefined;
+  if (memory?.freshSession) {
+    delete req.resumeNativeSessionId;
+    delete req.forkSession;
+    sessionId = 'sess_' + params.idGenerator();
+    hasExplicitSession = false;
+  }
   const channelId = req.channelId ?? null;
   const effectiveTrustMode =
     req.trustMode ?? agent?.defaultTrustMode ?? workspace?.defaultTrustMode ?? DEFAULT_TRUST_MODE;
@@ -188,6 +201,7 @@ export function validateAndPrepareRunSetup(params: {
       : undefined;
 
   return {
+    memory,
     req,
     workspaceId,
     workspaceIdValidEntity,
@@ -305,6 +319,7 @@ export async function mountAndBuildRunRecord(params: {
   let sb: MountedOverlayPortResult;
   try {
     sb = await params.mounter.mountOverlay({
+      ...(setup.memory?.blocks.length ? { memoryBlocks: setup.memory.blocks } : {}),
       sessionId,
       adapterId,
       ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
@@ -439,6 +454,7 @@ export async function mountAndBuildRunRecord(params: {
         ? { mcpSessionRole: internalOpts.mcpSessionRole }
         : {}),
       trustContext,
+      taskMessageId: internalOpts?.taskMessageId ?? null,
       reviewContext: internalOpts?.reviewContext ?? null,
     });
   } else {
@@ -454,6 +470,7 @@ export async function mountAndBuildRunRecord(params: {
       agentId: setup.effectiveAgentId,
       mcpSessionRole: effectiveMcpSessionRole,
       trustContext,
+      taskMessageId: internalOpts?.taskMessageId ?? null,
       reviewContext: internalOpts?.reviewContext ?? null,
     });
   }
@@ -625,7 +642,11 @@ export function invokeDriverStartTurn(params: {
       ? { ...baseEnv, ...params.worktreeSlotIsolation.getWorktreeSlotEnv(slotTarget).env }
       : baseEnv;
 
+  if (internalOpts?.authorizeExtraction && !internalOpts.authorizeExtraction())
+    throw new DriverRunServiceError('INVALID_REQUEST', 'Memory source authorization changed.');
+  setup.memory?.receipt(runId, sb.systemPromptContent);
   return setup.driver.startTurn({
+    ...(internalOpts?.isolatedExtraction ? { isolatedExtraction: true } : {}),
     runId,
     sessionId,
     prompt: req.prompt,
@@ -670,7 +691,8 @@ export function invokeDriverStartTurn(params: {
     ...(sb.mcpUrl !== undefined ? { mcpEndpointUrl: sb.mcpUrl } : {}),
     sessionMcpToken: sb.sessionMcpToken,
     env: turnEnv,
-    persistentSession: setup.hasExplicitSession && params.keepCompletedSessions,
+    persistentSession:
+      setup.hasExplicitSession && params.keepCompletedSessions && !internalOpts?.isolatedExtraction,
     signal: params.abortController.signal,
     sessionSlotReleaseGate: mounted.sessionGate,
     onSessionSlotAcquired: async () => {

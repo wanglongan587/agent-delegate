@@ -1,3 +1,4 @@
+import { taskProgress } from '../../shared/lib/task-progress.js';
 import type { RosterAgent, TaskRoutingReceipt } from '@agent-delegate/contracts';
 import {
   ADAPTER_TO_ENG,
@@ -111,18 +112,22 @@ export function buildVerificationTraceFrame(
     modelDisplay,
     verAgent,
   } = params;
+  const progress = taskProgress(receipt, turnStatus);
   const execTone: NodeVisualTone =
-    turnStatus === 'failed' ? 'del' : turnStatus === 'completed' ? 'add' : 'review';
-  const deliveryTone: NodeVisualTone =
-    turnStatus === 'completed' ? 'add' : turnStatus === 'failed' ? 'blocked' : 'pending';
+    turnStatus === 'failed' ? 'del' : progress.done ? 'add' : 'review';
+  const deliveryTone: NodeVisualTone = progress.done
+    ? 'add'
+    : turnStatus === 'failed'
+      ? 'blocked'
+      : 'pending';
   const verEng = ADAPTER_TO_ENG[receipt.selectedAdapterId] ?? 'eng_cx';
   return {
     source: isConversation ? 'live_ws' : 'dryrun',
     turnStatus,
     pattern,
     badge: `${pattern.shortLabel}${receipt.manualOverride ? ' · 本轮手选' : ''}`,
-    tone: turnStatus === 'failed' ? 'del' : turnStatus === 'completed' ? 'add' : 'verify',
-    narration: `${receipt.selectedRoleName}（${adapterLabel} · ${modelDisplay} · 只读）${turnStatus === 'running' ? '正在独立复核本轮改动' : turnStatus === 'failed' ? '复核执行失败' : '已完成独立代码复核'}。`,
+    tone: turnStatus === 'failed' ? 'del' : progress.done ? 'add' : 'verify',
+    narration: `${receipt.selectedRoleName}（${adapterLabel} · ${modelDisplay} · 只读）${progress.label}。`,
     meta: `${pattern.label} · ${receipt.tier} · ${receipt.latencyMs}ms`,
     nodes: { int: 'add', cr: execTone, [verEng]: execTone, diff: deliveryTone },
     globalFaultNodes,
@@ -144,8 +149,7 @@ export function buildVerificationTraceFrame(
         model: receipt.selectedModel,
         effort: receipt.selectedEffort,
         manualOverride: receipt.manualOverride === true,
-        statusLabel:
-          turnStatus === 'running' ? '复核中' : turnStatus === 'failed' ? '失败' : '已完成',
+        statusLabel: progress.label,
       },
     },
     nodeBeats: { int: 1, cr: 2, [verEng]: 3, diff: 3 },

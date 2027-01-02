@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertConversationTypography } from '../harness/conversation-typography.mjs';
+import { checkDelegationSurfaces } from '../harness/delegation-surfaces.mjs';
 import { startWave2Daemon } from '../harness/journey-client.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
@@ -303,6 +304,10 @@ async function runBrowserSmoke() {
       .locator('#center-header h1')
       .getByText(/新对话/)
       .waitFor({ state: 'visible', timeout: 10_000 });
+
+    await checkDelegationSurfaces(page, { width: 1366, height: 768, draft: '订单回归草稿' });
+    await page.locator('#composer-input').fill('');
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // Clean thread hides #btn-toggle-diff
     assert.equal(
@@ -730,8 +735,10 @@ async function runBrowserSmoke() {
       false,
       'Production UI must NOT contain "沙箱" wording anywhere',
     );
+    await checkDelegationSurfaces(page, { width: 1440, height: 900, draft: draftText });
     await assertNoHorizontalOverflow(page, 'final 1440x900');
     await page.setViewportSize({ width: 900, height: 800 });
+    await checkDelegationSurfaces(page, { width: 900, height: 800, draft: draftText });
     await assertNoHorizontalOverflow(page, 'final 900x800');
 
     assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join(' | ')}`);

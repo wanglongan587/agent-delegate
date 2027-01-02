@@ -333,7 +333,7 @@ export function buildAppWorkspaceDiffSlice(
       if (!Array.isArray(res?.workspaces)) {
         return;
       }
-      set({ workspaces: res.workspaces });
+      set({ workspaces: res.workspaces, memoryConflicts: res.memoryConflicts ?? [] });
     },
 
     async restoreWorktreeSnapshot(workspaceId, snapId) {
@@ -457,6 +457,7 @@ export function buildAppWorkspaceDiffSlice(
           runtimeStatus,
           runtimeStatusBaselineSeqId: runtimeStatus.latestSeqId,
           workspaces: safeWorkspaces,
+          memoryConflicts: wsRes?.memoryConflicts ?? [],
           selectedWorkspaceId: nextSelected,
           rosterAgents: safeAgents,
           skills: safeSkills,

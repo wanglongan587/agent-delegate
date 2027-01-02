@@ -138,6 +138,7 @@ export async function handleProposePlan(
     throw new Error('Planner MCP session workspace mismatch.');
   }
 
+  const origin = taskOrigin(deps.messagesRepo, channel, session);
   const plannerAgentId = session.agentId ?? channel.plannerAgentId ?? channel.defaultRoleId;
   if (plannerAgentId === null) {
     throw new Error(`Planner channel "${channel.id}" has no assigned plannerAgentId.`);
@@ -329,7 +330,7 @@ export async function handleProposePlan(
       senderType: 'system',
       senderAgentId: null,
       content: formatPlanProposalMessage(finalPlan, subtasks),
-      metadata: { planId: finalPlan.id, ...taskOrigin(deps.messagesRepo, finalPlan, channel) },
+      metadata: { planId: finalPlan.id, ...origin },
       createdAt: timestamp,
     });
 

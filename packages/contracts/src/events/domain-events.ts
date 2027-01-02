@@ -512,6 +512,7 @@ export const V4_DOMAIN_EVENT_TYPES = [
   'workspace.prompt_budget_evaluated',
   'workspace.prompt_budget_exceeded',
   'workspace.lesson_promotion_ready',
+  'workspace.memory_conflict',
   'channel.queue_updated',
   'worktree.snapshot_updated',
 ] as const;
@@ -572,6 +573,12 @@ export type WorkspaceLessonPromotionReadyPayload = z.infer<
   typeof WorkspaceLessonPromotionReadyPayloadSchema
 >;
 
+export const WorkspaceMemoryConflictPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  entryId: EntityIdSchema,
+  resolved: z.boolean(),
+});
+
 export const ChannelQueueUpdatedPayloadSchema = z.object({
   workspaceId: EntityIdSchema,
   channelId: EntityIdSchema,
@@ -604,6 +611,10 @@ const V4_DOMAIN_EVENT_VARIANTS = [
   z.object({
     event_type: z.literal('workspace.lesson_promotion_ready'),
     payload: WorkspaceLessonPromotionReadyPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('workspace.memory_conflict'),
+    payload: WorkspaceMemoryConflictPayloadSchema,
   }),
   z.object({
     event_type: z.literal('channel.queue_updated'),
@@ -674,6 +685,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'workspace.prompt_budget_evaluated': WorkspacePromptBudgetEvaluatedPayloadSchema,
   'workspace.prompt_budget_exceeded': WorkspacePromptBudgetExceededPayloadSchema,
   'workspace.lesson_promotion_ready': WorkspaceLessonPromotionReadyPayloadSchema,
+  'workspace.memory_conflict': WorkspaceMemoryConflictPayloadSchema,
   'channel.queue_updated': ChannelQueueUpdatedPayloadSchema,
   'worktree.snapshot_updated': WorktreeSnapshotUpdatedPayloadSchema,
 };

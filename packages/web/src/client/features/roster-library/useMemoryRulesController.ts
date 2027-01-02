@@ -16,8 +16,7 @@ import {
 export function useMemoryRulesController() {
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
-  const assetsInitialTab = useAppStore((s) => s.assetsInitialTab);
-  const setAssetsInitialTab = useAppStore((s) => s.setAssetsInitialTab);
+
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const skills = useAppStore((s) => s.skills);
   const workspaceMemories = useAppStore((s) => s.workspaceMemories);
@@ -51,16 +50,13 @@ export function useMemoryRulesController() {
   const [copiedPathKey, setCopiedPathKey] = useState<string | null>(null);
   const [confirmEmptySaveKey, setConfirmEmptySaveKey] = useState<string | null>(null);
   const [externalConflict, setExternalConflict] = useState<ExternalConflict | null>(null);
-  const [isRoutingDirty, setIsRoutingDirty] = useState(false);
 
   const isMountedRef = useRef(true);
   const workspaceIdRef = useRef<string | null>(workspaceId);
   workspaceIdRef.current = workspaceId;
   const editingKeyRef = useRef<string | null>(editingKey);
   editingKeyRef.current = editingKey;
-  const isRoutingDirtyRef = useRef(isRoutingDirty);
-  isRoutingDirtyRef.current = isRoutingDirty;
-  const isMemoryDirtyRef = useRef(false);
+
   const editingSnapshotRef = useRef<EditingSnapshot | null>(null);
   const memoryReqSeqRef = useRef(0);
   const memoReqSeqRef = useRef(0);
@@ -90,7 +86,6 @@ export function useMemoryRulesController() {
     setConfirmEmptySaveKey(null);
     setExternalConflict(null);
     editingSnapshotRef.current = null;
-    setIsRoutingDirty(false);
   }, [workspaceId]);
 
   const fetchWorkspaceMemoryForId = useCallback(
@@ -329,11 +324,8 @@ export function useMemoryRulesController() {
       ? editingSnapshotRef.current.baseContent
       : (editingEntry?.content ?? '');
   const isMemoryDirty = editingEntry !== null && draft !== baseComparisonContent;
-  isMemoryDirtyRef.current = isMemoryDirty;
-  const isAssetsDirty = isMemoryDirty || isRoutingDirty;
 
-  const showRoutingSection = assetsInitialTab === 'all' || assetsInitialTab === 'routing';
-  const showMemorySection = assetsInitialTab === 'all' || assetsInitialTab === 'memory';
+  const isAssetsDirty = isMemoryDirty;
 
   const draftValidation = useMemo(() => validateMemoryMarkdown(draft), [draft]);
   const requiresEmptyConfirm =
@@ -360,50 +352,6 @@ export function useMemoryRulesController() {
     setConfirmEmptySaveKey(null);
     editingSnapshotRef.current = null;
   }, []);
-
-  useEffect(() => {
-    if (!showMemorySection && editingKey !== null) resetMemoryDraftState();
-  }, [showMemorySection, editingKey, resetMemoryDraftState]);
-
-  useEffect(() => {
-    if (!showRoutingSection && isRoutingDirty) setIsRoutingDirty(false);
-  }, [showRoutingSection, isRoutingDirty]);
-
-  const handleTabChange = useCallback(
-    (next: 'all' | 'routing' | 'memory'): void => {
-      if (next === assetsInitialTab) return;
-      const nextShowRouting = next === 'all' || next === 'routing';
-      const nextShowMemory = next === 'all' || next === 'memory';
-      const hidesDirtyRouting = showRoutingSection && !nextShowRouting && isRoutingDirty;
-      const hidesDirtyMemory = showMemorySection && !nextShowMemory && isMemoryDirty;
-
-      const applyTab = (): void => {
-        if (showRoutingSection && !nextShowRouting) setIsRoutingDirty(false);
-        if (showMemorySection && !nextShowMemory) resetMemoryDraftState();
-        setAssetsInitialTab(next);
-        if (
-          (nextShowRouting && isRoutingDirtyRef.current) ||
-          (nextShowMemory && isMemoryDirtyRef.current)
-        ) {
-          setUnsavedDraftSource('assets');
-        }
-      };
-
-      if (hidesDirtyRouting || hidesDirtyMemory) requestGuardedAction(applyTab);
-      else applyTab();
-    },
-    [
-      assetsInitialTab,
-      showRoutingSection,
-      showMemorySection,
-      isRoutingDirty,
-      isMemoryDirty,
-      resetMemoryDraftState,
-      setAssetsInitialTab,
-      setUnsavedDraftSource,
-      requestGuardedAction,
-    ],
-  );
 
   useEffect(() => {
     if (editingKey !== null && editorRef.current !== null) editorRef.current.focus();
@@ -435,7 +383,6 @@ export function useMemoryRulesController() {
         setSavedKey(null);
         setExternalConflict(null);
         setConfirmEmptySaveKey(null);
-        if (isRoutingDirtyRef.current) setUnsavedDraftSource('assets');
       };
       if (isMemoryDirty) requestGuardedAction(openDoc);
       else openDoc();
@@ -447,7 +394,6 @@ export function useMemoryRulesController() {
       isMemoryDirty,
       requestGuardedAction,
       currentRevisionForKey,
-      setUnsavedDraftSource,
     ],
   );
 
@@ -457,7 +403,6 @@ export function useMemoryRulesController() {
     const closeEditor = (): void => {
       resetMemoryDraftState();
       restoreEditButtonFocus(closingKey);
-      if (isRoutingDirtyRef.current) setUnsavedDraftSource('assets');
     };
     if (isMemoryDirty) requestGuardedAction(closeEditor);
     else closeEditor();
@@ -467,7 +412,6 @@ export function useMemoryRulesController() {
     requestGuardedAction,
     resetMemoryDraftState,
     restoreEditButtonFocus,
-    setUnsavedDraftSource,
   ]);
 
   useEffect(() => {
@@ -593,7 +537,7 @@ export function useMemoryRulesController() {
     workspace,
     workspaceId,
     memory,
-    assetsInitialTab,
+
     rosterAgents,
     skills,
     entries,
@@ -611,15 +555,13 @@ export function useMemoryRulesController() {
     confirmEmptySaveKey,
     setConfirmEmptySaveKey,
     externalConflict,
-    setIsRoutingDirty,
-    showRoutingSection,
-    showMemorySection,
+
     draftValidation,
     requiresEmptyConfirm,
     editorRef,
     fetchWorkspaceMemoryForId,
     fetchAgentMemos,
-    handleTabChange,
+
     startEdit,
     cancelEdit,
     handleSave,

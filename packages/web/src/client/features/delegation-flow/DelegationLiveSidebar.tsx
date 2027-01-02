@@ -1,3 +1,4 @@
+import { taskProgress } from '../../shared/lib/task-progress.js';
 import type { Channel, Message, Subtask, TaskRoutingReceipt } from '@agent-delegate/contracts';
 import {
   ArrowDown,
@@ -152,13 +153,10 @@ export function DelegationLiveSidebar({
       ? { variant: 'default' as const, label: '待命' }
       : pendingPermissionCount > 0 && !target.isPinnedHistorical
         ? { variant: 'warning' as const, label: '待审批' }
-        : target.status === 'running'
-          ? { variant: 'info' as const, label: '执行中' }
-          : target.status === 'failed'
-            ? { variant: 'danger' as const, label: '执行失败' }
-            : { variant: 'success' as const, label: '已完成' };
+        : taskProgress(target.receipt, target.status);
 
   const pattern = target ? describeTopologyPattern(target.receipt) : null;
+  const progress = target ? taskProgress(target.receipt, target.status) : null;
   const execNodeTone =
     target === null
       ? 'pending'
@@ -166,20 +164,18 @@ export function DelegationLiveSidebar({
         ? 'attend'
         : target.status === 'failed'
           ? 'del'
-          : target.status === 'completed'
+          : progress?.done
             ? 'add'
             : 'active';
   const deliveryNodeTone =
     target === null
       ? 'pending'
-      : target.status === 'completed'
+      : progress?.done
         ? 'add'
         : target.status === 'failed'
           ? 'blocked'
           : 'pending';
-  const completedSubtaskCount = activePlanSubtasks.filter(
-    (s) => s.status === 'merged' || s.status === 'awaiting_review',
-  ).length;
+  const completedSubtaskCount = activePlanSubtasks.filter((s) => s.status === 'merged').length;
   const runningSubtaskCount = activePlanSubtasks.filter((s) => s.status === 'running').length;
 
   return (
@@ -356,7 +352,7 @@ export function DelegationLiveSidebar({
                     </span>
                     <span className="df-mini-node__sub">
                       {target.status === 'completed'
-                        ? '本轮已落库并完成工作区核验'
+                        ? progress?.label
                         : target.status === 'failed'
                           ? '执行失败或被工作区保护拦截'
                           : '等待当前引擎执行完成'}

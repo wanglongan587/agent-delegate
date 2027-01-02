@@ -1,3 +1,6 @@
+import { RECOVERY_SQL } from './schema-recovery.js';
+import { AUTOMATIC_MEMORY_SQL } from './schema-automatic-memory.js';
+import { delegationMigration } from './schema-delegation.js';
 import crypto from 'node:crypto';
 import { expectInt, expectString, type SqliteStoreLike } from './row-normalizer.js';
 import {
@@ -100,6 +103,9 @@ CREATE INDEX delegation_steps_channel ON delegation_steps(channel_id);
   },
   V17_SPEC_TRACE_TOURNAMENTS_AND_DECISIONS_MIGRATION,
   V18_WORKSPACE_LESSONS_MIGRATION,
+  delegationMigration,
+  { version: 20, name: '0020_automatic_memory', sql: AUTOMATIC_MEMORY_SQL },
+  { version: 21, name: '0021_delegation_attempts', sql: RECOVERY_SQL },
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

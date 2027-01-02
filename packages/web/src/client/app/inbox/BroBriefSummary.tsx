@@ -6,7 +6,7 @@ export function BroBriefSummary({
   onOpenLessons,
 }: {
   readonly bro: BroMorningBrief | null | undefined;
-  readonly onOpenLessons?: (workspaceId: string) => void;
+  readonly onOpenLessons?: (workspaceId: string, lessonId: string) => void;
 }): ReactElement | null {
   if (!hasBroBriefContent(bro) || !bro) {
     return null;
@@ -52,9 +52,9 @@ export function BroBriefSummary({
                 type="button"
                 className="btn btn--ghost btn--sm"
                 data-act="bro-open-lessons"
-                onClick={() => onOpenLessons(lesson.workspaceId)}
+                onClick={() => onOpenLessons(lesson.workspaceId, lesson.lessonId)}
               >
-                去规则页晋升
+                查看经验
               </button>
             ) : null}
           </span>

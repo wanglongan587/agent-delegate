@@ -9,6 +9,7 @@ import {
   TaskRoutingReceiptSchema,
 } from '@agent-delegate/contracts';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
+import { planGroup } from './delegation-checkpoint.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { DagOrchestratorContext, WakeupChannelState } from './dag-orchestrator-types.js';
 
@@ -55,7 +56,7 @@ export function finalizeLocalTier1PlansAfterWakeup(
       const allSucceeded = freshSubtasks.every((st) => doesTier1SubtaskPassVerification(ctx, st));
       if (
         allSucceeded &&
-        ctx.currentGroup?.(rawChannel.workspaceId)?.classifierConfig.sources &&
+        planGroup(ctx, freshPlan)?.classifierConfig.sources &&
         (!approved ||
           freshSubtasks.length !== 1 ||
           ctx.subtaskRunsRepo.listBySubtask(freshSubtasks[0]!.id).at(-1)?.id !== approved.runId)

@@ -1,6 +1,8 @@
+import { taskHistory } from './delegation-record.js';
 import {
   TaskRoutingReceiptSchema,
   type Message,
+  type TaskRoutingGroup,
   type RosterAgent,
   type PlannerChannel,
   type TaskRoutingReceipt,
@@ -8,6 +10,10 @@ import {
 import { redactSecrets } from '../../domain/security/log-redaction.js';
 import type { McpReviewVerificationContextPort } from '../../ports/runtime.js';
 import type { DirectSpecialistTurnInput } from './dag-orchestrator-types.js';
+
+export function isIndependent(reviewerId: string, receipt: TaskRoutingReceipt) {
+  return reviewerId !== receipt.selectedRoleId && !receipt.attemptedRoleIds?.includes(reviewerId);
+}
 
 export function buildVerificationReviewContext(
   managed: boolean,
@@ -109,6 +115,8 @@ export function independentReview(
           taskMessageId: taskId,
           routingRevision: effectiveReceipt?.routingRevision,
           reviewedRunId: runId,
+          requiresTests: effectiveReceipt?.requiresTests,
+          verification: effectiveReceipt?.verification,
           changeDigest: effectiveReceipt?.changeDigest,
           reviewState: 'running',
         }
@@ -156,6 +164,7 @@ export function pendingReview(history: readonly Message[], channelId: string) {
       m.channelId === channelId &&
       m.senderType === 'agent' &&
       m.metadata.routingReceipt?.reviewState === 'pending' &&
+      !m.metadata.routingReceipt.readOnly &&
       !m.metadata.routingReceipt.isVerificationTurn,
   );
   if (!output?.metadata.runId || !output.metadata.routingReceipt?.changeDigest) return;
@@ -165,13 +174,50 @@ export function pendingReview(history: readonly Message[], channelId: string) {
         m.channelId === channelId &&
         m.id > output.id &&
         ((m.metadata.routingReceipt?.reviewedRunId === output.metadata.runId &&
-          ['approved', 'changes_requested'].includes(
+          (['approved', 'changes_requested'].includes(
             m.metadata.routingReceipt?.reviewState ?? '',
-          )) ||
-          m.senderType === 'user' ||
-          m.metadata.changedFiles?.length),
+          ) ||
+            !!m.metadata.routingReceipt?.waitingReason)) ||
+          (m.metadata.routingReceipt?.taskMessageId ===
+            output.metadata.routingReceipt?.taskMessageId &&
+            (m.senderType === 'user' || m.metadata.changedFiles?.length))),
     )
   )
     return;
   return output;
+}
+export function reviewAfterRecovery(
+  ch: PlannerChannel,
+  history: readonly Message[],
+  output: Message,
+  group: TaskRoutingGroup,
+  candidates: readonly RosterAgent[],
+) {
+  const receipt = output.metadata.routingReceipt;
+  if (!receipt?.taskMessageId || !receipt.changeDigest || !group.classifierConfig.sources) return;
+  const reviewer = candidates.find((a) => isIndependent(a.id, receipt));
+  const messages = taskHistory(history, ch.id, receipt.taskMessageId).filter(
+    (m) => m.senderType === 'user' || m.senderType === 'agent',
+  );
+  const request = messages.findLast((m) => m.senderType === 'user');
+  if (
+    !request ||
+    !reviewer ||
+    !messages.some((m) => m.id === receipt.taskMessageId && m.senderType === 'user')
+  )
+    return;
+  return independentReview(
+    ch,
+    reviewer,
+    {
+      ...output,
+      metadata: {
+        ...output.metadata,
+        routingReceipt: { ...receipt, routingGroupId: group.id, routingRevision: group.revision },
+      },
+    },
+    request,
+    messages,
+    true,
+  );
 }

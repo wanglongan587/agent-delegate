@@ -1,5 +1,7 @@
 import type {
   ActiveRoutingGroupResponse,
+  RoutingSelectionRequest,
+  SaveRoutingTeamRequest,
   AdapterId,
   ApplyCompiledRoutingRequestInput,
   ApplyCompiledRoutingResponse,
@@ -161,6 +163,8 @@ export interface AppStoreActions {
   updateRosterAgent(id: string, patch: UpdateRosterAgentRequest): Promise<RosterAgent>;
   deleteRosterAgent(id: string): Promise<void>;
   loadActiveRoutingGroup(workspaceId?: string | null): Promise<ActiveRoutingGroupResponse | null>;
+  saveRoutingTeam(input: SaveRoutingTeamRequest): Promise<ActiveRoutingGroupResponse>;
+  changeRoutingSelection(input: RoutingSelectionRequest): Promise<ActiveRoutingGroupResponse>;
   saveActiveRoutingGroup(
     input: UpsertRoutingGroupRequestInput,
   ): Promise<ActiveRoutingGroupResponse>;
@@ -175,10 +179,14 @@ export interface AppStoreActions {
   rollbackRoutingGroup(
     groupId: string,
     targetRevision: number,
+    expectedRevision?: number,
   ): Promise<RollbackRoutingGroupResponse>;
-  applyRecommendedTeam(workspaceId?: string | null): Promise<ApplyRecommendedTeamResponse>;
+  applyRecommendedTeam(
+    workspaceId?: string | null,
+    expectedRevision?: number,
+  ): Promise<ApplyRecommendedTeamResponse>;
   openRoutingStudio(): void;
-  setAssetsInitialTab(tab: 'all' | 'routing' | 'memory'): void;
+  openMemoryStudio(lesson?: { workspaceId: string; lessonId?: string; entryId?: string }): void;
   clearChannelRoutingReceipt(channelId: string): void;
   initPresets(input?: InitPresetsInput): Promise<void>;
   createSkill(input: CreateSkillInput): Promise<void>;
@@ -367,7 +375,10 @@ export function toInitialAppSnapshot(): AppStoreSnapshot {
     settingsSection: 'engines',
     pendingRosterAgentId: null,
     pendingEngineAdapterId: null,
-    assetsInitialTab: 'all',
+    assetsInitialTab: 'routing',
+    memoryLessonId: null,
+    memoryEntryId: null,
+    memoryConflicts: [],
     activeRoutingGroupByScope: {},
     latestRoutingReceiptByChannelId: {},
     roomMembersModalOpen: false,

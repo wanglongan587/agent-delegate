@@ -49,6 +49,9 @@ export const TaskRoutingClassifierConfigSchema = z.object({
     .array(
       z.object({
         roleId: EntityIdSchema,
+        connectionId: EntityIdSchema.optional(),
+        billing: z.enum(['unknown', 'subscription', 'metered']).optional(),
+        purposes: z.array(z.enum(['foreground', 'classification', 'memory'])).optional(),
         adapterId: AdapterIdSchema,
         model: NonEmptyStringSchema.nullable(),
       }),
@@ -103,10 +106,16 @@ export type TaskRoutingGroupRevision = z.infer<typeof TaskRoutingGroupRevisionSc
 
 export const TaskRoutingReceiptSchema = z.object({
   routingGroupId: EntityIdSchema.nullable().default(null),
+  requiresTests: z.boolean().optional(),
+  bindingVersion: PositiveSafeIntSchema.optional(),
   routingRevision: PositiveSafeIntSchema.optional(),
   taskMessageId: PositiveSafeIntSchema.optional(),
   reviewState: z.enum(['pending', 'running', 'approved', 'changes_requested', 'exempt']).optional(),
   reviewedRunId: EntityIdSchema.optional(),
+  handoffRunId: EntityIdSchema.optional(),
+  diagnosisOf: EntityIdSchema.optional(),
+  attemptedRoleIds: z.array(EntityIdSchema).optional(),
+  testOf: EntityIdSchema.optional(),
   changeDigest: z.string().optional(),
   repairAttempt: z.number().int().nonnegative().optional(),
   repairOf: EntityIdSchema.optional(),

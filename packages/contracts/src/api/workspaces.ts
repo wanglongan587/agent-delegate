@@ -138,6 +138,9 @@ export const WorkspaceResponseSchema = z.object({
 export type WorkspaceResponse = z.infer<typeof WorkspaceResponseSchema>;
 
 export const ListWorkspacesResponseSchema = z.object({
+  memoryConflicts: z
+    .array(z.object({ workspaceId: EntityIdSchema, entryId: EntityIdSchema }))
+    .optional(),
   workspaces: z.array(WorkspaceSchema),
 });
 export type ListWorkspacesResponse = z.infer<typeof ListWorkspacesResponseSchema>;

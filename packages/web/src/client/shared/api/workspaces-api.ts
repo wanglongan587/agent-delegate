@@ -1,4 +1,6 @@
 import type {
+  AutomaticMemoryRequest,
+  AutomaticMemoryResponse,
   DeleteWorkspaceResponse,
   DoctorReport,
   DoctorScanRequest,
@@ -102,6 +104,19 @@ export function createWorkspacesAndRuntimeApi(transport: DaemonHttpTransport) {
       return transport.request<DeleteWorkspaceResponse>(
         'DELETE',
         `/api/workspaces/${encodeURIComponent(id)}`,
+      );
+    },
+    getAutomaticMemory(id: string) {
+      return transport.request<AutomaticMemoryResponse>(
+        'GET',
+        '/api/workspaces/' + encodeURIComponent(id) + '/automatic-memory',
+      );
+    },
+    updateAutomaticMemory(id: string, body: AutomaticMemoryRequest) {
+      return transport.request<AutomaticMemoryResponse>(
+        'POST',
+        '/api/workspaces/' + encodeURIComponent(id) + '/automatic-memory',
+        body,
       );
     },
     getWorkspaceMemory(id: string): Promise<WorkspaceMemoryResponse> {

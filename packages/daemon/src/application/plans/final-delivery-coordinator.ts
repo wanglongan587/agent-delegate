@@ -1,11 +1,15 @@
+import {
+  resolveIntegrationVerifyCommand,
+  integrationTestsVerified,
+} from './plan-delivery-gates.js';
 import { reviewCandidates } from '../routing/delegation-policy.js';
+import { planTask, taskMessagesFor } from './task-context.js';
 import {
   type AdversarialReviewReceipt,
   type ExecutionPlan,
   RedCheckReceiptSchema,
   type SubmitFinalDeliveryInput,
   type SubmitFinalDeliveryOutput,
-  type Subtask,
   validateFinalDeliveryReadiness,
   type VerificationEvidenceBundle,
 } from '@agent-delegate/contracts';
@@ -19,6 +23,7 @@ import type {
   DeliberateDecisionsRepositoryPort,
   EventsLogRepositoryPort,
   ExecutionPlansRepositoryPort,
+  MessagesRepositoryPort,
   PermissionRequestsRepositoryPort,
   RequirementCardsRepositoryPort,
   RosterAgentsRepositoryPort,
@@ -61,6 +66,7 @@ class FinalDeliveryBlockedError extends Error {
 }
 
 interface FinalDeliveryCoordinatorDeps {
+  readonly messagesRepo?: MessagesRepositoryPort;
   readonly store: SqliteTransactionStorePort;
   readonly workspacesRepo: WorkspacesRepositoryPort;
   readonly rosterAgentsRepo: RosterAgentsRepositoryPort;
@@ -84,10 +90,11 @@ interface FinalDeliveryCoordinatorDeps {
     DagOrchestrator,
     'enqueueWakeup' | 'scheduleReadySubtasks' | 'getPermissionRequestsRepo'
   > &
-    Partial<Pick<DagOrchestrator, 'getRateLimitedRoleIds'>>;
+    Partial<Pick<DagOrchestrator, 'getRateLimitedRoleIds' | 'priorWriters'>>;
   readonly doctorService?: Pick<DoctorService, 'getCachedReport'>;
   readonly currentGroup?: (
     workspaceId: string,
+    taskMessageId?: number,
   ) => import('@agent-delegate/contracts').TaskRoutingGroup | null;
   readonly invokeColdStartReviewer?: (
     inv: ColdStartReviewInvocation & {
@@ -96,30 +103,6 @@ interface FinalDeliveryCoordinatorDeps {
       readonly channelId?: string;
     },
   ) => Promise<{ readonly rawText: string; readonly runId?: string | null }>;
-}
-
-function resolveIntegrationVerifyCommand(
-  explicitCommand: string | undefined,
-  subtasks: readonly Subtask[],
-): string | null {
-  const explicit = explicitCommand?.trim() ?? '';
-  if (explicit.length > 0) {
-    return explicit;
-  }
-  const seen = new Set<string>();
-  const parts: string[] = [];
-  for (const st of subtasks) {
-    if (st.status !== 'merged') {
-      continue;
-    }
-    const cmd = st.verifyCommand?.trim() ?? '';
-    if (cmd.length === 0 || seen.has(cmd)) {
-      continue;
-    }
-    seen.add(cmd);
-    parts.push(cmd);
-  }
-  return parts.length > 0 ? parts.join(' && ') : null;
 }
 
 function hasIntegrationVerifyGate(
@@ -444,14 +427,42 @@ export async function executeSubmitFinalDelivery(
     recordList(linkedCard.excludedScope, 'card_exc', true);
   }
 
-  const group = deps.currentGroup?.(plan.workspaceId);
+  const taskId =
+    deps.messagesRepo && deps.currentGroup
+      ? planTask(deps.messagesRepo, plan)?.metadata.sourceTaskId
+      : undefined;
+  const currentGroup = () => deps.currentGroup?.(plan.workspaceId, taskId);
+  const group = currentGroup();
   const managed = group?.classifierConfig.sources !== undefined;
+  if (
+    managed &&
+    taskId &&
+    deps.messagesRepo &&
+    taskMessagesFor(deps.messagesRepo, plan.plannerChannelId, taskId).some(
+      (m) => m.senderType === 'user' && m.metadata.routingReceipt?.requiresTests,
+    ) &&
+    !(
+      isWorktreePlan &&
+      integrationGate &&
+      plan.integrationWorktreePath &&
+      integrationVerifyCommand &&
+      integrationTestsVerified(integrationVerifyCommand)
+    )
+  )
+    throw new FinalDeliveryBlockedError(
+      'INTEGRATION_VERIFY_FAILED',
+      { planId: plan.id },
+      '尚未取得本次任务要求的测试通过证据。',
+    );
   const blocked = () =>
     new FinalDeliveryBlockedError(
       'ADVERSARIAL_REVIEW_ESCALATED',
       { planId: plan.id, outcome: 'waiting_for_review' },
       '等待独立复核。请检查已授权的复核模型、额度和当前改动版本。',
     );
+  const authors = managed
+    ? deps.orchestrator.priorWriters?.(plan.plannerChannelId, subtasks)
+    : undefined;
   const eligible = () =>
     managed
       ? reviewCandidates(
@@ -459,13 +470,11 @@ export async function executeSubmitFinalDelivery(
           deps.rosterAgentsRepo.list(),
           deps.doctorService?.getCachedReport() ?? null,
           deps.orchestrator.getRateLimitedRoleIds?.(),
-        ).filter(
-          (a) =>
-            a.id !== plan.plannerAgentId && !subtasks.some((st) => st.assigneeRosterId === a.id),
-        )
+        ).filter((a) => !authors?.has(a.id) && !subtasks.some((st) => st.assigneeRosterId === a.id))
       : undefined;
   if (managed && (!deps.invokeColdStartReviewer || !eligible()?.length)) throw blocked();
   let reviewedHead: string | undefined;
+  let stillCurrent: (() => Promise<boolean>) | undefined;
   let adversarialReviewReceipt: AdversarialReviewReceipt = {
     status: 'not_run',
     round: 0,
@@ -491,7 +500,9 @@ export async function executeSubmitFinalDelivery(
             st.updatedAt,
             st.status,
             st.assigneeRosterId,
+            st.verifyCommand,
             deps.subtaskRunsRepo.listBySubtask(st.id).at(-1)?.id,
+            deps.subtaskRunsRepo.listBySubtask(st.id).at(-1)?.verifyExitCode,
           ]),
       );
     const before = managed ? version() : '';
@@ -514,7 +525,7 @@ export async function executeSubmitFinalDelivery(
         });
         if (head !== live.headRef) return false;
       }
-      const current = deps.currentGroup?.(plan.workspaceId);
+      const current = currentGroup();
       const livePlan = deps.executionPlansRepo.findById(plan.id);
       return (
         !!current &&
@@ -545,7 +556,8 @@ export async function executeSubmitFinalDelivery(
           if (
             managed &&
             (!eligible()?.some((a) => a.id === inv.reviewer.id) ||
-              deps.currentGroup?.(plan.workspaceId)?.revision !== group.revision)
+              currentGroup()?.id !== group.id ||
+              currentGroup()?.revision !== group.revision)
           )
             throw blocked();
           return reviewerInvoker({
@@ -573,8 +585,15 @@ export async function executeSubmitFinalDelivery(
 
     if (advRes.outcome === 'waiting_for_review') throw blocked();
     if (managed && advRes.outcome === 'approved') {
-      if (!advRes.reviews.length || !('reviewedHead' in advRes)) throw blocked();
-      reviewedHead = advRes.reviewedHead;
+      if (!advRes.reviews.length || !('reviewedHead' in advRes) || !advRes.reviewedHead)
+        throw blocked();
+      const head = advRes.reviewedHead;
+      reviewedHead = head;
+      stillCurrent = () =>
+        isReviewCurrent(
+          head,
+          advRes.reviews.map((r) => r.reviewerId),
+        );
     }
     if (advRes.outcome === 'rejected_for_rework') {
       throw new FinalDeliveryBlockedError(
@@ -609,6 +628,7 @@ export async function executeSubmitFinalDelivery(
         ? {
             status: 'passed',
             round: advRes.round,
+            ...(reviewedHead ? { reviewedHead } : {}),
             earlyStopped: Boolean(advRes.earlyStopped),
             reviewerFamilies: [...new Set(advRes.reviews.map((r) => r.family))],
             summary: advRes.summary,
@@ -635,8 +655,9 @@ export async function executeSubmitFinalDelivery(
 
   if (
     managed &&
-    (deps.currentGroup?.(plan.workspaceId)?.id !== group.id ||
-      deps.currentGroup?.(plan.workspaceId)?.revision !== group.revision ||
+    (!(await stillCurrent?.()) ||
+      currentGroup()?.id !== group.id ||
+      currentGroup()?.revision !== group.revision ||
       (diff && reviewedHead !== diff.headRef))
   )
     throw blocked();

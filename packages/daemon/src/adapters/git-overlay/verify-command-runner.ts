@@ -94,6 +94,7 @@ function resolveVerifyLogFilePath(input: {
 }
 
 async function runVerifyCommandProcess(input: {
+  readonly onVerifySpawn?: (pid: number) => boolean;
   readonly command: string;
   readonly cwd: string;
   readonly timeoutMs: number;
@@ -323,6 +324,16 @@ async function runVerifyCommandProcess(input: {
       }
       finish(code ?? 1);
     });
+    // Refuse to let a detached verification outlive a lost checkpoint.
+    if (child.pid !== undefined && input.onVerifySpawn) {
+      try {
+        if (input.onVerifySpawn(child.pid)) return;
+      } catch {
+        // A closed store cannot own a new verification.
+      }
+      aborted = true;
+      killChild();
+    }
   });
   try {
     return await childPromise;

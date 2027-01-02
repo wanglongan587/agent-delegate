@@ -281,8 +281,16 @@ export class TaskTriageRouter {
         `「${name}」没有可用的授权候选，请检查模型、权限、登录状态或额度。已保留请求。`,
       );
     };
+    const requiresTests =
+      /(?:补|加|跑|执行|写|增加|并发|回归).{0,8}测试|(?:add|run|write) .{0,20}tests?/i.test(
+        input.prompt,
+      );
     const readOnlyRequest =
-      /只(?:读|排查|分析|查|诊断)|先查[，, ]*别改|不要改代码|不改代码|(?:不要|别|禁止|不得)修改(?:文件|代码)|别改代码|read.only|do not (?:edit|modify)/i.test(
+      (/^(?:为什么|如何|什么是|解释|请解释|请说明|what is|why |how does)/i.test(
+        input.prompt.trim(),
+      ) &&
+        !/实现|修复|改为|修改|写入|帮我改|implement|fix\b/i.test(input.prompt)) ||
+      /仅解释|先别动|不要动|只(?:读|排查|分析|查|诊断)|先查[，, ]*别改|不要改代码|不改代码|(?:不要|别|禁止|不得)修改(?:文件|代码)|别改代码|read.only|do not (?:edit|modify)/i.test(
         input.prompt,
       );
     const needsWrite =
@@ -296,6 +304,9 @@ export class TaskTriageRouter {
         const adapterId = input.adapterOverride ?? agent.adapterId;
         const probe = input.driversModels?.engines.find((e) => e.adapterId === adapterId);
         if (
+          (managed &&
+            ((input.adapterOverride && input.adapterOverride !== agent.adapterId) ||
+              (input.modelOverride && input.modelOverride !== agent.model))) ||
           !matchesSource(group, agent) ||
           (planner && (!agent.canDelegate || !supportsPlannerMcp(adapterId, input.doctorReport))) ||
           (write && agent.permissionMode === 'readonly_review') ||
@@ -316,6 +327,53 @@ export class TaskTriageRouter {
     const group = input.routingGroup;
 
     const managed = group.classifierConfig.sources !== undefined;
+    const candidatePaths = extractPathCandidatesFromPrompt(input.prompt, input.candidatePaths);
+    const estimatedTokens = estimateMessageTokens(input.prompt);
+    const hasImage = input.hasImage === true;
+    const isSubtaskOrigin = input.isSubtaskOrigin === true;
+
+    const diagnosis =
+      /偶发|偶尔|竞态|时好时坏|不稳定|根因|疑难|定位|排查|查明|诊断|root cause|diagnose/i.test(
+        input.prompt,
+      );
+    const heuristic: HeuristicTaskClassification =
+      managed && !needsWrite && /审核|审查|复核|review/i.test(input.prompt)
+        ? {
+            category: 'code_review',
+            difficulty: 'hard',
+            confidence: 0.98,
+            isCrossDomainMultiStep: false,
+            reason: '只读审核',
+          }
+        : managed &&
+            (diagnosis ||
+              (/方案|设计/.test(input.prompt) && needsWrite) ||
+              (requiresTests && /修复|修好|实现|开发|fix\b/i.test(input.prompt)))
+          ? {
+              category: 'solution_design',
+              difficulty: 'hard',
+              confidence: 0.95,
+              isCrossDomainMultiStep: needsWrite,
+              reason: needsWrite ? '先诊断再委派执行和验证' : '只读诊断',
+            }
+          : managed && requiresTests
+            ? {
+                category: 'test_debug',
+                difficulty: 'medium',
+                confidence: 0.95,
+                isCrossDomainMultiStep: false,
+                reason: '执行或补充验证',
+              }
+            : classifyPromptHeuristically(input.prompt, candidatePaths, hasImage);
+
+    const manualDuty =
+      heuristic.category === 'test_debug'
+        ? 'team_test'
+        : ['plan_review', 'code_review'].includes(heuristic.category)
+          ? 'team_review'
+          : heuristic.category === 'solution_design'
+            ? 'team_design'
+            : 'team_execute';
     const resolveVerifyReviewer = (
       reviewerId: string | null | undefined,
       primaryAgent: RosterAgent,
@@ -346,10 +404,7 @@ export class TaskTriageRouter {
       readonly applyChannelOverrides?: boolean;
     }): TaskTriageDecision => {
       const useChannelOverrides = params.applyChannelOverrides === true;
-      const hasTurnOverride =
-        input.adapterOverride != null ||
-        input.modelOverride != null ||
-        input.effortOverride != null;
+      const hasTurnOverride = input.adapterOverride != null || input.modelOverride != null;
       const effectiveAdapter =
         input.adapterOverride ??
         (useChannelOverrides ? input.channel?.sessionAdapterOverride : null) ??
@@ -375,12 +430,23 @@ export class TaskTriageRouter {
         input.modelOverride != null;
       if (
         managed &&
-        (!manual || params.executionMode === 'planner_dag') &&
         (!matchesSource(group, params.agent) ||
           effectiveAdapter !== params.agent.adapterId ||
           effectiveModel !== (params.agent.model ?? null))
       ) {
         return unavailable('所选模型不在当前分工内');
+      }
+      let duty = params.matchedRuleId;
+      if (managed && params.tier === 'L0' && !duty) {
+        const lead =
+          readOnlyRequest &&
+          params.agent.canDelegate &&
+          params.agent.id === input.channel?.plannerAgentId;
+        const expected = lead || params.executionMode === 'planner_dag' ? 'team_plan' : manualDuty;
+        duty = expected;
+        const rule = group.rules.find((r) => r.id === expected);
+        if (rule && (!rule.enabled || !rule.targetRoleIds.includes(params.agent.id)))
+          return unavailable('指定职责未授权');
       }
       const rawDesiredEffort =
         input.effortOverride ??
@@ -400,6 +466,7 @@ export class TaskTriageRouter {
           : params.executionMode;
       const readOnly =
         readOnlyRequest ||
+        (managed && (duty === 'team_design' || duty === 'team_review')) ||
         effectiveExecutionMode === 'planner_dag' ||
         (params.agent.permissionMode ?? 'workspace_write') === 'readonly_review';
       const allowPostVerify = !(effectiveExecutionMode === 'direct_specialist' && readOnly);
@@ -425,9 +492,10 @@ export class TaskTriageRouter {
       const receipt = TaskRoutingReceiptSchema.parse({
         routingGroupId: group.id,
         routingRevision: group.revision,
+        ...(requiresTests ? { requiresTests: true } : {}),
         ...(managed && allowPostVerify ? { reviewState: 'pending' } : {}),
         tier: params.tier,
-        matchedRuleId: params.matchedRuleId,
+        matchedRuleId: duty,
         matchedRuleIndex: params.matchedRuleIndex,
         matchedRuleName: params.matchedRuleName,
         executionMode: effectiveExecutionMode,
@@ -472,7 +540,7 @@ export class TaskTriageRouter {
         return buildDecision({
           tier: 'L0',
           agent: mentioned,
-          executionMode: isMainPlanner ? 'planner_dag' : 'direct_specialist',
+          executionMode: isMainPlanner && !readOnlyRequest ? 'planner_dag' : 'direct_specialist',
           effortOverride: null,
           matchedRuleId: null,
           matchedRuleIndex: null,
@@ -523,11 +591,6 @@ export class TaskTriageRouter {
       }
     }
 
-    const candidatePaths = extractPathCandidatesFromPrompt(input.prompt, input.candidatePaths);
-    const estimatedTokens = estimateMessageTokens(input.prompt);
-    const hasImage = input.hasImage === true;
-    const isSubtaskOrigin = input.isSubtaskOrigin === true;
-
     const detMatch = evaluateRoutingRules(
       group.rules,
       {
@@ -571,17 +634,6 @@ export class TaskTriageRouter {
       }
     }
 
-    const diagnosis = /根因|疑难|定位|排查|查明|诊断|root cause|diagnose/i.test(input.prompt);
-    const heuristic: HeuristicTaskClassification =
-      managed && (diagnosis || readOnlyRequest)
-        ? {
-            category: 'solution_design',
-            difficulty: 'hard',
-            confidence: 0.95,
-            isCrossDomainMultiStep: needsWrite,
-            reason: needsWrite ? '先诊断再委派执行和验证' : '只读诊断',
-          }
-        : classifyPromptHeuristically(input.prompt, candidatePaths, hasImage);
     const simpleLocal =
       heuristic.difficulty === 'simple' && heuristic.confidence >= 0.74 && !hasImage;
     const l2Result =
@@ -680,6 +732,8 @@ export class TaskTriageRouter {
       }
     }
 
+    if (managed && group.rules.some((rule) => rule.id === manualDuty))
+      return unavailable('本职责未匹配已启用规则');
     const poolResolved = select(
       group.candidateRolePoolIds.length ? group.candidateRolePoolIds : [group.mainPlannerRoleId],
       '默认分工',

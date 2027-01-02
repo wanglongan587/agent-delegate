@@ -1,4 +1,5 @@
 import { acknowledgeRecovery } from './delegation-recovery.js';
+import { stopped } from './delegation-handoff.js';
 import type { PlannerChannel, UpdatePlannerChannelRequest } from '@agent-delegate/contracts';
 import type {
   DagOrchestratorContext,
@@ -91,12 +92,11 @@ export function settleLead(
     return wait('等待原进程退出');
   const steps = ctx.ledger?.list(channel.id) ?? [];
   for (const step of steps) {
-    const proc = step.processId ? ctx.processRunsRepo?.findById(step.processId) : null;
     if (
       step.phase === 'writing' ||
+      step.phase === 'verify_ready' ||
       step.phase === 'verifying' ||
-      ((step.phase === 'interrupted' || step.phase === 'blocked') &&
-        (!proc?.pid || ctx.processAlive?.(proc.pid) !== false))
+      ((step.phase === 'interrupted' || step.phase === 'blocked') && !stopped(ctx, step))
     )
       return wait('等待确认原进程已停止写入');
   }
@@ -105,7 +105,9 @@ export function settleLead(
   const last = history.findLast((m) => m.senderType === 'agent');
   const info = [
     ...history.flatMap((m) => m.metadata.changedFiles?.map((f) => f.path) ?? []),
-    ...steps.flatMap((s) => s.files?.map((f) => f.path) ?? []),
+    ...steps
+      .filter((s) => s.receipt.taskMessageId === taskId)
+      .flatMap((s) => s.files?.map((f) => f.path) ?? []),
   ];
   publishChannel(ctx, channel, {
     pendingLead: null,

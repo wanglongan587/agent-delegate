@@ -465,6 +465,9 @@ export function createChatChannelActions(
         }
         return {
           pendingSubmissionByChannelId: nextPending,
+          ...(cleared
+            ? { taskTargetByChannel: { ...prev.taskTargetByChannel, [channelId]: undefined } }
+            : {}),
           draftByChannelId: nextDrafts,
           draftVersionByChannelId: nextVersions,
           ...(options.error !== undefined

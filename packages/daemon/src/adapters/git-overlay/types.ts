@@ -35,6 +35,7 @@ export interface SkippedAuthFile {
 }
 
 export interface OverlayMemoryBlock {
+  readonly atomic?: boolean;
   readonly name: string;
   readonly contentMd: string;
   readonly title?: string;

@@ -15,7 +15,7 @@ export function UnsavedChangesDialog(): ReactElement | null {
   const confirmDiscardPendingGuardAction = useAppStore((s) => s.confirmDiscardPendingGuardAction);
 
   const open = pendingGuardAction !== null;
-  const sourceLabel = unsavedDraftSource === 'assets' ? '记忆与规则文档' : '角色配置';
+  const sourceLabel = unsavedDraftSource === 'assets' ? '委派或记忆设置' : '角色配置';
 
   return (
     <Modal

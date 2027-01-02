@@ -300,7 +300,9 @@ export async function executePiJsonLegacyTurn(params: {
 }): Promise<void> {
   const { req, env, plan, sessionId } = params;
   const runId = req.runId;
-  let supportedFlags = params.flagCache.get(plan.binary) ?? DEFAULT_PI_SUPPORTED_FLAGS;
+  let supportedFlags = req.isolatedExtraction
+    ? DEFAULT_PI_SUPPORTED_FLAGS
+    : (params.flagCache.get(plan.binary) ?? DEFAULT_PI_SUPPORTED_FLAGS);
   let activeParser = params.parser;
   let activeStderrTail = params.stderrTail;
 
@@ -373,6 +375,7 @@ export async function executePiJsonLegacyTurn(params: {
       params.setHandle(null);
 
       if (
+        !req.isolatedExtraction &&
         attempt === 0 &&
         !params.isAborted() &&
         !exit.timedOut &&

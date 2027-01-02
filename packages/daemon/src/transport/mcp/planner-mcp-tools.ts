@@ -1,4 +1,5 @@
 import { readTaskRecord } from '../../application/plans/executor-record.js';
+import { planTask, taskMessagesFor } from '../../application/plans/task-context.js';
 import {
   readReviewFile,
   searchWorkspaceReadonly,
@@ -32,7 +33,35 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
     updatePlanDag: (input, session) => handleUpdatePlanDag(ctx, input, session),
     inspectSubtask: (input, session) => handleInspectSubtask(ctx, input, session),
     reviewSubtask: (input, session) => handleReviewSubtask(ctx, input, session),
-    submitFinalDelivery: (input, session) => handleSubmitFinalDelivery(ctx, input, session),
+    submitFinalDelivery: async (input, session) => {
+      const result = await handleSubmitFinalDelivery(ctx, input, session);
+      if (input.memoryCandidates?.length && deps.memory) {
+        // Learning is optional. A local memory failure must not repeat an accepted delivery.
+        try {
+          const plan = deps.executionPlansRepo.findById(result.planId);
+          if (
+            plan &&
+            plan.workspaceId === session.workspaceId &&
+            plan.plannerChannelId === session.channelId
+          ) {
+            const task = planTask(deps.messagesRepo, plan)?.metadata.sourceTaskId;
+            if (task) {
+              const users = taskMessagesFor(deps.messagesRepo, plan.plannerChannelId, task).filter(
+                (m) => m.senderType === 'user' && !m.metadata.offstage,
+              );
+              deps.memory.learnFromDelivery(
+                plan.workspaceId,
+                input.memoryCandidates,
+                new Set(users.map((m) => m.id)),
+              );
+            }
+          }
+        } catch {
+          /* Local intake still consumes the original messages. */
+        }
+      }
+      return result;
+    },
     delegateSubtask: (input, session) => handleDelegateSubtask(ctx, input, session),
     readTaskRecord: async (input, session) => readTaskRecord(deps, input, session),
     reportSubtaskImpediment: (input, session) => handleReportSubtaskImpediment(ctx, input, session),

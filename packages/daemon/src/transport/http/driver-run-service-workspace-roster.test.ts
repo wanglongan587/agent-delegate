@@ -1,4 +1,7 @@
 import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
+import { AutomaticMemoryService } from '../../application/workspaces/automatic-memory-service.js';
+import { isolatedMemoryExtractor } from '../../application/workspaces/memory-extractor.js';
+import { SqliteMemoryRepository } from '../../adapters/sqlite/repositories/automatic-memory.js';
 import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import { workspaceGitProbeAdapter } from '../../adapters/git-overlay/workspace-git-probe.js';
 import assert from 'node:assert/strict';
@@ -203,7 +206,16 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       eventBus,
     });
 
+    const memory = new AutomaticMemoryService({
+      repo: new SqliteMemoryRepository(store),
+      workspaces: store.repos.workspaces,
+      now: () => new Date(),
+      sources: () => [],
+      busy: () => false,
+      extract: async () => null,
+    });
     const service = new DriverRunService({
+      memoryPrompt: (ws, session) => memory.prompt(ws, session),
       localFs: nodeLocalFs,
       registry,
       mounter,
@@ -229,6 +241,17 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
         defaultTrustMode: 'full_trust',
       });
       workspaceService.updateWorkspaceMemory(ws.id, { contentMarkdown: 'WS_MEM_ALPHA' });
+      store.repos.channels.create({
+        id: 'mem_channel',
+        type: 'planner',
+        workspaceId: ws.id,
+        title: 'A',
+      });
+      store.repos.messages.create({
+        channelId: 'mem_channel',
+        senderType: 'user',
+        content: '以后所有项目都用中文回复。本项目约定使用 pnpm。',
+      });
 
       const skillA = skillService.createSkill({
         name: 'skill-alpha',
@@ -288,6 +311,8 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       assert.ok(call1.systemPrompt !== undefined);
       assert.match(call1.systemPrompt!, /You are an expert backend verifier\./);
       assert.match(call1.systemPrompt!, /WS_MEM_ALPHA/);
+      assert.match(call1.systemPrompt!, /使用中文回复/);
+      assert.match(call1.systemPrompt!, /使用 pnpm/);
       assert.match(call1.systemPrompt!, /AGENT_MEMO_BETA/);
       assert.match(call1.systemPrompt!, /skill-alpha/);
       assert.match(call1.systemPrompt!, /skill-beta/);
@@ -364,6 +389,26 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       const repoLessCall = claudeSpy.calls.at(-1)!;
       assert.equal(repoLessCall.workspaceBound, false);
       assert.equal(repoLessCall.cwd, undefined);
+      assert.match(repoLessCall.systemPrompt!, /使用中文回复/);
+      assert.doesNotMatch(repoLessCall.systemPrompt!, /使用 pnpm/);
+      const shared = memory.read(ws.id).entries.find((e) => e.scope === 'global')!;
+      await memory.change(ws.id, {
+        action: 'delete',
+        id: shared.id,
+        expectedVersion: shared.version,
+      });
+      const afterDelete = await service.create({
+        adapterId: 'claude-code',
+        workspaceId: repoLessWs.id,
+        sessionId: repoLessRun.sessionId,
+        resumeNativeSessionId: 'nat_1',
+        prompt: 'follow-up',
+      });
+      await waitTerminal(service, afterDelete.runId);
+      const updated = claudeSpy.calls.at(-1)!;
+      assert.notEqual(updated.sessionId, repoLessRun.sessionId);
+      assert.equal(updated.resumeNativeSessionId, undefined);
+      assert.doesNotMatch(updated.systemPrompt ?? '', /中文回复/);
 
       // Skill indexed in DB whose directory was deleted on disk -> SandboxError('INVALID_SKILL')
       const deletedDiskSkill = skillService.createSkill({
@@ -531,6 +576,24 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       const directRes = await directHandle.result;
       assert.equal(directRes.status, 'completed', directRes.errorMessage ?? '');
       assert.equal(mcpServer.getSession(preRegSessionId)?.mcpSessionRole, 'group_member');
+      const extractor = isolatedMemoryExtractor(service, (id) => mounter.disposeOverlay(id));
+      for (const adapterId of ['pi', 'claude-code'] as const) {
+        const reply = await extractor(
+          {
+            roleId: 'memory_worker',
+            adapterId,
+            model: 'fake-model',
+            connectionId: 'fake',
+            billing: 'subscription',
+            authorized: true,
+            available: true,
+          },
+          '[scenario:happy-chat] memory',
+          new AbortController().signal,
+          () => true,
+        );
+        assert.ok(reply, adapterId + ' must return a response with tools disabled');
+      }
     } finally {
       await service.disposeAll();
       await supervisor.shutdownAll();

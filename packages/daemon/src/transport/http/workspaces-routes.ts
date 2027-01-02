@@ -31,6 +31,10 @@ import { HttpRequestError } from './http-utils.js';
 import type { DaemonRequestContext, DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 export interface M3RouteDeps {
+  readonly automaticMemory?: Pick<
+    import('../../application/workspaces/automatic-memory-service.js').AutomaticMemoryService,
+    'read' | 'change' | 'conflicts'
+  >;
   readonly workspaces: Pick<
     WorkspaceService,
     | 'listWorkspaces'
@@ -176,7 +180,14 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       auth: 'daemon_bearer',
       handler: wrapHandler((ctx) => {
         const workspaces = deps.workspaces.listWorkspaces();
-        ctx.sendJson(200, ListWorkspacesResponseSchema.parse({ workspaces }));
+        const memoryConflicts = deps.automaticMemory?.conflicts();
+        ctx.sendJson(
+          200,
+          ListWorkspacesResponseSchema.parse({
+            workspaces,
+            ...(memoryConflicts?.length ? { memoryConflicts } : {}),
+          }),
+        );
       }),
     },
     {
@@ -215,6 +226,27 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       handler: wrapHandler(async (ctx) => {
         const deleted = await deps.workspaces.deleteWorkspace(requireParam(ctx, 'id'));
         ctx.sendJson(200, DeleteWorkspaceResponseSchema.parse(deleted));
+      }),
+    },
+    {
+      method: 'GET',
+      path: '/api/workspaces/:id/automatic-memory',
+      auth: 'daemon_bearer',
+      handler: wrapHandler((ctx) => {
+        if (!deps.automaticMemory)
+          throw new HttpRequestError(503, 'MEMORY_DISABLED', 'Automatic memory is unavailable');
+        ctx.sendJson(200, deps.automaticMemory.read(requireParam(ctx, 'id')));
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/api/workspaces/:id/automatic-memory',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        if (!deps.automaticMemory)
+          throw new HttpRequestError(503, 'MEMORY_DISABLED', 'Automatic memory is unavailable');
+        const body = await ctx.readJsonBody<unknown>({ maxBytes: 64 * 1024 });
+        ctx.sendJson(200, await deps.automaticMemory.change(requireParam(ctx, 'id'), body));
       }),
     },
     {

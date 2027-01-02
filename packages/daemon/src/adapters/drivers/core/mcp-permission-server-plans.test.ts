@@ -210,7 +210,7 @@ describe('W2-M5 McpPermissionServer Planner Role Isolation & 7-Tool Registration
       }),
     );
 
-    mcpServer.registerSession({
+    const plannerRegistration = {
       sessionId: 'pln_ch1_agent1',
       runId: 'run_pln_1',
       adapterId: 'claude-code',
@@ -219,7 +219,11 @@ describe('W2-M5 McpPermissionServer Planner Role Isolation & 7-Tool Registration
       workspaceId: 'ws_1',
       channelId: 'ch_planner_1',
       agentId: 'agent_planner',
-    });
+    } as const;
+    mcpServer.registerSession({ ...plannerRegistration, taskMessageId: 42 });
+    // The Claude driver repeats the same registration once the child process exists.
+    mcpServer.registerSession(plannerRegistration);
+    mcpServer.updateSessionRun(plannerRegistration.sessionId, { processRunId: 'process_1' });
     mcpServer.registerSession({
       sessionId: 'sub_plan1_st1',
       runId: 'run_sub_1',
@@ -344,6 +348,7 @@ describe('W2-M5 McpPermissionServer Planner Role Isolation & 7-Tool Registration
           assert.equal(call.session.mcpSessionRole, 'planner');
           assert.equal(call.session.channelId, 'ch_planner_1');
           assert.equal(call.session.agentId, 'agent_planner');
+          assert.equal(call.session.taskMessageId, 42);
         }
 
         // Domain error maps to { isError: true, content: [{ type: 'text', text }] }

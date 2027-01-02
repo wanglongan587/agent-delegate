@@ -642,6 +642,16 @@ export type ReviewSubtaskOutputVariant =
 
 // 6. submit_final_delivery
 export const SubmitFinalDeliveryInputSchema = z.object({
+  memoryCandidates: z
+    .array(
+      z.strictObject({
+        messageId: PositiveSafeIntSchema,
+        content: z.string().trim().min(3).max(320),
+        scope: z.enum(['workspace', 'global']),
+      }),
+    )
+    .max(8)
+    .optional(),
   summary: NonEmptyStringSchema,
   verificationNotes: NonEmptyStringSchema,
   integrationVerifyCommand: NonEmptyStringSchema.optional(),

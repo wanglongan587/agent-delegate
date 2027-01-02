@@ -18,6 +18,7 @@ import type {
   SubtaskRunStatus,
   SubtaskStatus,
   TaskRoutingClassifierConfig,
+  RoutingLibrary,
   TaskRoutingGroup,
   TaskRoutingGroupRevision,
   TaskRoutingRule,
@@ -309,6 +310,9 @@ export interface DiffReviewMarksRepositoryPort {
 }
 
 export interface SaveTaskRoutingGroupInputPort {
+  readonly create?: boolean;
+  readonly expectedRevision?: number;
+  readonly expectedVersion?: number;
   readonly id?: string;
   readonly workspaceId: string | null;
   readonly name: string;
@@ -323,6 +327,16 @@ export interface SaveTaskRoutingGroupInputPort {
   readonly updatedAt?: string;
 }
 export interface TaskRoutingGroupsRepositoryPort {
+  readonly tasks: import('./task-bindings.js').TaskBindingsPort;
+  atomic<T>(fn: () => T): T;
+  library(workspaceId: string | null): RoutingLibrary;
+  select(workspaceId: string | null, groupId: string | null): void;
+  override(
+    workspaceId: string,
+    ruleId: string,
+    sources: TaskRoutingClassifierConfig['sources'] | null,
+  ): void;
+  forTask(workspaceId: string, taskId?: number): TaskRoutingGroup | null;
   findById(id: string): TaskRoutingGroup | null;
   findGlobal(): TaskRoutingGroup | null;
   findByWorkspace(workspaceId: string): TaskRoutingGroup | null;

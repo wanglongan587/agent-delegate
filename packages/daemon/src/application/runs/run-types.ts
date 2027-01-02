@@ -68,8 +68,11 @@ export class DriverRunServiceError extends Error {
 }
 
 export interface DriverRunInternalOptions {
+  readonly isolatedExtraction?: boolean;
+  readonly authorizeExtraction?: () => boolean;
   readonly mcpRefs?: readonly McpServerRef[];
   readonly mcpSessionRole?: McpSessionRole;
+  readonly taskMessageId?: number;
   readonly reviewContext?: McpReviewVerificationContextPort;
   readonly subtaskId?: string | null;
   readonly extraInstructions?: readonly string[];
@@ -145,6 +148,10 @@ export interface AfterWritableTurnContext extends BeforeWritableTurnContext {
 }
 
 export interface DriverRunServiceOptions {
+  readonly memoryPrompt?: (
+    workspaceId: string,
+    sessionId: string,
+  ) => import('../../ports/automatic-memory.js').MemoryPrompt;
   readonly registry: AgentDriverRegistryPort;
   readonly mounter: SessionOverlayPort;
   readonly permissionBroker: PermissionBrokerPort;

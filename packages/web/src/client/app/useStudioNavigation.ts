@@ -1,3 +1,4 @@
+import { returnToNavigationOrigin } from '../shared/state/navigation-origin.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   getNarrowMediaQueryList,
@@ -196,6 +197,10 @@ function closeLayer(id: NavigationLayerId): void {
       });
       return;
     case 'assets':
+      if (app.navigationOrigin !== null) {
+        returnToNavigationOrigin();
+        return;
+      }
       app.requestGuardedAction(() => {
         app.setActiveView('workspaces');
       });
@@ -436,12 +441,14 @@ export function useStudioNavigation(): { readonly isNarrowViewport: boolean } {
           const entry = stack[i]!;
           if (isLayerCurrentlyOpen(entry.id, isNarrowViewport)) {
             const guarded = isEscGuarded(entry.id);
+            const returnsToOrigin =
+              entry.id === 'assets' && useAppStore.getState().navigationOrigin !== null;
             event.preventDefault();
             if (!guarded) {
               stack.splice(i, 1);
             }
             closeLayer(entry.id);
-            if (!guarded) {
+            if (!guarded && !returnsToOrigin) {
               restoreLayerFocus(entry.trigger);
             }
             return;
@@ -454,9 +461,11 @@ export function useStudioNavigation(): { readonly isNarrowViewport: boolean } {
         for (const id of FALLBACK_ESC_ORDER) {
           if (isLayerCurrentlyOpen(id, isNarrowViewport)) {
             const guarded = isEscGuarded(id);
+            const returnsToOrigin =
+              id === 'assets' && useAppStore.getState().navigationOrigin !== null;
             event.preventDefault();
             closeLayer(id);
-            if (!guarded) {
+            if (!guarded && !returnsToOrigin) {
               restoreLayerFocus(null);
             }
             return;
@@ -504,9 +513,9 @@ export function useStudioNavigation(): { readonly isNarrowViewport: boolean } {
         return;
       }
 
-      if ((key === '1' || key === '2' || key === '3') && !event.shiftKey) {
+      if ((key === '1' || key === '2' || key === '3' || key === '4') && !event.shiftKey) {
         event.preventDefault();
-        switchSurface(Number(key) as 1 | 2 | 3);
+        switchSurface(Number(key) as 1 | 2 | 3 | 4);
         return;
       }
 

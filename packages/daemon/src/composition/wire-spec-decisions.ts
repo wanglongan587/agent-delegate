@@ -17,6 +17,7 @@ import { createConfiguredBrowserReceiptRunner } from './wire-browser-receipt.js'
 import { createColdStartReviewerInvoker } from './wire-drivers-and-workspaces.js';
 
 export function wireSpecDecisions(p: {
+  readonly memory: import('../application/workspaces/automatic-memory-service.js').AutomaticMemoryService;
   readonly ctx: ConfigureM5ServerContext;
   readonly runs: DriverRunService;
   readonly mounter: SessionOverlay;
@@ -80,6 +81,7 @@ export function wireSpecDecisions(p: {
   });
   p.mcpServer.setPlannerToolHandlers(
     createPlannerMcpToolHandlers({
+      memory: p.memory,
       store: ctx.store,
       workspacesRepo: r.workspaces,
       rosterAgentsRepo: r.rosterAgents,
@@ -100,7 +102,7 @@ export function wireSpecDecisions(p: {
       reviewMounter: p.mounter,
       orchestrator: p.orchestrator,
       doctorService: p.doctor,
-      currentGroup: (id) => r.routingGroups.findActive(id).group,
+      currentGroup: (id, taskId) => r.routingGroups.forTask(id, taskId),
       invokeColdStartReviewer: createColdStartReviewerInvoker(p.runs),
       onPlanProposed: (id) => p.plans.handlePlanProposed(id),
       localFs: nodeLocalFs,

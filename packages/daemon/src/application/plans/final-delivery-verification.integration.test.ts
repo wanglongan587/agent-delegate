@@ -32,6 +32,7 @@ describe('readonlyPaths lock + Red Check + Holdout + Characterization integratio
     const root = fs.realpathSync.native(makeTempDir('fd-ver-'));
     roots.push(root);
     const rp = createTempGitRepo(root, 'repo');
+    git(rp, ['config', 'core.autocrlf', 'false']);
     commit(rp, {
       'locked.test.mjs': 'export const t = 1;\n',
       'math.mjs': 'export const dbl = (n) => n;\n',

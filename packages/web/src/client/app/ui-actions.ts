@@ -202,8 +202,8 @@ export function toggleEvidencePane(): void {
   }
 }
 
-/** Mod+1–3：收件箱 / 圆桌 / 记忆与规则（D1-A + 契约 3.6 + M18-007）。 */
-export function switchSurface(index: 1 | 2 | 3): void {
+/** Mod+1–4 直达收件箱、圆桌、委派和记忆。 */
+export function switchSurface(index: 1 | 2 | 3 | 4): void {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
   syncRecentChannelFromChatState(chat);
@@ -217,15 +217,8 @@ export function switchSurface(index: 1 | 2 | 3): void {
     });
     return;
   }
-  if (index === 3) {
-    if (app.activeView === 'assets') {
-      return;
-    }
-    app.requestGuardedAction(() => {
-      app.setActiveView('assets');
-    });
-    return;
-  }
+  if (index === 3) return app.openRoutingStudio();
+  if (index === 4) return app.openMemoryStudio();
   const wsId = app.selectedWorkspaceId;
   const channels = wsId !== null ? (chat.channelsByWorkspace[wsId] ?? []) : [];
   const current = channels.find((c) => c.id === chat.selectedChannelId);

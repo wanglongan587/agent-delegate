@@ -524,7 +524,7 @@ export function FirstRunView(): ReactElement {
                 <li>
                   {linkedDocs.length > 0
                     ? `${linkedDocs.join(' / ')}（已识别并关联为规则文档）`
-                    : '未发现 AGENTS.md / CLAUDE.md（可在「记忆与规则」中补充）'}
+                    : '未发现 AGENTS.md / CLAUDE.md（可在「记忆」中补充）'}
                 </li>
               ) : null}
               {scannedSkillCount > 0 || loadedSkillCount > 0 ? (

@@ -6,7 +6,7 @@ import {
   registerReplayTruncatedListener,
   registerSelectedChannelIdGetter,
 } from '../../../shared/state/app-store.js';
-import { registerNavigationChannelHooks } from '../../../shared/state/navigation-origin.js';
+import { registerNavigationChannelHooks } from '../../../shared/state/navigation-channel.js';
 import { createChatChannelActions } from './chat-channel-actions.js';
 import { handleChatDomainEvent } from './chat-event-handler.js';
 import { createChatReconcileActions } from './chat-reconcile-actions.js';

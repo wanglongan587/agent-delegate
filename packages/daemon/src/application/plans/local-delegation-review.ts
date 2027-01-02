@@ -11,10 +11,12 @@ import {
   type PlannerChannel,
 } from '@agent-delegate/contracts';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
-import { reviewCandidates, matchesSource } from '../routing/delegation-policy.js';
+import { reviewCandidates } from '../routing/delegation-policy.js';
 import type { DagOrchestratorContext } from './dag-orchestrator-types.js';
 import { changeDigest } from './delegation-record.js';
-import { independentReview } from './independent-review.js';
+import { independentReview, isIndependent } from './independent-review.js';
+import { testCommand } from '../../domain/plan/operation-evidence.js';
+import { planGroup, workerDuty, priorWriters } from './delegation-checkpoint.js';
 import { finalizeLocalTier1PlansAfterWakeup } from './planner-post-turn-finalizer.js';
 
 export function scheduleLocalReview(
@@ -26,7 +28,7 @@ export function scheduleLocalReview(
   cwd: string,
   paths: readonly string[],
 ) {
-  const group = ctx.currentGroup?.(plan.workspaceId);
+  const group = planGroup(ctx, plan);
   if (
     !group?.classifierConfig.sources ||
     !agent ||
@@ -38,23 +40,19 @@ export function scheduleLocalReview(
   )
     return false;
   const channel = ctx.channelsRepo.findById(plan.plannerChannelId);
-  if (channel?.type !== 'planner' || !matchesSource(group, agent)) return false;
+  if (channel?.type !== 'planner') return false;
   const taskId = planTask(ctx.messagesRepo, plan)?.metadata.sourceTaskId;
   if (!taskId) return false;
   const messages = taskMessagesFor(ctx.messagesRepo, channel.id, taskId);
   const request = messages.findLast((m) => m.senderType === 'user');
-  if (
-    !request ||
-    request.metadata.routingReceipt?.routingGroupId !== group.id ||
-    request.metadata.routingReceipt.routingRevision !== group.revision
-  )
-    return false;
+  if (!request?.metadata.routingReceipt) return false;
+  const writers = priorWriters(ctx, channel.id, [subtask]);
   const reviewer = reviewCandidates(
     group,
     ctx.rosterAgentsRepo.list(),
     ctx.doctorSnapshot?.() ?? null,
     ctx.getRateLimitedRoleIds?.(),
-  ).find((a) => a.id !== agent.id && a.id !== plan.plannerAgentId);
+  ).find((a) => !writers.has(a.id));
   const prior = messages.findLast(
     (m) =>
       m.metadata.planId === plan.id &&
@@ -71,9 +69,13 @@ export function scheduleLocalReview(
   const digest = changeDigest(ctx.localFs, cwd, files);
   const receipt = TaskRoutingReceiptSchema.parse({
     ...request.metadata.routingReceipt,
+    routingGroupId: group.id,
+    routingRevision: group.revision,
+    matchedRuleId: workerDuty(subtask),
     taskMessageId: taskId,
     executionMode: 'direct_specialist',
     selectedRoleId: agent.id,
+    attemptedRoleIds: [...writers].filter((id) => id !== agent.id),
     selectedRoleName: agent.displayName,
     selectedRoleMonogram: agent.monogram,
     selectedAdapterId: agent.adapterId,
@@ -83,13 +85,18 @@ export function scheduleLocalReview(
     verifyReviewerRoleId: reviewer?.id ?? null,
     verifyReviewerRoleName: reviewer?.displayName ?? null,
     reviewState: 'pending',
+    waitingReason: !reviewer ? '独立审核备选已用尽，已保留改动。' : undefined,
     ...(prior
       ? {
           repairAttempt: (prior.metadata.routingReceipt?.repairAttempt ?? 0) + 1,
           repairOf: prior.metadata.runId,
         }
       : {}),
-    verification: run.verifyExitCode === 0 ? 'passed' : 'unknown',
+    verification:
+      run.verifyExitCode === 0 &&
+      (!request.metadata.routingReceipt.requiresTests || testCommand(subtask.verifyCommand ?? ''))
+        ? 'passed'
+        : 'unknown',
     evidenceIds: messages.map((m) => m.id),
     changeDigest: digest,
     reason: '本地子任务完成，等待独立复核',
@@ -139,6 +146,24 @@ export function completeLocalReview(
     (m) => m.metadata.runId === receipt.reviewedRunId && m.metadata.planId,
   );
   if (!source?.metadata.planId) return;
+  const prior = source.metadata.routingReceipt;
+  const group = ctx.currentGroup?.(channel.workspaceId, receipt.taskMessageId);
+  if (
+    !prior ||
+    !group ||
+    receipt.changeDigest !== prior.changeDigest ||
+    !receipt.changeDigest ||
+    prior.taskMessageId !== receipt.taskMessageId ||
+    !isIndependent(receipt.selectedRoleId, prior) ||
+    (prior.requiresTests && prior.verification !== 'passed') ||
+    !reviewCandidates(group, ctx.rosterAgentsRepo.list(), ctx.doctorSnapshot?.() ?? null).some(
+      (a) =>
+        a.id === receipt.selectedRoleId &&
+        a.adapterId === receipt.selectedAdapterId &&
+        (a.model ?? null) === receipt.selectedModel,
+    )
+  )
+    return;
   const plan = ctx.executionPlansRepo.findById(source.metadata.planId);
   if (
     !plan ||
@@ -157,7 +182,7 @@ export function completeLocalReview(
       trigger: 'subtask_finished',
       planId: plan.id,
       orchestratorReadOnly: true,
-      routingGroup: ctx.currentGroup?.(channel.workspaceId) ?? null,
+      routingGroup: group,
       note: '本地子任务已通过验证与独立复核，请向用户汇总交付结果。',
     });
 }

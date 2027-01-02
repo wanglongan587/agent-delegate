@@ -2,6 +2,7 @@ import type {
   AbortChannelResponse,
   AddChannelMemberRequest,
   Channel,
+  ChannelTasksResponse,
   ChannelMember,
   CreateChannelRequestInput,
   EventEnvelope,
@@ -175,6 +176,8 @@ export interface ChatStoreActions {
 }
 
 interface ChatStoreExtendedSnapshot extends ChatStoreSnapshot {
+  readonly channelTasks: Readonly<Record<string, ChannelTasksResponse>>;
+  readonly taskTargetByChannel: Readonly<Record<string, number | null | undefined>>;
   readonly draftByChannelId: Readonly<Record<string, string>>;
   readonly draftVersionByChannelId: Readonly<Record<string, number>>;
   readonly roomMentionDraftByChannelId: Readonly<Record<string, string>>;
@@ -366,6 +369,8 @@ export function toInitialChatSnapshot(): ChatStoreExtendedSnapshot {
     channelMembers: {},
     channelSessions: {},
     messagesByChannel: {},
+    channelTasks: {},
+    taskTargetByChannel: {},
     draftByChannelId: {},
     draftVersionByChannelId: {},
     roomMentionDraftByChannelId: {},

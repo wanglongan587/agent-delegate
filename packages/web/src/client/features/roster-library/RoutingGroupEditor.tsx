@@ -1,4 +1,3 @@
-import { ModelTeamSetup } from './ModelTeamSetup.js';
 import {
   type RosterAgent,
   type RoutingCompilationPreview,
@@ -89,7 +88,6 @@ export function RoutingGroupEditor({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [rollingBackRev, setRollingBackRev] = useState<number | null>(null);
 
-  const [showTeams, setShowTeams] = useState(false);
   const [dryRunModalOpen, setDryRunModalOpen] = useState(false);
   const [theaterModalOpen, setTheaterModalOpen] = useState(false);
   const [studioPreviewSource, setStudioPreviewSource] = useState<'dryrun' | 'rule'>('dryrun');
@@ -154,7 +152,10 @@ export function RoutingGroupEditor({
 
   const effectiveGroup: TaskRoutingGroup = useMemo(
     () =>
-      activeEntry !== null ? activeEntry.group : synthesizeFallbackGroup(rosterAgents, workspaceId),
+      activeEntry !== null
+        ? (activeEntry.library?.groups.find((g) => g.id === activeEntry.group.id) ??
+          activeEntry.group)
+        : synthesizeFallbackGroup(rosterAgents, workspaceId),
     [activeEntry, rosterAgents, workspaceId],
   );
 
@@ -205,6 +206,7 @@ export function RoutingGroupEditor({
     [dryRunReceipt, liveDraftGroup, rosterAgents, doctorReport, driversModels],
   );
 
+  const snapshot = useRef(activeEntry);
   const hydrateFromGroup = useCallback((group: TaskRoutingGroup): void => {
     const fallbackCopy = [...group.fallbackPlannerRoleIds];
     const poolCopy = [...group.candidateRolePoolIds];
@@ -226,8 +228,11 @@ export function RoutingGroupEditor({
   }, []);
 
   useEffect(() => {
-    if (!dirty) hydrateFromGroup(effectiveGroup);
-  }, [effectiveGroup, dirty, hydrateFromGroup]);
+    if (!dirty) {
+      snapshot.current = activeEntry;
+      hydrateFromGroup(effectiveGroup);
+    }
+  }, [effectiveGroup, activeEntry, dirty, hydrateFromGroup]);
 
   const agentById = useMemo(() => new Map(rosterAgents.map((a) => [a.id, a])), [rosterAgents]);
   const plannerEligibleAgents = useMemo(
@@ -332,6 +337,11 @@ export function RoutingGroupEditor({
     );
   };
 
+  const expected = () => ({
+    expectedRevision: snapshot.current?.persisted ? snapshot.current.group.revision : 0,
+    expectedVersion: snapshot.current?.library?.version ?? 0,
+    ...(snapshot.current?.persisted ? { groupId: snapshot.current.group.id } : {}),
+  });
   const handleSaveGroup = async (): Promise<void> => {
     const trimmedName = draftName.trim();
     if (trimmedName.length === 0 || !draftMainPlannerId) {
@@ -341,21 +351,23 @@ export function RoutingGroupEditor({
     setSaving(true);
     try {
       const res = await saveActiveRoutingGroup({
+        ...expected(),
         workspaceId,
         classifierConfig: effectiveGroup.classifierConfig,
         name: trimmedName,
         note: draftNote.trim(),
         mainPlannerRoleId: draftMainPlannerId,
         fallbackPlannerRoleIds: [...draftFallbackPlanners],
-        candidateRolePoolIds: orderedPoolAgents.map((a) => a.id),
-        rules: draftRules.map((r, i) => ({ ...r, priority: (i + 1) * 10 })),
+        candidateRolePoolIds: [...draftPoolIds],
+        rules: draftRules.map(cloneRoutingRule),
         summary: '手动保存任务委派路由组配置',
       });
       hydrateFromGroup(res.group);
+      if (snapshot.current?.library) await loadActiveRoutingGroup(workspaceId);
       pushNotification(
         'success',
         '路由组已保存并启用',
-        `当前版本 #${res.group.revision} 已立即生效。`,
+        `新任务将使用版本 #${res.group.revision}。`,
       );
     } catch (err) {
       pushNotification(
@@ -371,8 +383,9 @@ export function RoutingGroupEditor({
   const handleApplyRecommended = async (): Promise<void> => {
     setApplyingRecommended(true);
     try {
-      const res = await applyRecommendedTeam(workspaceId);
+      const res = await applyRecommendedTeam(workspaceId, expected().expectedRevision);
       hydrateFromGroup(res.group);
+      if (snapshot.current?.library) await loadActiveRoutingGroup(workspaceId);
       setDryRunReceipt(null);
       setHighlightedRuleId(null);
       pushNotification(
@@ -420,6 +433,7 @@ export function RoutingGroupEditor({
     setNlApplying(true);
     try {
       const res = await applyCompiledRouting({
+        ...expected(),
         workspaceId,
         summary: `自然语言智能修改：${nlPreview.instruction.slice(0, 60)}`,
         proposedName: nlPreview.proposedName,
@@ -430,6 +444,7 @@ export function RoutingGroupEditor({
         proposedRules: nlPreview.proposedRules,
       });
       hydrateFromGroup(res.group);
+      if (snapshot.current?.library) await loadActiveRoutingGroup(workspaceId);
       setDryRunReceipt(null);
       setHighlightedRuleId(null);
       setNlModalOpen(false);
@@ -467,8 +482,13 @@ export function RoutingGroupEditor({
   const handleRollback = async (targetRevision: number): Promise<void> => {
     setRollingBackRev(targetRevision);
     try {
-      const res = await rollbackRoutingGroup(effectiveGroup.id, targetRevision);
+      const res = await rollbackRoutingGroup(
+        effectiveGroup.id,
+        targetRevision,
+        expected().expectedRevision,
+      );
       hydrateFromGroup(res.group);
+      if (snapshot.current?.library) await loadActiveRoutingGroup(workspaceId);
       setDryRunReceipt(null);
       setHighlightedRuleId(null);
       setHistoryModalOpen(false);
@@ -530,35 +550,11 @@ export function RoutingGroupEditor({
       id="routing-group-editor"
       aria-label="动态派工路由组配置工作台"
     >
-      {!dirty && (showTeams || effectiveGroup.classifierConfig.sources) && (
-        <section aria-label="模型分工">
-          <h2 className="routing-header__title">模型分工</h2>
-          {activeEntry?.persisted && !effectiveGroup.classifierConfig.sources && (
-            <p>确认后将启用两组分工，替换当前规则。历史版本会保留，恢复名单外的模型需重新授权。</p>
-          )}
-          <ModelTeamSetup
-            key={effectiveGroup.id + effectiveGroup.revision}
-            workspaceId={workspaceId}
-            group={effectiveGroup.classifierConfig.sources ? effectiveGroup : null}
-            onSaved={() => setShowTeams(false)}
-          />
-        </section>
-      )}
       <div className="routing-header">
         <div className="routing-header__title-group">
           <h2 className="routing-header__title">
             {effectiveGroup.classifierConfig.sources ? '高级规则' : '动态派工路由组'}
           </h2>
-          {!effectiveGroup.classifierConfig.sources && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={dirty}
-              onClick={() => setShowTeams(!showTeams)}
-            >
-              {showTeams ? '取消' : '按两组模型配置'}
-            </Button>
-          )}
           <Badge variant={activeEntry?.persisted ? 'success' : 'default'}>
             {activeEntry?.persisted
               ? `已启用 · v${effectiveGroup.revision}`

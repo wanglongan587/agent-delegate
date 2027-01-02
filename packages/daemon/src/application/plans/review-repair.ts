@@ -7,6 +7,7 @@ import { isExecutionSource, reviewCandidates } from '../routing/delegation-polic
 import { changeDigest, reviewResult } from './delegation-record.js';
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import { taskBrief } from './task-context.js';
+import { isIndependent } from './independent-review.js';
 
 export function assessReview(
   ctx: DagOrchestratorContext,
@@ -19,21 +20,38 @@ export function assessReview(
     (m) => m.senderType === 'agent' && m.metadata.runId === receipt.reviewedRunId,
   );
   const actual = changeDigest(ctx.localFs, cwd, source?.metadata.changedFiles ?? []);
-  const state = reviewResult(text, receipt.changeDigest, actual);
   const prior = source?.metadata.routingReceipt;
+  const verdict = reviewResult(text, receipt.changeDigest, actual);
+  const missingTests =
+    prior?.verification === 'failed' ||
+    ((prior?.requiresTests || receipt.requiresTests) && prior?.verification !== 'passed');
+  const independent =
+    !!prior &&
+    receipt.isVerificationTurn &&
+    receipt.readOnly &&
+    source?.senderAgentId === prior.selectedRoleId &&
+    prior.changeDigest === receipt.changeDigest &&
+    prior.taskMessageId === receipt.taskMessageId &&
+    isIndependent(receipt.selectedRoleId, prior);
+  const state = !independent || (verdict === 'approved' && missingTests) ? 'pending' : verdict;
   const attempt = prior?.repairAttempt ?? 0;
   const explanation = text.trim().split(/\r?\n/).slice(0, -1).join('\n').trim();
   const repeated = history.some(
     (m) =>
       m.metadata.routingReceipt?.isVerificationTurn &&
       m.metadata.routingReceipt.reviewState === 'changes_requested' &&
-      m.metadata.routingReceipt.changeDigest === actual,
+      (m.metadata.routingReceipt.changeDigest === actual ||
+        m.content.trim().split(/\r?\n/).slice(0, -1).join('\n').trim() === explanation),
   );
   const reason =
     state === 'pending'
-      ? actual !== receipt.changeDigest
-        ? '文件已变化，需重新验证'
-        : '审核证据不足，等待重新复核'
+      ? !independent
+        ? '缺少独立审核者或原执行证据'
+        : actual !== receipt.changeDigest
+          ? '文件已变化，需重新验证'
+          : missingTests
+            ? '测试尚无有效通过证据，等待验证'
+            : '审核证据不足，等待重新复核'
       : state === 'changes_requested' &&
           (!explanation || attempt >= 2 || repeated || prior?.manualOverride || prior?.readOnly)
         ? '返修条件不足或已达上限，需要确认处理方案'
@@ -63,27 +81,46 @@ export function repairReview(
     !verdict.changeDigest
   )
     return false;
-  const group = ctx.currentGroup?.(channel.workspaceId);
+  const group = ctx.currentGroup?.(channel.workspaceId, verdict.taskMessageId);
   const source = history.find(
     (m) => m.senderType === 'agent' && m.metadata.runId === verdict.reviewedRunId,
   );
   const receipt = source?.metadata.routingReceipt;
-  const agent = source?.senderAgentId ? ctx.rosterAgentsRepo.findById(source.senderAgentId) : null;
+  const writer = receipt?.testOf
+    ? history.find(
+        (m) =>
+          m.senderType === 'agent' &&
+          m.metadata.runId === receipt.testOf &&
+          m.metadata.routingReceipt?.taskMessageId === receipt.taskMessageId,
+      )
+    : source;
+  const owner = writer?.metadata.routingReceipt;
+  const agent = writer?.senderAgentId ? ctx.rosterAgentsRepo.findById(writer.senderAgentId) : null;
   const request = history.findLast((m) => m.senderType === 'user');
   if (
     !source ||
     !request ||
     !receipt ||
+    !owner ||
     !agent ||
-    agent.adapterId !== receipt.selectedAdapterId ||
-    (agent.model ?? null) !== receipt.selectedModel ||
+    agent.adapterId !== owner.selectedAdapterId ||
+    (agent.model ?? null) !== owner.selectedModel ||
     !agent.enabled ||
     !group?.classifierConfig.sources ||
-    !isExecutionSource(group, agent) ||
-    receipt.selectedRoleId !== agent.id ||
-    group.id !== receipt.routingGroupId ||
-    group.revision !== receipt.routingRevision ||
-    receipt.manualOverride ||
+    !isExecutionSource(
+      group,
+      agent,
+      owner.matchedRuleId === 'team_test' ? 'team_test' : 'team_execute',
+    ) ||
+    owner.selectedRoleId !== agent.id ||
+    !isIndependent(verdict.selectedRoleId, receipt) ||
+    !reviewCandidates(group, ctx.rosterAgentsRepo.list(), ctx.doctorSnapshot?.() ?? null).some(
+      (a) =>
+        a.id === verdict.selectedRoleId &&
+        a.adapterId === verdict.selectedAdapterId &&
+        (a.model ?? null) === verdict.selectedModel,
+    ) ||
+    owner.manualOverride ||
     receipt.readOnly ||
     receipt.taskMessageId !== verdict.taskMessageId ||
     receipt.changeDigest !== verdict.changeDigest ||
@@ -144,7 +181,11 @@ export function repairReview(
     ctx.getRateLimitedRoleIds?.(),
   ).find((a) => a.id !== agent.id);
   const routingReceipt: TaskRoutingReceipt = {
-    ...receipt,
+    ...owner,
+    changeDigest: verdict.changeDigest,
+    attemptedRoleIds: [...new Set([...(receipt.attemptedRoleIds ?? []), receipt.selectedRoleId])],
+    routingGroupId: group.id,
+    routingRevision: group.revision,
     repairAttempt: attempt,
     repairOf: verdict.reviewedRunId,
     reviewState: 'pending',

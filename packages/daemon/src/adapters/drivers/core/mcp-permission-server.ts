@@ -128,6 +128,7 @@ interface McpSessionRegistration {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: PermissionPolicyContext;
+  readonly taskMessageId?: number | null;
   readonly reviewContext?: McpReviewVerificationContextPort | null;
   readonly onEvent?: PermissionEventListener;
 }
@@ -141,6 +142,7 @@ interface McpSessionRunUpdate {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: PermissionPolicyContext;
+  readonly taskMessageId?: number | null;
   readonly reviewContext?: McpReviewVerificationContextPort | null;
   readonly onEvent?: PermissionEventListener;
 }
@@ -164,6 +166,7 @@ export interface ActiveMcpSession {
   agentId: string | null;
   mcpSessionRole: McpSessionRole;
   trustContext?: PermissionPolicyContext;
+  taskMessageId?: number;
   reviewContext?: McpReviewVerificationContextPort;
   onEvent?: PermissionEventListener;
   readonly abortController: AbortController;
@@ -263,6 +266,18 @@ export class McpPermissionServer {
     if (previous !== undefined) {
       previous.abortController.abort(new Error('Session MCP registration replaced.'));
     }
+    const taskMessageId =
+      config.taskMessageId !== undefined
+        ? config.taskMessageId
+        : previous &&
+            previous.runId === validRunId &&
+            previous.adapterId === validAdapterId &&
+            previous.workspaceId === config.workspaceId &&
+            previous.channelId === config.channelId &&
+            previous.agentId === config.agentId &&
+            previous.mcpSessionRole === mcpSessionRole
+          ? previous.taskMessageId
+          : undefined;
     const resolvedReviewContext =
       config.reviewContext !== undefined
         ? (config.reviewContext ?? undefined)
@@ -284,6 +299,7 @@ export class McpPermissionServer {
       agentId: config.agentId ?? null,
       mcpSessionRole,
       ...(config.trustContext !== undefined ? { trustContext: config.trustContext } : {}),
+      ...(taskMessageId != null ? { taskMessageId } : {}),
       ...(resolvedReviewContext !== undefined ? { reviewContext: resolvedReviewContext } : {}),
       ...(config.onEvent !== undefined ? { onEvent: config.onEvent } : {}),
       abortController: new AbortController(),
@@ -295,6 +311,16 @@ export class McpPermissionServer {
     if (session === undefined) {
       return false;
     }
+    if (update.taskMessageId != null) session.taskMessageId = update.taskMessageId;
+    else if (
+      update.taskMessageId === null ||
+      (update.runId !== undefined && update.runId !== session.runId) ||
+      (update.channelId !== undefined && update.channelId !== session.channelId) ||
+      (update.workspaceId !== undefined && update.workspaceId !== session.workspaceId) ||
+      (update.agentId !== undefined && update.agentId !== session.agentId) ||
+      (update.mcpSessionRole !== undefined && update.mcpSessionRole !== session.mcpSessionRole)
+    )
+      delete session.taskMessageId;
     if (update.runId !== undefined) {
       session.runId = EntityIdSchema.parse(update.runId);
     }

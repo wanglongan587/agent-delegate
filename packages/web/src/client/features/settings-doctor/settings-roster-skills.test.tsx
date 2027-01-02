@@ -1193,8 +1193,9 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       );
       assert.equal(useAppStore.getState().unsavedDraftSource, null);
 
-      // Switch to MemoryRulesView (assets) via Ctrl+3 shortcut -> edit doc 1 -> guard LeftSidebar channel click AND doc 2 edit click
-      await dom.key('3', { ctrlKey: true });
+      // Switch to MemoryRulesView (assets) via Ctrl+4 shortcut -> edit doc 1 -> guard LeftSidebar channel click AND doc 2 edit click
+      await dom.key('4', { ctrlKey: true });
+      await dom.click(dom.container.querySelector('[data-act=manual-memory]')!);
       await flush(10);
       assert.equal(useAppStore.getState().activeView, 'assets');
 
@@ -1402,7 +1403,8 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_group_2c2');
 
       // Enter MemoryRulesView (assets), dirty Workspace A memory, discard to switch to Workspace B, then switch back to A
-      await dom.key('3', { ctrlKey: true });
+      await dom.key('4', { ctrlKey: true });
+      await dom.click(dom.container.querySelector('[data-act=manual-memory]')!);
       await flush(10);
       assert.equal(useAppStore.getState().activeView, 'assets');
 

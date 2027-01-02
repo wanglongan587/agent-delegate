@@ -63,6 +63,7 @@ export const CharacterizationReceiptSchema = z.object({
 export type CharacterizationReceipt = z.infer<typeof CharacterizationReceiptSchema>;
 
 export const AdversarialReviewReceiptSchema = z.object({
+  reviewedHead: NonEmptyStringSchema.optional(),
   status: VerificationGateStatusSchema,
   round: NonNegativeSafeIntSchema.default(0),
   earlyStopped: z.boolean().default(false),

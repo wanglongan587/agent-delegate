@@ -1,3 +1,4 @@
+import { taskOrigin } from '../../application/plans/executor-record.js';
 import fs from 'node:fs';
 import {
   type DelegateSubtaskInput,
@@ -639,6 +640,7 @@ export async function handleDelegateSubtask(
     throw new Error(`Workspace "${channel.workspaceId}" was not found.`);
   }
 
+  const origin = taskOrigin(deps.messagesRepo, channel, session);
   const plannerAgentId = session.agentId ?? channel.plannerAgentId ?? channel.defaultRoleId;
   if (plannerAgentId === null) {
     throw new Error(`Planner channel "${channel.id}" has no assigned plannerAgentId.`);
@@ -730,6 +732,7 @@ export async function handleDelegateSubtask(
   }
 
   return deps.orchestrator.startTier1Delegation({
+    ...origin,
     channel,
     workspace,
     plannerAgent,

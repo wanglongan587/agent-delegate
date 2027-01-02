@@ -1,3 +1,4 @@
+import { taskProgress } from '../../shared/lib/task-progress.js';
 import type {
   AdapterId,
   EventEnvelope,
@@ -337,14 +338,8 @@ export function buildDelegationTraceFrameFromReceipt(
       : receipt.tier === 'L0'
         ? 'L0 直达快轨'
         : '默认兜底策略';
-  const statusLabel =
-    turnStatus === 'running'
-      ? '执行中'
-      : turnStatus === 'completed'
-        ? '已完成'
-        : turnStatus === 'failed'
-          ? '执行失败'
-          : '试算预览';
+  const progress = taskProgress(receipt, turnStatus);
+  const statusLabel = progress.label;
 
   const localClock = formatLocalClockTime(ctx.startedAt);
   const steps: DelegationStepItem[] = [
@@ -385,13 +380,13 @@ export function buildDelegationTraceFrameFromReceipt(
           : '回写对话与变更追踪',
       detail:
         turnStatus === 'completed'
-          ? '本轮已落库并完成工作区核验'
+          ? progress.label
           : turnStatus === 'failed'
             ? '执行中断或触发保护拦截，未进入交付阶段'
             : turnStatus === 'running'
               ? '等待当前引擎执行完成'
               : '预计交付路径（试算不会改动文件）',
-      status: turnStatus === 'completed' ? 'done' : turnStatus === 'failed' ? 'skipped' : 'pending',
+      status: progress.done ? 'done' : turnStatus === 'failed' ? 'skipped' : 'pending',
     },
   ];
   if (hasVerify) {
@@ -410,7 +405,7 @@ export function buildDelegationTraceFrameFromReceipt(
       ? `试算命中 #${receipt.matchedRuleIndex}`
       : '试算派工路径';
   const frameTone: DelegationTraceFrame['tone'] =
-    turnStatus === 'failed' ? 'del' : turnStatus === 'completed' ? 'add' : 'verify';
+    turnStatus === 'failed' ? 'del' : progress.done ? 'add' : 'verify';
 
   const revAgent = receipt.verifyReviewerRoleId
     ? (ctx.rosterAgents ?? []).find((a) => a.id === receipt.verifyReviewerRoleId)

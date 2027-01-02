@@ -24,6 +24,7 @@ import {
 import type { ComposerSubmitOutcome, PendingComposerImage } from '../../composer/index.js';
 import { useWorkbenchStore } from '../../file-workbench/model.js';
 import { usePlanStore } from '../../plan-dag/model.js';
+import { submissionIdentity, acknowledgeSubmission } from './task-submission.js';
 import { useChatStore } from '../model/chat-store.js';
 import { formatSubmissionError, uploadPendingImages } from './stream-helpers.js';
 
@@ -187,6 +188,7 @@ export function useCenterStreamActions(params: {
     options?: TurnOptions & {
       readonly clearDraftOnSuccess?: boolean;
       readonly existingAttachmentIds?: readonly string[];
+      readonly retryTaskId?: number;
     },
   ): Promise<ComposerSubmitOutcome> {
     if (activeChannel === null) return { ok: false, shouldClearReferences: false };
@@ -194,6 +196,10 @@ export function useCenterStreamActions(params: {
     const targetChannelId = targetChannel.id;
     const submission = beginChannelSubmission(targetChannelId, 'send');
     if (submission === null) return { ok: false, shouldClearReferences: false };
+    const targetTaskId =
+      options?.clearDraftOnSuccess === false
+        ? options.retryTaskId
+        : useChatStore.getState().taskTargetByChannel[targetChannelId];
     isNearBottomRef.current = true;
     try {
       clearChannelRoutingReceipt(targetChannelId);
@@ -221,7 +227,14 @@ export function useCenterStreamActions(params: {
         routingEntry?.persisted === true &&
         latestCh.type === 'planner' &&
         latestCh.defaultRoleId === null;
+      const identity = submissionIdentity(targetChannel, submission, targetTaskId, [
+        options,
+        mentionedAgentIds,
+        mentionedSkillIds,
+        attachmentIds,
+      ]);
       await sendMessage(targetChannelId, {
+        ...identity,
         content,
         senderType: 'user',
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
@@ -236,6 +249,7 @@ export function useCenterStreamActions(params: {
                 latestCh.sessionModelOverride != null)),
         ),
       });
+      acknowledgeSubmission(targetChannelId, identity.requestId);
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
         clearDraftOnSuccess: options?.clearDraftOnSuccess ?? true,
@@ -262,6 +276,7 @@ export function useCenterStreamActions(params: {
     const targetChannelId = targetChannel.id;
     const submission = beginChannelSubmission(targetChannelId, 'queue');
     if (submission === null) return { ok: false, shouldClearReferences: false };
+    const targetTaskId = useChatStore.getState().taskTargetByChannel[targetChannelId];
     try {
       if (!options?.modelOverride) await ensureExecutionDefaults(targetChannel);
       const attachmentIds = await uploadPendingImages(targetChannelId, images);
@@ -282,7 +297,14 @@ export function useCenterStreamActions(params: {
         mentionedAgentIds.length === 0 &&
         routingEntry?.persisted !== true &&
         activeRole !== undefined;
+      const identity = submissionIdentity(targetChannel, submission, targetTaskId, [
+        options,
+        mentionedAgentIds,
+        mentionedSkillIds,
+        attachmentIds,
+      ]);
       await queueChannelMessage(targetChannelId, {
+        ...identity,
         content,
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
@@ -297,6 +319,7 @@ export function useCenterStreamActions(params: {
                 latestCh.sessionModelOverride != null)),
         ),
       });
+      acknowledgeSubmission(targetChannelId, identity.requestId);
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
       });
@@ -317,18 +340,27 @@ export function useCenterStreamActions(params: {
     if (trimmed.length === 0) return { ok: false, shouldClearReferences: false };
     const submission = beginChannelSubmission(targetChannelId, 'steer');
     if (submission === null) return { ok: false, shouldClearReferences: false };
+    const targetTaskId = useChatStore.getState().taskTargetByChannel[targetChannelId];
     try {
-      const res = await steerChannel(targetChannelId, { prompt: trimmed });
+      const identity = submissionIdentity(activeChannel, submission, targetTaskId, []);
+      const res = await steerChannel(targetChannelId, { ...identity, prompt: trimmed });
       const notice =
-        res.mode === 'abort_resume'
-          ? '已中止原回合并续跑（当前引擎不支持回合内直接插话）。'
-          : undefined;
+        res.mode === 'queued'
+          ? '已为目标任务排队，当前运行不受影响。'
+          : res.mode === 'abort_resume'
+            ? '已中止原回合并续跑（当前引擎不支持回合内直接插话）。'
+            : undefined;
+      acknowledgeSubmission(targetChannelId, identity.requestId);
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
         ...(notice !== undefined ? { notice } : {}),
       });
       if (notice !== undefined) {
-        pushNotification('info', '已插话（已中止原回合并续跑）', notice);
+        pushNotification(
+          'info',
+          res.mode === 'queued' ? '已为目标任务排队' : '已插话（已中止原回合并续跑）',
+          notice,
+        );
       }
       return { ok: true, shouldClearReferences: cleared };
     } catch (err) {
@@ -393,7 +425,15 @@ export function useCenterStreamActions(params: {
         });
       }
       const retryAttachmentIds = (message.metadata.attachments ?? []).map((att) => att.id);
+      const taskId = message.metadata.routingReceipt?.taskMessageId ?? message.id;
+      const identity = submissionIdentity(
+        activeChannel,
+        submission,
+        routingEntry?.persisted ? taskId : undefined,
+        [message.id, adapterId],
+      );
       await sendMessage(targetChannelId, {
+        ...identity,
         content: message.content,
         senderType: 'user',
         ...(message.metadata.mentionedAgentIds && message.metadata.mentionedAgentIds.length > 0
@@ -407,6 +447,7 @@ export function useCenterStreamActions(params: {
         ...(retryModel !== null ? { modelOverride: retryModel } : {}),
         ...(retryEffort !== null ? { effortOverride: retryEffort } : {}),
       });
+      acknowledgeSubmission(targetChannelId, identity.requestId);
       completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
         clearDraftOnSuccess: false,

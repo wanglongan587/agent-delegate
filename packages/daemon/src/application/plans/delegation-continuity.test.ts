@@ -17,13 +17,27 @@ import type {
   DirectSpecialistTurnInput,
   WakeupChannelState,
 } from './dag-orchestrator-types.js';
-import { acknowledgeRecovery, recoverDelegations } from './delegation-recovery.js';
+import {
+  acknowledgeRecovery,
+  recoverAfterDiagnosis,
+  recoverDelegations,
+} from './delegation-recovery.js';
 import { changeDigest, missingDesign } from './delegation-record.js';
 import { prepareLead, settleLead, hasWorkers } from './lead-handoff.js';
 import { reviewEvidence } from './review-evidence.js';
 import { independentReview, pendingReview } from './independent-review.js';
 import { assessReview, repairReview, repairScope } from './review-repair.js';
 import { taskMessagesFor, materials } from './task-context.js';
+import {
+  checkedCompletion,
+  claimDirectStep,
+  preserveFailure,
+  handoffRequest,
+  testRequest,
+} from './delegation-handoff.js';
+import { scheduleChecks, specialistFailure, stopPendingCheck } from './specialist-continuation.js';
+import { defaultVerifyCommandRunner } from '../../adapters/git-overlay/verify-command-runner.js';
+import type { DriverRunCompletion } from '../runs/index.js';
 
 function fixture(t: TestContext) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ad-continuity-'));
@@ -158,6 +172,7 @@ it('upgrades a real database, persists a pending lead and rejects stale writers 
     assert.equal(next.finish(stale), false);
     assert.equal(next.advance(stale, { phase: 'verified' }), false);
     assert.ok(next.finish(step));
+    assert.equal(next.previous(ch.id, step.slot, step.attempt)?.phase, 'interrupted');
     assert.equal(
       (reopened.repos.channels.findById(ch.id) as PlannerChannel).recoveryHold,
       undefined,
@@ -216,7 +231,277 @@ it('blocks a live process, a rebound role or a same-size edit without losing the
     assert.deepEqual(ledger.list(), []);
   }
 });
-it('does not replay verified work and only reruns a missing check for an automatically paused plan', async (t) => {
+it('records a separate verification PID and aborts a command after losing the checkpoint', async (t) => {
+  const { dir } = fixture(t);
+  let pid = 0;
+  const result = await defaultVerifyCommandRunner.runVerifyCommandProcess({
+    command: 'node -e "setTimeout(()=>{},2000)"',
+    cwd: dir,
+    timeoutMs: 6000,
+    onVerifySpawn: (id) => {
+      pid = id;
+      return false;
+    },
+  });
+  assert.ok(pid > 0 && pid !== process.pid);
+  assert.notEqual(result.exitCode, 0);
+});
+it('never replays an already launched check on a missing exit receipt', async (t) => {
+  const { ctx, step, ledger } = fixture(t);
+  ledger.start({ ...step, phase: 'verifying', verifyPid: 1224 });
+  await recoverDelegations(ctx, new Set());
+  assert.match(ledger.list()[0]?.reason ?? '', /缺少退出回执/);
+});
+it('cannot acknowledge a live verification subprocess after the writer has exited', (t) => {
+  const { ctx, ledger, step, ch } = fixture(t);
+  const check = { ...step, verifyPid: 34001, phase: 'interrupted' as const };
+  ledger.start(check);
+  Object.assign(ctx, { processAlive: (pid: number) => pid === check.verifyPid });
+  assert.throws(() => acknowledgeRecovery(ctx, ch), /进程/);
+  assert.equal(ledger.list().length, 1);
+});
+it('rejects self review and an approval without required test evidence', (t) => {
+  const { ctx, store, ch, receipt, files, dir, lead } = fixture(t);
+  const source = { ...receipt, requiresTests: true, verification: 'unknown' as const };
+  const output = store.repos.messages.create({
+    channelId: ch.id,
+    senderType: 'agent',
+    senderAgentId: 'worker',
+    content: '实现',
+    metadata: { runId: 'run', changedFiles: files, routingReceipt: source },
+  });
+  const review = { ...source, reviewedRunId: 'run', isVerificationTurn: true, readOnly: true };
+  assert.equal(assessReview(ctx, review, [output], 'REVIEW: APPROVED', dir).reviewState, 'pending');
+  const independent = {
+    ...review,
+    selectedRoleId: lead.id,
+    selectedAdapterId: lead.adapterId,
+    selectedModel: lead.model,
+  };
+  assert.equal(
+    assessReview(ctx, independent, [output], 'REVIEW: APPROVED', dir).reviewState,
+    'pending',
+  );
+});
+it('does not promote a known failed test or restart a review stopped by the user', (t) => {
+  const { ctx, store, ch, receipt, files, dir, lead } = fixture(t);
+  const output = store.repos.messages.create({
+    channelId: ch.id,
+    senderType: 'agent',
+    senderAgentId: 'worker',
+    content: '实现',
+    metadata: {
+      runId: 'run',
+      changedFiles: files,
+      routingReceipt: { ...receipt, verification: 'failed' },
+    },
+  });
+  const review = {
+    ...receipt,
+    reviewedRunId: 'run',
+    isVerificationTurn: true,
+    readOnly: true,
+    selectedRoleId: lead.id,
+    selectedAdapterId: lead.adapterId,
+    selectedModel: lead.model,
+  };
+  assert.equal(assessReview(ctx, review, [output], 'REVIEW: APPROVED', dir).reviewState, 'pending');
+  assert.equal(pendingReview([output], ch.id), output);
+  stopPendingCheck(ctx, { channel: ch, agent: lead, routingReceipt: review });
+  assert.equal(pendingReview(store.repos.messages.listByChannel(ch.id), ch.id), undefined);
+});
+function interruption(events: unknown[] = []) {
+  return {
+    runId: 'run',
+    status: 'failed',
+    failureReason: 'rate_limited',
+    processRunId: 'proc',
+    events,
+  } as unknown as DriverRunCompletion;
+}
+function backupFixture(t: TestContext) {
+  const env = fixture(t);
+  const { store, group, step, lead } = env;
+  const backup = store.repos.rosterAgents.create({
+    id: 'backup',
+    displayName: '开发备选',
+    adapterId: 'opencode',
+    model: 'test',
+  });
+  group.classifierConfig.sources.push({
+    roleId: backup.id,
+    adapterId: backup.adapterId,
+    model: backup.model,
+  });
+  group.rules[0]!.targetRoleIds.push(backup.id);
+  group.rules.push(
+    { id: 'team_design', enabled: true, targetRoleIds: [lead.id] },
+    { id: 'team_test', enabled: true, targetRoleIds: [backup.id] },
+  );
+  step.receipt.matchedRuleId = 'team_execute';
+  return { ...env, backup };
+}
+it('continues a limited attempt using the same duty with a matching checkpoint only', async (t) => {
+  for (const cause of ['early', 'late', 'cancel', 'live', 'changed', 'exhausted']) {
+    const { ctx, step, ledger, dir, backup, ch, group } = backupFixture(t);
+    if (cause === 'early') Object.assign(ctx, { getLastTurnChangedFiles: () => async () => [] });
+    if (cause === 'live') Object.assign(ctx, { processAlive: () => true });
+    if (cause === 'exhausted') group.rules[0]!.targetRoleIds.pop();
+    ledger.start(step);
+    const next = await preserveFailure(ctx, step, interruption(), () => cause === 'cancel');
+    if (['cancel', 'live', 'exhausted'].includes(cause)) {
+      assert.equal(next, undefined);
+      assert.equal(ledger.list().length, 1);
+      continue;
+    }
+    assert.ok(next);
+    if (cause === 'changed') writeFileSync(path.join(dir, 'main.ts'), 'v2');
+    const req = handoffRequest(ctx, { channel: ch, agent: backup }, [], step, next);
+    if (cause === 'changed') {
+      assert.equal(req, undefined);
+      continue;
+    }
+    assert.equal(req?.agent.id, backup.id);
+    assert.equal(req?.handoffFiles?.length, cause === 'early' ? 0 : 1);
+    assert.equal(req?.routingReceipt?.handoffRunId, 'run');
+    assert.equal(ledger.list()[0]?.attempt, step.attempt);
+    Object.assign(ctx, { idGenerator: () => 'a2' });
+    const replacement = claimDirectStep(ctx, req!, dir, req?.routingReceipt);
+    assert.equal(ledger.list()[0]?.attempt, replacement?.attempt);
+    assert.throws(() => claimDirectStep(ctx, req!, dir, req?.routingReceipt), /接手/);
+    assert.equal(ledger.previous(ch.id, step.slot, step.attempt)?.phase, 'interrupted');
+  }
+});
+it('isolates uncertain remote effects, dispatches only a read-only diagnosis and never replays', async (t) => {
+  const { ctx, step, ledger, queue, lead } = backupFixture(t);
+  ledger.start(step);
+  const event = {
+    type: 'tool_call_started',
+    category: 'bash',
+    toolCallId: 'request-7',
+    toolName: 'shell',
+    input: { command: 'gh pr create --body private' },
+  };
+  const nominal = { ...interruption([event]), status: 'completed' as const };
+  assert.equal(checkedCompletion(step, nominal).status, 'failed');
+  const receipt = {
+    type: 'tool_call_finished',
+    category: 'bash',
+    toolCallId: event.toolCallId,
+    output: { success: true, receiptId: 'ok' },
+    isError: false,
+  };
+  assert.equal(
+    checkedCompletion(step, { ...interruption([event, receipt]), status: 'completed' }).status,
+    'completed',
+  );
+  assert.equal(
+    await preserveFailure(ctx, step, checkedCompletion(step, nominal), () => false),
+    undefined,
+  );
+  await recoverDelegations(ctx, new Set());
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0]?.readOnlyOverride, true);
+  assert.equal(queue[0]?.agent.id, lead.id);
+  assert.equal(queue[0]?.routingReceipt?.diagnosisOf, 'run');
+  assert.match(queue[0]?.overridePrompt ?? '', /request-7/);
+  assert.doesNotMatch(queue[0]?.overridePrompt ?? '', /private/);
+  assert.equal(ledger.list()[0]?.phase, 'blocked');
+});
+it('only accepts a successful tool receipt from the same run and native session after diagnosis', async (t) => {
+  for (const condition of ['wrong-session', 'wrong-channel', 'unproven', 'proven']) {
+    const { ctx, step, ledger, store, ch, queue } = backupFixture(t);
+    ledger.start({ ...step, phase: 'blocked', awaitingReceipt: true, unresolvedCalls: ['call'] });
+    for (const started of [true, false]) {
+      const type = started ? 'tool_call_started' : 'tool_call_finished';
+      store.repos.eventsLog.append({
+        event_type: 'agent.' + type,
+        channel_id: !started && condition === 'wrong-channel' ? 'other' : ch.id,
+        workspace_id: step.workspaceId,
+        run_id: step.driverRunId,
+        payload: {
+          type,
+          runId: step.driverRunId,
+          toolCallId: 'call',
+          category: 'mcp',
+          toolName: 'publish',
+          sessionId: !started && condition === 'wrong-session' ? 'elsewhere' : 'one',
+          timestamp: ctx.now(),
+          rawPointer: { filePath: 'log', byteOffset: 0, byteLength: 1 },
+          isError: false,
+          output:
+            condition === 'unproven' ? 'probably fine' : { success: true, receiptId: 'receipt-7' },
+        },
+      });
+    }
+    await recoverAfterDiagnosis(ctx, ch, 'run');
+    await recoverAfterDiagnosis(ctx, ch, 'run');
+    assert.equal(queue.length, condition === 'proven' ? 1 : 0);
+    if (condition === 'proven') assert.equal(queue[0]?.routingReceipt?.reviewedRunId, 'run');
+    await recoverDelegations(ctx, new Set());
+    assert.equal(ledger.list().length, condition === 'proven' ? 0 : 1);
+    assert.equal(ctx.messagesRepo.listByChannel(ch.id).length, condition === 'proven' ? 2 : 1);
+    if (condition === 'proven')
+      assert.deepEqual(ledger.previous(ch.id, step.slot, step.attempt)?.confirmedCalls, ['call']);
+  }
+});
+it('routes required tests before review, excludes all writers and retries only another authorized reviewer', async (t) => {
+  const { ctx, ch, lead, group, backup, store, receipt, files } = backupFixture(t);
+  const output = store.repos.messages.create({
+    channelId: ch.id,
+    senderType: 'agent',
+    senderAgentId: 'worker',
+    metadata: {
+      routingReceipt: { ...receipt, requiresTests: true },
+      runId: 'run',
+      changedFiles: files,
+    },
+    content: '实现',
+  });
+  const state = { pendingDirectTurns: [] } as unknown as WakeupChannelState;
+  const testRun = testRequest(ctx, ch, output, []);
+  assert.equal(testRun?.agent.id, backup.id);
+  assert.equal(testRun?.routingReceipt.testOf, 'run');
+  const tested = store.repos.messages.create({
+    channelId: ch.id,
+    senderType: 'agent',
+    senderAgentId: backup.id,
+    metadata: {
+      routingReceipt: { ...testRun!.routingReceipt, verification: 'passed' },
+      runId: 'tests',
+      changedFiles: files,
+    },
+    content: '已测试',
+  });
+  group.rules[1]!.targetRoleIds.unshift('worker', backup.id);
+  scheduleChecks(ctx, testRun!, state, ch, tested, [output], true);
+  const review = state.pendingDirectTurns.shift()!;
+  assert.equal(review.agent.id, lead.id);
+  const second = store.repos.rosterAgents.create({
+    id: 'checker',
+    displayName: '复核备选',
+    adapterId: 'codex',
+    model: 'large-2',
+  });
+  group.classifierConfig.sources.push({
+    roleId: second.id,
+    adapterId: second.adapterId,
+    model: second.model,
+  });
+  group.rules[1]!.targetRoleIds.push(second.id);
+  await specialistFailure(
+    ctx,
+    review,
+    state,
+    undefined,
+    interruption(),
+    [output, tested],
+    () => false,
+  );
+  assert.equal(state.pendingDirectTurns[0]?.agent.id, second.id);
+  assert.equal(state.pendingDirectTurns[0]?.readOnlyOverride, true);
+});
+it('does not replay verified work and only starts an unlaunched check for an automatically paused plan', async (t) => {
   for (const verified of [true, false]) {
     const { ctx, step, ledger } = fixture(t);
     const plan = {
@@ -259,7 +544,7 @@ it('does not replay verified work and only reruns a missing check for an automat
     });
     ledger.start({
       ...step,
-      phase: verified ? 'verified' : 'verifying',
+      phase: verified ? 'verified' : 'verify_ready',
       exitCode: verified ? 0 : null,
       planId: 'p',
       subtaskId: 'st',

@@ -45,12 +45,9 @@ export function AwayLandingBanner(): ReactElement | null {
         {hasBro ? (
           <BroBriefSummary
             bro={brief?.bro}
-            onOpenLessons={(wsId) => {
-              useAppStore.getState().requestGuardedAction(() => {
-                dismissAwayBanner();
-                useAppStore.getState().selectWorkspace(wsId);
-                useAppStore.getState().setActiveView('assets');
-              });
+            onOpenLessons={(workspaceId, lessonId) => {
+              dismissAwayBanner();
+              useAppStore.getState().openMemoryStudio({ workspaceId, lessonId });
             }}
           />
         ) : null}

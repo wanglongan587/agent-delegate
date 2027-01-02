@@ -50,11 +50,15 @@
       width: 264px;
       z-index: 35;
       box-shadow: var(--float-shadow);
+      transition: transform 150ms var(--ease-studio);
+      display: flex;
+    }
+
+    .sidebar:not(.is-drawer-open),
+    .left-sidebar:not(.is-drawer-open) {
       transform: translateX(-100%);
       visibility: hidden;
       pointer-events: none;
-      transition: transform 150ms var(--ease-studio);
-      display: flex;
     }
 
     .diff-pane,
