@@ -55,6 +55,17 @@ const WS_CLOSE_POLICY_VIOLATION = 1008;
 const DEFAULT_BASE_BACKOFF_MS = 500;
 const DEFAULT_MAX_BACKOFF_MS = 30_000;
 const DEFAULT_CATCHUP_PAGE_SIZE = 500;
+const MAX_CLIENT_RETAINED_EVENTS = 128;
+
+function appendBoundedEvent(
+  events: readonly EventEnvelope[],
+  event: EventEnvelope,
+): readonly EventEnvelope[] {
+  if (events.length < MAX_CLIENT_RETAINED_EVENTS) {
+    return [...events, event];
+  }
+  return [...events.slice(events.length - MAX_CLIENT_RETAINED_EVENTS + 1), event];
+}
 
 const UNBOUND_DEFAULT_WS_URL = 'ws://127.0.0.1:0/ws';
 
@@ -315,18 +326,27 @@ export class DaemonWsClient {
 
   private handleServerFrame(frame: WsServerFrame, generation: number): void {
     const prevSeqId = this.streamState.latestSeqId;
+    if (frame.type === 'event') {
+      if (frame.event.seq_id <= prevSeqId) {
+        return;
+      }
+      this.streamState = {
+        ...this.streamState,
+        latestSeqId: frame.event.seq_id,
+        serverLatestSeqId: Math.max(this.streamState.serverLatestSeqId, frame.event.seq_id),
+        receivedEvents: appendBoundedEvent(this.streamState.receivedEvents, frame.event),
+      };
+      this.onEvent(frame.event);
+      this.onStatusChange?.(this.status, this.streamState.latestSeqId);
+      return;
+    }
+
     this.streamState = applyWsServerFrame(this.streamState, frame);
 
     switch (frame.type) {
       case 'authenticated':
         this.reconnectAttempt = 0;
         this.setStatus('REPLAYING');
-        break;
-      case 'event':
-        if (this.streamState.latestSeqId > prevSeqId) {
-          this.onEvent(frame.event);
-          this.onStatusChange?.(this.status, this.streamState.latestSeqId);
-        }
         break;
       case 'replay_complete':
         this.setStatus('LIVE');
@@ -389,7 +409,7 @@ export class DaemonWsClient {
                   ev.seq_id,
                   page.latestSeqId,
                 ),
-                receivedEvents: [...this.streamState.receivedEvents, ev],
+                receivedEvents: appendBoundedEvent(this.streamState.receivedEvents, ev),
               };
               this.onEvent(ev);
             }

@@ -4,9 +4,13 @@ import {
   type ComponentPropsWithoutRef,
   Fragment,
   isValidElement,
+  memo,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
+  useDeferredValue,
+  useMemo,
+  useRef,
   useState,
 } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -53,6 +57,7 @@ interface MarkdownViewProps {
 }
 
 const ALLOWED_LINK_PROTOCOLS = ['http:', 'https:', 'mailto:'];
+const REMARK_PLUGINS = [remarkGfm];
 
 export function isSafeMarkdownHref(rawHref: string): boolean {
   const trimmed = rawHref.trim();
@@ -272,9 +277,12 @@ interface FencedCodeCardProps {
   readonly code: string;
 }
 
-function FencedCodeCard({ language, code }: FencedCodeCardProps): ReactElement {
+const FencedCodeCard = memo(function FencedCodeCard({
+  language,
+  code,
+}: FencedCodeCardProps): ReactElement {
   const [copied, setCopied] = useState(false);
-  const codeLines = code.split('\n');
+  const codeLines = useMemo(() => code.split('\n'), [code]);
   const enableHighlight = language.length > 0 && codeLines.length <= MAX_HIGHLIGHT_TOTAL_LINES;
 
   async function handleCopy(): Promise<void> {
@@ -315,9 +323,9 @@ function FencedCodeCard({ language, code }: FencedCodeCardProps): ReactElement {
       </pre>
     </div>
   );
-}
+});
 
-export function MarkdownView({
+export const MarkdownView = memo(function MarkdownView({
   content,
   className,
   baseFilePath,
@@ -332,238 +340,258 @@ export function MarkdownView({
   onOpenFilePath,
 }: MarkdownViewProps): ReactElement {
   const classes = className ? `markdown-view ${className}` : 'markdown-view';
-  const renderedContent = stabilizeStreamingMarkdown(content, isStreaming);
+  const onOpenFilePathRef = useRef(onOpenFilePath);
+  onOpenFilePathRef.current = onOpenFilePath;
+  const stabilizedContent = useMemo(
+    () => stabilizeStreamingMarkdown(content, isStreaming),
+    [content, isStreaming],
+  );
+  const deferredContent = useDeferredValue(stabilizedContent);
+  const renderedContent = isStreaming ? deferredContent : stabilizedContent;
 
-  const usedSlugs = new Map<string, number>();
-  const allocatedNodeIds = new WeakMap<object, string>();
+  const renderedTree = useMemo(() => {
+    const usedSlugs = new Map<string, number>();
+    const allocatedNodeIds = new WeakMap<object, string>();
 
-  function allocateHeadingId(node: object | undefined, children: ReactNode): string | undefined {
-    if (node !== undefined) {
-      const cached = allocatedNodeIds.get(node);
-      if (cached !== undefined) {
-        return cached;
-      }
-    }
-    const plain = extractPlainText(children);
-    const rawSlug = slugifyHeading(plain);
-    if (rawSlug.length === 0) {
-      return undefined;
-    }
-    const seen = usedSlugs.get(rawSlug) ?? 0;
-    usedSlugs.set(rawSlug, seen + 1);
-    const id = seen === 0 ? rawSlug : `${rawSlug}-${seen}`;
-    if (node !== undefined) {
-      allocatedNodeIds.set(node, id);
-    }
-    return id;
-  }
-
-  const components: Components = {
-    h1({ node, children }) {
-      const id = allocateHeadingId(node, children);
-      return <h1 id={id}>{children}</h1>;
-    },
-    h2({ node, children }) {
-      const id = allocateHeadingId(node, children);
-      return <h2 id={id}>{children}</h2>;
-    },
-    h3({ node, children }) {
-      const id = allocateHeadingId(node, children);
-      return <h3 id={id}>{children}</h3>;
-    },
-    h4({ node, children }) {
-      const id = allocateHeadingId(node, children);
-      return <h4 id={id}>{children}</h4>;
-    },
-    h5({ node, children }) {
-      const id = allocateHeadingId(node, children);
-      return <h5 id={id}>{children}</h5>;
-    },
-    h6({ node, children }) {
-      const id = allocateHeadingId(node, children);
-      return <h6 id={id}>{children}</h6>;
-    },
-    a({ href, children }) {
-      const rawHref = typeof href === 'string' ? href.trim() : '';
-      if (rawHref.length === 0) {
-        return <span>{children}</span>;
-      }
-      if (rawHref.startsWith('#')) {
-        const anchorId = rawHref.slice(1);
-        return (
-          <a
-            href={rawHref}
-            className="md-anchor-link"
-            onClick={(ev: MouseEvent<HTMLAnchorElement>) => {
-              ev.preventDefault();
-              if (typeof globalThis.document !== 'undefined') {
-                const targetEl = globalThis.document.getElementById(anchorId);
-                targetEl?.scrollIntoView?.({ behavior: getScrollBehavior(), block: 'start' });
-              }
-            }}
-          >
-            {children}
-          </a>
-        );
-      }
-      if (/^(?:https?:|mailto:)/i.test(rawHref)) {
-        return (
-          <a href={rawHref} target="_blank" rel="noopener noreferrer">
-            {children}
-          </a>
-        );
-      }
-      if (isLocalFileHref(rawHref)) {
-        const resolvedTarget = resolveTargetWithBase(rawHref, baseFilePath);
-        const parsed = parseFileTarget(rawHref);
-        const labelText = extractPlainText(children);
-        let lineSuffix = '';
-        if (parsed.lineStart !== undefined) {
-          const lineStr = String(parsed.lineStart);
-          const hasLineInLabel =
-            new RegExp(`(?::|#L)${lineStr}(?!\\d)`, 'i').test(labelText) ||
-            new RegExp(`\\blines?\\s+${lineStr}(?!\\d)`, 'i').test(labelText);
-          if (!hasLineInLabel) {
-            const colSuffix = parsed.column !== undefined ? `, col ${parsed.column}` : '';
-            lineSuffix =
-              parsed.lineEnd !== undefined && parsed.lineEnd !== parsed.lineStart
-                ? ` (lines ${parsed.lineStart}–${parsed.lineEnd}${colSuffix})`
-                : ` (line ${parsed.lineStart}${colSuffix})`;
-          }
+    function allocateHeadingId(node: object | undefined, children: ReactNode): string | undefined {
+      if (node !== undefined) {
+        const cached = allocatedNodeIds.get(node);
+        if (cached !== undefined) {
+          return cached;
         }
-        return (
-          <a
-            href={rawHref}
-            className="md-local-file-link codex-file-link"
-            title={`在工作台打开 ${resolvedTarget}`}
-            onClick={(ev: MouseEvent<HTMLAnchorElement>) => {
-              ev.preventDefault();
-              ev.stopPropagation();
-              onOpenFilePath?.(resolvedTarget);
-            }}
-          >
-            <span className="codex-file-glyph mono" aria-hidden="true">
-              {'‹/›'}
-            </span>
-            <span>{children}</span>
-            {lineSuffix ? <span>{lineSuffix}</span> : null}
-          </a>
-        );
       }
-      return <span>{children}</span>;
-    },
-    code({ node, className: codeClassName, children }) {
-      const isBlock =
-        (typeof codeClassName === 'string' && codeClassName.includes('language-')) ||
-        (typeof children === 'string' && children.includes('\n')) ||
-        (node?.position !== undefined && node.position.start.line !== node.position.end.line);
-      if (isBlock) {
-        return <code className={codeClassName}>{children}</code>;
+      const plain = extractPlainText(children);
+      const rawSlug = slugifyHeading(plain);
+      if (rawSlug.length === 0) {
+        return undefined;
       }
-      const trimmed = extractPlainText(children).trim();
-      if (trimmed.length > 0 && isClickableBacktickPath(trimmed, knownFiles, knownTopLevelDirs)) {
-        const resolvedTarget = resolveTargetWithBase(trimmed, baseFilePath);
-        return (
-          <button
-            type="button"
-            className="md-file-chip codex-file-link"
-            title={`在工作台打开 ${trimmed}`}
-            onClick={(ev) => {
-              ev.stopPropagation();
-              onOpenFilePath?.(resolvedTarget);
-            }}
-          >
-            {trimmed}
-          </button>
-        );
+      const seen = usedSlugs.get(rawSlug) ?? 0;
+      usedSlugs.set(rawSlug, seen + 1);
+      const id = seen === 0 ? rawSlug : `${rawSlug}-${seen}`;
+      if (node !== undefined) {
+        allocatedNodeIds.set(node, id);
       }
-      return <code className={codeClassName}>{children}</code>;
-    },
-    pre({ node, children }) {
-      const { language, code } = extractHastCodeInfo(node as unknown as HastNodeLike | undefined);
-      if (code.length > 0 || language.length > 0) {
-        return <FencedCodeCard language={language} code={code} />;
-      }
-      return <pre>{children}</pre>;
-    },
-    table({ children }) {
-      return (
-        <div
-          className="md-table-wrapper markdown-table-wrap"
-          tabIndex={0}
-          role="region"
-          aria-label="数据表格"
-        >
-          <table className="md-table">{children}</table>
-        </div>
-      );
-    },
-    ul({ className: ulClassName, children }) {
-      const isTask = typeof ulClassName === 'string' && ulClassName.includes('contains-task-list');
-      const merged = isTask ? `${ulClassName} md-task-list` : ulClassName;
-      return <ul className={merged}>{children}</ul>;
-    },
-    li({ className: liClassName, children }) {
-      const isTask = typeof liClassName === 'string' && liClassName.includes('task-list-item');
-      const merged = isTask ? `${liClassName} md-task-item` : liClassName;
-      return <li className={merged}>{children}</li>;
-    },
-    input(props: ComponentPropsWithoutRef<'input'>) {
-      if (props.type === 'checkbox') {
-        const isChecked = Boolean(props.checked);
-        return (
-          <input
-            type="checkbox"
-            className="md-task-checkbox"
-            checked={isChecked}
-            readOnly
-            disabled
-            aria-label={isChecked ? '已完成任务项' : '未完成任务项'}
-          />
-        );
-      }
-      return <input {...props} />;
-    },
-    img({ src, alt }) {
-      const rawSrc = typeof src === 'string' ? src.trim() : '';
-      const altText = typeof alt === 'string' ? alt : '';
-      if (rawSrc.length === 0) {
-        return <span className="md-image-fallback">[{altText}]</span>;
-      }
-      if (/^https?:\/\//i.test(rawSrc)) {
-        return <img className="md-workspace-img" src={rawSrc} alt={altText} loading="lazy" />;
-      }
-      if (isLocalFileHref(rawSrc)) {
-        const resolved = resolveTargetWithBase(rawSrc, baseFilePath);
-        if (renderImage !== undefined) {
+      return id;
+    }
+
+    const components: Components = {
+      h1({ node, children }) {
+        const id = allocateHeadingId(node, children);
+        return <h1 id={id}>{children}</h1>;
+      },
+      h2({ node, children }) {
+        const id = allocateHeadingId(node, children);
+        return <h2 id={id}>{children}</h2>;
+      },
+      h3({ node, children }) {
+        const id = allocateHeadingId(node, children);
+        return <h3 id={id}>{children}</h3>;
+      },
+      h4({ node, children }) {
+        const id = allocateHeadingId(node, children);
+        return <h4 id={id}>{children}</h4>;
+      },
+      h5({ node, children }) {
+        const id = allocateHeadingId(node, children);
+        return <h5 id={id}>{children}</h5>;
+      },
+      h6({ node, children }) {
+        const id = allocateHeadingId(node, children);
+        return <h6 id={id}>{children}</h6>;
+      },
+      a({ href, children }) {
+        const rawHref = typeof href === 'string' ? href.trim() : '';
+        if (rawHref.length === 0) {
+          return <span>{children}</span>;
+        }
+        if (rawHref.startsWith('#')) {
+          const anchorId = rawHref.slice(1);
           return (
-            <>
-              {renderImage({
-                filePath: resolved,
-                rawSrc,
-                alt: altText,
-                workspaceId,
-                channelId,
-                subtaskId,
-                runId,
-              })}
-            </>
+            <a
+              href={rawHref}
+              className="md-anchor-link"
+              onClick={(ev: MouseEvent<HTMLAnchorElement>) => {
+                ev.preventDefault();
+                if (typeof globalThis.document !== 'undefined') {
+                  const targetEl = globalThis.document.getElementById(anchorId);
+                  targetEl?.scrollIntoView?.({ behavior: getScrollBehavior(), block: 'start' });
+                }
+              }}
+            >
+              {children}
+            </a>
           );
         }
-      }
-      return <span className="md-image-fallback">[{altText || rawSrc}]</span>;
-    },
-  };
+        if (/^(?:https?:|mailto:)/i.test(rawHref)) {
+          return (
+            <a href={rawHref} target="_blank" rel="noopener noreferrer">
+              {children}
+            </a>
+          );
+        }
+        if (isLocalFileHref(rawHref)) {
+          const resolvedTarget = resolveTargetWithBase(rawHref, baseFilePath);
+          const parsed = parseFileTarget(rawHref);
+          const labelText = extractPlainText(children);
+          let lineSuffix = '';
+          if (parsed.lineStart !== undefined) {
+            const lineStr = String(parsed.lineStart);
+            const hasLineInLabel =
+              new RegExp(`(?::|#L)${lineStr}(?!\\d)`, 'i').test(labelText) ||
+              new RegExp(`\\blines?\\s+${lineStr}(?!\\d)`, 'i').test(labelText);
+            if (!hasLineInLabel) {
+              const colSuffix = parsed.column !== undefined ? `, col ${parsed.column}` : '';
+              lineSuffix =
+                parsed.lineEnd !== undefined && parsed.lineEnd !== parsed.lineStart
+                  ? ` (lines ${parsed.lineStart}–${parsed.lineEnd}${colSuffix})`
+                  : ` (line ${parsed.lineStart}${colSuffix})`;
+            }
+          }
+          return (
+            <a
+              href={rawHref}
+              className="md-local-file-link codex-file-link"
+              title={`在工作台打开 ${resolvedTarget}`}
+              onClick={(ev: MouseEvent<HTMLAnchorElement>) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                onOpenFilePathRef.current?.(resolvedTarget);
+              }}
+            >
+              <span className="codex-file-glyph mono" aria-hidden="true">
+                {'‹/›'}
+              </span>
+              <span>{children}</span>
+              {lineSuffix ? <span>{lineSuffix}</span> : null}
+            </a>
+          );
+        }
+        return <span>{children}</span>;
+      },
+      code({ node, className: codeClassName, children }) {
+        const isBlock =
+          (typeof codeClassName === 'string' && codeClassName.includes('language-')) ||
+          (typeof children === 'string' && children.includes('\n')) ||
+          (node?.position !== undefined && node.position.start.line !== node.position.end.line);
+        if (isBlock) {
+          return <code className={codeClassName}>{children}</code>;
+        }
+        const trimmed = extractPlainText(children).trim();
+        if (trimmed.length > 0 && isClickableBacktickPath(trimmed, knownFiles, knownTopLevelDirs)) {
+          const resolvedTarget = resolveTargetWithBase(trimmed, baseFilePath);
+          return (
+            <button
+              type="button"
+              className="md-file-chip codex-file-link"
+              title={`在工作台打开 ${trimmed}`}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                onOpenFilePathRef.current?.(resolvedTarget);
+              }}
+            >
+              {trimmed}
+            </button>
+          );
+        }
+        return <code className={codeClassName}>{children}</code>;
+      },
+      pre({ node, children }) {
+        const { language, code } = extractHastCodeInfo(node as unknown as HastNodeLike | undefined);
+        if (code.length > 0 || language.length > 0) {
+          return <FencedCodeCard language={language} code={code} />;
+        }
+        return <pre>{children}</pre>;
+      },
+      table({ children }) {
+        return (
+          <div
+            className="md-table-wrapper markdown-table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="数据表格"
+          >
+            <table className="md-table">{children}</table>
+          </div>
+        );
+      },
+      ul({ className: ulClassName, children }) {
+        const isTask =
+          typeof ulClassName === 'string' && ulClassName.includes('contains-task-list');
+        const merged = isTask ? `${ulClassName} md-task-list` : ulClassName;
+        return <ul className={merged}>{children}</ul>;
+      },
+      li({ className: liClassName, children }) {
+        const isTask = typeof liClassName === 'string' && liClassName.includes('task-list-item');
+        const merged = isTask ? `${liClassName} md-task-item` : liClassName;
+        return <li className={merged}>{children}</li>;
+      },
+      input(props: ComponentPropsWithoutRef<'input'>) {
+        if (props.type === 'checkbox') {
+          const isChecked = Boolean(props.checked);
+          return (
+            <input
+              type="checkbox"
+              className="md-task-checkbox"
+              checked={isChecked}
+              readOnly
+              disabled
+              aria-label={isChecked ? '已完成任务项' : '未完成任务项'}
+            />
+          );
+        }
+        return <input {...props} />;
+      },
+      img({ src, alt }) {
+        const rawSrc = typeof src === 'string' ? src.trim() : '';
+        const altText = typeof alt === 'string' ? alt : '';
+        if (rawSrc.length === 0) {
+          return <span className="md-image-fallback">[{altText}]</span>;
+        }
+        if (/^https?:\/\//i.test(rawSrc)) {
+          return <img className="md-workspace-img" src={rawSrc} alt={altText} loading="lazy" />;
+        }
+        if (isLocalFileHref(rawSrc)) {
+          const resolved = resolveTargetWithBase(rawSrc, baseFilePath);
+          if (renderImage !== undefined) {
+            return (
+              <>
+                {renderImage({
+                  filePath: resolved,
+                  rawSrc,
+                  alt: altText,
+                  workspaceId,
+                  channelId,
+                  subtaskId,
+                  runId,
+                })}
+              </>
+            );
+          }
+        }
+        return <span className="md-image-fallback">[{altText || rawSrc}]</span>;
+      },
+    };
 
-  return (
-    <div className={classes}>
+    return (
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={REMARK_PLUGINS}
         urlTransform={codexMarkdownUrlTransform}
         components={components}
       >
         {renderedContent}
       </ReactMarkdown>
-    </div>
-  );
-}
+    );
+  }, [
+    renderedContent,
+    baseFilePath,
+    renderImage,
+    workspaceId,
+    channelId,
+    subtaskId,
+    runId,
+    knownFiles,
+    knownTopLevelDirs,
+  ]);
+
+  return <div className={classes}>{renderedTree}</div>;
+});

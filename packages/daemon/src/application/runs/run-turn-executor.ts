@@ -40,17 +40,116 @@ interface RunEventConsumerCallbacks {
   readonly onTransition: (record: RunRecord, next: DriverRunStatus) => void;
 }
 
+const DELTA_COALESCE_INTERVAL_MS = 40;
+const DELTA_COALESCE_MAX_CHARS = 512;
+
+type TextDeltaEvent = Extract<CanonicalAgentEvent, { type: 'text_delta' }>;
+type ThinkingDeltaEvent = Extract<CanonicalAgentEvent, { type: 'thinking_delta' }>;
+type CoalesceableDeltaEvent = TextDeltaEvent | ThinkingDeltaEvent;
+
 export async function consumeRunEventStream(
   record: RunRecord,
   handle: DriverTurnHandle,
   abortController: AbortController,
   callbacks: RunEventConsumerCallbacks,
 ): Promise<void> {
+  const coalesceState: {
+    pendingDelta: CoalesceableDeltaEvent | null;
+    flushTimer: ReturnType<typeof setTimeout> | null;
+  } = { pendingDelta: null, flushTimer: null };
+
+  const clearFlushTimer = (): void => {
+    if (coalesceState.flushTimer !== null) {
+      clearTimeout(coalesceState.flushTimer);
+      coalesceState.flushTimer = null;
+    }
+  };
+
+  const emitEvent = (ev: CanonicalAgentEvent): void => {
+    if (callbacks.isDisposed()) {
+      return;
+    }
+    record.events.push(ev);
+    if (!record.suppressBusEvents) {
+      callbacks.eventBus.publishCanonicalAgentEvent(ev, {
+        workspace_id: record.workspaceId ?? undefined,
+        channel_id: record.channelId ?? undefined,
+      });
+    }
+    applyObservedRunEvent(record, ev, callbacks);
+  };
+
+  const flushPendingDelta = (allowRecordWhenDisposed = false): void => {
+    clearFlushTimer();
+    const ready = coalesceState.pendingDelta;
+    if (ready === null) {
+      return;
+    }
+    coalesceState.pendingDelta = null;
+    if (callbacks.isDisposed()) {
+      if (allowRecordWhenDisposed) {
+        record.events.push(ready);
+      }
+      return;
+    }
+    emitEvent(ready);
+  };
+
+  record.flushPendingEvents = () => flushPendingDelta(true);
+
   try {
     for await (const rawEv of handle.events) {
       if (callbacks.isDisposed()) {
         break;
       }
+      if (rawEv.type === 'text_delta' || rawEv.type === 'thinking_delta') {
+        const cur = coalesceState.pendingDelta;
+        if (
+          cur !== null &&
+          cur.type === 'text_delta' &&
+          rawEv.type === 'text_delta' &&
+          cur.runId === rawEv.runId &&
+          cur.sessionId === rawEv.sessionId
+        ) {
+          coalesceState.pendingDelta = {
+            ...cur,
+            delta: cur.delta + rawEv.delta,
+            timestamp: rawEv.timestamp,
+          };
+        } else if (
+          cur !== null &&
+          cur.type === 'thinking_delta' &&
+          rawEv.type === 'thinking_delta' &&
+          cur.runId === rawEv.runId &&
+          cur.sessionId === rawEv.sessionId
+        ) {
+          coalesceState.pendingDelta = {
+            ...cur,
+            delta: cur.delta + rawEv.delta,
+            timestamp: rawEv.timestamp,
+          };
+        } else {
+          flushPendingDelta();
+          coalesceState.pendingDelta = rawEv;
+        }
+        if (coalesceState.pendingDelta.delta.length >= DELTA_COALESCE_MAX_CHARS) {
+          flushPendingDelta();
+        } else if (coalesceState.flushTimer === null) {
+          coalesceState.flushTimer = setTimeout(() => {
+            try {
+              flushPendingDelta();
+            } catch {
+              // Event bus may close during daemon teardown.
+            }
+          }, DELTA_COALESCE_INTERVAL_MS);
+          if (typeof (coalesceState.flushTimer as { unref?: () => void }).unref === 'function') {
+            (coalesceState.flushTimer as { unref: () => void }).unref();
+          }
+        }
+        continue;
+      }
+
+      flushPendingDelta();
       let ev: CanonicalAgentEvent = rawEv;
       if (
         (rawEv.type === 'tool_call_started' || rawEv.type === 'tool_call_updated') &&
@@ -65,19 +164,15 @@ export async function consumeRunEventStream(
             : {}),
         };
       }
-      record.events.push(ev);
-      if (!record.suppressBusEvents) {
-        callbacks.eventBus.publishCanonicalAgentEvent(ev, {
-          workspace_id: record.workspaceId ?? undefined,
-          channel_id: record.channelId ?? undefined,
-        });
-      }
-      applyObservedRunEvent(record, ev, callbacks);
+      emitEvent(ev);
     }
   } catch (err) {
     if (!abortController.signal.aborted) {
       record.error = record.error ?? (err instanceof Error ? err.message : String(err));
     }
+  } finally {
+    flushPendingDelta(true);
+    record.flushPendingEvents = undefined;
   }
 }
 
@@ -434,6 +529,7 @@ export function finalizeRunRecord(params: {
       params.onRecordUsageSnapshot(record, result.usage.inputTokens, result.usage.outputTokens);
     }
   }
+  record.flushPendingEvents?.();
   const deltaText = collectDeltaText(record.events);
   record.text = result !== undefined && result.text.length > 0 ? result.text : deltaText;
   if (status === 'completed') {

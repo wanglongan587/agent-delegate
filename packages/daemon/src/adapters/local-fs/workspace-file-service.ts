@@ -23,6 +23,7 @@ import type { WorkspacesRepositoryPort as WorkspacesRepository } from '../../por
 import type { WorktreeSnapshotsRepositoryPort as WorktreeSnapshotsRepository } from '../../ports/repositories.js';
 import type { ScopedDiffLookupPort, WorkspaceGitCommandPort } from '../../ports/workspace-vcs.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
+import { readGitPorcelainStatusMap } from './workspace-file-git-status.js';
 import {
   type EffectiveRootContext,
   resolveWorkspaceEffectiveRootContext,
@@ -150,8 +151,28 @@ export class WorkspaceFileService {
   private async getStatusMap(
     workspace: Workspace,
     channelId?: string,
+    effectiveRoot?: string | null,
+    targetRelPath?: string | null,
   ): Promise<ReadonlyMap<string, FileGitStatus>> {
-    if (workspace.kind === 'virtual' || this.diffRevert === undefined) {
+    if (workspace.kind === 'virtual') {
+      return new Map();
+    }
+    if (
+      workspace.kind === 'git' &&
+      this.worktreeManager !== undefined &&
+      effectiveRoot !== undefined &&
+      effectiveRoot !== null
+    ) {
+      const fast = await readGitPorcelainStatusMap(
+        this.worktreeManager,
+        effectiveRoot,
+        targetRelPath ?? undefined,
+      );
+      if (fast !== null) {
+        return fast;
+      }
+    }
+    if (this.diffRevert === undefined) {
       return new Map();
     }
     try {
@@ -286,7 +307,7 @@ export class WorkspaceFileService {
       throw mapFsErrorToDaemonError(err, `"${cleanDirPath}"`);
     }
 
-    const statusMap = await this.getStatusMap(workspace, query.channelId);
+    const statusMap = await this.getStatusMap(workspace, query.channelId, effectiveRoot);
     const modifiedDirs = this.buildModifiedDirSet(statusMap);
 
     const visibleDirents = dirents.filter((d) => d.name !== '.git');
@@ -387,7 +408,7 @@ export class WorkspaceFileService {
       };
     }
 
-    const statusMap = await this.getStatusMap(workspace, query.channelId);
+    const statusMap = await this.getStatusMap(workspace, query.channelId, effectiveRoot);
     let allPaths: string[] | null = null;
     let truncated = false;
 
@@ -509,7 +530,12 @@ export class WorkspaceFileService {
     const resolved = resolveWorkspaceTargetFile(this.resolverDeps, workspace, query, query.path);
     const statusMap = resolved.isExternal
       ? new Map<string, FileGitStatus>()
-      : await this.getStatusMap(workspace, query.channelId);
+      : await this.getStatusMap(
+          workspace,
+          query.channelId,
+          resolved.effectiveRoot,
+          resolved.relativePath,
+        );
     const gitStatus =
       resolved.relativePath !== null ? (statusMap.get(resolved.relativePath) ?? null) : null;
     const cleanResolvedPath = toPosixPath(stripWindowsVerbatimPrefix(resolved.resolvedPath));

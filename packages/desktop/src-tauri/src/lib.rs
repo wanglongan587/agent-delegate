@@ -32,6 +32,23 @@ fn startup_error(message: &str) {
     }
 }
 
+/// Build the Tauri application context only outside `#[cfg(test)]`.
+///
+/// `cargo test` and `cargo clippy --all-targets` compile the `lib` crate and
+/// its `--test` harness in parallel against the same `OUT_DIR`. Expanding
+/// `tauri::generate_context!()` in both processes races on `tauri-codegen`'s
+/// non-atomic brotli cache under `OUT_DIR/tauri-codegen-assets/`, which can
+/// embed a half-written `.js` asset into `libagent_delegate_desktop_lib.rlib`.
+#[cfg(not(test))]
+fn build_tauri_context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
+#[cfg(test)]
+fn build_tauri_context() -> tauri::Context {
+    unreachable!("desktop runtime context is not constructed in unit tests")
+}
+
 pub fn run() {
     let state_dir = match resolve_state_dir() {
         Ok(dir) => dir,
@@ -99,7 +116,7 @@ pub fn run() {
             reveal_in_file_explorer,
             tray_quit_app
         ])
-        .build(tauri::generate_context!())
+        .build(build_tauri_context())
         .expect("error while building Agent Delegate desktop application")
         .run(|app_handle, event| {
             if let RunEvent::Exit = event {

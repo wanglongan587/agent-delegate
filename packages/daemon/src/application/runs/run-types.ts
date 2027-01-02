@@ -215,6 +215,7 @@ export interface RunRecord {
   readonly overlaySkillsDir: string;
   handle: DriverTurnHandle | null;
   eventsDrained: Promise<void>;
+  flushPendingEvents?: (() => void) | undefined;
   cleanupPromise: Promise<void>;
   abortRequested: boolean;
   timedOut: boolean;

@@ -7,7 +7,7 @@ import type {
   RosterAgent,
   Workspace,
 } from '@agent-delegate/contracts';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { isUserStoppedReason } from '../../../shared/lib/engine-availability.js';
 import { classifyInternalText } from '../../../shared/lib/internal-text.js';
 import { resolveChannelPlan } from '../../../shared/lib/plan-selector.js';
@@ -30,6 +30,30 @@ import { useChatStore } from '../model/chat-store.js';
 import type { SystemLogEntry } from '../model/system-log-store.js';
 import { isSystemFailureMessage } from './stream-helpers.js';
 import { toolCallEntryToTurnToolItem } from './TurnToolGroup.js';
+
+const EMPTY_MESSAGES: readonly Message[] = [];
+const EMPTY_MEMBERS: readonly ChannelMember[] = [];
+const EMPTY_STRING_ARRAY: readonly string[] = [];
+const EMPTY_ROOM_MEMBERS: readonly RoomMemberLike[] = [];
+const EMPTY_NUMBER_SET: ReadonlySet<number> = new Set();
+const EMPTY_UNANSWERED_MAP: ReadonlyMap<number, readonly string[]> = new Map();
+
+function areSetsEqual<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const item of a) {
+    if (!b.has(item)) return false;
+  }
+  return true;
+}
+
+function useStableSet<T>(next: ReadonlySet<T>): ReadonlySet<T> {
+  const ref = useRef<ReadonlySet<T>>(next);
+  if (!areSetsEqual(ref.current, next)) {
+    ref.current = next;
+  }
+  return ref.current;
+}
 
 export function useCenterStreamDerived(params: {
   readonly activeChannel: Channel | null;
@@ -95,7 +119,10 @@ export function useCenterStreamDerived(params: {
           : plannerAgent) ?? rosterAgents.find((a) => a.enabled))
       : rosterAgents.find((a) => a.enabled);
 
-  const allMessages = activeChannel !== null ? (messagesByChannel[activeChannel.id] ?? []) : [];
+  const allMessages =
+    activeChannel !== null
+      ? (messagesByChannel[activeChannel.id] ?? EMPTY_MESSAGES)
+      : EMPTY_MESSAGES;
 
   const { messages, internalMessageEntries, suppressedThinkingMsgIds } = useMemo(() => {
     const visible: Message[] = [];
@@ -158,12 +185,14 @@ export function useCenterStreamDerived(params: {
   }, [allMessages]);
 
   const members: readonly ChannelMember[] =
-    activeChannel !== null ? (channelMembers[activeChannel.id] ?? []) : [];
+    activeChannel !== null ? (channelMembers[activeChannel.id] ?? EMPTY_MEMBERS) : EMPTY_MEMBERS;
   const activeRunIds =
-    activeChannel !== null ? (activeRunIdsByChannel[activeChannel.id] ?? []) : [];
+    activeChannel !== null
+      ? (activeRunIdsByChannel[activeChannel.id] ?? EMPTY_STRING_ARRAY)
+      : EMPTY_STRING_ARRAY;
   const isGroupRoom = activeChannel?.type === 'group';
   const roomMembers: readonly RoomMemberLike[] = useMemo(
-    () => (isGroupRoom ? toRoomMembers(members, rosterAgents, driversModels) : []),
+    () => (isGroupRoom ? toRoomMembers(members, rosterAgents, driversModels) : EMPTY_ROOM_MEMBERS),
     [isGroupRoom, members, rosterAgents, driversModels],
   );
   const pickedAgentId = useMemo(
@@ -175,6 +204,7 @@ export function useCenterStreamDerived(params: {
     [isGroupRoom, roomMembers, messages],
   );
   const unansweredByMessageId = useMemo(() => {
+    if (roomUnanswered.length === 0) return EMPTY_UNANSWERED_MAP;
     const map = new Map<number, string[]>();
     for (const item of roomUnanswered) {
       const list = map.get(item.messageId) ?? [];
@@ -608,16 +638,14 @@ export function useCenterStreamDerived(params: {
     return chScoped?.targetPath ?? channelWorkspace?.repoPath ?? null;
   }, [workspaceId, activeChannel, scopedDiffsByKey, channelWorkspace?.repoPath]);
 
-  const { knownFiles, knownTopLevelDirs } = useMemo(() => {
+  const baseKnownFiles = useMemo(() => {
     const known = new Set<string>();
-    const topDirs = new Set<string>();
     const root = rootEntriesByScope[`${workspaceId ?? ''}:${activeChannel?.id ?? ''}`];
     if (root !== undefined) {
       for (const f of root.files) {
         known.add(f);
         known.add(f.toLowerCase());
       }
-      for (const d of root.dirs) topDirs.add(d);
     }
     const chScoped =
       workspaceId !== null && activeChannel !== null
@@ -645,32 +673,41 @@ export function useCenterStreamDerived(params: {
         }
       }
     }
+    return known;
+  }, [workspaceId, activeChannel?.id, rootEntriesByScope, scopedDiffsByKey, messages]);
+
+  const rawKnownTopLevelDirs = useMemo(() => {
+    const topDirs = new Set<string>();
+    const root = rootEntriesByScope[`${workspaceId ?? ''}:${activeChannel?.id ?? ''}`];
+    if (root !== undefined) {
+      for (const d of root.dirs) topDirs.add(d);
+    }
+    return topDirs;
+  }, [workspaceId, activeChannel?.id, rootEntriesByScope]);
+
+  const rawKnownFiles = useMemo(() => {
+    const extra: string[] = [];
+    const collect = (rawPath: string): void => {
+      const lower = rawPath.toLowerCase();
+      if (!baseKnownFiles.has(rawPath)) extra.push(rawPath);
+      if (lower !== rawPath && !baseKnownFiles.has(lower)) extra.push(lower);
+    };
     for (const stream of channelLiveStreams) {
-      for (const inf of stream.inspectedFiles) {
-        known.add(inf);
-        known.add(inf.toLowerCase());
-      }
-      for (const ef of stream.editedFiles ?? []) {
-        known.add(ef);
-        known.add(ef.toLowerCase());
-      }
+      for (const inf of stream.inspectedFiles) collect(inf);
+      for (const ef of stream.editedFiles ?? []) collect(ef);
       for (const tc of stream.toolCalls) {
         const item = toolCallEntryToTurnToolItem(tc, stream.runId);
-        for (const tp of item.targetPaths ?? []) {
-          known.add(tp);
-          known.add(tp.toLowerCase());
-        }
+        for (const tp of item.targetPaths ?? []) collect(tp);
       }
     }
-    return { knownFiles: known, knownTopLevelDirs: topDirs };
-  }, [
-    workspaceId,
-    activeChannel?.id,
-    rootEntriesByScope,
-    scopedDiffsByKey,
-    messages,
-    channelLiveStreams,
-  ]);
+    if (extra.length === 0) return baseKnownFiles;
+    const merged = new Set(baseKnownFiles);
+    for (const p of extra) merged.add(p);
+    return merged;
+  }, [baseKnownFiles, channelLiveStreams]);
+
+  const knownFiles = useStableSet(rawKnownFiles);
+  const knownTopLevelDirs = useStableSet(rawKnownTopLevelDirs);
 
   const messageById = useMemo(() => {
     const map = new Map<number, Message>();
@@ -678,17 +715,20 @@ export function useCenterStreamDerived(params: {
     return map;
   }, [messages]);
 
-  const steeredInlineMessageIds = useMemo(() => {
-    const ids = new Set<number>();
+  const rawSteeredInlineMessageIds = useMemo(() => {
+    let ids: Set<number> | null = null;
     for (const stream of channelLiveStreams) {
       for (const marker of stream.markers ?? []) {
         if (marker.kind === 'steer' && messageById.has(marker.messageId)) {
+          ids ??= new Set<number>();
           ids.add(marker.messageId);
         }
       }
     }
-    return ids;
+    return ids ?? EMPTY_NUMBER_SET;
   }, [channelLiveStreams, messageById]);
+
+  const steeredInlineMessageIds = useStableSet(rawSteeredInlineMessageIds);
 
   const channelNeedsActionItems = useMemo(() => {
     if (activeChannel === null) return [];
