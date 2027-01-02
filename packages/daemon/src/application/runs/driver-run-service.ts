@@ -383,6 +383,16 @@ export class DriverRunService {
     });
   }
 
+  getActiveRunForWorkspace(
+    workspaceId: string,
+  ): { readonly runId: string; readonly status: DriverRunStatus } | null {
+    for (const r of this.runs.values()) {
+      if (r.workspaceId === workspaceId && !isTerminalDriverRunStatus(r.status))
+        return { runId: r.runId, status: r.status };
+    }
+    return null;
+  }
+
   isRunActiveForWorkspace(workspaceId: string): boolean {
     for (const record of this.runs.values()) {
       if (

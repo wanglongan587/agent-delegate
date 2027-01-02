@@ -123,18 +123,20 @@ export function wireSpecDecisions(p: {
       },
     }),
   );
+  const tournamentWorktree = new PrototypeTournamentWorktreeAdapter({ statePaths: ctx.paths });
   const tournaments = new PrototypeTournamentService({
     repos: r,
     worktreeSnapshotService: p.worktreeSnapshots,
     driverRunService: p.runs,
     eventBus: ctx.eventBus,
-    tournamentWorktree: new PrototypeTournamentWorktreeAdapter({ statePaths: ctx.paths }),
+    tournamentWorktree,
     isStoreOpen: () => ctx.store.isOpen,
   });
   p.plans.setTournamentService(tournaments);
   return {
     getLastTurnChangedFiles,
     unsubscribeWorktreeCleaned,
+    tournamentWorktree,
     abortTournaments: () => tournaments.abortAll(),
     disposeTournaments: () => tournaments.dispose(),
   };

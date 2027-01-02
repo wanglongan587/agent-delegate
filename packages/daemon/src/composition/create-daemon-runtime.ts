@@ -455,6 +455,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   const {
     getLastTurnChangedFiles,
     unsubscribeWorktreeCleaned,
+    tournamentWorktree,
     abortTournaments,
     disposeTournaments,
   } = wireSpecDecisions({
@@ -593,6 +594,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     channelQueue,
     groups,
     orchestrator,
+    channelAttachments,
+    tournamentWorktree,
   });
   const workspaceLessons = wireWorkspaceLessons(ctx);
 
