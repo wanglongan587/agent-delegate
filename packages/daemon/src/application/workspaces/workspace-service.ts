@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
+  type Channel,
   CreateWorkspaceRequestSchema,
+  type DriverRunStatus,
   EntityIdSchema,
+  type ExecutionPlan,
   SilentGitInitRequestSchema,
   type SilentGitInitResponse,
   SilentGitInitResponseSchema,
+  type Subtask,
   type SyncWorkspaceMemoryResponse,
   UpdateWorkspaceRequestSchema,
   type Workspace,
@@ -45,6 +49,13 @@ import {
   type WorkspaceMemorySyncDeps,
 } from './workspace-memory-sync.js';
 
+interface DeleteWorkspaceCleanupSnapshot {
+  readonly workspace: Workspace;
+  readonly channels: readonly Channel[];
+  readonly plans: readonly ExecutionPlan[];
+  readonly subtasksByPlan: ReadonlyMap<string, readonly Subtask[]>;
+}
+
 export interface WorkspaceServiceOptions {
   readonly statePaths: StatePaths;
   readonly localFs?: LocalFsPort;
@@ -55,7 +66,20 @@ export interface WorkspaceServiceOptions {
   readonly subtasksRepo?: SubtasksRepository;
   readonly worktreeManager?: WorkspaceWorktreePort;
   readonly gitProbe?: WorkspaceGitProbePort;
+  readonly getActiveRunForWorkspace?: (workspaceId: string) => {
+    readonly runId: string;
+    readonly status: DriverRunStatus;
+  } | null;
+  readonly getActiveTournamentForWorkspace?: (workspaceId: string) => {
+    readonly tournamentId: string;
+    readonly status: string;
+  } | null;
+  readonly listChannelsForWorkspace?: (workspaceId: string) => readonly Channel[];
   readonly onBeforeDeleteWorkspace?: (workspace: Workspace) => Promise<void> | void;
+  readonly prepareDeleteWorkspaceCleanup?: (workspace: Workspace) => () => Promise<void> | void;
+  readonly onDeleteWorkspaceCleanup?: (
+    snapshot: DeleteWorkspaceCleanupSnapshot,
+  ) => Promise<void> | void;
   readonly onFolderWorkspaceCreated?: (workspace: Workspace) => Promise<void> | void;
   readonly onBeforeSilentGitInit?: (workspace: Workspace) => Promise<void> | void;
   readonly onAfterSilentGitInit?: (workspace: Workspace) => Promise<void> | void;
@@ -74,8 +98,20 @@ export class WorkspaceService {
   private readonly subtasksRepo: SubtasksRepository | undefined;
   private readonly worktreeManager: WorkspaceWorktreePort | undefined;
   private readonly gitProbe: WorkspaceGitProbePort;
+  private readonly getActiveRunForWorkspace:
+    | ((workspaceId: string) => { readonly runId: string; readonly status: DriverRunStatus } | null)
+    | undefined;
+  private readonly getActiveTournamentForWorkspace:
+    | ((workspaceId: string) => { readonly tournamentId: string; readonly status: string } | null)
+    | undefined;
+  private readonly listChannelsForWorkspace:
+    ((workspaceId: string) => readonly Channel[]) | undefined;
   private readonly onBeforeDeleteWorkspace:
     ((workspace: Workspace) => Promise<void> | void) | undefined;
+  private readonly prepareDeleteWorkspaceCleanup:
+    ((workspace: Workspace) => () => Promise<void> | void) | undefined;
+  private readonly onDeleteWorkspaceCleanup:
+    ((snapshot: DeleteWorkspaceCleanupSnapshot) => Promise<void> | void) | undefined;
   private readonly onFolderWorkspaceCreated:
     ((workspace: Workspace) => Promise<void> | void) | undefined;
   private readonly onBeforeSilentGitInit:
@@ -104,7 +140,12 @@ export class WorkspaceService {
       );
     }
     this.gitProbe = options.gitProbe;
+    this.getActiveRunForWorkspace = options.getActiveRunForWorkspace;
+    this.getActiveTournamentForWorkspace = options.getActiveTournamentForWorkspace;
+    this.listChannelsForWorkspace = options.listChannelsForWorkspace;
     this.onBeforeDeleteWorkspace = options.onBeforeDeleteWorkspace;
+    this.prepareDeleteWorkspaceCleanup = options.prepareDeleteWorkspaceCleanup;
+    this.onDeleteWorkspaceCleanup = options.onDeleteWorkspaceCleanup;
     this.onFolderWorkspaceCreated = options.onFolderWorkspaceCreated;
     this.onBeforeSilentGitInit = options.onBeforeSilentGitInit;
     this.onAfterSilentGitInit = options.onAfterSilentGitInit;
@@ -582,31 +623,50 @@ export class WorkspaceService {
     }
   }
 
-  async deleteWorkspace(id: string): Promise<{ id: string; deleted: true }> {
-    const existing = this.getWorkspace(id);
-
+  private assertWorkspaceDeletable(workspaceId: string): void {
     if (this.executionPlansRepo !== undefined) {
-      const plans = this.executionPlansRepo.listByWorkspace(existing.id);
+      const plans = this.executionPlansRepo.listByWorkspace(workspaceId);
       const activePlan = plans.find((p) => isPlanNonTerminalActiveStatus(p.status));
       if (activePlan !== undefined) {
         throw new DaemonServiceError(
           409,
           'WORKSPACE_IN_USE',
-          `Workspace "${existing.id}" has active plan "${activePlan.id}" in status "${activePlan.status}".`,
+          `Workspace "${workspaceId}" has active plan "${activePlan.id}" in status "${activePlan.status}".`,
           { details: { planId: activePlan.id, status: activePlan.status } },
         );
       }
     }
-
-    if (this.onBeforeDeleteWorkspace !== undefined) {
-      await this.onBeforeDeleteWorkspace(existing);
+    const activeRun = this.getActiveRunForWorkspace?.(workspaceId) ?? null;
+    if (activeRun !== null) {
+      throw new DaemonServiceError(
+        409,
+        'WORKSPACE_IN_USE',
+        `Workspace "${workspaceId}" has active run "${activeRun.runId}" in status "${activeRun.status}".`,
+        { details: { runId: activeRun.runId, status: activeRun.status } },
+      );
     }
+    const activeTournament = this.getActiveTournamentForWorkspace?.(workspaceId) ?? null;
+    if (activeTournament !== null) {
+      throw new DaemonServiceError(
+        409,
+        'WORKSPACE_IN_USE',
+        `Workspace "${workspaceId}" has active tournament "${activeTournament.tournamentId}" in status "${activeTournament.status}".`,
+        {
+          details: { tournamentId: activeTournament.tournamentId, status: activeTournament.status },
+        },
+      );
+    }
+  }
 
-    if (this.executionPlansRepo !== undefined) {
-      const plans = this.executionPlansRepo.listByWorkspace(existing.id);
-      const repoExistsOnDisk = existing.repoPath !== null && this.localFs.exists(existing.repoPath);
-      for (const plan of plans) {
-        const subtasks = this.subtasksRepo?.listByPlan(plan.id) ?? [];
+  private async cleanupDeletedWorkspacePlanWorktrees(
+    existing: Workspace,
+    plans: readonly ExecutionPlan[],
+    subtasksByPlan: ReadonlyMap<string, readonly Subtask[]>,
+  ): Promise<void> {
+    const repoExistsOnDisk = existing.repoPath !== null && this.localFs.exists(existing.repoPath);
+    for (const plan of plans) {
+      const subtasks = subtasksByPlan.get(plan.id) ?? [];
+      try {
         if (repoExistsOnDisk && this.worktreeManager !== undefined) {
           await this.worktreeManager.cleanupPlanWorktrees({
             planId: plan.id,
@@ -649,9 +709,32 @@ export class WorkspaceService {
             path.join(baselinesRoot, plan.id),
           );
         }
+      } catch {
+        // Best-effort cleanup after the workspace row is already deleted; never fail the request.
       }
     }
+  }
 
+  async deleteWorkspace(id: string): Promise<{ id: string; deleted: true }> {
+    const existing = this.getWorkspace(id);
+    this.assertWorkspaceDeletable(existing.id);
+
+    if (this.onBeforeDeleteWorkspace !== undefined) {
+      await this.onBeforeDeleteWorkspace(existing);
+      this.assertWorkspaceDeletable(existing.id);
+    }
+
+    const channels = this.listChannelsForWorkspace?.(existing.id) ?? [];
+    const plans = this.executionPlansRepo?.listByWorkspace(existing.id) ?? [];
+    const subtasksByPlan = new Map<string, readonly Subtask[]>();
+    for (const plan of plans) {
+      subtasksByPlan.set(plan.id, this.subtasksRepo?.listByPlan(plan.id) ?? []);
+    }
+    const runExtraCleanup = this.prepareDeleteWorkspaceCleanup?.(existing);
+
+    // Final activity check and DB deletion are synchronous with no await in between:
+    // once the row is deleted, no concurrent plan/run can turn this delete into a 409.
+    this.assertWorkspaceDeletable(existing.id);
     const deleted = this.workspacesRepo.delete(existing.id);
     if (!deleted) {
       throw new DaemonServiceError(
@@ -661,9 +744,30 @@ export class WorkspaceService {
       );
     }
 
-    const memoryPath =
-      existing.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, existing.id);
-    this.memoryFiles.removeMemoryFileIfPresent(memoryPath, this.statePaths.workspaceMemoriesDir);
+    try {
+      await this.onDeleteWorkspaceCleanup?.({
+        workspace: existing,
+        channels,
+        plans,
+        subtasksByPlan,
+      });
+    } catch {
+      // Post-delete cleanup is best-effort and must never fail a completed deletion.
+    }
+    await this.cleanupDeletedWorkspacePlanWorktrees(existing, plans, subtasksByPlan);
+    try {
+      await runExtraCleanup?.();
+    } catch {
+      // Post-delete extra cleanup (folder snapshots / tournaments / archived snapshots) is best-effort.
+    }
+
+    try {
+      const memoryPath =
+        existing.memoryPath ?? resolveWorkspaceMemoryPath(this.statePaths, existing.id);
+      this.memoryFiles.removeMemoryFileIfPresent(memoryPath, this.statePaths.workspaceMemoriesDir);
+    } catch {
+      // Best-effort memory cleanup after delete; still emit the single workspace.deleted event.
+    }
 
     const deletedAt = this.now();
     this.eventBus.publish({

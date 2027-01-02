@@ -18,8 +18,10 @@ import { PiDriver } from '../adapters/drivers/pi/index.js';
 import type { GroupService } from '../application/rooms/index.js';
 import type { SessionOverlay } from '../adapters/git-overlay/session-overlay.js';
 import type { FolderSnapshotService } from '../adapters/git-overlay/folder-snapshot-service.js';
+import type { PrototypeTournamentWorktreeAdapter } from '../adapters/git-overlay/prototype-tournament-worktree.js';
 import type { WorktreeManager } from '../adapters/git-overlay/worktree-manager.js';
 import type { DagOrchestrator } from '../application/plans/index.js';
+import type { ChannelAttachmentService } from '../application/workspaces/channel-attachment-service.js';
 import type { ColdStartReviewInvocation } from '../application/plans/adversarial-review-gate.js';
 import { DaemonServiceError } from '../ports/service-errors.js';
 import { type ChannelQueueService, WorkspaceService } from '../application/workspaces/index.js';
@@ -109,9 +111,23 @@ export function createWorkspaceServiceWithHooks(params: {
   readonly channelQueue: ChannelQueueService;
   readonly groups: GroupService;
   readonly orchestrator: DagOrchestrator;
+  readonly channelAttachments?: Pick<ChannelAttachmentService, 'deleteChannelAttachments'>;
+  readonly tournamentWorktree?: Pick<
+    PrototypeTournamentWorktreeAdapter,
+    'cleanupTournamentWorktrees'
+  >;
 }): WorkspaceService {
-  const { ctx, runs, folderSnapshots, worktreeManager, channelQueue, groups, orchestrator } =
-    params;
+  const {
+    ctx,
+    runs,
+    folderSnapshots,
+    worktreeManager,
+    channelQueue,
+    groups,
+    orchestrator,
+    channelAttachments,
+    tournamentWorktree,
+  } = params;
 
   return new WorkspaceService({
     gitProbe: workspaceGitProbeAdapter,
@@ -123,6 +139,15 @@ export function createWorkspaceServiceWithHooks(params: {
     executionPlansRepo: ctx.store.repos.executionPlans,
     subtasksRepo: ctx.store.repos.subtasks,
     worktreeManager,
+    getActiveRunForWorkspace: (workspaceId) => runs.getActiveRunForWorkspace(workspaceId),
+    getActiveTournamentForWorkspace: (workspaceId) => {
+      const running = ctx.store.repos.prototypeTournaments
+        .listByWorkspace(workspaceId)
+        .find((t) => t.status === 'running');
+      return running !== undefined ? { tournamentId: running.id, status: running.status } : null;
+    },
+    listChannelsForWorkspace: (workspaceId) =>
+      ctx.store.repos.channels.listByWorkspace(workspaceId),
     ...(ctx.silentGitInitRunner !== undefined
       ? { silentGitInitRunner: ctx.silentGitInitRunner }
       : {}),
@@ -181,20 +206,94 @@ export function createWorkspaceServiceWithHooks(params: {
     onBeforeDeleteWorkspace: async (workspace) => {
       const channels = ctx.store.repos.channels.listByWorkspace(workspace.id);
       for (const ch of channels) {
-        channelQueue.clear(ch.id, workspace.id);
         if (ch.type === 'group') {
           await groups.abortAndDisposeChannel(ch.id);
         } else {
           await orchestrator.abortPlannerChannel(ch.id, { includeSubtasks: true });
-          await orchestrator.disposePlannerChannelSessions(ch.id);
+        }
+      }
+    },
+    prepareDeleteWorkspaceCleanup: (workspace) => {
+      const folderBackupDirs = ctx.store.repos.turnSnapshots
+        .listByWorkspace(workspace.id)
+        .filter((s) => s.kind === 'folder_snapshot' && s.backupDir !== null)
+        .map((s) => s.backupDir!);
+      const tournaments = ctx.store.repos.prototypeTournaments.listByWorkspace(workspace.id);
+      const wtSnaps = ctx.store.repos.worktreeSnapshots.listByWorkspace(workspace.id);
+      return async () => {
+        for (const backupDir of folderBackupDirs) {
+          try {
+            const resolved = path.resolve(backupDir);
+            assertPathContained(ctx.paths.folderSnapshotsDir, resolved);
+            fs.rmSync(resolved, { recursive: true, force: true });
+          } catch {
+            // Best-effort folder snapshot removal after workspace row is already deleted.
+          }
+        }
+        const repoExists = workspace.repoPath !== null && fs.existsSync(workspace.repoPath);
+        for (const trn of tournaments) {
+          try {
+            if (repoExists && tournamentWorktree !== undefined) {
+              await tournamentWorktree.cleanupTournamentWorktrees(
+                trn.id,
+                workspace.repoPath!,
+                trn.candidates,
+              );
+            } else {
+              const trnDir = path.resolve(ctx.paths.worktreesDir, 'tournaments', trn.id);
+              assertPathContained(ctx.paths.worktreesDir, trnDir);
+              fs.rmSync(trnDir, { recursive: true, force: true });
+            }
+          } catch {
+            // Best-effort tournament worktree cleanup.
+          }
+        }
+        for (const snap of wtSnaps) {
+          try {
+            if (snap.worktreePath !== null && fs.existsSync(snap.worktreePath)) {
+              const resolved = path.resolve(snap.worktreePath);
+              assertPathContained(ctx.paths.worktreesDir, resolved);
+              fs.rmSync(resolved, { recursive: true, force: true });
+            }
+            if (
+              repoExists &&
+              snap.snapshotRef !== null &&
+              snap.snapshotRef.startsWith('refs/delegate/snapshots/')
+            ) {
+              await worktreeManager.runGit(workspace.repoPath!, [
+                'update-ref',
+                '-d',
+                snap.snapshotRef,
+              ]);
+            }
+          } catch {
+            // Best-effort restored/archived worktree snapshot cleanup.
+          }
+        }
+      };
+    },
+    onDeleteWorkspaceCleanup: async ({ workspace, channels, plans, subtasksByPlan }) => {
+      for (const ch of channels) {
+        channelQueue.clear(ch.id, workspace.id);
+        channelAttachments?.deleteChannelAttachments(ch.id);
+        if (ch.type === 'planner') {
+          try {
+            await orchestrator.disposePlannerChannelSessions(ch.id);
+          } catch {
+            // Best-effort session cleanup after the workspace row is already deleted.
+          }
           await worktreeManager
             .removeDirectChannelWorktree({ channelId: ch.id, workspace })
             .catch(() => {});
         }
       }
-      for (const plan of ctx.store.repos.executionPlans.listByWorkspace(workspace.id)) {
-        for (const st of ctx.store.repos.subtasks.listByPlan(plan.id)) {
-          await orchestrator.disposeSubtaskSession(st);
+      for (const plan of plans) {
+        for (const st of subtasksByPlan.get(plan.id) ?? []) {
+          try {
+            await orchestrator.disposeSubtaskSession(st);
+          } catch {
+            // Best-effort subtask session cleanup after the workspace row is already deleted.
+          }
         }
       }
     },
