@@ -117,11 +117,29 @@ export const MagpieCatalogModelSchema = z.object({
   id: NonEmptyStringSchema,
   displayName: NonEmptyStringSchema,
   provider: NonEmptyStringSchema,
+  providerName: z.string().optional(),
+  description: z.string().optional(),
   isRoutingGroup: z.boolean().default(false),
   supportedEfforts: z.array(ReasoningEffortSchema).default([]),
   supportsVision: z.boolean().default(false),
 });
 export type MagpieCatalogModel = z.infer<typeof MagpieCatalogModelSchema>;
+
+export const MagpieProviderSummarySchema = z.object({
+  id: NonEmptyStringSchema,
+  displayName: NonEmptyStringSchema,
+  modelCount: NonNegativeSafeIntSchema,
+});
+export type MagpieProviderSummary = z.infer<typeof MagpieProviderSummarySchema>;
+
+export const MagpieRoutingGroupSummarySchema = z.object({
+  id: NonEmptyStringSchema,
+  displayName: NonEmptyStringSchema,
+  description: z.string().optional(),
+  routing: z.string().optional(),
+  memberCount: NonNegativeSafeIntSchema.optional(),
+});
+export type MagpieRoutingGroupSummary = z.infer<typeof MagpieRoutingGroupSummarySchema>;
 
 export const MagpieAccountStatusSchema = z.object({
   provider: NonEmptyStringSchema,
@@ -133,9 +151,12 @@ export type MagpieAccountStatus = z.infer<typeof MagpieAccountStatusSchema>;
 
 export const MagpieCatalogProbeSchema = z.object({
   detected: z.boolean(),
+  gatewayReachable: z.boolean().default(false),
   endpointUrl: NonEmptyStringSchema.nullable().default(null),
   models: z.array(MagpieCatalogModelSchema).default([]),
   routingGroups: z.array(NonEmptyStringSchema).default([]),
+  routingGroupDetails: z.array(MagpieRoutingGroupSummarySchema).default([]),
+  providers: z.array(MagpieProviderSummarySchema).default([]),
   accounts: z.array(MagpieAccountStatusSchema).default([]),
   doubleRoutingHint: z.string().nullable().default(null),
 });

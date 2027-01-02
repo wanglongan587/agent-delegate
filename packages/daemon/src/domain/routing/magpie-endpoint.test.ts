@@ -14,9 +14,12 @@ import {
 function makeCatalog(overrides: Partial<MagpieCatalogProbe> = {}): MagpieCatalogProbe {
   return {
     detected: true,
+    gatewayReachable: false,
     endpointUrl: 'http://127.0.0.1:8787/v1',
     models: [],
     routingGroups: [],
+    routingGroupDetails: [],
+    providers: [],
     accounts: [],
     doubleRoutingHint: null,
     ...overrides,
