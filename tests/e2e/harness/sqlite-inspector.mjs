@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+// Pin the schema supported by the fixture writer. A future database must not
+// be able to declare this harness compatible by reporting its own version.
+const FIXTURE_WRITER_VERSION = 21;
 const IGNORED_SUBDIRS = new Set(['logs', 'sessions', 'worktrees', 'skills', 'memories']);
 
 export function normalizeRow(row) {
@@ -82,6 +85,9 @@ export function openStateDb(
     timeout,
   });
 
+  if (!readOnly) {
+    db.function('ad_writer_version', () => FIXTURE_WRITER_VERSION);
+  }
   if (tracker) {
     tracker.trackDatabase(db);
   }
