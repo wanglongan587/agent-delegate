@@ -9,6 +9,7 @@ import type {
   SubtaskRunOutputPayload,
 } from '@agent-delegate/contracts';
 import type { StoreApi } from 'zustand';
+import { useAppStore } from '../../../shared/state/app-store.js';
 import type { QueuedMessageItem, RunStreamBuffer } from '../../../shared/state/types.js';
 import { handleAgentStreamEvent } from './chat-agent-event-handler.js';
 import {
@@ -35,6 +36,93 @@ export function handleChatDomainEvent(
 ): void {
   const payload = event.payload;
   switch (event.event_type) {
+    case 'workspace.deleted': {
+      const workspaceId =
+        isObjectRecord(payload) && typeof payload['workspaceId'] === 'string'
+          ? payload['workspaceId']
+          : event.workspace_id;
+      if (typeof workspaceId === 'string' && workspaceId.length > 0) {
+        const wsChannels = get().channelsByWorkspace[workspaceId] ?? [];
+        const removedChannelIds = new Set(wsChannels.map((c) => c.id));
+        const omitChannels = <T>(map: Readonly<Record<string, T>>): Readonly<Record<string, T>> => {
+          let changed = false;
+          const next: Record<string, T> = {};
+          for (const [k, v] of Object.entries(map)) {
+            if (removedChannelIds.has(k)) {
+              changed = true;
+              continue;
+            }
+            next[k] = v;
+          }
+          return changed ? next : map;
+        };
+
+        let nextSelectedToLoad: string | null = null;
+        set((state) => {
+          const nextChannelsByWs: Record<string, readonly Channel[]> = {};
+          for (const [wsId, list] of Object.entries(state.channelsByWorkspace)) {
+            if (wsId !== workspaceId) {
+              nextChannelsByWs[wsId] = list;
+            }
+          }
+          const selectedRemoved =
+            state.selectedChannelId !== null && removedChannelIds.has(state.selectedChannelId);
+          let nextSelectedChannelId = state.selectedChannelId;
+          if (selectedRemoved) {
+            const nextWsId = useAppStore.getState().selectedWorkspaceId;
+            const fallbackChannels = nextWsId !== null ? (nextChannelsByWs[nextWsId] ?? []) : [];
+            nextSelectedChannelId = fallbackChannels[0]?.id ?? null;
+            nextSelectedToLoad = nextSelectedChannelId;
+          }
+          const nextStreams: Record<string, RunStreamBuffer> = {};
+          let streamsChanged = false;
+          for (const [rId, buf] of Object.entries(state.liveStreamsByRunId)) {
+            if (
+              buf.workspaceId === workspaceId ||
+              (buf.channelId !== null && removedChannelIds.has(buf.channelId))
+            ) {
+              clearPendingPersistTimer(rId);
+              streamsChanged = true;
+              continue;
+            }
+            nextStreams[rId] = buf;
+          }
+          return {
+            channelsByWorkspace: nextChannelsByWs,
+            selectedChannelId: nextSelectedChannelId,
+            channelMembers: omitChannels(state.channelMembers),
+            channelSessions: omitChannels(state.channelSessions),
+            messagesByChannel: omitChannels(state.messagesByChannel),
+            routingStatusByChannel: omitChannels(state.routingStatusByChannel),
+            activeRunIdsByChannel: omitChannels(state.activeRunIdsByChannel),
+            queuedCountByChannel: omitChannels(state.queuedCountByChannel),
+            queuedItemsByChannel: omitChannels(state.queuedItemsByChannel),
+            draftByChannelId: omitChannels(state.draftByChannelId),
+            draftVersionByChannelId: omitChannels(state.draftVersionByChannelId),
+            roomMentionDraftByChannelId: omitChannels(state.roomMentionDraftByChannelId),
+            pendingSubmissionByChannelId: omitChannels(state.pendingSubmissionByChannelId),
+            pendingQueueRequestsByChannelId: omitChannels(state.pendingQueueRequestsByChannelId),
+            queueUnknownAfterReconnectByChannelId: omitChannels(
+              state.queueUnknownAfterReconnectByChannelId,
+            ),
+            abortingByChannelId: omitChannels(state.abortingByChannelId),
+            composerErrorByChannelId: omitChannels(state.composerErrorByChannelId),
+            composerNoticeByChannelId: omitChannels(state.composerNoticeByChannelId),
+            ...(streamsChanged ? { liveStreamsByRunId: nextStreams } : {}),
+            ...(selectedRemoved ? { subtaskDrawerId: null } : {}),
+          };
+        });
+        if (
+          nextSelectedToLoad !== null &&
+          get().messagesByChannel[nextSelectedToLoad] === undefined
+        ) {
+          void get()
+            .selectChannel(nextSelectedToLoad)
+            .catch(() => {});
+        }
+      }
+      break;
+    }
     case 'channel.created':
     case 'channel.updated': {
       if (isObjectRecord(payload) && isObjectRecord(payload['channel'])) {

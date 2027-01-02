@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ApiClientError } from '../shared/api/api-types.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from '../shared/api/auth.js';
 import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
 import { applyThemePreferenceToDocument, useAppStore } from '../shared/state/app-store.js';
@@ -259,11 +260,31 @@ export function useAppBootstrapAndSync({
   }, []);
 
   useEffect(() => {
+    const liveIds = new Set(workspaces.map((w) => w.id));
+    for (const id of loadedWorkspacesRef.current) {
+      if (!liveIds.has(id)) loadedWorkspacesRef.current.delete(id);
+    }
+    for (const id of bgLoadedWorkspacesRef.current) {
+      if (!liveIds.has(id)) bgLoadedWorkspacesRef.current.delete(id);
+    }
+    if (
+      lastAttemptedWorkspaceRef.current !== null &&
+      !liveIds.has(lastAttemptedWorkspaceRef.current)
+    ) {
+      lastAttemptedWorkspaceRef.current = null;
+    }
+  }, [workspaces]);
+
+  useEffect(() => {
     if (authStatus !== 'authenticated' || !initialDataLoaded) {
       return;
     }
     const inbox = useInboxStore.getState();
     if (useAppStore.getState().workspaces.length === 0) {
+      inbox.closeTodoDrawer();
+      useAppStore.getState().setWorkspaceImportOpen(false);
+      useAppStore.getState().closeTopologyModal();
+      useReviewStore.getState().closeReview();
       inbox.enterFirstRun();
     }
     void inbox.refresh().catch(() => {});
@@ -373,6 +394,14 @@ export function useAppBootstrapAndSync({
       loadWorkspacePlans(targetWorkspaceId),
     ]).catch((err) => {
       loadedWorkspacesRef.current.delete(targetWorkspaceId);
+      const workspaceGone =
+        (err instanceof ApiClientError &&
+          (err.status === 404 || err.code === 'WORKSPACE_NOT_FOUND')) ||
+        useAppStore.getState().isWorkspaceUnavailable(targetWorkspaceId) ||
+        !useAppStore.getState().workspaces.some((w) => w.id === targetWorkspaceId);
+      if (workspaceGone) {
+        return;
+      }
       pushNotification(
         'warning',
         '工作空间加载警告',

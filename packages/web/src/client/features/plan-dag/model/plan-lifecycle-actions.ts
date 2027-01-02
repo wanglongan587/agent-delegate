@@ -1,6 +1,7 @@
 import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/contracts';
 import type { StoreApi } from 'zustand';
 import { ApiClientError } from '../../../shared/api/api-client.js';
+import { useAppStore } from '../../../shared/state/app-store.js';
 import {
   findPlanById,
   markPlanWorktreeCleaned,
@@ -37,6 +38,10 @@ export function createPlanLifecycleActions(
       set({ loadingPlans: true, error: null });
       try {
         const res = await deps.getApiClient().listPlans(workspaceId);
+        if (useAppStore.getState().isWorkspaceUnavailable(workspaceId)) {
+          set({ loadingPlans: false });
+          return [];
+        }
         set((state) => ({
           plansByWorkspace: {
             ...state.plansByWorkspace,
@@ -62,6 +67,9 @@ export function createPlanLifecycleActions(
 
     async loadPlanDetail(planId) {
       const detail = await deps.getApiClient().getPlan(planId);
+      if (useAppStore.getState().isWorkspaceUnavailable(detail.plan.workspaceId)) {
+        return detail;
+      }
       set((state) => {
         const cleanedAt = state.worktreeCleanedByPlanId[planId];
         const prevDetail = state.planDetailsById[planId];

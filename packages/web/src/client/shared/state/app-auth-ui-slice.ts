@@ -464,6 +464,8 @@ export function buildAppAuthUiSlice(
       ctx.trackedRuntimeRunIds.clear();
       ctx.finishedRuntimeRunIds.clear();
       ctx.diffRequestSeqByKey.clear();
+      ctx.workspaceMemoryReqSeq.clear();
+      ctx.deletedWorkspaceIds.clear();
       ctx.activeSnapshotRequestSeq += 1;
       clearInFlightDiffRequests();
       set(toInitialAppSnapshot());

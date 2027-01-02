@@ -1,7 +1,11 @@
 // 圆桌需求卡 · 数据层（按频道角色 source=圆桌 / target=转交后的新频道 拉取、服务端真实派生创建与转交）。
 import type { Channel, RequirementCard, RequirementCardListRole } from '@agent-delegate/contracts';
 import { create } from 'zustand';
-import { getSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
+import {
+  getSharedApiClient,
+  registerDomainEventListener,
+  useAppStore,
+} from '../../shared/state/app-store.js';
 import { useChatStore } from '../thread-stream/model.js';
 
 interface RoomCardsState {
@@ -269,3 +273,26 @@ export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
     });
   },
 }));
+
+registerDomainEventListener((event) => {
+  if (event.event_type !== 'workspace.deleted') {
+    return;
+  }
+  const payload = event.payload;
+  const workspaceId =
+    typeof payload === 'object' &&
+    payload !== null &&
+    'workspaceId' in payload &&
+    typeof (payload as { workspaceId?: unknown }).workspaceId === 'string'
+      ? (payload as { workspaceId: string }).workspaceId
+      : event.workspace_id;
+  if (typeof workspaceId !== 'string' || workspaceId.length === 0) {
+    return;
+  }
+  const state = useRoomCardsStore.getState();
+  for (const [channelId, cards] of Object.entries(state.cardsByChannelId)) {
+    if (cards.some((c) => c.workspaceId === workspaceId)) {
+      state.clearChannel(channelId);
+    }
+  }
+});

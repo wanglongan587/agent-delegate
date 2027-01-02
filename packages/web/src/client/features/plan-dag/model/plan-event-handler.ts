@@ -38,6 +38,96 @@ type GetPlan = StoreApi<PlanStore>['getState'];
 export function handlePlanDomainEvent(event: EventEnvelope, set: SetPlan, get: GetPlan): void {
   const payload = event.payload;
   switch (event.event_type) {
+    case 'workspace.deleted': {
+      const workspaceId =
+        isObjectRecord(payload) && typeof payload['workspaceId'] === 'string'
+          ? payload['workspaceId']
+          : event.workspace_id;
+      if (typeof workspaceId === 'string' && workspaceId.length > 0) {
+        set((state) => {
+          const removedPlanIds = new Set<string>(
+            (state.plansByWorkspace[workspaceId] ?? []).map((p) => p.id),
+          );
+          for (const [planId, detail] of Object.entries(state.planDetailsById)) {
+            if (detail.plan.workspaceId === workspaceId) {
+              removedPlanIds.add(planId);
+            }
+          }
+          const removedSubtaskIds = new Set<string>();
+          for (const planId of removedPlanIds) {
+            for (const st of state.planDetailsById[planId]?.subtasks ?? []) {
+              removedSubtaskIds.add(st.id);
+            }
+          }
+          const nextPlansByWs: Record<string, readonly ExecutionPlan[]> = {};
+          for (const [wsId, list] of Object.entries(state.plansByWorkspace)) {
+            if (wsId !== workspaceId) {
+              nextPlansByWs[wsId] = list;
+            }
+          }
+          const omitBySet = <T>(
+            map: Readonly<Record<string, T>>,
+            ids: ReadonlySet<string>,
+          ): Readonly<Record<string, T>> => {
+            let changed = false;
+            const next: Record<string, T> = {};
+            for (const [k, v] of Object.entries(map)) {
+              if (ids.has(k)) {
+                changed = true;
+                continue;
+              }
+              next[k] = v;
+            }
+            return changed ? next : map;
+          };
+          const omitDiffKeys = <T>(
+            map: Readonly<Record<string, T>>,
+          ): Readonly<Record<string, T>> => {
+            let changed = false;
+            const next: Record<string, T> = {};
+            for (const [k, v] of Object.entries(map)) {
+              const matchesPlan = Array.from(removedPlanIds).some(
+                (id) => k === id || k.startsWith(`${id}:`),
+              );
+              const matchesSubtask = Array.from(removedSubtaskIds).some(
+                (id) => k === `subtask:${id}` || k.startsWith(`subtask:${id}:`),
+              );
+              if (matchesPlan || matchesSubtask) {
+                changed = true;
+                continue;
+              }
+              next[k] = v;
+            }
+            return changed ? next : map;
+          };
+          const selectedPlanRemoved =
+            state.selectedPlanId !== null && removedPlanIds.has(state.selectedPlanId);
+          const selectedSubtaskRemoved =
+            state.selectedSubtaskId !== null && removedSubtaskIds.has(state.selectedSubtaskId);
+          return {
+            plansByWorkspace: nextPlansByWs,
+            planDetailsById: omitBySet(state.planDetailsById, removedPlanIds),
+            subtaskLogsById: omitBySet(state.subtaskLogsById, removedSubtaskIds),
+            planDiffsByKey: omitDiffKeys(state.planDiffsByKey),
+            planDiffStatsByKey: omitDiffKeys(state.planDiffStatsByKey),
+            pendingSubtaskActionById: omitBySet(state.pendingSubtaskActionById, removedSubtaskIds),
+            subtaskActionErrorById: omitBySet(state.subtaskActionErrorById, removedSubtaskIds),
+            worktreeCleanedByPlanId: omitBySet(state.worktreeCleanedByPlanId, removedPlanIds),
+            deliveryReceiptsByPlanId: omitBySet(state.deliveryReceiptsByPlanId, removedPlanIds),
+            mergeConflictsByPlanId: omitBySet(state.mergeConflictsByPlanId, removedPlanIds),
+            selectedPlanId: selectedPlanRemoved ? null : state.selectedPlanId,
+            selectedSubtaskId:
+              selectedPlanRemoved || selectedSubtaskRemoved ? null : state.selectedSubtaskId,
+            dirtyTreeConflictPlanId:
+              state.dirtyTreeConflictPlanId !== null &&
+              removedPlanIds.has(state.dirtyTreeConflictPlanId)
+                ? null
+                : state.dirtyTreeConflictPlanId,
+          };
+        });
+      }
+      break;
+    }
     case 'plan.created': {
       if (isObjectRecord(payload) && isObjectRecord(payload['plan'])) {
         const created = payload as PlanCreatedPayload;
