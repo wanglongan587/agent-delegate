@@ -80,9 +80,10 @@ export function isPathAllowedByAllowPaths(
   if (normalizedAllowPaths.length === 0) {
     return false;
   }
-  return normalizedAllowPaths.some(
-    (allow) => normalized === allow || normalized.startsWith(`${allow}/`),
-  );
+  return normalizedAllowPaths.some((rawAllow) => {
+    const allow = normalizeAllowPath(rawAllow);
+    return normalized === allow || normalized.startsWith(`${allow}/`);
+  });
 }
 
 /**

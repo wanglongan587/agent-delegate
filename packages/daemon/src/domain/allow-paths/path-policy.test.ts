@@ -78,6 +78,26 @@ describe('domain/allow-paths/path-policy', () => {
     assert.equal(isPathAllowedByAllowPaths('src-other/index.ts', allow), false);
     assert.equal(isPathAllowedByAllowPaths('../outside.ts', allow), false);
     assert.equal(isPathAllowedByAllowPaths('src/index.ts', []), false);
+
+    // Trailing /** directory glob matches directory prefix & legacy unnormalized rows
+    assert.deepEqual(
+      normalizeAndValidateAllowPaths(['packages/daemon/**', 'packages/daemon/**/']),
+      ['packages/daemon'],
+    );
+    assert.equal(
+      isPathAllowedByAllowPaths('packages/daemon/src/a.ts', ['packages/daemon/**']),
+      true,
+    );
+    assert.equal(
+      isPathAllowedByAllowPaths('packages/daemon-extra/src/a.ts', ['packages/daemon/**']),
+      false,
+    );
+    assert.deepEqual(
+      checkPathsAgainstAllowPaths(['packages/daemon/src/a.ts', 'packages/web/src/b.ts'], {
+        allowPaths: ['packages/daemon/**'],
+      }),
+      { ok: false, outOfScopePaths: ['packages/web/src/b.ts'] },
+    );
   });
 
   it('evaluates changed paths against allowPaths, readOnly, disableAllTools, and .git protections', () => {

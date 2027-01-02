@@ -322,6 +322,7 @@ export async function mergeDirectChannelWorktreeImpl(
         await ctx.execGitOrThrow(validWorktreeDir, [
           ...FALLBACK_GIT_IDENTITY_ARGS,
           'commit',
+          '--no-verify',
           '-m',
           mergeMsg,
         ]);
@@ -348,6 +349,7 @@ export async function mergeDirectChannelWorktreeImpl(
         ...FALLBACK_GIT_IDENTITY_ARGS,
         'merge',
         '--no-ff',
+        '--no-verify',
         headSha,
         '-m',
         mergeMsg,
@@ -385,6 +387,7 @@ export async function mergeDirectChannelWorktreeImpl(
         await ctx.execGitOrThrow(repoState.gitTopLevel, [
           ...FALLBACK_GIT_IDENTITY_ARGS,
           'commit',
+          '--no-verify',
           '-m',
           mergeMsg,
         ]);
@@ -466,6 +469,7 @@ export async function createDirectChannelPrImpl(
           await ctx.execGitOrThrow(input.worktreePath, [
             ...FALLBACK_GIT_IDENTITY_ARGS,
             'commit',
+            '--no-verify',
             '-m',
             input.title,
           ]);

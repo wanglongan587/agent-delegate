@@ -135,6 +135,8 @@ describe('Domain enums, primitives & security validators', () => {
 
   it('enforces RelativeAllowPathSchema / RepoRelativeAllowPathSchema & normalizeAllowPath', () => {
     assert.equal(normalizeAllowPath('packages/shared/'), 'packages/shared');
+    assert.equal(normalizeAllowPath('packages/daemon/**'), 'packages/daemon');
+    assert.equal(normalizeAllowPath('packages/daemon/**/'), 'packages/daemon');
     assert.equal(normalizeAllowPath('src/db'), 'src/db');
 
     const validPaths: Array<[string, string]> = [
@@ -142,6 +144,8 @@ describe('Domain enums, primitives & security validators', () => {
       ['src/db', 'src/db'],
       ['packages/shared/src/index.ts', 'packages/shared/src/index.ts'],
       ['packages/shared/', 'packages/shared'],
+      ['packages/daemon/**', 'packages/daemon'],
+      ['packages/daemon/**/', 'packages/daemon'],
       ['allowed/', 'allowed'],
       ['package.json', 'package.json'],
       ['.gitignore', '.gitignore'],
@@ -161,9 +165,17 @@ describe('Domain enums, primitives & security validators', () => {
       'src/   /foo.ts',
       '.',
       './src',
+      './**',
       '..',
+      '../**',
       '../escape',
       'src/../etc',
+      '**',
+      '**/',
+      'packages/daemon//**',
+      'packages/daemon/**/**',
+      'packages/**/src',
+      '.git/**',
       '/etc/passwd',
       '~/ssh',
       'C:/foo',

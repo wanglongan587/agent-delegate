@@ -123,6 +123,7 @@ export async function acceptAndMergeSubtaskImpl(
           await ctx.execGitOrThrow(validSubtaskDir, [
             ...FALLBACK_GIT_IDENTITY_ARGS,
             'commit',
+            '--no-verify',
             '-m',
             commitMsg,
           ]);
@@ -141,6 +142,7 @@ export async function acceptAndMergeSubtaskImpl(
     const integrationHead = (
       await ctx.execGitOrThrow(validIntegrationDir, ['rev-parse', '--verify', 'HEAD'])
     ).trim();
+    await ctx.execGitOrThrow(validRepoDir, ['update-ref', integrationRef, integrationHead]);
 
     const aheadCountRaw = (
       await ctx.execGitOrThrow(validIntegrationDir, [
@@ -162,6 +164,7 @@ export async function acceptAndMergeSubtaskImpl(
         ...FALLBACK_GIT_IDENTITY_ARGS,
         'merge',
         '--no-ff',
+        '--no-verify',
         subtaskHeadSha,
         '-m',
         mergeMsg,
@@ -310,6 +313,7 @@ export async function syncSubtaskWorktreeWithIntegrationImpl(
           await ctx.execGitOrThrow(validSubtaskDir, [
             ...FALLBACK_GIT_IDENTITY_ARGS,
             'commit',
+            '--no-verify',
             '-m',
             `wip(subtask): checkpoint ${validSubtaskId} before syncing ${integrationBranch}`,
           ]);
@@ -321,6 +325,7 @@ export async function syncSubtaskWorktreeWithIntegrationImpl(
       ...FALLBACK_GIT_IDENTITY_ARGS,
       'merge',
       '--no-edit',
+      '--no-verify',
       integrationHead,
     ]);
     if (mergeRes.ok) {
@@ -368,6 +373,7 @@ export async function syncSubtaskWorktreeWithIntegrationImpl(
       ...FALLBACK_GIT_IDENTITY_ARGS,
       'commit',
       '--no-edit',
+      '--no-verify',
       '-m',
       `wip(conflict): sync ${integrationBranch} into ${subtaskBranch} for ${validSubtaskId} resolution`,
     ]);
@@ -442,6 +448,7 @@ export async function runIntegrationVerifyGateImpl(
         ...FALLBACK_GIT_IDENTITY_ARGS,
         'merge',
         '--no-ff',
+        '--no-verify',
         targetHeadSha,
         '-m',
         `merge(integration): sync ${targetBranch} (${targetHeadSha.slice(0, 12)}) into ${integrationBranch}`,

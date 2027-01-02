@@ -161,6 +161,48 @@ export function syncWorktreeIncludesSync(
   return copiedPaths;
 }
 
+const TRANSIENT_RM_ERROR_CODES = new Set(['EBUSY', 'EPERM', 'ENOTEMPTY', 'EACCES']);
+
+interface TransientRmOptions {
+  readonly maxAttempts?: number;
+  readonly rmFn?: (targetDir: string) => Promise<void>;
+  readonly sleepFn?: (ms: number) => Promise<void>;
+}
+
+export async function removeDirWithTransientRetry(
+  targetDir: string,
+  options?: TransientRmOptions,
+): Promise<void> {
+  const maxAttempts = options?.maxAttempts ?? 8;
+  const rmFn =
+    options?.rmFn ??
+    ((dir: string) =>
+      fs.promises.rm(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 4,
+        retryDelay: 80,
+      }));
+  const sleepFn =
+    options?.sleepFn ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await rmFn(targetDir);
+      return;
+    } catch (err) {
+      const code = getErrnoCode(err);
+      if (code === 'ENOENT') {
+        return;
+      }
+      if (attempt < maxAttempts && code !== undefined && TRANSIENT_RM_ERROR_CODES.has(code)) {
+        await sleepFn(attempt * 150);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 export async function removeWorktreeAndBranchBestEffort(
   ctx: WorktreeRuntimeContext,
   repoPath: string,
@@ -184,8 +226,16 @@ export async function removeWorktreeAndBranchBestEffort(
   }
 
   if (fs.existsSync(resolvedWorktree)) {
-    removed = true;
-    fs.rmSync(resolvedWorktree, { recursive: true, force: true });
+    try {
+      await removeDirWithTransientRetry(resolvedWorktree);
+      removed = true;
+    } catch (err) {
+      const code = getErrnoCode(err);
+      if (code === undefined || !TRANSIENT_RM_ERROR_CODES.has(code)) {
+        throw err;
+      }
+      removed = !fs.existsSync(resolvedWorktree);
+    }
     await ctx.execGit(repoPath, ['worktree', 'prune']);
   } else if (matchedEntry !== undefined) {
     await ctx.execGit(repoPath, ['worktree', 'prune']);

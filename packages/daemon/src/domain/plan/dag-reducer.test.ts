@@ -5,6 +5,7 @@ import {
   computePausedSubtaskResumeTargets,
   computeReadySubtaskIds,
   countConsecutiveVerifyFailures,
+  evaluateSubtaskReviewEligibility,
   isTier1ExecutionPlan,
   MAX_AUTO_VERIFY_FAILURES,
   reduceSubtaskLifecycleOutcome,
@@ -402,6 +403,168 @@ describe('domain/plan/dag-reducer', () => {
         runStatus: 'completed',
         wakeupNoteKind: 'clean',
       },
+    );
+  });
+
+  it('evaluates review_subtask eligibility preserving verify/failure circuit breakers while allowing bounded recovery', () => {
+    // awaiting_review and merge_conflict allow all verdicts
+    for (const status of ['awaiting_review', 'merge_conflict'] as const) {
+      for (const verdict of ['accept_and_merge', 'request_changes', 'reassign'] as const) {
+        assert.deepEqual(
+          evaluateSubtaskReviewEligibility({ subtaskStatus: status, verdict, runs: [] }),
+          { allowed: true, reason: 'allowed' },
+        );
+      }
+    }
+
+    // non-reviewable statuses are rejected
+    for (const status of [
+      'pending',
+      'ready',
+      'running',
+      'merged',
+      'cancelled',
+      'paused',
+    ] as const) {
+      assert.deepEqual(
+        evaluateSubtaskReviewEligibility({
+          subtaskStatus: status,
+          verdict: 'request_changes',
+          runs: [],
+        }),
+        { allowed: false, reason: 'status_not_reviewable' },
+      );
+    }
+
+    // accept_and_merge is always rejected on failed & blocked_escalated
+    for (const status of ['failed', 'blocked_escalated'] as const) {
+      assert.deepEqual(
+        evaluateSubtaskReviewEligibility({
+          subtaskStatus: status,
+          verdict: 'accept_and_merge',
+          runs: [],
+        }),
+        { allowed: false, reason: 'accept_not_allowed' },
+      );
+    }
+
+    // blocked_escalated allows both request_changes and reassign regardless of prior failed runs
+    const fiveFailed = Array.from({ length: 5 }, (_, i) => ({
+      id: `r${i}`,
+      status: 'failed' as const,
+      verifyExitCode: 2,
+    }));
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'blocked_escalated',
+        verdict: 'request_changes',
+        runs: fiveFailed,
+      }),
+      { allowed: true, reason: 'allowed' },
+    );
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'blocked_escalated',
+        verdict: 'reassign',
+        runs: fiveFailed,
+      }),
+      { allowed: true, reason: 'allowed' },
+    );
+
+    // failed + reassign is allowed even after verify cap
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'reassign',
+        runs: fiveFailed,
+      }),
+      { allowed: true, reason: 'allowed' },
+    );
+
+    // failed + request_changes is blocked when latest run failed verification (AD-28 P07 circuit breaker)
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'request_changes',
+        runs: [{ id: 'r5', status: 'failed', verifyExitCode: 2 }],
+      }),
+      { allowed: false, reason: 'verify_failure_cap_reached' },
+    );
+    // verifyExitCode === 0 on a failed run is NOT a verify failure
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'request_changes',
+        runs: [{ id: 'r1', status: 'failed', verifyExitCode: 0 }],
+      }),
+      { allowed: true, reason: 'allowed' },
+    );
+    // completed latest run with verifyExitCode !== 0 does not trip latestRun.status === 'failed' branch
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'request_changes',
+        runs: [{ id: 'r1', status: 'completed', verifyExitCode: 2 }],
+      }),
+      { allowed: true, reason: 'allowed' },
+    );
+
+    // consecutive non-verify failed/timed_out runs are capped at maxAutoVerifyFailures (default 5)
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'request_changes',
+        runs: [
+          { id: 'r1', status: 'failed', verifyExitCode: null },
+          { id: 'r2', status: 'timed_out', verifyExitCode: null },
+          { id: 'r3', status: 'failed', verifyExitCode: null },
+          { id: 'r4', status: 'timed_out', verifyExitCode: null },
+        ],
+      }),
+      { allowed: true, reason: 'allowed' },
+    );
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'request_changes',
+        runs: [
+          { id: 'r1', status: 'failed', verifyExitCode: null },
+          { id: 'r2', status: 'timed_out', verifyExitCode: null },
+          { id: 'r3', status: 'failed', verifyExitCode: null },
+          { id: 'r4', status: 'timed_out', verifyExitCode: null },
+          { id: 'r5', status: 'failed', verifyExitCode: null },
+        ],
+      }),
+      { allowed: false, reason: 'consecutive_failure_cap_reached' },
+    );
+    // a completed run resets the consecutive failure count
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'request_changes',
+        runs: [
+          { id: 'r1', status: 'failed', verifyExitCode: null },
+          { id: 'r2', status: 'failed', verifyExitCode: null },
+          { id: 'r3', status: 'completed', verifyExitCode: 0 },
+          { id: 'r4', status: 'failed', verifyExitCode: null },
+          { id: 'r5', status: 'timed_out', verifyExitCode: null },
+        ],
+        maxAutoVerifyFailures: 3,
+      }),
+      { allowed: true, reason: 'allowed' },
+    );
+    assert.deepEqual(
+      evaluateSubtaskReviewEligibility({
+        subtaskStatus: 'failed',
+        verdict: 'request_changes',
+        runs: [
+          { id: 'r1', status: 'failed', verifyExitCode: null },
+          { id: 'r2', status: 'timed_out', verifyExitCode: null },
+          { id: 'r3', status: 'failed', verifyExitCode: null },
+        ],
+        maxAutoVerifyFailures: 3,
+      }),
+      { allowed: false, reason: 'consecutive_failure_cap_reached' },
     );
   });
 });

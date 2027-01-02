@@ -1267,5 +1267,85 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       assert.equal(after.adapterId, 'codex');
       assert.equal(after.model, 'user-chosen-model');
     });
+
+    it('recovers disabled presets on restart after interrupted first boot, emits live events, and respects later manual disables', async () => {
+      // Boot 1: initializeOnStartup(null) seeds all 7 presets disabled and writes v1/v4 markers,
+      // then exits before startup doctor scan completes.
+      const boot1 = await initializer.initializeOnStartup(null);
+      assert.equal(boot1.createdAgentIds.length, 7);
+      assert.equal(
+        rosterService.listAgents().every((a) => !a.enabled),
+        true,
+      );
+
+      // Boot 2: markers already exist so initializeOnStartup(null) creates 0 agents,
+      // yet rebindStartupPresets recovers all untouched disabled presets and publishes events.
+      const boot2 = await initializer.initializeOnStartup(null);
+      assert.deepEqual(boot2.createdAgentIds, []);
+      const readyDoctor = makeDoctorReport([
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+        },
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['claude-sonnet-4-5'],
+        },
+      ]);
+      const seqBefore = eventBus.getLatestSeqId();
+      const recovered = await initializer.rebindStartupPresets(readyDoctor, {
+        createdAgentIds: boot2.createdAgentIds,
+        emitEvents: true,
+      });
+      assert.equal(recovered.updatedAgentIds.length, 7);
+      assert.equal(
+        rosterService.listAgents().every((a) => a.enabled),
+        true,
+      );
+      const emittedTypes = eventBus.listEventsAfter(seqBefore).events.map((e) => e.event_type);
+      assert.equal(emittedTypes.includes('roster_agent.updated'), true);
+      assert.equal(emittedTypes.includes('presets.initialized'), true);
+
+      // Boot 3: user manually disables a preset -> startup rebind marker exists, so manual disable sticks.
+      rosterService.updateAgent('preset_architect', { enabled: false }, { emitEvents: false });
+      const boot3 = await initializer.initializeOnStartup(null);
+      const boot3Rebind = await initializer.rebindStartupPresets(readyDoctor, {
+        createdAgentIds: boot3.createdAgentIds,
+        emitEvents: true,
+      });
+      assert.deepEqual(boot3Rebind.updatedAgentIds, []);
+      assert.equal(rosterService.getAgent('preset_architect').enabled, false);
+    });
+
+    it('serializes concurrent initializeOnStartup and rebindStartupPresets without prematurely writing rebound marker', async () => {
+      const readyDoctor = makeDoctorReport([
+        {
+          adapterId: 'codex',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['gpt-5'],
+        },
+      ]);
+
+      // Invoke both concurrently without awaiting initializeOnStartup first
+      const [seedRes, rebindRes] = await Promise.all([
+        initializer.initializeOnStartup(null),
+        initializer.rebindStartupPresets(readyDoctor, {
+          createdAgentIds: [],
+          emitEvents: true,
+        }),
+      ]);
+
+      assert.equal(seedRes.createdAgentIds.length, 7);
+      assert.equal(rebindRes.updatedAgentIds.length, 7);
+      assert.equal(
+        rosterService.listAgents().every((a) => a.enabled),
+        true,
+      );
+    });
   });
 });

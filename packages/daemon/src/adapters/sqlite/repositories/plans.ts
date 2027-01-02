@@ -477,7 +477,7 @@ export class SubtasksRepository {
       `SELECT ${SELECT_SUBTASK_COLUMNS}
        FROM subtasks
        WHERE plan_id = ?
-       ORDER BY created_at ASC, id ASC`,
+       ORDER BY created_at ASC, rowid ASC`,
       validPlanId,
     );
     return rows.map(mapSubtaskRow);

@@ -421,7 +421,8 @@ export const NON_REGULAR_HEAD_SENTINEL = '__NON_REGULAR_HEAD__';
 export const ROOT_DOT_GIT_META_KEY = '__ROOT_DOT_GIT__';
 export const REFS_HEADS_PREFIX = 'refs/heads/';
 export const REFS_REMOTES_PREFIX = 'refs/remotes/';
-export const REFS_DELEGATE_PREFIX = 'refs/heads/delegate/';
+export const REFS_DELEGATE_PREFIX = 'refs/delegate/';
+export const REFS_LEGACY_DELEGATE_PREFIX = 'refs/heads/delegate/';
 
 export const WORKSPACE_GIT_CONTROL_FILES: ReadonlySet<string> = new Set<string>([
   '.gitignore',
@@ -509,5 +510,10 @@ export const CORE_NON_REGULAR_META_KEY_REGEX =
   /^(?:common\/)?(?:modules\/.+\/)?(?:HEAD|packed-refs|index|objects|refs(?:\/.*)?)$/;
 
 export function isDaemonManagedDelegateRef(refname: string): boolean {
-  return refname.startsWith(REFS_DELEGATE_PREFIX);
+  return (
+    refname === 'refs/delegate' ||
+    refname.startsWith(REFS_DELEGATE_PREFIX) ||
+    refname === 'refs/heads/delegate' ||
+    refname.startsWith(REFS_LEGACY_DELEGATE_PREFIX)
+  );
 }

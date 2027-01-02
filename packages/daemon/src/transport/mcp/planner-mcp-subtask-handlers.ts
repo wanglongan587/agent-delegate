@@ -18,7 +18,10 @@ import {
 import { executeSubmitFinalDelivery } from '../../application/plans/final-delivery-coordinator.js';
 import { reportSubtaskImpedimentImpl } from '../../application/plans/plan-subtask-actions.js';
 import { resolveUpstreamReadonlyPaths } from '../../application/plans/subtask-readonly-paths.js';
-import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
+import {
+  evaluateSubtaskReviewEligibility,
+  isTier1ExecutionPlan,
+} from '../../domain/plan/dag-reducer.js';
 import { isPlanNonTerminalActiveStatus } from '../../domain/plan/plan-readiness.js';
 import type { ActiveMcpSessionPort as ActiveMcpSession } from '../../ports/runtime.js';
 import {
@@ -174,8 +177,22 @@ export async function handleReviewSubtask(
       `Cannot review subtask "${subtask.id}" while plan "${plan.id}" is in status "${plan.status}".`,
     );
   }
-  if (subtask.status !== 'awaiting_review' && subtask.status !== 'merge_conflict') {
-    throw new Error(`Cannot review subtask "${subtask.id}" while in status "${subtask.status}".`);
+  const subtaskRuns = deps.subtaskRunsRepo.listBySubtask(subtask.id);
+  const reviewEligibility = evaluateSubtaskReviewEligibility({
+    subtaskStatus: subtask.status,
+    verdict: input.verdict,
+    runs: subtaskRuns,
+  });
+  if (!reviewEligibility.allowed) {
+    const suffix =
+      reviewEligibility.reason === 'verify_failure_cap_reached'
+        ? ' (reached max auto-verify failures; use manual continue or reassign)'
+        : reviewEligibility.reason === 'consecutive_failure_cap_reached'
+          ? ' (reached max consecutive failures; use manual continue or reassign)'
+          : '';
+    throw new Error(
+      `Cannot review subtask "${subtask.id}" while in status "${subtask.status}"${suffix}.`,
+    );
   }
 
   const workspace = deps.workspacesRepo.findById(plan.workspaceId);

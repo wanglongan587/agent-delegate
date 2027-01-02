@@ -29,9 +29,12 @@ describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
     assert.equal(allowPathsOverlap('src/a', 'src/a.ts'), false);
   });
 
-  it('尾部斜杠归一化后判定', () => {
+  it('尾部斜杠与 /** 目录通配后缀归一化后判定', () => {
     assert.equal(allowPathsOverlap('src/', 'src'), true);
     assert.equal(allowPathsOverlap('src/', 'src/a.ts'), true);
+    assert.equal(allowPathsOverlap('packages/daemon/**', 'packages/daemon/src/index.ts'), true);
+    assert.equal(allowPathsOverlap('packages/daemon/**/', 'packages/daemon'), true);
+    assert.equal(allowPathsOverlap('packages/daemon/**', 'packages/web/**'), false);
   });
 
   it('大小写敏感（与执行期 isPathAllowedByAllowPaths 一致，不在此处发明新语义）', () => {

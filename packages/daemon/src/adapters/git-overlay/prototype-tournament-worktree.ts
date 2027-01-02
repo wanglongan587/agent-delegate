@@ -76,7 +76,14 @@ export class PrototypeTournamentWorktreeAdapter implements W.PrototypeTournament
     if ((await this.git(wt, 'status', '--porcelain=v1', '-z', '-uall')).length > 0) {
       await this.git(wt, 'add', '-A');
       if (!(await this.run(wt, 'diff', '--cached', '--quiet')).ok)
-        await this.git(wt, ...FALLBACK_GIT_IDENTITY_ARGS, 'commit', '-m', `chore(trn): ${cid}`);
+        await this.git(
+          wt,
+          ...FALLBACK_GIT_IDENTITY_ARGS,
+          'commit',
+          '--no-verify',
+          '-m',
+          `chore(trn): ${cid}`,
+        );
     }
     const headCommit = (await this.git(wt, 'rev-parse', '--verify', 'HEAD')).trim(),
       st = P.parseDiffNumstatZ(
@@ -145,7 +152,15 @@ export class PrototypeTournamentWorktreeAdapter implements W.PrototypeTournament
     if (!sym.ok || sym.stdout.trim() !== rs.targetBranch)
       await this.git(top, 'checkout', rs.targetBranch);
     const msg = opts?.commitMessage ?? `merge(tournament): promote ${cid} from ${tid}`;
-    const mArgs = [...FALLBACK_GIT_IDENTITY_ARGS, 'merge', '--no-ff', head, '-m', msg];
+    const mArgs = [
+      ...FALLBACK_GIT_IDENTITY_ARGS,
+      'merge',
+      '--no-ff',
+      '--no-verify',
+      head,
+      '-m',
+      msg,
+    ];
     if (!(await this.run(top, ...mArgs)).ok) {
       const conflictFiles = await this.ctx.collectConflictFiles(top);
       await this.run(top, 'merge', '--abort');
