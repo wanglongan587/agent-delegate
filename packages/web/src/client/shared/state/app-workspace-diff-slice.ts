@@ -1,16 +1,17 @@
 import { getEngineAvailability, type ScopedDiffResponse } from '@agent-delegate/contracts';
+import { ApiClientError } from '../api/api-types.js';
 import {
   dedupeInFlightDiffRequest,
   makeDiffInFlightKey,
   type ScopedDiffKeyExtras,
 } from '../lib/diff-adapter.js';
+import { applyWorkspaceDeleted } from './app-event-reducer-01.js';
 import {
   type AppStoreActions,
   type AppStoreSliceContext,
   InvalidScopedDiffError,
   isValidScopedDiffResponse,
   makeScopedDiffKey,
-  removeById,
   upsertById,
 } from './app-store-types.js';
 
@@ -33,6 +34,7 @@ type AppWorkspaceDiffSliceKeys =
   | 'createWorkspace'
   | 'updateWorkspace'
   | 'deleteWorkspace'
+  | 'isWorkspaceUnavailable'
   | 'loadWorkspaceMemory'
   | 'saveWorkspaceMemory'
   | 'syncWorkspaceMemory';
@@ -120,7 +122,11 @@ export function buildAppWorkspaceDiffSlice(
           throw new InvalidScopedDiffError('实时增量对比返回了无效数据格式，请重试。', rawDiff);
         }
 
-        if (ctx.diffRequestSeqByKey.get(inFlightKey) !== seq) {
+        if (
+          ctx.diffRequestSeqByKey.get(inFlightKey) !== seq ||
+          ctx.deletedWorkspaceIds.has(workspaceId) ||
+          get().deletingWorkspaceIds.includes(workspaceId)
+        ) {
           return resolvedDiff;
         }
 
@@ -319,6 +325,12 @@ export function buildAppWorkspaceDiffSlice(
 
     async loadWorkspaceWorktrees(workspaceId) {
       const res = await deps.getApiClient().listWorkspaceWorktrees(workspaceId);
+      if (
+        ctx.deletedWorkspaceIds.has(workspaceId) ||
+        get().deletingWorkspaceIds.includes(workspaceId)
+      ) {
+        return res;
+      }
       set((state) => ({
         worktreesByWorkspace: { ...state.worktreesByWorkspace, [workspaceId]: res },
       }));
@@ -329,11 +341,31 @@ export function buildAppWorkspaceDiffSlice(
       if (get().authStatus !== 'authenticated') {
         return;
       }
+      const deletedBefore = new Set(ctx.deletedWorkspaceIds);
+      const prevWorkspaces = get().workspaces;
       const res = await deps.getApiClient().listWorkspaces();
       if (!Array.isArray(res?.workspaces)) {
         return;
       }
-      set({ workspaces: res.workspaces });
+      const deletingNow = new Set(get().deletingWorkspaceIds);
+      const filtered = res.workspaces.filter(
+        (w) =>
+          !deletingNow.has(w.id) &&
+          !(ctx.deletedWorkspaceIds.has(w.id) && !deletedBefore.has(w.id)),
+      );
+      const nextIds = new Set(filtered.map((w) => w.id));
+      for (const w of filtered) {
+        ctx.deletedWorkspaceIds.delete(w.id);
+      }
+      const removedIds = prevWorkspaces.filter((w) => !nextIds.has(w.id)).map((w) => w.id);
+      set({ workspaces: filtered });
+      for (const removedId of removedIds) {
+        if (deps.onWorkspaceDeleted !== undefined) {
+          deps.onWorkspaceDeleted(removedId);
+        } else {
+          applyWorkspaceDeleted(ctx, removedId);
+        }
+      }
     },
 
     async restoreWorktreeSnapshot(workspaceId, snapId) {
@@ -503,6 +535,7 @@ export function buildAppWorkspaceDiffSlice(
 
     async importWorkspace(input) {
       const res = await deps.getApiClient().createWorkspace(input);
+      ctx.deletedWorkspaceIds.delete(res.workspace.id);
       set((state) => ({
         workspaces: upsertById(state.workspaces, res.workspace),
         selectedWorkspaceId: res.workspace.id,
@@ -520,6 +553,7 @@ export function buildAppWorkspaceDiffSlice(
 
     async createWorkspace(input) {
       const res = await deps.getApiClient().createWorkspace(input);
+      ctx.deletedWorkspaceIds.delete(res.workspace.id);
       set((state) => ({
         workspaces: upsertById(state.workspaces, res.workspace),
         selectedWorkspaceId: state.selectedWorkspaceId ?? res.workspace.id,
@@ -533,22 +567,43 @@ export function buildAppWorkspaceDiffSlice(
       return res.workspace;
     },
 
+    isWorkspaceUnavailable(id) {
+      return get().deletingWorkspaceIds.includes(id) || ctx.deletedWorkspaceIds.has(id);
+    },
+
     async deleteWorkspace(id) {
-      await deps.getApiClient().deleteWorkspace(id);
-      set((state) => {
-        const workspaces = removeById(state.workspaces, id);
-        const selectedWorkspaceId =
-          state.selectedWorkspaceId === id
-            ? (workspaces[0]?.id ?? null)
-            : state.selectedWorkspaceId;
-        return { workspaces, selectedWorkspaceId };
-      });
+      set((state) => ({
+        deletingWorkspaceIds: state.deletingWorkspaceIds.includes(id)
+          ? state.deletingWorkspaceIds
+          : [...state.deletingWorkspaceIds, id],
+      }));
+      try {
+        try {
+          await deps.getApiClient().deleteWorkspace(id);
+        } catch (err) {
+          const alreadyGone =
+            err instanceof ApiClientError &&
+            (err.status === 404 || err.code === 'WORKSPACE_NOT_FOUND');
+          if (!alreadyGone) {
+            throw err;
+          }
+        }
+        if (deps.onWorkspaceDeleted !== undefined) {
+          deps.onWorkspaceDeleted(id);
+        } else {
+          applyWorkspaceDeleted(ctx, id);
+        }
+      } finally {
+        set((state) => ({
+          deletingWorkspaceIds: state.deletingWorkspaceIds.filter((item) => item !== id),
+        }));
+      }
     },
 
     async loadWorkspaceMemory(id) {
       const seq = ctx.bumpWorkspaceMemorySeq(id);
       const res = await deps.getApiClient().getWorkspaceMemory(id);
-      if (ctx.workspaceMemoryReqSeq.get(id) !== seq) {
+      if (ctx.workspaceMemoryReqSeq.get(id) !== seq || !get().workspaces.some((w) => w.id === id)) {
         return get().workspaceMemories[id] ?? res.memory;
       }
       set((state) => ({

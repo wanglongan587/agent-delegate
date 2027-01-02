@@ -3,7 +3,7 @@ import {
   computeDecisionSetFingerprint,
   computeReviewTotals,
 } from '../../../shared/lib/merge-gate.js';
-import { useAppStore } from '../../../shared/state/app-store.js';
+import { registerDomainEventListener, useAppStore } from '../../../shared/state/app-store.js';
 import { registerReviewStatsReader } from '../../../shared/state/review-bridge.js';
 import { useChatStore } from '../../thread-stream/model.js';
 import { usePlanStore } from '../../plan-dag/model.js';
@@ -238,4 +238,21 @@ registerReviewStatsReader(() => {
     decisions: s.decisions,
     delivery: s.delivery,
   };
+});
+
+registerDomainEventListener((event) => {
+  if (event.event_type !== 'workspace.deleted') {
+    return;
+  }
+  const payload = event.payload;
+  const workspaceId =
+    typeof payload === 'object' &&
+    payload !== null &&
+    'workspaceId' in payload &&
+    typeof (payload as { workspaceId?: unknown }).workspaceId === 'string'
+      ? (payload as { workspaceId: string }).workspaceId
+      : event.workspace_id;
+  if (typeof workspaceId === 'string' && useReviewStore.getState().workspaceId === workspaceId) {
+    useReviewStore.getState().closeReview();
+  }
 });

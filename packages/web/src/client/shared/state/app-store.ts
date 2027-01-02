@@ -21,6 +21,10 @@ import {
 } from './app-store-types.js';
 import { buildAppWorkspaceDiffSlice } from './app-workspace-diff-slice.js';
 
+export function isWorkspaceDeleting(workspaceId: string): boolean {
+  return useAppStore.getState().deletingWorkspaceIds.includes(workspaceId);
+}
+
 export { applyThemePreferenceToDocument, type DaemonReconnectedInfo, makeScopedDiffKey };
 
 export function createAppStore(deps: AppStoreDeps) {
@@ -30,6 +34,7 @@ export function createAppStore(deps: AppStoreDeps) {
   const finishedRuntimeRunIds = new Set<string>();
   const diffRequestSeqByKey = new Map<string, number>();
   const workspaceMemoryReqSeq = new Map<string, number>();
+  const deletedWorkspaceIds = new Set<string>();
 
   return create<AppStore>()((set, get) => {
     const ctx: AppStoreSliceContext = {
@@ -42,6 +47,7 @@ export function createAppStore(deps: AppStoreDeps) {
       finishedRuntimeRunIds,
       diffRequestSeqByKey,
       workspaceMemoryReqSeq,
+      deletedWorkspaceIds,
       pendingPlannerSetup: undefined,
       unlistenDaemonReconnect: null,
       listeningReconnect: false,
@@ -230,6 +236,17 @@ export const useAppStore = createAppStore({
       run_id: null,
       created_at: channel.updatedAt,
       payload: { channel },
+    });
+  },
+  onWorkspaceDeleted: (workspaceId) => {
+    dispatchDomainEvent({
+      seq_id: useAppStore.getState().latestSeqId,
+      event_type: 'workspace.deleted',
+      workspace_id: workspaceId,
+      channel_id: null,
+      run_id: null,
+      created_at: new Date().toISOString(),
+      payload: { workspaceId },
     });
   },
   onWorkspaceApplied: (res, req) => {

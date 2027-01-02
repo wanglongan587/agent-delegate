@@ -265,6 +265,28 @@ function createWorkbenchStore() {
     },
 
     handleDomainEvent(event) {
+      if (event.event_type === 'workspace.deleted') {
+        const workspaceId =
+          isObjectRecord(event.payload) && typeof event.payload['workspaceId'] === 'string'
+            ? event.payload['workspaceId']
+            : event.workspace_id;
+        if (typeof workspaceId === 'string' && workspaceId.length > 0) {
+          const scopePrefix = `${workspaceId}:`;
+          set((state) => {
+            let rootsChanged = false;
+            const nextRoots: Record<string, (typeof state.rootEntriesByScope)[string]> = {};
+            for (const [k, v] of Object.entries(state.rootEntriesByScope)) {
+              if (k.startsWith(scopePrefix)) {
+                rootsChanged = true;
+                continue;
+              }
+              nextRoots[k] = v;
+            }
+            return rootsChanged ? { rootEntriesByScope: nextRoots } : state;
+          });
+        }
+        return;
+      }
       let shouldRefresh = false;
       switch (event.event_type) {
         case 'workspace.files_changed':

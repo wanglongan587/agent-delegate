@@ -210,6 +210,7 @@ export interface AppStoreSnapshot {
   readonly modelsLoading: boolean;
   readonly focusedDiffFilePath: string | null;
   readonly workspaces: readonly Workspace[];
+  readonly deletingWorkspaceIds: readonly string[];
   readonly selectedWorkspaceId: string | null;
   readonly workspaceMemories: Readonly<Record<string, WorkspaceMemory>>;
   readonly workspaceMemoryRevisionByWorkspaceId: Readonly<Record<string, number>>;

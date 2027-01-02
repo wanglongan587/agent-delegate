@@ -20,6 +20,87 @@ import {
 } from './app-store-types.js';
 import type { AgentLiveStatus } from './types.js';
 
+function omitKey<T>(
+  record: Readonly<Record<string, T>>,
+  keyToRemove: string,
+): Readonly<Record<string, T>> {
+  if (!(keyToRemove in record)) {
+    return record;
+  }
+  const next: Record<string, T> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (k !== keyToRemove) {
+      next[k] = v;
+    }
+  }
+  return next;
+}
+
+function omitPrefixedKeys<T>(
+  record: Readonly<Record<string, T>>,
+  prefix: string,
+): Readonly<Record<string, T>> {
+  let changed = false;
+  const next: Record<string, T> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (k.startsWith(prefix)) {
+      changed = true;
+      continue;
+    }
+    next[k] = v;
+  }
+  return changed ? next : record;
+}
+
+export function applyWorkspaceDeleted(ctx: AppStoreSliceContext, workspaceId: string): void {
+  ctx.deletedWorkspaceIds.add(workspaceId);
+  ctx.bumpWorkspaceMemorySeq(workspaceId);
+  const diffPrefix = `${workspaceId}:`;
+  for (const key of ctx.diffRequestSeqByKey.keys()) {
+    if (key.startsWith(diffPrefix) || key.includes(`|${workspaceId}|`)) {
+      ctx.diffRequestSeqByKey.set(key, (ctx.diffRequestSeqByKey.get(key) ?? 0) + 1);
+    }
+  }
+  ctx.set((state) => {
+    const workspaces = removeById(state.workspaces, workspaceId);
+    const wasSelected = state.selectedWorkspaceId === workspaceId;
+    const selectedWorkspaceId = wasSelected
+      ? (workspaces[0]?.id ?? null)
+      : state.selectedWorkspaceId;
+    const pendingPermissions = state.pendingPermissions.filter(
+      (p) => p.workspaceId !== workspaceId,
+    );
+    const navigationOrigin =
+      state.navigationOrigin?.workspaceId === workspaceId ? null : state.navigationOrigin;
+    return {
+      workspaces,
+      selectedWorkspaceId,
+      workspaceMemories: omitKey(state.workspaceMemories, workspaceId),
+      workspaceMemoryRevisionByWorkspaceId: omitKey(
+        state.workspaceMemoryRevisionByWorkspaceId,
+        workspaceId,
+      ),
+      worktreesByWorkspace: omitKey(state.worktreesByWorkspace, workspaceId),
+      activeRoutingGroupByScope: omitKey(state.activeRoutingGroupByScope, workspaceId),
+      scopedDiffsByKey: omitPrefixedKeys(state.scopedDiffsByKey, diffPrefix),
+      scopedDiffStatsByKey: omitPrefixedKeys(state.scopedDiffStatsByKey, diffPrefix),
+      scopedDiffFullByKey: omitPrefixedKeys(state.scopedDiffFullByKey, diffPrefix),
+      scopedDiffStatOnlyByKey: omitPrefixedKeys(state.scopedDiffStatOnlyByKey, diffPrefix),
+      pendingPermissions,
+      navigationOrigin,
+      ...(wasSelected
+        ? {
+            activeDiffSnapshotId: null,
+            focusedDiffFilePath: null,
+            topologyModalState: null,
+            pinnedTopologySelection: null,
+            topologySidebarOpen: false,
+          }
+        : {}),
+    };
+  });
+}
+
 export function applyCatalogAndWorkspaceEvent(
   ctx: AppStoreSliceContext,
   event: EventEnvelope,
@@ -45,21 +126,20 @@ export function applyCatalogAndWorkspaceEvent(
     case 'workspace.updated': {
       if (isObjectRecord(payload) && isObjectRecord(payload['workspace'])) {
         const workspace = payload['workspace'] as Workspace;
+        if (event.event_type === 'workspace.created') {
+          ctx.deletedWorkspaceIds.delete(workspace.id);
+        }
         set((state) => ({ workspaces: upsertById(state.workspaces, workspace) }));
       }
       break;
     }
     case 'workspace.deleted': {
-      if (isObjectRecord(payload) && typeof payload['workspaceId'] === 'string') {
-        const workspaceId = payload['workspaceId'];
-        set((state) => {
-          const workspaces = removeById(state.workspaces, workspaceId);
-          const selectedWorkspaceId =
-            state.selectedWorkspaceId === workspaceId
-              ? (workspaces[0]?.id ?? null)
-              : state.selectedWorkspaceId;
-          return { workspaces, selectedWorkspaceId };
-        });
+      const workspaceId =
+        isObjectRecord(payload) && typeof payload['workspaceId'] === 'string'
+          ? payload['workspaceId']
+          : event.workspace_id;
+      if (typeof workspaceId === 'string' && workspaceId.length > 0) {
+        applyWorkspaceDeleted(ctx, workspaceId);
       }
       break;
     }

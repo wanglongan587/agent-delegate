@@ -154,6 +154,7 @@ export interface AppStoreActions {
   createWorkspace(input: CreateWorkspaceInput): Promise<Workspace>;
   updateWorkspace(id: string, patch: UpdateWorkspaceRequest): Promise<Workspace>;
   deleteWorkspace(id: string): Promise<void>;
+  isWorkspaceUnavailable(id: string): boolean;
   loadWorkspaceMemory(id: string): Promise<WorkspaceMemory>;
   saveWorkspaceMemory(id: string, body: UpdateWorkspaceMemoryRequest): Promise<WorkspaceMemory>;
   syncWorkspaceMemory(id: string, body: SyncWorkspaceMemoryInput): Promise<WorkspaceMemory>;
@@ -216,6 +217,7 @@ export interface AppStoreDeps {
   onAuthenticated?: (token: string) => void;
   onLoggedOut?: () => void;
   onChannelUpdated?: (channel: Channel) => void;
+  onWorkspaceDeleted?: (workspaceId: string) => void;
   onWorkspaceApplied?: (res: WorkspaceApplyResponse, req?: WorkspaceApplyRequestInput) => void;
   onReplayTruncated?: (workspaceId: string | null) => void | Promise<void>;
   onDaemonReconnected?: (info: DaemonReconnectedInfo) => void | Promise<void>;
@@ -232,6 +234,7 @@ export interface AppStoreSliceContext {
   readonly finishedRuntimeRunIds: Set<string>;
   readonly diffRequestSeqByKey: Map<string, number>;
   readonly workspaceMemoryReqSeq: Map<string, number>;
+  readonly deletedWorkspaceIds: Set<string>;
   pendingPlannerSetup: Promise<RosterAgent> | undefined;
   unlistenDaemonReconnect: (() => void) | null;
   listeningReconnect: boolean;
@@ -406,6 +409,7 @@ export function toInitialAppSnapshot(): AppStoreSnapshot {
     modelsLoading: false,
     focusedDiffFilePath: null,
     workspaces: [],
+    deletingWorkspaceIds: [],
     selectedWorkspaceId: null,
     workspaceMemories: {},
     workspaceMemoryRevisionByWorkspaceId: {},

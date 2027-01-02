@@ -60,6 +60,10 @@ export function createChatChannelActions(
       set({ loadingChannels: true, error: null });
       try {
         const res = await api.listChannels(workspaceId);
+        if (useAppStore.getState().isWorkspaceUnavailable(workspaceId)) {
+          set({ loadingChannels: false });
+          return [];
+        }
         set((state) => ({
           channelsByWorkspace: { ...state.channelsByWorkspace, [workspaceId]: res.channels },
           loadingChannels: false,
@@ -85,6 +89,10 @@ export function createChatChannelActions(
           api.listMessages(channelId, { limit: 200 }),
         ]);
         const workspaceId = detail.channel.workspaceId;
+        if (useAppStore.getState().isWorkspaceUnavailable(workspaceId)) {
+          set({ loadingMessages: false });
+          return;
+        }
         set((state) => ({
           channelsByWorkspace: {
             ...state.channelsByWorkspace,

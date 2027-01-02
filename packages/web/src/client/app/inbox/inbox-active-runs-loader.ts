@@ -12,8 +12,9 @@ import type {
 } from '@agent-delegate/contracts';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/contracts';
 import type { ApiClient } from '../../shared/api/api-client.js';
+import { ApiClientError } from '../../shared/api/api-types.js';
 import { isTerminalRunStatus, type ActiveRunFact } from '../../shared/lib/inbox-model.js';
-import { useAppStore } from '../../shared/state/app-store.js';
+import { isWorkspaceDeleting, useAppStore } from '../../shared/state/app-store.js';
 
 const EVENTS_PAGE_SIZE = 5000;
 export const MAX_EVENT_PAGES = 4;
@@ -408,6 +409,57 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function isWorkspaceGoneError(err: unknown): boolean {
+  return (
+    err instanceof ApiClientError &&
+    (err.status === 404 || err.code === 'WORKSPACE_NOT_FOUND' || err.code === 'PLAN_NOT_FOUND')
+  );
+}
+
+function isWorkspaceStillPresent(workspaceId: string): boolean {
+  return (
+    !isWorkspaceDeleting(workspaceId) &&
+    useAppStore.getState().workspaces.some((w) => w.id === workspaceId)
+  );
+}
+
+export function pruneDeletedWorkspaceFromRawInputs(raw: RawInputs, workspaceId: string): RawInputs {
+  const removedChannelIds = new Set(
+    raw.channels.filter((c) => c.workspaceId === workspaceId).map((c) => c.id),
+  );
+  const removedPlanIds = new Set(
+    raw.plans.filter((p) => p.workspaceId === workspaceId).map((p) => p.id),
+  );
+  const keptPlans = raw.plans.filter((p) => p.workspaceId !== workspaceId);
+  const keptPlanIds = new Set(keptPlans.map((p) => p.id));
+  const { [workspaceId]: _dropRepo, ...repoPathByWorkspaceId } = raw.repoPathByWorkspaceId;
+  const { [workspaceId]: _dropLessons, ...lessonsByWorkspaceId } = raw.lessonsByWorkspaceId;
+  return {
+    ...raw,
+    workspaces: raw.workspaces.filter((w) => w.id !== workspaceId),
+    repoPathByWorkspaceId,
+    channels: raw.channels.filter((c) => c.workspaceId !== workspaceId),
+    plans: keptPlans,
+    planDetails: Object.fromEntries(
+      Object.entries(raw.planDetails).filter(([id]) => keptPlanIds.has(id)),
+    ),
+    reviewByPlanId: Object.fromEntries(
+      Object.entries(raw.reviewByPlanId).filter(([id]) => keptPlanIds.has(id)),
+    ),
+    diffFilesByPlanId: Object.fromEntries(
+      Object.entries(raw.diffFilesByPlanId).filter(([id]) => keptPlanIds.has(id)),
+    ),
+    permissions: raw.permissions.filter((p) => p.workspaceId !== workspaceId),
+    activeRuns: raw.activeRuns.filter(
+      (r) =>
+        (r.channelId === null || !removedChannelIds.has(r.channelId)) &&
+        (r.planId === null || !removedPlanIds.has(r.planId)),
+    ),
+    lessonsByWorkspaceId,
+    adversarialConflictPlanIds: raw.adversarialConflictPlanIds.filter((id) => keptPlanIds.has(id)),
+  };
+}
+
 export async function loadRawInputs(args: {
   readonly api: ApiClient;
   readonly previous: RawInputs | null;
@@ -435,7 +487,7 @@ export async function loadRawInputs(args: {
     hasSeededUnrefreshedCards,
   } = args;
   const app = useAppStore.getState();
-  const workspaces = app.workspaces;
+  const workspaces = app.workspaces.filter((ws) => !isWorkspaceDeleting(ws.id));
 
   let firstCoreError: unknown = null;
   let coreSuccessCount = 0;
@@ -454,6 +506,9 @@ export async function loadRawInputs(args: {
             return r.channels;
           })
           .catch((err) => {
+            if (isWorkspaceGoneError(err) || !isWorkspaceStillPresent(ws.id)) {
+              return [] as Channel[];
+            }
             channelsError ??= err;
             firstCoreError ??= err;
             return previous !== null
@@ -472,6 +527,9 @@ export async function loadRawInputs(args: {
             return r.plans;
           })
           .catch((err) => {
+            if (isWorkspaceGoneError(err) || !isWorkspaceStillPresent(ws.id)) {
+              return [] as ExecutionPlan[];
+            }
             plansError ??= err;
             firstCoreError ??= err;
             return previous !== null
@@ -503,7 +561,9 @@ export async function loadRawInputs(args: {
   const workspaceKindById = new Map(workspaces.map((ws) => [ws.id, ws.kind]));
 
   let planDetailsError: unknown = null;
-  const detailPlans = plans.filter((p) => DETAIL_WORTHY_STATUSES.has(p.status));
+  const detailPlans = plans.filter(
+    (p) => DETAIL_WORTHY_STATUSES.has(p.status) && isWorkspaceStillPresent(p.workspaceId),
+  );
   const planDetails: Record<string, PlanDetailResponse> = {};
   await Promise.all(
     detailPlans.map(async (plan) => {
@@ -512,8 +572,13 @@ export async function loadRawInputs(args: {
         if (!Array.isArray(detail?.subtasks) || !Array.isArray(detail?.runs)) {
           throw new Error('计划详情响应格式无效。');
         }
-        planDetails[plan.id] = detail;
+        if (isWorkspaceStillPresent(plan.workspaceId)) {
+          planDetails[plan.id] = detail;
+        }
       } catch (err) {
+        if (isWorkspaceGoneError(err) || !isWorkspaceStillPresent(plan.workspaceId)) {
+          return;
+        }
         planDetailsError ??= err;
         const cached = previous?.planDetails[plan.id];
         if (cached !== undefined) planDetails[plan.id] = cached;
@@ -525,17 +590,28 @@ export async function loadRawInputs(args: {
   let diffError: unknown = null;
   const reviewByPlanId: Record<string, PlanReviewStateResponse> = {};
   const diffFilesByPlanId: Record<string, readonly DiffFileEntry[]> = {};
-  const deliverablePlans = plans.filter((p) => p.status === 'ready_to_merge');
+  const deliverablePlans = plans.filter(
+    (p) => p.status === 'ready_to_merge' && isWorkspaceStillPresent(p.workspaceId),
+  );
   await Promise.all(
     deliverablePlans.map(async (plan) => {
       try {
-        reviewByPlanId[plan.id] = await api.getPlanReviewState(plan.id);
+        const review = await api.getPlanReviewState(plan.id);
+        if (isWorkspaceStillPresent(plan.workspaceId)) {
+          reviewByPlanId[plan.id] = review;
+        }
       } catch (err) {
+        if (isWorkspaceGoneError(err) || !isWorkspaceStillPresent(plan.workspaceId)) {
+          return;
+        }
         reviewError ??= err;
         const cachedReview = previous?.reviewByPlanId[plan.id];
         if (cachedReview !== undefined) reviewByPlanId[plan.id] = cachedReview;
       }
 
+      if (!isWorkspaceStillPresent(plan.workspaceId)) {
+        return;
+      }
       const kind = (workspaceKindById.get(plan.workspaceId) ?? 'git') as WorkspaceKind;
       const loadDiff = async (): Promise<readonly DiffFileEntry[]> => {
         const diff = await api.getPlanDiff(plan.id);
@@ -545,14 +621,24 @@ export async function loadRawInputs(args: {
         let files = await loadDiff();
         for (
           let attempt = 0;
-          attempt < EMPTY_DIFF_RETRY_ATTEMPTS && files.length === 0;
+          attempt < EMPTY_DIFF_RETRY_ATTEMPTS &&
+          files.length === 0 &&
+          isWorkspaceStillPresent(plan.workspaceId);
           attempt += 1
         ) {
           await new Promise((r) => setTimeout(r, EMPTY_DIFF_RETRY_MS));
+          if (!isWorkspaceStillPresent(plan.workspaceId)) {
+            return;
+          }
           files = await loadDiff();
         }
-        diffFilesByPlanId[plan.id] = files;
+        if (isWorkspaceStillPresent(plan.workspaceId)) {
+          diffFilesByPlanId[plan.id] = files;
+        }
       } catch (err) {
+        if (isWorkspaceGoneError(err) || !isWorkspaceStillPresent(plan.workspaceId)) {
+          return;
+        }
         diffError ??= err;
         const cachedDiff = previous?.diffFilesByPlanId[plan.id];
         if (cachedDiff !== undefined) diffFilesByPlanId[plan.id] = cachedDiff;
@@ -587,12 +673,18 @@ export async function loadRawInputs(args: {
 
   let lessonsError: unknown = null;
   const lessonsByWorkspaceId: Record<string, readonly WorkspaceLesson[]> = {};
+  const liveBeforeLessons = workspaces.filter((ws) => isWorkspaceStillPresent(ws.id));
   await Promise.all(
-    workspaces.map(async (ws) => {
+    liveBeforeLessons.map(async (ws) => {
       try {
         const res = await api.listWorkspaceLessons(ws.id, { status: 'promotion_ready' });
-        lessonsByWorkspaceId[ws.id] = Array.isArray(res?.lessons) ? res.lessons : [];
+        if (isWorkspaceStillPresent(ws.id)) {
+          lessonsByWorkspaceId[ws.id] = Array.isArray(res?.lessons) ? res.lessons : [];
+        }
       } catch (err) {
+        if (isWorkspaceGoneError(err) || !isWorkspaceStillPresent(ws.id)) {
+          return;
+        }
         if (
           err instanceof Error &&
           err.message.includes('Unhandled operation "listWorkspaceLessons"')
@@ -642,21 +734,57 @@ export async function loadRawInputs(args: {
       ? `部分待办数据刷新失败（已保留上次已知状态）：${errorMessage(firstAnyError)}`
       : null;
 
+  const liveWorkspaces = workspaces.filter((ws) => isWorkspaceStillPresent(ws.id));
+  const liveWorkspaceIds = new Set(liveWorkspaces.map((ws) => ws.id));
+  const removedChannelIds = new Set(
+    channels.filter((c) => !liveWorkspaceIds.has(c.workspaceId)).map((c) => c.id),
+  );
+  const removedPlanIds = new Set(
+    plans.filter((p) => !liveWorkspaceIds.has(p.workspaceId)).map((p) => p.id),
+  );
+  const liveChannels = channels.filter((c) => liveWorkspaceIds.has(c.workspaceId));
+  const livePlans = plans.filter((p) => liveWorkspaceIds.has(p.workspaceId));
+  const livePlanIds = new Set(livePlans.map((p) => p.id));
+  const livePlanDetails: Record<string, PlanDetailResponse> = {};
+  const liveReviewByPlanId: Record<string, PlanReviewStateResponse> = {};
+  const liveDiffFilesByPlanId: Record<string, readonly DiffFileEntry[]> = {};
+  for (const [planId, detail] of Object.entries(planDetails)) {
+    if (livePlanIds.has(planId)) livePlanDetails[planId] = detail;
+  }
+  for (const [planId, rev] of Object.entries(reviewByPlanId)) {
+    if (livePlanIds.has(planId)) liveReviewByPlanId[planId] = rev;
+  }
+  for (const [planId, diffFiles] of Object.entries(diffFilesByPlanId)) {
+    if (livePlanIds.has(planId)) liveDiffFilesByPlanId[planId] = diffFiles;
+  }
+  const liveLessonsByWs: Record<string, readonly WorkspaceLesson[]> = {};
+  for (const [wsId, list] of Object.entries(lessonsByWorkspaceId)) {
+    if (liveWorkspaceIds.has(wsId)) liveLessonsByWs[wsId] = list;
+  }
+  const livePermissions = permissions.filter(
+    (p) => p.workspaceId == null || liveWorkspaceIds.has(p.workspaceId),
+  );
+  const liveActiveRuns = activeRuns.filter(
+    (r) =>
+      (r.channelId === null || !removedChannelIds.has(r.channelId)) &&
+      (r.planId === null || !removedPlanIds.has(r.planId)),
+  );
+
   return {
     raw: {
       now: nowIso,
-      workspaces: workspaces.map((ws) => ({ id: ws.id, name: ws.name, kind: ws.kind })),
-      repoPathByWorkspaceId: Object.fromEntries(workspaces.map((ws) => [ws.id, ws.repoPath])),
-      channels,
-      plans,
-      planDetails,
-      reviewByPlanId,
-      diffFilesByPlanId,
-      permissions,
+      workspaces: liveWorkspaces.map((ws) => ({ id: ws.id, name: ws.name, kind: ws.kind })),
+      repoPathByWorkspaceId: Object.fromEntries(liveWorkspaces.map((ws) => [ws.id, ws.repoPath])),
+      channels: liveChannels,
+      plans: livePlans,
+      planDetails: livePlanDetails,
+      reviewByPlanId: liveReviewByPlanId,
+      diffFilesByPlanId: liveDiffFilesByPlanId,
+      permissions: livePermissions,
       rosterAgents: app.rosterAgents,
-      activeRuns,
-      lessonsByWorkspaceId,
-      adversarialConflictPlanIds,
+      activeRuns: liveActiveRuns,
+      lessonsByWorkspaceId: liveLessonsByWs,
+      adversarialConflictPlanIds: adversarialConflictPlanIds.filter((id) => livePlanIds.has(id)),
     },
     partialError,
     sourceStatuses: nextStatuses,

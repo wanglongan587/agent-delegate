@@ -35,6 +35,7 @@ import {
   MAX_EXPANDED_EVENT_PAGES,
   MAX_EXPANDED_RUN_PROBES,
   MAX_RUN_PROBES,
+  pruneDeletedWorkspaceFromRawInputs,
   type RawInputs,
 } from './inbox-active-runs-loader.js';
 import {
@@ -672,6 +673,29 @@ function scheduleRefresh(): void {
 }
 
 registerDomainEventListener((event) => {
+  if (event.event_type === 'workspace.deleted') {
+    const payload =
+      typeof event.payload === 'object' && event.payload !== null
+        ? (event.payload as { readonly workspaceId?: unknown })
+        : null;
+    const deletedWsId =
+      typeof payload?.workspaceId === 'string' && payload.workspaceId.length > 0
+        ? payload.workspaceId
+        : event.workspace_id;
+    if (typeof deletedWsId === 'string' && deletedWsId.length > 0 && rawInputs !== null) {
+      rawInputs = pruneDeletedWorkspaceFromRawInputs(rawInputs, deletedWsId);
+      const cur = useInboxStore.getState();
+      const nowMs = getEffectiveNowMs();
+      const model = deriveFromRaw(
+        rawInputs,
+        cur.dismissed,
+        cur.snoozedUntilByCardId,
+        cur.permissionLifecycleById,
+        nowMs,
+      );
+      useInboxStore.setState({ model });
+    }
+  }
   const finishedRunId = extractTerminalRunIdFromEvent(event);
   if (finishedRunId !== null) {
     if (rawInputs !== null)
