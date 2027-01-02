@@ -2,6 +2,7 @@ import type { Channel } from '@agent-delegate/contracts';
 import {
   AlertCircle,
   BookOpen,
+  Workflow,
   Check,
   Inbox,
   Monitor,
@@ -228,6 +229,7 @@ export function LeftSidebarSurfaceNav({
   readonly inboxModel: InboxModel;
 }): ReactElement {
   const activeView = useAppStore((s) => s.activeView);
+  const tab = useAppStore((s) => s.assetsInitialTab);
   const setActiveView = useAppStore((s) => s.setActiveView);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
   const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
@@ -284,26 +286,23 @@ export function LeftSidebarSurfaceNav({
         <span className="v6-surface-count mono">{roomCount}</span>
       </button>
 
-      <button
-        type="button"
-        id="sidebar-assets"
-        className={`sidebar-nav-item v6-surface-btn${activeView === 'assets' ? ' is-active' : ''}`}
-        aria-current={activeView === 'assets' ? 'page' : undefined}
-        onClick={() => {
-          if (activeView === 'assets') {
-            setMobileDrawerOpen(false);
-            return;
-          }
-          requestGuardedAction(() => {
-            rememberNavigationOrigin();
-            setActiveView('assets');
-            setMobileDrawerOpen(false);
-          });
-        }}
-      >
-        <BookOpen size={16} strokeWidth={1.6} className="shrink-0" />
-        <span>记忆与规则</span>
-      </button>
+      {(['routing', 'memory'] as const).map((view) => {
+        const selected = activeView === 'assets' && tab === view;
+        const Icon = view === 'routing' ? Workflow : BookOpen;
+        return (
+          <button
+            type="button"
+            key={view}
+            id={view === 'routing' ? 'sidebar-assets' : 'sidebar-memory'}
+            className={'sidebar-nav-item v6-surface-btn' + (selected ? ' is-active' : '')}
+            aria-current={selected ? 'page' : undefined}
+            onClick={() => switchSurface(view === 'routing' ? 3 : 4)}
+          >
+            <Icon size={16} strokeWidth={1.6} className="shrink-0" />
+            <span>{view === 'routing' ? '委派' : '记忆'}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }

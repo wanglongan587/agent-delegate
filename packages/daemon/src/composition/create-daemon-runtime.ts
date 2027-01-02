@@ -1,3 +1,4 @@
+import { wireChannelTasks } from './wire-channel-tasks.js';
 import { SqliteDelegationLedger } from '../adapters/sqlite/repositories/delegation.js';
 import { isPidAlive } from '../config/proc-identity.js';
 import { handoffToAntigravityCompanion } from '../adapters/host-probe/antigravity-companion.js';
@@ -42,6 +43,7 @@ import {
   RosterService,
 } from '../application/workspaces/index.js';
 import { registerRuntimeHttpRoutes, startMobileSurface } from './register-runtime-routes.js';
+import { wireAutomaticMemory } from './wire-automatic-memory.js';
 import {
   buildDriverEnvWithoutL2Secrets,
   collectL2Secrets,
@@ -177,6 +179,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   });
 
   const runs = new DriverRunService({
+    memoryPrompt: (ws, sessionId) => automaticMemory.service.prompt(ws, sessionId),
     registry,
     mounter,
     permissionBroker,
@@ -303,7 +306,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     stopWin32ProcessTreeFn: defaultStopWin32ProcessTree,
     antigravityCompanionHandoff: handoffToAntigravityCompanion,
     verifyCommandRunner: createVerifyCommandRunner({ worktreeSlotIsolation: worktreeManager }),
-    currentGroup: (id) => ctx.store.repos.routingGroups.findActive(id).group,
+    currentGroup: (id, taskId) => ctx.store.repos.routingGroups.forTask(id, taskId),
     doctorSnapshot: () => doctor.getCachedReport(),
     runTimeoutMs: DEFAULT_SUBTASK_RUN_TIMEOUT_MS,
     store: ctx.store,
@@ -381,6 +384,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       })
       .catch(() => null);
   const routingGroups = new RoutingGroupService({
+    channelsRepo: ctx.store.repos.channels,
     routingGroupsRepo: ctx.store.repos.routingGroups,
     localFs: nodeLocalFs,
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
@@ -452,12 +456,21 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     getActiveReferencedPaths: (input) => runs.getActiveReferencedPaths(input),
     ...homeOpt,
   });
+  const automaticMemory: ReturnType<typeof wireAutomaticMemory> = wireAutomaticMemory(ctx, {
+    runs,
+    mounter,
+    doctor,
+    routingGroups,
+    orchestrator,
+    registry,
+  });
   const {
     getLastTurnChangedFiles,
     unsubscribeWorktreeCleaned,
     abortTournaments,
     disposeTournaments,
   } = wireSpecDecisions({
+    memory: automaticMemory.service,
     ctx,
     runs,
     mounter,
@@ -492,6 +505,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     ...(l1EnvConfig.l1TimeoutMs !== undefined ? { l1TimeoutMs: l1EnvConfig.l1TimeoutMs } : {}),
   });
   const groups = new GroupService({
+    tasks: wireChannelTasks(ctx, { runs, doctor, mounter, routingGroups, orchestrator }),
     withTransaction: ctx.store.withTransaction.bind(ctx.store),
     workspacesRepo: ctx.store.repos.workspaces,
     channelsRepo: ctx.store.repos.channels,
@@ -551,7 +565,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
           `Channel "${item.channelId}" not found while dispatching queued turn "${item.queueItemId}".`,
         );
       }
-      const posted = await groups.postMessage(
+      await groups.postMessage(
         item.channelId,
         {
           content: item.content,
@@ -564,6 +578,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
           ...(item.attachmentIds !== undefined ? { attachmentIds: [...item.attachmentIds] } : {}),
         },
         {
+          queueId: item.queueItemId,
+          recordQueuedMessage: (id) => channelQueue.recordDispatchedMessage(item.queueItemId, id),
           ...(item.roleId !== undefined ? { roleId: item.roleId } : {}),
           ...(item.adapterOverride !== undefined ? { adapterOverride: item.adapterOverride } : {}),
           ...(item.modelOverride !== undefined ? { modelOverride: item.modelOverride } : {}),
@@ -571,7 +587,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
           immediate: true,
         },
       );
-      channelQueue.recordDispatchedMessage(item.queueItemId, posted.message.id);
     },
   });
 
@@ -597,6 +612,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   const workspaceLessons = wireWorkspaceLessons(ctx);
 
   const bundleServices: Omit<M5RuntimeBundle, 'dispose'> = {
+    automaticMemory: automaticMemory.service,
     registry,
     permissionBroker,
     mcpServer,
@@ -666,6 +682,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     workspaceLessons.dispose();
     quotaGuardian.dispose();
     disposePromise = (async () => {
+      await automaticMemory.dispose();
       taskTriageRouter.dispose();
       await Promise.allSettled([doctor.dispose(), modelProbe.dispose()]);
       channelQueue.pauseForShutdown();
@@ -724,6 +741,7 @@ export function m5ConfigureServer(
           }
         }
         await bundle.channelQueue.startDrainAfterListen();
+        bundle.automaticMemory.scheduler.start();
         if (env['AGENT_DELEGATE_MOBILE'] === '1') {
           mobile = await startMobileSurface({ bundle, env, daemonToken: ctx.daemonToken });
         }

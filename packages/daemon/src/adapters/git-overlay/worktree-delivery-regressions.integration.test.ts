@@ -285,6 +285,8 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         dispatchStartedAt: '2026-12-06T00:00:00.500Z',
       });
 
+      store.repos.channelQueue.recordDispatchedMessage('q_with_reply', u1.id);
+
       // 2. Persisted user message WITHOUT agent reply -> consumed + emits system interrupted notice
       const u2 = store.repos.messages.create({
         channelId: ch.id,
@@ -306,6 +308,8 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
         dispatchStartedAt: '2026-12-06T00:00:02.500Z',
       });
 
+      store.repos.channelQueue.recordDispatchedMessage('q_no_reply', u2.id);
+
       // 3. Interrupted pre-persistence + queued item behind it -> requeued preserving original seq ahead of M4
       store.repos.channelQueue.enqueue({
         queueItemId: 'q_pre_persist',
@@ -317,6 +321,13 @@ describe('M2 Challenger Regressions (AD-14, AD-02, AD-19, AD-03, AD-05, AD-28)',
       store.repos.channelQueue.markDispatching('q_pre_persist', {
         afterMessageId: u2.id,
         dispatchStartedAt: '2026-12-06T00:00:04.500Z',
+      });
+      // Same text arriving out of band is not a delivery receipt for q_pre_persist.
+      store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        content: 'M3',
+        createdAt: '2026-12-06T00:00:04.700Z',
       });
       store.repos.channelQueue.enqueue({
         queueItemId: 'q_queued_after',

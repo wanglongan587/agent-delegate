@@ -16,6 +16,7 @@ import type { PlanServiceContext } from './plan-service-helpers.js';
 import { DEFAULT_WORKTREE_MAX_SLOTS } from '../../ports/worktree.js';
 
 export interface PlannerRouteInput {
+  readonly request?: import('../../ports/task-bindings.js').TaskRequest;
   readonly channel: PlannerChannel;
   readonly message: Pick<Message, 'content' | 'metadata'>;
   readonly roleId?: string | null;
@@ -26,8 +27,9 @@ export interface PlannerRouteInput {
 }
 
 export async function preparePlannerRouteImpl(ctx: PlanServiceContext, input: PlannerRouteInput) {
-  const activeRoutingGroup =
-    ctx.routingGroups?.findPersistedActiveGroup(input.channel.workspaceId) ?? null;
+  const activeRoutingGroup = input.request
+    ? input.request.group
+    : (ctx.routingGroups?.findPersistedActiveGroup(input.channel.workspaceId) ?? null);
 
   if (activeRoutingGroup !== null && ctx.triageRouter !== undefined) {
     const rosterAgents = ctx.rosterAgentsRepo.list();
@@ -68,7 +70,9 @@ export async function preparePlannerRouteImpl(ctx: PlanServiceContext, input: Pl
       (!decision.readOnly || decision.executionMode !== 'direct_specialist')
     )
       throw new DaemonServiceError(409, 'ROUTING_UNAVAILABLE', '请先在主 Agent 菜单核对中断现场。');
-    const latest = ctx.routingGroups?.findPersistedActiveGroup(input.channel.workspaceId);
+    const latest = input.request
+      ? input.request.group
+      : ctx.routingGroups?.findPersistedActiveGroup(input.channel.workspaceId);
     const current = ctx.rosterAgentsRepo.findById(decision.targetAgent.id);
     if (
       !current?.enabled ||
@@ -80,8 +84,9 @@ export async function preparePlannerRouteImpl(ctx: PlanServiceContext, input: Pl
     ) {
       throw new DaemonServiceError(409, 'ROUTING_UNAVAILABLE', '分工已变更，请重新发送。');
     }
-    const prior =
-      activeRoutingGroup.classifierConfig.sources && ctx.messagesRepo
+    const prior = input.request
+      ? (input.request.targetId ?? undefined)
+      : activeRoutingGroup.classifierConfig.sources && ctx.messagesRepo
         ? continuingTask(
             activity(ctx.messagesRepo, input.channel.id, { latestUser: true }),
             input.channel.id,
@@ -105,9 +110,17 @@ export async function preparePlannerRouteImpl(ctx: PlanServiceContext, input: Pl
       );
     }
     return {
-      decision: prior
-        ? { ...decision, receipt: { ...decision.receipt, taskMessageId: prior } }
-        : decision,
+      decision:
+        prior || input.request
+          ? {
+              ...decision,
+              receipt: {
+                ...decision.receipt,
+                ...(prior ? { taskMessageId: prior } : {}),
+                ...(input.request ? { bindingVersion: input.request.bindingVersion } : {}),
+              },
+            }
+          : decision,
       activeRoutingGroup,
     };
   }

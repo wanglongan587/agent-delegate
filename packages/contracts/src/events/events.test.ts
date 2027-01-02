@@ -1185,8 +1185,8 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
 });
 
 describe('v4 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 6 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
-    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 6);
+  it('parses and narrows all v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 7);
     for (const t of V4_DOMAIN_EVENT_TYPES) {
       assert.equal(V4DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
@@ -1196,6 +1196,10 @@ describe('v4 Domain Event discriminated union contracts', () => {
     const now = '2026-12-04T09:00:00.000Z';
 
     const events: unknown[] = [
+      {
+        event_type: 'workspace.memory_conflict',
+        payload: { workspaceId: 'ws_1', entryId: 'mem_1', resolved: false },
+      },
       {
         event_type: 'workspace.files_changed',
         payload: {
@@ -1313,7 +1317,7 @@ describe('v4 Domain Event discriminated union contracts', () => {
       });
       assert.equal(envelope.event_type, parsed.event_type);
     }
-    assert.equal(seen.size, 6);
+    assert.equal(seen.size, V4_DOMAIN_EVENT_TYPES.length);
 
     // Rejects invalid snapshot state, negative counts, and malformed prompt budget events
     for (const badEvent of [

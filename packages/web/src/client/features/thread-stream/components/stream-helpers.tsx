@@ -19,6 +19,7 @@ import {
 } from '../../../shared/lib/engine-availability.js';
 import { formatModShortcut } from '../../../shared/lib/platform.js';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../../../shared/lib/viewport-focus.js';
+import { ApiClientError } from '../../../shared/api/api-client.js';
 import { getSharedApiClient, useAppStore } from '../../../shared/state/app-store.js';
 import { Button } from '../../../shared/ui/index.js';
 import type { MarkdownLocalImageRenderProps } from '../../../shared/ui/MarkdownView.js';
@@ -129,6 +130,7 @@ export function TurnStoppedNotice({
   );
 }
 
+const uploads = new WeakMap<File, { channelId: string; id: string }>();
 async function fileToBase64(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
   const bytes = new Uint8Array(buf);
@@ -150,12 +152,18 @@ export async function uploadPendingImages(
   const api = getSharedApiClient();
   const uploadedIds: string[] = [];
   for (const img of images) {
+    const existing = uploads.get(img.file);
+    if (existing?.channelId === channelId) {
+      uploadedIds.push(existing.id);
+      continue;
+    }
     const dataBase64 = await fileToBase64(img.file);
     const res = await api.uploadChannelAttachment(channelId, {
       name: img.name,
       mimeType: img.mimeType,
       dataBase64,
     });
+    uploads.set(img.file, { channelId, id: res.attachment.id });
     uploadedIds.push(res.attachment.id);
   }
   return uploadedIds;
@@ -403,6 +411,8 @@ export function CenterNarrowSplitSwitch({
 }
 
 export function formatSubmissionError(err: unknown, fallback: string): string {
+  if (err instanceof ApiClientError && err.code === 'TASK_AMBIGUOUS')
+    return '有多个可能的任务。请在输入框上方选择要追问的任务，或选择「新任务」后再发送。草稿和附件已保留。';
   const raw = err instanceof Error && err.message.trim().length > 0 ? err.message : fallback;
   const isNetwork =
     err instanceof TypeError ||

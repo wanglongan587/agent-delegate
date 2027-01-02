@@ -3,22 +3,18 @@ import { checkPathsAgainstAllowPaths } from '../../domain/allow-paths/path-polic
 import { isTier1ExecutionPlan } from '../../domain/plan/dag-reducer.js';
 import type { DelegationStep } from '../../ports/delegation.js';
 import type { DagOrchestratorContext } from './dag-orchestrator-types.js';
-import { currentStep, inspectStep } from './delegation-checkpoint.js';
+import { currentStep, inspectStep, planGroup, verificationHooks } from './delegation-checkpoint.js';
 import { changeDigest } from './delegation-record.js';
 import { activity, taskMessagesFor } from './task-context.js';
 import { repairReview } from './review-repair.js';
 import { completeLocalReview, scheduleLocalReview } from './local-delegation-review.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
+import { diagnose, stopped } from './delegation-handoff.js';
+import { reviewCandidates } from '../routing/delegation-policy.js';
+import { reviewAfterRecovery } from './independent-review.js';
+import { matchingReceipts } from './operation-receipts.js';
 
 type Ctx = DagOrchestratorContext;
-function stopped(ctx: Ctx, step: DelegationStep) {
-  const proc = step.processId ? ctx.processRunsRepo?.findById(step.processId) : null;
-  return (
-    !!proc?.pid &&
-    ctx.processAlive?.(proc.pid) === false &&
-    !ctx.driverRunService.getActiveRunsForChannel(step.channelId, { includeSubtasks: true }).length
-  );
-}
 export function acknowledgeRecovery(ctx: Ctx, channel: PlannerChannel) {
   const steps =
     ctx.ledger
@@ -64,7 +60,9 @@ function canResume(plan: ExecutionPlan, paused: Set<string>) {
   return plan.status === 'running' || (plan.status === 'paused' && paused.has(plan.id));
 }
 async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
-  if (!ctx.ledger || step.phase === 'blocked') return;
+  if (!ctx.ledger) return;
+  const proven = step.unresolvedCalls?.length && matchingReceipts(ctx, step);
+  if (step.phase === 'blocked' && !(step.awaitingReceipt && proven)) return;
   if (step.phase === 'interrupted') return hold(ctx, step, '操作被中止，请核对保留的写入。');
   const ch = ctx.channelsRepo.findById(step.channelId);
   if (ch?.type !== 'planner' || ch.workspaceId !== step.workspaceId) return;
@@ -73,6 +71,7 @@ async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
   const messages = taskMessagesFor(ctx.messagesRepo, ch.id, taskId);
   if (!messages.some((m) => m.id === taskId && m.senderType === 'user'))
     return hold(ctx, step, '原始任务未找到。');
+  if (!stopped(ctx, step)) return hold(ctx, step, '无法确认原执行或验证进程已退出。');
   if (
     messages.some(
       (m) =>
@@ -83,7 +82,8 @@ async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
     ctx.ledger.finish(step);
     return;
   }
-  if (!stopped(ctx, step)) return hold(ctx, step, '无法确认原进程已退出。');
+  if (step.phase === 'verifying')
+    return hold(ctx, step, '验证已启动但缺少退出回执，未自动重复执行。');
   const ws = ctx.workspacesRepo.findById(ch.workspaceId);
   const plan = step.planId ? ctx.executionPlansRepo.findById(step.planId) : null;
   const st = step.subtaskId ? ctx.subtasksRepo.findById(step.subtaskId) : null;
@@ -105,11 +105,22 @@ async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
     return hold(ctx, step, '计划状态或工作目录已变化。');
   const evidence = await inspectStep(ctx, step);
   if (!stopped(ctx, step)) return hold(ctx, step, '原进程仍在执行。');
+  if (step.unresolvedCalls?.length && !proven) {
+    if (
+      ctx.ledger.advance(step, {
+        phase: 'blocked',
+        awaitingReceipt: true,
+        reason: '外部操作回执不明，禁止重复提交。',
+      })
+    )
+      diagnose(ctx, ch, step);
+    return;
+  }
   const files = evidence?.files ?? step.files ?? [];
   const digest = changeDigest(ctx.localFs, step.cwd, files);
+  const onlyReceipt = proven && !files.length && !step.digest && !step.files?.length && !!evidence;
   if (
-    !digest ||
-    !files.length ||
+    (!onlyReceipt && (!digest || !files.length)) ||
     (step.digest && step.digest !== digest) ||
     !currentStep(ctx, step)
   )
@@ -125,12 +136,23 @@ async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
     return hold(ctx, step, '存在超出本次任务范围的文件。');
   if (!st || !plan) {
     const output = ctx.store.withTransaction(() => {
+      if (
+        proven &&
+        !ctx.ledger?.advance(step, {
+          awaitingReceipt: false,
+          confirmedCalls: [...(step.confirmedCalls ?? []), ...(step.unresolvedCalls ?? [])],
+          unresolvedCalls: [],
+        })
+      )
+        return;
       if (!ctx.ledger?.finish(step)) return;
       return ctx.messagesRepo.create({
         channelId: ch.id,
         senderType: 'agent',
         senderAgentId: step.receipt.selectedRoleId,
-        content: '已从中断的执行恢复文件差异，未重复执行修改。请独立核实完成度和验证结果。',
+        content: proven
+          ? '已核对同次运行的工具回执，未重复提交。仅恢复已证实的操作记录，整体完成度仍待核对。'
+          : '已从中断的执行恢复文件差异，未重复执行修改。请独立核实完成度和验证结果。',
         createdAt: ctx.now(),
         metadata: {
           runId: step.driverRunId,
@@ -140,6 +162,7 @@ async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
             ...step.receipt,
             reviewState: 'pending',
             verification: 'unknown',
+            ...(onlyReceipt ? { waitingReason: '已核对回执，尚无可复核的本地文件差异。' } : {}),
             changeDigest: digest,
             reason: '中断恢复，保留原始写入',
           },
@@ -147,20 +170,23 @@ async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
       });
     });
     if (output) publish(ctx, step, output);
-    return;
+    return output;
   }
-  // Only the previously accepted verification command can be replayed. Never replay a writer.
+  if (step.phase !== 'verified' && step.phase !== 'verify_ready')
+    return hold(ctx, step, '没有执行完成回执，已保留本次改动。');
+  // Only start a check that demonstrably never launched. Never replay a writer.
   if (
     !ctx.ledger.advance(step, {
       files,
       digest,
-      phase: step.phase === 'verified' ? 'verified' : 'verifying',
+      phase: step.phase,
     })
   )
     return;
   if (step.phase !== 'verified') {
     const result = step.verifyCommand
       ? await ctx.runVerifyCommand(step.verifyCommand, step.cwd, undefined, {
+          ...verificationHooks(ctx, step),
           baseCommit: st.baseCommit ?? 'HEAD',
           planId: plan.id,
           subtaskId: st.id,
@@ -247,9 +273,31 @@ async function recover(ctx: Ctx, step: DelegationStep, paused: Set<string>) {
     subtaskId: task.id,
     trigger: 'subtask_finished',
     orchestratorReadOnly: true,
-    routingGroup: ctx.currentGroup?.(ws.id),
+    routingGroup: ctx.currentGroup?.(ws.id, taskId),
     note: '中断前的文件已保留，验证已核对，仅继续待审核和交付事项。',
   });
+}
+
+export async function recoverAfterDiagnosis(ctx: Ctx, ch: PlannerChannel, runId: string) {
+  const step = ctx.ledger?.list(ch.id).find((s) => s.driverRunId === runId && s.awaitingReceipt);
+  if (!step || step.subtaskId || !step.receipt.taskMessageId) return;
+  const output = await recover(ctx, step, new Set());
+  if (!output || !ctx.isStoreOpen() || ctx.isDisposed()) return;
+  const group = ctx.currentGroup?.(ch.workspaceId, step.receipt.taskMessageId);
+  if (!group?.classifierConfig.sources) return;
+  const request = reviewAfterRecovery(
+    ch,
+    taskMessagesFor(ctx.messagesRepo, ch.id, step.receipt.taskMessageId),
+    output,
+    group,
+    reviewCandidates(
+      group,
+      ctx.rosterAgentsRepo.list(),
+      ctx.doctorSnapshot?.() ?? null,
+      ctx.getRateLimitedRoleIds?.(),
+    ),
+  );
+  if (request) ctx.enqueueDirectSpecialistTurn?.(request);
 }
 
 async function currentDirectory(ctx: Ctx, ch: PlannerChannel) {
@@ -275,10 +323,17 @@ async function recoverVerdict(ctx: Ctx, ch: PlannerChannel) {
     !receipt.reviewedRunId ||
     !receipt.taskMessageId ||
     !receipt.changeDigest ||
-    receipt.waitingReason
+    receipt.waitingReason ||
+    history.some(
+      (m) =>
+        m.id > last.id &&
+        m.senderType === 'system' &&
+        m.metadata.routingReceipt?.reviewedRunId === receipt.reviewedRunId &&
+        m.metadata.routingReceipt?.waitingReason,
+    )
   )
     return;
-  const group = ctx.currentGroup?.(ch.workspaceId);
+  const group = ctx.currentGroup?.(ch.workspaceId, receipt.taskMessageId);
   if (
     !group?.classifierConfig.sources ||
     receipt.routingGroupId !== group.id ||
@@ -332,7 +387,7 @@ export async function recoverDelegations(ctx: Ctx, paused: Set<string>) {
       ctx.ledger.list(plan.plannerChannelId).some((s) => s.planId === id)
     )
       continue;
-    const group = ctx.currentGroup?.(plan.workspaceId);
+    const group = planGroup(ctx, plan);
     if (!group?.classifierConfig.sources) continue;
     const pending = activity(ctx.messagesRepo, plan.plannerChannelId).findLast(
       (m) => m.metadata.planId === id && m.metadata.routingReceipt?.reviewState === 'pending',
@@ -345,7 +400,6 @@ export async function recoverDelegations(ctx: Ctx, paused: Set<string>) {
   }
 
   for (const ws of ctx.workspacesRepo.list()) {
-    if (!ctx.currentGroup?.(ws.id)?.classifierConfig.sources) continue;
     for (const ch of ctx.channelsRepo.listByWorkspace(ws.id, 'planner')) {
       if (ch.type === 'planner') await recoverVerdict(ctx, ch);
     }

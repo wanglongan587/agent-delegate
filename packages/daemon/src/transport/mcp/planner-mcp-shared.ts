@@ -46,6 +46,10 @@ export class AllowPathOverlapError extends Error {
 }
 
 export interface PlannerMcpToolsDeps {
+  readonly memory?: Pick<
+    import('../../application/workspaces/automatic-memory-service.js').AutomaticMemoryService,
+    'learnFromDelivery'
+  >;
   readonly store: SqliteStoreLike;
   readonly workspacesRepo: WorkspacesRepository;
   readonly rosterAgentsRepo: RosterAgentsRepository;
@@ -71,6 +75,7 @@ export interface PlannerMcpToolsDeps {
   readonly doctorService?: DoctorService;
   readonly currentGroup?: (
     workspaceId: string,
+    taskMessageId?: number,
   ) => import('@agent-delegate/contracts').TaskRoutingGroup | null;
   readonly invokeColdStartReviewer?: (
     inv: ColdStartReviewInvocation & {

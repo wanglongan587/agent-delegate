@@ -431,6 +431,13 @@ describe('Wave B8 · 快捷键、浮层焦点、命令面板与系统日志修�
       assert.equal(useAppStore.getState().activeView, 'inbox');
       await dom.key(dom.window, '3', { ctrlKey: true });
       assert.equal(useAppStore.getState().activeView, 'assets');
+      assert.equal(useAppStore.getState().assetsInitialTab, 'routing');
+      await dom.key(dom.window, '4', { ctrlKey: true, isComposing: true });
+      assert.equal(useAppStore.getState().assetsInitialTab, 'routing');
+      await dom.key(dom.window, '4', { ctrlKey: true });
+      assert.equal(useAppStore.getState().assetsInitialTab, 'memory');
+      await dom.key(dom.window, 'Escape');
+      assert.equal(useAppStore.getState().activeView, 'inbox');
       await dom.key(dom.window, 'Escape');
       assert.equal(useAppStore.getState().activeView, 'workspaces');
 

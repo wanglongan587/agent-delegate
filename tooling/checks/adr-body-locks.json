@@ -13,6 +13,7 @@
     "docs/adr/0011-detached-worktree-slots-and-non-git-folder-snapshots.md": "b334409784e551878b3d3e7da3178d435d8d171e170b2bccbb98fa0900f4f836",
     "docs/adr/0012-readonly-native-session-fts-and-honest-context-receipts.md": "36999f1c9a27807847e2d15fe28e1ea1c1ec1715a782938a2ae859c313df66f5",
     "docs/adr/0013-hexagonal-daemon-feature-sliced-web-and-pure-js-fitness-gates.md": "84e5a7fa2d4d0b66aae94ecef42ac6e254e357e42a964ea3aa1e031e1c7334fe",
-    "docs/adr/0014-retire-asset-hub-and-native-session-fts.md": "61ebfa3589eaea7d0f5544446401d4de4fd985319facf29f2621e1de669896bf"
+    "docs/adr/0014-retire-asset-hub-and-native-session-fts.md": "61ebfa3589eaea7d0f5544446401d4de4fd985319facf29f2621e1de669896bf",
+    "docs/adr/0015-task-routing-snapshots.md": "35211acb813be81af73f6545663f77e7de3d2ab5a999ea030646f171038ca9e8"
   }
 }

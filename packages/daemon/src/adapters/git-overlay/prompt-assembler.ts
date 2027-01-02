@@ -11,6 +11,7 @@ import {
 } from '../../config/index.js';
 import {
   capInlineMarkdownProse,
+  DEFAULT_OFFLOADED_INLINE_PREVIEW_BYTES,
   evaluatePromptBudget,
   formatOnDemandRoutingIndexMarkdown,
   type PromptBudgetReport,
@@ -172,7 +173,14 @@ export function assembleSystemPrompt(
     ? capInlineMarkdownProse(rawAgentBody)
     : rawAgentBody;
   const finalScenarioBody = offloadedSet.has('scenarioMemory')
-    ? capInlineMarkdownProse(rawScenarioBody)
+    ? options.memoryBlocks?.some((block) => block.atomic)
+      ? memoryBlockEntries.reduce((prefix, block) => {
+          const joined = joinNonEmptyBlocks([prefix, block]);
+          return Buffer.byteLength(joined) <= DEFAULT_OFFLOADED_INLINE_PREVIEW_BYTES
+            ? joined
+            : prefix;
+        }, '')
+      : capInlineMarkdownProse(rawScenarioBody)
     : rawScenarioBody;
 
   const sections: string[] = [];

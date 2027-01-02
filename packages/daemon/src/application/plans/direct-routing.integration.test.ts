@@ -409,13 +409,15 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     }
   });
 
-  for (const handoff of [false, true, 'design'] as const)
+  for (const handoff of [false, true, 'design', 'limited'] as const)
     it(
-      handoff === 'design'
-        ? 'requires a visible design and requests one text-only response after an empty completion'
-        : handoff
-          ? 'waits for the current writer and independent review before letting a new lead inspect the original task'
-          : 'routes an independent rejection back to Pi and reviews the updated file in a fresh Codex turn',
+      handoff === 'limited'
+        ? 'hands off a stopped rate-limited writer, tests the retained file and independently reviews exactly once'
+        : handoff === 'design'
+          ? 'requires a visible design and requests one text-only response after an empty completion'
+          : handoff
+            ? 'waits for the current writer and independent review before letting a new lead inspect the original task'
+            : 'routes an independent rejection back to Pi and reviews the updated file in a fresh Codex turn',
       async () => {
         const root = createTempDir('delegate-flow-');
         const repoPath = createGitRepo(root);
@@ -457,20 +459,27 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
           canDelegate: true,
         });
         const ledger = new SqliteDelegationLedger(store);
+        const backup = store.repos.rosterAgents.create({
+          id: 'backup',
+          displayName: '备选',
+          adapterId: 'opencode',
+          model: 'backup-model',
+        });
         const group = {
           id: 'team',
           revision: 1,
           mainPlannerRoleId: lead.id,
           fallbackPlannerRoleIds: [],
           classifierConfig: {
-            sources: [worker, reviewer, lead].map((a) => ({
+            sources: [worker, reviewer, lead, backup].map((a) => ({
               roleId: a.id,
               adapterId: a.adapterId,
               model: a.model,
             })),
           },
           rules: [
-            { id: 'team_execute', enabled: true, targetRoleIds: [worker.id] },
+            { id: 'team_execute', enabled: true, targetRoleIds: [worker.id, backup.id] },
+            { id: 'team_test', enabled: true, targetRoleIds: [backup.id] },
             { id: 'team_review', enabled: true, targetRoleIds: [reviewer.id] },
           ],
         } as unknown as TaskRoutingGroup;
@@ -493,6 +502,8 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
           routingGroupId: group.id,
           routingRevision: 1,
           taskMessageId: message.id,
+          matchedRuleId: 'team_execute',
+          requiresTests: handoff === 'limited',
           executionMode: 'direct_specialist',
           tier: 'L1',
           selectedRoleId: worker.id,
@@ -507,7 +518,19 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
         const pi = makeScriptedDriver('pi', (ctrl) => {
           order.push('pi');
           fs.writeFileSync(path.join(repoPath, 'src.ts'), order.length === 1 ? 'first' : 'second');
-          if (handoff) held = ctrl;
+          if (handoff === 'limited') {
+            store.repos.processRuns.create({
+              id: 'proc',
+              pid: 44663,
+              backend: 'process_group',
+              status: 'failed',
+              command: ['pi'],
+              cwd: repoPath,
+              logPath: path.join(root, 'pi.log'),
+              stderrPath: path.join(root, 'pi.err'),
+            });
+            ctrl.finish({ status: 'failed', failureReason: 'rate_limited', processRunId: 'proc' });
+          } else if (handoff) held = ctrl;
           else ctrl.finish({ status: 'completed', text: '已实现查找' });
         });
         const codex = makeScriptedDriver('codex', (ctrl) => {
@@ -529,6 +552,38 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
               : '确认交接',
           });
         });
+        const other = makeScriptedDriver('opencode', (ctrl) => {
+          const test = ctrl.req.prompt.includes('仅核对本任务已有修改');
+          order.push(test ? 'test' : 'handoff');
+          if (test) {
+            const fields = {
+              runId: ctrl.req.runId,
+              sessionId: ctrl.req.sessionId,
+              timestamp: new Date().toISOString(),
+              toolCallId: 'tests',
+              toolName: 'shell',
+              category: 'bash' as const,
+              rawPointer: { filePath: 'fake.log', byteOffset: 0, byteLength: 1 },
+            };
+            ctrl.pushEvent(
+              createCanonicalEvent({
+                ...fields,
+                type: 'tool_call_started',
+                input: { command: 'node --test' },
+              }),
+            );
+            ctrl.pushEvent(
+              createCanonicalEvent({
+                ...fields,
+                type: 'tool_call_finished',
+                output: { exitCode: 0, stdout: '1 passed' },
+                isError: false,
+              }),
+            );
+          }
+          ctrl.finish({ status: 'completed', text: test ? '验证完成' : '保留原文件' });
+        });
+        registry.register(other.driver);
         registry.register(pi.driver);
         registry.register(codex.driver);
         const worktreeManager = new WorktreeManager({ statePaths: paths });
@@ -572,6 +627,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
           wakeupDebounceMs: 10,
           isStoreOpen: () => store.isOpen,
           currentGroup: () => group,
+          processAlive: () => false,
           ledger,
           getLastTurnChangedFiles: async () => [
             { path: 'src.ts', status: 'modified', added: 1, removed: 1 },
@@ -614,6 +670,23 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
             routingReceipt,
             verifyReviewerAgent: reviewer,
           });
+          if (handoff === 'limited') {
+            await waitUntil(() => !orchestrator.isChannelBusy(ch.id), 15000);
+            const history = store.repos.messages.listByChannel(ch.id);
+            assert.deepEqual(
+              order,
+              ['pi', 'handoff', 'test', 'review'],
+              history.map((m) => m.content).join('/'),
+            );
+            assert.equal(history.at(-1)?.metadata.routingReceipt?.reviewState, 'approved');
+            assert.equal(history.at(-1)?.metadata.routingReceipt?.verification, 'passed');
+            assert.equal(history[1]?.metadata.routingReceipt?.usedFallbackFromRoleId, worker.id);
+            assert.equal(fs.readFileSync(path.join(repoPath, 'src.ts'), 'utf8'), 'first');
+            assert.equal(codex.started[0]?.readOnly, true);
+            assert.ok(!other.started[0]?.resumeNativeSessionId);
+            assert.deepEqual(ledger.list(), []);
+            return;
+          }
           if (handoff) {
             await waitUntil(() => !!held);
             const pendingLead = orchestrator.prepareLead(ch, {
@@ -1284,6 +1357,28 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
         abortController: new AbortController(),
       };
 
+      const originalTask = store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Update spec doc',
+      });
+      plannerSession.taskMessageId = originalTask.id;
+      store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Later independent assignment',
+        metadata: {
+          routingReceipt: TaskRoutingReceiptSchema.parse({
+            selectedRoleId: planner.id,
+            selectedRoleName: planner.displayName,
+            selectedAdapterId: planner.adapterId,
+            executionMode: 'planner_dag',
+            tier: 'L1',
+          }),
+        },
+      });
       // 1. Valid local Tier-1 delegation -> straight to 'running' (never awaiting_approval), completes & auto-merges
       const del1 = await mcpTools.delegateSubtask!(
         {
@@ -1294,6 +1389,12 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
           isolationPreference: 'worktree', // folder workspace forces 'local'
         },
         plannerSession,
+      );
+      assert.equal(
+        store.repos.messages
+          .listByChannel(ch.id)
+          .find((m) => m.metadata.planId === del1.delegationId)?.metadata.sourceTaskId,
+        originalTask.id,
       );
       assert.equal(del1.isolationUsed, 'local');
       const createdPlan1 = store.repos.executionPlans.findById(del1.delegationId)!;
@@ -1756,6 +1857,22 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
         mcpSessionRole: 'planner',
         abortController: new AbortController(),
       };
+      session.taskMessageId = msg1.id;
+      store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Later unrelated report',
+        metadata: {
+          routingReceipt: TaskRoutingReceiptSchema.parse({
+            selectedRoleId: planner.id,
+            selectedRoleName: planner.displayName,
+            selectedAdapterId: planner.adapterId,
+            executionMode: 'planner_dag',
+            tier: 'L1',
+          }),
+        },
+      });
       const proposed = await mcpTools.proposePlan(
         {
           title: 'Q1 Report Plan',
@@ -1773,6 +1890,11 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
           ],
         },
         session,
+      );
+      assert.equal(
+        store.repos.messages.listByChannel(ch.id).find((m) => m.metadata.planId === proposed.planId)
+          ?.metadata.sourceTaskId,
+        msg1.id,
       );
       const approveRes = await planService.approvePlan(proposed.planId);
       assert.equal(approveRes.plan.status, 'running');

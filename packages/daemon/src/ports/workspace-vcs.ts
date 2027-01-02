@@ -101,6 +101,7 @@ export interface ScopedDiffLookupPort {
 }
 
 export interface MountOverlayPortInput {
+  readonly memoryBlocks?: readonly { name: string; contentMd: string }[];
   readonly sessionId: string;
   readonly adapterId?: AdapterId;
   readonly cwd?: string;

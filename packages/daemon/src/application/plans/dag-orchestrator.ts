@@ -1,3 +1,4 @@
+import { priorWriters } from './delegation-checkpoint.js';
 import { recoverDelegations } from './delegation-recovery.js';
 import { prepareLead, hasWorkers } from './lead-handoff.js';
 import { activeCooldowns } from '../routing/delegation-policy.js';
@@ -58,6 +59,10 @@ import { WakeupChannelCoordinator } from './wakeup-channel-coordinator.js';
  * - Mid-flight pause/resume/cancel/steering and clean `abortAll()` + `whenIdle()` drain
  */
 export class DagOrchestrator {
+  priorWriters(channelId: string, tasks: readonly Subtask[]) {
+    return priorWriters(this.context, channelId, tasks);
+  }
+
   private readonly opts: DagOrchestratorOptions;
   readonly globalMaxParallel: number;
   private readonly verifyTimeoutMs: number;
@@ -550,11 +555,12 @@ export class DagOrchestrator {
     signal?: AbortSignal,
     fuseOpts?: Parameters<DagOrchestratorContext['runVerifyCommand']>[3],
   ) {
-    const { subtaskRunId, workspaceId, ...restFuse } = fuseOpts ?? {};
+    const { subtaskRunId, workspaceId, onVerifySpawn, ...restFuse } = fuseOpts ?? {};
     return this.requireVerifyRunner().runVerifyCommandProcess({
       command,
       cwd,
       timeoutMs: this.verifyTimeoutMs,
+      ...(onVerifySpawn ? { onVerifySpawn } : {}),
       ...(subtaskRunId !== undefined ? { subtaskRunId, statePaths: this.opts.statePaths } : {}),
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       ...(this.stopWin32ProcessTreeFn !== undefined

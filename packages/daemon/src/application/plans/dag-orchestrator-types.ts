@@ -71,7 +71,7 @@ export interface DagOrchestratorOptions {
   readonly reviewDiff?: import('../../ports/worktree.js').DiffRevertServicePort['getScopedDiff'];
   readonly ledger?: import('../../ports/delegation.js').DelegationLedger;
   readonly processAlive?: (pid: number) => boolean;
-  readonly currentGroup?: (workspaceId: string) => TaskRoutingGroup | null;
+  readonly currentGroup?: (workspaceId: string, taskMessageId?: number) => TaskRoutingGroup | null;
   readonly doctorSnapshot?: () => import('@agent-delegate/contracts').DoctorReport | null;
   readonly store: SqliteStoreLike;
   readonly workspacesRepo: WorkspacesRepository;
@@ -140,6 +140,8 @@ export interface EnqueueWakeupInput {
 }
 
 export interface DirectSpecialistTurnInput {
+  readonly predecessor?: import('../../ports/delegation.js').DelegationStep;
+  readonly handoffFiles?: readonly MessageChangedFileRef[];
   readonly channel: PlannerChannel;
   readonly agent: RosterAgent;
   readonly message?: Message;
@@ -157,6 +159,7 @@ export interface DirectSpecialistTurnInput {
 }
 
 export interface StartTier1DelegationInput {
+  readonly sourceTaskId?: number;
   readonly channel: PlannerChannel;
   readonly workspace: Workspace;
   readonly plannerAgent: RosterAgent;
@@ -222,7 +225,7 @@ export interface DagOrchestratorContext {
   readonly reviewDiff?: import('../../ports/worktree.js').DiffRevertServicePort['getScopedDiff'];
   readonly ledger?: import('../../ports/delegation.js').DelegationLedger;
   readonly processAlive?: (pid: number) => boolean;
-  readonly currentGroup?: (workspaceId: string) => TaskRoutingGroup | null;
+  readonly currentGroup?: (workspaceId: string, taskMessageId?: number) => TaskRoutingGroup | null;
   readonly doctorSnapshot?: () => import('@agent-delegate/contracts').DoctorReport | null;
   readonly store: SqliteStoreLike;
   readonly workspacesRepo: WorkspacesRepository;
@@ -280,6 +283,7 @@ export interface DagOrchestratorContext {
     cwd: string,
     signal?: AbortSignal,
     fuseOpts?: {
+      readonly onVerifySpawn?: (pid: number) => boolean;
       readonly baseCommit?: string;
       readonly planId?: string;
       readonly subtaskId?: string;

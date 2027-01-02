@@ -27,6 +27,7 @@ import type {
 } from '../application/workspaces/index.js';
 
 export interface M5RuntimeBundle {
+  readonly automaticMemory: import('../application/workspaces/automatic-memory-service.js').AutomaticMemoryService;
   readonly registry: DriverRegistry;
   readonly permissionBroker: PermissionBroker;
   readonly mcpServer: McpPermissionServer;

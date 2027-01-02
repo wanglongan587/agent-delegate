@@ -317,7 +317,7 @@ export function buildClaudeTurnPlan(
     '--verbose',
     '--include-partial-messages',
     '--setting-sources',
-    'user',
+    req.isolatedExtraction ? '' : 'user',
     ...resumeArgs,
     ...modelArgs,
     ...effortArgs,

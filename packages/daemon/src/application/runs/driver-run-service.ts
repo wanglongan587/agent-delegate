@@ -73,6 +73,7 @@ import { SessionLifecycleRegistry } from './session-lifecycle-registry.js';
 import { WorkspaceChangeNotifier } from './workspace-change-notifier.js';
 
 export class DriverRunService {
+  private readonly memoryPrompt: DriverRunServiceOptions['memoryPrompt'];
   private readonly registry: AgentDriverRegistryPort;
   private readonly mounter: SessionOverlayPort;
   private readonly permissionBroker: PermissionBrokerPort;
@@ -114,6 +115,7 @@ export class DriverRunService {
   private disposed = false;
 
   constructor(options: DriverRunServiceOptions) {
+    this.memoryPrompt = options.memoryPrompt;
     this.registry = options.registry;
     this.mounter = options.mounter;
     this.permissionBroker = options.permissionBroker;
@@ -173,6 +175,7 @@ export class DriverRunService {
       throw new DriverRunServiceError('INVALID_REQUEST', 'DriverRunService is disposed.');
     }
     const setup = validateAndPrepareRunSetup({
+      memoryPrompt: this.memoryPrompt,
       rawRequest,
       internalOpts,
       registry: this.registry,

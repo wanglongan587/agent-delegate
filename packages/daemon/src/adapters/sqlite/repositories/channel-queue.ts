@@ -21,6 +21,7 @@ export const ChannelTurnQueueStatusSchema = z.enum(['queued', 'dispatching']);
 export type ChannelTurnQueueStatus = z.infer<typeof ChannelTurnQueueStatusSchema>;
 
 export const ChannelTurnQueuePayloadSchema = z.object({
+  legacyUnconfirmed: z.boolean().optional(),
   content: z.string(),
   roleId: EntityIdSchema.nullable().optional(),
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
@@ -36,6 +37,7 @@ export const ChannelTurnQueuePayloadSchema = z.object({
 export type ChannelTurnQueuePayload = z.infer<typeof ChannelTurnQueuePayloadSchema>;
 
 export interface ChannelTurnQueueRow {
+  readonly legacyUnconfirmed?: boolean;
   readonly queueItemId: string;
   readonly workspaceId: string;
   readonly channelId: string;
@@ -95,6 +97,7 @@ function mapChannelQueueRow(row: Record<string, unknown>): ChannelTurnQueueRow {
     seq: PositiveSafeIntSchema.parse(expectInt(row['seq'], 'seq')),
     status: ChannelTurnQueueStatusSchema.parse(expectString(row['status'], 'status')),
     content: payload.content,
+    ...(payload.legacyUnconfirmed ? { legacyUnconfirmed: true } : {}),
     ...(payload.roleId !== undefined ? { roleId: payload.roleId } : {}),
     ...(payload.mentionedAgentIds !== undefined
       ? { mentionedAgentIds: payload.mentionedAgentIds }
@@ -120,6 +123,7 @@ function mapChannelQueueRow(row: Record<string, unknown>): ChannelTurnQueueRow {
 function toPayloadObject(row: ChannelTurnQueueRow): ChannelTurnQueuePayload {
   return {
     content: row.content,
+    ...(row.legacyUnconfirmed ? { legacyUnconfirmed: true } : {}),
     ...(row.roleId !== undefined ? { roleId: row.roleId } : {}),
     ...(row.mentionedAgentIds !== undefined
       ? { mentionedAgentIds: [...row.mentionedAgentIds] }

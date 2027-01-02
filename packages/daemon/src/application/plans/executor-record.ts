@@ -13,30 +13,34 @@ import type {
   SubtasksRepositoryPort,
   SubtaskRunsRepositoryPort,
 } from '../../ports/repositories.js';
-import { activity, planTask, taskMessagesFor } from './task-context.js';
+import { planTask, taskMessagesFor } from './task-context.js';
 
+// Resolve once at the MCP boundary, before any awaited worktree setup or other
+// channel activity. A later message must never take ownership of this run.
 export function taskOrigin(
   repo: MessagesRepositoryPort,
-  plan: ExecutionPlan,
   channel: PlannerChannel,
-) {
-  if (channel.id !== plan.plannerChannelId || channel.workspaceId !== plan.workspaceId) return {};
-  const last = activity(repo, plan.plannerChannelId, { latestUser: true }).findLast(
-    (m) => m.senderType === 'user' && !m.metadata.offstage,
-  );
-  const receipt = last?.metadata.routingReceipt;
+  session: ActiveMcpSessionPort,
+): { sourceTaskId?: number } {
+  const id = session.taskMessageId;
+  if (id === undefined) return {};
   if (
-    !last ||
-    !receipt ||
-    !(
-      (receipt.executionMode === 'planner_dag' && receipt.selectedRoleId === plan.plannerAgentId) ||
-      (channel.plannerAgentId &&
-        channel.plannerAgentId === plan.plannerAgentId &&
-        channel.defaultRoleId === channel.plannerAgentId)
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    session.mcpSessionRole !== 'planner' ||
+    session.abortController.signal.aborted ||
+    session.workspaceId !== channel.workspaceId ||
+    session.channelId !== channel.id ||
+    !taskMessagesFor(repo, channel.id, id).some(
+      (m) =>
+        m.id === id &&
+        m.channelId === channel.id &&
+        m.senderType === 'user' &&
+        !m.metadata.offstage,
     )
   )
-    return {};
-  return { sourceTaskId: receipt.taskMessageId ?? last.id };
+    throw new Error('当前规划会话与原始任务、频道或工作区不匹配。');
+  return { sourceTaskId: id };
 }
 
 export function planReferences(repo: MessagesRepositoryPort, plan: ExecutionPlan): Message[] {

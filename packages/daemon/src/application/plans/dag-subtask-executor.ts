@@ -1,4 +1,5 @@
 import { isExecutionSource } from '../routing/delegation-policy.js';
+import { planGroup, workerDuty } from './delegation-checkpoint.js';
 import {
   EntityIdSchema,
   type ExecutionPlan,
@@ -50,7 +51,7 @@ export async function startSubtaskExecutionImpl(
   let currentSubtask = ctx.subtasksRepo.findById(subtask.id) ?? subtask;
 
   let rosterAgent: RosterAgent | null = null;
-  const group = ctx.currentGroup?.(plan.workspaceId);
+  const group = planGroup(ctx, plan);
   const restricted = group?.classifierConfig.sources !== undefined;
   if (currentSubtask.assigneeRosterId !== null || restricted) {
     rosterAgent = currentSubtask.assigneeRosterId
@@ -60,7 +61,7 @@ export async function startSubtaskExecutionImpl(
       restricted &&
       (currentSubtask.ephemeralSpec !== null ||
         !rosterAgent ||
-        !isExecutionSource(group, rosterAgent));
+        !isExecutionSource(group, rosterAgent, workerDuty(currentSubtask)));
     if (outside || rosterAgent === null || !rosterAgent.enabled) {
       const failed = ctx.subtasksRepo.update(currentSubtask.id, {
         status: 'failed',
@@ -300,7 +301,29 @@ export async function startSubtaskExecutionImpl(
     subtaskWorktreeSnapshotId,
   )
     .catch(() => {
-      // Isolate background subtask execution errors from crashing the daemon.
+      if (!ctx.isStoreOpen() || ctx.isDisposed()) return;
+      const step = ctx.ledger?.list(plan.plannerChannelId).find((s) => s.attempt === subtaskRunId);
+      if (!step || ctx.subtasksRepo.findById(currentSubtask.id)?.status !== 'running') return;
+      const reason = '未收到完整的运行或验证回执，已暂停并保留现场。';
+      if (!ctx.ledger?.advance(step, { phase: 'blocked', reason })) return;
+      ctx.subtaskRunsRepo.update(subtaskRunId, {
+        status: 'failed',
+        failureReason: 'error',
+        errorMessage: reason,
+        finishedAt: ctx.now(),
+      });
+      const paused = ctx.subtasksRepo.update(currentSubtask.id, {
+        status: 'paused',
+        latestSummary: reason,
+        updatedAt: ctx.now(),
+      });
+      if (paused)
+        ctx.safePublish({
+          event_type: 'subtask.status_changed',
+          workspace_id: plan.workspaceId,
+          channel_id: plan.plannerChannelId,
+          payload: { planId: plan.id, subtask: paused, previousStatus: 'running' },
+        });
     })
     .finally(() => {
       if (ctx.activeSubtasks.get(currentSubtask.id) === exec) {

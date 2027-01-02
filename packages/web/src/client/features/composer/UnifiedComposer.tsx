@@ -44,6 +44,7 @@ import {
   ComposerTopStrips,
 } from './ComposerModalsAndAutocomplete.js';
 import { type SubmitMessage, useComposerSelection } from './composer-selection.js';
+import { TaskPicker } from './TaskPicker.js';
 import { ComposerSelectionTags } from './ComposerSelectionTags.js';
 import { effortDisplayLabel } from './composer-picker-helpers.js';
 import {
@@ -624,6 +625,17 @@ export function UnifiedComposer({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {((channel.type === 'planner' && routingGroupPersisted) ||
+          queuedCount > 0 ||
+          queuedItems.length > 0) && (
+          <TaskPicker
+            legacyOnly={channel.type !== 'planner' || !routingGroupPersisted}
+            key={channel.id}
+            channelId={channel.id}
+            workspaceId={channel.workspaceId}
+            disabled={submitting || configurationSaving}
+          />
+        )}
         <ComposerTopStrips
           resolvedMentionPreviewAgent={choice.role ? null : resolvedMentionPreviewAgent}
           queueStripText={queueStripText}

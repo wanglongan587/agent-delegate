@@ -56,7 +56,12 @@ interface StreamPersistedMessagesProps {
   readonly hasActiveChannelRun: boolean;
   readonly sendMessage: (
     channelId: string,
-    body: { readonly content: string; readonly senderType: 'user' },
+    body: {
+      readonly content: string;
+      readonly senderType: 'user';
+      readonly requestId?: string;
+      readonly targetTaskId?: number;
+    },
   ) => Promise<unknown>;
   readonly handleOpenContentFile: (rawPath: string) => void;
   readonly handleFocusDiffFile: (
@@ -69,7 +74,11 @@ interface StreamPersistedMessagesProps {
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
     images?: undefined,
-    options?: { readonly existingAttachmentIds?: readonly string[] },
+    options?: {
+      readonly clearDraftOnSuccess?: boolean;
+      readonly retryTaskId?: number;
+      readonly existingAttachmentIds?: readonly string[];
+    },
   ) => Promise<ComposerSubmitOutcome>;
 }
 
@@ -172,6 +181,10 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
                 onSendInstruction={async (instruction) => {
                   await sendMessage(activeChannel.id, {
                     content: instruction,
+                    requestId: crypto.randomUUID(),
+                    ...(msg.metadata.routingReceipt?.taskMessageId
+                      ? { targetTaskId: msg.metadata.routingReceipt.taskMessageId }
+                      : {}),
                     senderType: 'user',
                   });
                 }}
@@ -233,7 +246,12 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
         if (!route?.isVerificationTurn && (isFailureCard || isStoppedMessage)) {
           for (let idx = msgIndex - 1; idx >= 0; idx -= 1) {
             const candidate = messages[idx];
-            if (candidate?.senderType === 'user') {
+            if (
+              candidate?.senderType === 'user' &&
+              (!route?.taskMessageId ||
+                (candidate.metadata.routingReceipt?.taskMessageId ?? candidate.id) ===
+                  route.taskMessageId)
+            ) {
               prevUserMessage = candidate;
               break;
             }
@@ -253,7 +271,9 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
             return value;
           const result =
             route.reviewState === 'approved'
-              ? '独立复核通过'
+              ? route.requiresTests && route.verification !== 'passed'
+                ? '测试尚未确认'
+                : '独立复核通过'
               : route.reviewState === 'changes_requested'
                 ? '独立复核要求修改'
                 : '待补充复核证据';
@@ -579,6 +599,8 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
                         prevUserMessage.metadata.mentionedSkillIds ?? [],
                         undefined,
                         {
+                          clearDraftOnSuccess: false,
+                          ...(route?.taskMessageId ? { retryTaskId: route.taskMessageId } : {}),
                           existingAttachmentIds: (prevUserMessage.metadata.attachments ?? []).map(
                             (att) => att.id,
                           ),

@@ -459,6 +459,9 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
         const repo = d.createGitRepo({
           label: 'm5-conflict-repo',
           files: {
+            // Keep the manual merge and the isolated daemon on the same line endings.
+            // Windows Git can otherwise rewrite an unrelated sibling's file on checkout.
+            '.gitattributes': '* text=auto eol=lf\n',
             'README.md': '# Conflict Repo\n',
             'src/shared.ts': 'export const v = 0;\n',
           },

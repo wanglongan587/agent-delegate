@@ -791,6 +791,8 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       assert.equal(composer.value, draft);
 
       await dom.click(send);
+      const requestId = (requests.at(-1)?.body as { requestId: string }).requestId;
+      assert.match(requestId, /^[a-f0-9-]{36}$/);
       assert.deepEqual(requests.slice(2), [
         {
           method: 'POST',
@@ -810,7 +812,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
         {
           method: 'POST',
           path: '/api/channels/ch_unassigned/messages',
-          body: { content: draft, senderType: 'user' },
+          body: { content: draft, senderType: 'user', requestId },
         },
       ]);
       assert.equal(composer.value, '');

@@ -27,6 +27,7 @@ import type { DeltaEnvelopeRunner } from './delta-envelope.js';
 import type { GroupRouter } from './group-router.js';
 
 export interface GroupServiceOptions {
+  readonly tasks?: import('../routing/channel-tasks.js').ChannelTasks;
   readonly withTransaction?: <T>(fn: () => T) => T;
   readonly workspacesRepo: WorkspacesRepository;
   readonly channelsRepo: ChannelsRepository;
@@ -81,6 +82,8 @@ export interface GroupServiceOptions {
 }
 
 export interface PostChannelMessageInternalOptions {
+  readonly queueId?: string;
+  readonly recordQueuedMessage?: (messageId: number) => void;
   readonly roleId?: string | null;
   readonly adapterOverride?: AdapterId | null;
   readonly modelOverride?: string | null;

@@ -11,3 +11,4 @@ export * from './diff.js';
 export * from './files.js';
 export * from './routing.js';
 export * from './workspace-lessons.js';
+export * from './automatic-memory.js';

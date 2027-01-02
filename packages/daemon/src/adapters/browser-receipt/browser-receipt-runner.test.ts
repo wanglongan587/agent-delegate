@@ -189,6 +189,8 @@ describe('adapters/browser-receipt', () => {
       const cfg = resolveBrowserReceiptConfigFromEnv({
         [ENV_BROWSER_RECEIPT_ENABLED]: '1',
         [ENV_BROWSER_RECEIPT_URL]: baseUrl,
+        AGENT_DELEGATE_BROWSER_RECEIPT_EXECUTABLE:
+          process.env['AGENT_DELEGATE_BROWSER_RECEIPT_EXECUTABLE'],
       });
       const ok = await createBrowserReceiptRunner({
         statePaths: paths,

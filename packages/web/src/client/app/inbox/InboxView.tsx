@@ -311,6 +311,7 @@ export function InboxView(): ReactElement {
 
       <div className="desk-scroll scroller">
         <div className="desk">
+          <MemoryConflicts />
           {(brief !== null &&
             (brief.lines.length > 0 || brief.waitingCount > 0 || hasBroBriefContent(brief.bro))) ||
           (awayBannerOpen && model.attentionCount > 0) ? (
@@ -329,11 +330,8 @@ export function InboxView(): ReactElement {
                 </strong>
                 <BroBriefSummary
                   bro={brief?.bro}
-                  onOpenLessons={(wsId) => {
-                    requestGuardedAction(() => {
-                      useAppStore.getState().selectWorkspace(wsId);
-                      useAppStore.getState().setActiveView('assets');
-                    });
+                  onOpenLessons={(workspaceId, lessonId) => {
+                    useAppStore.getState().openMemoryStudio({ workspaceId, lessonId });
                   }}
                 />
               </div>
@@ -568,5 +566,24 @@ export function InboxView(): ReactElement {
         onAccept={handleConfirmAccept}
       />
     </section>
+  );
+}
+function MemoryConflicts() {
+  const conflicts = useAppStore((s) => s.memoryConflicts);
+  const workspaces = useAppStore((s) => s.workspaces);
+  return (
+    <>
+      {conflicts.map((c) => {
+        const ws = workspaces.find((w) => w.id === c.workspaceId);
+        return ws ? (
+          <div className="routing-hint-bar" key={c.workspaceId + ':' + c.entryId}>
+            <strong>{ws.name} · 长期约定有冲突</strong>
+            <Button size="sm" onClick={() => useAppStore.getState().openMemoryStudio(c)}>
+              查看并决定
+            </Button>
+          </div>
+        ) : null;
+      })}
+    </>
   );
 }

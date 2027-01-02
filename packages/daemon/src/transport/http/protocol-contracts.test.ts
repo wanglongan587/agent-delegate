@@ -1,3 +1,5 @@
+import { ChannelTasksResponseSchema } from '@agent-delegate/contracts';
+import { ChannelTasks } from '../../application/routing/channel-tasks.js';
 import { memoryFilesAdapter } from '../../adapters/local-fs/memory-files.js';
 import { nodeLocalFs } from '../../adapters/local-fs/node-local-fs.js';
 import assert from 'node:assert/strict';
@@ -140,6 +142,7 @@ async function createContractHarness() {
   });
 
   const groupsStub: M4RouteDeps['groups'] & V4RuntimeRouteDeps['groups'] = {
+    tasks: new ChannelTasks(repos.routingGroups, repos.channels),
     listChannels: (wsId: string) => repos.channels.listByWorkspace(wsId),
     createChannel: (wsId: string, rawInput: unknown) => {
       const input = CreateChannelRequestSchema.parse(rawInput);
@@ -491,6 +494,68 @@ async function createContractHarness() {
 }
 
 describe('HTTP, WebSocket & Streamable HTTP MCP Black-Box Protocol Contracts', () => {
+  it('binds a team, rejects stale edits and isolates the channel task switch', async () => {
+    const h = await createContractHarness();
+    try {
+      const strong = [{ adapterId: 'codex', model: 'strong' }],
+        economy = [{ adapterId: 'pi', model: 'small' }];
+      const body = {
+        name: '日常开发',
+        workspaceId: null,
+        expectedRevision: 0,
+        expectedVersion: 0,
+        lead: strong,
+        design: strong,
+        review: strong,
+        execute: economy,
+        test: economy,
+      };
+      const saved = await h.request('POST', '/api/routing-groups/team', { body });
+      assert.equal(saved.status, 200, JSON.stringify(saved.body));
+      const { group } = ActiveRoutingGroupResponseSchema.parse(saved.body);
+      assert.equal((await h.request('POST', '/api/routing-groups/team', { body })).status, 409);
+      const selection = {
+        workspaceId: h.workspace.id,
+        action: 'override',
+        ruleId: 'team_test',
+        sources: [{ adapterId: 'pi', model: 'tester' }],
+        expectedRevision: 1,
+        expectedVersion: 0,
+      };
+      const selected = await h.request('POST', '/api/routing-groups/selection', {
+        body: selection,
+      });
+      assert.equal(selected.status, 200);
+      assert.deepEqual(ActiveRoutingGroupResponseSchema.parse(selected.body).library?.overrides, [
+        'team_test',
+      ]);
+      assert.equal(
+        (await h.request('POST', '/api/routing-groups/selection', { body: selection })).status,
+        409,
+      );
+      const ch = h.groupsStub.createChannel(h.workspace.id, { type: 'planner', title: '多任务' });
+      const msg = h.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        content: '订单去重',
+      });
+      h.repos.routingGroups.tasks.bind(ch.id, msg.id, 1, group, 1);
+      const list = await h.request('GET', `/api/channels/${ch.id}/tasks`);
+      assert.equal(list.status, 200);
+      assert.equal(ChannelTasksResponseSchema.parse(list.body).tasks[0]?.title, '订单去重');
+      assert.equal((await h.request('GET', '/api/channels/ch_missing/tasks')).status, 404);
+      const change = { action: 'switch', taskId: msg.id, expectedVersion: 1 };
+      const switched = await h.request('POST', `/api/channels/${ch.id}/tasks`, { body: change });
+      assert.equal(switched.status, 200);
+      assert.equal(ChannelTasksResponseSchema.parse(switched.body).tasks[0]?.version, 2);
+      assert.equal(
+        (await h.request('POST', `/api/channels/${ch.id}/tasks`, { body: change })).status,
+        409,
+      );
+    } finally {
+      await h.close();
+    }
+  });
   it('validates 2xx schemas and 4xx rejections on core health, events cursor, and runtime status endpoints', async () => {
     const h = await createContractHarness();
     try {

@@ -1,3 +1,6 @@
+import { TaskControls } from './TaskControls.js';
+import { taskProgress } from '../../shared/lib/task-progress.js';
+import { useChatStore } from '../thread-stream/model.js';
 import type { TaskRoutingGroup, TaskRoutingReceipt } from '@agent-delegate/contracts';
 import {
   ChevronDown,
@@ -73,33 +76,14 @@ export function TaskRoutingReceiptBar({
   const effortPart = receipt.selectedEffort ? ` · ${receipt.selectedEffort}` : '';
   const permPart = receipt.readOnly ? ' · 只读' : '';
 
-  const stage =
-    turnStatus === 'running' && !receipt.isVerificationTurn ? undefined : receipt.reviewState;
+  const task = useChatStore((s) =>
+    channelId
+      ? s.channelTasks[channelId]?.tasks.find((t) => t.taskId === receipt.taskMessageId)
+      : undefined,
+  );
+  const progress = taskProgress(receipt, turnStatus);
   const team = receipt.matchedRuleId?.startsWith('team_');
   const generated = team && receipt.selectedRoleName.includes(' · ' + adapterLabel + ' · ');
-  const stageLabel =
-    turnStatus === 'failed'
-      ? receipt.isVerificationTurn
-        ? '复核未完成'
-        : '执行失败'
-      : (receipt.waitingReason ??
-        (turnStatus === 'running' && receipt.repairOf
-          ? '正在返修并验证'
-          : stage === 'approved'
-            ? '已通过'
-            : stage === 'changes_requested'
-              ? '复核要求修改'
-              : stage === 'exempt'
-                ? '文案修正 · 免审'
-                : stage === 'running'
-                  ? '进行中'
-                  : stage === 'pending'
-                    ? receipt.verifyReviewerRoleName
-                      ? team
-                        ? '等待独立复核'
-                        : `等待 ${receipt.verifyReviewerRoleName} 复核`
-                      : '等待可用的复核模型'
-                    : null));
   const ruleLabel = receipt.isVerificationTurn
     ? '独立代码审核（干净上下文）'
     : receipt.matchedRuleIndex !== null && receipt.matchedRuleName !== null
@@ -109,14 +93,11 @@ export function TaskRoutingReceiptBar({
         : '自动分诊';
 
   const statusDotClass =
-    turnStatus === 'running'
-      ? 'status-dot--run status-dot--pulse'
-      : turnStatus === 'failed' || stage === 'changes_requested'
-        ? 'status-dot--err'
-        : stage === 'pending' || stage === 'running'
-          ? 'status-dot--run'
-          : 'status-dot--ok';
-
+    progress.variant === 'danger'
+      ? 'status-dot--err'
+      : progress.done
+        ? 'status-dot--ok'
+        : 'status-dot--run';
   return (
     <div
       className="task-routing-receipt"
@@ -146,14 +127,21 @@ export function TaskRoutingReceiptBar({
             ) : (
               <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
             )}
-            <span className="task-routing-receipt__pattern">{pattern.shortLabel}</span>
+            <span className="task-routing-receipt__pattern">
+              {receipt.isVerificationTurn ? '独立代码审核' : pattern.shortLabel}
+            </span>
             {receipt.manualOverride ? (
               <span className="task-routing-receipt__override-chip">本轮手选</span>
             ) : null}
-            <span>
-              {stageLabel ??
-                (team && receipt.matchedRuleName ? receipt.matchedRuleName : ruleLabel)}
-            </span>
+            {task && (
+              <span className="task-progress-title" title={task.title}>
+                {task.title}
+              </span>
+            )}
+            <strong className="task-progress-label" title={progress.label}>
+              {progress.label}
+            </strong>
+            {(receipt.usedFallbackFromRoleId || receipt.handoffRunId) && <span>已切换备选</span>}
             <span className="muted">→</span>
             {!generated && (
               <strong>
@@ -173,6 +161,7 @@ export function TaskRoutingReceiptBar({
             size="sm"
             variant="ghost"
             className="task-routing-receipt__topo-btn"
+            aria-label="查看拓扑"
             data-act="receipt-open-topology"
             onClick={() => {
               if (onOpenTopology !== undefined) {
@@ -207,6 +196,7 @@ export function TaskRoutingReceiptBar({
               size="sm"
               variant="ghost"
               className="task-routing-receipt__topo-btn"
+              aria-label="固定边栏"
               data-act="receipt-pin-topology"
               onClick={() =>
                 openTopologySidebar(
@@ -235,6 +225,20 @@ export function TaskRoutingReceiptBar({
 
       {expanded ? (
         <div className="task-routing-receipt__details">
+          {channelId && receipt.taskMessageId && turnStatus !== 'dryrun' && (
+            <TaskControls channelId={channelId} taskId={receipt.taskMessageId} />
+          )}
+          <div>
+            {ruleLabel} · {adapterLabel} · {modelPart}
+            {effortPart}
+            {permPart}
+          </div>
+          {receipt.handoffRunId && <div>接续运行 · {receipt.handoffRunId}</div>}
+          {receipt.diagnosisOf && <div>只读核查 · {receipt.diagnosisOf}</div>}
+          {receipt.attemptedRoleIds?.length ? (
+            <div>已尝试的角色 · {receipt.attemptedRoleIds.join(' → ')}</div>
+          ) : null}
+          {receipt.requiresTests && !receipt.verification && <div>测试尚未确认</div>}
           {receipt.taskMessageId && (
             <div>
               任务 #{receipt.taskMessageId} · 分工版本 {receipt.routingRevision ?? '未知'}
@@ -288,7 +292,7 @@ export function TaskRoutingReceiptBar({
             <div>完工后自动复核：{receipt.verifyReviewerRoleName}（独立只读会话）</div>
           ) : null}
           <div className="task-routing-receipt__detail-row">
-            <span className="muted">路由策略可在「记忆与规则 → 委派路由组」随时调整或回滚。</span>
+            <span className="muted">路由策略可在「委派 → 高级设置」随时调整或回滚。</span>
             <Button
               size="sm"
               variant="ghost"

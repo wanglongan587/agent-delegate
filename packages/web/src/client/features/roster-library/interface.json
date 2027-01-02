@@ -4,6 +4,7 @@
     "./index.ts": {
       "exports": [
         "MemoryRulesView",
+        "SchemePicker",
         "QuickRoleDrawer",
         "RosterView",
         "TaskRoutingReceiptBar",

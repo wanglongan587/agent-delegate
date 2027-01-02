@@ -401,7 +401,62 @@ try {
     history.find((m) => m.senderType === 'agent').metadata.routingReceipt.selectedRoleId,
     worker.id,
   );
-  report.checks.push('blocked Codex default permits exactly one automatic Pi execution');
+  const binding = await d.api('GET', '/api/channels/' + latest.id + '/tasks');
+  assert.equal(binding.status, 200);
+  assert.equal(binding.json.tasks.length, 1);
+  const bound = binding.json.tasks[0];
+  assert.equal(bound.taskId, history.find((m) => m.senderType === 'user').id);
+  assert.equal(bound.groupName, '自动派工回归');
+  const target = page.getByLabel('本次消息归属', { exact: true });
+  await target.selectOption(String(bound.taskId));
+  // Simulate only the missing pre-upgrade receipt. Real task, composer and HTTP client.
+  const fixture = '**/api/channels/' + latest.id + '/tasks';
+  let retarget;
+  const pending = {
+    queueItemId: 'legacy_queue',
+    title: '升级前导出',
+    version: 1,
+    targetTaskId: null,
+    groupName: null,
+    legacyUnconfirmed: true,
+  };
+  await page.route(fixture, async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') retarget = request.postDataJSON();
+    await route.fulfill({ json: { ...binding.json, queued: retarget ? [] : [pending] } });
+  });
+  await page.locator('#composer-input').fill('追问草稿');
+  await page.keyboard.press('Control+3');
+  await page.locator('#assets-view .scheme-rule').first().waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#composer-input').inputValue(), '追问草稿');
+  assert.equal(await target.inputValue(), String(bound.taskId));
+  const summary = page.locator('.task-picker summary', { hasText: '升级前的请求待核对' });
+  await summary.click({ timeout: 5000 });
+  await page
+    .getByLabel('排队归属 · 升级前导出', { exact: true })
+    .selectOption(String(bound.taskId));
+  await page.getByRole('button', { name: '已核对未执行，继续排队' }).click();
+  await summary.waitFor({ state: 'hidden', timeout: 5000 });
+  assert.deepEqual(retarget, {
+    action: 'retarget',
+    queueItemId: 'legacy_queue',
+    targetTaskId: bound.taskId,
+    expectedVersion: 1,
+    confirmReviewed: true,
+  });
+  assert.equal(await page.locator('#composer-input').inputValue(), '追问草稿');
+  await page.unroute(fixture);
+  report.checks.push(
+    'legacy queue fixture confirms explicit review and target with expected version',
+  );
+  const receipt = page.locator('#center-stream .task-routing-receipt__bar').last();
+  await receipt.click();
+  await page
+    .getByRole('button', { name: '本任务也切换', exact: true })
+    .waitFor({ state: 'visible' });
+  await page.getByLabel('纠正目标', { exact: true }).waitFor({ state: 'visible' });
+  report.checks.push('automatic Pi execution retains task, scheme, draft and correction controls');
 
   assert.deepEqual(pageErrors, [], `Page errors: ${pageErrors.join(' | ')}`);
   assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join(' | ')}`);

@@ -58,9 +58,32 @@ export function applyCatalogAndWorkspaceEvent(
             state.selectedWorkspaceId === workspaceId
               ? (workspaces[0]?.id ?? null)
               : state.selectedWorkspaceId;
-          return { workspaces, selectedWorkspaceId };
+          return {
+            workspaces,
+            selectedWorkspaceId,
+            memoryConflicts: state.memoryConflicts.filter((c) => c.workspaceId !== workspaceId),
+          };
         });
       }
+      break;
+    }
+    case 'workspace.memory_conflict': {
+      if (!isObjectRecord(payload)) break;
+      const { workspaceId, entryId } = payload as Record<string, unknown>;
+      if (typeof workspaceId === 'string' && typeof entryId === 'string')
+        set((state) =>
+          (payload as Record<string, unknown>)['resolved'] === true
+            ? {
+                memoryConflicts: state.memoryConflicts.filter(
+                  (c) => c.workspaceId !== workspaceId || c.entryId !== entryId,
+                ),
+              }
+            : state.memoryConflicts.some(
+                  (c) => c.workspaceId === workspaceId && c.entryId === entryId,
+                )
+              ? state
+              : { memoryConflicts: [...state.memoryConflicts, { workspaceId, entryId }] },
+        );
       break;
     }
     case 'workspace.memory_updated': {
@@ -208,6 +231,14 @@ export function applyCatalogAndWorkspaceEvent(
     case 'routing.group_updated': {
       if (isObjectRecord(payload) && isObjectRecord(payload['group'])) {
         const group = payload['group'] as unknown as TaskRoutingGroup;
+        const scopes = Object.keys(get().activeRoutingGroupByScope).filter(
+          (k) => get().activeRoutingGroupByScope[k]?.library,
+        );
+        if (scopes.length) {
+          for (const key of scopes)
+            void get().loadActiveRoutingGroup(key === '__global__' ? null : key);
+          break;
+        }
         const isGlobal = group.workspaceId === null;
         const scopeKey = group.workspaceId ?? '__global__';
         set((state) => {

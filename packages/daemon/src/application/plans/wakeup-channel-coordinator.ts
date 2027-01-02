@@ -9,10 +9,12 @@ import {
   type StartingSubtaskExecution,
   type WakeupChannelState,
 } from './dag-orchestrator-types.js';
+import { stopPendingCheck } from './specialist-continuation.js';
 import { executeDirectSpecialistTurnImpl } from './direct-specialist-turn-runner.js';
 import { executePlannerWakeupImpl } from './planner-wakeup-runner.js';
 
 export class WakeupChannelCoordinator {
+  private readonly activeDirect = new WeakMap<WakeupChannelState, DirectSpecialistTurnInput>();
   private readonly wakeupStates = new Map<string, WakeupChannelState>();
 
   constructor(
@@ -131,6 +133,7 @@ export class WakeupChannelCoordinator {
     }
 
     const nextReq = state.pendingDirectTurns.shift()!;
+    this.activeDirect.set(state, nextReq);
     const controller = new AbortController();
     state.activeAbortController = controller;
 
@@ -150,6 +153,7 @@ export class WakeupChannelCoordinator {
         if (state.activeAbortController === controller) {
           state.activeAbortController = null;
         }
+        this.activeDirect.delete(state);
         state.activeRunId = null;
 
         if (!this.ctx.isDisposed() && this.ctx.isStoreOpen() && state.generation === myGen) {
@@ -397,6 +401,9 @@ export class WakeupChannelCoordinator {
       state.plannerAgentIdOverride = null;
       state.modelOverride = undefined;
       state.effortOverride = undefined;
+      const active = this.activeDirect.get(state);
+      if (active) stopPendingCheck(this.ctx, active);
+      for (const pending of state.pendingDirectTurns) stopPendingCheck(this.ctx, pending);
       state.pendingDirectTurns.length = 0;
 
       state.activeAbortController?.abort(new Error('Planner channel aborted.'));

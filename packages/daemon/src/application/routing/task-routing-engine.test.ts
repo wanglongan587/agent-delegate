@@ -590,7 +590,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       assert.equal(recRes.status, 200);
       const rec = ApplyRecommendedTeamResponseSchema.parse(recRes.body);
       assert.equal(rec.roles.length, 6);
-      assert.equal(rec.group.rules.length, 4);
+      assert.equal(rec.group.rules.length, 5);
       assert.ok(
         rec.roles.some((r) => r.monogram === 'CR' && r.permissionMode === 'readonly_review'),
       );
@@ -602,11 +602,9 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       const beforeDraftActive = ActiveRoutingGroupResponseSchema.parse(
         (await api('GET', '/api/routing-groups/active')).body,
       );
-      const simpleRuleBefore = beforeDraftActive.group.rules.find((r) =>
-        r.name.includes('简单任务'),
-      );
+      const simpleRuleBefore = beforeDraftActive.group.rules.find((r) => r.id === 'team_execute');
       assert.ok(simpleRuleBefore !== undefined);
-      assert.equal(simpleRuleBefore.verifyReviewerRoleId, null);
+      assert.ok(simpleRuleBefore.verifyReviewerRoleId);
       const reviewerRole = rec.roles.find((r) => r.monogram === 'CR');
       assert.ok(reviewerRole !== undefined);
 
@@ -638,7 +636,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       );
       assert.equal(
         simpleRuleAfter?.verifyReviewerRoleId,
-        null,
+        simpleRuleBefore.verifyReviewerRoleId,
         'dry-run with draftGroup must never mutate persisted routing group',
       );
       assert.equal(afterDraftActive.group.revision, beforeDraftActive.group.revision);
@@ -854,13 +852,22 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
       { code: 'ROUTING_UNAVAILABLE' },
     );
     const guest = { ...worker, id: 'guest', model: 'guest-only' };
+    await assert.rejects(
+      local.triage({
+        ...base,
+        rosterAgents: [...agents, guest],
+        prompt: '修改文档',
+        mentionedAgentIds: [guest.id],
+      }),
+      { code: 'ROUTING_UNAVAILABLE' },
+    );
     const manual = await local.triage({
       ...base,
       rosterAgents: [...agents, guest],
       prompt: '修改文档',
-      mentionedAgentIds: [guest.id],
+      mentionedAgentIds: [worker.id],
     });
-    assert.equal(manual.targetAgent.id, guest.id);
+    assert.equal(manual.targetAgent.id, worker.id);
     assert.equal(manual.receipt.manualOverride, true);
     await assert.rejects(
       local.triage({
@@ -997,6 +1004,7 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
     const triageRouter = new TaskTriageRouter();
     const failingRepo = {
       ...store.repos.routingGroups,
+      atomic: store.repos.routingGroups.atomic.bind(store.repos.routingGroups),
       findActive: store.repos.routingGroups.findActive.bind(store.repos.routingGroups),
       save: () => {
         throw new Error('simulated sqlite failure');

@@ -480,13 +480,14 @@ describe('ChannelQueueService', () => {
         afterMessageId: olderMsg.id + 1,
         dispatchStartedAt: '2026-12-06T00:00:03.000Z',
       });
-      store.repos.messages.create({
+      const doneRequest = store.repos.messages.create({
         channelId: 'ch_1',
         senderType: 'user',
         senderAgentId: null,
         content: 'Already done',
         createdAt: '2026-12-06T00:00:04.000Z',
       });
+      store.repos.channelQueue.recordDispatchedMessage('q_done', doneRequest.id);
       const doneReply = store.repos.messages.create({
         channelId: 'ch_1',
         senderType: 'agent',
@@ -515,6 +516,7 @@ describe('ChannelQueueService', () => {
         createdAt: '2026-12-06T00:00:08.000Z',
       });
 
+      store.repos.channelQueue.recordDispatchedMessage('q_half', halfUserMsg.id);
       // Case C: dispatching row interrupted BEFORE user message was persisted (must requeue at head!)
       store.repos.channelQueue.enqueue({
         queueItemId: 'q_pre',

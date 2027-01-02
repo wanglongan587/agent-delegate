@@ -14,15 +14,20 @@
 | [`development/testing.md`](./development/testing.md)                     | `dist-test/` 隔离单测、`run-with-clean-stderr` 零告警纪律、StrykerJS 变异测试与双平台 E2E / Playwright 回归指南 |
 | [`development/releasing.md`](./development/releasing.md)                 | Tauri 2 便携运行时纯净打包、桌面端校验、`real-cli-smoke.mjs` 真机冒烟与 `ci-ok` 分支保护发布流程                |
 
+- [委派与记忆的升级和回退](./development/delegation-upgrade.md)
+
 ### 1.2 视觉、交互与安全设计规格（`docs/design/`）
 
 | 文档                                                       | 核心用途                                                                                                                                  |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | [`design/design-system.md`](./design/design-system.md)     | Presence v6 设计系统：语义色阶、跨平台字体栈、圆角/阴影/动效纪律、CSS `@layer` 样式分层及原型 vs 生产 7 项正式裁决（`ADJ-01..07`）        |
 | [`design/thread-spec.md`](./design/thread-spec.md)         | 对话流（T1–T6）：`810px` 阅读画布、Markdown 微距、思考与工具组折叠状态机、中文 IME 护栏与统一输入框四态交互契约                           |
-| [`design/surfaces-spec.md`](./design/surfaces-spec.md)     | 二级工作表面（N1–N8）：左侧导航、收件箱、证据台（停靠 `.v6-ev-compact` vs 全宽审阅边界）、圆桌、记忆与规则、设置及 7 层 LIFO `Esc` 浮层栈 |
+| [`design/surfaces-spec.md`](./design/surfaces-spec.md)     | 二级工作表面（N1–N8）：左侧导航、收件箱、证据台（停靠 `.v6-ev-compact` vs 全宽审阅边界）、圆桌、委派、记忆、设置及 7 层 LIFO `Esc` 浮层栈 |
 | [`design/feature-mapping.md`](./design/feature-mapping.md) | 正式产品全量业务能力在 Presence v6 界面的入口、组件落点与诚实能力边界清单                                                                 |
 | [`design/mobile-security.md`](./design/mobile-security.md) | 移动端最小面（独立本地 HTTPS 监听器 + 一次性 Crockford Base32 配对码 + 短时效内存令牌）威胁模型与越权边界规格                             |
+
+- [自动记忆与每日整理](./design/automatic-memory.md)
+- [委派中断恢复与独立审核](./design/delegation-recovery.md)
 
 ### 1.3 架构决策记录（`docs/adr/`）
 
@@ -42,6 +47,8 @@
 - [`adr/0014-retire-asset-hub-and-native-session-fts.md`](./adr/0014-retire-asset-hub-and-native-session-fts.md)：正式退役外部会话 FTS5 索引与 AST 资产同步中心，清理僵尸依赖、安全归档非空历史资产并清理已退役表，保留预留列 `process_runs.context_receipt_json` 并启用 `Accepted` ADR 存活生产符号门禁
 
 ---
+
+- [ADR 0015 在提交时固定委派方案](./adr/0015-task-routing-snapshots.md)
 
 ## 2. 文档维护五条铁律（机械门禁自动核验）
 

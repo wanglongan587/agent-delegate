@@ -213,6 +213,7 @@ export class SqliteStore implements SqliteStoreLike {
     try {
       // 1. PRAGMA busy_timeout FIRST so concurrent WAL openers wait rather than immediately failing with SQLITE_BUSY.
       this.db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
+      this.db.function('ad_writer_version', () => DEFAULT_MIGRATIONS.at(-1)!.version);
       const busyRow = this.queryOne<Record<string, unknown>>('PRAGMA busy_timeout');
       const actualTimeoutRaw = busyRow?.['timeout'] ?? busyRow?.['busy_timeout'];
       if (
@@ -290,6 +291,26 @@ export class SqliteStore implements SqliteStoreLike {
       }
 
       if (options.autoMigrate !== false) {
+        if (
+          !options.migrations &&
+          this.queryOne(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'",
+          )
+        ) {
+          const version = Number(
+            this.queryOne<{ v: number }>('SELECT max(version) v FROM schema_migrations')?.v,
+          );
+          if (version > DEFAULT_MIGRATIONS.at(-1)!.version)
+            throw new Error('数据库版本高于当前应用，已停止启动。');
+          if (!isMemory && version > 0 && version < 19) {
+            // VACUUM INTO includes committed WAL frames. A private, unique backup also
+            // keeps concurrent cold starts from truncating another process's copy.
+            const dir = fs.mkdtempSync(this.dbPath + '.before-delegation-');
+            const backupPath = path.join(dir, 'database.sqlite');
+            precreatePrivateDbFileIfMissing(backupPath, true);
+            this.db.prepare('VACUUM INTO ?').run(backupPath);
+          }
+        }
         runMigrations(this, options.migrations ?? DEFAULT_MIGRATIONS);
       }
 

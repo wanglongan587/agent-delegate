@@ -9,6 +9,7 @@ import {
 import {
   EntityIdSchema,
   NonEmptyStringSchema,
+  NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
 } from '../domain/primitives.js';
 import {
@@ -19,6 +20,116 @@ import {
   TaskRoutingRuleSchema,
 } from '../domain/routing.js';
 
+const writeScope = {
+  groupId: EntityIdSchema.optional(),
+  create: z.boolean().optional(),
+  expectedRevision: NonNegativeSafeIntSchema.optional(),
+  expectedVersion: NonNegativeSafeIntSchema.optional(),
+};
+
+export const RoutingLibrarySchema = z.object({
+  groups: z.array(TaskRoutingGroupSchema),
+  defaultId: EntityIdSchema.nullable(),
+  selectedId: EntityIdSchema.nullable(),
+  version: NonNegativeSafeIntSchema,
+  overrides: z.array(EntityIdSchema),
+  affectedWorkspaceIds: z.array(EntityIdSchema),
+});
+export type RoutingLibrary = z.infer<typeof RoutingLibrarySchema>;
+
+const chain = z
+  .array(z.object({ adapterId: AdapterIdSchema, model: NonEmptyStringSchema.nullable() }))
+  .min(1)
+  .max(100);
+const revisions = {
+  expectedRevision: NonNegativeSafeIntSchema,
+  expectedVersion: NonNegativeSafeIntSchema,
+};
+export const SaveRoutingTeamRequestSchema = z.object({
+  ...writeScope,
+  ...revisions,
+  workspaceId: EntityIdSchema.nullable(),
+  name: NonEmptyStringSchema,
+  classifyWithSubscription: z.boolean().optional(),
+  lead: chain,
+  execute: chain,
+  design: chain,
+  review: chain,
+  test: chain,
+});
+export type SaveRoutingTeamRequest = z.infer<typeof SaveRoutingTeamRequestSchema>;
+
+export const RoutingSelectionRequestSchema = z.discriminatedUnion('action', [
+  z.object({
+    ...revisions,
+    action: z.literal('select'),
+    workspaceId: EntityIdSchema.nullable(),
+    groupId: EntityIdSchema.nullable(),
+  }),
+  z
+    .object({
+      ...revisions,
+      action: z.literal('override'),
+      workspaceId: EntityIdSchema,
+      ruleId: EntityIdSchema,
+      targetRoleIds: z.array(EntityIdSchema).min(1).nullable().optional(),
+      sources: chain.optional(),
+    })
+    .refine((x) => (x.sources === undefined) !== (x.targetRoleIds === undefined)),
+]);
+export type RoutingSelectionRequest = z.infer<typeof RoutingSelectionRequestSchema>;
+
+export const ChannelTasksResponseSchema = z.object({
+  queued: z
+    .array(
+      z.object({
+        queueItemId: EntityIdSchema,
+        title: z.string(),
+        targetTaskId: PositiveSafeIntSchema.nullable(),
+        legacyUnconfirmed: z.boolean(),
+        version: PositiveSafeIntSchema,
+        groupName: z.string().nullable(),
+      }),
+    )
+    .optional(),
+  corrections: z.array(
+    z.object({ messageId: PositiveSafeIntSchema, targetTaskId: PositiveSafeIntSchema.nullable() }),
+  ),
+  tasks: z.array(
+    z.object({
+      taskId: PositiveSafeIntSchema,
+      title: z.string(),
+      groupId: EntityIdSchema,
+      groupName: z.string(),
+      revision: PositiveSafeIntSchema,
+      version: PositiveSafeIntSchema,
+    }),
+  ),
+});
+export type ChannelTasksResponse = z.infer<typeof ChannelTasksResponseSchema>;
+export const ChangeChannelTaskRequestSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('retarget'),
+    queueItemId: EntityIdSchema,
+    targetTaskId: PositiveSafeIntSchema.nullable(),
+    expectedVersion: PositiveSafeIntSchema,
+    confirmReviewed: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal('switch'),
+    taskId: PositiveSafeIntSchema,
+    expectedVersion: PositiveSafeIntSchema,
+  }),
+  z.object({
+    action: z.literal('correct'),
+    taskId: PositiveSafeIntSchema,
+    expectedVersion: PositiveSafeIntSchema,
+    messageId: PositiveSafeIntSchema,
+    targetTaskId: PositiveSafeIntSchema.nullable(),
+  }),
+]);
+export type ChangeChannelTaskRequest = z.infer<typeof ChangeChannelTaskRequestSchema>;
+
 export const ActiveRoutingGroupQuerySchema = z.object({
   workspaceId: EntityIdSchema.optional(),
 });
@@ -26,12 +137,14 @@ export type ActiveRoutingGroupQuery = z.infer<typeof ActiveRoutingGroupQuerySche
 
 export const ActiveRoutingGroupResponseSchema = z.object({
   group: TaskRoutingGroupSchema,
+  library: RoutingLibrarySchema.optional(),
   inheritedFromGlobal: z.boolean(),
   persisted: z.boolean().default(false),
 });
 export type ActiveRoutingGroupResponse = z.infer<typeof ActiveRoutingGroupResponseSchema>;
 
 export const UpsertRoutingGroupRequestSchema = z.object({
+  ...writeScope,
   workspaceId: EntityIdSchema.nullable().optional(),
   name: NonEmptyStringSchema,
   note: z.string().default(''),
@@ -83,6 +196,7 @@ export const RoutingCompilationPreviewSchema = z.object({
 export type RoutingCompilationPreview = z.infer<typeof RoutingCompilationPreviewSchema>;
 
 export const ApplyCompiledRoutingRequestSchema = z.object({
+  ...writeScope,
   workspaceId: EntityIdSchema.nullable().optional(),
   summary: z.string().optional(),
   proposedName: NonEmptyStringSchema,
@@ -114,6 +228,11 @@ const DryRunRoutingDraftGroupSchema = z.object({
 });
 
 export const DryRunRoutingRequestSchema = z.object({
+  channelId: EntityIdSchema.optional(),
+  explicitRoleId: EntityIdSchema.optional(),
+  adapterOverride: AdapterIdSchema.optional(),
+  modelOverride: NonEmptyStringSchema.optional(),
+  effortOverride: ReasoningEffortSchema.optional(),
   workspaceId: EntityIdSchema.nullable().optional(),
   prompt: NonEmptyStringSchema,
   mentionedAgentIds: z.array(EntityIdSchema).default([]),
@@ -138,6 +257,7 @@ export type ListRoutingGroupRevisionsResponse = z.infer<
 >;
 
 export const RollbackRoutingGroupRequestSchema = z.object({
+  expectedRevision: NonNegativeSafeIntSchema.optional(),
   targetRevision: PositiveSafeIntSchema,
 });
 export type RollbackRoutingGroupRequest = z.infer<typeof RollbackRoutingGroupRequestSchema>;
@@ -149,6 +269,7 @@ export const RollbackRoutingGroupResponseSchema = z.object({
 export type RollbackRoutingGroupResponse = z.infer<typeof RollbackRoutingGroupResponseSchema>;
 
 export const ApplyRecommendedTeamRequestSchema = z.object({
+  expectedRevision: NonNegativeSafeIntSchema.optional(),
   workspaceId: EntityIdSchema.nullable().optional(),
 });
 export type ApplyRecommendedTeamRequest = z.infer<typeof ApplyRecommendedTeamRequestSchema>;

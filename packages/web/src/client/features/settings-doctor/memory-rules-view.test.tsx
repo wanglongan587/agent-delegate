@@ -503,6 +503,7 @@ describe('Wave B7 · MemoryRulesView', () => {
     useAppStore.setState({
       authStatus: 'authenticated',
       activeView: 'assets',
+      assetsInitialTab: 'memory',
       workspaces: [gitWs, virtualWs],
       selectedWorkspaceId: 'ws_git_b7',
       rosterAgents: [...sampleAgents],
@@ -512,6 +513,7 @@ describe('Wave B7 · MemoryRulesView', () => {
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(MemoryRulesView));
+      await dom.click(dom.container.querySelector('[data-act=manual-memory]')!);
       await flush(12);
 
       // M15-014: memo error uses role="alert" and retry clears it (M15-001)
@@ -1040,7 +1042,7 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
       );
       assert.match(dom.container.querySelector('[data-version]')?.textContent ?? '', /未知/);
       assert.equal(text.includes('切换 surface'), false);
-      assert.match(text, /收件箱 \/ 圆桌 \/ 记忆与规则/);
+      assert.match(text, /收件箱 \/ 圆桌 \/ 委派 \/ 记忆/);
       assert.match(text, /对话框\/抽屉 → 命令面板/);
       // On non-macOS Node/happy-dom, shortcuts must use Ctrl+ instead of hardcoded ⌘
       assert.ok(dom.container.querySelector('[data-shortcut="Ctrl+K"]'));

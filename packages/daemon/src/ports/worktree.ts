@@ -570,6 +570,7 @@ export interface SubtaskRunLogPage {
 
 export interface VerifyCommandRunnerPort {
   runVerifyCommandProcess(input: {
+    readonly onVerifySpawn?: (pid: number) => boolean;
     readonly command: string;
     readonly cwd: string;
     readonly timeoutMs: number;

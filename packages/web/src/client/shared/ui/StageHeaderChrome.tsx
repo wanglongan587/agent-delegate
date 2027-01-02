@@ -4,10 +4,8 @@ import { formatModShortcut } from '../lib/platform.js';
 import { isNarrowViewportNow, useIsNarrowViewport } from '../lib/viewport-focus.js';
 import { useAppStore } from '../state/app-store.js';
 import { openInboxTodoDrawer, useInboxBridgeStore } from '../state/inbox-bridge.js';
-import {
-  returnToNavigationOrigin,
-  useNavigationSelectedChannelId,
-} from '../state/navigation-origin.js';
+import { returnToNavigationOrigin } from '../state/navigation-origin.js';
+import { useNavigationSelectedChannelId } from '../state/navigation-channel.js';
 import { usePaletteStore } from '../state/palette-store.js';
 
 export function SidebarToggleButton({

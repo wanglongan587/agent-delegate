@@ -270,3 +270,103 @@
     margin-bottom: var(--space-4);
   }
 }
+@layer features {
+  .scheme-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: var(--space-3);
+  }
+
+  .scheme-groups span,
+  .scheme-rule span {
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .scheme-rule {
+    display: grid;
+    grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr) auto;
+    text-align: left;
+    border: 0;
+    border-top: 1px solid var(--border-hairline);
+    align-items: center;
+    background: transparent;
+    gap: var(--space-3);
+    padding: var(--space-2) 0 0;
+    color: var(--text-primary);
+    font-size: var(--fs-body);
+    cursor: pointer;
+  }
+
+  .scheme-rule:hover strong,
+  .scheme-rule:focus-visible strong {
+    color: var(--accent);
+  }
+
+  .scheme-picker {
+    max-width: min(100%, 260px);
+  }
+  .task-picker,
+  .task-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .task-picker {
+    padding-bottom: var(--space-1);
+  }
+  .task-picker select,
+  .task-controls select {
+    width: auto;
+    min-width: 0;
+    max-width: min(100%, 230px);
+    font-size: var(--fs-code);
+  }
+
+  .task-routing-receipt__head > .task-routing-receipt__bar {
+    min-width: 0;
+  }
+  .task-routing-receipt__summary {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .task-routing-receipt__summary > span,
+  .task-routing-receipt__summary > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .task-routing-receipt__summary .task-progress-label {
+    flex: 0 0 auto;
+    max-width: 55%;
+  }
+  .task-progress-title {
+    max-width: 25%;
+  }
+  .task-routing-receipt__details {
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 1100px) {
+    .task-routing-receipt__actions button span,
+    .task-routing-receipt__summary .task-routing-receipt__pattern {
+      display: none;
+    }
+    .task-routing-receipt__actions button {
+      padding: var(--space-1);
+    }
+  }
+  @media (max-width: 680px) {
+    .scheme-rule {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .scheme-rule span:first-of-type {
+      grid-column: 1/-1;
+      grid-row: 2;
+    }
+    .task-picker select {
+      max-width: 47%;
+    }
+  }
+}

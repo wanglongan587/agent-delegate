@@ -220,6 +220,8 @@ export type UploadChannelAttachmentResponse = z.infer<typeof UploadChannelAttach
 
 export const PostChannelMessageRequestSchema = z
   .object({
+    requestId: EntityIdSchema.optional(),
+    targetTaskId: z.number().int().positive().safe().nullable().optional(),
     content: z.string().default(''),
     /**
      * M5 ⑤（07 §7「导演指令」）：`director` = 场外指令——消息落库、信封标场外

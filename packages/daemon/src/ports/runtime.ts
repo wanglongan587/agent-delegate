@@ -102,6 +102,7 @@ export interface McpSessionRegistrationPortInput {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: McpTrustContextPortInput;
+  readonly taskMessageId?: number | null;
   readonly reviewContext?: McpReviewVerificationContextPort | null;
 }
 
@@ -114,6 +115,7 @@ export interface McpSessionRunUpdatePortInput {
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: McpTrustContextPortInput;
+  readonly taskMessageId?: number | null;
   readonly reviewContext?: McpReviewVerificationContextPort | null;
 }
 
@@ -214,6 +216,7 @@ export interface ActiveMcpSessionPort {
   agentId: string | null;
   mcpSessionRole: McpSessionRole;
   trustContext?: McpTrustContextPortInput;
+  taskMessageId?: number;
   reviewContext?: McpReviewVerificationContextPort;
   readonly abortController: AbortController;
 }

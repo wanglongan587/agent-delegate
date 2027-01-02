@@ -198,7 +198,13 @@ export function describeTopologyPattern(receipt: TaskRoutingReceipt): TopologyPa
     return {
       kind: 'readonly_review',
       label: '只读专职分析',
-      shortLabel: receipt.category === 'solution_design' ? '方案与诊断' : '只读审核',
+      shortLabel: receipt.diagnosisOf
+        ? '只读核查'
+        : receipt.category === 'solution_design'
+          ? '方案与诊断'
+          : receipt.category === 'code_review' || receipt.category === 'plan_review'
+            ? '只读审核'
+            : '只读分析',
       description: '强制只读模式直派，严禁修改工作区文件',
     };
   }

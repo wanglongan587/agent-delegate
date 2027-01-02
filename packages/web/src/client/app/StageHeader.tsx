@@ -121,6 +121,7 @@ export function StageHeader({
   readonly mode?: 'auto' | 'standalone';
 }): ReactElement {
   const activeView = useAppStore((s) => s.activeView);
+  const assetsTab = useAppStore((s) => s.assetsInitialTab);
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const settingsSection = useAppStore((s) => s.settingsSection);
   const workspaces = useAppStore((s) => s.workspaces);
@@ -199,7 +200,7 @@ export function StageHeader({
     <div id="topbar-breadcrumb" className="stage-header__crumb">
       {activeView === 'assets' ? (
         <>
-          <strong>记忆与规则</strong>
+          <strong>{assetsTab === 'memory' ? '记忆' : '委派'}</strong>
           {selectedWorkspace !== null ? (
             <span className="meta-dot muted mono">{selectedWorkspace.name}</span>
           ) : null}

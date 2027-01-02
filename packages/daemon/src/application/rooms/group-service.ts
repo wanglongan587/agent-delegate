@@ -59,6 +59,7 @@ import type {
 } from './group-service-types.js';
 
 export class GroupService {
+  readonly tasks: GroupServiceOptions['tasks'];
   readonly resolveAgentAvailability: GroupServiceOptions['resolveAgentAvailability'];
   private readonly ctx: GroupServiceContext;
   private readonly eventBus: EventBus;
@@ -75,6 +76,7 @@ export class GroupService {
   constructor(options: GroupServiceOptions) {
     this.resolveAgentAvailability = options.resolveAgentAvailability;
     this.eventBus = options.eventBus;
+    this.tasks = options.tasks;
     void (options.isPlannerCompatibleAdapter ?? supportsPlannerMcp);
     this.prepareLead = options.prepareLead;
     this.onLeadChanged = options.onLeadChanged;
@@ -311,7 +313,19 @@ export class GroupService {
           ? internalOpts.roleId
           : null);
       const effectiveRoleId = explicitRoleId ?? channel.defaultRoleId ?? channel.plannerAgentId;
-      const routingGroupActive = this.hasActiveRoutingGroup?.(channel.workspaceId) === true;
+      const request = triggerTurnLoop
+        ? await this.tasks?.prepare(channel, input, internalOpts?.queueId)
+        : undefined;
+      if (request?.messageId) {
+        const previous = this.ctx.messagesRepo.findById(request.messageId);
+        if (previous?.channelId === channelId)
+          return { message: previous, triggeredTurnLoop: false, mentionedAgentIds };
+      }
+      if (request?.queueId && request.queueId !== internalOpts?.queueId)
+        throw new DaemonServiceError(409, 'REQUEST_CONFLICT', '该请求已排队。');
+      const routingGroupActive = request
+        ? !!request.group
+        : this.hasActiveRoutingGroup?.(channel.workspaceId) === true;
       const isAutoRoutedPlannerMessage =
         routingGroupActive && explicitRoleId === null && channel.defaultRoleId === null;
       if (
@@ -376,19 +390,25 @@ export class GroupService {
           ? await this.preparePlannerRoute({
               channel,
               message: { content: messageContent, metadata },
+              ...(request ? { request } : {}),
               ...forwarded,
             })
           : undefined;
-      const message = this.ctx.messagesRepo.create({
-        channelId: channel.id,
-        senderType: isDirector ? 'director' : 'user',
-        senderAgentId: null,
-        content: messageContent,
-        metadata: {
-          ...metadata,
-          ...(preparedRoute ? { routingReceipt: preparedRoute.decision.receipt } : {}),
-        },
-        createdAt: this.ctx.now(),
+      const message = this.ctx.withTransaction(() => {
+        const saved = this.ctx.messagesRepo.create({
+          channelId: channel.id,
+          senderType: isDirector ? 'director' : 'user',
+          senderAgentId: null,
+          content: messageContent,
+          metadata: {
+            ...metadata,
+            ...(preparedRoute ? { routingReceipt: preparedRoute.decision.receipt } : {}),
+          },
+          createdAt: this.ctx.now(),
+        });
+        if (request) this.tasks?.record(request, saved);
+        internalOpts?.recordQueuedMessage?.(saved.id);
+        return saved;
       });
       this.safePublish({
         event_type: 'message.created',
@@ -452,19 +472,23 @@ export class GroupService {
       .filter((agent): agent is RosterAgent => agent !== undefined && !agent.enabled);
     const now = this.ctx.now();
 
-    const message = this.ctx.messagesRepo.create({
-      channelId: channel.id,
-      senderType: isDirector ? 'director' : 'user',
-      senderAgentId: null,
-      content: messageContent,
-      metadata: {
-        ...(internalOpts?.metadata ?? {}),
-        ...(isDirector ? { offstage: true } : {}),
-        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
-        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
-        ...(resolvedAttachments.length > 0 ? { attachments: resolvedAttachments } : {}),
-      },
-      createdAt: now,
+    const message = this.ctx.withTransaction(() => {
+      const saved = this.ctx.messagesRepo.create({
+        channelId: channel.id,
+        senderType: isDirector ? 'director' : 'user',
+        senderAgentId: null,
+        content: messageContent,
+        metadata: {
+          ...(internalOpts?.metadata ?? {}),
+          ...(isDirector ? { offstage: true } : {}),
+          ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+          ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+          ...(resolvedAttachments.length > 0 ? { attachments: resolvedAttachments } : {}),
+        },
+        createdAt: now,
+      });
+      internalOpts?.recordQueuedMessage?.(saved.id);
+      return saved;
     });
 
     this.safePublish({

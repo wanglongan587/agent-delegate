@@ -24,7 +24,8 @@ type PaletteAction =
   | 'toggle-syslog'
   | 'toggle-theme'
   | 'open-inbox'
-  | 'open-assets'
+  | 'open-routing'
+  | 'open-memory'
   | 'open-settings'
   | 'open-inbox-card'
   | 'open-running'
@@ -241,11 +242,20 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
         action: 'import-workspace',
       },
       {
-        id: 'action:open-assets',
+        id: 'action:open-routing',
         group: '动作',
-        label: '记忆与规则',
+        label: '委派',
+        meta: '分工方案与项目例外',
         shortcut: `${mod}3`,
-        action: 'open-assets',
+        action: 'open-routing',
+      },
+      {
+        id: 'action:open-memory',
+        group: '动作',
+        label: '记忆',
+        meta: '自动整理与手写备忘',
+        shortcut: mod + '4',
+        action: 'open-memory',
       },
       {
         id: 'action:settings-engines',

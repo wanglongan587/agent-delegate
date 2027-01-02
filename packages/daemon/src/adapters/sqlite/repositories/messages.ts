@@ -120,9 +120,29 @@ export class MessagesRepository {
     let clause =
       "(sender_type='user' OR json_extract(metadata_json,'$.routingReceipt') IS NOT NULL OR json_extract(metadata_json,'$.sourceTaskId') IS NOT NULL)";
     if (filter.taskId !== undefined) {
-      clause =
-        "(id=? OR json_extract(metadata_json,'$.routingReceipt.taskMessageId')=? OR (sender_type='agent' AND json_extract(metadata_json,'$.sourceTaskId')=?))";
-      args.push(filter.taskId, filter.taskId, filter.taskId);
+      // Apply the latest user correction only to task context. The timeline, original
+      // routing receipt, previous executor evidence and agent output remain immutable.
+      return this.store
+        .queryAll<Record<string, unknown>>(
+          `
+        WITH scoped AS (
+          SELECT id,channel_id,sender_type,sender_agent_id,content,created_at,metadata_json,
+            CASE WHEN sender_type='user' THEN
+              (SELECT coalesce(target_id,message_id) FROM task_corrections WHERE message_id=messages.id ORDER BY rowid DESC LIMIT 1)
+            END corrected FROM messages WHERE channel_id=?
+        )
+        SELECT id,channel_id,sender_type,sender_agent_id,content,created_at,
+          CASE WHEN corrected IS NOT NULL AND json_type(metadata_json,'$.routingReceipt')='object'
+          THEN json_set(metadata_json,'$.routingReceipt.taskMessageId',corrected) ELSE metadata_json END metadata_json
+        FROM scoped WHERE corrected=? OR (corrected IS NULL AND (id=? OR json_extract(metadata_json,'$.routingReceipt.taskMessageId')=?
+          OR (sender_type='agent' AND json_extract(metadata_json,'$.sourceTaskId')=?))) ORDER BY id`,
+          channelId,
+          filter.taskId,
+          filter.taskId,
+          filter.taskId,
+          filter.taskId,
+        )
+        .map(mapMessageRow);
     } else if (filter.planId) {
       clause =
         "json_extract(metadata_json,'$.planId')=? AND sender_type='system' AND json_extract(metadata_json,'$.sourceTaskId') IS NOT NULL";

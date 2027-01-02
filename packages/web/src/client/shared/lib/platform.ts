@@ -34,7 +34,7 @@ export function getStudioShortcuts(preferMac?: boolean): readonly StudioShortcut
     { id: 'evidence', keys: mod('\\'), label: '证据台' },
     { id: 'full-review', keys: shiftMod('\\'), label: '全宽审阅（只在有计划的线程可用）' },
     { id: 'sidebar', keys: mod('B'), label: '侧栏' },
-    { id: 'surfaces', keys: mod('1–3'), label: '切换视图：收件箱 / 圆桌 / 记忆与规则' },
+    { id: 'surfaces', keys: mod('1–4'), label: '切换视图：收件箱 / 圆桌 / 委派 / 记忆' },
     { id: 'new-thread', keys: mod('N'), label: '新对话' },
     {
       id: 'escape',

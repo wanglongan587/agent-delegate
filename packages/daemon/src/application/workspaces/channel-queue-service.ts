@@ -15,6 +15,7 @@ import type { ChannelsRepositoryPort as ChannelsRepository } from '../../ports/r
 import type { MessagesRepositoryPort as MessagesRepository } from '../../ports/repositories.js';
 
 export interface QueuedChannelTurn {
+  readonly legacyUnconfirmed?: boolean;
   readonly queueItemId: string;
   readonly workspaceId: string;
   readonly channelId: string;
@@ -89,6 +90,7 @@ function toQueuedChannelTurn(row: ChannelTurnQueueRow): QueuedChannelTurn {
     workspaceId: row.workspaceId,
     channelId: row.channelId,
     content: row.content,
+    ...(row.legacyUnconfirmed ? { legacyUnconfirmed: true } : {}),
     ...(row.roleId !== undefined ? { roleId: row.roleId } : {}),
     ...(row.mentionedAgentIds !== undefined
       ? { mentionedAgentIds: [...row.mentionedAgentIds] }
@@ -270,17 +272,8 @@ export class ChannelQueueService {
           persistedMsg = opts.messagesRepo.findById(row.dispatchedMessageId);
         }
         channelMsgs = opts.messagesRepo.listByChannel(row.channelId);
-        if (persistedMsg === null) {
-          const afterId = row.afterMessageId ?? null;
-          const thresholdTs = row.dispatchStartedAt ?? row.createdAt;
-          persistedMsg =
-            channelMsgs.find(
-              (m) =>
-                m.senderType === 'user' &&
-                m.content === row.content &&
-                (afterId !== null ? m.id > afterId : m.createdAt >= thresholdTs),
-            ) ?? null;
-        }
+        if (persistedMsg?.channelId !== row.channelId || persistedMsg?.senderType !== 'user')
+          persistedMsg = null;
       }
 
       if (persistedMsg !== null) {
@@ -539,6 +532,17 @@ export class ChannelQueueService {
           if (list === undefined || list.length === 0) {
             return null;
           }
+          if (
+            list[0]?.legacyUnconfirmed &&
+            (this.channelQueueRepo?.findById(list[0].queueItemId)?.legacyUnconfirmed ??
+              !this.channelQueueRepo)
+          ) {
+            this.safePublishDispatchFailed(
+              list[0],
+              new Error('升级前的排队请求缺少分工或执行回执，需核对后再继续。'),
+            );
+            return null;
+          }
           let idle: boolean;
           try {
             idle = await this.isChannelIdleFn(channelId);
@@ -586,7 +590,11 @@ export class ChannelQueueService {
         }
       } catch (err) {
         // Admission failed before the message was recorded. Other errors may follow a write.
-        if (err instanceof DaemonServiceError && err.code === 'ROUTING_UNAVAILABLE') {
+        if (
+          err instanceof DaemonServiceError &&
+          err.code === 'ROUTING_UNAVAILABLE' &&
+          !this.channelQueueRepo?.findById(nextItem.queueItemId)?.dispatchedMessageId
+        ) {
           this.pendingRedrain.delete(channelId);
           if (!this.disposed && this.isStoreOpen()) {
             if (

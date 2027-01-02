@@ -321,6 +321,33 @@ export function createPlansRunsAndDiffApi(transport: DaemonHttpTransport) {
         body,
       );
     },
+    saveRoutingTeam(body: C.SaveRoutingTeamRequest) {
+      return transport.request<ActiveRoutingGroupResponse>(
+        'POST',
+        '/api/routing-groups/team',
+        body,
+      );
+    },
+    changeRoutingSelection(body: C.RoutingSelectionRequest) {
+      return transport.request<ActiveRoutingGroupResponse>(
+        'POST',
+        '/api/routing-groups/selection',
+        body,
+      );
+    },
+    listChannelTasks(channelId: string) {
+      return transport.request<C.ChannelTasksResponse>(
+        'GET',
+        '/api/channels/' + encodeURIComponent(channelId) + '/tasks',
+      );
+    },
+    changeChannelTask(channelId: string, body: C.ChangeChannelTaskRequest) {
+      return transport.request<C.ChannelTasksResponse>(
+        'POST',
+        '/api/channels/' + encodeURIComponent(channelId) + '/tasks',
+        body,
+      );
+    },
     getActiveRoutingGroup(workspaceId?: string | null): Promise<ActiveRoutingGroupResponse> {
       const qs = buildQueryString({
         workspaceId: workspaceId ?? undefined,
@@ -369,18 +396,22 @@ export function createPlansRunsAndDiffApi(transport: DaemonHttpTransport) {
     rollbackRoutingGroup(
       groupId: string,
       targetRevision: number,
+      expectedRevision?: number,
     ): Promise<RollbackRoutingGroupResponse> {
       return transport.request<RollbackRoutingGroupResponse>(
         'POST',
         `/api/routing-groups/${encodeURIComponent(groupId)}/rollback`,
-        { targetRevision },
+        { targetRevision, expectedRevision },
       );
     },
-    applyRecommendedTeam(workspaceId?: string | null): Promise<ApplyRecommendedTeamResponse> {
+    applyRecommendedTeam(
+      workspaceId?: string | null,
+      expectedRevision?: number,
+    ): Promise<ApplyRecommendedTeamResponse> {
       return transport.request<ApplyRecommendedTeamResponse>(
         'POST',
         '/api/routing-groups/apply-recommended-team',
-        workspaceId !== undefined && workspaceId !== null ? { workspaceId } : {},
+        { workspaceId, expectedRevision },
       );
     },
   };

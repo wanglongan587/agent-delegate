@@ -1,4 +1,6 @@
 import {
+  SaveRoutingTeamRequestSchema,
+  RoutingSelectionRequestSchema,
   ActiveRoutingGroupQuerySchema,
   ApplyCompiledRoutingRequestSchema,
   ApplyRecommendedTeamRequestSchema,
@@ -63,6 +65,34 @@ export function createV4RoutingRoutes(deps: V4RoutingRouteDeps): readonly Daemon
   const maxBytes = deps.defaultBodyMaxBytes ?? DEFAULT_ROUTING_BODY_MAX_BYTES;
 
   return [
+    {
+      method: 'POST',
+      path: '/api/routing-groups/team',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const body = parseWithSchema(
+          SaveRoutingTeamRequestSchema,
+          await ctx.readJsonBody({ maxBytes }),
+          'INVALID_BODY',
+          'team',
+        );
+        ctx.sendJson(200, deps.routingGroups.updateTeam(body));
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/api/routing-groups/selection',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const body = parseWithSchema(
+          RoutingSelectionRequestSchema,
+          await ctx.readJsonBody({ maxBytes }),
+          'INVALID_BODY',
+          'selection',
+        );
+        ctx.sendJson(200, deps.routingGroups.updateTeam(body));
+      }),
+    },
     {
       method: 'GET',
       path: '/api/routing-groups/active',
@@ -176,7 +206,11 @@ export function createV4RoutingRoutes(deps: V4RoutingRouteDeps): readonly Daemon
           'INVALID_BODY',
           'rollback routing group request',
         );
-        const res = deps.routingGroups.rollbackToRevision(groupId, body.targetRevision);
+        const res = deps.routingGroups.rollbackToRevision(
+          groupId,
+          body.targetRevision,
+          body.expectedRevision,
+        );
         ctx.sendJson(200, res);
       }),
     },
@@ -192,7 +226,10 @@ export function createV4RoutingRoutes(deps: V4RoutingRouteDeps): readonly Daemon
           'INVALID_BODY',
           'apply recommended team request',
         );
-        const res = await deps.routingGroups.applyRecommendedTeam(body.workspaceId ?? null);
+        const res = await deps.routingGroups.applyRecommendedTeam(
+          body.workspaceId ?? null,
+          body.expectedRevision,
+        );
         ctx.sendJson(200, res);
       }),
     },

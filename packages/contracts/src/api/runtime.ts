@@ -10,6 +10,8 @@ import {
 
 /** `POST /api/channels/:id/steer` request body. */
 export const SteerChannelRequestSchema = z.object({
+  requestId: EntityIdSchema.optional(),
+  targetTaskId: z.number().int().positive().safe().nullable().optional(),
   prompt: NonEmptyStringSchema,
   modelOverride: NonEmptyStringSchema.nullable().optional(),
   effortOverride: ReasoningEffortSchema.nullable().optional(),
@@ -21,7 +23,7 @@ export const SteerChannelResponseSchema = z.object({
   channelId: EntityIdSchema,
   runId: EntityIdSchema,
   adapterId: AdapterIdSchema,
-  mode: z.enum(['native', 'abort_resume']),
+  mode: z.enum(['native', 'abort_resume', 'queued']),
   newRunId: EntityIdSchema.nullable().optional(),
 });
 export type SteerChannelResponse = z.infer<typeof SteerChannelResponseSchema>;
@@ -29,6 +31,8 @@ export type SteerChannelResponse = z.infer<typeof SteerChannelResponseSchema>;
 /** `POST /api/channels/:id/queue` request body. */
 export const QueueChannelMessageRequestSchema = z
   .object({
+    requestId: EntityIdSchema.optional(),
+    targetTaskId: z.number().int().positive().safe().nullable().optional(),
     content: z.string().default(''),
     mentionedAgentIds: z.array(EntityIdSchema).optional(),
     mentionedSkillIds: z.array(EntityIdSchema).optional(),

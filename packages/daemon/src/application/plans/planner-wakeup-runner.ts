@@ -63,6 +63,7 @@ async function executePlannerRunImpl(
     readonly workspace: Workspace;
     readonly plannerAgent: RosterAgent;
     readonly plan: ExecutionPlan | null;
+    readonly taskId?: number | undefined;
     readonly sessionId: SafeSessionId;
     readonly prompt: string;
     readonly images?: readonly DriverImageAttachment[];
@@ -102,7 +103,7 @@ async function executePlannerRunImpl(
 
   let runId: string;
   try {
-    const current = ctx.currentGroup?.(input.channel.workspaceId);
+    const current = ctx.currentGroup?.(input.channel.workspaceId, input.taskId);
     const confirmed = input.state.lastRoutingGroup;
     if (current?.classifierConfig.sources || confirmed?.classifierConfig.sources) {
       const agent = ctx.rosterAgentsRepo.findById(input.plannerAgent.id);
@@ -140,6 +141,7 @@ async function executePlannerRunImpl(
       },
       {
         ...(input.hasPlannerMcp ? { mcpSessionRole: 'planner' as const } : {}),
+        ...(input.hasPlannerMcp && input.taskId ? { taskMessageId: input.taskId } : {}),
         allowWholeWorkspace: !effectiveReadOnly,
         isolationMode: input.isolationMode,
         roleCode: input.plannerAgent.monogram ?? null,
@@ -413,12 +415,12 @@ export async function executePlannerWakeupImpl(
     },
   });
 
-  const scoped = !!ctx.currentGroup?.(rawChannel.workspaceId)?.classifierConfig.sources;
+  const boundId =
+    input.routingReceipt?.taskMessageId ??
+    (plan ? planTask(ctx.messagesRepo, plan)?.metadata.sourceTaskId : undefined);
+  const scoped = !!ctx.currentGroup?.(rawChannel.workspaceId, boundId)?.classifierConfig.sources;
   const taskId = scoped
-    ? (input.routingReceipt?.taskMessageId ??
-      (plan
-        ? planTask(ctx.messagesRepo, plan)?.metadata.sourceTaskId
-        : latestTask(ctx.messagesRepo, rawChannel.id)))
+    ? (boundId ?? (!plan ? latestTask(ctx.messagesRepo, rawChannel.id) : undefined))
     : undefined;
   const sessionId = scoped
     ? buildVerificationSessionId(rawChannel.id, plannerAgent.id, ctx.idGenerator().slice(0, 12))
@@ -516,6 +518,7 @@ export async function executePlannerWakeupImpl(
     workspace,
     plannerAgent,
     plan,
+    taskId,
     sessionId,
     prompt: prompt + materials(promptMessages, plannerTurnImages) + handoff,
     ...(plannerTurnImages.length > 0 ? { images: plannerTurnImages } : {}),
@@ -613,6 +616,7 @@ export async function executePlannerWakeupImpl(
       workspace,
       plannerAgent,
       plan: freshPlan,
+      taskId,
       sessionId,
       prompt: fullPrompt + materials(promptMessages, fullPlannerImages) + handoff,
       ...(fullPlannerImages.length > 0 ? { images: fullPlannerImages } : {}),

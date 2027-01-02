@@ -52,6 +52,16 @@ function removeTempDirSync(dir: string): void {
 }
 
 const EXPECTED_TABLES = [
+  'automatic_memory',
+  'delegation_attempts',
+  'memory_batches',
+  'memory_deliveries',
+  'memory_inputs',
+  'memory_schedule',
+  'routing_selections',
+  'task_bindings',
+  'task_corrections',
+  'task_requests',
   'channel_members',
   'channel_turn_queue',
   'channels',
@@ -98,13 +108,12 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           assert.equal(fs.lstatSync(dbPath).mode & 0o777, PRIVATE_FILE_MODE);
         }
 
-        // Verify exact 24 live tables exist (1 v16 delegation_steps + 14 v0.1 + schema_migrations + 4 retained v3 + 1 v4 + 1 v8 plan_hunk_decisions + 2 v12 task_routing_groups/task_routing_group_revisions; 6 retired ADR 0012 tables + 5 FTS5 shadow tables dropped in v14)
         const tableRows = store1.queryAll<{ name: string }>(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
         );
         assert.deepEqual(
           tableRows.map((r) => r.name),
-          [...EXPECTED_TABLES],
+          [...EXPECTED_TABLES].sort(),
         );
 
         // Concurrent WAL snapshot isolation across 2 connections
@@ -2342,7 +2351,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
           )
           .map((r) => r.name);
-        assert.deepEqual(freshTables, [...EXPECTED_TABLES]);
+        assert.deepEqual(freshTables, [...EXPECTED_TABLES].sort());
         assert.equal(freshTables.length, EXPECTED_TABLES.length);
         assert.deepEqual(freshStore.queryAll('PRAGMA foreign_key_check'), []);
         assert.deepEqual(freshStore.queryAll('PRAGMA integrity_check'), [
@@ -2410,7 +2419,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
           )
           .map((r) => r.name);
-        assert.deepEqual(remainingTables, [...EXPECTED_TABLES]);
+        assert.deepEqual(remainingTables, [...EXPECTED_TABLES].sort());
         assert.equal(remainingTables.length, EXPECTED_TABLES.length);
 
         for (const dropped of [

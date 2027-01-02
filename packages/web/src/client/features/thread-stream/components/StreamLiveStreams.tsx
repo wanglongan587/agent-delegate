@@ -65,6 +65,7 @@ interface StreamLiveStreamsProps {
     images?: undefined,
     options?: {
       readonly clearDraftOnSuccess?: boolean;
+      readonly retryTaskId?: number;
       readonly existingAttachmentIds?: readonly string[];
     },
   ) => Promise<ComposerSubmitOutcome>;
@@ -207,7 +208,12 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
         if (isStreamFailure || isStreamStopped) {
           for (let idx = messages.length - 1; idx >= 0; idx -= 1) {
             const candidate = messages[idx];
-            if (candidate?.senderType === 'user') {
+            if (
+              candidate?.senderType === 'user' &&
+              (!liveChannelReceipt?.taskMessageId ||
+                (candidate.metadata.routingReceipt?.taskMessageId ?? candidate.id) ===
+                  liveChannelReceipt.taskMessageId)
+            ) {
               latestUserMsg = candidate;
               break;
             }
@@ -472,6 +478,9 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
                                 undefined,
                                 {
                                   clearDraftOnSuccess: false,
+                                  ...(liveChannelReceipt?.taskMessageId
+                                    ? { retryTaskId: liveChannelReceipt.taskMessageId }
+                                    : {}),
                                   existingAttachmentIds: (
                                     latestUserMsg.metadata.attachments ?? []
                                   ).map((att) => att.id),

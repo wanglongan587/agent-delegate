@@ -3,6 +3,15 @@ import type { SqliteStoreLike } from '../row-normalizer.js';
 
 export class SqliteDelegationLedger implements DelegationLedger {
   constructor(private readonly store: SqliteStoreLike) {}
+  previous(channelId: string, slot: string, attempt: string): DelegationStep | undefined {
+    const row = this.store.queryAll<{ payload: string }>(
+      'SELECT payload FROM delegation_attempts WHERE channel_id=? AND slot=? AND attempt=?',
+      channelId,
+      slot,
+      attempt,
+    )[0];
+    return row ? (JSON.parse(row.payload) as DelegationStep) : undefined;
+  }
   list(channelId?: string): DelegationStep[] {
     return this.store
       .queryAll<{ payload: string }>(

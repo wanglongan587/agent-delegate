@@ -1,4 +1,5 @@
 import {
+  ChangeChannelTaskRequestSchema,
   AbortChannelResponseSchema,
   DriversModelsResponseSchema,
   EntityIdSchema,
@@ -41,7 +42,8 @@ export interface V4RuntimeRouteDeps {
     | 'abortChannelTurn'
     | 'resumeGroupFromSteer'
     | 'validateMessageAttachments'
-  >;
+  > &
+    Partial<Pick<GroupService, 'tasks'>>;
   readonly dagOrchestrator: Pick<DagOrchestrator, 'abortPlannerChannel'>;
   readonly workspacesRepo: Pick<WorkspacesRepository, 'findById'>;
   readonly channelsRepo: Pick<ChannelsRepository, 'findById'>;
@@ -164,6 +166,46 @@ export function createV4RuntimeRoutes(deps: V4RuntimeRouteDeps): readonly Daemon
   };
 
   return [
+    {
+      method: 'GET',
+      path: '/api/channels/:id/tasks',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const channelId = requireParamId(ctx, 'id', 'channel');
+        if (!deps.groups.tasks)
+          throw new HttpRequestError(404, 'CHANNEL_NOT_FOUND', '未启用任务记录。');
+        ctx.sendJson(200, deps.groups.tasks.list(channelId));
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/api/channels/:id/tasks',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const channelId = requireParamId(ctx, 'id', 'channel');
+        const body = parseWithSchema(
+          ChangeChannelTaskRequestSchema,
+          await ctx.readJsonBody({ maxBytes: defaultMaxBytes }),
+          'INVALID_BODY',
+          'task change',
+        );
+        if (!deps.groups.tasks)
+          throw new HttpRequestError(404, 'CHANNEL_NOT_FOUND', '未启用任务记录。');
+        const tasks = deps.groups.tasks;
+        const result = tasks.change(channelId, body);
+        if (body.action === 'retarget') {
+          void deps.channelQueue.drainNextIfIdle(channelId).catch(() => {
+            /* Queue publishes failures. */
+          });
+        } else if (body.action === 'correct') {
+          const writing = deps.driverRunService
+            .getActiveRunsForChannel(channelId, { includeSubtasks: true })
+            .filter((run) => tasks.running(channelId, run.runId) === body.taskId);
+          await Promise.all(writing.map((run) => deps.driverRunService.abort(run.runId)));
+        }
+        ctx.sendJson(200, result);
+      }),
+    },
     // 1. Model Probe Service
     {
       method: 'GET',
@@ -253,6 +295,36 @@ export function createV4RuntimeRoutes(deps: V4RuntimeRouteDeps): readonly Daemon
             );
           }
           const activeRun = activeRuns[activeRuns.length - 1]!;
+          const tasks = deps.groups.tasks;
+          if (
+            channel.type === 'planner' &&
+            tasks &&
+            (body.requestId ||
+              body.targetTaskId !== undefined ||
+              tasks.list(channelId).tasks.length)
+          ) {
+            const target =
+              body.targetTaskId === undefined
+                ? (tasks.running(channelId, activeRun.runId) ?? undefined)
+                : body.targetTaskId;
+            if (target === undefined)
+              throw new HttpRequestError(409, 'TASK_AMBIGUOUS', '请先选择插话要送达的任务。');
+            const queued = { ...body, targetTaskId: target, content: body.prompt };
+            await tasks.enqueue(channel, queued, () =>
+              deps.channelQueue.enqueue({ ...queued, workspaceId: channel.workspaceId, channelId }),
+            );
+            await deps.channelQueue.drainNextIfIdle(channelId);
+            ctx.sendJson(
+              200,
+              SteerChannelResponseSchema.parse({
+                channelId,
+                runId: activeRun.runId,
+                adapterId: activeRun.adapterId,
+                mode: 'queued',
+              }),
+            );
+            return;
+          }
 
           const modelChanged =
             body.modelOverride !== undefined &&
@@ -481,23 +553,29 @@ export function createV4RuntimeRoutes(deps: V4RuntimeRouteDeps): readonly Daemon
 
         deps.groups.validateMessageAttachments(channel.id, body.attachmentIds);
 
-        const enqueued = deps.channelQueue.enqueue({
-          workspaceId: channel.workspaceId,
-          channelId: channel.id,
-          content: body.content,
-          ...(body.roleId !== undefined ? { roleId: body.roleId } : {}),
-          ...(body.mentionedAgentIds !== undefined
-            ? { mentionedAgentIds: body.mentionedAgentIds }
-            : {}),
-          ...(body.mentionedSkillIds !== undefined
-            ? { mentionedSkillIds: body.mentionedSkillIds }
-            : {}),
-          ...(body.attachmentIds !== undefined ? { attachmentIds: body.attachmentIds } : {}),
-          ...(body.adapterOverride !== undefined ? { adapterOverride: body.adapterOverride } : {}),
-          ...(body.modelOverride !== undefined ? { modelOverride: body.modelOverride } : {}),
-          ...(body.effortOverride !== undefined ? { effortOverride: body.effortOverride } : {}),
-        });
+        const enqueue = () =>
+          deps.channelQueue.enqueue({
+            workspaceId: channel.workspaceId,
+            channelId: channel.id,
+            content: body.content,
+            ...(body.roleId !== undefined ? { roleId: body.roleId } : {}),
+            ...(body.mentionedAgentIds !== undefined
+              ? { mentionedAgentIds: body.mentionedAgentIds }
+              : {}),
+            ...(body.mentionedSkillIds !== undefined
+              ? { mentionedSkillIds: body.mentionedSkillIds }
+              : {}),
+            ...(body.attachmentIds !== undefined ? { attachmentIds: body.attachmentIds } : {}),
+            ...(body.adapterOverride !== undefined
+              ? { adapterOverride: body.adapterOverride }
+              : {}),
+            ...(body.modelOverride !== undefined ? { modelOverride: body.modelOverride } : {}),
+            ...(body.effortOverride !== undefined ? { effortOverride: body.effortOverride } : {}),
+          });
 
+        const enqueued = deps.groups.tasks
+          ? await deps.groups.tasks.enqueue(channel, body, enqueue)
+          : enqueue();
         await deps.channelQueue.drainNextIfIdle(channel.id);
 
         ctx.sendJson(
