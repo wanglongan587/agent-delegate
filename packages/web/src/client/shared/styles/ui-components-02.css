@@ -445,4 +445,48 @@
     border: 1px solid var(--border-strong);
     box-shadow: var(--float-shadow);
   }
+
+  .ws-delete-summary {
+    margin: 0;
+    font-size: var(--fs-body);
+    line-height: 1.6;
+    color: var(--text-primary);
+  }
+
+  .ws-delete-path {
+    padding: 8px 10px;
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    border: 1px solid var(--border-hairline);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .ws-delete-notice {
+    display: grid;
+    gap: 6px;
+    font-size: var(--fs-meta);
+    line-height: 1.6;
+    color: var(--text-secondary);
+  }
+
+  .ws-delete-notice p {
+    margin: 0;
+  }
+
+  .ws-delete-safe-note {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .ws-delete-error {
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--danger);
+    background: var(--bg-sunken);
+    color: var(--danger);
+    font-size: var(--fs-meta);
+    line-height: 1.55;
+  }
 }

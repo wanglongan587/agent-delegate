@@ -1,16 +1,8 @@
 import type { Channel, Workspace } from '@agent-delegate/contracts';
-import {
-  ChevronDown,
-  ChevronRight,
-  Folder,
-  FolderGit2,
-  GitBranch,
-  MessageSquare,
-  Plus,
-  Users,
-} from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { useRoomCardsStore } from '../features/rfc-room/model.js';
+import { ApiClientError } from '../shared/api/api-types.js';
 import { getAgentAvailability } from '../shared/lib/engine-availability.js';
 import { resolveChannelPlan } from '../shared/lib/plan-selector.js';
 import {
@@ -18,7 +10,6 @@ import {
   restoreFocusToVisibleTarget,
   useIsNarrowViewport,
 } from '../shared/lib/viewport-focus.js';
-import { resolveWorkspaceHead } from '../shared/lib/vocab.js';
 import { useAppStore } from '../shared/state/app-store.js';
 import { useChatStore } from '../features/thread-stream/model.js';
 import { usePlanStore } from '../features/plan-dag/model.js';
@@ -31,7 +22,37 @@ import {
   LeftSidebarSurfaceNav,
   useSidebarOverlayMenus,
 } from './LeftSidebarChrome.js';
+import { LeftSidebarDeleteWorkspaceModal } from './LeftSidebarDeleteWorkspaceModal.js';
 import { LeftSidebarGroupModal } from './LeftSidebarGroupModal.js';
+import { LeftSidebarWorkspaceHeader } from './LeftSidebarWorkspaceHeader.js';
+
+function formatDeleteWorkspaceError(err: unknown): string {
+  if (err instanceof ApiClientError && (err.status === 409 || err.code === 'WORKSPACE_IN_USE')) {
+    const details =
+      typeof err.details === 'object' && err.details !== null
+        ? (err.details as {
+            readonly planId?: unknown;
+            readonly runId?: unknown;
+            readonly tournamentId?: unknown;
+            readonly status?: unknown;
+          })
+        : null;
+    const statusText = typeof details?.status === 'string' ? details.status : null;
+    if (typeof details?.planId === 'string') {
+      return `该工作空间仍有未结束的执行计划（${details.planId}${statusText ? ` · 状态：${statusText}` : ''}），请先完成、合入或取消计划后再删除。`;
+    }
+    if (typeof details?.runId === 'string') {
+      return `该工作空间仍有正在运行中的任务（${statusText ?? 'running'}），请先停止正在执行的对话或任务后再删除。`;
+    }
+    if (typeof details?.tournamentId === 'string') {
+      return `该工作空间仍有正在运行中的原型竞速（${details.tournamentId}${statusText ? ` · 状态：${statusText}` : ''}），请先等待完成或放弃后再删除。`;
+    }
+    return '该工作空间当前有正在进行中的计划或任务，请先停止或取消后再删除。';
+  }
+  return err instanceof Error && err.message.trim().length > 0
+    ? err.message
+    : '无法删除该工作空间，请稍后重试。';
+}
 
 function byRecency(a: Channel, b: Channel): number {
   const at = Date.parse(a.updatedAt);
@@ -55,6 +76,7 @@ export function LeftSidebar({ className }: { readonly className?: string }): Rea
   const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
   const setWorkspaceImportOpen = useAppStore((s) => s.setWorkspaceImportOpen);
   const selectWorkspace = useAppStore((s) => s.selectWorkspace);
+  const deleteWorkspace = useAppStore((s) => s.deleteWorkspace);
   const toggleChannelPin = useAppStore((s) => s.toggleChannelPin);
   const pushNotification = useAppStore((s) => s.pushNotification);
 
@@ -114,11 +136,25 @@ export function LeftSidebar({ className }: { readonly className?: string }): Rea
   const [selectedGroupAgentIds, setSelectedGroupAgentIds] = useState<readonly string[]>([]);
   const [creatingGroup, setCreatingGroup] = useState(false);
 
+  const [deleteModalWs, setDeleteModalWs] = useState<Workspace | null>(null);
+  const [deletingWorkspace, setDeletingWorkspace] = useState(false);
+  const [deleteWorkspaceError, setDeleteWorkspaceError] = useState<string | null>(null);
+
   useEffect(() => {
     setRenamingChannelId(null);
     setRenamingBusy(false);
     setConfirmDeleteChannelId(null);
   }, [selectedChannelId]);
+
+  useEffect(() => {
+    if (deleteModalWs !== null && !workspaces.some((w) => w.id === deleteModalWs.id)) {
+      setDeleteModalWs(null);
+      setDeleteWorkspaceError(null);
+    }
+    if (groupModalWs !== null && !workspaces.some((w) => w.id === groupModalWs.id)) {
+      setGroupModalWs(null);
+    }
+  }, [workspaces, deleteModalWs, groupModalWs]);
 
   useEffect(() => {
     if (renamingChannelId === null) {
@@ -433,6 +469,56 @@ export function LeftSidebar({ className }: { readonly className?: string }): Rea
     }
   }
 
+  function openDeleteWorkspaceModal(workspace: Workspace): void {
+    setOpenMenuWsId(null);
+    setConfirmDeleteChannelId(null);
+    setRenamingChannelId(null);
+    setDeleteWorkspaceError(null);
+    setDeleteModalWs(workspace);
+  }
+
+  async function handleConfirmDeleteWorkspace(workspace: Workspace): Promise<void> {
+    if (deletingWorkspace) {
+      return;
+    }
+    setDeletingWorkspace(true);
+    setDeleteWorkspaceError(null);
+    try {
+      await deleteWorkspace(workspace.id);
+      setCollapsedWsIds((prev) => {
+        if (!prev.has(workspace.id)) return prev;
+        const next = new Set(prev);
+        next.delete(workspace.id);
+        return next;
+      });
+      setFailedWsIds((prev) => {
+        if (!prev.has(workspace.id)) return prev;
+        const next = new Set(prev);
+        next.delete(workspace.id);
+        return next;
+      });
+      setDeleteModalWs(null);
+      setDeleteWorkspaceError(null);
+      pushNotification(
+        'info',
+        '工作空间已删除',
+        workspace.repoPath !== null
+          ? `已从 Agent Delegate 移除「${workspace.name}」，本地磁盘文件未受影响。`
+          : `已删除自由空间「${workspace.name}」。`,
+      );
+      void useInboxStore
+        .getState()
+        .refresh()
+        .catch(() => {});
+    } catch (err) {
+      const msg = formatDeleteWorkspaceError(err);
+      setDeleteWorkspaceError(msg);
+      pushNotification('error', '删除工作空间失败', msg);
+    } finally {
+      setDeletingWorkspace(false);
+    }
+  }
+
   async function handleTogglePin(ch: Channel): Promise<void> {
     try {
       await toggleChannelPin(ch.id, !ch.pinned);
@@ -582,117 +668,34 @@ export function LeftSidebar({ className }: { readonly className?: string }): Rea
             const wsChannels = [...(channelsByWorkspace[ws.id] ?? [])].sort(byRecency);
             const isExpanded = !collapsedWsIds.has(ws.id);
             const menuOpen = openMenuWsId === ws.id;
-            const wsHead = resolveWorkspaceHead(ws);
 
             return (
               <div key={ws.id} className="ws-block">
-                <div className="ws-header-row">
-                  <button
-                    type="button"
-                    className="ws-header"
-                    title={ws.repoPath ?? ws.name}
-                    aria-expanded={isExpanded}
-                    onClick={() => handleToggleWorkspace(ws.id)}
-                  >
-                    <span className="ws-header-main">
-                      {isExpanded ? (
-                        <ChevronDown size={13} strokeWidth={1.5} className="shrink-0 muted" />
-                      ) : (
-                        <ChevronRight size={13} strokeWidth={1.5} className="shrink-0 muted" />
-                      )}
-                      {ws.kind === 'git' ? (
-                        <FolderGit2 size={14} strokeWidth={1.5} className="shrink-0" />
-                      ) : (
-                        <Folder size={14} strokeWidth={1.5} className="shrink-0" />
-                      )}
-                      <span className="ws-name">{ws.name}</span>
-                      {ws.kind === 'git' ? (
-                        <span
-                          className={`ws-branch mono${wsHead.isError ? ' text-danger' : ' muted'}`}
-                          title={wsHead.detail}
-                        >
-                          {wsHead.label}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-
-                  <div className="ws-hover-actions">
-                    <button
-                      type="button"
-                      className="ws-mini-btn ws-add-btn"
-                      data-ws-add-for={ws.id}
-                      title={`新建 ${ws.name} 协作`}
-                      aria-label={`新建 ${ws.name} 协作`}
-                      aria-expanded={menuOpen}
-                      aria-haspopup="menu"
-                      disabled={creatingInWsId === ws.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpenMenuWsId(menuOpen ? null : ws.id);
-                      }}
-                    >
-                      <Plus size={14} strokeWidth={1.5} />
-                    </button>
-                  </div>
-                </div>
-
-                {menuOpen ? (
-                  <div
-                    className="surface-card ws-create-menu"
-                    style={{ margin: '4px 0 6px 12px', padding: '6px' }}
-                    role="menu"
-                    aria-label={`${ws.name} 新建菜单`}
-                  >
-                    <button
-                      type="button"
-                      className="pop-item"
-                      role="menuitem"
-                      onClick={() => {
-                        requestGuardedAction(() => {
-                          void handleCreateDirectChannel(ws, 'local');
-                        });
-                      }}
-                    >
-                      <span className="row-sm">
-                        <MessageSquare size={14} strokeWidth={1.5} />
-                        <span>新建对话</span>
-                      </span>
-                    </button>
-                    {ws.kind === 'git' ? (
-                      <button
-                        type="button"
-                        className="pop-item"
-                        role="menuitem"
-                        onClick={() => {
-                          requestGuardedAction(() => {
-                            void handleCreateDirectChannel(ws, 'worktree');
-                          });
-                        }}
-                      >
-                        <span className="row-sm">
-                          <GitBranch size={14} strokeWidth={1.5} />
-                          <span>新建工作树</span>
-                        </span>
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="pop-item"
-                      role="menuitem"
-                      onClick={() => {
-                        requestGuardedAction(() => {
-                          openGroupChatModal(ws);
-                        });
-                      }}
-                    >
-                      <span className="row-sm">
-                        <Users size={14} strokeWidth={1.5} />
-                        <span>新建群聊</span>
-                      </span>
-                    </button>
-                  </div>
-                ) : null}
+                <LeftSidebarWorkspaceHeader
+                  workspace={ws}
+                  isExpanded={isExpanded}
+                  menuOpen={menuOpen}
+                  busy={
+                    creatingInWsId === ws.id || (deletingWorkspace && deleteModalWs?.id === ws.id)
+                  }
+                  onToggleExpand={handleToggleWorkspace}
+                  onToggleMenu={(wsId) => setOpenMenuWsId(menuOpen ? null : wsId)}
+                  onCreateDirect={(targetWs, mode) => {
+                    requestGuardedAction(() => {
+                      void handleCreateDirectChannel(targetWs, mode);
+                    });
+                  }}
+                  onOpenGroupModal={(targetWs) => {
+                    requestGuardedAction(() => {
+                      openGroupChatModal(targetWs);
+                    });
+                  }}
+                  onRequestDelete={(targetWs) => {
+                    requestGuardedAction(() => {
+                      openDeleteWorkspaceModal(targetWs);
+                    });
+                  }}
+                />
 
                 {isExpanded ? (
                   channelsByWorkspace[ws.id] === undefined ? (
@@ -742,6 +745,19 @@ export function LeftSidebar({ className }: { readonly className?: string }): Rea
         onClose={() => setGroupModalWs(null)}
         onSubmit={(e) => {
           void handleCreateGroupSubmit(e);
+        }}
+      />
+
+      <LeftSidebarDeleteWorkspaceModal
+        workspace={deleteModalWs}
+        deleting={deletingWorkspace}
+        error={deleteWorkspaceError}
+        onClose={() => {
+          setDeleteModalWs(null);
+          setDeleteWorkspaceError(null);
+        }}
+        onConfirm={(targetWs) => {
+          void handleConfirmDeleteWorkspace(targetWs);
         }}
       />
     </aside>

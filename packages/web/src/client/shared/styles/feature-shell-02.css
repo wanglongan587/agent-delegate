@@ -214,6 +214,7 @@
   .left-sidebar .ws-header-row:has(:focus-visible) .ws-header {
     background: var(--bg-intent-hover);
     color: var(--text-primary);
+    padding-right: 60px;
   }
 
   .left-sidebar .ws-header-main {
@@ -252,11 +253,19 @@
     right: 10px;
     top: 50%;
     transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
     opacity: 0;
     pointer-events: none;
     background: var(--bg-intent-hover);
     border-radius: var(--r-xs);
     padding-left: 4px;
+  }
+
+  .left-sidebar .ws-delete-btn:hover,
+  .left-sidebar .ws-delete-btn:focus-visible {
+    color: var(--danger);
   }
 
   .left-sidebar .ws-header-row:hover .ws-hover-actions,
@@ -268,9 +277,16 @@
   .left-sidebar .ws-header-row:hover .ws-branch,
   .left-sidebar .ws-header-row:has(:focus-visible) .ws-branch {
     opacity: 0;
+    max-width: 0;
+    padding-left: 0;
   }
 
   @media (hover: none), (pointer: coarse) {
+    .left-sidebar .ws-header-row:hover .ws-header,
+    .left-sidebar .ws-header-row:has(:focus-visible) .ws-header {
+      padding-right: 8px;
+    }
+
     .left-sidebar .ws-hover-actions {
       position: static;
       transform: none;
@@ -283,6 +299,8 @@
     .left-sidebar .ws-header-row:hover .ws-branch,
     .left-sidebar .ws-header-row:has(:focus-visible) .ws-branch {
       opacity: 1;
+      max-width: 72px;
+      padding-left: 6px;
     }
   }
 
