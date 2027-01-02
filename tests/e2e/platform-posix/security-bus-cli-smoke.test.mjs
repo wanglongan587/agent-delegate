@@ -529,6 +529,8 @@ describe('[T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus
         seedEventsBatch(db, 600, { eventType: 'test.historical' });
         db.close();
 
+        // Emit discrete tool_use frames so the 40ms/512-char text_delta coalescer
+        // does not collapse the concurrent live burst into a single bus event.
         const burstStub = world.writeCliStub(
           'burst-50-claude',
           `#!/usr/bin/env node
@@ -543,12 +545,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 45; i += 1) {
     process.stdout.write(JSON.stringify({
       type: 'assistant',
-      message: { content: [{ type: 'text', text: 'chunk-' + i }] },
+      message: {
+        content: [
+          { type: 'tool_use', id: 'burst-' + i, name: 'BurstTick', input: { index: i } },
+        ],
+      },
     }) + '\\n');
     if (i % 5 === 0) await sleep(2);
   }
-  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's-burst', result: 'ok' }) + '\\n');
-  process.exit(0);
+  process.stdout.write(JSON.stringify({
+    type: 'assistant',
+    message: { content: [{ type: 'text', text: 'burst-complete' }] },
+  }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's-burst', result: 'ok' }) + '\\n', () => {
+    process.exit(0);
+  });
 })();
 `,
         );
