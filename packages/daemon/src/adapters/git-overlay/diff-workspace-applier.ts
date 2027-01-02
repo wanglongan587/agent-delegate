@@ -395,6 +395,7 @@ export async function executeApplyWorkspaceChanges(
         '-c',
         'user.email=agent-delegate@local',
         'commit',
+        '--no-verify',
         ...(headCheck.ok ? [] : ['--allow-empty']),
         '-m',
         req.commitMessage.trim(),

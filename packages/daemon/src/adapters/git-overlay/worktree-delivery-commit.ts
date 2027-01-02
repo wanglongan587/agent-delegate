@@ -54,7 +54,13 @@ export async function buildDeliveryCommitWithSkippedHunksImpl(
     }
     await ctx.execGitOrThrow(tmpDir, [...FALLBACK_GIT_IDENTITY_ARGS, 'add', '-A']);
     const msg = input.commitMessage ?? `delivery(plan): skip rejected hunks for ${validPlanId}`;
-    await ctx.execGitOrThrow(tmpDir, [...FALLBACK_GIT_IDENTITY_ARGS, 'commit', '-m', msg]);
+    await ctx.execGitOrThrow(tmpDir, [
+      ...FALLBACK_GIT_IDENTITY_ARGS,
+      'commit',
+      '--no-verify',
+      '-m',
+      msg,
+    ]);
     const sha = (await ctx.execGitOrThrow(tmpDir, ['rev-parse', '--verify', 'HEAD'])).trim();
     return { deliveryHeadSha: sha };
   } finally {

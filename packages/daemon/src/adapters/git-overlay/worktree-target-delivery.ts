@@ -103,6 +103,7 @@ async function mergeDirtySnapshotNetDelta(
       await ctx.execGitOrThrow(input.gitTopLevel, [
         ...FALLBACK_GIT_IDENTITY_ARGS,
         'commit',
+        '--no-verify',
         '-m',
         input.mergeMsg,
       ]);
@@ -407,6 +408,7 @@ export async function mergeIntegrationToTargetImpl(
           ...FALLBACK_GIT_IDENTITY_ARGS,
           'merge',
           '--no-ff',
+          '--no-verify',
           mergeSourceSha,
           '-m',
           mergeMsg,
@@ -452,6 +454,7 @@ export async function mergeIntegrationToTargetImpl(
           await ctx.execGitOrThrow(repoState.gitTopLevel, [
             ...FALLBACK_GIT_IDENTITY_ARGS,
             'commit',
+            '--no-verify',
             '-m',
             mergeMsg,
           ]);

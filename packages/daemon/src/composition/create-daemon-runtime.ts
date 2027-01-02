@@ -649,9 +649,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       if (disposed || !ctx.store.isOpen) {
         return;
       }
-      return presets.rebindDisabledPresets(report, {
-        targetAgentIds: seedResult?.createdAgentIds ?? [],
-        emitEvents: false,
+      return presets.rebindStartupPresets(report, {
+        createdAgentIds: seedResult?.createdAgentIds ?? [],
+        emitEvents: true,
       });
     })
     .catch(() => {});

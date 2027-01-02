@@ -8,6 +8,7 @@ import {
   readSmallRegularFileTrimmed,
   REFS_DELEGATE_PREFIX,
   REFS_HEADS_PREFIX,
+  REFS_LEGACY_DELEGATE_PREFIX,
   REFS_REMOTES_PREFIX,
   SCOPED_MUTATING_PSEUDOREFS,
 } from './git-fs-primitives.js';
@@ -475,7 +476,10 @@ function parseForEachRefEntries(forEachRefStdout: string): Map<string, string> {
 }
 
 function stripDelegateRefsFromForEachRef(forEachRefStdout: string): string {
-  if (!forEachRefStdout.includes(REFS_DELEGATE_PREFIX)) {
+  if (
+    !forEachRefStdout.includes(REFS_DELEGATE_PREFIX) &&
+    !forEachRefStdout.includes(REFS_LEGACY_DELEGATE_PREFIX)
+  ) {
     return forEachRefStdout;
   }
   return forEachRefStdout

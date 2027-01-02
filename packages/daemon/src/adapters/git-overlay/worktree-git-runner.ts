@@ -143,6 +143,7 @@ export async function runSilentGitInit(input: SilentGitInitInput): Promise<Silen
   await runGitInit([
     ...FALLBACK_GIT_IDENTITY_ARGS,
     'commit',
+    '--no-verify',
     '--allow-empty',
     '-m',
     initialCommitMessage,

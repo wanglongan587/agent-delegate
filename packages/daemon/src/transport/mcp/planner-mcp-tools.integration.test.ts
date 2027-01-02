@@ -1648,6 +1648,31 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       assert.equal(v2After.status, 'ready_to_merge');
       assert.equal(v2After.prUrl, 'https://github.com/acme/repo/pull/101');
       assert.ok(v2After.integrationWorktreePath !== null);
+
+      // Recovery on failed subtasks: reject accept_and_merge, allow request_changes/reassign/cancel
+      await planService.approvePlan(plan3.planId, { baselineMode: 'clean_head' });
+      await waitUntil(
+        () => store.repos.subtasks.findById('st_p07_plan3')?.status === 'awaiting_review',
+      );
+      store.repos.subtasks.update('st_p07_plan3', { status: 'failed' });
+      await assert.rejects(
+        () =>
+          handlers.reviewSubtask(
+            { subtaskId: 'st_p07_plan3', verdict: 'accept_and_merge' },
+            session,
+          ),
+        /Cannot review subtask "st_p07_plan3" while in status "failed"/,
+      );
+      const retryFailedRes = await handlers.reviewSubtask(
+        {
+          subtaskId: 'st_p07_plan3',
+          verdict: 'request_changes',
+          feedback: 'Recover failed subtask via review_subtask request_changes',
+        },
+        session,
+      );
+      assert.equal(retryFailedRes.outcome, 'scheduled_changes');
+      assert.equal(retryFailedRes.subtaskStatus, 'changes_requested');
     } finally {
       orchestrator.abortAll();
       await orchestrator.whenIdle();

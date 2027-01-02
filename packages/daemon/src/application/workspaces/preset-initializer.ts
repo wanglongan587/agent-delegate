@@ -33,6 +33,7 @@ import {
 
 export const PRESETS_INITIALIZED_MARKER_FILENAME = 'presets_v1_initialized.json';
 export const PRESETS_V4_INITIALIZED_MARKER_FILENAME = 'presets_v4_initialized.json';
+export const PRESETS_V4_STARTUP_REBOUND_MARKER_FILENAME = 'presets_v4_startup_rebound.json';
 
 const V4_NEW_PRESET_IDS = new Set([
   'preset_architect',
@@ -292,112 +293,182 @@ export class PresetInitializer {
       readonly emitEvents?: boolean;
     },
   ): Promise<InitPresetsResponse> {
+    return this.runLocked(() => this.rebindDisabledPresetsUnlocked(doctorReport, opts));
+  }
+
+  private rebindDisabledPresetsUnlocked(
+    doctorReport: DoctorReport | null,
+    opts?: {
+      readonly targetAgentIds?: readonly string[];
+      readonly emitEvents?: boolean;
+    },
+  ): InitPresetsResponse {
     const emitEvents = opts?.emitEvents === true;
     const targetSet = opts?.targetAgentIds !== undefined ? new Set(opts.targetAgentIds) : null;
-    return this.runLocked(() => {
-      if (!this.isStoreOpen()) {
-        return this.buildClosedResponse();
-      }
-      if (doctorReport === null || (targetSet !== null && targetSet.size === 0)) {
-        return InitPresetsResponseSchema.parse({
-          initialized: false,
-          createdSkillIds: [],
-          createdAgentIds: [],
-          updatedAgentIds: [],
-          skippedAgentIds: [],
-          skills: this.skillsRepo.list(),
-          agents: this.rosterRepo.list(),
-        });
-      }
+    if (!this.isStoreOpen()) {
+      return this.buildClosedResponse();
+    }
+    if (doctorReport === null || (targetSet !== null && targetSet.size === 0)) {
+      return InitPresetsResponseSchema.parse({
+        initialized: false,
+        createdSkillIds: [],
+        createdAgentIds: [],
+        updatedAgentIds: [],
+        skippedAgentIds: [],
+        skills: this.skillsRepo.list(),
+        agents: this.rosterRepo.list(),
+      });
+    }
 
-      const updatedAgentIds: string[] = [];
-      const skippedAgentIds: string[] = [];
-      const usage = buildAdapterUsage(this.rosterRepo.list());
-      const anyUsableAdapter = hasAnyUsableAdapter(doctorReport);
+    const updatedAgentIds: string[] = [];
+    const skippedAgentIds: string[] = [];
+    const usage = buildAdapterUsage(this.rosterRepo.list());
+    const anyUsableAdapter = hasAnyUsableAdapter(doctorReport);
 
-      for (const preset of BUILTIN_ROSTER_PRESETS) {
-        if (targetSet !== null && !targetSet.has(preset.id)) {
-          continue;
+    for (const preset of BUILTIN_ROSTER_PRESETS) {
+      if (targetSet !== null && !targetSet.has(preset.id)) {
+        continue;
+      }
+      const existingAgent = this.rosterRepo.findById(preset.id);
+      if (existingAgent === null) {
+        continue;
+      }
+      const isMainPlanner = preset.id === 'preset_main_planner';
+      const incompatiblePlanner =
+        isMainPlanner && !supportsPlannerMcp(existingAgent.adapterId, doctorReport);
+      const adapterUnusable =
+        anyUsableAdapter && isAdapterConfirmedUnusable(doctorReport, existingAgent.adapterId);
+      if (
+        anyUsableAdapter &&
+        existingAgent.isBuiltinPreset &&
+        (!existingAgent.enabled || incompatiblePlanner || adapterUnusable)
+      ) {
+        const wasEnabled = existingAgent.enabled;
+        if (wasEnabled) {
+          decrementAdapterUsage(usage, existingAgent.adapterId);
         }
-        const existingAgent = this.rosterRepo.findById(preset.id);
-        if (existingAgent === null) {
-          continue;
-        }
-        const isMainPlanner = preset.id === 'preset_main_planner';
-        const incompatiblePlanner =
-          isMainPlanner && !supportsPlannerMcp(existingAgent.adapterId, doctorReport);
-        const adapterUnusable =
-          anyUsableAdapter && isAdapterConfirmedUnusable(doctorReport, existingAgent.adapterId);
-        if (
-          anyUsableAdapter &&
-          existingAgent.isBuiltinPreset &&
-          (!existingAgent.enabled || incompatiblePlanner || adapterUnusable)
-        ) {
-          const wasEnabled = existingAgent.enabled;
-          if (wasEnabled) {
-            decrementAdapterUsage(usage, existingAgent.adapterId);
-          }
-          const binding = resolvePresetAdapterBinding(
-            preset.preferredAdapters,
-            doctorReport,
-            isMainPlanner,
-            usage,
-            preset.modelTier,
-          );
-          if (binding.enabled) {
-            const adapterChanged = binding.adapterId !== existingAgent.adapterId;
-            const needsEnable = !existingAgent.enabled;
-            const needsDemoteDelegation =
-              !isMainPlanner &&
-              !supportsPlannerMcp(binding.adapterId, doctorReport) &&
-              existingAgent.canDelegate;
-            if (!adapterChanged && !needsEnable && !needsDemoteDelegation) {
-              if (wasEnabled) {
-                incrementAdapterUsage(usage, existingAgent.adapterId);
-              }
-              skippedAgentIds.push(preset.id);
-              continue;
+        const binding = resolvePresetAdapterBinding(
+          preset.preferredAdapters,
+          doctorReport,
+          isMainPlanner,
+          usage,
+          preset.modelTier,
+        );
+        if (binding.enabled) {
+          const adapterChanged = binding.adapterId !== existingAgent.adapterId;
+          const needsEnable = !existingAgent.enabled;
+          const needsDemoteDelegation =
+            !isMainPlanner &&
+            !supportsPlannerMcp(binding.adapterId, doctorReport) &&
+            existingAgent.canDelegate;
+          if (!adapterChanged && !needsEnable && !needsDemoteDelegation) {
+            if (wasEnabled) {
+              incrementAdapterUsage(usage, existingAgent.adapterId);
             }
-            this.rosterService.updateAgent(
-              existingAgent.id,
-              adapterChanged
+            skippedAgentIds.push(preset.id);
+            continue;
+          }
+          this.rosterService.updateAgent(
+            existingAgent.id,
+            adapterChanged
+              ? {
+                  adapterId: binding.adapterId,
+                  model: binding.model,
+                  enabled: true,
+                  ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                }
+              : existingAgent.model === null && binding.model !== null
                 ? {
-                    adapterId: binding.adapterId,
                     model: binding.model,
                     enabled: true,
                     ...(needsDemoteDelegation ? { canDelegate: false } : {}),
                   }
-                : existingAgent.model === null && binding.model !== null
-                  ? {
-                      model: binding.model,
-                      enabled: true,
-                      ...(needsDemoteDelegation ? { canDelegate: false } : {}),
-                    }
-                  : {
-                      enabled: true,
-                      ...(needsDemoteDelegation ? { canDelegate: false } : {}),
-                    },
-              { emitEvents, allowPlannerIncompatibleAdapter: true },
-            );
-            updatedAgentIds.push(existingAgent.id);
-            continue;
-          }
-          if (wasEnabled) {
-            incrementAdapterUsage(usage, existingAgent.adapterId);
-          }
+                : {
+                    enabled: true,
+                    ...(needsDemoteDelegation ? { canDelegate: false } : {}),
+                  },
+            { emitEvents, allowPlannerIncompatibleAdapter: true },
+          );
+          updatedAgentIds.push(existingAgent.id);
+          continue;
         }
-        skippedAgentIds.push(preset.id);
+        if (wasEnabled) {
+          incrementAdapterUsage(usage, existingAgent.adapterId);
+        }
+      }
+      skippedAgentIds.push(preset.id);
+    }
+
+    return InitPresetsResponseSchema.parse({
+      initialized: updatedAgentIds.length > 0,
+      createdSkillIds: [],
+      createdAgentIds: [],
+      updatedAgentIds,
+      skippedAgentIds,
+      skills: this.skillsRepo.list(),
+      agents: this.rosterRepo.list(),
+    });
+  }
+
+  /**
+   * Startup follow-up rebinding once the initial `DoctorReport` finishes scanning.
+   * Serialized inside `runLocked` so it never races with `initializeOnStartup` or `initialize`.
+   * Recovers from an interrupted first boot (where `initializeOnStartup(null)` wrote the
+   * v1/v4 markers with all presets disabled before the doctor scan completed) without
+   * overriding manual disables once startup rebinding has succeeded at least once.
+   */
+  rebindStartupPresets(
+    doctorReport: DoctorReport | null,
+    opts?: {
+      readonly createdAgentIds?: readonly string[];
+      readonly emitEvents?: boolean;
+    },
+  ): Promise<InitPresetsResponse> {
+    return this.runLocked(() => {
+      if (!this.isStoreOpen() || doctorReport === null) {
+        return this.buildClosedResponse();
+      }
+      const createdAgentIds = opts?.createdAgentIds ?? [];
+      const emitEvents = opts?.emitEvents === true;
+      const reboundMarkerPath = this.getMarkerPath(PRESETS_V4_STARTUP_REBOUND_MARKER_FILENAME);
+      const hasReboundMarker = this.hasMarkerFile(reboundMarkerPath);
+      const anyUsableAdapter = hasAnyUsableAdapter(doctorReport);
+      const allAgents = this.rosterRepo.list();
+      const anyEnabledAgent = allAgents.some((a) => a.enabled);
+
+      const recoverUntouchedDisabledPresets =
+        anyUsableAdapter && !hasReboundMarker && !anyEnabledAgent && allAgents.length > 0;
+
+      const targetAgentIds = recoverUntouchedDisabledPresets ? undefined : createdAgentIds;
+      const res = this.rebindDisabledPresetsUnlocked(doctorReport, {
+        ...(targetAgentIds !== undefined ? { targetAgentIds } : {}),
+        emitEvents,
+      });
+
+      if (
+        anyUsableAdapter &&
+        !hasReboundMarker &&
+        allAgents.length > 0 &&
+        (anyEnabledAgent || res.updatedAgentIds.length > 0) &&
+        this.isStoreOpen()
+      ) {
+        this.writeMarkerIfAbsent(PRESETS_V4_STARTUP_REBOUND_MARKER_FILENAME, 4);
       }
 
-      return InitPresetsResponseSchema.parse({
-        initialized: updatedAgentIds.length > 0,
-        createdSkillIds: [],
-        createdAgentIds: [],
-        updatedAgentIds,
-        skippedAgentIds,
-        skills: this.skillsRepo.list(),
-        agents: this.rosterRepo.list(),
-      });
+      if (emitEvents && res.updatedAgentIds.length > 0 && this.isStoreOpen()) {
+        this.eventBus.publish({
+          event_type: 'presets.initialized',
+          workspace_id: null,
+          created_at: this.now(),
+          payload: {
+            createdSkillIds: [],
+            createdAgentIds: [],
+            updatedAgentIds: [...res.updatedAgentIds],
+          },
+        });
+      }
+
+      return res;
     });
   }
 

@@ -266,3 +266,64 @@ export function reduceSubtaskLifecycleOutcome(
     wakeupNoteKind: 'clean',
   };
 }
+
+interface SubtaskReviewEligibilityResult {
+  readonly allowed: boolean;
+  readonly reason:
+    | 'allowed'
+    | 'status_not_reviewable'
+    | 'accept_not_allowed'
+    | 'verify_failure_cap_reached'
+    | 'consecutive_failure_cap_reached';
+}
+
+/**
+ * Pure policy determining whether Planner MCP `review_subtask` may act on a subtask.
+ * Preserves the AD-28 (P07) `MAX_AUTO_VERIFY_FAILURES` circuit breaker while allowing
+ * bounded Planner recovery on escalated or non-capped failed subtasks.
+ */
+export function evaluateSubtaskReviewEligibility(input: {
+  readonly subtaskStatus: SubtaskStatus;
+  readonly verdict: 'accept_and_merge' | 'request_changes' | 'reassign';
+  readonly runs: readonly VerifyRunHistoryNode[];
+  readonly maxAutoVerifyFailures?: number;
+}): SubtaskReviewEligibilityResult {
+  if (input.subtaskStatus === 'awaiting_review' || input.subtaskStatus === 'merge_conflict') {
+    return { allowed: true, reason: 'allowed' };
+  }
+  if (input.subtaskStatus !== 'failed' && input.subtaskStatus !== 'blocked_escalated') {
+    return { allowed: false, reason: 'status_not_reviewable' };
+  }
+  if (input.verdict === 'accept_and_merge') {
+    return { allowed: false, reason: 'accept_not_allowed' };
+  }
+  if (input.subtaskStatus === 'blocked_escalated' || input.verdict === 'reassign') {
+    return { allowed: true, reason: 'allowed' };
+  }
+
+  const maxFailures = input.maxAutoVerifyFailures ?? MAX_AUTO_VERIFY_FAILURES;
+  const latestRun = input.runs.length > 0 ? input.runs[input.runs.length - 1]! : null;
+  if (
+    latestRun !== null &&
+    latestRun.status === 'failed' &&
+    latestRun.verifyExitCode !== null &&
+    latestRun.verifyExitCode !== 0
+  ) {
+    return { allowed: false, reason: 'verify_failure_cap_reached' };
+  }
+
+  let consecutiveNonCompleted = 0;
+  for (let i = input.runs.length - 1; i >= 0; i -= 1) {
+    const run = input.runs[i]!;
+    if (run.status === 'failed' || run.status === 'timed_out') {
+      consecutiveNonCompleted += 1;
+    } else {
+      break;
+    }
+  }
+  if (consecutiveNonCompleted >= maxFailures) {
+    return { allowed: false, reason: 'consecutive_failure_cap_reached' };
+  }
+
+  return { allowed: true, reason: 'allowed' };
+}

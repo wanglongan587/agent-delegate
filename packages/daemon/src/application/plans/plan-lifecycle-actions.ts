@@ -14,9 +14,11 @@ import {
   type Subtask,
   type SubtaskStatus,
 } from '@agent-delegate/contracts';
+import { getErrnoCode } from '../../domain/paths/state-paths-policy.js';
 import { computePausedSubtaskResumeTargets } from '../../domain/plan/dag-reducer.js';
 import { isPlanResolvedForDelivery } from '../../domain/plan/plan-readiness.js';
 import { DaemonServiceError } from '../../ports/service-errors.js';
+import { WorktreeManagerError } from '../../ports/workspace-vcs.js';
 import {
   parsePlanEntityId,
   type PlanServiceContext,
@@ -624,7 +626,23 @@ export async function cancelPlanImpl(
             );
           }
         } catch (err) {
-          rethrowWorktreeError(err);
+          const errno = getErrnoCode(err);
+          const isRecoverableCleanupFailure =
+            errno === 'EBUSY' ||
+            errno === 'EPERM' ||
+            errno === 'ENOTEMPTY' ||
+            errno === 'EACCES' ||
+            (err instanceof WorktreeManagerError && err.code === 'NOT_GIT_BOUND');
+          if (!isRecoverableCleanupFailure) {
+            rethrowWorktreeError(err);
+          }
+          if (ctx.worktreeSnapshotService !== undefined) {
+            ctx.worktreeSnapshotService.markPlanWorktreesState(
+              plan.workspaceId,
+              plan.id,
+              'abandoned',
+            );
+          }
         }
       } else if (!cleanupWorktrees && ctx.worktreeSnapshotService !== undefined) {
         await ctx.worktreeSnapshotService.enforceRollingRetentionLimit(

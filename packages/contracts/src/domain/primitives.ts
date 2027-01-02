@@ -151,10 +151,16 @@ export const IsoDateTimeSchema = IsoTimestampSchema;
 export type IsoDateTime = IsoTimestamp;
 
 /**
- * Strips a single optional trailing '/' from a validated repository-relative path.
+ * Strips an optional single trailing '/' and an optional single trailing '/**' recursive
+ * directory glob suffix from a validated repository-relative path so glob-style directory
+ * scopes (e.g. `packages/daemon/**`) share identical segment-boundary semantics with
+ * directory prefixes (`packages/daemon`).
  */
 export function normalizeAllowPath(rawPath: string): string {
-  return rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath;
+  const withoutSlash = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath;
+  return withoutSlash.length > 3 && withoutSlash.endsWith('/**')
+    ? withoutSlash.slice(0, -3)
+    : withoutSlash;
 }
 
 /**
@@ -235,7 +241,13 @@ export function isValidRelativeAllowPath(value: string): boolean {
     return false;
   }
   for (const seg of segments) {
-    if (seg.length === 0 || seg.trim().length === 0 || seg === '.' || seg === '..') {
+    if (
+      seg.length === 0 ||
+      seg.trim().length === 0 ||
+      seg === '.' ||
+      seg === '..' ||
+      seg === '**'
+    ) {
       return false;
     }
     const segNoIgnorable = stripHfsIgnorableChars(seg);
@@ -243,7 +255,8 @@ export function isValidRelativeAllowPath(value: string): boolean {
       segNoIgnorable.length === 0 ||
       segNoIgnorable.trim().length === 0 ||
       segNoIgnorable === '.' ||
-      segNoIgnorable === '..'
+      segNoIgnorable === '..' ||
+      segNoIgnorable === '**'
     ) {
       return false;
     }
