@@ -123,6 +123,17 @@ export class TurnSnapshotService {
       '-z',
       '-uall',
     ]);
+    if (statusRes.ok && statusRes.stdout.length === 0) {
+      const headTreeRes = await this.worktreeManager.runGit(realTargetDir, [
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        'HEAD^{tree}',
+      ]);
+      if (headTreeRes.ok && headTreeRes.stdout.trim().length > 0) {
+        return headTreeRes.stdout.trim();
+      }
+    }
     let untrackedCount = 0;
     let untrackedBytes = 0;
     let skipBulkUntracked = false;

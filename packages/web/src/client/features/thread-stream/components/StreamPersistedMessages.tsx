@@ -6,7 +6,7 @@ import type {
   RosterAgent,
 } from '@agent-delegate/contracts';
 import { RotateCcw, ShieldAlert } from 'lucide-react';
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, memo, type ReactElement } from 'react';
 import {
   adapterDisplayName,
   isUserStoppedReason,
@@ -73,7 +73,9 @@ interface StreamPersistedMessagesProps {
   ) => Promise<ComposerSubmitOutcome>;
 }
 
-export function StreamPersistedMessages(props: StreamPersistedMessagesProps): ReactElement {
+export const StreamPersistedMessages = memo(function StreamPersistedMessages(
+  props: StreamPersistedMessagesProps,
+): ReactElement {
   const {
     messages,
     activeChannel,
@@ -642,4 +644,4 @@ export function StreamPersistedMessages(props: StreamPersistedMessagesProps): Re
       })}
     </Fragment>
   );
-}
+});

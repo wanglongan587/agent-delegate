@@ -215,11 +215,28 @@ export function StreamLiveStreams(props: StreamLiveStreamsProps): ReactElement {
         }
 
         // P1：实时回合与已落定回合共用同一条 byline，身份不随落定跳变。
-        const liveBylineName =
-          liveChannelReceipt?.selectedRoleName ?? activeRole?.displayName ?? '智能体';
+        // 若重载导致实时路由回执缺失或回执引擎与当前流不一致，按匹配角色或真实引擎名展示，避免误归属。
+        const receiptMatchesStream =
+          liveChannelReceipt !== undefined &&
+          (stream.adapterId === undefined ||
+            liveChannelReceipt.selectedAdapterId === stream.adapterId);
+        const activeRoleMatchesStream =
+          activeRole !== undefined &&
+          (stream.adapterId === undefined || activeRole.adapterId === stream.adapterId);
+        const liveBylineName = receiptMatchesStream
+          ? liveChannelReceipt.selectedRoleName
+          : activeRoleMatchesStream
+            ? activeRole.displayName
+            : stream.adapterId !== undefined
+              ? formatEngineDisplayName(stream.adapterId)
+              : '智能体';
         const liveBylineMono = (
-          liveChannelReceipt?.selectedRoleMonogram ??
-          (liveChannelReceipt ? undefined : activeRole?.monogram) ??
+          (receiptMatchesStream ? liveChannelReceipt.selectedRoleMonogram : undefined) ??
+          (receiptMatchesStream
+            ? undefined
+            : activeRoleMatchesStream
+              ? activeRole.monogram
+              : undefined) ??
           liveBylineName.slice(0, 2)
         ).toUpperCase();
 

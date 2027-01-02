@@ -8,7 +8,13 @@ import type {
   RosterAgent,
   Workspace,
 } from '@agent-delegate/contracts';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import {
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+  useCallback,
+  useRef,
+} from 'react';
 import {
   defaultModelForEngine,
   selectAvailableEngine,
@@ -582,15 +588,54 @@ export function useCenterStreamActions(params: {
     }
   }
 
-  return {
+  const stableHandlersRef = useRef({
     handleOpenContentFile,
     handleFocusDiffFile,
-    handleOpenAllChanges,
+    handleRetryWithEngine,
     handleSendRegular,
+  });
+  stableHandlersRef.current = {
+    handleOpenContentFile,
+    handleFocusDiffFile,
+    handleRetryWithEngine,
+    handleSendRegular,
+  };
+
+  const stableOpenContentFile = useCallback(
+    (rawPath: string) => stableHandlersRef.current.handleOpenContentFile(rawPath),
+    [],
+  );
+  const stableFocusDiffFile = useCallback(
+    (filePath: string, context?: { readonly runId?: string; readonly subtaskId?: string }) =>
+      stableHandlersRef.current.handleFocusDiffFile(filePath, context),
+    [],
+  );
+  const stableRetryWithEngine = useCallback(
+    (message: Message, adapterId: AdapterId) =>
+      stableHandlersRef.current.handleRetryWithEngine(message, adapterId),
+    [],
+  );
+  const stableSendRegular = useCallback<typeof handleSendRegular>(
+    (content, mentionedAgentIds, mentionedSkillIds, images, options) =>
+      stableHandlersRef.current.handleSendRegular(
+        content,
+        mentionedAgentIds,
+        mentionedSkillIds,
+        images,
+        options,
+      ),
+    [],
+  );
+
+  return {
+    handleOpenContentFile: stableOpenContentFile,
+    handleFocusDiffFile: stableFocusDiffFile,
+    handleOpenAllChanges,
+    handleSendRegular: stableSendRegular,
     handleQueueMessage,
     handleSteerMessage,
     handleAbortRun,
-    handleRetryWithEngine,
+    handleRetryWithEngine: stableRetryWithEngine,
     handleQuickCreateChannel,
     handleApprovePlan,
     handleCancelAwaitingPlan,
