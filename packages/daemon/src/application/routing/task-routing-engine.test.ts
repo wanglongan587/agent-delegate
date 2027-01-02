@@ -198,6 +198,7 @@ function makeDriversModels(): DriversModelsResponse {
     ],
     magpieCatalog: {
       detected: true,
+      gatewayReachable: false,
       endpointUrl: 'http://127.0.0.1:28765/v1',
       models: [
         {
@@ -218,6 +219,8 @@ function makeDriversModels(): DriversModelsResponse {
         },
       ],
       routingGroups: ['group/dynamic'],
+      routingGroupDetails: [],
+      providers: [],
       accounts: [{ provider: 'antigravity', accountCount: 1, healthy: true }],
       doubleRoutingHint: '检测到 Magpie 路由组（group/dynamic）',
     },

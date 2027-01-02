@@ -11,11 +11,8 @@ import type { AgentDriverRegistryPort as DriverRegistry } from '../../ports/agen
 import type { DoctorReportSourcePort as DoctorService } from '../../ports/host-probe.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 import { probeAdapterEngineEntry } from './model-probe-engines.js';
-import {
-  probeAntigravityIntegration,
-  probeCursorIntegration,
-  probeMagpieCatalogIntegration,
-} from './model-probe-integrations.js';
+import { probeMagpieCatalogIntegration } from './magpie-catalog-probe.js';
+import { probeAntigravityIntegration, probeCursorIntegration } from './model-probe-integrations.js';
 import { type ProbeResolvedPaths, resolveModelProbePaths } from './model-probe-parsers.js';
 
 const DEFAULT_MODEL_PROBE_CACHE_TTL_MS = 120_000;
@@ -386,7 +383,11 @@ export class ModelProbeService {
         platform: this.platform,
         signal,
       }),
-      probeMagpieCatalogIntegration(workspacePath, paths),
+      probeMagpieCatalogIntegration(workspacePath, paths, {
+        fetchImpl: this.fetchImpl,
+        localProbeTimeoutMs: this.localProbeTimeoutMs,
+        signal,
+      }),
     ]);
 
     return DriversModelsResponseSchema.parse({
