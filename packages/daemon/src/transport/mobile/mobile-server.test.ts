@@ -17,6 +17,7 @@ import { MobileActionError, startMobileServer, type MobileServices } from './mob
 
 interface JsonResponse {
   readonly status: number;
+  readonly headers: http.IncomingHttpHeaders;
   readonly json: Record<string, unknown>;
   readonly text: string;
 }
@@ -61,7 +62,7 @@ function request(
           } catch {
             json = {};
           }
-          resolve({ status: res.statusCode ?? 0, json, text });
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, json, text });
         });
       },
     );
@@ -520,8 +521,14 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
     });
   });
 
-  it('页面可取到（无凭据），且页面不含外部资源', async () => {
+  it('页面可取到（无凭据），根路径 / 重定向至 /m，且页面不含外部资源', async () => {
     await withServer({}, async ({ origin }) => {
+      const rootRedirect = await request(origin, { method: 'GET', path: '/' });
+      assert.equal(rootRedirect.status, 302);
+      assert.equal(rootRedirect.headers.location, '/m');
+      assert.equal(rootRedirect.headers['cache-control'], 'no-store');
+      assert.equal(rootRedirect.headers['x-content-type-options'], 'nosniff');
+
       const page = await request(origin, { method: 'GET', path: '/m' });
       assert.equal(page.status, 200);
       assert.match(page.text, /配对码/);

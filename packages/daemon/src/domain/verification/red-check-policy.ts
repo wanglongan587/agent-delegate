@@ -2,6 +2,8 @@ import type { VerificationGateStatus, VerificationTaskKind } from '@agent-delega
 
 const SYNTAX_RE =
   /\b(?:SyntaxError|ParseError|IndentationError)\b|Unterminated string|Unexpected token|ERR_INVALID_CONFIG|error: could not parse|failed to parse|Unknown option/i;
+const MISSING_TEST_FILE_RE =
+  /Could not find ['"`][^'"`\r\n]+['"`]|ENOENT:\s*no such file or directory|No such file or directory|no test files?(?: were)? found|test file .* not found/i;
 const MISSING_RE =
   /Cannot find module|ERR_MODULE_NOT_FOUND|TS2307|error\[E0432\]|ModuleNotFoundError|ImportError|Cannot find package/i;
 
@@ -51,6 +53,11 @@ export function evaluateRedCheckOutcome(input: {
     return res('failed', 'Red Check command failed to complete with an exit code.');
   if (SYNTAX_RE.test(input.outputTail))
     return res('failed', 'Red Check collapsed due to test syntax or configuration error.');
+  if (MISSING_TEST_FILE_RE.test(input.outputTail))
+    return res(
+      'failed',
+      'Red Check collapsed because the target test file could not be found in the base snapshot.',
+    );
   if (MISSING_RE.test(input.outputTail)) {
     if (input.taskKind === 'bugfix')
       return res(

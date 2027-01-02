@@ -358,6 +358,11 @@ export function ModelTeamSetup({
         'direct_specialist',
         true,
       );
+      const magpieDetected = Boolean(
+        driversModels?.magpieCatalog?.detected &&
+        driversModels.magpieCatalog.endpointUrl &&
+        driversModels.magpieCatalog.models.some((m) => !m.isRoutingGroup),
+      );
       await saveActiveRoutingGroup({
         workspaceId,
         name: '两组模型分工',
@@ -367,7 +372,7 @@ export function ModelTeamSetup({
         candidateRolePoolIds: workers,
         rules,
         classifierConfig: {
-          mode: 'cli_rpc',
+          mode: magpieDetected ? 'auto_fast' : 'cli_rpc',
           model: null,
           confidenceThreshold: 0.45,
           sources: [...roles.values()].map((a) => ({

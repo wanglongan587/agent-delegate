@@ -2,6 +2,7 @@ import {
   type DoctorReport,
   DoctorReportSchema,
   DoctorScanRequestSchema,
+  type MobileGatewayStatus,
   type QuotaSnapshot,
   RuntimeStatusResponseSchema,
 } from '@agent-delegate/contracts';
@@ -19,6 +20,7 @@ export interface DoctorRouteDeps {
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
   readonly getLatestSeqId?: () => number;
   readonly getActivePlanRunsCount?: () => number;
+  readonly getMobileGatewayStatus?: () => MobileGatewayStatus | null;
   readonly smallBodyMaxBytes?: number;
   readonly defaultScanTimeoutMs?: number;
   readonly onDoctorReportReady?: (report: DoctorReport) => Promise<void> | void;
@@ -145,6 +147,7 @@ function buildRuntimeStatusHandler(deps: DoctorRouteDeps): DaemonRouteHandler {
     };
     const latestSeqId = deps.getLatestSeqId ? deps.getLatestSeqId() : 0;
     const activePlanRuns = deps.getActivePlanRunsCount ? deps.getActivePlanRunsCount() : undefined;
+    const mobileGateway = deps.getMobileGatewayStatus ? deps.getMobileGatewayStatus() : undefined;
 
     ctx.sendJson(
       200,
@@ -156,6 +159,7 @@ function buildRuntimeStatusHandler(deps: DoctorRouteDeps): DaemonRouteHandler {
         usage: summary.usage,
         latestSeqId,
         ...(activePlanRuns !== undefined ? { activePlanRuns } : {}),
+        ...(mobileGateway !== undefined ? { mobileGateway } : {}),
       }),
     );
   };

@@ -179,7 +179,7 @@ export interface AppStoreActions {
   ): Promise<RollbackRoutingGroupResponse>;
   applyRecommendedTeam(workspaceId?: string | null): Promise<ApplyRecommendedTeamResponse>;
   openRoutingStudio(): void;
-  setAssetsInitialTab(tab: 'all' | 'routing' | 'memory'): void;
+  setAssetsInitialTab(tab: 'all' | 'routing' | 'memory' | 'lessons'): void;
   clearChannelRoutingReceipt(channelId: string): void;
   initPresets(input?: InitPresetsInput): Promise<void>;
   createSkill(input: CreateSkillInput): Promise<void>;

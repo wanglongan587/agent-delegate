@@ -17,6 +17,7 @@ export function TeamQuickSetupCard({
   compactOnly = false,
 }: TeamQuickSetupCardProps): ReactElement {
   const doctorReport = useAppStore((s) => s.doctorReport);
+  const driversModels = useAppStore((s) => s.driversModels);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const activeRoutingGroupByScope = useAppStore((s) => s.activeRoutingGroupByScope);
   const loadActiveRoutingGroup = useAppStore((s) => s.loadActiveRoutingGroup);
@@ -67,6 +68,9 @@ export function TeamQuickSetupCard({
   }, [activeGroup, rosterAgents, plannerCandidates]);
 
   const enabledRuleCount = activeGroup?.rules.filter((r) => r.enabled).length ?? 0;
+  const magpieModelCount =
+    driversModels?.magpieCatalog?.detected === true ? driversModels.magpieCatalog.models.length : 0;
+  const magpieReady = magpieModelCount > 0 && Boolean(driversModels?.magpieCatalog?.endpointUrl);
 
   const handleQuickApplyNl = async (): Promise<void> => {
     const instr = nlDraft.trim();
@@ -215,8 +219,12 @@ export function TeamQuickSetupCard({
                 日常任务自动分工。可单独调整设计、复核和测试模型。
               </p>
             </div>
-            <Badge variant={persisted ? 'success' : 'default'}>
-              {persisted ? `已启用 ${enabledRuleCount} 条规则` : '未启用自动路由'}
+            <Badge variant={persisted ? 'success' : magpieReady ? 'info' : 'default'}>
+              {persisted
+                ? `已启用 ${enabledRuleCount} 条规则${activeGroup?.classifierConfig.mode === 'auto_fast' ? ' · Magpie 快筛就绪' : ''}`
+                : magpieReady
+                  ? `已检出 Magpie（${magpieModelCount} 模型）· 待确认启用`
+                  : '未启用自动路由'}
             </Badge>
           </div>
 

@@ -118,6 +118,23 @@ describe('domain/verification policies', () => {
     r('feature', 1, "Cannot find module './typo.js'", 'failed', /unresolved/, ['src/f.ts']);
     r('feature', 1, 'TS2307: Cannot find module "./x"', 'failed', /unresolved/);
     r('feature', 1, 'TS2307: Cannot find module "./x"', 'failed', /unresolved/, []);
+    r(
+      'bugfix',
+      1,
+      "Could not find 'test/fake-green.test.js'",
+      'failed',
+      /test file could not be found/,
+    );
+    r(
+      'feature',
+      1,
+      "Could not find 'test/fake-green.test.js'",
+      'failed',
+      /test file could not be found/,
+      ['src/new.js'],
+    );
+    r('bugfix', 1, 'ENOENT: no such file or directory', 'failed', /test file could not be found/);
+    r('feature', 1, 'no test files found', 'failed', /test file could not be found/);
     r('bugfix', 1, 'AssertionError: 1 != 2', 'passed', /failed as expected/);
   });
 

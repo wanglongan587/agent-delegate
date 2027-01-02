@@ -15,7 +15,7 @@ import type {
 } from '@agent-delegate/contracts';
 import { RoutingGroupEditor } from './RoutingGroupEditor.js';
 import { reconcileDryRunReceiptWithDraftGroup } from './routing-group-helpers.js';
-import { MemoryRulesView, TaskRoutingReceiptBar } from './index.js';
+import { MemoryRulesView, TaskRoutingReceiptBar, TeamQuickSetupCard } from './index.js';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog.js';
 import { UnifiedComposer } from '../composer/index.js';
 import { ApiClient } from '../../shared/api/api-client.js';
@@ -1763,6 +1763,131 @@ describe('M4 Task Routing Workbench, QuickRoleDrawer, Composer Auto-Routing & Ta
       await flush(10);
       const modalAfterSave = globalThis.document.querySelector('.df-theater-modal');
       assert.ok(modalAfterSave?.querySelector('[data-node-id="cr"].is-review'));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('BUG-06: TeamQuickSetupCard surfaces Magpie detection and ModelTeamSetup saves classifierConfig.mode=auto_fast when Magpie is detected', async () => {
+    const dom = await createDomCtx();
+    const savedBodies: Array<Record<string, unknown>> = [];
+    const createdRoles: RosterAgent[] = [];
+    const mockFetch = async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? 'GET';
+      if (url.includes('/api/roster-agents') && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        const ag = {
+          id: `ag_mag_${createdRoles.length + 1}`,
+          displayName: String(body['displayName'] ?? 'Role'),
+          avatar: null,
+          monogram: 'MR',
+          domain: 'engineering',
+          canDelegate: Boolean(body['canDelegate']),
+          specialtySummary: '',
+          permissionMode: String(body['permissionMode'] ?? 'workspace_write'),
+          executionTarget: 'headless_cli',
+          adapterId: String(body['adapterId'] ?? 'codex'),
+          model: (body['model'] as string | null) ?? null,
+          reasoningEffort: 'medium',
+          personaPrompt: '',
+          skillIds: [],
+          mcpRefs: [],
+          memoPath: null,
+          defaultTrustMode: 'sandbox_smart',
+          defaultStance: 'neutral',
+          isBuiltinPreset: false,
+          enabled: true,
+          createdAt: '2026-12-24T00:00:00.000Z',
+          updatedAt: '2026-12-24T00:00:00.000Z',
+        } as unknown as RosterAgent;
+        createdRoles.push(ag);
+        return makeJsonResponse(201, { agent: ag });
+      }
+      if (url.includes('/api/routing-groups/active') && method === 'PUT') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        savedBodies.push(body);
+        return makeJsonResponse(200, {
+          persisted: true,
+          group: {
+            id: 'rg_mag_1',
+            workspaceId: null,
+            name: body['name'],
+            note: body['note'] ?? '',
+            mainPlannerRoleId: body['mainPlannerRoleId'],
+            fallbackPlannerRoleIds: body['fallbackPlannerRoleIds'] ?? [],
+            candidateRolePoolIds: body['candidateRolePoolIds'] ?? [],
+            rules: body['rules'] ?? [],
+            classifierConfig: body['classifierConfig'],
+            revision: 1,
+            updatedAt: '2026-12-24T00:00:00.000Z',
+          },
+        });
+      }
+      return makeJsonResponse(200, {
+        persisted: false,
+        group: {
+          id: 'rg_default',
+          workspaceId: null,
+          name: 'Default',
+          note: '',
+          mainPlannerRoleId: '',
+          fallbackPlannerRoleIds: [],
+          candidateRolePoolIds: [],
+          rules: [],
+          classifierConfig: { mode: 'cli_rpc', model: null, confidenceThreshold: 0.45 },
+          revision: 0,
+          updatedAt: '2026-12-24T00:00:00.000Z',
+        },
+      });
+    };
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_magpie',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      authStatus: 'authenticated',
+      rosterAgents: [],
+      driversModels: {
+        engines: [
+          {
+            adapterId: 'codex',
+            installed: true,
+            authStatus: 'authenticated',
+            defaultModel: 'gpt-5.3-codex',
+            models: ['gpt-5.3-codex'],
+            supportedEfforts: ['low', 'medium', 'high'],
+          },
+          {
+            adapterId: 'pi',
+            installed: true,
+            authStatus: 'authenticated',
+            defaultModel: 'deepseek-flash',
+            models: ['deepseek-flash'],
+            supportedEfforts: ['low', 'medium', 'high'],
+          },
+        ],
+        magpieCatalog: {
+          detected: true,
+          endpointUrl: 'http://127.0.0.1:3425/v1',
+          models: [{ id: 'deepseek-flash', provider: 'deepseek', isRoutingGroup: false }],
+        },
+      } as unknown as DriversModelsResponse,
+    });
+    try {
+      await dom.render(createElement(TeamQuickSetupCard, { workspaceId: null }));
+      assert.match(dom.container.textContent ?? '', /已检出 Magpie（1 模型）· 待确认启用/);
+
+      const confirmBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('确认分工'),
+      );
+      assert.ok(confirmBtn !== undefined);
+      await dom.click(confirmBtn);
+      assert.equal(savedBodies.length, 1);
+      const savedClassifier = savedBodies[0]?.['classifierConfig'] as { mode?: string } | undefined;
+      assert.equal(savedClassifier?.mode, 'auto_fast');
     } finally {
       await dom.cleanup();
     }

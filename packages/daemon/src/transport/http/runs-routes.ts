@@ -39,6 +39,8 @@ export interface RunsRouteDeps {
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
   readonly getLatestSeqId?: () => number;
   readonly getActivePlanRunsCount?: () => number;
+  readonly getMobileGatewayStatus?: () =>
+    import('@agent-delegate/contracts').MobileGatewayStatus | null;
   readonly eventsLogRepo?: Pick<EventsLogRepository, 'listByRunId'>;
   readonly messagesRepo?: Pick<MessagesRepository, 'findById'>;
   readonly processRunsRepo?: Pick<ProcessRunsRepository, 'findById'>;
@@ -272,7 +274,15 @@ function buildResolvePermissionHandler(deps: RunsRouteDeps): DaemonRouteHandler 
     if (requestId === undefined || requestId.trim().length === 0) {
       throw new HttpRequestError(404, 'PERMISSION_NOT_FOUND', 'Missing permission request id.');
     }
-    const result = deps.runs.resolvePermission(requestId, parsed.data.decision, parsed.data.reason);
+    let result: ReturnType<RunsRouteDeps['runs']['resolvePermission']>;
+    try {
+      result = deps.runs.resolvePermission(requestId, parsed.data.decision, parsed.data.reason);
+    } catch (err) {
+      if (err instanceof DriverRunServiceError && err.code === 'DECISION_NOT_ALLOWED') {
+        throw new HttpRequestError(400, err.code, err.message);
+      }
+      throw err;
+    }
     if (result.status === 'not_found') {
       throw new HttpRequestError(
         404,

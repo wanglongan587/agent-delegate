@@ -11,6 +11,7 @@ import {
   formatAllowPathOverlap,
   formatSerializationGuidance,
 } from './allow-path-overlap.js';
+import { validateSubtaskDag } from './dag-validation.js';
 
 describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
   it('完全相同的路径算重叠', () => {
@@ -275,6 +276,44 @@ describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
     ]);
     assert.equal(barrelGuidance.length, 1);
     assert.equal(barrelGuidance[0]?.kind, 'barrel_index');
+
+    const jsBarrelGuidance = findSerializationGuidance([
+      { id: 'st_j1', allowPaths: ['src/index.js'] },
+      { id: 'st_j2', allowPaths: ['src/index.js'] },
+    ]);
+    assert.equal(jsBarrelGuidance.length, 1);
+    assert.equal(jsBarrelGuidance[0]?.kind, 'barrel_index');
+    assert.match(jsBarrelGuidance[0]?.guidance ?? '', /dependsOn/);
+
+    const pkgJsonGuidance = findSerializationGuidance([
+      { id: 'st_p1', allowPaths: ['package.json'] },
+      { id: 'st_p2', allowPaths: ['package.json'] },
+    ]);
+    assert.equal(pkgJsonGuidance.length, 1);
+    assert.equal(pkgJsonGuidance[0]?.kind, 'manifest');
+    assert.match(pkgJsonGuidance[0]?.guidance ?? '', /dependsOn/);
+
+    // validateSubtaskDag directly rejects parallel empty allowPaths: [] and chokepoint collisions
+    const emptyParallel = validateSubtaskDag([
+      { id: 'st_a', dependsOn: [], allowPaths: [] },
+      { id: 'st_b', dependsOn: [], allowPaths: [] },
+    ]);
+    assert.equal(emptyParallel.ok, false);
+    if (!emptyParallel.ok) {
+      assert.equal(emptyParallel.reason, 'allow_paths_overlap');
+      assert.match(emptyParallel.message, /allowPaths: \[\]/);
+    }
+
+    const pkgParallel = validateSubtaskDag([
+      { id: 'st_c1', dependsOn: [], allowPaths: ['package.json'] },
+      { id: 'st_c2', dependsOn: [], allowPaths: ['package.json'] },
+    ]);
+    assert.equal(pkgParallel.ok, false);
+    if (!pkgParallel.ok) {
+      assert.equal(pkgParallel.reason, 'allow_paths_overlap');
+      assert.equal(pkgParallel.serializationGuidance?.length, 1);
+      assert.equal(pkgParallel.serializationGuidance?.[0]?.kind, 'manifest');
+    }
 
     // Serialized subtasks (dependsOn) emit zero serialization guidance
     assert.deepEqual(

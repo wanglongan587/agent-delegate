@@ -1045,6 +1045,41 @@ describe('Wave B7 · SettingsView, EnginesView, GeneralView & engineConsequences
       // On non-macOS Node/happy-dom, shortcuts must use Ctrl+ instead of hardcoded ⌘
       assert.ok(dom.container.querySelector('[data-shortcut="Ctrl+K"]'));
       assert.ok(dom.container.querySelector('[data-shortcut="Ctrl+Enter"]'));
+
+      // BUG-04: GeneralView surfaces active mobile gateway URL, one-time pairing code & TLS fingerprint
+      await act(async () => {
+        useAppStore.setState({
+          runtimeStatus: {
+            host: '127.0.0.1',
+            port: 43123,
+            activeRuns: 0,
+            pendingPermissions: 0,
+            mobileGateway: {
+              enabled: true,
+              origin: 'https://127.0.0.1:4443',
+              url: 'https://127.0.0.1:4443/m',
+              pairingCode: 'PAIR7890',
+              pairingExpiresAtMs: Date.now() + 600_000,
+              fingerprintSha256: 'AA:BB:CC:DD',
+              startedAt: '2026-12-30T10:00:00.000Z',
+            },
+          } as unknown as RuntimeStatusResponse,
+        });
+        await flush();
+      });
+      assert.ok(dom.container.querySelector('[data-testid="mobile-gateway-section"]') !== null);
+      assert.match(
+        dom.container.querySelector('[data-testid="mobile-gateway-url"]')?.textContent ?? '',
+        /https:\/\/127\.0\.0\.1:4443\/m/,
+      );
+      assert.equal(
+        dom.container.querySelector('[data-testid="mobile-pairing-code"]')?.textContent,
+        'PAIR7890',
+      );
+      assert.equal(
+        dom.container.querySelector('[data-testid="mobile-tls-fingerprint"]')?.textContent,
+        'AA:BB:CC:DD',
+      );
     } finally {
       await dom.cleanup();
     }

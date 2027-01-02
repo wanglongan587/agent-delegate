@@ -274,7 +274,11 @@ describe('M5 ① 提案被拦卡', () => {
     const plan = { id: 'p', title: 'P', summary: 'S', status: 'awaiting_approval' };
     const sub = { id: 's', title: 'U', dependsOn: [], allowPaths: [], verifyCommand: 'pnpm test' };
     const c1 = { id: 'c', title: 'S', sourceMessageIds: [2], agreedDecisions: ['Keep pure'] };
-    const c2 = { acceptanceCriteria: ['Return 400 [#2]'], excludedScope: ['No cache'] };
+    const c2 = {
+      acceptanceCriteria: ['Return 400 (#2)'],
+      clauses: [{ id: 'cl_1', kind: 'acceptance', text: 'Return 400 (#2)', sourceMessageIds: [2] }],
+      excludedScope: ['No cache'],
+    };
     const rosterMap = new Map<string, C.RosterAgent>();
     const ap = { plan, subtasks: [sub], rosterMap, requirementCard: { ...c1, ...c2 } };
     const rPlan = { ...plan, status: 'running', approvedAt: '2026-12-30T00:00:00.000Z' };
@@ -283,6 +287,11 @@ describe('M5 ① 提案被拦卡', () => {
       await dom.render(createElement(PlanApprovalCard, ap as never));
       const cardText = dom.container.querySelector('.plan-restatement-card')?.textContent ?? '';
       assert.match(cardText, /开工前契约复述与删改确认.*Keep pure.*Return 400.*#2.*No cache/);
+      assert.equal(
+        cardText.includes('(#2) #2'),
+        false,
+        'UX-05: must not duplicate #msgId badge when already present in criterion text',
+      );
       assert.match(cardText, /pnpm test/);
       for (const hasPendingPermission of [false, true]) {
         const dl = {

@@ -34,6 +34,7 @@ import {
   renderRequirementCardMarkdown,
   type RequirementCardExtractionResult,
 } from './requirement-card-extraction.js';
+import { extractDeterministicStructuredFields } from './requirement-card-structured-fallback.js';
 import { DaemonServiceError, isSqliteForeignKeyError } from '../../ports/service-errors.js';
 import type { GroupService } from './group-service.js';
 
@@ -454,14 +455,19 @@ export class RequirementCardService {
       );
     }
 
+    const deterministic = extractDeterministicStructuredFields(baseline.messages);
+    const mergedSourceMessageIds = [
+      ...new Set([...baseline.sourceMessageIds, ...deterministic.sourceMessageIds]),
+    ].sort((a, b) => a - b);
+
     const mergedUnresolved =
       extracted !== null
         ? mergeUniqueRequirementList(baseline.unresolved, extracted.unresolved)
         : baseline.unresolved;
-    const mergedPaths =
-      extracted !== null
-        ? mergeUniqueRequirementList(baseline.relatedCodePaths, extracted.relatedCodePaths)
-        : baseline.relatedCodePaths;
+    const mergedPaths = mergeUniqueRequirementList(
+      mergeUniqueRequirementList(baseline.relatedCodePaths, deterministic.relatedCodePaths),
+      extracted?.relatedCodePaths ?? [],
+    );
 
     const cappedUnresolved = capRequirementCardList(
       mergedUnresolved,
@@ -474,16 +480,26 @@ export class RequirementCardService {
       (extra) => `（另有 ${extra} 个相关路径未列出）`,
     );
 
-    const agreedDecisions = extracted !== null ? [...extracted.agreedDecisions] : [];
-    const acceptanceCriteria =
-      extracted?.acceptanceCriteria !== undefined ? [...extracted.acceptanceCriteria] : [];
-    const excludedScope = extracted !== null ? [...extracted.excludedScope] : [];
+    const agreedDecisions = mergeUniqueRequirementList(
+      extracted?.agreedDecisions ?? [],
+      deterministic.agreedDecisions,
+    );
+    const acceptanceCriteria = mergeUniqueRequirementList(
+      extracted?.acceptanceCriteria ?? [],
+      deterministic.acceptanceCriteria,
+    );
+    const excludedScope = mergeUniqueRequirementList(
+      extracted?.excludedScope ?? [],
+      deterministic.excludedScope,
+    );
     const clauses = buildRequirementClauses({
       agreedDecisions,
       acceptanceCriteria,
       excludedScope,
-      ...(extracted?.clauses !== undefined ? { clauses: extracted.clauses } : {}),
-      defaultMessageIds: baseline.sourceMessageIds,
+      ...(extracted?.clauses !== undefined && extracted.clauses.length > 0
+        ? { clauses: extracted.clauses }
+        : {}),
+      defaultMessageIds: mergedSourceMessageIds,
     });
 
     try {
@@ -491,9 +507,10 @@ export class RequirementCardService {
         id: `card_${this.idGenerator()}`,
         workspaceId: baseline.channel.workspaceId,
         sourceGroupRoomId: baseline.channel.id,
-        sourceMessageIds: [...baseline.sourceMessageIds],
+        sourceMessageIds: mergedSourceMessageIds,
         title: baseline.channel.title,
-        backgroundGoal: extracted?.backgroundGoal ?? baseline.backgroundGoal,
+        backgroundGoal:
+          extracted?.backgroundGoal ?? deterministic.backgroundGoal ?? baseline.backgroundGoal,
         agreedDecisions,
         acceptanceCriteria,
         excludedScope,
@@ -548,9 +565,10 @@ export class RequirementCardService {
     const members = this.enabledMembers(card.sourceGroupRoomId);
     const leadId = members.find((m) => m.enabled)?.rosterAgentId ?? null;
 
+    const handoffTitle = card.title.startsWith('规划 · ') ? card.title : `规划 · ${card.title}`;
     const channel = this.options.groups.createChannel(card.workspaceId, {
       type: 'planner',
-      title: card.title,
+      title: handoffTitle,
       plannerAgentId: leadId,
     });
 

@@ -638,6 +638,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     awaitStartupRebind: async () => {
       await startupRebindPromise;
     },
+    ...(ctx.getMobileGatewayStatus !== undefined
+      ? { getMobileGatewayStatus: ctx.getMobileGatewayStatus }
+      : {}),
     disposeIdleWorktreeSessions,
   });
 
@@ -701,11 +704,13 @@ export function m5ConfigureServer(
   ctx: DaemonServeConfigureContext,
 ) => DaemonServeConfigureResult & { readonly bundle: M5RuntimeBundle } {
   return (ctx) => {
+    let mobileGatewayStatus: import('@agent-delegate/contracts').MobileGatewayStatus | null = null;
     const bundle = configureM5Server({
       ...options,
       ...ctx,
       env: options.env ?? process.env,
       baseUrlGetter: () => ctx.server.address?.baseUrl ?? '',
+      getMobileGatewayStatus: () => mobileGatewayStatus,
     });
     let mobile: RunningMobileServer | null = null;
     const env = options.env ?? process.env;
@@ -728,7 +733,15 @@ export function m5ConfigureServer(
         }
         await bundle.channelQueue.startDrainAfterListen();
         if (env['AGENT_DELEGATE_MOBILE'] === '1') {
-          mobile = await startMobileSurface({ bundle, env, daemonToken: ctx.daemonToken });
+          mobile = await startMobileSurface({
+            bundle,
+            env,
+            daemonToken: ctx.daemonToken,
+            statePaths: ctx.paths,
+            onMobileStatusChange: (status) => {
+              mobileGatewayStatus = status;
+            },
+          });
         }
       },
       prepareShutdown: () => bundle.channelQueue.pauseForShutdown(),

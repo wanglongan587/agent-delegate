@@ -247,6 +247,18 @@ describe('M1 hunk review contract (07 §7)', { timeout: 240_000 }, () => {
         { decision: 'rejected' },
       );
 
+      // BUG-09: 非法 :hunkId（非 base64url 字符或解码含控制字符）必须返回 400 VALIDATION_ERROR
+      for (const badHunkId of ['legacy-.env.qa-0', 'invalid!!!hunk', 'A']) {
+        const badRes = await m3Api<ApiErrorBody>(
+          handle,
+          'POST',
+          `/api/plans/${p1.plan.id}/hunks/${encodeURIComponent(badHunkId)}/decision`,
+          { decision: 'accepted' },
+        );
+        assert.equal(badRes.status, 400, `expected 400 for bad hunkId ${badHunkId}`);
+        assert.equal(badRes.body.code, 'VALIDATION_ERROR');
+      }
+
       // P2-1：批量接受标记服务端持久化（viaBulk），/review 返回 bulkAccepted，刷新/重进不丢失。
       await m3Api<unknown>(
         handle,

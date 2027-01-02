@@ -5,6 +5,7 @@ coverage/
 .cache/
 pnpm-lock.yaml
 packages/desktop/src-tauri/target/
+packages/desktop/src-tauri/gen/schemas/
 packages/desktop/staging/
 tooling/prototype/
 packages/contracts/openapi.snapshot.json

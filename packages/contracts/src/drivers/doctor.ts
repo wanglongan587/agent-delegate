@@ -45,6 +45,19 @@ export const DoctorHostInfoSchema = z.object({
 });
 export type DoctorHostInfo = z.infer<typeof DoctorHostInfoSchema>;
 
+export const DoctorControlProbeResultSchema = z.object({
+  id: NonEmptyStringSchema,
+  ok: z.boolean(),
+  detail: z.string(),
+});
+export type DoctorControlProbeResult = z.infer<typeof DoctorControlProbeResultSchema>;
+
+export const DoctorControlProbesReportSchema = z.object({
+  ok: z.boolean(),
+  probes: z.array(DoctorControlProbeResultSchema),
+});
+export type DoctorControlProbesReport = z.infer<typeof DoctorControlProbesReportSchema>;
+
 export const DoctorReportSchema = z.object({
   ok: z.boolean(),
   scannedAt: IsoTimestampSchema,
@@ -56,6 +69,7 @@ export const DoctorReportSchema = z.object({
   adapters: z.array(AdapterDoctorStatusSchema),
   readyAdapterCount: NonNegativeSafeIntSchema.optional(),
   totalAdapterCount: NonNegativeSafeIntSchema.optional(),
+  controlProbes: DoctorControlProbesReportSchema.optional(),
 });
 export type DoctorReport = z.infer<typeof DoctorReportSchema>;
 

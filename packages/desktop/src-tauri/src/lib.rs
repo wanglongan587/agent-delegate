@@ -14,7 +14,7 @@ use commands::{
 };
 use daemon_manager::DaemonManager;
 use instance_lock::{DesktopInstanceLock, InstanceLockOutcome};
-use spawn_paths::resolve_state_dir;
+use spawn_paths::{resolve_isolated_webview2_user_data_folder, resolve_state_dir};
 use window_focus::focus_existing_desktop_window;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -56,6 +56,18 @@ pub fn run() {
             std::process::exit(1);
         }
     };
+
+    if let Some(webview2_dir) = resolve_isolated_webview2_user_data_folder(&state_dir) {
+        if let Err(err) = std::fs::create_dir_all(&webview2_dir) {
+            eprintln!(
+                "[agent-delegate-desktop] warning: failed to create isolated WebView2 user data folder {}: {}",
+                webview2_dir.display(),
+                err
+            );
+        } else {
+            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &webview2_dir);
+        }
+    }
 
     let state_dir_for_setup = state_dir.clone();
     let mut lock_opt = Some(instance_lock);

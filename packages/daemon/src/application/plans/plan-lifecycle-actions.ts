@@ -653,34 +653,81 @@ export async function cancelPlanImpl(
       }
 
       const timestamp = ctx.now();
-      const { updatedPlan, cancelledSubtasks, updatedChannel } = ctx.store.withTransaction(() => {
-        const nextPlan =
-          ctx.executionPlansRepo.update(plan.id, {
-            status: 'cancelled',
-            updatedAt: timestamp,
-          }) ?? plan;
-
-        const changed: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
-        for (const st of ctx.subtasksRepo.listByPlan(plan.id)) {
-          if (st.status !== 'merged' && st.status !== 'cancelled') {
-            const updatedSt = ctx.subtasksRepo.update(st.id, {
+      const { updatedPlan, cancelledSubtasks, updatedChannel, cancelledFusePerms } =
+        ctx.store.withTransaction(() => {
+          const nextPlan =
+            ctx.executionPlansRepo.update(plan.id, {
               status: 'cancelled',
               updatedAt: timestamp,
-            });
-            if (updatedSt !== null) {
-              changed.push({ previousStatus: st.status, subtask: updatedSt });
+            }) ?? plan;
+
+          const changed: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+          for (const st of ctx.subtasksRepo.listByPlan(plan.id)) {
+            if (st.status !== 'merged' && st.status !== 'cancelled') {
+              const updatedSt = ctx.subtasksRepo.update(st.id, {
+                status: 'cancelled',
+                updatedAt: timestamp,
+              });
+              if (updatedSt !== null) {
+                changed.push({ previousStatus: st.status, subtask: updatedSt });
+              }
             }
           }
-        }
 
-        const ch = ctx.channelsRepo.findById(plan.plannerChannelId);
-        const nextChannel =
-          ch !== null && ch.type === 'planner' && ch.activePlanId === plan.id
-            ? ctx.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: timestamp })
-            : null;
+          const ch = ctx.channelsRepo.findById(plan.plannerChannelId);
+          const nextChannel =
+            ch !== null && ch.type === 'planner' && ch.activePlanId === plan.id
+              ? ctx.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: timestamp })
+              : null;
 
-        return { updatedPlan: nextPlan, cancelledSubtasks: changed, updatedChannel: nextChannel };
-      });
+          const cancelledFusePerms: Array<{
+            readonly id: string;
+            readonly runId: string;
+            readonly sessionId: string;
+          }> = [];
+          if (ctx.permissionRequestsRepo !== undefined) {
+            for (const perm of ctx.permissionRequestsRepo.list({
+              status: 'pending',
+              sessionId: `fuse_${plan.id}`,
+            })) {
+              if (perm.toolName !== 'high_risk_diff_fuse') continue;
+              const out = ctx.permissionRequestsRepo.resolve(perm.id, {
+                decision: 'deny',
+                resolutionReason: reason ?? 'Plan cancelled.',
+                resolvedAt: timestamp,
+              });
+              if (out.outcome === 'resolved') {
+                cancelledFusePerms.push({
+                  id: out.request.id,
+                  runId: out.request.runId,
+                  sessionId: out.request.sessionId,
+                });
+              }
+            }
+          }
+
+          return {
+            updatedPlan: nextPlan,
+            cancelledSubtasks: changed,
+            updatedChannel: nextChannel,
+            cancelledFusePerms,
+          };
+        });
+
+      for (const perm of cancelledFusePerms) {
+        ctx.eventBus.publishCanonicalAgentEvent(
+          {
+            type: 'permission_resolved',
+            runId: perm.runId,
+            sessionId: perm.sessionId,
+            timestamp,
+            requestId: perm.id,
+            decision: 'deny',
+            reason: reason ?? 'Plan cancelled.',
+          },
+          { workspace_id: updatedPlan.workspaceId, channel_id: updatedPlan.plannerChannelId },
+        );
+      }
 
       for (const item of cancelledSubtasks) {
         ctx.eventBus.publish({

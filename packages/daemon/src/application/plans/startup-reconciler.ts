@@ -70,6 +70,7 @@ export interface ReconcilePlansOnStartupOptions {
 
 export interface ReconcilePendingPermissionsOnStartupOptions {
   readonly permissionRequestsRepo: PermissionRequestsRepository;
+  readonly executionPlansRepo?: ExecutionPlansRepository;
   readonly processRunsRepo?: ProcessRunsRepository;
   readonly eventBus?: Pick<EventBus, 'publish'>;
   readonly now?: () => string;
@@ -77,6 +78,8 @@ export interface ReconcilePendingPermissionsOnStartupOptions {
    * When true, EVERY persisted pending request is expired regardless of a linked process row. Used at
    * daemon startup AFTER orphan reconciliation: no in-memory waiter can exist in a fresh daemon, so a
    * leftover card must never look answerable (Pi RPC dialogs die with their process).
+   * Persistent plan-level `high_risk_diff_fuse` permissions are preserved while their linked plan is
+   * still non-terminal so Inbox sign-off cards survive restarts.
    */
   readonly expireAll?: boolean;
 }
@@ -350,6 +353,20 @@ export function reconcilePendingPermissionsOnStartup(
   const expireTs = nowFn();
 
   for (const perm of pendingPermissions) {
+    if (perm.toolName === 'high_risk_diff_fuse') {
+      const fusePlanId =
+        perm.runId.startsWith('fuse_') && perm.runId.length > 5 ? perm.runId.slice(5) : null;
+      const linkedPlan =
+        fusePlanId !== null && options.executionPlansRepo !== undefined
+          ? options.executionPlansRepo.findById(fusePlanId)
+          : null;
+      const planStillOpen =
+        options.executionPlansRepo === undefined ||
+        (linkedPlan !== null && !isPlanTerminalStatus(linkedPlan.status));
+      if (planStillOpen) {
+        continue;
+      }
+    }
     const linkedProcess =
       perm.processRunId !== null && options.processRunsRepo !== undefined
         ? options.processRunsRepo.findById(perm.processRunId)

@@ -134,15 +134,21 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
     const resolved = lifecycle?.status === 'resolved';
     const pendingSubmit = lifecycle?.status === 'pending_submit';
     const disabled = isBusy || expired || resolved || pendingSubmit;
+    const isHighRiskFuse = perm.toolName === 'high_risk_diff_fuse';
     const linkedWs = ctx.workspaces.find((w) => w.id === perm.workspaceId) ?? null;
     const trustLabel = perm.trustModeLabel ?? formatTrustModeLabel(linkedWs?.defaultTrustMode);
     const repoPath = linkedWs?.repoPath ?? null;
     const pathCheck = derivePermissionPathCheck(perm.targetPaths, perm.allowPaths, repoPath);
-    const blockedReason =
-      perm.blockedReason ?? deriveBlockedReasonFallback({ command: perm.command, repoPath });
-    const consequence = derivePermissionConsequence({ command: perm.command });
+    const blockedReason = isHighRiskFuse
+      ? '触发高危改动熔断（涉及敏感配置、可执行脚本、CI/部署流程或锁文件改动），必须人工显式确认。'
+      : (perm.blockedReason ?? deriveBlockedReasonFallback({ command: perm.command, repoPath }));
+    const consequence = isHighRiskFuse
+      ? '拒绝将保持拦截并写入拒签审计；签字放行将记录本次人类确认并解除熔断等待。'
+      : derivePermissionConsequence({ command: perm.command });
     const showRequestWhat =
-      perm.command === null || !permissionWhatRepeatsCommand(perm.what, perm.command);
+      isHighRiskFuse ||
+      perm.command === null ||
+      !permissionWhatRepeatsCommand(perm.what, perm.command);
 
     return {
       body: (
@@ -246,28 +252,32 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
             {perm.planStatusWord !== null
               ? `所属计划${perm.planTitle ? `「${perm.planTitle}」` : ''}当前状态：${perm.planStatusWord}。`
               : ''}
-            本次只批准这一项；本会话允许则同类不再询问。
+            {isHighRiskFuse
+              ? '高危熔断仅支持单次签字放行或拒绝拦截，不支持「本会话自动允许」。'
+              : '本次只批准这一项；本会话允许则同类不再询问。'}
           </p>
         </>
       ),
       footer: (
         <>
-          <button
-            type="button"
-            className="btn btn--ghost desk-minor"
-            data-act="desk-perm-allow-session"
-            disabled={disabled}
-            onClick={() => ctx.onRequestConfirm({ kind: 'session', card: perm })}
-          >
-            本会话允许…
-          </button>
+          {!isHighRiskFuse ? (
+            <button
+              type="button"
+              className="btn btn--ghost desk-minor"
+              data-act="desk-perm-allow-session"
+              disabled={disabled}
+              onClick={() => ctx.onRequestConfirm({ kind: 'session', card: perm })}
+            >
+              本会话允许…
+            </button>
+          ) : null}
           <Button
             size="sm"
             data-act="desk-perm-deny"
             disabled={disabled}
             onClick={() => ctx.onPermissionDecision(perm, 'deny')}
           >
-            拒绝
+            {isHighRiskFuse ? '拒绝并拦截' : '拒绝'}
           </Button>
           <Button
             size="sm"
@@ -278,7 +288,7 @@ export function renderInboxDecisionContent(ctx: DecisionRenderContext): {
             onClick={() => ctx.onPermissionDecision(perm, 'allow_once')}
           >
             <Check size={14} strokeWidth={1.8} />
-            <span>仅允许本次</span>
+            <span>{isHighRiskFuse ? '签字放行' : '仅允许本次'}</span>
           </Button>
         </>
       ),

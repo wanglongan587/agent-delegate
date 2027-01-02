@@ -66,6 +66,9 @@ export function cardKindLabel(kind: InboxCard['kind']): string {
 export function cardQueueSubject(card: InboxCard): string {
   switch (card.kind) {
     case 'permission':
+      if (card.toolName === 'high_risk_diff_fuse') {
+        return `高危熔断：${card.planTitle ?? card.what ?? '待人工签字放行'}`;
+      }
       return card.command ?? card.what ?? card.toolName;
     case 'plan':
       return card.title;
@@ -110,6 +113,9 @@ function permissionActionNoun(categoryLabel: string): string {
 export function cardDecisionQuestion(card: InboxCard): string {
   switch (card.kind) {
     case 'permission': {
+      if (card.toolName === 'high_risk_diff_fuse') {
+        return '高危改动熔断：是否签字放行？';
+      }
       const what = (card.what ?? '').trim();
       const repeatsCommand = permissionWhatRepeatsCommand(what, card.command);
       const summary =

@@ -74,6 +74,7 @@ pub(crate) fn spawn_managed_daemon(
 
     let mut cmd = Command::new(&paths.node_exe);
     cmd.env_remove("AGENT_DELEGATE_DESKTOP_ORPHAN");
+    cmd.env_remove("WEBVIEW2_USER_DATA_FOLDER");
     cmd.arg(&paths.daemon_bin)
         .args(["daemon", "serve", "--host", "127.0.0.1", "--port", "0"])
         .env("AGENT_DELEGATE_STATE_DIR", state_dir)
@@ -186,6 +187,7 @@ pub(crate) fn spawn_managed_daemon(
         })
         .map_err(|err| format!("Failed to spawn daemon stdout drain thread: {}", err))?;
 
+    let state_dir_for_stderr = state_dir.to_path_buf();
     let stderr_thread = thread::Builder::new()
         .name("daemon-stderr-drain".to_string())
         .spawn(move || {
@@ -198,6 +200,9 @@ pub(crate) fn spawn_managed_daemon(
                     Ok(_) => {
                         let line = String::from_utf8_lossy(&buf).trim().to_string();
                         if !line.is_empty() {
+                            if line.starts_with("[mobile]") {
+                                append_desktop_daemon_mobile_log(&state_dir_for_stderr, &line);
+                            }
                             if let Ok(mut lines) = recent_stderr_reader.lock() {
                                 if lines.len() >= MAX_STDERR_LINES {
                                     lines.remove(0);
@@ -324,6 +329,24 @@ pub(crate) fn spawn_managed_daemon(
         stdout_thread: Some(stdout_thread),
         stderr_thread: Some(stderr_thread),
     })
+}
+
+pub(crate) fn append_desktop_daemon_mobile_log(state_dir: &Path, line: &str) {
+    let logs_dir = state_dir.join("logs");
+    if std::fs::create_dir_all(&logs_dir).is_err() {
+        return;
+    }
+    let log_path = logs_dir.join("desktop-daemon.log");
+    if let Ok(meta) = std::fs::symlink_metadata(&log_path) {
+        if meta.file_type().is_symlink() {
+            return;
+        }
+    }
+    let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) else {
+        return;
+    };
+    let _ = writeln!(file, "[desktop-daemon] {}", line);
+    let _ = file.flush();
 }
 
 pub(crate) fn append_desktop_daemon_failure_log(
@@ -523,7 +546,10 @@ fn terminate_child_process(child: &mut Child, pid: u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_desktop_daemon_failure_log, remove_daemon_info_if_match};
+    use super::{
+        append_desktop_daemon_failure_log, append_desktop_daemon_mobile_log,
+        remove_daemon_info_if_match,
+    };
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
@@ -603,6 +629,21 @@ mod tests {
         assert!(contents.contains("Timed out waiting 30s"));
         assert!(contents.contains("Error: boom line 1"));
         assert!(contents.contains("Error: boom line 2"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn append_desktop_daemon_mobile_log_persists_mobile_lines() {
+        let dir = make_temp_dir("mobile-log");
+        append_desktop_daemon_mobile_log(&dir, "[mobile] https://127.0.0.1:4443/m");
+        append_desktop_daemon_mobile_log(&dir, "[mobile] 配对码（一次性，10 分钟内有效）：ABCD1234");
+
+        let log_path = dir.join("logs").join("desktop-daemon.log");
+        assert!(log_path.is_file());
+        let contents = std::fs::read_to_string(&log_path).expect("read desktop-daemon.log");
+        assert!(contents.contains("[mobile] https://127.0.0.1:4443/m"));
+        assert!(contents.contains("ABCD1234"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

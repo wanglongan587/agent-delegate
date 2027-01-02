@@ -129,6 +129,18 @@ export const RuntimeUsageSummarySchema = z.object({
 });
 export type RuntimeUsageSummary = z.infer<typeof RuntimeUsageSummarySchema>;
 
+/** Active mobile HTTPS approval gateway pairing metadata (exposed only to authenticated daemon clients). */
+export const MobileGatewayStatusSchema = z.object({
+  enabled: z.literal(true),
+  origin: NonEmptyStringSchema,
+  url: NonEmptyStringSchema,
+  pairingCode: NonEmptyStringSchema,
+  pairingExpiresAtMs: PositiveSafeIntSchema,
+  fingerprintSha256: NonEmptyStringSchema,
+  startedAt: IsoTimestampSchema,
+});
+export type MobileGatewayStatus = z.infer<typeof MobileGatewayStatusSchema>;
+
 /** `GET /api/runtime/status` -> `200` response body. */
 export const RuntimeStatusResponseSchema = z.object({
   activeRuns: NonNegativeSafeIntSchema,
@@ -138,5 +150,6 @@ export const RuntimeStatusResponseSchema = z.object({
   usage: RuntimeUsageSummarySchema,
   latestSeqId: NonNegativeSafeIntSchema,
   activePlanRuns: NonNegativeSafeIntSchema.optional(),
+  mobileGateway: MobileGatewayStatusSchema.nullable().optional(),
 });
 export type RuntimeStatusResponse = z.infer<typeof RuntimeStatusResponseSchema>;

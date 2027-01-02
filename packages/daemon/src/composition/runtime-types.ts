@@ -64,6 +64,8 @@ export interface ConfigureM5ServerContext extends DaemonServeConfigureContext {
   readonly globalMaxParallel?: number;
   readonly l2Config?: GroupRouterL2Config;
   readonly webDistDir?: string;
+  readonly getMobileGatewayStatus?: () =>
+    import('@agent-delegate/contracts').MobileGatewayStatus | null;
 }
 
 export interface M5ConfigureServerOptions {
@@ -75,4 +77,6 @@ export interface M5ConfigureServerOptions {
   readonly globalMaxParallel?: number;
   readonly l2Config?: GroupRouterL2Config;
   readonly webDistDir?: string;
+  readonly getMobileGatewayStatus?: () =>
+    import('@agent-delegate/contracts').MobileGatewayStatus | null;
 }

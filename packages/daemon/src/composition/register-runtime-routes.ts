@@ -1,6 +1,7 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import type { PermissionRequestRecord } from '@agent-delegate/contracts';
-import { assertPathContained } from '../config/index.js';
+import type { MobileGatewayStatus, PermissionRequestRecord } from '@agent-delegate/contracts';
+import { assertPathContained, type StatePaths } from '../config/index.js';
 import {
   canMobileRejectPlan,
   computeMobileGlobalCounts,
@@ -40,6 +41,7 @@ export function registerRuntimeHttpRoutes(params: {
   readonly channelAttachments: ChannelAttachmentService;
   readonly getSecrets: () => readonly (string | undefined)[];
   readonly awaitStartupRebind: () => Promise<void>;
+  readonly getMobileGatewayStatus?: () => MobileGatewayStatus | null;
   readonly disposeIdleWorktreeSessions: (opts: {
     readonly workspaceId?: string | null;
     readonly channelId?: string | null;
@@ -65,6 +67,9 @@ export function registerRuntimeHttpRoutes(params: {
     quotaClient: bundle.quotaClient,
     getLatestSeqId: () => ctx.eventBus.getLatestSeqId(),
     getActivePlanRunsCount: () => bundle.orchestrator.getActiveRunSummary().activeTotalRuns,
+    ...(params.getMobileGatewayStatus !== undefined
+      ? { getMobileGatewayStatus: params.getMobileGatewayStatus }
+      : {}),
     eventsLogRepo: ctx.store.repos.eventsLog,
     messagesRepo: ctx.store.repos.messages,
     processRunsRepo: ctx.store.repos.processRuns,
@@ -202,6 +207,8 @@ export async function startMobileSurface(input: {
   readonly bundle: M5RuntimeBundle;
   readonly env: NodeJS.ProcessEnv;
   readonly daemonToken: string;
+  readonly statePaths?: Pick<StatePaths, 'stateDir'>;
+  readonly onMobileStatusChange?: (status: MobileGatewayStatus | null) => void;
 }): Promise<RunningMobileServer> {
   const host = input.env['AGENT_DELEGATE_MOBILE_HOST']?.trim() || '0.0.0.0';
   const port = Number.parseInt(input.env['AGENT_DELEGATE_MOBILE_PORT'] ?? '', 10);
@@ -323,8 +330,21 @@ export async function startMobileSurface(input: {
             // ignore transient review-state read errors
           }
         }
+        const activeDriverRuns = input.bundle.runs.getRuntimeSummary().activeRuns;
+        let runningWorkItems = 0;
+        for (const p of allPlans) {
+          if (p.status !== 'running') continue;
+          try {
+            const runningSubtasks = input.bundle.plans
+              .getPlan(p.id)
+              .subtasks.filter((s) => s.status === 'running').length;
+            runningWorkItems += runningSubtasks > 0 ? runningSubtasks : 1;
+          } catch {
+            runningWorkItems += 1;
+          }
+        }
         const counts = computeMobileGlobalCounts({
-          activeRunCount: input.bundle.runs.getRuntimeSummary().activeRuns,
+          activeRunCount: Math.max(activeDriverRuns, runningWorkItems),
           pendingPermissionsCount: permissions.length,
           awaitingApprovalPlansCount: plans.length,
           highRiskAssetCount: highRiskAssets.length,
@@ -419,10 +439,56 @@ export async function startMobileSurface(input: {
       },
     },
     onStarted: (info) => {
+      const mobileUrl = `${info.origin}/m`;
+      const status: MobileGatewayStatus = {
+        enabled: true,
+        origin: info.origin,
+        url: mobileUrl,
+        pairingCode: info.pairingCode,
+        pairingExpiresAtMs: info.pairingExpiresAtMs,
+        fingerprintSha256: info.fingerprintSha256,
+        startedAt: new Date().toISOString(),
+      };
+      input.onMobileStatusChange?.(status);
+      if (input.statePaths !== undefined) {
+        const infoFile = path.join(input.statePaths.stateDir, 'mobile-gateway.json');
+        try {
+          assertPathContained(input.statePaths.stateDir, infoFile);
+          if (fs.existsSync(infoFile) && fs.lstatSync(infoFile).isSymbolicLink()) {
+            // Never overwrite a symlink.
+          } else {
+            const tmp = `${infoFile}.tmp-${process.pid}`;
+            fs.writeFileSync(tmp, JSON.stringify(status, null, 2), {
+              encoding: 'utf8',
+              mode: 0o600,
+            });
+            fs.renameSync(tmp, infoFile);
+          }
+        } catch {
+          // Best-effort secure metadata file write.
+        }
+      }
       process.stderr.write(
         `[mobile] ${info.origin}\n[mobile] 配对码：${info.pairingCode}（5 分钟内有效，一次性）\n[mobile] 证书指纹 SHA-256：${info.fingerprintSha256}\n`,
       );
     },
   });
-  return server;
+  const origClose = server.close.bind(server);
+  return {
+    ...server,
+    async close() {
+      input.onMobileStatusChange?.(null);
+      if (input.statePaths !== undefined) {
+        const infoFile = path.join(input.statePaths.stateDir, 'mobile-gateway.json');
+        try {
+          if (fs.existsSync(infoFile) && !fs.lstatSync(infoFile).isSymbolicLink()) {
+            fs.rmSync(infoFile, { force: true });
+          }
+        } catch {
+          // Best-effort cleanup on close.
+        }
+      }
+      await origClose();
+    },
+  };
 }

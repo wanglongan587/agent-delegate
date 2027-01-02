@@ -428,4 +428,89 @@
     overflow-x: auto;
     flex-shrink: 0;
   }
+
+  /* ── 错题本与规则晋升（Seen 3x） ───────────────────────────────────────────── */
+  .assets-lessons {
+    display: grid;
+    gap: var(--space-3);
+    width: 100%;
+    max-width: 880px;
+    margin-inline: auto;
+  }
+
+  .assets-lessons__toolbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .assets-lessons__title {
+    margin: 0 0 var(--space-1);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .assets-lessons__filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .assets-lessons__filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: 30px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--r-xs);
+    background: var(--bg-surface);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+
+  .assets-lessons__filter-btn.is-active {
+    border-color: var(--border-strong);
+    background: var(--bg-active);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .assets-lessons__list {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .assets-lesson-card__detail {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--fs-code);
+    color: var(--text-secondary);
+  }
+
+  .assets-lesson-card__detail strong {
+    font-size: var(--fs-code);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .assets-lesson-card__text {
+    margin: 0;
+    font-size: var(--fs-ui);
+    line-height: var(--lh-body);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .assets-lesson-card__script-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
 }

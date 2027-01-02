@@ -97,6 +97,31 @@ describe('PrototypeTournamentPanel', () => {
         resolveCreate({ tournament: { ...running, status: 'discarded' } });
       });
       assert.equal(dropped, 'trn_live');
+
+      // UX-04: readonly_review roles are filtered out from selectable tournament candidates
+      const withReadOnly = [
+        ...AG,
+        {
+          id: 'ag_ro',
+          displayName: 'ReadOnly Reviewer',
+          adapterId: 'codex',
+          permissionMode: 'readonly_review',
+          enabled: true,
+        },
+      ] as unknown as C.RosterAgent[];
+      await act(async () =>
+        root.render(
+          h(PrototypeTournamentPanel, {
+            workspaceId: 'w1',
+            channelId: 'c1',
+            rosterAgents: withReadOnly,
+            autoFetch: false,
+            initialTournaments: [],
+          }),
+        ),
+      );
+      assert.equal(host.textContent?.includes('ReadOnly Reviewer'), false);
+      assert.match(host.textContent ?? '', /已自动排除 1 个只读审查角色/);
       await act(async () => root.unmount());
     } finally {
       setSharedApiClient(null);

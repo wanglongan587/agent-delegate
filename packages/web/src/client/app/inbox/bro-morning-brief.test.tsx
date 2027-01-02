@@ -19,6 +19,9 @@ import {
 } from '../../shared/lib/inbox-model.js';
 import { AwayLandingBanner } from './AwayLandingBanner.js';
 import { useInboxStore } from './inbox-store.js';
+import { WorkspaceLessonsSection } from '../../features/roster-library/WorkspaceLessonsSection.js';
+import { createTestDaemonClient } from '../../shared/api/test-daemon-client.js';
+import { setSharedApiClient, useAppStore } from '../../shared/state/app-store.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -233,9 +236,101 @@ describe('/bro morning briefing', () => {
     try {
       assert.ok(dom.text.includes('已折叠 3 个全绿常规子任务'));
       assert.ok(dom.text.includes('Seen 3x (3天/3次)：Scrub GIT_DIR'));
-      assert.ok(dom.container.querySelector('[data-act="bro-open-lessons"]') !== null);
+      const openBtn = dom.container.querySelector('[data-act="bro-open-lessons"]');
+      assert.ok(openBtn !== null);
+
+      // UX-01: clicking 去规则页晋升 navigates directly to assets -> lessons tab
+      await act(async () => {
+        openBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true }));
+        for (let i = 0; i < 4; i += 1) await Promise.resolve();
+      });
+      assert.equal(useAppStore.getState().activeView, 'assets');
+      assert.equal(useAppStore.getState().assetsInitialTab, 'lessons');
+      assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_ui');
     } finally {
       await dom.cleanup();
+      useAppStore.getState().reset();
+    }
+  });
+
+  it('UX-01: WorkspaceLessonsSection displays Seen 3x lessons and supports harden & dismiss actions', async () => {
+    let currentStatus: WorkspaceLesson['status'] = 'promotion_ready';
+    const baseLesson: WorkspaceLesson = {
+      id: 'les_ux01',
+      workspaceId: 'ws_ux01',
+      patternKey: 'subtask_failure:missing_env_guard',
+      title: 'Scrub GIT_DIR before nested git',
+      category: 'git_safety',
+      ruleSummary: '子进程执行 git 前必须清理 GIT_DIR/GIT_WORK_TREE',
+      rootCause: '嵌套 git 命令继承了外层环境变量',
+      suggestedCheckScript: 'node scripts/check-git-env.mjs',
+      howToFix: '调用 scrubGitEnv(process.env)',
+      distinctDays: ['2026-12-27', '2026-12-28', '2026-12-29'],
+      observationCount: 4,
+      status: currentStatus,
+      samples: [],
+      promotedAt: ISO,
+      hardenedAt: null,
+      createdAt: ISO,
+      updatedAt: ISO,
+    };
+    const statusUpdates: string[] = [];
+    const api = createTestDaemonClient({
+      listWorkspaceLessons: async (workspaceId) => ({
+        workspaceId,
+        lessons: [{ ...baseLesson, status: currentStatus }],
+        counts: {
+          observed: 0,
+          promotionReady: currentStatus === 'promotion_ready' ? 1 : 0,
+          hardened: currentStatus === 'hardened' ? 1 : 0,
+          dismissed: currentStatus === 'dismissed' ? 1 : 0,
+        },
+      }),
+      updateWorkspaceLessonStatus: async (_wsId, lessonId, body) => {
+        statusUpdates.push(`${lessonId}:${body.status}`);
+        currentStatus = body.status;
+        return { lesson: { ...baseLesson, status: currentStatus } };
+      },
+    });
+    setSharedApiClient(api);
+    const dom = await renderEl(createElement(WorkspaceLessonsSection, { workspaceId: 'ws_ux01' }));
+    try {
+      assert.match(dom.container.textContent ?? '', /Seen 3x 待晋升/);
+      assert.match(dom.container.textContent ?? '', /跨 3 天 \/ 共 4 次/);
+      assert.match(dom.container.textContent ?? '', /node scripts\/check-git-env\.mjs/);
+      assert.match(dom.container.textContent ?? '', /scrubGitEnv/);
+
+      const hardenBtn = dom.container.querySelector('[data-act="lesson-harden"]');
+      assert.ok(hardenBtn !== null);
+      await act(async () => {
+        hardenBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true }));
+        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+      });
+      assert.deepEqual(statusUpdates, ['les_ux01:hardened']);
+      assert.match(dom.container.textContent ?? '', /已硬化/);
+
+      const reopenBtn = dom.container.querySelector('[data-act="lesson-reopen"]');
+      assert.ok(reopenBtn !== null);
+      await act(async () => {
+        reopenBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true }));
+        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+      });
+      const dismissBtn = dom.container.querySelector('[data-act="lesson-dismiss"]');
+      assert.ok(dismissBtn !== null);
+      await act(async () => {
+        dismissBtn.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true }));
+        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+      });
+      assert.deepEqual(statusUpdates, [
+        'les_ux01:hardened',
+        'les_ux01:promotion_ready',
+        'les_ux01:dismissed',
+      ]);
+      assert.match(dom.container.textContent ?? '', /已忽略/);
+    } finally {
+      await dom.cleanup();
+      setSharedApiClient(null);
+      useAppStore.getState().reset();
     }
   });
 });

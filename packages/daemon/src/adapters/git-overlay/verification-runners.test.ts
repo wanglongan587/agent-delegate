@@ -64,6 +64,34 @@ describe('adapters/git-overlay verification runners', () => {
     commit(iw, { 'c.test.mjs': "import a from 'node:assert/strict';a.equal(1,1);\n" }, 'fake');
     const fake = await wm.runRedCheck(req);
     assert.deepEqual([fake.receipt.status, fake.receipt.exitCode], ['failed', 0]);
+
+    // Uncommitted new test file in live worktree must be mounted onto baseCommit (never missing-file false-green)
+    wr(iw, 'uncommitted-fake.test.mjs', "import a from 'node:assert/strict';a.equal(1,1);\n");
+    const uncommittedFake = await wm.runRedCheck({
+      ...req,
+      changedPaths: ['c.mjs', 'uncommitted-fake.test.mjs'],
+      verifyCommand: 'node --test uncommitted-fake.test.mjs',
+    });
+    assert.deepEqual(
+      [uncommittedFake.receipt.status, uncommittedFake.receipt.exitCode],
+      ['failed', 0],
+    );
+
+    wr(
+      iw,
+      'uncommitted-real.test.mjs',
+      "import a from 'node:assert/strict';import {it} from 'node:test';import {add} from './c.mjs';it('adds',()=>a.equal(add(2,3),5));\n",
+    );
+    const uncommittedReal = await wm.runRedCheck({
+      ...req,
+      changedPaths: ['c.mjs', 'uncommitted-real.test.mjs'],
+      verifyCommand: 'node --test uncommitted-real.test.mjs',
+    });
+    assert.deepEqual(
+      [uncommittedReal.receipt.status, uncommittedReal.receipt.exitCode],
+      ['passed', 1],
+    );
+
     assert.equal(
       fs.readdirSync(paths.worktreesDir).some((n) => n.startsWith('.tmp-red-')),
       false,

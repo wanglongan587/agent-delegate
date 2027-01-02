@@ -7,19 +7,12 @@ import {
   type CreateDriverRunResponse,
   type DriverRunDetailResponse,
   type DriverRunStatus,
-  EntityIdSchema,
   isTerminalDriverRunStatus,
   type PermissionDecision,
   type PermissionRequestRecord,
-  type ProcessRunRecord,
   toPermissionRequestRecord,
 } from '@agent-delegate/contracts';
 import type { StatePaths } from '../../domain/paths/state-paths-policy.js';
-import { buildProcessRunCandidateIds } from '../../domain/runs/run-policy.js';
-import {
-  reconstructRecoveredRunDetailFromHistory,
-  selectMostRecentProcessRun,
-} from '../../domain/runs/run-recovery.js';
 import {
   type AgentDriverRegistryPort,
   type BrokerResolveResult,
@@ -32,7 +25,6 @@ import {
 } from '../../ports/agent-driver.js';
 import type {
   EventsLogRepositoryPort,
-  ListEventsByRunIdResultPort,
   ProcessRunsRepositoryPort,
   RosterAgentsRepositoryPort,
   SkillsIndexRepositoryPort,
@@ -43,6 +35,8 @@ import type { EventBusPort, McpSessionServerPort } from '../../ports/runtime.js'
 import type { SessionOverlayPort } from '../../ports/workspace-vcs.js';
 import type { WorktreeSlotIsolationPort } from '../../ports/worktree-isolation.js';
 import { raceWithDeadline } from './run-cwd-and-skills.js';
+import { reconstructRecoveredRunDetailFromRepos } from './run-history-recovery.js';
+import { resolveDriverPermission } from './run-permission-resolver.js';
 import {
   awaitAndVerifyTurnResult,
   consumeRunEventStream,
@@ -462,47 +456,16 @@ export class DriverRunService {
     if (cached !== undefined) {
       return cached;
     }
-    const recovered = this.reconstructRecoveredRunDetail(runId);
+    const recovered = reconstructRecoveredRunDetailFromRepos({
+      runId,
+      eventsLogRepo: this.eventsLogRepo,
+      processRunsRepo: this.processRunsRepo,
+      nowIso: this.now(),
+    });
     if (recovered !== null) {
       this.recoveredRunDetails.set(runId, recovered);
     }
     return recovered;
-  }
-
-  private reconstructRecoveredRunDetail(runId: string): DriverRunDetailResponse | null {
-    if (this.eventsLogRepo === undefined) {
-      return null;
-    }
-    let logged: ListEventsByRunIdResultPort;
-    try {
-      logged = this.eventsLogRepo.listByRunId(runId);
-    } catch {
-      return null;
-    }
-    return reconstructRecoveredRunDetailFromHistory({
-      runId,
-      envelopes: logged.events,
-      linkedProcess: this.findLinkedProcessRun(runId),
-      nowIso: this.now(),
-    });
-  }
-
-  private findLinkedProcessRun(runId: string): ProcessRunRecord | null {
-    if (this.processRunsRepo === undefined) {
-      return null;
-    }
-    const candidates: Array<ProcessRunRecord | null> = [];
-    for (const candidateId of buildProcessRunCandidateIds(runId)) {
-      if (!EntityIdSchema.safeParse(candidateId).success) {
-        continue;
-      }
-      try {
-        candidates.push(this.processRunsRepo.findById(candidateId));
-      } catch {
-        // Ignore invalid candidate IDs.
-      }
-    }
-    return selectMostRecentProcessRun(candidates);
   }
 
   getEventsForRun(runId: string): readonly CanonicalAgentEvent[] | null {
@@ -671,52 +634,14 @@ export class DriverRunService {
     decision: PermissionDecision,
     reason?: string,
   ): BrokerResolveResult {
-    if (decision === 'allow_session') {
-      try {
-        const row = this.permissionBroker.get(requestId);
-        const driver = row !== null ? this.registry.get(row.adapterId) : undefined;
-        if (
-          row !== null &&
-          driver?.isPermissionRequestLive !== undefined &&
-          !(
-            this.permissionBroker.hasPending(requestId) && driver.isPermissionRequestLive(requestId)
-          )
-        ) {
-          const expired = this.permissionBroker.expire(
-            requestId,
-            'Permission request is no longer live.',
-          );
-          if (expired.request !== null) {
-            return {
-              status: 'already_resolved',
-              outcome: 'already_resolved',
-              request: expired.request,
-            };
-          }
-          return { status: 'not_found', outcome: 'not_found', request: null };
-        }
-      } catch {
-        try {
-          this.permissionBroker.expire(requestId, 'Permission request is no longer live.');
-        } catch {
-          // Ignore closed-DB secondary failure.
-        }
-        return { status: 'not_found', outcome: 'not_found', request: null };
-      }
-    }
-    let result: BrokerResolveResult;
-    try {
-      result = this.permissionBroker.resolve(requestId, decision, reason);
-    } catch {
-      return { status: 'not_found', outcome: 'not_found', request: null };
-    }
-    if (result.status === 'resolved' && decision === 'deny') {
-      const record = this.runs.get(result.request.runId);
-      if (record !== undefined) {
-        record.permissionDenied = true;
-      }
-    }
-    return result;
+    return resolveDriverPermission({
+      requestId,
+      decision,
+      reason,
+      permissionBroker: this.permissionBroker,
+      registry: this.registry,
+      runs: this.runs,
+    });
   }
 
   listPermissions(filter?: PermissionListFilter): PermissionRequestRecord[] {

@@ -134,7 +134,10 @@ export const ProposePlanInputSchema = z
     subtasks: z.array(ProposedSubtaskSpecSchema).min(1),
   })
   .superRefine((plan, ctx) => {
-    const dagResult = validateSubtaskDag(plan.subtasks, { allowExternalDeps: false });
+    const dagResult = validateSubtaskDag(plan.subtasks, {
+      allowExternalDeps: false,
+      checkAllowPathOverlaps: false,
+    });
     if (!dagResult.ok) {
       ctx.addIssue({
         code: 'custom',

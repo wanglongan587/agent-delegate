@@ -24,7 +24,7 @@ export interface AllowPathOverlapPair {
   readonly paths: readonly (readonly [string, string])[];
 }
 
-export type SerializationArtifactKind = 'lockfile' | 'db_migration' | 'barrel_index';
+export type SerializationArtifactKind = 'lockfile' | 'manifest' | 'db_migration' | 'barrel_index';
 
 export interface SerializationGuidanceItem {
   readonly kind: SerializationArtifactKind;
@@ -42,8 +42,28 @@ const LOCKFILE_BASENAMES = new Set([
   'go.sum',
 ]);
 
+const MANIFEST_BASENAMES = new Set([
+  'package.json',
+  'cargo.toml',
+  'go.mod',
+  'pyproject.toml',
+  'pnpm-workspace.yaml',
+]);
+
+const BARREL_INDEX_BASENAMES = new Set([
+  'index.ts',
+  'index.tsx',
+  'index.js',
+  'index.jsx',
+  'index.mjs',
+  'index.cjs',
+  'mod.rs',
+  '__init__.py',
+]);
+
 const SERIALIZATION_KIND_ORDER: readonly SerializationArtifactKind[] = [
   'lockfile',
+  'manifest',
   'db_migration',
   'barrel_index',
 ];
@@ -58,6 +78,9 @@ function classifySerializationArtifact(rawPath: string): SerializationArtifactKi
   if (LOCKFILE_BASENAMES.has(base)) {
     return 'lockfile';
   }
+  if (MANIFEST_BASENAMES.has(base)) {
+    return 'manifest';
+  }
   if (
     /(?:^|\/)(?:migrations?|db\/migrations?|prisma\/migrations|drizzle)(?:\/|$)/.test(norm) ||
     /(?:^|[_-])migrations?(?:\.[a-z0-9]+)?$/.test(base) ||
@@ -65,7 +88,7 @@ function classifySerializationArtifact(rawPath: string): SerializationArtifactKi
   ) {
     return 'db_migration';
   }
-  if (base === 'index.ts') {
+  if (BARREL_INDEX_BASENAMES.has(base)) {
     return 'barrel_index';
   }
   return null;
@@ -75,10 +98,12 @@ function serializationKindLabel(kind: SerializationArtifactKind): string {
   switch (kind) {
     case 'lockfile':
       return 'lockfile 依赖锁文件';
+    case 'manifest':
+      return '包清单/项目配置文件';
     case 'db_migration':
       return '数据库迁移脚本';
     case 'barrel_index':
-      return 'barrel index.ts 入口文件';
+      return 'barrel index 入口文件';
   }
 }
 

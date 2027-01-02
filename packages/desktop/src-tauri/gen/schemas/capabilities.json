@@ -1,9 +1,0 @@
-{
-  "default": {
-    "identifier": "default",
-    "description": "Capability for the main workbench window",
-    "local": true,
-    "windows": ["main"],
-    "permissions": ["core:default", "dialog:default"]
-  }
-}

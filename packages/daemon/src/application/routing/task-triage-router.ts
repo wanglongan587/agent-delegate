@@ -28,10 +28,11 @@ import {
   evaluateRoutingRules,
   extractPathCandidatesFromPrompt,
   type HeuristicTaskClassification,
+  isReadOnlyInquiryPrompt,
   resolveTargetRoleFromChain,
 } from './rule-engine.js';
 
-const DEFAULT_L2_CLASSIFY_TIMEOUT_MS = 2800;
+const DEFAULT_L2_CLASSIFY_TIMEOUT_MS = 5000;
 export interface TaskTriageL2Config {
   readonly endpointUrl: string;
   readonly apiKey?: string;
@@ -81,6 +82,11 @@ interface L2TriageClassification {
   readonly reason: string;
 }
 
+type L2ClassifyOutcome =
+  | { readonly kind: 'classified'; readonly data: L2TriageClassification }
+  | { readonly kind: 'skipped' }
+  | { readonly kind: 'fallback'; readonly reason: string };
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -121,9 +127,9 @@ export class TaskTriageRouter {
     prompt: string,
     group: TaskRoutingGroup,
     driversModels?: DriversModelsResponse | null,
-  ): Promise<L2TriageClassification | null> {
+  ): Promise<L2ClassifyOutcome> {
     if (this.disposed) {
-      return null;
+      return { kind: 'skipped' };
     }
 
     const endpointBase =
@@ -162,13 +168,17 @@ export class TaskTriageRouter {
       group.classifierConfig.mode === 'cli_rpc' ||
       (this.l2Config === undefined && explicitEmptyGroupModel)
     ) {
-      return null;
+      return { kind: 'skipped' };
     }
 
     const ctl = new AbortController();
     this.activeControllers.add(ctl);
     const timeoutMs = this.l2Config?.timeoutMs ?? DEFAULT_L2_CLASSIFY_TIMEOUT_MS;
-    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, timeoutMs);
 
     try {
       const rulesSummary = group.rules
@@ -202,7 +212,7 @@ export class TaskTriageRouter {
             {
               role: 'system',
               content:
-                'You are a strict JSON task triage router. Classify the user task and match the first applicable rule. Output ONLY JSON: {"matchedRuleId": string|null, "difficulty": "simple"|"medium"|"hard", "category": "solution_design"|"plan_review"|"code_review"|"frontend"|"backend"|"test_debug"|"quick_edit"|"docs_ops", "isCrossDomainMultiStep": boolean, "confidence": number, "reason": string}.',
+                'You are a strict JSON task triage router. Classify the user task and match the first applicable rule. Read-only codebase questions, architecture explanations, and root-cause analysis (without editing files) belong to "solution_design" or "code_review", NOT "docs_ops" or "quick_edit". Output ONLY JSON: {"matchedRuleId": string|null, "difficulty": "simple"|"medium"|"hard", "category": "solution_design"|"plan_review"|"code_review"|"frontend"|"backend"|"test_debug"|"quick_edit"|"docs_ops", "isCrossDomainMultiStep": boolean, "confidence": number, "reason": string}.',
             },
             {
               role: 'user',
@@ -217,7 +227,10 @@ export class TaskTriageRouter {
       });
 
       if (!res.ok) {
-        return null;
+        return {
+          kind: 'fallback',
+          reason: `L2 快模型分类请求失败（HTTP ${res.status}），已回退至 L1 规则分诊`,
+        };
       }
       const rawJson = (await res.json()) as unknown;
       const content =
@@ -229,23 +242,35 @@ export class TaskTriageRouter {
           ? rawJson['choices'][0]['message']['content']
           : null;
       if (content === null) {
-        return null;
+        return {
+          kind: 'fallback',
+          reason: 'L2 快模型响应缺少内容字段，已回退至 L1 规则分诊',
+        };
       }
       const parsed = JSON.parse(content) as unknown;
       if (!isRecord(parsed)) {
-        return null;
+        return {
+          kind: 'fallback',
+          reason: 'L2 快模型返回非 JSON 对象，已回退至 L1 规则分诊',
+        };
       }
       const diffCheck = TaskDifficultySchema.safeParse(parsed['difficulty']);
       const catCheck = TaskCategorySchema.safeParse(parsed['category']);
       if (!diffCheck.success || !catCheck.success) {
-        return null;
+        return {
+          kind: 'fallback',
+          reason: 'L2 快模型分类字段校验未通过，已回退至 L1 规则分诊',
+        };
       }
       const confidence =
         typeof parsed['confidence'] === 'number' && Number.isFinite(parsed['confidence'])
           ? Math.max(0, Math.min(1, parsed['confidence']))
           : 0.7;
       if (confidence < group.classifierConfig.confidenceThreshold) {
-        return null;
+        return {
+          kind: 'fallback',
+          reason: `L2 快模型置信度过低（${confidence.toFixed(2)} < ${group.classifierConfig.confidenceThreshold}），已回退至 L1 规则分诊`,
+        };
       }
       const enabledRuleIds = new Set(group.rules.filter((r) => r.enabled).map((r) => r.id));
       const rawMatchedRuleId =
@@ -253,18 +278,27 @@ export class TaskTriageRouter {
           ? parsed['matchedRuleId'].trim()
           : null;
       return {
-        matchedRuleId:
-          rawMatchedRuleId !== null && enabledRuleIds.has(rawMatchedRuleId)
-            ? rawMatchedRuleId
-            : null,
-        difficulty: diffCheck.data,
-        category: catCheck.data,
-        isCrossDomainMultiStep: parsed['isCrossDomainMultiStep'] === true,
-        confidence,
-        reason: typeof parsed['reason'] === 'string' ? parsed['reason'].trim() : 'L2 模型分诊匹配',
+        kind: 'classified',
+        data: {
+          matchedRuleId:
+            rawMatchedRuleId !== null && enabledRuleIds.has(rawMatchedRuleId)
+              ? rawMatchedRuleId
+              : null,
+          difficulty: diffCheck.data,
+          category: catCheck.data,
+          isCrossDomainMultiStep: parsed['isCrossDomainMultiStep'] === true,
+          confidence,
+          reason:
+            typeof parsed['reason'] === 'string' ? parsed['reason'].trim() : 'L2 模型分诊匹配',
+        },
       };
-    } catch {
-      return null;
+    } catch (err) {
+      return {
+        kind: 'fallback',
+        reason: timedOut
+          ? `L2 快模型分类超时（${timeoutMs}ms），已回退至 L1 规则分诊`
+          : `L2 快模型调用异常（${err instanceof Error ? err.message : 'unknown'}），已回退至 L1 规则分诊`,
+      };
     } finally {
       clearTimeout(timer);
       this.activeControllers.delete(ctl);
@@ -284,7 +318,7 @@ export class TaskTriageRouter {
     const readOnlyRequest =
       /只(?:读|排查|分析|查|诊断)|先查[，, ]*别改|不要改代码|不改代码|(?:不要|别|禁止|不得)修改(?:文件|代码)|别改代码|read.only|do not (?:edit|modify)/i.test(
         input.prompt,
-      );
+      ) || isReadOnlyInquiryPrompt(input.prompt);
     const needsWrite =
       !readOnlyRequest &&
       /补.*测试|写.*测试|开发|实现|修复|改好|修改|修好|implement|write tests|fix\b/i.test(
@@ -584,21 +618,43 @@ export class TaskTriageRouter {
         : classifyPromptHeuristically(input.prompt, candidatePaths, hasImage);
     const simpleLocal =
       heuristic.difficulty === 'simple' && heuristic.confidence >= 0.74 && !hasImage;
-    const l2Result =
-      managed || simpleLocal
-        ? null
-        : await this.tryL2Classify(input.prompt, group, input.driversModels);
+    const allowL2 = !simpleLocal && (!managed || group.classifierConfig.mode !== 'cli_rpc');
+    const l2Outcome: L2ClassifyOutcome = allowL2
+      ? await this.tryL2Classify(input.prompt, group, input.driversModels)
+      : { kind: 'skipped' };
+    const l2Result = l2Outcome.kind === 'classified' ? l2Outcome.data : null;
+    const l2FallbackReason = l2Outcome.kind === 'fallback' ? l2Outcome.reason : null;
+    const combineFallbackReason = (roleReason: string | null): string | null =>
+      [roleReason, l2FallbackReason].filter((x): x is string => x !== null).join('；') || null;
+    const readOnlyCategories = new Set(['solution_design', 'code_review', 'plan_review']);
     const effectiveClassification: HeuristicTaskClassification =
       l2Result !== null
         ? {
             difficulty: l2Result.difficulty,
-            category: l2Result.category,
-            isCrossDomainMultiStep: l2Result.isCrossDomainMultiStep,
+            category:
+              readOnlyRequest && !readOnlyCategories.has(l2Result.category)
+                ? readOnlyCategories.has(heuristic.category)
+                  ? heuristic.category
+                  : 'solution_design'
+                : l2Result.category,
+            isCrossDomainMultiStep: readOnlyRequest ? false : l2Result.isCrossDomainMultiStep,
             confidence: l2Result.confidence,
             reason: l2Result.reason,
           }
         : heuristic;
     const tierUsed: 'L1' | 'L2' = l2Result !== null ? 'L2' : 'L1';
+    const l2CandidateRule =
+      l2Result?.matchedRuleId != null
+        ? group.rules.find((r) => r.enabled && r.id === l2Result.matchedRuleId)
+        : undefined;
+    const effectiveLlmMatchedRuleId =
+      readOnlyRequest &&
+      l2CandidateRule !== undefined &&
+      !l2CandidateRule.targetRoleIds.some(
+        (id) => rosterById.get(id)?.permissionMode === 'readonly_review',
+      )
+        ? null
+        : (l2Result?.matchedRuleId ?? null);
 
     const matched = evaluateRoutingRules(group.rules, {
       prompt: input.prompt,
@@ -607,7 +663,7 @@ export class TaskTriageRouter {
       isSubtaskOrigin,
       candidatePaths,
       classification: effectiveClassification,
-      llmMatchedRuleId: l2Result?.matchedRuleId ?? null,
+      llmMatchedRuleId: effectiveLlmMatchedRuleId,
     });
 
     if (matched !== null) {
@@ -645,7 +701,7 @@ export class TaskTriageRouter {
           matchedRuleIndex: matched.ruleIndex,
           matchedRuleName: matched.rule.name,
           usedFallbackFromRoleId: resolved.usedFallbackFromRoleId,
-          usedFallbackReason: resolved.usedFallbackReason,
+          usedFallbackReason: combineFallbackReason(resolved.usedFallbackReason),
           verifyReviewer: resolveVerifyReviewer(matched.rule.verifyReviewerRoleId, resolved.agent),
           classification: effectiveClassification,
           reason: `${effectiveClassification.reason} → 命中规则 #${matched.ruleIndex}「${matched.rule.name}」`,
@@ -672,7 +728,7 @@ export class TaskTriageRouter {
           matchedRuleIndex: null,
           matchedRuleName: null,
           usedFallbackFromRoleId: plannerResolved.usedFallbackFromRoleId,
-          usedFallbackReason: plannerResolved.usedFallbackReason,
+          usedFallbackReason: combineFallbackReason(plannerResolved.usedFallbackReason),
           verifyReviewer: null,
           classification: effectiveClassification,
           reason: `${effectiveClassification.reason} → 唤醒主规划器拆解`,
@@ -696,7 +752,7 @@ export class TaskTriageRouter {
       matchedRuleIndex: null,
       matchedRuleName: null,
       usedFallbackFromRoleId: poolResolved?.usedFallbackFromRoleId ?? null,
-      usedFallbackReason: poolResolved?.usedFallbackReason ?? null,
+      usedFallbackReason: combineFallbackReason(poolResolved?.usedFallbackReason ?? null),
       verifyReviewer: null,
       classification: effectiveClassification,
       reason: `未命中专项规则，按团队角色池顺序兜底交由「${fallbackAgent.displayName}」执行`,
