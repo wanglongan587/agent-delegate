@@ -80,11 +80,12 @@ function readIndexTreeSha(repoPath: string): string {
   return gitSync(repoPath, ['write-tree']).trim();
 }
 
-afterEach(() => {
+afterEach(async () => {
   while (tempRoots.length > 0) {
     const dir = tempRoots.pop();
     if (dir !== undefined) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      // Windows may briefly retain a child process's working directory after exit.
+      await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   }
 });
