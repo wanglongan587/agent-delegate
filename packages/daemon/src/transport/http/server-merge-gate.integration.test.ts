@@ -19,6 +19,7 @@ import type { SqliteStore } from '../../adapters/sqlite/sqlite-store.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
+import { reconcilePendingPermissionsOnStartup } from '../../application/plans/startup-reconciler.js';
 import {
   cleanupDir,
   createTempGitRepo,
@@ -204,24 +205,67 @@ describe('Server Merge Gate & HighRiskDiffFuse REST contract', { timeout: 240_00
         assert.equal(res.status, 409);
         assert.equal(res.body.code, 'HIGH_RISK_DIFF_FUSE');
       }
-      assert.ok(
-        ListPermissionsResponseSchema.parse(
-          (await m3Api(handle, 'GET', '/api/permissions?status=pending')).body,
-        ).requests.some((r) => r.toolName === 'high_risk_diff_fuse'),
-      );
+      const pendingFuseList = ListPermissionsResponseSchema.parse(
+        (await m3Api(handle, 'GET', '/api/permissions?status=pending')).body,
+      ).requests;
+      const fusePerm = pendingFuseList.find((r) => r.toolName === 'high_risk_diff_fuse');
+      assert.ok(fusePerm !== undefined);
       assert.ok(
         events.some((e) => e.event_type === 'agent.permission_requested') &&
           events.some((e) => e.event_type === 'plan.high_risk_fuse_triggered'),
       );
+
+      // BUG-02: high_risk_diff_fuse permission survives PermissionBroker.disposeAll & startup reconciliation
+      // while plan is non-terminal, and rejects allow_session with 400 DECISION_NOT_ALLOWED.
+      bundle!.permissionBroker.expireAllPending();
+      const recCheck = reconcilePendingPermissionsOnStartup({
+        permissionRequestsRepo: store!.repos.permissionRequests,
+        processRunsRepo: store!.repos.processRuns,
+        executionPlansRepo: store!.repos.executionPlans,
+        eventBus: handle.eventBus,
+        expireAll: true,
+      });
+      assert.equal(recCheck.expiredPermissionIds.includes(fusePerm.requestId), false);
+      assert.equal(store!.repos.permissionRequests.findById(fusePerm.requestId)?.status, 'pending');
+      const allowSessionRes = await m3Api<ErrBody>(
+        handle,
+        'POST',
+        `/api/permissions/${fusePerm.requestId}/resolve`,
+        { decision: 'allow_session' },
+      );
+      assert.equal(allowSessionRes.status, 400);
+      assert.equal(allowSessionRes.body.code, 'DECISION_NOT_ALLOWED');
+      assert.equal(store!.repos.permissionRequests.findById(fusePerm.requestId)?.status, 'pending');
+
+      // BUG-01: post-merge worktree cleanup errors must NEVER cause 500 or Git/SQLite split-brain
+      const origCleanup = bundle!.worktreeManager.cleanupPlanWorktrees.bind(
+        bundle!.worktreeManager,
+      );
+      (
+        bundle!.worktreeManager as { cleanupPlanWorktrees: typeof origCleanup }
+      ).cleanupPlanWorktrees = async () => {
+        throw new Error('EBUSY: simulated Windows directory lock after merge');
+      };
+      const mergedP2 = await m3Api(handle, 'POST', `/api/plans/${p2.id}/merge`, {
+        ...shas2,
+        highRiskFuseAck: true,
+        highRiskFuseFingerprint: g2.highRiskFuse!.fingerprint,
+      });
+      (
+        bundle!.worktreeManager as { cleanupPlanWorktrees: typeof origCleanup }
+      ).cleanupPlanWorktrees = origCleanup;
+      assert.equal(mergedP2.status, 200);
+      const mergedP2Body = MergePlanResponseSchema.parse(mergedP2.body);
+      assert.equal(mergedP2Body.plan.status, 'merged');
+      assert.ok(mergedP2Body.plan.mergedAt !== null);
       assert.equal(
-        (
-          await m3Api(handle, 'POST', `/api/plans/${p2.id}/merge`, {
-            ...shas2,
-            highRiskFuseAck: true,
-            highRiskFuseFingerprint: g2.highRiskFuse!.fingerprint,
-          })
-        ).status,
-        200,
+        store!.repos.permissionRequests.findById(fusePerm.requestId)?.status,
+        'approved',
+      );
+      assert.equal(
+        fs.existsSync(path.join(repoDir, '.github', 'workflows', 'ci.yml')),
+        true,
+        'merged commit must be present on target branch alongside SQLite status=merged',
       );
     } finally {
       await handle.shutdown();

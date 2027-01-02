@@ -513,6 +513,7 @@ export class DoctorService {
       adapters: enriched,
       readyAdapterCount,
       totalAdapterCount,
+      controlProbes,
     });
   }
 }

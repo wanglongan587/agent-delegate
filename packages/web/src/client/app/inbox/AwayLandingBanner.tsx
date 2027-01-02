@@ -49,6 +49,7 @@ export function AwayLandingBanner(): ReactElement | null {
               useAppStore.getState().requestGuardedAction(() => {
                 dismissAwayBanner();
                 useAppStore.getState().selectWorkspace(wsId);
+                useAppStore.getState().setAssetsInitialTab('lessons');
                 useAppStore.getState().setActiveView('assets');
               });
             }}

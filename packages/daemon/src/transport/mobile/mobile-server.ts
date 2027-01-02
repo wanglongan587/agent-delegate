@@ -330,6 +330,18 @@ export async function startMobileServer(
         const path = url.pathname;
         const method = req.method ?? 'GET';
 
+        // ── 根路径重定向到 /m（UX-02：访问日志打印的根地址直接进入移动端配对页）──
+        if (method === 'GET' && path === '/') {
+          res.writeHead(302, {
+            location: '/m',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'referrer-policy': 'no-referrer',
+          });
+          res.end();
+          return;
+        }
+
         // ── 页面（无凭据）──
         if (method === 'GET' && path === '/m') {
           res.writeHead(200, {

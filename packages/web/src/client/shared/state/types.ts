@@ -166,7 +166,7 @@ export interface AppStoreSnapshot {
   readonly settingsSection: SettingsSection;
   readonly pendingRosterAgentId: string | null;
   readonly pendingEngineAdapterId: AdapterId | null;
-  readonly assetsInitialTab: 'all' | 'routing' | 'memory';
+  readonly assetsInitialTab: 'all' | 'routing' | 'memory' | 'lessons';
   readonly activeRoutingGroupByScope: Readonly<Record<string, ActiveRoutingGroupResponse>>;
   readonly latestRoutingReceiptByChannelId: Readonly<Record<string, TaskRoutingReceipt>>;
   readonly roomMembersModalOpen: boolean;

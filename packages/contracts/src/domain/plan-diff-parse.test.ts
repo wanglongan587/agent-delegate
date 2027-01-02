@@ -101,11 +101,29 @@ describe('parsePlanDiffToScopedDiff (M1 shared hunk identity)', () => {
     assert.equal(scoped.totalAdditions, 4);
   });
 
-  it('hunkId base64url round-trips (slash-free, unicode-safe)', () => {
+  it('hunkId base64url round-trips (slash-free, unicode-safe) and strictly rejects invalid tokens', () => {
     for (const key of ['legacy-src/a.ts-0', 'legacy-docs/中文.md-3', 'legacy-x-1']) {
       const id = encodeHunkId(key);
       assert.ok(!id.includes('/') && !id.includes('+') && !id.includes('='), id);
       assert.equal(decodeHunkId(id), key);
+    }
+    // Raw unencoded hunkKeys with dots/slashes/padding/invalid base64url/invalid UTF-8/control chars MUST throw
+    for (const bad of [
+      '',
+      'legacy-.env.qa-0',
+      'legacy-run-qa.sh-0',
+      'not/valid',
+      'abc=def',
+      'a', // length % 4 === 1
+      'AB', // non-zero trailing padding bits
+      '_w', // invalid UTF-8 0xff
+      'AA', // NUL control character 0x00
+    ]) {
+      assert.throws(
+        () => decodeHunkId(bad),
+        /Invalid|UTF-8|control/i,
+        `expected throw for "${bad}"`,
+      );
     }
   });
 

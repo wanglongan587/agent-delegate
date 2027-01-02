@@ -39,8 +39,11 @@ import type { IntegrationVerifyGatePort } from '../../ports/worktree-isolation.j
 export class AllowPathOverlapError extends Error {
   readonly code = 'ALLOW_PATHS_OVERLAP';
 
-  constructor(readonly overlaps: readonly AllowPathOverlapPair[]) {
-    super(formatAllowPathOverlaps(overlaps));
+  constructor(
+    readonly overlaps: readonly AllowPathOverlapPair[],
+    message = formatAllowPathOverlaps(overlaps),
+  ) {
+    super(message);
     this.name = 'AllowPathOverlapError';
   }
 }
@@ -107,7 +110,13 @@ export function rejectProposalForAllowPathOverlap(
     readonly now: () => string;
   },
 ): never {
-  const message = formatAllowPathOverlaps(input.overlaps);
+  const hasWholeWorkspaceConflict = input.overlaps.some((pair) =>
+    pair.paths.some(([a, b]) => a === '.' || b === '.'),
+  );
+  const baseMessage = formatAllowPathOverlaps(input.overlaps);
+  const message = hasWholeWorkspaceConflict
+    ? `${baseMessage}（并行可写子任务禁止留空 allowPaths: []，请声明互不重叠路径或通过 dependsOn 串行化）`
+    : baseMessage;
   const timestamp = input.now();
   deps.eventBus.publish({
     event_type: 'plan.proposal_rejected',
@@ -149,7 +158,7 @@ export function rejectProposalForAllowPathOverlap(
     payload: { message: cardMessage },
   });
 
-  throw new AllowPathOverlapError(input.overlaps);
+  throw new AllowPathOverlapError(input.overlaps, message);
 }
 
 export function isNonBlockingDeliveredPrPlan(plan: ExecutionPlan): boolean {

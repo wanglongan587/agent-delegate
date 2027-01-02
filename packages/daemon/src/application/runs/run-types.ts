@@ -45,6 +45,7 @@ export type DriverRunServiceErrorCode =
   | 'RUN_NOT_FOUND'
   | 'INVALID_CWD'
   | 'INVALID_REQUEST'
+  | 'DECISION_NOT_ALLOWED'
   | 'ROSTER_AGENT_NOT_FOUND'
   | 'ROSTER_AGENT_DISABLED'
   | 'UNKNOWN_SKILL';

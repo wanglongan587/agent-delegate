@@ -1,9 +1,11 @@
 // M5 ⑦ 端到端接线验证：真实 daemon + 真实 service 起移动端 listener。
 // 配对码只在 stderr 输出（不写日志文件、不进任何 API），所以这里临时接管 stderr 读取它。
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { RuntimeStatusResponseSchema } from '@agent-delegate/contracts';
 import { startDaemonRuntime } from '../../composition/daemon-serve-runtime.js';
 import { m5ConfigureServer } from '../../composition/create-daemon-runtime.js';
 import type { M5RuntimeBundle } from '../../composition/runtime-types.js';
@@ -100,6 +102,31 @@ describe('M5 ⑦ 移动端接线（真实 daemon）', { timeout: 180_000 }, () =
       const code = /配对码：([0-9A-Z]+)/.exec(codeLine)![1]!;
       assert.equal(code.length, 8);
       assert.notEqual(new URL(origin).port, String(handle.address.port), '必须是独立 listener');
+
+      // BUG-04: mobile-gateway.json persisted in stateDir & exposed via authenticated /api/runtime/status
+      const mobileStatePath = path.join(iso.tmp, 'state', 'mobile-gateway.json');
+      assert.equal(fs.existsSync(mobileStatePath), true, 'mobile-gateway.json must be written');
+      const mobileFile = JSON.parse(fs.readFileSync(mobileStatePath, 'utf8')) as {
+        enabled: boolean;
+        origin: string;
+        url: string;
+        pairingCode: string;
+        fingerprintSha256: string;
+      };
+      assert.equal(mobileFile.enabled, true);
+      assert.equal(mobileFile.pairingCode, code);
+      assert.equal(mobileFile.url, `${origin}/m`);
+
+      const runtimeStatus = RuntimeStatusResponseSchema.parse(
+        (await m3Api<unknown>(handle, 'GET', '/api/runtime/status')).body,
+      );
+      assert.equal(runtimeStatus.mobileGateway?.enabled, true);
+      assert.equal(runtimeStatus.mobileGateway?.pairingCode, code);
+      assert.equal(runtimeStatus.mobileGateway?.url, `${origin}/m`);
+
+      // UX-02: GET / redirects 302 to /m
+      const rootRes = await httpsJson(origin, { method: 'GET', path: '/' });
+      assert.equal(rootRes.status, 302);
 
       // 未配对 → 401
       const anon = await httpsJson(origin, { method: 'GET', path: '/m/api/pending' });
@@ -223,9 +250,42 @@ describe('M5 ⑦ 移动端接线（真实 daemon）', { timeout: 180_000 }, () =
       assert.equal(vetoRes.status, 200, vetoRes.text);
       assert.equal(handle.store.repos.executionPlans.findById(plan.id)?.status, 'cancelled');
       assert.equal(bundle.runs.listPermissions({ status: 'pending' }).length, 0);
+
+      // UX-07: counts.working reflects running plans/subtasks even without live driver process
+      const runningPlan = handle.store.repos.executionPlans.create({
+        id: 'plan_mobile_running',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: planner.id,
+        title: 'Running plan',
+        summary: 'Working task',
+        status: 'running',
+      });
+      handle.store.repos.subtasks.create({
+        id: 'sub_mobile_running',
+        planId: runningPlan.id,
+        title: 'Running subtask',
+        prompt: 'Work',
+        dependsOn: [],
+        assigneeRosterId: planner.id,
+        allowPaths: ['src/**'],
+        status: 'running',
+      });
+      const pendingWhileWorking = await httpsJson(origin, {
+        method: 'GET',
+        path: '/m/api/pending',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(pendingWhileWorking.status, 200);
+      assert.equal((pendingWhileWorking.json['counts'] as { working: number }).working >= 1, true);
     } finally {
       process.stderr.write = originalWrite;
       if (handle !== undefined) await handle.shutdown();
+      assert.equal(
+        fs.existsSync(path.join(iso.tmp, 'state', 'mobile-gateway.json')),
+        false,
+        'mobile-gateway.json must be removed on shutdown',
+      );
       await cleanupDir(iso.tmp);
     }
   });

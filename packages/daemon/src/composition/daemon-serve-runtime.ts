@@ -276,9 +276,11 @@ export async function startDaemonRuntime(
     });
     reconcilePendingPermissionsOnStartup({
       permissionRequestsRepo: store.repos.permissionRequests,
+      executionPlansRepo: store.repos.executionPlans,
       processRunsRepo: store.repos.processRuns,
       eventBus,
-      // After orphan-process reconciliation a fresh daemon has no live waiter: expire them all.
+      // After orphan-process reconciliation a fresh daemon has no live waiter: expire transient ones
+      // while preserving persistent plan-level high_risk_diff_fuse approvals for open plans.
       expireAll: true,
     });
 

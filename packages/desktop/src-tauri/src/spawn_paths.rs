@@ -71,6 +71,40 @@ pub(crate) fn resolve_state_dir_with_inputs(
     ))
 }
 
+pub fn resolve_isolated_webview2_user_data_folder(
+    resolved_state_dir: &Path,
+) -> Option<PathBuf> {
+    let env_state_dir = std::env::var_os("AGENT_DELEGATE_STATE_DIR");
+    let env_webview2_dir = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER");
+    resolve_isolated_webview2_user_data_folder_with_inputs(
+        env_state_dir.as_deref(),
+        env_webview2_dir.as_deref(),
+        resolved_state_dir,
+    )
+}
+
+pub(crate) fn resolve_isolated_webview2_user_data_folder_with_inputs(
+    env_state_dir: Option<&OsStr>,
+    env_webview2_dir: Option<&OsStr>,
+    resolved_state_dir: &Path,
+) -> Option<PathBuf> {
+    let has_custom_state_dir = env_state_dir
+        .map(|val| !val.to_string_lossy().trim().is_empty())
+        .unwrap_or(false);
+    if !has_custom_state_dir {
+        return None;
+    }
+    let has_explicit_webview2_dir = env_webview2_dir
+        .map(|val| !val.to_string_lossy().trim().is_empty())
+        .unwrap_or(false);
+    if has_explicit_webview2_dir {
+        return None;
+    }
+    Some(strip_windows_verbatim_path(
+        &resolved_state_dir.join("webview2-user-data"),
+    ))
+}
+
 pub(crate) fn strip_windows_verbatim_path(path: &Path) -> PathBuf {
     let raw = path.to_string_lossy();
     if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
@@ -219,7 +253,8 @@ fn find_dev_daemon_bin() -> Option<PathBuf> {
 mod tests {
     use super::{
         find_dev_daemon_bin_with_roots, resolve_daemon_spawn_paths_with_roots,
-        resolve_state_dir_with_inputs, strip_windows_verbatim_path,
+        resolve_isolated_webview2_user_data_folder_with_inputs, resolve_state_dir_with_inputs,
+        strip_windows_verbatim_path,
     };
     use std::ffi::OsStr;
     use std::path::{Path, PathBuf};
@@ -381,5 +416,47 @@ mod tests {
         assert_eq!(fallback, main_daemon);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_isolated_webview2_user_data_folder_isolates_custom_state_dir() {
+        let state_dir = PathBuf::from(r"D:\tmp\isolated-state");
+
+        assert_eq!(
+            resolve_isolated_webview2_user_data_folder_with_inputs(None, None, &state_dir),
+            None
+        );
+        assert_eq!(
+            resolve_isolated_webview2_user_data_folder_with_inputs(
+                Some(OsStr::new("   ")),
+                None,
+                &state_dir
+            ),
+            None
+        );
+        assert_eq!(
+            resolve_isolated_webview2_user_data_folder_with_inputs(
+                Some(OsStr::new(r"D:\tmp\isolated-state")),
+                None,
+                &state_dir
+            ),
+            Some(PathBuf::from(r"D:\tmp\isolated-state\webview2-user-data"))
+        );
+        assert_eq!(
+            resolve_isolated_webview2_user_data_folder_with_inputs(
+                Some(OsStr::new(r"D:\tmp\isolated-state")),
+                Some(OsStr::new("   ")),
+                &state_dir
+            ),
+            Some(PathBuf::from(r"D:\tmp\isolated-state\webview2-user-data"))
+        );
+        assert_eq!(
+            resolve_isolated_webview2_user_data_folder_with_inputs(
+                Some(OsStr::new(r"D:\tmp\isolated-state")),
+                Some(OsStr::new(r"D:\custom\wv2")),
+                &state_dir
+            ),
+            None
+        );
     }
 }

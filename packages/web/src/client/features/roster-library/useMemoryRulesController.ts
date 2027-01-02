@@ -334,6 +334,7 @@ export function useMemoryRulesController() {
 
   const showRoutingSection = assetsInitialTab === 'all' || assetsInitialTab === 'routing';
   const showMemorySection = assetsInitialTab === 'all' || assetsInitialTab === 'memory';
+  const showLessonsSection = assetsInitialTab === 'all' || assetsInitialTab === 'lessons';
 
   const draftValidation = useMemo(() => validateMemoryMarkdown(draft), [draft]);
   const requiresEmptyConfirm =
@@ -370,7 +371,7 @@ export function useMemoryRulesController() {
   }, [showRoutingSection, isRoutingDirty]);
 
   const handleTabChange = useCallback(
-    (next: 'all' | 'routing' | 'memory'): void => {
+    (next: 'all' | 'routing' | 'memory' | 'lessons'): void => {
       if (next === assetsInitialTab) return;
       const nextShowRouting = next === 'all' || next === 'routing';
       const nextShowMemory = next === 'all' || next === 'memory';
@@ -614,6 +615,7 @@ export function useMemoryRulesController() {
     setIsRoutingDirty,
     showRoutingSection,
     showMemorySection,
+    showLessonsSection,
     draftValidation,
     requiresEmptyConfirm,
     editorRef,

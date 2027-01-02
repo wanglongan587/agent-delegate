@@ -140,6 +140,11 @@ describe('F20 DoctorService', () => {
         true,
       );
       assert.equal(report.readyAdapterCount, 5);
+      assert.equal(report.controlProbes?.ok, true);
+      assert.deepEqual(
+        report.controlProbes?.probes.map((p) => p.id),
+        ['empty_diff_probe', 'planted_bug_probe'],
+      );
 
       // Probe options (env, cwd, userHomeDir, timeoutMs) reach every driver.
       for (const d of drivers) {

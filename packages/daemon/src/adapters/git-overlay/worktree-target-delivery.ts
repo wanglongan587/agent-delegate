@@ -485,14 +485,20 @@ export async function mergeIntegrationToTargetImpl(
 
     let cleanedWorktreePaths: readonly string[] = [];
     if (input.cleanupWorktrees !== false) {
-      const cleanup = await cleanupPlanWorktreesUnlocked(ctx, {
-        planId: validPlanId,
-        repoPath: repoState.gitTopLevel,
-        integrationWorktreePath: input.integrationWorktreePath,
-        integrationBranch,
-        ...(input.retainIntegrationWorktree === true ? { retainIntegrationWorktree: true } : {}),
-      });
-      cleanedWorktreePaths = cleanup.cleanedWorktreePaths;
+      try {
+        const cleanup = await cleanupPlanWorktreesUnlocked(ctx, {
+          planId: validPlanId,
+          repoPath: repoState.gitTopLevel,
+          integrationWorktreePath: input.integrationWorktreePath,
+          integrationBranch,
+          ...(input.retainIntegrationWorktree === true ? { retainIntegrationWorktree: true } : {}),
+        });
+        cleanedWorktreePaths = cleanup.cleanedWorktreePaths;
+      } catch {
+        // Git merge has already landed on targetBranch; never fail post-merge cleanup
+        // and cause Git/SQLite split-brain.
+        cleanedWorktreePaths = [];
+      }
     }
 
     return {

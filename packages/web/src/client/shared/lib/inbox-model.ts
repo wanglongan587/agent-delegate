@@ -198,6 +198,17 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
           (permWorkspaceId === null || channel.workspaceId === permWorkspaceId)))
         ? rawLinked
         : undefined;
+    const fusePlanId =
+      typeof perm.runId === 'string' && perm.runId.startsWith('fuse_')
+        ? perm.runId.slice('fuse_'.length)
+        : null;
+    const fusePlanCandidate =
+      fusePlanId !== null && fusePlanId.length > 0 ? plansById.get(fusePlanId) : undefined;
+    const fusePlan =
+      fusePlanCandidate !== undefined &&
+      (permWorkspaceId === null || fusePlanCandidate.workspaceId === permWorkspaceId)
+        ? fusePlanCandidate
+        : undefined;
     const fallbackCandidate =
       channel !== undefined && channel.type === 'planner' && channel.activePlanId !== null
         ? plansById.get(channel.activePlanId)
@@ -212,7 +223,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
         fallbackCandidate.workspaceId === perm.workspaceId)
         ? fallbackCandidate
         : undefined;
-    const plan = linked?.plan ?? fallbackPlan;
+    const plan = linked?.plan ?? fusePlan ?? fallbackPlan;
     const allowPaths = linked !== undefined ? linked.subtask.allowPaths : null;
     const targetPaths = perm.targetPaths ?? [];
     const workspaceIdForPath = perm.workspaceId ?? plan?.workspaceId ?? null;

@@ -3,10 +3,19 @@ import {
   MUTABLE_DAG_SUBTASK_STATUSES,
   type SubtaskStatus,
 } from '../domain/enums.js';
+import {
+  type AllowPathOverlapPair,
+  findAllowPathOverlaps,
+  findSerializationGuidance,
+  formatAllowPathOverlaps,
+  type SerializationGuidanceItem,
+} from './allow-path-overlap.js';
 
 export interface DagNodeInput {
   id: string;
   dependsOn: readonly string[];
+  allowPaths?: readonly string[];
+  readOnly?: boolean;
 }
 
 export type DagValidationResult =
@@ -16,18 +25,28 @@ export type DagValidationResult =
     }
   | {
       ok: false;
-      reason: 'duplicate_id' | 'self_dependency' | 'unknown_dependency' | 'cycle_detected';
+      reason:
+        | 'duplicate_id'
+        | 'self_dependency'
+        | 'unknown_dependency'
+        | 'cycle_detected'
+        | 'allow_paths_overlap';
       message: string;
       offendingNodeId?: string;
       cyclePath?: string[];
+      overlaps?: AllowPathOverlapPair[];
+      serializationGuidance?: SerializationGuidanceItem[];
     };
 
 /**
  * Pure deterministic DAG validator and topological sorter using 3-color DFS.
+ * When all nodes provide `allowPaths` (and `checkAllowPathOverlaps` is not disabled),
+ * also rejects parallel writable `allowPaths` overlaps (including empty `allowPaths: []`)
+ * and attaches structured serialization guidance for chokepoint files.
  */
 export function validateSubtaskDag(
   nodes: readonly DagNodeInput[],
-  options?: { allowExternalDeps?: boolean },
+  options?: { allowExternalDeps?: boolean; checkAllowPathOverlaps?: boolean },
 ): DagValidationResult {
   const allowExternalDeps = options?.allowExternalDeps ?? false;
   const nodeMap = new Map<string, readonly string[]>();
@@ -111,6 +130,37 @@ export function validateSubtaskDag(
       if (err) {
         return err;
       }
+    }
+  }
+
+  const shouldCheckOverlaps =
+    options?.checkAllowPathOverlaps !== false &&
+    nodes.length >= 2 &&
+    nodes.every((n) => Array.isArray(n.allowPaths));
+  if (shouldCheckOverlaps) {
+    const overlapNodes = nodes.map((n) => ({
+      id: n.id,
+      allowPaths: n.allowPaths ?? [],
+      dependsOn: n.dependsOn,
+      ...(n.readOnly !== undefined ? { readOnly: n.readOnly } : {}),
+    }));
+    const overlaps = findAllowPathOverlaps(overlapNodes);
+    if (overlaps.length > 0) {
+      const serializationGuidance = findSerializationGuidance(overlapNodes, overlaps);
+      const hasWholeWorkspaceConflict = overlaps.some((o) =>
+        o.paths.some(([a, b]) => a === '.' || b === '.'),
+      );
+      const baseMsg = formatAllowPathOverlaps(overlaps);
+      const suffix = hasWholeWorkspaceConflict
+        ? '（并行可写子任务禁止留空 allowPaths: []，请声明互不重叠路径或通过 dependsOn 串行化）'
+        : '';
+      return {
+        ok: false,
+        reason: 'allow_paths_overlap',
+        message: `${baseMsg}${suffix}`,
+        overlaps,
+        ...(serializationGuidance.length > 0 ? { serializationGuidance } : {}),
+      };
     }
   }
 

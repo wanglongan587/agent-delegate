@@ -276,6 +276,18 @@ function countMatches(lowerPrompt: string, keywords: readonly string[]): string[
   return hits;
 }
 
+const READONLY_QUESTION_RE =
+  /(?:介绍|说明|解释|概括|总结|看看|查看|列出|讲一下|说说|梳理|读一下|有哪些|是什么|什么作用|怎么工作|工作原理|原理|结构|导出了哪些|导出哪几个|explain|describe|summarize|overview|what does|how does|list\s+(?:the|all))/i;
+const WRITE_INTENT_RE =
+  /(?:修改|改一[下个]|改个|改成|改好|修复|修好|实现|新增|添加|增加|删除|移除|重构|重命名|格式化|补.*测试|写.*测试|创建|新建|写入|调整|优化代码|改代码|edit\b|modify\b|fix\b|implement\b|add\b|remove\b|delete\b|refactor\b|write\b|create\b|update\b|rename\b)/i;
+
+export function isReadOnlyInquiryPrompt(prompt: string): boolean {
+  const trimmed = prompt.trim();
+  if (trimmed.length === 0) return false;
+  if (WRITE_INTENT_RE.test(trimmed)) return false;
+  return READONLY_QUESTION_RE.test(trimmed) || /[?？]\s*$/.test(trimmed);
+}
+
 export function classifyPromptHeuristically(
   prompt: string,
   candidatePaths: readonly string[] = [],
@@ -364,6 +376,15 @@ export function classifyPromptHeuristically(
       isCrossDomainMultiStep: false,
       confidence: 0.88,
       reason: `识别到方案审核意图（${planReviewHits.slice(0, 2).join('、')}）`,
+    };
+  }
+  if (isReadOnlyInquiryPrompt(trimmed) && crossHits.length === 0) {
+    return {
+      difficulty: 'medium',
+      category: 'solution_design',
+      isCrossDomainMultiStep: false,
+      confidence: 0.88,
+      reason: '识别到只读代码问答/结构说明诉求',
     };
   }
   if (designHits.length > 0 && crossHits.length === 0 && quickHits.length === 0) {

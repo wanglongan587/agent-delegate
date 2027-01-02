@@ -164,16 +164,24 @@ export function PlanApprovalCard({
             <div key={label} className={cls.trim() || undefined}>
               <strong>{label}</strong>
               <ul className="plan-restatement-list">
-                {items.map(([text, ids], idx) => (
-                  <li key={`${label}-${idx}`}>
-                    {text}
-                    {ids.length > 0 ? (
-                      <span className="plan-restatement-refs">
-                        {ids.map((id) => `#${id}`).join(' ')}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
+                {items.map(([text, ids], idx) => {
+                  const uniqueIds = ids.filter(
+                    (id) =>
+                      !new RegExp(`(?:^|[\\s(\\[（【])#${id}(?=$|[\\s)\\]）】.,;，。；])`).test(
+                        text,
+                      ),
+                  );
+                  return (
+                    <li key={`${label}-${idx}`}>
+                      {text}
+                      {uniqueIds.length > 0 ? (
+                        <span className="plan-restatement-refs">
+                          {uniqueIds.map((id) => `#${id}`).join(' ')}
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}

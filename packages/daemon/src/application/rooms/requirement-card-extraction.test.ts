@@ -1229,4 +1229,55 @@ describe('P2-R2-2 · RequirementCardService.extractFromRoom 与路由集成', { 
       await harness.cleanup();
     }
   });
+
+  it('UX-03: 确定性收敛提炼优先提取最新收敛结论与验收条款/不做范围，转交规划频道标题与源群聊区分', async () => {
+    const harness = setupRoomHarness({ cachedAdapters: [] });
+    try {
+      const { room, alice } = seedRoomWithTranscript(
+        harness,
+        '早期发散问题：大家先看看现有日志结构',
+      );
+      harness.store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'agent',
+        senderAgentId: alice.id,
+        content: '建议只改 src/logger.ts，不碰历史脚本。',
+        metadata: {},
+        createdAt: '2026-12-21T00:01:00.000Z',
+      });
+      const convergedMsg = harness.store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: [
+          '收敛需求：为 src/logger.ts 补充脱敏过滤并输出结构化 JSON',
+          '验收标准：1) 敏感字段全部脱敏；2) 保持 UTF-8 编码无乱码',
+          '验收命令：node --test test/logger.test.mjs',
+          '不做范围：不改造现有日志文件轮转机制',
+          '已决：在 logger 出口统一拦截',
+        ].join('\n'),
+        metadata: {},
+        createdAt: '2026-12-21T00:02:00.000Z',
+      });
+
+      const card = await harness.requirementCards.extractFromRoom(room.id, {});
+      assert.match(card.backgroundGoal, /脱敏过滤并输出结构化 JSON/);
+      const criteria = card.acceptanceCriteria ?? [];
+      assert.ok(criteria.some((c) => c.includes('敏感字段全部脱敏')));
+      assert.ok(criteria.some((c) => c.includes('node --test test/logger.test.mjs')));
+      assert.ok(card.excludedScope.some((e) => e.includes('不改造现有日志文件轮转机制')));
+      assert.ok(card.agreedDecisions.some((d) => d.includes('logger 出口统一拦截')));
+      assert.ok(
+        card.clauses?.some(
+          (cl) => cl.kind === 'acceptance' && cl.sourceMessageIds.includes(convergedMsg.id),
+        ),
+      );
+
+      const handed = await harness.requirementCards.handoff(card.id);
+      assert.notEqual(handed.channel.title, room.title);
+      assert.equal(handed.channel.title, `规划 · ${card.title}`);
+    } finally {
+      await harness.cleanup();
+    }
+  });
 });

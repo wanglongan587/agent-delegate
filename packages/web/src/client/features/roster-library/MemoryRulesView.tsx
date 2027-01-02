@@ -4,6 +4,7 @@ import { Button, EmptyState, SegmentedTabs } from '../../shared/ui/index.js';
 import { MemoryDocCard, MemoryReadonlyDisclosures } from './MemoryDocCard.js';
 import { RoutingGroupEditor } from './RoutingGroupEditor.js';
 import { useMemoryRulesController } from './useMemoryRulesController.js';
+import { WorkspaceLessonsSection } from './WorkspaceLessonsSection.js';
 
 export function MemoryRulesView(): ReactElement {
   const ctrl = useMemoryRulesController();
@@ -32,6 +33,7 @@ export function MemoryRulesView(): ReactElement {
     setIsRoutingDirty,
     showRoutingSection,
     showMemorySection,
+    showLessonsSection,
     draftValidation,
     requiresEmptyConfirm,
     editorRef,
@@ -72,13 +74,14 @@ export function MemoryRulesView(): ReactElement {
           在这里配置跨引擎任务委派路由组，并编辑工作区记忆与角色备忘；所有规则立即或下一轮起生效。
         </p>
         <div className="assets-tabs-bar">
-          <SegmentedTabs<'all' | 'routing' | 'memory'>
+          <SegmentedTabs<'all' | 'routing' | 'memory' | 'lessons'>
             value={assetsInitialTab}
             ariaLabel="记忆与规则视图切换"
             items={[
               { value: 'all', label: '路由与记忆' },
               { value: 'routing', label: '委派路由组' },
               { value: 'memory', label: '记忆与备忘' },
+              { value: 'lessons', label: '错题晋升' },
             ]}
             onChange={handleTabChange}
           />
@@ -93,6 +96,8 @@ export function MemoryRulesView(): ReactElement {
           </details>
         ) : null}
       </div>
+
+      {showLessonsSection ? <WorkspaceLessonsSection workspaceId={workspaceId} /> : null}
 
       {showRoutingSection ? (
         <RoutingGroupEditor workspaceId={workspaceId} onDirtyChange={setIsRoutingDirty} />

@@ -298,10 +298,10 @@ export function buildRequirementCardExtractionPrompt(input: {
     '你是圆桌需求卡结构化提炼器。请严格依据下方讨论记录提炼信息，并且只输出一个合法 JSON 对象，不要附加解释、前缀或 Markdown 以外的多余文字。',
     `标题：${escapePromptText(input.channel.title)}`,
     '输出对象字段说明：',
-    '- backgroundGoal：字符串，概括讨论背景与目标；若无法确定请留空字符串。',
+    '- backgroundGoal：字符串，概括讨论的最新收敛目标与最终需求结论（若存在多轮讨论，必须优先采用最新收敛消息而不是早期探索或已推翻的发言）；若无法确定请留空字符串。',
     '- agreedDecisions：字符串数组，仅列出讨论中明确达成一致的决策（可附 [#消息ID] 来源）；没有明确共识请返回空数组。',
-    '- acceptanceCriteria：字符串数组，仅列出讨论中明确提出的可验证验收条款（建议保留 [#消息ID] 来源）；没有请返回空数组。',
-    '- excludedScope：字符串数组，仅列出讨论中明确排除的范围；没有明确排除项请返回空数组。',
+    '- acceptanceCriteria：字符串数组，仅列出讨论中明确提出的可验证验收条款与验收命令（保留 [#消息ID] 来源）；没有请返回空数组。',
+    '- excludedScope：字符串数组，仅列出讨论中明确排除的范围/不做项（保留 [#消息ID] 来源）；没有明确排除项请返回空数组。',
     '- unresolved：字符串数组，仅列出讨论中仍未解决的分歧、疑问或待确认点；没有请返回空数组。',
     '- relatedCodePaths：字符串数组，仅列出讨论或元数据中真实提到的文件路径或文件名；没有请返回空数组。',
     '规则：严禁编造或推测未出现的结论；不要在字段里填写占位词（例如 无、暂无、未确定、none、N/A）；数组无内容时使用空数组。',
@@ -599,13 +599,20 @@ export function parseRequirementCardExtractionResponse(
 }
 
 export function renderRequirementCardMarkdown(card: RequirementCard): string {
-  return [
+  const lines = [
     `需求卡（来自圆桌「${card.title}」）`,
     '',
     `- 背景目标：${card.backgroundGoal}`,
     `- 已敲定决策：${card.agreedDecisions.length > 0 ? card.agreedDecisions.join('；') : '（本轮未能从对话中确定）'}`,
+  ];
+  const acceptanceCriteria = card.acceptanceCriteria ?? [];
+  if (acceptanceCriteria.length > 0) {
+    lines.push(`- 验收标准：${acceptanceCriteria.join('；')}`);
+  }
+  lines.push(
     `- 排除范围：${card.excludedScope.length > 0 ? card.excludedScope.join('；') : '（本轮未能从对话中确定）'}`,
     `- 未决：${card.unresolved.length > 0 ? card.unresolved.join('；') : '（没有未回应的点名）'}`,
     `- 相关路径：${card.relatedCodePaths.length > 0 ? card.relatedCodePaths.join('、') : '（本轮没有记录到相关路径）'}`,
-  ].join('\n');
+  );
+  return lines.join('\n');
 }

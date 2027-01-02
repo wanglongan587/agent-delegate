@@ -41,27 +41,50 @@ function utf8Bytes(str: string): number[] {
   return out;
 }
 
-function bytesToUtf8(bytes: readonly number[]): string {
+function bytesToUtf8Strict(bytes: readonly number[]): string {
   let out = '';
   for (let i = 0; i < bytes.length;) {
-    const b = bytes[i]!;
+    const b0 = bytes[i]!;
     let cp: number;
-    if (b < 0x80) {
-      cp = b;
+    if (b0 < 0x80) {
+      cp = b0;
       i += 1;
-    } else if (b < 0xe0) {
-      cp = ((b & 0x1f) << 6) | (bytes[i + 1]! & 0x3f);
+    } else if (b0 >= 0xc2 && b0 <= 0xdf) {
+      if (i + 1 >= bytes.length) throw new Error('Truncated 2-byte UTF-8 sequence.');
+      const b1 = bytes[i + 1]!;
+      if ((b1 & 0xc0) !== 0x80) throw new Error('Invalid UTF-8 continuation byte.');
+      cp = ((b0 & 0x1f) << 6) | (b1 & 0x3f);
       i += 2;
-    } else if (b < 0xf0) {
-      cp = ((b & 0x0f) << 12) | ((bytes[i + 1]! & 0x3f) << 6) | (bytes[i + 2]! & 0x3f);
+    } else if (b0 >= 0xe0 && b0 <= 0xef) {
+      if (i + 2 >= bytes.length) throw new Error('Truncated 3-byte UTF-8 sequence.');
+      const b1 = bytes[i + 1]!;
+      const b2 = bytes[i + 2]!;
+      if ((b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80) {
+        throw new Error('Invalid UTF-8 continuation byte.');
+      }
+      if ((b0 === 0xe0 && b1 < 0xa0) || (b0 === 0xed && b1 >= 0xa0)) {
+        throw new Error('Overlong or surrogate UTF-8 sequence.');
+      }
+      cp = ((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f);
       i += 3;
-    } else {
-      cp =
-        ((b & 0x07) << 18) |
-        ((bytes[i + 1]! & 0x3f) << 12) |
-        ((bytes[i + 2]! & 0x3f) << 6) |
-        (bytes[i + 3]! & 0x3f);
+    } else if (b0 >= 0xf0 && b0 <= 0xf4) {
+      if (i + 3 >= bytes.length) throw new Error('Truncated 4-byte UTF-8 sequence.');
+      const b1 = bytes[i + 1]!;
+      const b2 = bytes[i + 2]!;
+      const b3 = bytes[i + 3]!;
+      if ((b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80 || (b3 & 0xc0) !== 0x80) {
+        throw new Error('Invalid UTF-8 continuation byte.');
+      }
+      if ((b0 === 0xf0 && b1 < 0x90) || (b0 === 0xf4 && b1 > 0x8f)) {
+        throw new Error('Overlong or out-of-range UTF-8 sequence.');
+      }
+      cp = ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
       i += 4;
+    } else {
+      throw new Error('Invalid UTF-8 leading byte.');
+    }
+    if (cp <= 0x1f || cp === 0x7f) {
+      throw new Error('Decoded hunkKey contains forbidden ASCII control characters.');
     }
     out += String.fromCodePoint(cp);
   }
@@ -83,20 +106,28 @@ export function encodeHunkId(hunkKey: string): string {
   return out;
 }
 
+const STRICT_BASE64URL_RE = /^[A-Za-z0-9\-_]+$/;
+
 export function decodeHunkId(hunkId: string): string {
-  const clean = hunkId.replace(/[^A-Za-z0-9\-_]/g, '');
+  if (typeof hunkId !== 'string' || !STRICT_BASE64URL_RE.test(hunkId) || hunkId.length % 4 === 1) {
+    throw new Error('Invalid base64url hunkId.');
+  }
   const bytes: number[] = [];
-  for (let i = 0; i < clean.length; i += 4) {
-    const n0 = B64URL.indexOf(clean[i]!);
-    const n1 = B64URL.indexOf(clean[i + 1] ?? 'A');
-    const n2 = clean[i + 2] !== undefined ? B64URL.indexOf(clean[i + 2]!) : -1;
-    const n3 = clean[i + 3] !== undefined ? B64URL.indexOf(clean[i + 3]!) : -1;
+  for (let i = 0; i < hunkId.length; i += 4) {
+    const n0 = B64URL.indexOf(hunkId[i]!);
+    const n1 = B64URL.indexOf(hunkId[i + 1]!);
+    const n2 = hunkId[i + 2] !== undefined ? B64URL.indexOf(hunkId[i + 2]!) : -1;
+    const n3 = hunkId[i + 3] !== undefined ? B64URL.indexOf(hunkId[i + 3]!) : -1;
     if (n0 < 0 || n1 < 0) throw new Error('Invalid base64url hunkId.');
+    if (n2 < 0 && (n1 & 0x0f) !== 0) throw new Error('Invalid base64url trailing bits.');
+    if (n2 >= 0 && n3 < 0 && (n2 & 0x03) !== 0) {
+      throw new Error('Invalid base64url trailing bits.');
+    }
     bytes.push((n0 << 2) | (n1 >> 4));
     if (n2 >= 0) bytes.push(((n1 & 15) << 4) | (n2 >> 2));
     if (n3 >= 0) bytes.push(((n2 & 3) << 6) | n3);
   }
-  return bytesToUtf8(bytes);
+  return bytesToUtf8Strict(bytes);
 }
 
 function normalizeLegacyStatus(

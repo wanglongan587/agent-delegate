@@ -637,6 +637,11 @@ export class PermissionBroker {
     try {
       const dbPending = this.repository.list({ status: 'pending' });
       for (const req of dbPending) {
+        // Persistent plan-level HighRiskDiffFuse approvals have no live in-memory driver waiter
+        // and must remain pending in Inbox across daemon restarts until signed off or denied.
+        if (req.toolName === 'high_risk_diff_fuse' && !this.pending.has(req.id)) {
+          continue;
+        }
         runIds.add(req.runId);
       }
       for (const runId of runIds) {

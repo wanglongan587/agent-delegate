@@ -18,6 +18,7 @@ auth.json
 .agents/teamwork/
 .nyc_output/
 packages/desktop/src-tauri/target/
+packages/desktop/src-tauri/gen/schemas/
 packages/desktop/staging/
 docs/design/pi-acceptance-*/
 .scratch/

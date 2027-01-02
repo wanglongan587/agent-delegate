@@ -126,6 +126,13 @@ export class PrototypeTournamentService {
         this.d.repos.rosterAgents.findById(id) ??
         fail(404, 'ROSTER_AGENT_NOT_FOUND', `Missing "${id}".`);
       if (!ag.enabled) fail(400, 'ROSTER_AGENT_DISABLED', `Disabled "${id}".`);
+      if (ag.permissionMode === 'readonly_review') {
+        fail(
+          400,
+          'READONLY_CANDIDATE_NOT_ALLOWED',
+          `Read-only role "${ag.displayName}" cannot participate in a code tournament.`,
+        );
+      }
       const fam = inferModelFamily(ag.adapterId, ag.model);
       if ((fam === 'other' && other.has(ag.adapterId)) || fams.has(fam))
         fail(400, 'SAME_FAMILY_TOURNAMENT_NOT_ALLOWED', `Duplicate "${fam}".`);

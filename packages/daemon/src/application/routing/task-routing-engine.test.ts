@@ -1762,6 +1762,154 @@ describe('M2 TaskRoutingGroup Rule Engine, NL Compiler, Rate-Limit Fallback & Re
         adapterOverride: 'claude-code',
       });
       assert.equal(dValidKeep.verifyReviewerAgent?.id, crossFamilyRev.id);
+
+      // BUG-06: read-only question containing "简单" routes to read-only solution_design (not writable quick_edit),
+      // auto_fast invokes L2 even when classifierConfig.sources is present, and L2 failure records usedFallbackReason.
+      const readOnlyDesigner = {
+        ...feTpl,
+        id: 'role_ro_design',
+        displayName: '方案诊断',
+        adapterId: 'codex' as const,
+        model: 'gpt-5',
+        permissionMode: 'readonly_review' as const,
+      };
+      const writableExec = {
+        ...feTpl,
+        id: 'role_wr_exec',
+        displayName: '开发执行',
+        adapterId: 'codex' as const,
+        model: 'gpt-5-mini',
+        permissionMode: 'workspace_write' as const,
+      };
+      const bug06Group = {
+        ...makeGroup('auto_fast', null),
+        mainPlannerRoleId: readOnlyDesigner.id,
+        candidateRolePoolIds: [writableExec.id],
+        classifierConfig: {
+          mode: 'auto_fast' as const,
+          model: null,
+          confidenceThreshold: 0.45,
+          sources: [
+            {
+              roleId: readOnlyDesigner.id,
+              adapterId: readOnlyDesigner.adapterId,
+              model: readOnlyDesigner.model,
+            },
+            {
+              roleId: writableExec.id,
+              adapterId: writableExec.adapterId,
+              model: writableExec.model,
+            },
+          ],
+        },
+        rules: [
+          {
+            id: 'team_design',
+            enabled: true,
+            priority: 10,
+            name: '方案设计与疑难定位',
+            conditions: [{ kind: 'category' as const, values: ['solution_design' as const] }],
+            targetRoleIds: [readOnlyDesigner.id],
+            effortOverride: null,
+            executionMode: 'direct_specialist' as const,
+            verifyReviewerRoleId: null,
+          },
+          {
+            id: 'team_execute',
+            enabled: true,
+            priority: 20,
+            name: '开发与快修',
+            conditions: [
+              { kind: 'category' as const, values: ['quick_edit' as const, 'backend' as const] },
+            ],
+            targetRoleIds: [writableExec.id],
+            effortOverride: null,
+            executionMode: 'direct_specialist' as const,
+            verifyReviewerRoleId: null,
+          },
+        ],
+      };
+
+      let l2Hits = 0;
+      const failingL2Router = new TaskTriageRouter({
+        l2Config: {
+          endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions',
+          model: 'flash',
+          timeoutMs: 80,
+        },
+        fetchImpl: async () => {
+          l2Hits += 1;
+          return new Response('upstream error', { status: 503 });
+        },
+      });
+      try {
+        const inquiryDecision = await failingL2Router.triage({
+          workspaceId: null,
+          prompt: '请简单介绍一下这个项目的整体架构和模块分层',
+          routingGroup: bug06Group,
+          rosterAgents: [readOnlyDesigner, writableExec],
+          doctorReport: null,
+          driversModels: makeDriversModels(),
+        });
+        assert.equal(inquiryDecision.readOnly, true);
+        assert.equal(inquiryDecision.targetAgent.id, readOnlyDesigner.id);
+        assert.equal(
+          l2Hits >= 1,
+          true,
+          'auto_fast must attempt L2 even when sources is configured',
+        );
+        assert.ok(
+          typeof inquiryDecision.receipt.usedFallbackReason === 'string' &&
+            inquiryDecision.receipt.usedFallbackReason.includes('503'),
+          `expected usedFallbackReason to capture HTTP 503 fallback, got ${String(inquiryDecision.receipt.usedFallbackReason)}`,
+        );
+      } finally {
+        failingL2Router.dispose();
+      }
+
+      // Even if L2 misclassifies a read-only question as docs_ops/team_execute, readOnly invariant preserves readonly_review role
+      const misclassifyingL2Router = new TaskTriageRouter({
+        l2Config: {
+          endpointUrl: 'http://127.0.0.1:9999/v1/chat/completions',
+          model: 'flash',
+          timeoutMs: 200,
+        },
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      matchedRuleId: 'team_execute',
+                      difficulty: 'simple',
+                      category: 'docs_ops',
+                      isCrossDomainMultiStep: false,
+                      confidence: 0.9,
+                      reason: 'brief intro classified as docs_ops',
+                    }),
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      });
+      try {
+        const guardedDecision = await misclassifyingL2Router.triage({
+          workspaceId: null,
+          prompt: '请简单介绍一下这个项目的整体架构和模块分层',
+          routingGroup: bug06Group,
+          rosterAgents: [readOnlyDesigner, writableExec],
+          doctorReport: null,
+          driversModels: makeDriversModels(),
+        });
+        assert.equal(guardedDecision.readOnly, true);
+        assert.equal(guardedDecision.targetAgent.id, readOnlyDesigner.id);
+        assert.equal(guardedDecision.receipt.tier, 'L2');
+      } finally {
+        misclassifyingL2Router.dispose();
+      }
     } finally {
       delayedRouter.dispose();
     }

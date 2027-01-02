@@ -1515,4 +1515,36 @@ describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () =
       assert.equal(card.channelId, expectedCh, `${reqId} channelId`);
     }
   });
+
+  it('BUG-02: links high_risk_diff_fuse permissions via fuse_<planId> even when channel.activePlanId differs', () => {
+    const fusePlan = makePlan({
+      id: 'plan_fuse_42',
+      title: '敏感环境改动',
+      status: 'ready_to_merge',
+    });
+    const model = deriveInbox(
+      baseInput({
+        channels: [makeChannel({ id: 'ch_1', activePlanId: null })],
+        plans: [fusePlan],
+        permissions: [
+          makePerm({
+            requestId: 'req_fuse_42',
+            runId: 'fuse_plan_fuse_42',
+            channelId: 'ch_1',
+            subtaskId: null,
+            toolName: 'high_risk_diff_fuse',
+            description: '[fp123] High-risk diff fuse: env_file:.env.production',
+            targetPaths: ['.env.production'],
+          }),
+        ],
+      }),
+    );
+    const fuseCard = model.blocking.find(
+      (c) => c.kind === 'permission' && c.requestId === 'req_fuse_42',
+    );
+    assert.ok(fuseCard !== undefined && fuseCard.kind === 'permission');
+    assert.equal(fuseCard.planId, 'plan_fuse_42');
+    assert.equal(fuseCard.planTitle, '敏感环境改动');
+    assert.equal(fuseCard.toolName, 'high_risk_diff_fuse');
+  });
 });

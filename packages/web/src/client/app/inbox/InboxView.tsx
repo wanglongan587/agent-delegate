@@ -332,6 +332,7 @@ export function InboxView(): ReactElement {
                   onOpenLessons={(wsId) => {
                     requestGuardedAction(() => {
                       useAppStore.getState().selectWorkspace(wsId);
+                      useAppStore.getState().setAssetsInitialTab('lessons');
                       useAppStore.getState().setActiveView('assets');
                     });
                   }}

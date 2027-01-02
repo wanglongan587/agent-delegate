@@ -84,13 +84,33 @@ export async function runRedCheckImpl(
     const baseSet = new Set(parseNullDelimitedStrings(baseTree).map(normalizeAllowPath));
     const newModulePaths = productionFiles.filter((p) => !baseSet.has(p));
 
+    const hasLiveWt = fs.existsSync(wtDir) && fs.lstatSync(wtDir).isDirectory();
     for (const rel of testFiles) {
       const dest = path.join(tempDir, rel);
       cfg.assertPathContained(tempDir, dest);
-      if ((await ctx.execGit(rp, ['cat-file', '-e', `${headRef}:${rel}`])).ok) {
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.writeFileSync(dest, await ctx.execGitBuffer(rp, ['show', `${headRef}:${rel}`]));
-      } else fs.rmSync(dest, { force: true });
+      let copiedFromLive = false;
+      if (hasLiveWt) {
+        const src = path.join(wtDir, rel);
+        cfg.assertPathContained(wtDir, src);
+        try {
+          const st = fs.lstatSync(src);
+          if (st.isFile() && !st.isSymbolicLink()) {
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            fs.copyFileSync(src, dest);
+            copiedFromLive = true;
+          }
+        } catch {
+          // Not present in live worktree; fall back to committed headRef below.
+        }
+      }
+      if (!copiedFromLive) {
+        if ((await ctx.execGit(rp, ['cat-file', '-e', `${headRef}:${rel}`])).ok) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, await ctx.execGitBuffer(rp, ['show', `${headRef}:${rel}`]));
+        } else {
+          fs.rmSync(dest, { force: true });
+        }
+      }
     }
     syncWorktreeIncludesSync(rp, tempDir, input.worktreeInclude);
     const srcNm = path.join(rp, 'node_modules');

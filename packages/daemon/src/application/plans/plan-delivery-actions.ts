@@ -451,20 +451,8 @@ export async function mergePlanImpl(
       rethrowWorktreeError(err);
     }
 
-    if (ctx.worktreeSnapshotService !== undefined) {
-      if (body.cleanupWorktrees && !retainIntegrationWorktree) {
-        ctx.worktreeSnapshotService.markPlanWorktreesState(plan.workspaceId, plan.id, 'merged');
-      } else {
-        await ctx.worktreeSnapshotService.enforceRollingRetentionLimit(
-          plan.workspaceId,
-          DEFAULT_WORKTREE_MAX_SLOTS,
-          { repoPath: workspace.repoPath },
-        );
-      }
-    }
-
     const timestamp = ctx.now();
-    const { updatedPlan, updatedChannel } = ctx.store.withTransaction(() => {
+    const { updatedPlan, updatedChannel, resolvedFusePerms } = ctx.store.withTransaction(() => {
       const nextPlan =
         ctx.executionPlansRepo.update(plan.id, {
           status: 'merged',
@@ -478,8 +466,66 @@ export async function mergePlanImpl(
           ? ctx.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: timestamp })
           : null;
 
-      return { updatedPlan: nextPlan, updatedChannel: nextCh };
+      const resolvedPerms: Array<{
+        readonly id: string;
+        readonly runId: string;
+        readonly sessionId: string;
+      }> = [];
+      if (ctx.permissionRequestsRepo !== undefined) {
+        const pendingFuse = ctx.permissionRequestsRepo.list({
+          status: 'pending',
+          sessionId: `fuse_${plan.id}`,
+        });
+        for (const perm of pendingFuse) {
+          if (perm.toolName !== 'high_risk_diff_fuse') continue;
+          const out = ctx.permissionRequestsRepo.resolve(perm.id, {
+            decision: 'allow_once',
+            resolutionReason: 'High-risk diff fuse signed off and merged.',
+            resolvedAt: timestamp,
+          });
+          if (out.outcome === 'resolved') {
+            resolvedPerms.push({
+              id: out.request.id,
+              runId: out.request.runId,
+              sessionId: out.request.sessionId,
+            });
+          }
+        }
+      }
+
+      return { updatedPlan: nextPlan, updatedChannel: nextCh, resolvedFusePerms: resolvedPerms };
     });
+
+    if (ctx.worktreeSnapshotService !== undefined) {
+      try {
+        if (body.cleanupWorktrees && !retainIntegrationWorktree) {
+          ctx.worktreeSnapshotService.markPlanWorktreesState(plan.workspaceId, plan.id, 'merged');
+        } else {
+          await ctx.worktreeSnapshotService.enforceRollingRetentionLimit(
+            plan.workspaceId,
+            DEFAULT_WORKTREE_MAX_SLOTS,
+            { repoPath: workspace.repoPath },
+          );
+        }
+      } catch {
+        // Best-effort post-merge snapshot housekeeping; never fail after Git + DB merged.
+      }
+    }
+
+    for (const perm of resolvedFusePerms) {
+      ctx.eventBus.publishCanonicalAgentEvent(
+        {
+          type: 'permission_resolved',
+          runId: perm.runId,
+          sessionId: perm.sessionId,
+          timestamp,
+          requestId: perm.id,
+          decision: 'allow_once',
+          reason: 'High-risk diff fuse signed off and merged.',
+        },
+        { workspace_id: updatedPlan.workspaceId, channel_id: updatedPlan.plannerChannelId },
+      );
+    }
 
     ctx.eventBus.publish({
       event_type: 'plan.status_changed',

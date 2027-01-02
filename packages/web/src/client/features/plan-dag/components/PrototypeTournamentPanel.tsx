@@ -33,7 +33,10 @@ const meta = (c: C.TournamentCandidate) => {
 };
 
 export function PrototypeTournamentPanel(p: Props): ReactElement {
-  const enabled = p.rosterAgents.filter((a) => a.enabled);
+  const enabled = p.rosterAgents.filter((a) => a.enabled && a.permissionMode !== 'readonly_review');
+  const skippedReadonlyCount = p.rosterAgents.filter(
+    (a) => a.enabled && a.permissionMode === 'readonly_review',
+  ).length;
   const api = S.getSharedApiClient();
   const [trns, setTrns] = useState(p.initialTournaments ?? []);
   const [f, setF] = useState({ title: '', prompt: '', verify: '' });
@@ -178,6 +181,9 @@ export function PrototypeTournamentPanel(p: Props): ReactElement {
             {a.displayName} ({a.model ?? a.adapterId})
           </label>
         ))}
+        {skippedReadonlyCount > 0 ? (
+          <span className="muted text-xs">已自动排除 {skippedReadonlyCount} 个只读审查角色</span>
+        ) : null}
         {b(`发起 2–3 路竞速 (${sel.length})`, launch, 'primary', noGo)}
       </div>
       {fuse && (

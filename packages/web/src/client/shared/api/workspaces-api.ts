@@ -1,4 +1,5 @@
 import type {
+  AnalyzeWorkspaceLessonsResponse,
   DeleteWorkspaceResponse,
   DoctorReport,
   DoctorScanRequest,
@@ -21,6 +22,7 @@ import type {
   UpdateWorkspaceRequest,
   WorkspaceApplyRequestInput,
   WorkspaceApplyResponse,
+  WorkspaceLessonResponse,
   WorkspaceLessonStatus,
   WorkspaceMemoryResponse,
   WorkspaceResponse,
@@ -80,6 +82,27 @@ export function createWorkspacesAndRuntimeApi(transport: DaemonHttpTransport) {
       return transport.request<ListWorkspaceLessonsResponse>(
         'GET',
         `/api/workspaces/${encodeURIComponent(workspaceId)}/lessons${qs}`,
+      );
+    },
+    analyzeWorkspaceLessons(
+      workspaceId: string,
+      body?: { readonly nowIso?: string },
+    ): Promise<AnalyzeWorkspaceLessonsResponse> {
+      return transport.request<AnalyzeWorkspaceLessonsResponse>(
+        'POST',
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/lessons/analyze`,
+        body ?? {},
+      );
+    },
+    updateWorkspaceLessonStatus(
+      workspaceId: string,
+      lessonId: string,
+      body: { readonly status: WorkspaceLessonStatus },
+    ): Promise<WorkspaceLessonResponse> {
+      return transport.request<WorkspaceLessonResponse>(
+        'POST',
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/lessons/${encodeURIComponent(lessonId)}/status`,
+        body,
       );
     },
     createWorkspace(body: CreateWorkspaceInput): Promise<WorkspaceResponse> {
